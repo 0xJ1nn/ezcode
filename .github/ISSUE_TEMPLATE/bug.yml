@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a reproducible defect in ez
+labels: [bug, needs-triage]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: ez version
+      description: Output of `ez --version`
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: For example, macOS 15.2, Ubuntu 24.04, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model and provider
+      description: Provider and model ID in use, for example "anthropic / claude-sonnet-5-5"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `ez ...`
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove secrets and API keys before pasting.
+      render: shell
+    validations:
+      required: false

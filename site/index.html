@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ezCODE · any model, any agent, any device</title>
+<meta name="description" content="ezCODE is an open-source agentic coding ecosystem. Use any model, run a crew of agents that remember how you work, from the terminal first, then the desktop and your phone.">
+<meta name="claude:search" content="ezCODE landing page: an open-source agentic coding ecosystem. Any model (frontier, open-weight or local), any agent (profiles and crews), any device (terminal first, then desktop, then mobile). Memory in a plain Markdown vault, skills, extensions, a 3D ASCII terminal UI. Built on pi. In development; v0.1 alpha coming.">
+<meta property="og:title" content="ezCODE · any model, any agent, any device">
+<meta property="og:description" content="Open-source agentic coding. Terminal first, then every screen.">
+<meta property="og:image" content="https://0xj1nn.github.io/ezcode/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#050505">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="nav"><div class="wrap row">
+<a class="brand" href="#top" aria-label="ezCODE home"><img src="favicon.svg" width="28" height="28" alt=""><span class="wm">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="#why">Why</a><a href="#terminal">Terminal</a><a href="#roadmap">Roadmap</a><a class="gh" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap">
+<div class="htext">
+<p class="status"><span class="dot"></span>In development · v0.1 alpha is next</p>
+<h1>Code, raised.</h1>
+<p class="sub">Any model. Any agent. Any device. An open-source coding agent that runs the model you choose, works as a crew, and remembers how you work.</p>
+<div class="cta">
+<a class="btn p" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a>
+<a class="btn" href="https://github.com/0xJ1nn/ezcode/subscription">Watch for v0.1</a>
+</div>
+<div class="install"><span class="pr">›</span><code>npm i -g ezcode</code><span class="soon">at v0.1</span></div>
+</div>
+<pre class="asc big" data-shape="raised" data-rows="32" data-z=".95" aria-hidden="true"></pre>
+</div></section>
+
+<div class="ticker" aria-hidden="true"><div><span>frontier, open or local models</span><span>profiles that learn</span><span>memory in your vault</span><span>crews in parallel</span><span>skills and extensions</span><span>terminal · desktop · phone</span><span>open source</span><span>frontier, open or local models</span><span>profiles that learn</span><span>memory in your vault</span><span>crews in parallel</span><span>skills and extensions</span><span>terminal · desktop · phone</span><span>open source</span></div></div>
+
+<section class="band" id="why"><div class="wrap">
+<p class="eyebrow">Why ezCODE</p>
+<h2>Use any of it. Lose none of it.</h2>
+<p class="lede">Today you pick a coding agent and give something up: the model, the memory, the speed or the device. ezCODE is built so you don't have to.</p>
+<div class="pillars">
+<article class="pl"><pre class="asc" data-shape="torus" data-rows="15" data-z=".72" aria-hidden="true"></pre><span class="k">Freedom</span><h3>Your models. Your memory. Your machine.</h3><p>Frontier, open-weight or local models through one login. Your code, keys and memory stay on your computer. MIT licensed, no lock-in.</p></article>
+<article class="pl"><pre class="asc" data-shape="crew" data-rows="15" data-z=".72" aria-hidden="true"></pre><span class="k">Productivity</span><h3>A crew, not a chatbot.</h3><p>A planner, a builder, a reviewer and a tester, each with its own model and rules, working in parallel and handing off. You approve what matters.</p></article>
+<article class="pl"><pre class="asc" data-shape="raised" data-rows="15" data-z=".8" aria-hidden="true"></pre><span class="k">Ecosystem</span><h3>Start anywhere. Finish anywhere.</h3><p>Skills, profiles and extensions you can share. A memory vault in plain Markdown that opens in Obsidian. Terminal first, then desktop and phone.</p></article>
+</div>
+</div></section>
+
+<section class="band" id="terminal"><div class="wrap">
+<p class="eyebrow">The terminal</p>
+<h2>Watch it think.</h2>
+<p class="lede">The first ezCODE is a fast terminal app. Every wait shows real work: the crew, the log, and a live 3D object that changes with what the agents are doing.</p>
+<div class="tui" role="img" aria-label="Design preview of the ezCODE terminal: a crew of three agents, a live log and a prompt">
+<div class="tbar"><span><b class="wm">code<sup>ez</sup></b> ~/checkout <i>main</i></span><span>any model · 3 agents · local vault</span></div>
+<div class="tgrid">
+<div class="pane obj"><h4>crew · <b>building</b></h4><pre class="asc" data-shape="crew" data-rows="17" data-z=".7" aria-hidden="true"></pre></div>
+<div class="pane"><h4>agents</h4>
+<p><span style="color:#a98bff">✓</span> planner <em>plan written</em></p>
+<p><span class="sp" style="color:#5b8cff">⠹</span> builder <em>editing webhooks.ts</em></p>
+<p><span style="color:#5b8cff">●</span> <b>reviewer</b> <em class="acc">needs you</em></p>
+<p><span class="sp" style="color:#3ddc97">⠼</span> tester <em>7/12 passing</em></p>
+<h4 style="margin-top:14px">log</h4>
+<p><b>planner</b> <em>read vault/skills/payments.md</em></p>
+<p class="del">- if (event.type == "paid") {</p>
+<p class="add">+ const evt = verify(sig, body)</p>
+<p><b>reviewer</b> <em>2 notes →</em> <span class="acc">you</span></p>
+</div>
+</div>
+<div class="tin"><span class="acc">ez ›</span> add billing webhooks and make retries safe<span class="caret"></span></div>
+</div>
+<p class="cap">Design preview. Recorded demos of the real build replace it at v0.1.</p>
+</div></section>
+
+<section class="band" id="features"><div class="wrap">
+<p class="eyebrow">What's inside</p>
+<h2>Small core. Everything else is yours.</h2>
+<div class="feats">
+<div><h4>Any model</h4><p>Anthropic, OpenAI, Google, OpenRouter, and local models through Ollama or LM Studio.</p></div>
+<div><h4>Profiles</h4><p>Named agents with their own model, tools and rules. Swap them per project.</p></div>
+<div><h4>Crews</h4><p>Agents that run in parallel, hand off work and ask you when it matters.</p></div>
+<div><h4>Vault memory</h4><p>What ezCODE learns is plain Markdown you can read, edit and keep in Obsidian.</p></div>
+<div><h4>Skills</h4><p>Reusable know-how in the open SKILL.md format.</p></div>
+<div><h4>Extensions</h4><p>Tools, themes and loader packs, shared through ezHub.</p></div>
+<div><h4>Scriptable</h4><p>Print and JSON modes for scripts and CI.</p></div>
+<div><h4>Local first</h4><p>No telemetry unless you opt in. Your keys never leave your machine.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="roadmap"><div class="wrap">
+<p class="eyebrow">Roadmap</p>
+<h2>Terminal first. Then every screen.</h2>
+<div class="road">
+<div class="rs now"><span>Now</span><h3>CLI</h3><p>v0.1 any model · v0.2 any agent · v0.3 memory · v0.4 extensions · v1.0 stable</p></div>
+<div class="rs"><span>Next</span><h3>Desktop</h3><p>Many sessions, agents you can watch think, diff review, macOS, Windows and Linux</p></div>
+<div class="rs"><span>Later</span><h3>Mobile</h3><p>Approve, review and steer from your phone. Native on iPhone and Android</p></div>
+</div>
+<p class="lede" style="margin-top:28px">Each phase ships only when it passes its test. The full roadmap lives <a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">in the repo</a>.</p>
+</div></section>
+
+<section class="band end"><div class="wrap">
+<img src="favicon.svg" width="72" height="72" alt="" class="endicon">
+<h2>Be there for v0.1.</h2>
+<p class="lede">Star the repo and watch releases. It is open source from the first commit, so you can also help build it.</p>
+<div class="cta" style="justify-content:center"><a class="btn p" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="https://github.com/0xJ1nn/ezcode/blob/main/CONTRIBUTING.md">Contribute</a></div>
+</div></section>
+</main>
+
+<footer><div class="wrap row">
+<span><span class="wm">code<sup>ez</sup></span> · MIT licensed · built on <a href="https://github.com/earendil-works/pi">pi</a></span>
+<span><a href="https://github.com/0xJ1nn/ezcode">GitHub</a> · <a href="https://github.com/0xJ1nn/ezcode/releases">Releases</a> · <a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a></span>
+</div></footer>
+<script src="assets/ascii.js"></script>
+</body>
+</html>
