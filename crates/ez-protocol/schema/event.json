@@ -1,0 +1,366 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Event",
+  "description": "One state change in a session, the contract every surface renders.",
+  "oneOf": [
+    {
+      "description": "A session opened in a working directory with its first model.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "When the session opened, as an RFC 3339 timestamp.",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "The working directory the session runs in.",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model the session starts with.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "session_id": {
+          "description": "The session's identifier.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.started"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "cwd",
+        "model",
+        "at"
+      ]
+    },
+    {
+      "description": "The user sent a message.",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "The message's identifier.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the message belongs to.",
+          "type": "string"
+        },
+        "text": {
+          "description": "What the user wrote.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "message.user"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message_id",
+        "text"
+      ]
+    },
+    {
+      "description": "The model streamed another chunk of its reply.",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "The identifier shared by every chunk of this reply.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the reply belongs to.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The chunk, appended to the chunks before it.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "message.delta"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message_id",
+        "text"
+      ]
+    },
+    {
+      "description": "The model finished its reply.",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "The identifier the reply's chunks carried.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the reply belongs to.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "message.done"
+        },
+        "usage": {
+          "description": "What the reply cost.",
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message_id",
+        "usage"
+      ]
+    },
+    {
+      "description": "A crew member changed what it is doing.",
+      "type": "object",
+      "properties": {
+        "member": {
+          "description": "The crew member's role.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the crew member works in.",
+          "type": "string"
+        },
+        "state": {
+          "description": "What that role is doing now.",
+          "$ref": "#/$defs/MemberState"
+        },
+        "type": {
+          "type": "string",
+          "const": "status"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "member",
+        "state"
+      ]
+    },
+    {
+      "description": "The model asked for a tool.",
+      "type": "object",
+      "properties": {
+        "call_id": {
+          "description": "The identifier the result will carry.",
+          "type": "string"
+        },
+        "input": {
+          "description": "The arguments the model passed, in the tool's own shape."
+        },
+        "name": {
+          "description": "The tool's name.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the call belongs to.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "tool.call"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "call_id",
+        "name",
+        "input"
+      ]
+    },
+    {
+      "description": "A tool finished or failed.",
+      "type": "object",
+      "properties": {
+        "call_id": {
+          "description": "The identifier the call carried.",
+          "type": "string"
+        },
+        "result": {
+          "description": "What the call produced.",
+          "$ref": "#/$defs/ToolResult"
+        },
+        "session_id": {
+          "description": "The session the call belongs to.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "tool.result"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "call_id",
+        "result"
+      ]
+    },
+    {
+      "description": "The session failed, and says whether another attempt may work.",
+      "type": "object",
+      "properties": {
+        "message": {
+          "description": "What went wrong, in words the user can act on.",
+          "type": "string"
+        },
+        "retryable": {
+          "description": "Whether asking again may succeed.",
+          "type": "boolean"
+        },
+        "session_id": {
+          "description": "The session that failed.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.error"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message",
+        "retryable"
+      ]
+    }
+  ],
+  "$defs": {
+    "MemberState": {
+      "description": "What a crew member is doing, as the crew list shows it.",
+      "oneOf": [
+        {
+          "description": "Waiting for work.",
+          "type": "string",
+          "const": "idle"
+        },
+        {
+          "description": "The model is thinking.",
+          "type": "string",
+          "const": "thinking"
+        },
+        {
+          "description": "A tool call is running.",
+          "type": "string",
+          "const": "tool"
+        },
+        {
+          "description": "Waiting on the user.",
+          "type": "string",
+          "const": "needs_you"
+        }
+      ]
+    },
+    "ModelId": {
+      "description": "The provider and model that produced a turn.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The model's identifier inside that provider.",
+          "type": "string"
+        },
+        "provider": {
+          "description": "The provider that serves the model, such as `openai`.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "id"
+      ]
+    },
+    "TokenUsage": {
+      "description": "What one turn cost, in tokens.",
+      "type": "object",
+      "properties": {
+        "cache_read_tokens": {
+          "description": "Input tokens the provider served from its prompt cache.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "input_tokens": {
+          "description": "Tokens the model read this turn.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "description": "Tokens the model wrote this turn.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens"
+      ]
+    },
+    "ToolResult": {
+      "description": "How a tool call ended.",
+      "oneOf": [
+        {
+          "description": "The tool ran, and this is what it returned.",
+          "type": "object",
+          "properties": {
+            "output": {
+              "description": "The tool's output, in the shape that tool defines."
+            },
+            "type": {
+              "type": "string",
+              "const": "ok"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "output"
+          ]
+        },
+        {
+          "description": "The tool refused or failed, with what the reader needs to act on.",
+          "type": "object",
+          "properties": {
+            "message": {
+              "description": "Why the call produced no result.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "error"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "message"
+          ]
+        }
+      ]
+    }
+  }
+}

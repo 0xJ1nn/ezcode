@@ -3,7 +3,7 @@ id: EZ-019
 title: Add the protocol events
 milestone: M0
 crate: ez-protocol
-status: ready
+status: done
 size: M
 depends_on: [EZ-015]
 ---

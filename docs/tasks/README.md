@@ -37,7 +37,7 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-016](EZ-016-layer-check.md) layer check | M0 | repo | S | done |
 | [EZ-017](EZ-017-rust-ci.md) Rust gates in CI | M0 | repo | M | done |
 | [EZ-018](EZ-018-git-hooks.md) git hooks and commit messages | M0 | repo | S | done |
-| [EZ-019](EZ-019-protocol-events.md) protocol events | M0 | ez-protocol | M | ready |
+| [EZ-019](EZ-019-protocol-events.md) protocol events | M0 | ez-protocol | M | done |
 | [EZ-020](EZ-020-crate-skeletons.md) M1 crate skeletons and `ez --version` | M0 | repo | M | ready |
 | [EZ-021](EZ-021-fake-provider.md) fake model provider | M1 | ez-models | S | ready |
 | [EZ-022](EZ-022-openai-compatible.md) OpenAI-compatible streaming | M1 | ez-models | M | ready |

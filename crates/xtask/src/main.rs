@@ -12,6 +12,7 @@ enum Action {
     Check,
     CommitMsg(String),
     Layers,
+    Schema,
     Setup,
 }
 
@@ -81,9 +82,10 @@ fn main() -> ExitCode {
         Ok(Action::Check) => check(),
         Ok(Action::CommitMsg(path)) => commit_msg::run(Some(&path)),
         Ok(Action::Layers) => layers::run(),
+        Ok(Action::Schema) => schema(),
         Ok(Action::Setup) => setup(),
         Err(()) => {
-            eprintln!("usage: cargo xtask check | layers | setup | commit-msg <file>");
+            eprintln!("usage: cargo xtask check | layers | schema | setup | commit-msg <file>");
             ExitCode::FAILURE
         }
     }
@@ -94,6 +96,7 @@ fn parse(args: &[String]) -> Result<Action, ()> {
     match args {
         [command] if command == "check" => Ok(Action::Check),
         [command] if command == "layers" => Ok(Action::Layers),
+        [command] if command == "schema" => Ok(Action::Schema),
         [command] if command == "setup" => Ok(Action::Setup),
         [command, path] if command == "commit-msg" => Ok(Action::CommitMsg(path.clone())),
         _ => Err(()),
@@ -124,6 +127,38 @@ fn check() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// Writes the schema the protocol crate generates to the file the repository keeps.
+fn schema() -> ExitCode {
+    const PATH: &str = "crates/ez-protocol/schema/event.json";
+    // Cargo sets CARGO_PKG_NAME for everything `cargo run` starts, and tools read it as their own package.
+    let output = match Command::new("cargo")
+        .args(["run", "--quiet", "--package", "ez-protocol", "--example", "schema"])
+        .env_remove("CARGO_PKG_NAME")
+        .output()
+    {
+        Ok(output) => output,
+        Err(error) => {
+            eprintln!("schema: could not start cargo: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if !output.status.success() {
+        eprint!("{}", String::from_utf8_lossy(&output.stderr));
+        eprintln!("schema: the protocol crate produced no schema");
+        return ExitCode::FAILURE;
+    }
+    match std::fs::write(PATH, &output.stdout) {
+        Ok(()) => {
+            println!("wrote {PATH}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("schema: could not write {PATH}: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// Installs the Rust components, the tools the gates need and the git hooks.
@@ -177,6 +212,11 @@ mod tests {
     #[test]
     fn reads_the_layers_command() {
         assert_eq!(parse(&args(&["layers"])), Ok(Action::Layers));
+    }
+
+    #[test]
+    fn reads_the_schema_command() {
+        assert_eq!(parse(&args(&["schema"])), Ok(Action::Schema));
     }
 
     #[test]
