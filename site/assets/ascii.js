@@ -1,10 +1,12 @@
-// Ray-marched ASCII objects for <pre class="asc" data-shape="raised|torus|crew" data-rows="N">.
+// Ray-marched ASCII objects for <pre class="asc" data-shape="raised|model|crew|torus|device" data-rows="N">; the no-WebGL fallback.
 (()=>{
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const RAMP=' .,:;-=+*x#%@';
 const box=(x,y,z,b,r)=>{const qx=Math.abs(x)-b+r,qy=Math.abs(y)-b+r,qz=Math.abs(z)-b+r;return Math.hypot(Math.max(qx,0),Math.max(qy,0),Math.max(qz,0))+Math.min(Math.max(qx,qy,qz),0)-r};
 const SH={
 raised:(x,y,z)=>{const a=box(x+.17,y+.17,z+.17,.5,.03),b=box(x-.51,y-.51,z-.51,.17,.02);return a<b?[a,0]:[b,1]},
+model:(x,y,z)=>{const a=Math.hypot(x,y,z)-.6,c=Math.cos(.45),s=Math.sin(.45),u=x*c+y*s,v=-x*s+y*c,b=Math.hypot(Math.hypot(u,z)-.9,v)-.05;return a<b?[a,0]:[b,1]},
+device:(x,y,z)=>{const qx=Math.abs(x)-.3,qy=Math.abs(y)-.72,d2=Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)-.14,dz=Math.abs(z)-.05,a=Math.min(Math.max(d2,dz),0)+Math.hypot(Math.max(d2,0),Math.max(dz,0))-.01,b=box(x,y-.7,z-.07,.1,.02);return a<b?[a,0]:[b,1]},
 torus:(x,y,z)=>{const q=Math.hypot(Math.hypot(x,z)-.62,y)-.27;return[q,y>.18?1:0]},
 crew:(x,y,z)=>{const a=Math.hypot(x,y-.42,z)-.3,b=Math.hypot(x+.46,y+.36,z)-.3,c=Math.hypot(x-.46,y+.36,z)-.3,m=Math.min(a,c);return b<m?[b,1]:[m,0]}
 };
