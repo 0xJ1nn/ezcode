@@ -1,0 +1,18 @@
+# Path labels for pull requests, applied by the triage workflow. Keep in step with the
+# packages listed in AGENTS.md, "Where to look".
+"pkg: protocol": [{ changed-files: [{ any-glob-to-any-file: "packages/protocol/**" }] }]
+"pkg: models": [{ changed-files: [{ any-glob-to-any-file: "packages/models/**" }] }]
+"pkg: core": [{ changed-files: [{ any-glob-to-any-file: "packages/core/**" }] }]
+"pkg: tools": [{ changed-files: [{ any-glob-to-any-file: "packages/tools/**" }] }]
+"pkg: agents": [{ changed-files: [{ any-glob-to-any-file: "packages/agents/**" }] }]
+"pkg: memory": [{ changed-files: [{ any-glob-to-any-file: "packages/memory/**" }] }]
+"pkg: skills": [{ changed-files: [{ any-glob-to-any-file: "packages/skills/**" }] }]
+"pkg: extensions": [{ changed-files: [{ any-glob-to-any-file: "packages/extensions/**" }] }]
+"pkg: motion": [{ changed-files: [{ any-glob-to-any-file: "packages/motion/**" }] }]
+"pkg: tui": [{ changed-files: [{ any-glob-to-any-file: "packages/tui/**" }] }]
+"pkg: cli": [{ changed-files: [{ any-glob-to-any-file: "packages/cli/**" }] }]
+"pkg: server": [{ changed-files: [{ any-glob-to-any-file: "packages/server/**" }] }]
+"app: desktop": [{ changed-files: [{ any-glob-to-any-file: "apps/desktop/**" }] }]
+site: [{ changed-files: [{ any-glob-to-any-file: "site/**" }] }]
+repo: [{ changed-files: [{ any-glob-to-any-file: [".github/**", "scripts/**"] }] }]
+documentation: [{ changed-files: [{ any-glob-to-any-file: ["docs/**", "**/*.md"] }] }]
