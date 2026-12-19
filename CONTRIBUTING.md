@@ -11,31 +11,31 @@ Thank you for helping. ezCODE is built by people and by coding agents working fr
 
 ## Setup
 
-You need Node 22.19 or newer and git.
+You need git and [rustup](https://rustup.rs). The repo pins its Rust version in `rust-toolchain.toml`, so rustup fetches the right one on first build.
 
 ```sh
 git clone https://github.com/0xJ1nn/ezcode.git
 cd ezcode
-npm ci --ignore-scripts
-npm run check
+cargo xtask setup
+cargo xtask check
 ```
 
-`npm run check` runs every gate CI runs except the full test suite. lefthook runs it before each commit.
+`cargo xtask check` runs every gate CI runs. lefthook runs the fast ones before each commit. Until the Cargo workspace lands, the only gate is `node scripts/check-repo.mjs`, which needs Node 22.19 or newer.
 
 ## Making a change
 
 1. Branch from `main`, named after the card: `ez-014-read-tool`.
 2. Change only the files the card lists, and write tests with the code.
-3. Run `npm run check` and `npm test` until both are clean.
+3. Run `cargo xtask check` until it is clean.
 4. Commit with a conventional message and one scope: `feat(tools): add search tool`.
-5. Add a changeset with `npx changeset` if a published package changed.
+5. Add a line to `CHANGELOG.md` under "Unreleased" if users will notice the change.
 6. Open a PR and fill in every heading of the template.
 
 ## Pull requests
 
 - One card or issue per PR, one logical change.
 - CI must be green. A red check is fixed in the code, never by weakening the check.
-- Any visible change includes a capture: terminal output as text, UI as a screenshot or GIF.
+- Any visible change includes a capture: terminal output as text, UI as a screenshot or GIF. A screen change shows the design and the build side by side.
 - Maintainers review intent and design; the gates cover style. Expect one round of notes at most for a well-scoped card.
 
 ## Using coding agents
