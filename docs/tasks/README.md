@@ -34,7 +34,7 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | Card | Milestone | Crate | Size | Status |
 |---|---|---|---|---|
 | [EZ-015](EZ-015-cargo-workspace.md) Cargo workspace and cargo xtask | M0 | repo | M | done |
-| [EZ-016](EZ-016-layer-check.md) layer check | M0 | repo | S | ready |
+| [EZ-016](EZ-016-layer-check.md) layer check | M0 | repo | S | done |
 | [EZ-017](EZ-017-rust-ci.md) Rust gates in CI | M0 | repo | M | ready |
 | [EZ-018](EZ-018-git-hooks.md) git hooks and commit messages | M0 | repo | S | ready |
 | [EZ-019](EZ-019-protocol-events.md) protocol events | M0 | ez-protocol | M | ready |
