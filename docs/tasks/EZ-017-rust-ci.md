@@ -3,7 +3,7 @@ id: EZ-017
 title: Run the Rust gates in CI
 milestone: M0
 crate: repo
-status: ready
+status: done
 size: M
 depends_on: [EZ-015, EZ-016]
 ---

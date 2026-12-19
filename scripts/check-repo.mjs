@@ -27,6 +27,7 @@ const TOP_FILES = new Set([
 	"TRADEMARK.md",
 	"biome.json",
 	"commitlint.config.js",
+	"deny.toml",
 	"knip.json",
 	"lefthook.yml",
 	"package-lock.json",
