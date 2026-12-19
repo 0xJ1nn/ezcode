@@ -40,7 +40,7 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-005](EZ-005-changesets.md) changesets and release notes | M0 | root | S | ready |
 | [EZ-006](EZ-006-protocol-events.md) protocol events | M0 | protocol | M | ready |
 | [EZ-007](EZ-007-package-skeletons.md) M1 package skeletons | M0 | all | M | ready |
-| [EZ-008](EZ-008-site-pages.md) site on GitHub Pages | M0 | site | S | ready |
+| [EZ-008](EZ-008-site-pages.md) site on Cloudflare Pages | M0 | site | S | ready |
 | [EZ-010](EZ-010-fake-provider.md) fake provider | M1 | models | S | ready |
 | [EZ-011](EZ-011-models-adapter.md) models adapter | M1 | models | M | ready |
 | [EZ-013](EZ-013-motion-frames.md) motion frame functions | M1 | motion | M | ready |
