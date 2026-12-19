@@ -3,7 +3,7 @@ id: EZ-016
 title: Check crate layers with cargo xtask layers
 milestone: M0
 crate: repo
-status: ready
+status: done
 size: S
 depends_on: [EZ-015]
 ---

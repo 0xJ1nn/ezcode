@@ -1,5 +1,7 @@
 //! The repository's task runner: one command for the gates a change must pass.
 
+mod layers;
+
 use std::env;
 use std::process::{Command, ExitCode};
 
@@ -7,6 +9,7 @@ use std::process::{Command, ExitCode};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Action {
     Check,
+    Layers,
     Setup,
 }
 
@@ -30,6 +33,11 @@ const GATES: &[Gate] = &[
         args: &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
     },
     Gate {
+        name: "cargo xtask layers",
+        program: "cargo",
+        args: &["xtask", "layers"],
+    },
+    Gate {
         name: "cargo test",
         program: "cargo",
         args: &["test", "--workspace"],
@@ -44,18 +52,20 @@ const GATES: &[Gate] = &[
 fn main() -> ExitCode {
     match parse(env::args().nth(1).as_deref()) {
         Ok(Action::Check) => check(),
+        Ok(Action::Layers) => layers::run(),
         Ok(Action::Setup) => setup(),
         Err(()) => {
-            eprintln!("usage: cargo xtask check | setup");
+            eprintln!("usage: cargo xtask check | layers | setup");
             ExitCode::FAILURE
         }
     }
 }
 
-/// Reads the subcommand, refusing anything but the two this crate knows.
+/// Reads the subcommand, refusing anything but the three this crate knows.
 fn parse(command: Option<&str>) -> Result<Action, ()> {
     match command {
         Some("check") => Ok(Action::Check),
+        Some("layers") => Ok(Action::Layers),
         Some("setup") => Ok(Action::Setup),
         _ => Err(()),
     }
@@ -103,6 +113,11 @@ mod tests {
     #[test]
     fn reads_the_check_command() {
         assert_eq!(parse(Some("check")), Ok(Action::Check));
+    }
+
+    #[test]
+    fn reads_the_layers_command() {
+        assert_eq!(parse(Some("layers")), Ok(Action::Layers));
     }
 
     #[test]
