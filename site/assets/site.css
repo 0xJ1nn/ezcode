@@ -78,6 +78,19 @@ pre.big{font-size:clamp(8px,1.22vw,15px);line-height:1.02}
 footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--mut);font-size:14px}
 footer .row{flex-wrap:wrap}
 footer .wm{font-size:17px;color:var(--ink)}
+.stage{position:relative;display:grid;align-items:center;min-height:clamp(340px,46vw,580px)}
+.stage canvas{position:absolute;inset:0 0 56px;width:100%;height:calc(100% - 56px);opacity:0;transition:opacity .32s ease;cursor:grab;touch-action:pan-y}
+.stage canvas:active{cursor:grabbing}
+.stage.live canvas{opacity:1}.stage.live pre.big{visibility:hidden}
+.modes{position:absolute;left:0;right:0;bottom:0;display:none;justify-content:center;gap:6px;flex-wrap:wrap}
+.stage.live .modes{display:flex}
+.modes button{position:relative;overflow:hidden;font:500 12px var(--fm);color:var(--mut);background:transparent;border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer;transition:color .2s,border-color .2s}
+.modes button:hover{color:var(--ink)}
+.modes button[aria-pressed=true]{color:var(--ink);border-color:#3a3a3f}
+.modes button[data-auto][aria-pressed=true]{color:var(--acc);border-color:rgba(91,140,255,.45)}
+.modes i{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--acc)}
+.stage.auto .modes [aria-pressed=true] i{animation:fill var(--step,7s) linear forwards}
+@keyframes fill{to{width:100%}}
 @media(max-width:900px){.hero .wrap{grid-template-columns:1fr}pre.big{font-size:8px}.pillars,.road{grid-template-columns:1fr}.feats{grid-template-columns:1fr 1fr}.feats div:nth-child(4n){border-right:1px solid var(--line)}.feats div:nth-child(2n){border-right:0}.feats div:nth-last-child(-n+4){border-bottom:1px solid var(--line)}.feats div:nth-last-child(-n+2){border-bottom:0}.tgrid{grid-template-columns:1fr}}
-@media(max-width:560px){.nav nav a:not(.gh){display:none}.feats{grid-template-columns:1fr}.feats div{border-right:0!important;border-bottom:1px solid var(--line)!important}.feats div:last-child{border-bottom:0!important}.tbar span:last-child{display:none}}
+@media(max-width:560px){.stage{min-height:400px}.stage canvas{inset:0 0 92px;height:calc(100% - 92px)}.modes{gap:5px}.modes button{padding:6px 10px;font-size:11px}.nav nav a:not(.gh){display:none}.feats{grid-template-columns:1fr}.feats div{border-right:0!important;border-bottom:1px solid var(--line)!important}.feats div:last-child{border-bottom:0!important}.tbar span:last-child{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
