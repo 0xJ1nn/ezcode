@@ -1,14 +1,16 @@
 //! The repository's task runner: one command for the gates a change must pass.
 
+mod commit_msg;
 mod layers;
 
 use std::env;
 use std::process::{Command, ExitCode};
 
 /// A subcommand `cargo xtask` accepts.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum Action {
     Check,
+    CommitMsg(String),
     Layers,
     Setup,
 }
@@ -74,23 +76,26 @@ const SETUP: &[Step] = &[
 ];
 
 fn main() -> ExitCode {
-    match parse(env::args().nth(1).as_deref()) {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match parse(&args) {
         Ok(Action::Check) => check(),
+        Ok(Action::CommitMsg(path)) => commit_msg::run(Some(&path)),
         Ok(Action::Layers) => layers::run(),
         Ok(Action::Setup) => setup(),
         Err(()) => {
-            eprintln!("usage: cargo xtask check | layers | setup");
+            eprintln!("usage: cargo xtask check | layers | setup | commit-msg <file>");
             ExitCode::FAILURE
         }
     }
 }
 
-/// Reads the subcommand, refusing anything but the three this crate knows.
-fn parse(command: Option<&str>) -> Result<Action, ()> {
-    match command {
-        Some("check") => Ok(Action::Check),
-        Some("layers") => Ok(Action::Layers),
-        Some("setup") => Ok(Action::Setup),
+/// Reads the subcommand and the file commit-msg takes, refusing anything this crate does not know.
+fn parse(args: &[String]) -> Result<Action, ()> {
+    match args {
+        [command] if command == "check" => Ok(Action::Check),
+        [command] if command == "layers" => Ok(Action::Layers),
+        [command] if command == "setup" => Ok(Action::Setup),
+        [command, path] if command == "commit-msg" => Ok(Action::CommitMsg(path.clone())),
         _ => Err(()),
     }
 }
@@ -121,7 +126,7 @@ fn check() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Installs the Rust components and the tools the gates need.
+/// Installs the Rust components, the tools the gates need and the git hooks.
 fn setup() -> ExitCode {
     for step in SETUP {
         println!("== {}", step.name);
@@ -129,32 +134,72 @@ fn setup() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    println!("The git hooks also need lefthook.");
+    println!("== lefthook install");
+    if !install_hooks() {
+        return ExitCode::FAILURE;
+    }
     ExitCode::SUCCESS
+}
+
+/// Installs the git hooks, and explains how to get lefthook when the machine lacks it.
+fn install_hooks() -> bool {
+    match Command::new("lefthook").arg("install").status() {
+        Ok(status) if status.success() => true,
+        Ok(_) => {
+            eprintln!("lefthook install failed");
+            false
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            println!("lefthook is not installed: run `brew install lefthook`, then `cargo xtask setup` again");
+            true
+        }
+        Err(error) => {
+            eprintln!("could not start lefthook: {error}");
+            false
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Action, parse};
 
+    /// The arguments of a cargo xtask call, without the binary name.
+    fn args(args: &[&str]) -> Vec<String> {
+        args.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
     #[test]
     fn reads_the_check_command() {
-        assert_eq!(parse(Some("check")), Ok(Action::Check));
+        assert_eq!(parse(&args(&["check"])), Ok(Action::Check));
     }
 
     #[test]
     fn reads_the_layers_command() {
-        assert_eq!(parse(Some("layers")), Ok(Action::Layers));
+        assert_eq!(parse(&args(&["layers"])), Ok(Action::Layers));
     }
 
     #[test]
     fn reads_the_setup_command() {
-        assert_eq!(parse(Some("setup")), Ok(Action::Setup));
+        assert_eq!(parse(&args(&["setup"])), Ok(Action::Setup));
+    }
+
+    #[test]
+    fn reads_the_commit_msg_command_and_its_file() {
+        assert_eq!(
+            parse(&args(&["commit-msg", ".git/COMMIT_EDITMSG"])),
+            Ok(Action::CommitMsg(".git/COMMIT_EDITMSG".to_owned()))
+        );
     }
 
     #[test]
     fn refuses_an_unknown_command() {
-        assert_eq!(parse(Some("publish")), Err(()));
-        assert_eq!(parse(None), Err(()));
+        assert_eq!(parse(&args(&["publish"])), Err(()));
+        assert_eq!(parse(&args(&[])), Err(()));
+    }
+
+    #[test]
+    fn refuses_commit_msg_without_a_file() {
+        assert_eq!(parse(&args(&["commit-msg"])), Err(()));
     }
 }
