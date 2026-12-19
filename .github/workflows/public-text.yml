@@ -43,4 +43,5 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: git log --format='Author: %an <%ae>%n%n%B%x00' "$BASE..$HEAD" | node scripts/check-public-text.mjs commits
+        run: |
+          git log --format='Author: %an <%ae>%n%n%B%x00' "$BASE..$HEAD" | node scripts/check-public-text.mjs commits
