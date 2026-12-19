@@ -1,5 +1,17 @@
 # Licenses, advisories and duplicate crates the repository allows.
 
+# Only the platforms ezCODE ships for. Crates that only other targets pull in stay
+# in Cargo.lock but are never built, so their licenses are not checked.
+[graph]
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-pc-windows-msvc",
+    "x86_64-pc-windows-msvc",
+]
+
 [advisories]
 version = 2
 yanked = "deny"
