@@ -3,7 +3,7 @@ id: EZ-020
 title: Add the M1 crate skeletons and ez --version
 milestone: M0
 crate: repo
-status: ready
+status: done
 size: M
 depends_on: [EZ-015, EZ-016]
 ---
