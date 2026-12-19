@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Rules for anyone changing this repository: people, Claude, DeepSeek, GLM, Qwen, Kimi or any other model. Read this file first, then the `AGENTS.md` of the package you are working in. Nothing else is required reading.
+Rules for anyone changing this repository: people and coding agents alike, whatever the model or harness. Read this file first, then the `AGENTS.md` of the package you are working in. Nothing else is required reading.
 
 ezCODE is an open-source agentic coding ecosystem: any model, any agent, any device. It is built on the [pi](https://github.com/earendil-works/pi) engine packages and ships as the `ez` CLI first, then a desktop app, then mobile.
 
@@ -85,6 +85,17 @@ Never:
 - A new command, flag or config key ships in the same PR as its docs.
 - When behaviour changes, rewrite the doc that describes it. Docs describe the present; history lives in git and the changelog.
 
+## Public text
+
+This repository, its commit messages, PR titles and bodies, issues and comments are read by people who were not in your session. Everything here is finished text written for them.
+
+- Say what changed and why. Do not narrate the work ("Let me...", "Now I will..."), apologise, or paste model reasoning.
+- The person who opens a PR is its author. No `Co-Authored-By` lines or "generated with" footers for tools, no commits authored as a tool, no links to agent sessions, chats or artifacts.
+- Notes, plans, handoffs, prompts, transcripts and design exports stay on your machine. So do agent and editor settings (`.claude/`, `.opencode/`, `.cursor/` and the rest); `.gitignore` lists them.
+- No local paths such as `/Users/<name>/` and no secrets.
+
+PRs are squash-merged: the PR title becomes the commit subject on `main` and must be a conventional commit (`fix(tui): keep prompt focus after resize`); the body becomes its message. `scripts/check-repo.mjs` checks files and the `public-text` workflow checks PR text and commits, with the rules in `scripts/public-text-rules.mjs`.
+
 ## Tests
 
 - Vitest. One test file next to each source file: `read-file.ts` and `read-file.test.ts`.
@@ -119,7 +130,8 @@ Never:
 | Tests | `vitest run` | Behaviour regressions |
 | Dead code | `knip` | Unused files, exports and dependencies |
 | Boundaries | `dependency-cruiser` | Upward imports, pi outside its adapter, cycles |
-| Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, bare TODOs, commented-out code, emojis and AI notes, oversized files, missing package `AGENTS.md` |
+| Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, agent settings, design exports, session links, local paths, bare TODOs, commented-out code, emojis and AI notes, oversized files, missing package `AGENTS.md` |
+| Public text | `public-text` workflow | PR titles that are not conventional commits, empty PR template headings, tool credits, session links, narration and local paths in PR text and commit messages |
 | Commits | `commitlint` | Messages that break the convention |
 
 A red check is never fixed by weakening the check. Fix the code, or ask.

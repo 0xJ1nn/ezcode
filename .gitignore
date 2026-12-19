@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+
+# Personal agent, editor and harness settings. Shared rules live in AGENTS.md.
+.claude/
+.opencode/
+.hermes/
+.cursor/
+.codex/
+.gemini/
+.windsurf/
+.continue/
+.roo/
+.kilocode/
+.cline/
+.clinerules/
+.serena/
+.aider*
+.specstory/
+*.local.md
