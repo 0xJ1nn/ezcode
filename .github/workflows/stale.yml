@@ -1,0 +1,31 @@
+name: stale
+
+# Closes issues and pull requests that wait on their author. Only items a maintainer has
+# labelled needs-info are touched; nothing else ever goes stale.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          only-labels: needs-info
+          days-before-stale: 14
+          days-before-close: 7
+          stale-issue-label: stale
+          stale-pr-label: stale
+          remove-stale-when-updated: true
+          labels-to-remove-when-unstale: needs-info
+          stale-issue-message: "This issue is waiting for the information a maintainer asked for. It will close in 7 days without a reply; reply any time to keep it open."
+          stale-pr-message: "This pull request is waiting for changes a maintainer asked for. It will close in 7 days without an update; push or reply any time to keep it open."
+          close-issue-message: "Closed for now because the requested information did not arrive. Reply with it and a maintainer will reopen the issue."
+          close-pr-message: "Closed for now because the requested changes did not arrive. Push them and reopen, or reply, and a maintainer will take another look."

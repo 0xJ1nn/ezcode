@@ -1,0 +1,34 @@
+name: slop
+
+# A maintainer adds the slop label to a pull request that was generated without care and not
+# reviewed by its author. This closes it with an explanation. Maintainers are never affected.
+
+on:
+  pull_request_target:
+    types: [labeled]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    if: >-
+      github.event.label.name == 'slop' &&
+      github.event.pull_request.state == 'open' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const issue_number = context.payload.pull_request.number;
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number,
+              body: [
+                "Thanks for your interest in ezCODE. This pull request is closed because it reads as generated without review: it does not follow the template, the card, or the rules in AGENTS.md, or its author could not explain it.",
+                "",
+                "You are welcome to use any coding agent, but you are responsible for every line you submit. If you believe this was a mistake, reply here with what the change does and how you verified it, and a maintainer will take another look.",
+              ].join("\n"),
+            });
+            await github.rest.pulls.update({ ...context.repo, pull_number: issue_number, state: "closed" });
