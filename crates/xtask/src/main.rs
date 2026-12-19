@@ -33,7 +33,15 @@ const GATES: &[Step] = &[
     Step {
         name: "cargo clippy",
         program: "cargo",
-        args: &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        args: &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ],
     },
     Step {
         name: "cargo xtask layers",
@@ -43,7 +51,7 @@ const GATES: &[Step] = &[
     Step {
         name: "cargo test",
         program: "cargo",
-        args: &["test", "--workspace"],
+        args: &["test", "--workspace", "--all-features"],
     },
     Step {
         name: "cargo deny",

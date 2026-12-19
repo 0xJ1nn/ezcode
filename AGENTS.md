@@ -127,8 +127,8 @@ Code ported from another project (pi, a crate, anywhere) names its source path, 
 | Gate | Tool | Catches |
 |---|---|---|
 | Format | `cargo fmt --check` | Style drift |
-| Lint | `cargo clippy --all-targets -- -D warnings` | Suspicious patterns, `unwrap` and the workspace lint list |
-| Tests | `cargo test --workspace` | Behaviour regressions |
+| Lint | `cargo clippy --all-targets --all-features -- -D warnings` | Suspicious patterns, `unwrap` and the workspace lint list |
+| Tests | `cargo test --workspace --all-features` | Behaviour regressions |
 | Dependencies | `cargo deny check` | Licenses, advisories, duplicates |
 | Unused dependencies | `cargo machete` | Dependencies nothing uses |
 | Boundaries | `cargo xtask layers` | Upward dependencies between crates |
