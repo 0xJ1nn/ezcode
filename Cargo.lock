@@ -19,6 +19,11 @@ version = "0.1.0"
 [[package]]
 name = "ez-models"
 version = "0.1.0"
+dependencies = [
+ "ez-protocol",
+ "futures-core",
+ "serde_json",
+]
 
 [[package]]
 name = "ez-motion"
@@ -41,6 +46,12 @@ version = "0.1.0"
 [[package]]
 name = "ez-tui"
 version = "0.1.0"
+
+[[package]]
+name = "futures-core"
+version = "0.3.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
 
 [[package]]
 name = "itoa"
