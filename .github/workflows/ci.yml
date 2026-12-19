@@ -14,26 +14,31 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - name: Install the toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - name: Cache cargo and the build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          node-version: 22
-          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          path: |
+            ~/.cargo
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
 
-      - name: Check repository layout
-        run: node scripts/check-repo.mjs
+      - name: Install the gate tools
+        run: cargo xtask setup
 
-      - name: Install dependencies
-        if: hashFiles('package-lock.json') != ''
-        run: npm ci --ignore-scripts
-
-      - name: Check
-        if: hashFiles('package-lock.json') != ''
-        run: npm run check
-
-      - name: Test
-        if: hashFiles('package-lock.json') != ''
-        run: npm test
+      - name: Run the gates
+        run: cargo xtask check

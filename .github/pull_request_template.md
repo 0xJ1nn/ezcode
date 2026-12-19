@@ -13,7 +13,7 @@ Before and after captures for any UI or terminal-output change. Use a GIF or scr
 ### Checklist
 
 - [ ] One logical change
-- [ ] `npm run check` passes
+- [ ] `cargo xtask check` passes
 - [ ] Tests added or updated where behaviour changed
 - [ ] Docs updated if behaviour or commands changed
 - [ ] No new dependency, or the new dependency is explained in this PR
