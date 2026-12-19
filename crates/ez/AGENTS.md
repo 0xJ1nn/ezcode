@@ -1,0 +1,20 @@
+# ez
+
+Layer 4, the binary a user runs: the argument surface, the TUI, print mode (`-p`) and JSON mode. Every other crate is a library this one starts.
+
+## Belongs here
+
+- Reading the arguments and choosing the surface: the TUI, print mode or JSON mode.
+- The exit codes a script sees.
+- `anyhow` for the errors a person reads on a terminal.
+
+## Does not belong here
+
+- The turn loop, config or permissions: `ez-core`.
+- Any screen: `ez-tui`.
+- Code another crate would use: this crate depends on the others, and nothing depends on it.
+
+## Rules
+
+- `anyhow` belongs in this binary only; the crates it calls return typed errors.
+- A command, flag or exit code ships with its docs in the same change.
