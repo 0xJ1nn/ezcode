@@ -134,7 +134,7 @@ demos/        VHS tapes and the GIFs recorded from them
 docs/         architecture, roadmap, task cards
 packages/     the npm workspaces, one job each
 scripts/      repo checks and release tooling
-site/         the landing page, deployed to GitHub Pages
+site/         the landing page, deployed to Cloudflare Pages
 vendor/       patched upstream packages, only with PATCHES.md
 ```
 
