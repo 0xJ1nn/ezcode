@@ -1,0 +1,11 @@
+# The hooks lefthook installs; cargo xtask setup runs the install.
+pre-commit:
+  jobs:
+    - name: format
+      run: cargo fmt --all --check
+    - name: repo
+      run: node scripts/check-repo.mjs
+commit-msg:
+  jobs:
+    - name: message
+      run: cargo xtask commit-msg {1}
