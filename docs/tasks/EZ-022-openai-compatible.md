@@ -3,7 +3,7 @@ id: EZ-022
 title: Stream from OpenAI-compatible chat APIs
 milestone: M1
 crate: ez-models
-status: ready
+status: done
 size: M
 depends_on: [EZ-021]
 ---

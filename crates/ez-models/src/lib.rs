@@ -1,8 +1,10 @@
 //! Model providers: logins, the model catalog, and streaming over the API formats they share.
 
+pub mod openai_chat;
 pub mod provider;
 
 #[cfg(feature = "fake")]
 pub mod fake;
 
+pub use openai_chat::OpenAiChat;
 pub use provider::{Provider, Request};
