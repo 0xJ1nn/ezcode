@@ -6,7 +6,7 @@ import { basename, extname, join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 
-const TOP_DIRS = new Set([".changeset", ".github", "apps", "assets", "demos", "docs", "packages", "scripts", "site", "vendor"]);
+const TOP_DIRS = new Set([".cargo", ".changeset", ".github", "assets", "crates", "demos", "docs", "scripts", "site", "vendor"]);
 const TOP_FILES = new Set([
 	".dependency-cruiser.cjs",
 	".editorconfig",
@@ -15,6 +15,8 @@ const TOP_FILES = new Set([
 	".npmrc",
 	".nvmrc",
 	"AGENTS.md",
+	"Cargo.lock",
+	"Cargo.toml",
 	"CHANGELOG.md",
 	"CLAUDE.md",
 	"CODE_OF_CONDUCT.md",
@@ -29,13 +31,15 @@ const TOP_FILES = new Set([
 	"lefthook.yml",
 	"package-lock.json",
 	"package.json",
+	"rust-toolchain.toml",
+	"rustfmt.toml",
 	"tsconfig.base.json",
 	"tsconfig.json",
 	"vitest.config.ts",
 ]);
 
-const CODE = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".css"]);
-const TEXT = new Set([...CODE, ".md", ".json", ".yml", ".yaml", ".html", ".tape", ".svg"]);
+const CODE = new Set([".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css"]);
+const TEXT = new Set([...CODE, ".md", ".json", ".toml", ".yml", ".yaml", ".html", ".tape", ".svg"]);
 const MAX_LINES = 400;
 
 const STRAY_NAME = /^(notes?|todo|plans?|scratch|tmp|temp|untitled)([.-]|$)|\.(log|orig|bak|rej|swp)$|^\.DS_Store$/i;
@@ -93,13 +97,12 @@ for (const file of files) {
 	});
 }
 
-for (const group of ["packages", "apps"]) {
-	if (!existsSync(join(ROOT, group))) continue;
-	for (const name of readdirSync(join(ROOT, group))) {
-		const dir = `${group}/${name}`;
+if (existsSync(join(ROOT, "crates"))) {
+	for (const name of readdirSync(join(ROOT, "crates"))) {
+		const dir = `crates/${name}`;
 		if (!statSync(join(ROOT, dir)).isDirectory()) continue;
-		for (const required of ["AGENTS.md", "package.json"]) {
-			if (!files.includes(`${dir}/${required}`)) report(dir, 0, "package", `missing ${required}`);
+		for (const required of ["AGENTS.md", "Cargo.toml"]) {
+			if (!files.includes(`${dir}/${required}`)) report(dir, 0, "crate", `missing ${required}`);
 		}
 	}
 }

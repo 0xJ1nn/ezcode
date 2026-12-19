@@ -3,7 +3,7 @@ id: EZ-015
 title: Set up the Cargo workspace and cargo xtask
 milestone: M0
 crate: repo
-status: ready
+status: done
 size: M
 depends_on: []
 ---
