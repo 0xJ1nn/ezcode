@@ -1,0 +1,4 @@
+data: {"id":"chatcmpl-4","object":"chat.completion.chunk","created":1766186403,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":"The file"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-4","object":"chat.completion.chunk","created":1766186403,"model":"gpt-4o-mini","choices":[{"index":0,"delta":{"content":" is"},"finish_reason":null}]}
+
