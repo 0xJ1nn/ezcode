@@ -39,7 +39,7 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-018](EZ-018-git-hooks.md) git hooks and commit messages | M0 | repo | S | done |
 | [EZ-019](EZ-019-protocol-events.md) protocol events | M0 | ez-protocol | M | done |
 | [EZ-020](EZ-020-crate-skeletons.md) M1 crate skeletons and `ez --version` | M0 | repo | M | done |
-| [EZ-021](EZ-021-fake-provider.md) fake model provider | M1 | ez-models | S | ready |
+| [EZ-021](EZ-021-fake-provider.md) fake model provider | M1 | ez-models | S | done |
 | [EZ-022](EZ-022-openai-compatible.md) OpenAI-compatible streaming | M1 | ez-models | M | ready |
 | [EZ-023](EZ-023-read-tool.md) read tool | M1 | ez-tools | S | ready |
 | [EZ-024](EZ-024-motion-frames.md) first loaders | M1 | ez-motion | M | draft |

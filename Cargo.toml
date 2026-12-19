@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/0xJ1nn/ezcode"
 
 [workspace.dependencies]
+futures-core = "=0.3.34"
 schemars = { version = "=1.2.3", features = ["derive"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"

@@ -3,7 +3,7 @@ id: EZ-021
 title: Add the fake model provider
 milestone: M1
 crate: ez-models
-status: ready
+status: done
 size: S
 depends_on: [EZ-019, EZ-020]
 ---
