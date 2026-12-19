@@ -3,7 +3,7 @@ id: EZ-023
 title: Add the read tool
 milestone: M1
 crate: ez-tools
-status: ready
+status: done
 size: S
 depends_on: [EZ-019, EZ-020]
 ---
