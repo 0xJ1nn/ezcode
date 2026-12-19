@@ -9,6 +9,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
+name = "ez"
+version = "0.1.0"
+
+[[package]]
+name = "ez-core"
+version = "0.1.0"
+
+[[package]]
+name = "ez-models"
+version = "0.1.0"
+
+[[package]]
+name = "ez-motion"
+version = "0.1.0"
+
+[[package]]
 name = "ez-protocol"
 version = "0.0.0"
 dependencies = [
@@ -17,6 +33,14 @@ dependencies = [
  "serde_json",
  "thiserror",
 ]
+
+[[package]]
+name = "ez-tools"
+version = "0.1.0"
+
+[[package]]
+name = "ez-tui"
+version = "0.1.0"
 
 [[package]]
 name = "itoa"
