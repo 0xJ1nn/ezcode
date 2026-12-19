@@ -3,7 +3,7 @@ id: EZ-018
 title: Add git hooks and the commit message check
 milestone: M0
 crate: repo
-status: ready
+status: done
 size: S
 depends_on: [EZ-015]
 ---
