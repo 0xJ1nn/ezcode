@@ -1,63 +1,87 @@
 # Architecture
 
-ezCODE is a TypeScript monorepo of small npm workspaces. Each package has one job, a public `index.ts`, and its own `AGENTS.md`. This page explains the shape and the reasons for it; the rules themselves are in [`AGENTS.md`](../AGENTS.md).
+ezCODE is one Cargo workspace of small crates, built into a single `ez` binary. Each crate has one job, a small public API in its `lib.rs`, and its own `AGENTS.md`. This page explains the shape and the reasons for it; the rules themselves are in [`AGENTS.md`](../AGENTS.md).
+
+## Why Rust
+
+The aim is the fastest and most pleasant AI coding tool there is, on any machine. A native binary starts in milliseconds, draws every key within a frame, sits near zero CPU while it waits, and installs without a runtime. Rust also lets the browser, desktop and phone tools, the sandbox and the language servers live in the same codebase as the terminal UI, instead of beside it.
 
 ## Layers
 
 ```
-4  surfaces    cli · tui · server · apps/desktop · site
-3  features    agents · memory · skills · extensions · motion
-2  engine      core · models · tools
-1  contracts   protocol
+4  surfaces    ez · ez-tui · ez-server · site
+3  features    ez-crew · ez-memory · ez-skills · ez-ext · ez-motion · ez-lsp · ez-index · ez-bench
+2  engine      ez-core · ez-models · ez-tools · ez-sandbox
+1  contracts   ez-protocol
 ```
 
-Imports point down only, and a package is reached only through its `index.ts`. dependency-cruiser enforces both. The point is that any one package can be understood, tested and changed by reading it and the layers below it, which keeps each task small enough for one person or one model.
+A crate depends only on crates in lower layers, or on crates in its own layer through their public API. A repo check reads `cargo metadata` and fails the build otherwise. The point is that any one crate can be understood, tested and changed by reading it and the layers below it, which keeps each task small enough for one person or one model.
 
-## Packages
+## Crates
 
-| Package | Layer | Job | Arrives |
+| Crate | Layer | Job | Arrives |
 |---|---|---|---|
-| `protocol` | 1 | Zod schemas and inferred types for events, messages, config and the server wire format | M0 |
-| `models` | 2 | Provider login, model catalog and streaming, as a thin adapter over `pi-ai`; local models through Ollama and LM Studio | M1 |
-| `core` | 2 | Sessions, the turn loop over `pi-agent-core`, permissions, config loading, the event bus | M1 |
-| `tools` | 2 | `read`, `write`, `edit`, `shell`, `search`; each tool is one file with its schema and tests | M1 |
-| `motion` | 3 | The loader library: ASCII 3D, spinners, scenes, progress, as pure frame functions | M1 |
-| `tui` | 4 | The terminal UI on `pi-tui`: chat, agents pane, log, prompt, themes | M1 |
-| `cli` | 4 | The `ez` binary: commands, flags, print and JSON modes | M1 |
-| `agents` | 3 | Profiles, crews, handoff, approvals, plan mode | M2 |
-| `memory` | 3 | The Markdown vault, learnings, recall with citations | M3 |
-| `skills` | 3 | `SKILL.md` discovery, loading and install | M3 |
-| `extensions` | 3 | Extension API, packages, themes, loader packs, MCP client | M4 |
-| `server` | 4 | Local HTTP and WebSocket API over `core`, for desktop and later mobile | M6 |
-| `apps/desktop` | 4 | The desktop app | M6 |
+| `ez-protocol` | 1 | Events, messages, config and wire types (serde), with the JSON Schema generated from them (schemars) | M0 |
+| `ez-models` | 2 | Provider logins, the model catalog, streaming over the six API formats providers share, local models through Ollama and LM Studio | M1 |
+| `ez-core` | 2 | Sessions, the turn loop, permissions, config loading, checkpoints for rewind, the event bus | M1 |
+| `ez-tools` | 2 | `read`, `edit`, `write`, `shell` (in a pty), `search`, `web`, `git`; each tool is one module with its schema and tests | M1 |
+| `ez-motion` | 3 | The loader library: ASCII 3D, spinners, scenes and progress as pure frame functions, ported from the brand's own code | M1 |
+| `ez-tui` | 4 | The full-screen terminal UI on ratatui and crossterm: transcript, stage, crew list, dialogs, mouse and keys | M1 |
+| `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | M1 |
+| `ez-bench` | 3 | Real tasks in real repos, scored on pass rate, tokens, cost and time; a release cannot ship if it gets worse | M1 |
+| `ez-sandbox` | 2 | Seatbelt on macOS, Landlock and seccomp on Linux, a restricted token on Windows | M2 |
+| `ez-crew` | 3 | Roles, the crew channel, helpers, hand off, missions, plan mode, worktrees and merges | M2 |
+| `ez-lsp` | 3 | Language-server diagnostics after each edit | M2 |
+| `ez-ext` | 3 | MCP client, hooks, user commands; later Rune scripts and WebAssembly plugins | M2 |
+| `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | M3 |
+| `ez-skills` | 3 | `SKILL.md` discovery, loading and install | M3 |
+| `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | M3 |
+| `ez-server` | 4 | A local HTTP and WebSocket API over `ez-core`, for the desktop app, the phone and editors | M6 |
+| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | M3, M4 |
 
-## Built on pi
+## The terminal UI
 
-[pi](https://github.com/earendil-works/pi) already ships a multi-provider model API, an agent runtime and a fast terminal UI library as separate MIT-licensed npm packages. ezCODE depends on them instead of forking them:
+`ez-tui` is one loop over three inputs: terminal events, events from `ez-core`, and animation ticks. State is one enum per screen; input becomes commands from a single registry, so every action has a key, a click target and a palette entry, and tests can check each command has all three. Rendering is a pure function of state into ratatui's buffer, which makes every screen testable as text.
 
-| pi package | Used by | Why |
-|---|---|---|
-| `@earendil-works/pi-ai` | `models` | One API over OpenAI, Anthropic, Google, local models and more |
-| `@earendil-works/pi-agent-core` | `core` | The agent runtime: tool calling and state |
-| `@earendil-works/pi-tui` | `tui` | Terminal rendering with differential updates |
+```
+ez-tui/src/
+  app.rs        the loop: input, core events, ticks
+  store/        state per screen, and the reducer
+  commands/     the registry of every action
+  input/        keymap and pointer
+  theme/        the Void, Paper and 16-colour looks
+  kit/          pane, button, tabs, list, toast, key bar, stage, scrollbar
+  session/      message, markdown, highlight, diff, tool call, permission, todo
+  dialogs/      palette, model picker, sessions, loader gallery, keys
+  screens/      intro, onboarding, home, session, settings
+  layout/       breakpoints and the frame
+```
 
-Each pi package is imported in exactly one ezCODE package, so upgrading or replacing it touches one folder. Versions are pinned exactly and upgraded one per PR. If upstream ever blocks a feature, that one package is vendored into `vendor/` with a `PATCHES.md` listing every change.
+The screens are designed first, cell by cell. A port copies the design's characters, colours, spacing and timing exactly.
 
-A hard fork would mean maintaining all of pi. Depending on it keeps upstream fixes free and leaves contributors a small, clear surface.
+## Ported code
+
+[pi](https://github.com/earendil-works/pi) by Earendil Inc. (MIT) already handles some 50 model providers in TypeScript. ezCODE does not run it; `ez-models` ports what it needs into Rust. Each ported file names its upstream path and commit at the top, and pi's license notice is kept. The same applies to any other source.
 
 ## Data flow of one turn
 
-1. A surface (`cli`, `tui` or `server`) sends a user message to a `core` session.
-2. `core` loads config, `AGENTS.md` files, the active profile from `agents` and relevant notes from `memory`.
-3. `core` runs the turn loop on `pi-agent-core`, streaming through `models`.
-4. Tool calls go through `core`'s permission check, then to `tools` or an extension.
-5. Every step is an event from `protocol` on the event bus. Surfaces render events; they never reach into `core`.
-6. At the end of a session, `memory` writes learnings to the vault.
+1. A surface (`ez-tui`, print mode or `ez-server`) sends a message to an `ez-core` session.
+2. `ez-core` loads config, `AGENTS.md` files, the active role from `ez-crew` and, if memory is on, relevant notes from `ez-memory`.
+3. `ez-core` runs the turn loop, streaming from the model through `ez-models`.
+4. Tool calls go through the permission check, then to `ez-tools`, an MCP server or a plugin, inside `ez-sandbox` where it applies.
+5. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
+6. If memory is on, `ez-memory` writes what was learned to the vault at the end.
 
-Because surfaces only consume `protocol` events, the terminal, the desktop app and a phone can all show the same session.
+Because surfaces only consume `ez-protocol` events, the terminal, the desktop app and a phone can all show the same session.
+
+## Storage
+
+- **Sessions:** a JSONL log per session is the record: readable, greppable and safe if `ez` is killed mid-write. A bundled SQLite index makes search, resume and the session list fast, and can always be rebuilt from the logs.
+- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ezcode/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it.
+- **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided
 
-- **Rules:** [`AGENTS.md`](../AGENTS.md) and each package's `AGENTS.md`.
+- **Rules:** [`AGENTS.md`](../AGENTS.md) and each crate's `AGENTS.md`.
 - **What to build next:** [`docs/tasks/`](tasks/).
 - **Where the product is going:** [`docs/roadmap.md`](roadmap.md).

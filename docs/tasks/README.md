@@ -31,17 +31,16 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 
 ## Index
 
-| Card | Milestone | Package | Size | Status |
+| Card | Milestone | Crate | Size | Status |
 |---|---|---|---|---|
-| [EZ-001](EZ-001-workspace-root.md) workspace root | M0 | root | S | ready |
-| [EZ-002](EZ-002-test-runner.md) test runner | M0 | root | S | ready |
-| [EZ-003](EZ-003-boundary-checks.md) boundary and dead-code checks | M0 | root | M | ready |
-| [EZ-004](EZ-004-git-hooks.md) git hooks and commit lint | M0 | root | S | ready |
-| [EZ-005](EZ-005-changesets.md) changesets and release notes | M0 | root | S | ready |
-| [EZ-006](EZ-006-protocol-events.md) protocol events | M0 | protocol | M | ready |
-| [EZ-007](EZ-007-package-skeletons.md) M1 package skeletons | M0 | all | M | ready |
-| [EZ-008](EZ-008-site-pages.md) site on Cloudflare Pages | M0 | site | S | ready |
-| [EZ-010](EZ-010-fake-provider.md) fake provider | M1 | models | S | ready |
-| [EZ-011](EZ-011-models-adapter.md) models adapter | M1 | models | M | ready |
-| [EZ-013](EZ-013-motion-frames.md) motion frame functions | M1 | motion | M | ready |
-| [EZ-014](EZ-014-read-tool.md) read tool | M1 | tools | S | ready |
+| [EZ-015](EZ-015-cargo-workspace.md) Cargo workspace and cargo xtask | M0 | repo | M | ready |
+| [EZ-016](EZ-016-layer-check.md) layer check | M0 | repo | S | ready |
+| [EZ-017](EZ-017-rust-ci.md) Rust gates in CI | M0 | repo | M | ready |
+| [EZ-018](EZ-018-git-hooks.md) git hooks and commit messages | M0 | repo | S | ready |
+| [EZ-019](EZ-019-protocol-events.md) protocol events | M0 | ez-protocol | M | ready |
+| [EZ-020](EZ-020-crate-skeletons.md) M1 crate skeletons and `ez --version` | M0 | repo | M | ready |
+| [EZ-021](EZ-021-fake-provider.md) fake model provider | M1 | ez-models | S | ready |
+| [EZ-022](EZ-022-openai-compatible.md) OpenAI-compatible streaming | M1 | ez-models | M | ready |
+| [EZ-023](EZ-023-read-tool.md) read tool | M1 | ez-tools | S | ready |
+| [EZ-024](EZ-024-motion-frames.md) first loaders | M1 | ez-motion | M | draft |
+| [EZ-025](EZ-025-tui-looks.md) TUI kit and looks | M1 | ez-tui | M | draft |
