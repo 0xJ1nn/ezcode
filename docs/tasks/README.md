@@ -41,6 +41,6 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-020](EZ-020-crate-skeletons.md) M1 crate skeletons and `ez --version` | M0 | repo | M | done |
 | [EZ-021](EZ-021-fake-provider.md) fake model provider | M1 | ez-models | S | done |
 | [EZ-022](EZ-022-openai-compatible.md) OpenAI-compatible streaming | M1 | ez-models | M | done |
-| [EZ-023](EZ-023-read-tool.md) read tool | M1 | ez-tools | S | ready |
+| [EZ-023](EZ-023-read-tool.md) read tool | M1 | ez-tools | S | done |
 | [EZ-024](EZ-024-motion-frames.md) first loaders | M1 | ez-motion | M | draft |
 | [EZ-025](EZ-025-tui-looks.md) TUI kit and looks | M1 | ez-tui | M | draft |
