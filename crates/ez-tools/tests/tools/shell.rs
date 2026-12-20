@@ -296,6 +296,14 @@ async fn long_output_is_trimmed_and_saved_to_disk() {
     let path = &text[start..end];
     let saved = std::fs::read_to_string(path).ok();
     assert!(saved.as_deref().is_some_and(|s| s.lines().count() == 2500));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path)
+            .map(|meta| meta.permissions().mode() & 0o077)
+            .ok();
+        assert_eq!(mode, Some(0), "saved shell output must be owner-only");
+    }
     let _ = std::fs::remove_file(path);
 }
 

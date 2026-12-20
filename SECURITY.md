@@ -34,7 +34,7 @@ Include:
 
 ## Scope
 
-ezCODE runs agents with the permissions of the user who starts them. Actions the
+ezCODE runs crew members with the permissions of the user who starts them. Actions the
 user approves, and actions the user has explicitly allowed, are not
 vulnerabilities.
 

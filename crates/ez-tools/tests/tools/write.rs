@@ -166,3 +166,21 @@ async fn replacing_a_file_preserves_mode_and_leaves_no_temp_sibling() {
         .collect();
     assert_eq!(names, vec!["run.sh".to_owned()]);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn replacing_through_an_in_project_symlink_keeps_the_symlink() {
+    let dir = TempDir::new("atomic-symlink");
+    let target = dir.file("real.txt", "old\n");
+    let link = dir.path.join("alias.txt");
+    let created = std::os::unix::fs::symlink(&target, &link);
+    assert!(created.is_ok(), "cannot symlink: {created:?}");
+
+    let result = WriteTool
+        .run(json!({ "path": "alias.txt", "content": "new\n" }), &context(&dir.path))
+        .await;
+    assert_eq!(output(&result), "replaced alias.txt, 1 line");
+    let is_symlink = std::fs::symlink_metadata(&link).is_ok_and(|meta| meta.file_type().is_symlink());
+    assert!(is_symlink, "alias.txt should remain a symlink");
+    assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), Some("new\n"));
+}
