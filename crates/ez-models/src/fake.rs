@@ -122,15 +122,28 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
                     output_tokens,
                     cache_read_tokens: 0,
                 },
+                truncated: false,
             });
             events
         }
-        FakeTurn::Tool { name, input } => vec![Event::ToolCall {
-            session_id: request.session_id.clone(),
-            call_id: format!("call-{}", request.message_id),
-            name,
-            input,
-        }],
+        FakeTurn::Tool { name, input } => vec![
+            Event::ToolCall {
+                session_id: request.session_id.clone(),
+                call_id: format!("call-{}", request.message_id),
+                name,
+                input,
+            },
+            Event::MessageDone {
+                session_id: request.session_id.clone(),
+                message_id: request.message_id.clone(),
+                usage: TokenUsage {
+                    input_tokens: 0,
+                    output_tokens: 0,
+                    cache_read_tokens: 0,
+                },
+                truncated: false,
+            },
+        ],
         FakeTurn::Error { message, retryable } => vec![Event::SessionError {
             session_id: request.session_id.clone(),
             message,
@@ -206,13 +219,14 @@ mod tests {
                         output_tokens: 2,
                         cache_read_tokens: 0,
                     },
+                    truncated: false,
                 },
             ]
         );
     }
 
     #[test]
-    fn a_tool_turn_asks_for_the_tool() {
+    fn a_tool_turn_asks_for_the_tool_then_finishes_the_message() {
         let provider = FakeProvider::new(vec![FakeTurn::Tool {
             name: "read".to_owned(),
             input: json!({ "path": "crates/ez-models/src/fake.rs" }),
@@ -222,12 +236,24 @@ mod tests {
 
         assert_eq!(
             events,
-            vec![Event::ToolCall {
-                session_id: "s-1".to_owned(),
-                call_id: "call-m-1".to_owned(),
-                name: "read".to_owned(),
-                input: json!({ "path": "crates/ez-models/src/fake.rs" }),
-            }]
+            vec![
+                Event::ToolCall {
+                    session_id: "s-1".to_owned(),
+                    call_id: "call-m-1".to_owned(),
+                    name: "read".to_owned(),
+                    input: json!({ "path": "crates/ez-models/src/fake.rs" }),
+                },
+                Event::MessageDone {
+                    session_id: "s-1".to_owned(),
+                    message_id: "m-1".to_owned(),
+                    usage: TokenUsage {
+                        input_tokens: 0,
+                        output_tokens: 0,
+                        cache_read_tokens: 0,
+                    },
+                    truncated: false,
+                },
+            ]
         );
     }
 

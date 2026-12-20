@@ -1,4 +1,4 @@
-# Records the install flow. Run from the repository root: vhs demos/install.tape
+# Records the install flow (requires v0.1 release; package name pending publish). Run from the repository root: vhs demos/install.tape
 Output demos/install.gif
 
 Set FontFamily "Geist Mono"

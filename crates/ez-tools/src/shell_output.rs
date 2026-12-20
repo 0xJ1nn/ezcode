@@ -115,12 +115,68 @@ fn ceil_char_boundary(text: &str, index: usize) -> usize {
 }
 
 async fn save_full_output(text: &str) -> Option<PathBuf> {
-    let dir = std::env::temp_dir().join("ezcode-shell");
-    tokio::fs::create_dir_all(&dir).await.ok()?;
+    let data = text.to_owned();
+    tokio::task::spawn_blocking(move || save_full_output_sync(&data))
+        .await
+        .ok()
+        .flatten()
+}
+
+fn save_full_output_sync(text: &str) -> Option<PathBuf> {
     let id = LOG_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = output_dir();
+    create_private_dir(&dir)?;
     let path = dir.join(format!("output-{}-{id}.log", std::process::id()));
-    tokio::fs::write(&path, text).await.ok()?;
+    let mut file = open_private_file(&path)?;
+    std::io::Write::write_all(&mut file, text.as_bytes()).ok()?;
     Some(path)
+}
+
+#[cfg(unix)]
+fn output_dir() -> PathBuf {
+    let uid = rustix::process::geteuid().as_raw();
+    std::env::temp_dir().join(format!("ezcode-shell-{uid}"))
+}
+
+#[cfg(not(unix))]
+fn output_dir() -> PathBuf {
+    std::env::temp_dir().join("ezcode-shell")
+}
+
+#[cfg(unix)]
+fn create_private_dir(dir: &std::path::Path) -> Option<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .ok()?;
+    let meta = std::fs::symlink_metadata(dir).ok()?;
+    if !meta.file_type().is_dir() || (meta.permissions().mode() & 0o077 != 0) {
+        return None;
+    }
+    Some(())
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(dir: &std::path::Path) -> Option<()> {
+    std::fs::create_dir_all(dir).ok()
+}
+
+#[cfg(unix)]
+fn open_private_file(path: &std::path::Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .ok()
+}
+
+#[cfg(not(unix))]
+fn open_private_file(path: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::OpenOptions::new().write(true).create_new(true).open(path).ok()
 }
 
 #[cfg(test)]

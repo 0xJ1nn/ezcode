@@ -99,4 +99,37 @@ mod tests {
         let (path, _) = event_failure(r#"{"session_id":"s-1"}"#);
         assert_eq!(path, "type");
     }
+
+    #[test]
+    fn an_unknown_tag_is_refused() {
+        let (path, message) = event_failure(r#"{"type":"session.finished","session_id":"s-1"}"#);
+        assert_eq!(path, "session.finished");
+        assert!(message.contains("unknown variant `session.finished`"), "{message}");
+    }
+
+    #[test]
+    fn an_unknown_field_is_refused() {
+        let cases = [
+            (
+                r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":"hi","extra":true}"#,
+                "message.user",
+                "unknown field `extra`",
+            ),
+            (
+                r#"{"type":"session.started","session_id":"s-1","cwd":"/work","model":{"provider":"openai","id":"gpt-5","context":1},"at":"2026-12-19T10:00:00Z"}"#,
+                "session.started",
+                "unknown field `context`",
+            ),
+            (
+                r#"{"type":"tool.result","session_id":"s-1","call_id":"c-1","result":{"type":"ok","output":"the file","more":1}}"#,
+                "tool.result",
+                "unknown field `more`",
+            ),
+        ];
+        for (json, path, message) in cases {
+            let (found_path, found_message) = event_failure(json);
+            assert_eq!(found_path, path, "{json}");
+            assert!(found_message.contains(message), "{json}: {found_message}");
+        }
+    }
 }

@@ -92,14 +92,27 @@ pub(crate) async fn read_text(ctx: &Context, path: &str) -> Result<(PathBuf, Vec
 }
 
 /// Writes `bytes` to a sibling temp file, syncs it, preserves mode, and renames it into place.
+/// When `path` is a symlink, writes to the canonical target so the symlink itself stays intact.
 pub(crate) async fn atomic_write(path: &Path, bytes: &[u8], display: &str) -> Result<(), String> {
     let target = path.to_path_buf();
-    let temp = temp_sibling(path);
     let data = bytes.to_vec();
-    tokio::task::spawn_blocking(move || atomic_write_sync(&target, &temp, &data))
-        .await
-        .map_err(|error| format!("cannot write {display}: {error}"))?
-        .map_err(|error| format!("cannot write {display}: {error}"))
+    tokio::task::spawn_blocking(move || {
+        let final_target = resolve_atomic_target(&target);
+        let temp = temp_sibling(&final_target);
+        atomic_write_sync(&final_target, &temp, &data)
+    })
+    .await
+    .map_err(|error| format!("cannot write {display}: {error}"))?
+    .map_err(|error| format!("cannot write {display}: {error}"))
+}
+
+fn resolve_atomic_target(path: &Path) -> PathBuf {
+    let is_symlink = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    if is_symlink {
+        std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    }
 }
 
 fn atomic_write_sync(path: &Path, temp: &Path, bytes: &[u8]) -> std::io::Result<()> {

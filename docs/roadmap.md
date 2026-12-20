@@ -1,44 +1,43 @@
 # Roadmap
 
-Terminal first. Then every screen.
+Terminal first. Then desktop.
 
-ezCODE ships in phases. Each phase has an exit test, and nothing moves to the next phase on a date, only on the test.
+ezCODE ships in phases. Each phase moves forward when it passes its exit criteria, not on an arbitrary date.
 
 ## Phase 0 · Foundations (now)
 
-- This public repo, with its rules, checks and task cards.
-- The Cargo workspace: one crate per job, four layers, every check running locally and in CI.
-- The landing page.
+- Cargo workspace in four layers with enforced boundaries, lints and repository checks.
+- Protocol events and generated JSON Schema.
+- Landing page.
 
-**Exit test:** the checks are green on the skeleton, the site is up, and ten task cards are ready for contributors.
+**Exit criteria:** checks are green on the workspace, the site is up, and M1 task cards are ready for contributors.
 
-## Phase 1 · Terminal (next)
+## Phase 1 · Terminal (in progress)
 
 | Release | Name | Ships |
 |---|---|---|
-| v0.1 | Any model | `ez` in any folder: a full-screen terminal app you can click or drive by keys, with an intro, a quick start and onboarding. Frontier, open-weight, free and local models (Ollama, LM Studio), model sets such as Free only and Local only, and switching model at any time. Read, edit, write, shell, search, web and git tools. Ask and Build modes, permission prompts, a diff viewer and rewind. Sessions, usage and context screens, settings, a loader gallery. Print and JSON modes, `ez doctor`, `ez update`, import from other tools. Signed builds for macOS and Linux. |
-| v0.2 | Your crew | The crew goes live: a lead that calls in roles with their own model and rules, as many as you want. Scouts read, builders write, then testers and reviewers check the result; separate pieces of work run side by side. A crew channel, missions, the Lead and workers set, Plan mode, Auto mode inside the sandbox, an approvals queue, merges with conflict handling. Model routing, a verify loop with language-server diagnostics, budgets, the MCP client, hooks, your own commands, the sandbox. |
-| v0.3 | Remembers you | Memory, off until you turn it on: a plain-Markdown vault that opens in Obsidian, taste learning you can see and undo, recall with citations, and memory providers. Skills in the open `SKILL.md` format. Schedules and an inbox. Browser use. |
-| v0.4 | Make it yours | Themes and loader packs, scripts and WebAssembly plugins, keymap presets, and ezHub: a free, GitHub-based index of community skills, roles and plugins. Editors through ACP. Desktop and phone use. |
-| v1.0 | Stable | Windows on par, a tested list of terminals (including tmux and ssh), an accessible look, a frozen config schema with a semver promise, the full loader library, a CI action and complete docs. |
+| v0.1 | The core | `ez` in any folder: native Rust binary, adaptive compact-to-wide terminal UI (Ask and Build modes), intro, quick start and onboarding. Direct API and local providers (Ollama, LM Studio), model sets, and mid-session `/model` switching. Read, edit, write, shell, search, web and git tools. Permission prompts, diff viewer and per-turn rewind. Sessions, usage and context screens, settings, keys screen. Print (`-p`) and `--json` modes, `ez doctor`, `ez update`, import from other tools. `ez bench` with side-by-side comparisons against Codex, Claude Code and opencode. Signed macOS and Linux builds. |
+| v0.2 | Your crew | Lead, named roles with their own model/tools/rules, helpers, crew channel, missions, Lead and workers model set, Plan and Auto modes, sandbox (Seatbelt, Landlock/seccomp), approvals queue, worktree merge conflict handling. Model routing, verify loop with LSP diagnostics, enforced budgets, MCP client, hooks, custom commands. |
+| v0.3 | Remembers you | Optional memory, off until turned on: plain-Markdown vault that opens in Obsidian, editable taste learning, cited recall, memory providers. `SKILL.md` skills. OS schedules and inbox. Browser use (`ez-browser`). |
+| v0.4 | Make it yours | Themes, loader packs, scripts and WebAssembly plugins, keymap presets, and ezHub (a GitHub-based index of community skills, roles and plugins). Editors through ACP. Desktop and phone use (`ez-desktop`, `ez-phone`). |
+| v1.0 | Stable | Windows on par, tested terminal list (including tmux and ssh), accessible high-contrast look, frozen config schema with a semver promise, CI action, complete docs. |
 
-**Exit test:** people we have never met use it daily and file real issues; the alpha group goes a week without a crash report; installing takes under a minute.
+**Exit criteria:** outside users run `ez` daily and file real issues; the alpha group goes a week without a crash report; install takes under a minute.
 
 ## Phase 2 · Desktop (later)
 
-- `ez server`: the same engine behind a local HTTP and WebSocket API with typed contracts.
-- A desktop app for macOS, Windows and Linux: many sessions at once, a crew you can watch think, diff review and approve, the vault in a side panel.
-- The CLI and the desktop app share live sessions.
+- `ez-server`: the same engine behind a local HTTP and WebSocket API with typed contracts.
+- Desktop app for macOS, Windows and Linux: many sessions at once, crew status, diff review and approve, vault side panel.
+- CLI and desktop share live sessions.
 
-**Exit test:** everything the CLI does, the desktop does; it opens in under a second; a session started in the terminal continues on the desktop.
+**Exit criteria:** desktop covers every CLI workflow, opens in under a second, and continues live terminal sessions seamlessly.
 
 ## Phase 3 · Mobile and remote (on hold)
 
-- Pairing over your own network or Tailscale first, then a self-hostable relay.
-- Native apps: SwiftUI on iPhone, Compose on Android.
-- Approve, review diffs, steer the crew, notifications.
+- Pairing over LAN or Tailscale first, then a self-hostable relay.
+- Native SwiftUI (iPhone) and Compose (Android) apps to approve, review diffs and steer the crew.
 
-**Exit test:** in a side-by-side run of ten real tasks, it is better on a phone than the mobile options of the leading coding tools. Until then it stays on hold.
+**Exit criteria:** native mobile genuinely outperforms terminal SSH workflows on real tasks.
 
 ## Phase 4 · Sync and teams (later)
 
@@ -47,8 +46,8 @@ ezCODE ships in phases. Each phase has an exit test, and nothing moves to the ne
 
 ## Promises
 
-- **Free and open.** Everything is MIT licensed and nothing is held back for money. Sponsors keep it going.
-- **Local first.** Sessions, keys and memory are stored on your machine. What a model needs to see goes to the provider you chose; with a local model, nothing leaves.
-- **No telemetry.** Nothing is sent unless you say so. A crash writes a local report, and `ez` shows you exactly what is in it before offering to send it.
-- **Proven fast.** From v0.1, every release is measured against the speed targets and a benchmark of real tasks, and does not ship if quality drops or tokens rise.
-- **Demos, not promises.** Every release ships with recorded terminal demos of the real build.
+- **Free and open.** MIT licensed and supported by sponsors. Nothing in the product is held back for money.
+- **Direct and local first.** Sessions, keys and optional memory stay on your machine. Prompts go straight to your chosen provider, or never leave your machine on a local model.
+- **No default telemetry.** Nothing is sent unless you choose. Crash reports stay local and are shown in full before offering to send.
+- **Measured speed.** From v0.1, `ez bench` tracks startup, key latency, idle memory, pass rate and tokens on every release.
+- **Recorded demos.** Release demos are recorded from the real CLI with VHS.
