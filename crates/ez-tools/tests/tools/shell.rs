@@ -33,6 +33,27 @@ async fn the_command_runs_in_the_project_directory() {
 }
 
 #[tokio::test]
+async fn a_missing_project_directory_is_an_error_and_nothing_runs() {
+    let dir = TempDir::new("shell-no-cwd");
+    let marker = dir.path.join("ran.txt");
+    let command = format!("touch '{}'", marker.display());
+    let result = ShellTool
+        .run(json!({ "command": command }), &context(&dir.path.join("gone")))
+        .await;
+    assert_error(&result, "cannot resolve the project directory");
+    assert!(!marker.exists(), "the command ran somewhere else");
+}
+
+#[tokio::test]
+async fn lines_a_command_ends_with_crlf_are_kept() {
+    let dir = TempDir::new("shell-crlf");
+    let result = ShellTool
+        .run(json!({ "command": r"printf 'one\r\ntwo\r\n'" }), &context(&dir.path))
+        .await;
+    assert_eq!(output(&result), "one\ntwo\n");
+}
+
+#[tokio::test]
 async fn the_environment_a_command_needs_is_set() {
     let dir = TempDir::new("shell-env");
     let result = ShellTool
@@ -271,6 +292,31 @@ async fn a_short_command_run_a_hundred_times_keeps_its_output() {
             ToolResult::Ok {
                 output: json!("ready\n")
             }
+        );
+    }
+}
+
+#[test]
+fn many_commands_started_at_once_each_get_a_terminal() {
+    let dir = TempDir::new("shell-burst");
+    let gate = std::sync::Barrier::new(64);
+    let call = || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+        assert!(runtime.is_ok(), "cannot start a runtime: {runtime:?}");
+        gate.wait();
+        let call = ShellTool.run(json!({ "command": "sleep 0.3; echo done" }), &context(&dir.path));
+        runtime.ok().map(|runtime| runtime.block_on(call))
+    };
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..64).map(|_| scope.spawn(call)).collect();
+        threads.into_iter().map(|thread| thread.join().ok().flatten()).collect()
+    });
+    for result in results {
+        assert_eq!(
+            result,
+            Some(ToolResult::Ok {
+                output: json!("done\n")
+            })
         );
     }
 }

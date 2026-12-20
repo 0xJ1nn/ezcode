@@ -24,6 +24,7 @@ A crew member can run a command in the project, in a real terminal, and nothing 
 
 - Input: `{ command, timeout_seconds? }`. The timeout is 120 by default and from 1 to 600.
 - The command runs in the project directory with `$SHELL -c` when that shell is bash, zsh or sh, and `/bin/sh -c` otherwise. Its output goes to a pseudo-terminal of 50 rows and 200 columns, with `TERM=dumb`, `PAGER=cat` and `GIT_PAGER=cat`; other variables are inherited.
+- Opening the terminal is tried up to ten times, because macOS can refuse one for a moment when many open at once.
 - Standard input is `/dev/null`, so a command that reads input ends instead of waiting.
 - Output: what the command printed, both streams together, as plain text. Escape sequences (CSI, OSC and the rest) and other control characters are removed, CRLF becomes a line feed, and a line rewritten with a carriage return keeps only its last text, so a progress bar is one line. Invalid UTF-8 is replaced.
 - A command that fails ends its output with `[exit code 3]`, or with the name of the signal that ended it. This is still an `ok` result: the command ran. Success adds nothing.

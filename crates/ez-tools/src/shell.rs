@@ -4,14 +4,14 @@ use crate::project;
 use crate::terminal_text::TerminalText;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
-use portable_pty::{CommandBuilder, PtySize, native_pty_system};
+use portable_pty::{CommandBuilder, PtyPair, PtySize, native_pty_system};
+use rustix::io::retry_on_intr;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions, kill_process_group, waitid, waitpid};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::sync::oneshot;
@@ -25,6 +25,10 @@ const MAX_TIMEOUT_SECONDS: u64 = 600;
 const TERMINAL_ROWS: u16 = 50;
 /// The columns of the terminal a command sees.
 const TERMINAL_COLUMNS: u16 = 200;
+/// How many times opening a terminal is tried.
+const OPEN_ATTEMPTS: u32 = 10;
+/// The pause between two of those tries.
+const OPEN_PAUSE: Duration = Duration::from_millis(10);
 /// How long the rest of the output is read once the command has ended.
 const DRAIN: Duration = Duration::from_millis(500);
 /// How long the group has to end after SIGTERM before SIGKILL.
@@ -82,7 +86,9 @@ async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
         ));
     }
     project::check_cancelled(ctx)?;
-    run(&ctx.cwd, &command, Duration::from_secs(seconds), &ctx.cancel).await
+    // The pty library runs in the home directory when the one it is given is missing.
+    let root = project::root(ctx).await?;
+    run(&root, &command, Duration::from_secs(seconds), &ctx.cancel).await
 }
 
 /// Why the call stopped waiting for the command.
@@ -102,7 +108,7 @@ async fn run(cwd: &Path, command: &str, timeout: Duration, cancel: &Cancellation
         output,
         mut reader,
         mut status,
-    } = Session::start(cwd, command)?;
+    } = Session::start(open_terminal().await?, cwd, command)?;
     let deadline = tokio::time::sleep(timeout);
     tokio::pin!(deadline);
     let ending = tokio::select! {
@@ -198,26 +204,23 @@ fn signal_name(number: i32) -> String {
 /// The process group a command runs in, killed when the call ends before the command does.
 struct Group {
     leader: Pid,
-    ended: Arc<AtomicBool>,
+    ended: Arc<Mutex<bool>>,
 }
 
 impl Group {
     /// Sends a signal to the whole group, unless it has ended already.
     fn signal(&self, signal: Signal) {
-        if self.ended.load(Ordering::SeqCst) {
-            return;
+        // Held across the kill, so the leader cannot be reaped and its id reused in between.
+        let ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
+        if !*ended {
+            let _ = kill_process_group(self.leader, signal);
         }
-        let _ = kill_process_group(self.leader, signal);
     }
 }
 
 impl Drop for Group {
     fn drop(&mut self) {
-        // The wait worker marks the group ended before it reaps the leader, so this
-        // never signals a group that was handed the leader's id after the reaping.
-        if !self.ended.load(Ordering::SeqCst) {
-            let _ = kill_process_group(self.leader, Signal::KILL);
-        }
+        self.signal(Signal::KILL);
     }
 }
 
@@ -230,16 +233,13 @@ struct Session {
 }
 
 impl Session {
-    /// Opens a terminal, starts the command in it, and starts reading what it prints.
-    fn start(cwd: &Path, command: &str) -> Result<Self, String> {
-        let pair = native_pty_system()
-            .openpty(PtySize {
-                rows: TERMINAL_ROWS,
-                cols: TERMINAL_COLUMNS,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|error| format!("cannot open a terminal: {error}"))?;
+    /// Starts the command in the terminal, and starts reading what it prints.
+    fn start(pair: PtyPair, cwd: &Path, command: &str) -> Result<Self, String> {
+        // Taken before the command starts, so a failure here leaves nothing running.
+        let terminal = pair
+            .master
+            .try_clone_reader()
+            .map_err(|error| format!("cannot read the terminal: {error}"))?;
         let shell = shell_path();
         let mut builder = CommandBuilder::new("/bin/sh");
         builder.arg("-c");
@@ -261,12 +261,7 @@ impl Session {
             .and_then(|pid| i32::try_from(pid).ok())
             .and_then(Pid::from_raw)
             .ok_or_else(|| format!("cannot start {shell}: it has no process id"))?;
-        drop(pair.slave);
-        let terminal = pair
-            .master
-            .try_clone_reader()
-            .map_err(|error| format!("cannot read the terminal: {error}"))?;
-        drop(pair.master);
+        drop(pair);
         let (output, reader) = read_output(terminal);
         let (ended, status) = wait_for_exit(leader);
         Ok(Self {
@@ -275,6 +270,26 @@ impl Session {
             reader,
             status,
         })
+    }
+}
+
+/// Opens the terminal a command runs in.
+async fn open_terminal() -> Result<PtyPair, String> {
+    let size = PtySize {
+        rows: TERMINAL_ROWS,
+        cols: TERMINAL_COLUMNS,
+        pixel_width: 0,
+        pixel_height: 0,
+    };
+    let mut attempt = 1;
+    loop {
+        match native_pty_system().openpty(size) {
+            Ok(pair) => return Ok(pair),
+            // When many open at once, macOS can fail with its internal "open again" code, -6.
+            Err(_) if attempt < OPEN_ATTEMPTS => attempt += 1,
+            Err(error) => return Err(format!("cannot open a terminal: {error}")),
+        }
+        tokio::time::sleep(OPEN_PAUSE).await;
     }
 }
 
@@ -306,18 +321,21 @@ fn read_output(mut terminal: Box<dyn Read + Send>) -> (Arc<Mutex<TerminalText>>,
 }
 
 /// Waits for the leader to exit, kills what is left of its group, then reaps it.
-fn wait_for_exit(leader: Pid) -> (Arc<AtomicBool>, oneshot::Receiver<Exit>) {
-    let ended = Arc::new(AtomicBool::new(false));
+fn wait_for_exit(leader: Pid) -> (Arc<Mutex<bool>>, oneshot::Receiver<Exit>) {
+    let ended = Arc::new(Mutex::new(false));
     let (done, finished) = oneshot::channel();
     std::thread::spawn({
         let ended = Arc::clone(&ended);
         move || {
             // Waiting without reaping keeps the leader's id taken, so the group kill
             // cannot reach a process that was given that id once it is free.
-            let _ = waitid(WaitId::Pid(leader), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT);
+            let _ = retry_on_intr(|| waitid(WaitId::Pid(leader), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT));
+            let mut ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
             let _ = kill_process_group(leader, Signal::KILL);
-            ended.store(true, Ordering::SeqCst);
-            let exit = match waitpid(Some(leader), WaitOptions::empty()) {
+            let status = retry_on_intr(|| waitpid(Some(leader), WaitOptions::empty()));
+            *ended = true;
+            drop(ended);
+            let exit = match status {
                 Ok(Some((_, status))) if status.exited() => Exit::Code(status.exit_status().unwrap_or(-1)),
                 Ok(Some((_, status))) if status.signaled() => Exit::Signal(status.terminating_signal().unwrap_or(0)),
                 _ => Exit::Unknown,
@@ -327,6 +345,7 @@ fn wait_for_exit(leader: Pid) -> (Arc<AtomicBool>, oneshot::Receiver<Exit>) {
     });
     (ended, finished)
 }
+
 /// The shell a command runs in: `SHELL` when it is one we know, `/bin/sh` otherwise.
 fn shell_path() -> String {
     let shell = std::env::var("SHELL").unwrap_or_default();

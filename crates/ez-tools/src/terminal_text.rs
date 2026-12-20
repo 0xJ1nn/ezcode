@@ -72,42 +72,34 @@ enum Escape {
 fn clean(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len());
     let mut line = String::new();
-    let decoded = String::from_utf8_lossy(bytes);
-    let mut printed = decoded.chars().peekable();
     let mut escape = Escape::None;
-    while let Some(ch) = printed.next() {
-        match escape {
-            Escape::None if ch == '\u{1b}' => escape = Escape::Start,
-            Escape::None if ch == '\r' => match printed.peek() {
-                Some('\n') => {
-                    printed.next();
-                    out.push_str(&line);
-                    out.push('\n');
-                    line.clear();
-                }
-                // A carriage return on its own rewrites the line, as a progress bar does.
-                _ => line.clear(),
-            },
-            Escape::None if ch == '\n' => {
+    // The next text replaces the line, unless the line ends first, as it does in CRLF.
+    let mut returned = false;
+    for ch in String::from_utf8_lossy(bytes).chars() {
+        match (escape, ch) {
+            (_, '\u{1b}') => escape = Escape::Start,
+            // A line feed also ends a broken sequence, which would swallow the rest of the output.
+            (_, '\n') => {
                 out.push_str(&line);
                 out.push('\n');
                 line.clear();
-            }
-            Escape::None => match ch {
-                '\t' => line.push('\t'),
-                ch if ch.is_control() => {}
-                ch => line.push(ch),
-            },
-            Escape::Start => escape = begin(ch),
-            Escape::Control if ('\u{40}'..='\u{7e}').contains(&ch) => escape = Escape::None,
-            Escape::Control => {}
-            Escape::Text if ch == '\u{7}' => escape = Escape::None,
-            Escape::Text if ch == '\u{1b}' && printed.peek() == Some(&'\\') => {
-                printed.next();
+                returned = false;
                 escape = Escape::None;
             }
-            Escape::Text => {}
-            Escape::Single => escape = Escape::None,
+            (Escape::Start, _) => escape = begin(ch),
+            (Escape::Control, '\u{40}'..='\u{7e}') | (Escape::Text, '\u{7}') | (Escape::Single, _) => {
+                escape = Escape::None;
+            }
+            (Escape::Control | Escape::Text, _) => {}
+            (Escape::None, '\r') => returned = true,
+            (Escape::None, _) if ch != '\t' && ch.is_control() => {}
+            (Escape::None, _) => {
+                if returned {
+                    line.clear();
+                    returned = false;
+                }
+                line.push(ch);
+            }
         }
     }
     out.push_str(&line);
@@ -119,7 +111,7 @@ fn begin(ch: char) -> Escape {
     match ch {
         '[' => Escape::Control,
         ']' | 'P' | 'X' | '^' | '_' => Escape::Text,
-        '(' | ')' | '*' | '+' | '-' | '.' | '/' | '#' | '%' => Escape::Single,
+        ' ' | '(' | ')' | '*' | '+' | '-' | '.' | '/' | '#' | '%' => Escape::Single,
         _ => Escape::None,
     }
 }
@@ -153,6 +145,19 @@ mod tests {
     fn a_rewritten_line_keeps_only_its_last_text() {
         assert_eq!(clean(b"10%\r50%\r100%\ndone\n"), "100%\ndone\n");
         assert_eq!(clean(b"working\rdone"), "done");
+        assert_eq!(clean(b"100%\r"), "100%");
+    }
+
+    #[test]
+    fn a_line_end_the_terminal_expanded_again_keeps_its_line() {
+        assert_eq!(clean(b"one\r\r\ntwo\r\r\n"), "one\ntwo\n");
+    }
+
+    #[test]
+    fn a_broken_sequence_ends_with_its_line() {
+        assert_eq!(clean(b"a\x1bPb\nkept\n"), "a\nkept\n");
+        assert_eq!(clean(b"a\x1b[\nkept\n"), "a\nkept\n");
+        assert_eq!(clean(b"\x1b]0;title\x1b[31mred"), "red");
     }
 
     #[test]
