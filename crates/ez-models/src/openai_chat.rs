@@ -155,22 +155,20 @@ impl ChatDecoder {
         if (200..300).contains(&status) {
             return;
         }
-        let retryable = matches!(status, 429 | 500..=599);
         let message = match status {
             401 | 403 => format!("the {} key was refused (HTTP {status}); check the key", self.provider),
             429 => format!("{} is rate limiting requests (HTTP 429)", self.provider),
             _ => format!("{} failed or refused the request (HTTP {status})", self.provider),
         };
-        self.fail(message, retryable);
+        self.fail(message, is_retryable(status.into()));
     }
 
     /// Feeds the next piece of the response body.
     pub fn push(&mut self, bytes: &[u8]) {
-        if self.finished {
-            return;
-        }
         self.buffer.extend_from_slice(bytes);
-        while let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n') {
+        while !self.finished
+            && let Some(end) = self.buffer.iter().position(|byte| *byte == b'\n')
+        {
             let line: Vec<u8> = self.buffer.drain(..=end).collect();
             let line = &line[..line.len() - 1];
             let line = line.strip_suffix(b"\r").unwrap_or(line);
@@ -244,6 +242,14 @@ impl ChatDecoder {
             .get("choices")
             .and_then(Value::as_array)
             .and_then(|choices| choices.first());
+        let finish_reason = choice
+            .and_then(|choice| choice.get("finish_reason"))
+            .and_then(Value::as_str);
+        let error = chunk.get("error").filter(|error| !error.is_null());
+        if error.is_some() || finish_reason == Some("error") {
+            self.fail_mid_reply(error.unwrap_or(&Value::Null));
+            return;
+        }
         let Some(delta) = choice.and_then(|choice| choice.get("delta")) else {
             return;
         };
@@ -326,6 +332,24 @@ impl ChatDecoder {
         self.finished = true;
     }
 
+    /// Ends the turn with an error the provider sent inside a reply it had started.
+    fn fail_mid_reply(&mut self, error: &Value) {
+        let reason = error
+            .get("message")
+            .unwrap_or(error)
+            .as_str()
+            .unwrap_or("no reason given");
+        // Some gateways send the HTTP status as text.
+        let status = error
+            .get("code")
+            .and_then(|code| code.as_u64().or_else(|| code.as_str()?.parse().ok()));
+        // Without a status, the provider had still accepted the request, so it may work again.
+        self.fail(
+            format!("{} failed during the reply: {reason}", self.provider),
+            status.is_none_or(is_retryable),
+        );
+    }
+
     /// Ends the turn with the error the reader acts on; the first ending wins.
     fn fail(&mut self, message: String, retryable: bool) {
         if self.finished {
@@ -338,6 +362,11 @@ impl ChatDecoder {
         });
         self.finished = true;
     }
+}
+
+/// Whether a request that failed with this HTTP status may work when sent again.
+fn is_retryable(status: u64) -> bool {
+    matches!(status, 429 | 500..=599)
 }
 
 fn read_usage(usage: &Value) -> TokenUsage {

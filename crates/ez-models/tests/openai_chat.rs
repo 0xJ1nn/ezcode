@@ -177,3 +177,77 @@ fn a_stream_without_done_is_retryable() {
         ]
     );
 }
+
+#[test]
+fn an_error_sent_mid_stream_ends_the_turn() {
+    assert_eq!(
+        replay("error_mid_stream.sse"),
+        vec![
+            delta("The file"),
+            Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: "openai failed during the reply: upstream overloaded".to_owned(),
+                retryable: true,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_mid_stream_error_is_retryable_unless_its_code_says_otherwise() {
+    let cases = [
+        (
+            r#"{"error":{"code":429,"message":"slow down"}}"#,
+            "openai failed during the reply: slow down",
+            true,
+        ),
+        (
+            r#"{"error":{"code":402,"message":"add credits"}}"#,
+            "openai failed during the reply: add credits",
+            false,
+        ),
+        (
+            r#"{"error":{"code":"400","message":"context is too long"}}"#,
+            "openai failed during the reply: context is too long",
+            false,
+        ),
+        (
+            r#"{"error":{"code":null,"message":"the server had an error"}}"#,
+            "openai failed during the reply: the server had an error",
+            true,
+        ),
+        (
+            r#"{"error":"the model crashed"}"#,
+            "openai failed during the reply: the model crashed",
+            true,
+        ),
+        (
+            r#"{"choices":[{"delta":{},"finish_reason":"error"}]}"#,
+            "openai failed during the reply: no reason given",
+            true,
+        ),
+    ];
+    for (chunk, message, retryable) in cases {
+        let mut decoder = decoder();
+        decoder.push(format!("data: {chunk}\n\ndata: [DONE]\n\n").as_bytes());
+        decoder.finish();
+
+        assert_eq!(
+            collect(&mut decoder),
+            vec![Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: message.to_owned(),
+                retryable,
+            }],
+            "{chunk}"
+        );
+    }
+}
+
+#[test]
+fn a_null_error_is_not_a_failure() {
+    let mut decoder = decoder();
+    decoder.push(b"data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n");
+
+    assert_eq!(collect(&mut decoder), vec![delta("hi"), done(0, 0, 0)]);
+}
