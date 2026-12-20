@@ -1,0 +1,90 @@
+//! The web tool's behaviour, against local loopback HTTP servers.
+
+use crate::support::{TempDir, assert_error, context, output};
+use ez_tools::{Tool, WebTool};
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::TcpListener;
+
+fn serve_once(content_type: &'static str, status: &'static str, body: &'static str) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0");
+    assert!(listener.is_ok(), "cannot bind loopback socket: {listener:?}");
+    let Ok(listener) = listener else {
+        return String::new();
+    };
+    let addr = listener.local_addr().map(|a| a.to_string()).unwrap_or_default();
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0_u8; 1024];
+            let _ = stream.read(&mut buf);
+            let response = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+    format!("http://{addr}")
+}
+
+#[tokio::test]
+async fn fetch_converts_html_to_markdown() {
+    let base = serve_once(
+        "text/html; charset=utf-8",
+        "200 OK",
+        "<html><head><style>p{}</style></head><body><h1>Docs</h1><p>Read <code>ez</code>.</p></body></html>",
+    );
+    let dir = TempDir::new("web-fetch");
+    let result = WebTool::new()
+        .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
+        .await;
+    assert_eq!(output(&result), "# Docs\n\nRead `ez`.");
+}
+
+#[tokio::test]
+async fn fetch_refuses_non_http_schemes_and_reports_http_errors() {
+    let dir = TempDir::new("web-errors");
+    let bad = WebTool::new()
+        .run(
+            json!({ "action": "fetch", "url": "file:///etc/passwd" }),
+            &context(&dir.path),
+        )
+        .await;
+    assert_error(&bad, "http:// or https:// URLs only");
+
+    let base = serve_once("text/plain", "404 Not Found", "nope");
+    let missing = WebTool::new()
+        .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
+        .await;
+    assert_error(&missing, "HTTP 404");
+}
+
+#[tokio::test]
+async fn search_parses_json_and_html_endpoints() {
+    let json_url = serve_once(
+        "application/json",
+        "200 OK",
+        r#"{"results":[{"title":"Rust","url":"https://rust-lang.org","snippet":"Systems language"}]}"#,
+    );
+    let dir = TempDir::new("web-search-json");
+    let result = WebTool::with_search_url(json_url)
+        .run(json!({ "action": "search", "query": "rust" }), &context(&dir.path))
+        .await;
+    assert_eq!(output(&result), "- [Rust](https://rust-lang.org)\n  Systems language");
+
+    let html_url = serve_once(
+        "text/html",
+        "200 OK",
+        r#"<a href="https://first.example" class="result__a">First</a><a href="https://wrong.example">Noise</a>"#,
+    );
+    let html_result = WebTool::with_search_url(html_url)
+        .run(json!({ "action": "search", "query": "example" }), &context(&dir.path))
+        .await;
+    assert_eq!(output(&html_result), "- [First](https://first.example)");
+}
+
+#[test]
+fn the_schema_describes_the_action_variants() {
+    let schema = WebTool::new().input_schema();
+    assert!(matches!(schema.get("oneOf"), Some(Value::Array(_))), "{schema}");
+}
