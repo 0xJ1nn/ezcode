@@ -1,22 +1,16 @@
 //! The read tool: numbered lines from a text file inside the project.
 
-use crate::tool::{Context, Tool};
+use crate::project;
+use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
-/// The largest file a call opens, in bytes.
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
-/// The prefix a NUL byte marks as a binary file.
-const BINARY_SNIFF: usize = 8 * 1024;
 /// The longest line a call returns, with the ellipsis counted.
 const MAX_LINE_CHARS: usize = 2000;
 /// The line count a call returns when it names no limit.
 const DEFAULT_LINES: usize = 2000;
-/// What a call returns when the user stopped the turn before it ran.
-const CANCELLED: &str = "the call was cancelled";
-
 /// The arguments a model sends to `read`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -47,80 +41,17 @@ impl Tool for ReadTool {
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
-        let ReadInput { path, offset, limit } = match serde_json::from_value(input) {
-            Ok(input) => input,
-            Err(error) => {
-                return ToolResult::Error {
-                    message: format!("read takes {{ path, offset?, limit? }}: {error}"),
-                };
-            }
-        };
-        if ctx.cancel.is_cancelled() {
-            return ToolResult::Error {
-                message: CANCELLED.to_owned(),
-            };
-        }
-        let root = match tokio::fs::canonicalize(&ctx.cwd).await {
-            Ok(root) => root,
-            Err(error) => {
-                return ToolResult::Error {
-                    message: format!("cannot resolve the project directory {}: {error}", ctx.cwd.display()),
-                };
-            }
-        };
-        let file = match tokio::fs::canonicalize(root.join(&path)).await {
-            Ok(file) => file,
-            Err(error) => {
-                return ToolResult::Error {
-                    message: format!("cannot read {path}: {error}"),
-                };
-            }
-        };
-        if !file.starts_with(&root) {
-            return ToolResult::Error {
-                message: format!("{path} is outside the project directory {}", root.display()),
-            };
-        }
-        let metadata = match tokio::fs::metadata(&file).await {
-            Ok(metadata) => metadata,
-            Err(error) => {
-                return ToolResult::Error {
-                    message: format!("cannot read {path}: {error}"),
-                };
-            }
-        };
-        if metadata.is_dir() {
-            return ToolResult::Error {
-                message: format!("{path} is a directory; name a file inside it"),
-            };
-        }
-        if metadata.len() > MAX_BYTES {
-            return ToolResult::Error {
-                message: format!("{path} is {} bytes; the read tool stops at 10 MB", metadata.len()),
-            };
-        }
-        let bytes = match tokio::fs::read(&file).await {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                return ToolResult::Error {
-                    message: format!("cannot read {path}: {error}"),
-                };
-            }
-        };
-        if ctx.cancel.is_cancelled() {
-            return ToolResult::Error {
-                message: CANCELLED.to_owned(),
-            };
-        }
-        if bytes[..bytes.len().min(BINARY_SNIFF)].contains(&0) {
-            return ToolResult::Error {
-                message: format!("{path} is a binary file"),
-            };
-        }
-        ToolResult::Ok {
-            output: Value::String(number_lines(&String::from_utf8_lossy(&bytes), offset, limit)),
-        }
+        text_result(read(input, ctx).await)
     }
+}
+
+async fn read(input: Value, ctx: &Context) -> Result<String, String> {
+    let ReadInput { path, offset, limit } =
+        serde_json::from_value(input).map_err(|error| format!("read takes {{ path, offset?, limit? }}: {error}"))?;
+    project::check_cancelled(ctx)?;
+    let (_, bytes) = project::read_text(ctx, &path).await?;
+    project::check_cancelled(ctx)?;
+    Ok(number_lines(&String::from_utf8_lossy(&bytes), offset, limit))
 }
 
 /// The chosen window of the file, numbered, with a note when lines were cut.
