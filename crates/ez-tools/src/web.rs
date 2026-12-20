@@ -18,7 +18,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_RESULTS: usize = 5;
 /// Hard cap on requested search results.
 const MAX_RESULTS: usize = 20;
-/// Default search endpoint accepting `?q=<query>&format=json`.
+/// Default HTML search endpoint accepting `?q=<query>`.
 const DEFAULT_SEARCH_URL: &str = "https://duckduckgo.com/html/";
 
 /// One web action requested by the model.
@@ -105,7 +105,8 @@ impl WebTool {
     }
 
     async fn fetch(&self, url: &str, ctx: &Context) -> Result<String, String> {
-        if !url.starts_with("http://") && !url.starts_with("https://") {
+        let lower = url.to_ascii_lowercase();
+        if !lower.starts_with("http://") && !lower.starts_with("https://") {
             return Err(format!("web fetch accepts http:// or https:// URLs only: {url}"));
         }
         let response = tokio::select! {
@@ -122,13 +123,16 @@ impl WebTool {
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|ct| ct.contains("html"));
-        let bytes = read_capped(response, ctx).await?;
+        let (bytes, truncated) = read_capped(response, ctx).await?;
         let text = String::from_utf8_lossy(&bytes);
-        let rendered = if is_html {
+        let mut rendered = if is_html {
             html_to_markdown(&text)
         } else {
             text.into_owned()
         };
+        if truncated {
+            rendered.push_str("\n[response truncated at 2 MB]");
+        }
         Ok(shell_output::trim_for_model(rendered).await)
     }
 
@@ -153,7 +157,7 @@ impl WebTool {
         if !status.is_success() {
             return Err(format!("search returned HTTP {}", status.as_u16()));
         }
-        let bytes = read_capped(response, ctx).await?;
+        let (bytes, _truncated) = read_capped(response, ctx).await?;
         let body = String::from_utf8_lossy(&bytes);
         if let Ok(json) = serde_json::from_str::<Value>(&body) {
             return format_json_results(&json, count);
@@ -162,8 +166,9 @@ impl WebTool {
     }
 }
 
-async fn read_capped(mut response: reqwest::Response, ctx: &Context) -> Result<Vec<u8>, String> {
+async fn read_capped(mut response: reqwest::Response, ctx: &Context) -> Result<(Vec<u8>, bool), String> {
     let mut out = Vec::new();
+    let mut truncated = false;
     loop {
         let next = tokio::select! {
             biased;
@@ -175,12 +180,17 @@ async fn read_capped(mut response: reqwest::Response, ctx: &Context) -> Result<V
         };
         let room = MAX_BODY_BYTES.saturating_sub(out.len());
         if room == 0 {
+            truncated = true;
             break;
         }
-        let take = room.min(bytes.len());
-        out.extend_from_slice(&bytes[..take]);
+        if bytes.len() > room {
+            out.extend_from_slice(&bytes[..room]);
+            truncated = true;
+            break;
+        }
+        out.extend_from_slice(&bytes);
     }
-    Ok(out)
+    Ok((out, truncated))
 }
 
 fn format_json_results(value: &Value, limit: usize) -> Result<String, String> {
@@ -209,31 +219,42 @@ fn parse_html_links(html: &str, limit: usize) -> String {
     let mut lines = Vec::new();
     let mut rest = html;
     while lines.len() < limit {
-        let Some(idx) = rest.find("result__a") else {
+        let Some(a_start) = rest.find("<a ") else {
             break;
         };
-        rest = &rest[idx..];
-        let Some(href_start) = rest.find("href=\"").map(|pos| pos + 6) else {
+        let after_a = &rest[a_start + 3..];
+        let Some(tag_close) = after_a.find('>') else {
             break;
         };
-        let Some(href_end) = rest[href_start..].find('"').map(|pos| href_start + pos) else {
+        let attrs = &after_a[..tag_close];
+        let body = &after_a[tag_close + 1..];
+        let Some(end_a) = body.find("</a>") else {
             break;
         };
-        let href = &rest[href_start..href_end];
-        let Some(tag_end) = rest[href_end..].find('>').map(|pos| href_end + pos + 1) else {
-            break;
-        };
-        let Some(close) = rest[tag_end..].find("</a>").map(|pos| tag_end + pos) else {
-            break;
-        };
-        let title = html_to_markdown(&rest[tag_end..close]);
-        lines.push(format!("- [{title}]({href})"));
-        rest = &rest[close + 4..];
+        if attrs.contains("result__a")
+            && let Some(href) = extract_href(attrs)
+        {
+            let title = html_to_markdown(&body[..end_a]);
+            lines.push(format!("- [{title}]({href})"));
+        }
+        rest = &body[end_a + 4..];
     }
     if lines.is_empty() {
         return "no results".to_owned();
     }
     lines.join("\n")
+}
+
+fn extract_href(attrs: &str) -> Option<&str> {
+    for quote in ['"', '\''] {
+        let needle = format!("href={quote}");
+        if let Some(start) = attrs.find(&needle).map(|pos| pos + needle.len())
+            && let Some(end) = attrs[start..].find(quote).map(|pos| start + pos)
+        {
+            return Some(&attrs[start..end]);
+        }
+    }
+    None
 }
 
 fn encode_query(input: &str) -> String {

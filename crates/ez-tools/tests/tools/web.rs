@@ -75,12 +75,12 @@ async fn search_parses_json_and_html_endpoints() {
     let html_url = serve_once(
         "text/html",
         "200 OK",
-        r#"<a class="result__a" href="https://example.com">Example Site</a>"#,
+        r#"<a href="https://first.example" class="result__a">First</a><a href="https://wrong.example">Noise</a>"#,
     );
     let html_result = WebTool::with_search_url(html_url)
         .run(json!({ "action": "search", "query": "example" }), &context(&dir.path))
         .await;
-    assert_eq!(output(&html_result), "- [Example Site](https://example.com)");
+    assert_eq!(output(&html_result), "- [First](https://first.example)");
 }
 
 #[test]

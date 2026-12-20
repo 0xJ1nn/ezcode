@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::{Component, Path};
+use std::process::Stdio;
 use tokio::process::Command;
 
 /// Default number of commits returned by `log`.
@@ -89,7 +90,7 @@ fn build_args(input: GitInput) -> Result<Vec<String>, String> {
     match input {
         GitInput::Status => Ok(vec!["status".into(), "-sb".into()]),
         GitInput::Diff { staged, path } => {
-            let mut args = vec!["diff".into()];
+            let mut args = vec!["diff".into(), "--no-ext-diff".into(), "--no-textconv".into()];
             if staged {
                 args.push("--cached".into());
             }
@@ -115,7 +116,14 @@ fn build_args(input: GitInput) -> Result<Vec<String>, String> {
         }
         GitInput::Show { rev } => {
             validate_rev(&rev)?;
-            Ok(vec!["show".into(), "--stat".into(), "--patch".into(), rev])
+            Ok(vec![
+                "show".into(),
+                "--no-ext-diff".into(),
+                "--no-textconv".into(),
+                "--stat".into(),
+                "--patch".into(),
+                rev,
+            ])
         }
         GitInput::Branch => Ok(vec!["branch".into(), "--list".into()]),
         GitInput::Add { paths } => {
@@ -163,6 +171,7 @@ async fn run_git(root: &Path, args: &[String], ctx: &Context) -> Result<String, 
     let mut cmd = Command::new("git");
     cmd.args(args)
         .current_dir(root)
+        .stdin(Stdio::null())
         .env("GIT_PAGER", "cat")
         .env("GIT_TERMINAL_PROMPT", "0")
         .kill_on_drop(true);
