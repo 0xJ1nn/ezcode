@@ -2,7 +2,7 @@
 
 Rules for anyone changing this repository: people and coding tools alike, whatever the model or harness. Read this file first, then the `AGENTS.md` of the crate you are working in. Nothing else is required reading.
 
-ezCODE is an open-source AI coding tool: any model, any crew, any device. It is one Cargo workspace written in Rust, built into the `ez` binary, terminal first, then a desktop app, then mobile.
+ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open like opencode, runs a crew. It is one Cargo workspace built into the `ez` binary, terminal first, then a desktop app (mobile is on hold).
 
 ## Where to look
 
