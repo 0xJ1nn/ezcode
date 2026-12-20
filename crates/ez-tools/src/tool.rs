@@ -29,3 +29,13 @@ pub trait Tool {
     /// Runs one call, returning a result the model reads instead of failing the session.
     fn run(&self, input: Value, ctx: &Context) -> impl Future<Output = ToolResult> + Send;
 }
+
+/// Turns what a tool produced, or why it failed, into the result the model reads.
+pub(crate) fn text_result(result: Result<String, String>) -> ToolResult {
+    match result {
+        Ok(text) => ToolResult::Ok {
+            output: Value::String(text),
+        },
+        Err(message) => ToolResult::Error { message },
+    }
+}

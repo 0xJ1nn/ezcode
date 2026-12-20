@@ -1,84 +1,12 @@
 //! The read tool's behaviour, on temporary directories.
 
+use crate::support::{TempDir, assert_error, context, output};
 use ez_protocol::ToolResult;
-use ez_tools::{Context, ReadTool, Tool};
+use ez_tools::{ReadTool, Tool};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use tokio_util::sync::CancellationToken;
 
 /// The largest file the tool opens, in bytes.
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
-
-/// A directory in the system temp folder, removed when the test ends.
-struct TempDir {
-    path: PathBuf,
-}
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "ez-tools-read-{name}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        create_dir(&path);
-        Self { path }
-    }
-
-    fn file(&self, name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
-        let path = self.path.join(name);
-        if let Some(parent) = path.parent() {
-            create_dir(parent);
-        }
-        let written = std::fs::write(&path, contents);
-        assert!(written.is_ok(), "cannot write {}: {written:?}", path.display());
-        path
-    }
-
-    fn dir(&self, name: &str) -> PathBuf {
-        let path = self.path.join(name);
-        create_dir(&path);
-        path
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.path);
-    }
-}
-
-/// Creates a directory, failing the test with the path when it cannot.
-fn create_dir(path: &Path) {
-    let created = std::fs::create_dir_all(path);
-    assert!(created.is_ok(), "cannot create {}: {created:?}", path.display());
-}
-
-/// The context a call runs in, with a token no test cancelled yet.
-fn context(cwd: &Path) -> Context {
-    Context {
-        cwd: cwd.to_path_buf(),
-        cancel: CancellationToken::new(),
-    }
-}
-
-/// The text a successful result carries, or an empty string for an error.
-fn output(result: &ToolResult) -> &str {
-    match result {
-        ToolResult::Ok { output } => output.as_str().unwrap_or_default(),
-        ToolResult::Error { .. } => "",
-    }
-}
-
-/// Fails unless the result is an error naming what went wrong.
-fn assert_error(result: &ToolResult, expected: &str) {
-    assert!(
-        matches!(result, ToolResult::Error { message } if message.contains(expected)),
-        "expected an error naming {expected}, got {result:?}"
-    );
-}
 
 #[tokio::test]
 async fn reads_every_line_with_its_number() {
