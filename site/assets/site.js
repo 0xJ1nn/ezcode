@@ -52,7 +52,7 @@ for (const button of motion) {
 }
 
 const start = () => {
-	playCrew("shop");
+	playCrew("auth");
 	for (const stage of answers) stage.play();
 };
 for (const stage of stages) stage.still = STILL.matches;

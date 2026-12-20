@@ -1,4 +1,4 @@
-# Records a multi-agent crew run. Run from the repository root: vhs demos/crew.tape
+# Records a crew run (requires v0.2; --crew is not built yet). Run from the repository root: vhs demos/crew.tape
 Output demos/crew.gif
 
 Set FontFamily "Geist Mono"

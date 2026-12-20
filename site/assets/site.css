@@ -30,7 +30,7 @@ p,ul{margin:0}
 .status{display:inline-flex;align-items:center;gap:10px;font:500 13px var(--fm);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:6px 14px;margin-bottom:26px}
 .status .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);animation:ping 2s infinite}
 @keyframes ping{0%{box-shadow:0 0 0 0 rgba(91,140,255,.6)}70%,100%{box-shadow:0 0 0 8px rgba(91,140,255,0)}}
-.claims{display:grid;font-size:clamp(50px,6.4vw,84px);letter-spacing:-.045em;line-height:.98}
+.claims{display:grid;font-size:clamp(30px,4.0vw,52px);letter-spacing:-.045em;line-height:1.02}
 .sub{font-size:clamp(18px,1.8vw,21px);color:var(--mut);max-width:38ch;margin:24px 0 28px}
 .cta{display:flex;gap:12px;flex-wrap:wrap}
 .btn{display:inline-flex;align-items:center;height:48px;padding:0 22px;border-radius:999px;border:1px solid var(--line);text-decoration:none;font-weight:500;transition:transform .25s cubic-bezier(.2,.8,.2,1),background .25s}
@@ -99,7 +99,7 @@ footer .row{flex-wrap:wrap}
 footer .wm{font-size:17px;color:var(--ink)}
 
 @media(max-width:900px){
-.hero .wrap{grid-template-columns:1fr}
+.hero .wrap{grid-template-columns:minmax(0,1fr)}
 .ask,.ask:nth-child(n){grid-column:1/-1}
 .feats{grid-template-columns:1fr 1fr}
 .feats div:nth-child(4n){border-right:1px solid var(--line)}.feats div:nth-child(2n){border-right:0}

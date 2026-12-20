@@ -6,7 +6,7 @@ Thank you for helping. ezCODE is built by people and by coding agents working fr
 
 - **Bugs:** open an issue with the bug template. Include `ez --version`, your OS and the smallest steps that reproduce it.
 - **Features:** open an issue with the feature template first. A PR for a feature nobody agreed on may be closed, however good it is.
-- **Work to pick up:** task cards in [`docs/tasks/`](docs/tasks/) with `status: ready`. Comment on the card's issue to claim it.
+- **Work to pick up:** task cards in [`docs/tasks/`](docs/tasks/) with `status: ready`. Comment on the card's issue to claim it (none are `ready` yet while M1 engine cards are being prepared).
 - **Security problems:** never in a public issue. See [`SECURITY.md`](SECURITY.md).
 
 ## Setup
@@ -20,11 +20,11 @@ cargo xtask setup
 cargo xtask check
 ```
 
-`cargo xtask check` runs every gate CI runs. lefthook runs the fast ones before each commit. Until the Cargo workspace lands, the only gate is `node scripts/check-repo.mjs`, which needs Node 22.19 or newer.
+`cargo xtask check` runs every gate CI runs. `lefthook` runs the fast checks before each commit.
 
 ## Making a change
 
-1. Branch from `main`, named after the card: `ez-014-read-tool`.
+1. Branch from `main`, named after the card: `ez-023-read-tool`.
 2. Change only the files the card lists, and write tests with the code.
 3. Run `cargo xtask check` until it is clean.
 4. Commit with a conventional message and one scope: `feat(tools): add search tool`.
