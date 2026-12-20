@@ -119,6 +119,7 @@ pub struct ChatDecoder {
     data: String,
     calls: BTreeMap<u64, PendingCall>,
     usage: TokenUsage,
+    truncated: bool,
     queue: VecDeque<Event>,
     finished: bool,
 }
@@ -145,6 +146,7 @@ impl ChatDecoder {
                 output_tokens: 0,
                 cache_read_tokens: 0,
             },
+            truncated: false,
             queue: VecDeque::new(),
             finished: false,
         }
@@ -250,6 +252,7 @@ impl ChatDecoder {
             self.fail_mid_reply(error.unwrap_or(&Value::Null));
             return;
         }
+        self.truncated |= finish_reason == Some("length");
         let Some(delta) = choice.and_then(|choice| choice.get("delta")) else {
             return;
         };
@@ -291,7 +294,11 @@ impl ChatDecoder {
         if self.finished {
             return;
         }
-        let calls = std::mem::take(&mut self.calls);
+        let mut calls = std::mem::take(&mut self.calls);
+        if self.truncated {
+            // A call cut short can still read as a complete one, so none of them is safe to run.
+            calls.clear();
+        }
         let mut events = Vec::with_capacity(calls.len() + 1);
         for (index, call) in calls {
             if call.name.is_empty() {
@@ -327,6 +334,7 @@ impl ChatDecoder {
             session_id: self.session_id.clone(),
             message_id: self.message_id.clone(),
             usage: self.usage,
+            truncated: self.truncated,
         });
         self.queue.extend(events);
         self.finished = true;

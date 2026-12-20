@@ -122,6 +122,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
                     output_tokens,
                     cache_read_tokens: 0,
                 },
+                truncated: false,
             });
             events
         }
@@ -206,6 +207,7 @@ mod tests {
                         output_tokens: 2,
                         cache_read_tokens: 0,
                     },
+                    truncated: false,
                 },
             ]
         );

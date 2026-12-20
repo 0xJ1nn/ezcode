@@ -107,6 +107,10 @@
           "description": "The session the reply belongs to.",
           "type": "string"
         },
+        "truncated": {
+          "description": "Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.",
+          "type": "boolean"
+        },
         "type": {
           "type": "string",
           "const": "message.done"
@@ -121,7 +125,8 @@
         "type",
         "session_id",
         "message_id",
-        "usage"
+        "usage",
+        "truncated"
       ]
     },
     {

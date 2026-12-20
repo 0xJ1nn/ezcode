@@ -52,6 +52,7 @@ fn done(input_tokens: u64, output_tokens: u64, cache_read_tokens: u64) -> Event 
             output_tokens,
             cache_read_tokens,
         },
+        truncated: false,
     }
 }
 
@@ -250,4 +251,28 @@ fn a_null_error_is_not_a_failure() {
     decoder.push(b"data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n");
 
     assert_eq!(collect(&mut decoder), vec![delta("hi"), done(0, 0, 0)]);
+}
+
+/// How a reply that reached the token limit ends.
+fn truncated() -> Event {
+    Event::MessageDone {
+        session_id: "s-1".to_owned(),
+        message_id: "m-1".to_owned(),
+        usage: TokenUsage {
+            input_tokens: 30,
+            output_tokens: 12,
+            cache_read_tokens: 0,
+        },
+        truncated: true,
+    }
+}
+
+#[test]
+fn a_reply_cut_at_the_token_limit_says_so() {
+    assert_eq!(replay("token_limit.sse"), vec![delta("The file"), truncated()]);
+}
+
+#[test]
+fn a_tool_call_cut_at_the_token_limit_is_left_out() {
+    assert_eq!(replay("token_limit_in_call.sse"), vec![truncated()]);
 }
