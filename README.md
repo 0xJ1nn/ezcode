@@ -74,7 +74,7 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Product text uses **crew** words (`crew`, `crew member`, `role`, `lead`, `helper`), never `agent` or `bot`.
+Read [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Product text uses **crew** words (`crew`, `crew member`, `role`, `lead`, `helper`) for ezCODE's own workers, never `agent` or `bot`.
 
 ## Security
 

@@ -43,11 +43,12 @@ export const CREWS = {
 	review: {
 		folder: "~/checkout",
 		task: "audit webhook idempotency diff for edge cases",
-		models: { lead: MODELS[0], scout: MODELS[1], reviewer: MODELS[4], tester: MODELS[3] },
+		models: { lead: MODELS[0], scout: MODELS[1], reviewer: MODELS[4], builder: MODELS[2], tester: MODELS[3] },
 		steps: [
 			[["lead", "scoping diff", "3 files touched", 0.03]],
 			[["scout", "mapping callers", "found replay path", 0.01]],
 			[["reviewer", "checking signatures", "1 missing await", 0.05, "failed"]],
+			[["builder", "adding missing await", "patched webhook.rs", 0.02]],
 			[["tester", "replaying event id", "double-charge blocked", 0.01]],
 		],
 	},
