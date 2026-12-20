@@ -1,0 +1,227 @@
+//! Usage, Context, Settings, and Loader gallery screens.
+
+use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_motion::ALL;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::kit::{bar_string, button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::screens::header::{draw_header, draw_keys};
+use crate::store::AppState;
+use crate::theme::Palette;
+
+/// Renders token, cache-hit, and cost usage metrics.
+pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    draw_header(buf, area, state, pal);
+    draw_keys(buf, area, &[("esc", "back", "key:back")], state, pal);
+    let inner = rounded_box(
+        buf,
+        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+        pal.line(),
+        pal.ink(),
+        &[("usage", pal.ink_bold())],
+        &[("session", pal.ink_bold())],
+    );
+    let total_in = state.usage.input_tokens;
+    let total_out = state.usage.output_tokens;
+    let cache = state.usage.cache_read_tokens;
+    let denom = total_in.saturating_add(cache);
+    let hit_pct = if denom == 0 {
+        0.0
+    } else {
+        (cache as f64 / denom as f64) * 100.0
+    };
+    if denom == 0 && total_out == 0 {
+        put_center(
+            buf,
+            inner.x,
+            inner.width,
+            inner.y + inner.height / 2,
+            &[("No usage yet.", pal.ink())],
+        );
+        return;
+    }
+    let rows = [
+        ("input tokens", format!("{total_in}")),
+        ("output tokens", format!("{total_out}")),
+        ("cache read", format!("{cache} ({hit_pct:.1}%)")),
+        ("estimated cost", format!("${:.4}", state.cost_usd)),
+        ("model", format!("{}/{}", state.model.provider, state.model.id)),
+    ];
+    for (idx, (k, v)) in rows.iter().enumerate() {
+        let y = inner.y + 2 + idx as u16 * 2;
+        put_str(buf, inner.x + 2, y, 20, k, pal.dim());
+        put_str(buf, inner.x + 24, y, inner.width.saturating_sub(26), v, pal.ink_bold());
+    }
+}
+
+/// Renders the Context window breakdown and compaction action.
+pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    draw_header(buf, area, state, pal);
+    draw_keys(
+        buf,
+        area,
+        &[("c", "compact", "ctx:compact"), ("esc", "back", "key:back")],
+        state,
+        pal,
+    );
+    let pct = format!("{}%", state.context_percent);
+    let inner = rounded_box(
+        buf,
+        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+        pal.line(),
+        pal.ink(),
+        &[("context", pal.ink_bold())],
+        &[(&pct, pal.ink())],
+    );
+    let bar_w = usize::from(inner.width.saturating_sub(14)).min(60);
+    let (full, empty) = bar_string(f64::from(state.context_percent) / 100.0, bar_w);
+    put_segs(
+        buf,
+        inner.x + 2,
+        inner.y + 2,
+        inner.width.saturating_sub(4),
+        &[
+            ("▕", pal.line()),
+            (&full, pal.ink()),
+            (&empty, pal.line()),
+            ("▏ ", pal.line()),
+            (&pct, pal.ink_bold()),
+        ],
+    );
+    let parts = [
+        ("transcript", format!("{} items", state.transcript.len())),
+        ("tools", "read, edit, write, search, shell, git, web".to_owned()),
+        ("rules", "AGENTS.md".to_owned()),
+    ];
+    for (idx, (label, detail)) in parts.iter().enumerate() {
+        let y = inner.y + 5 + idx as u16 * 2;
+        put_str(buf, inner.x + 2, y, 14, label, pal.ink_bold());
+        put_str(buf, inner.x + 18, y, inner.width.saturating_sub(20), detail, pal.dim());
+    }
+    button(
+        buf,
+        inner.x + 2,
+        inner.bottom().saturating_sub(2),
+        "c",
+        "compact transcript",
+        true,
+        pal,
+    );
+}
+
+/// Renders live Settings editing for look, motion, layout, mouse, timestamps, and permissions.
+pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    draw_header(buf, area, state, pal);
+    draw_keys(
+        buf,
+        area,
+        &[
+            ("↑↓", "move", "key:move"),
+            ("tab", "change", "key:change"),
+            ("esc", "back", "key:back"),
+        ],
+        state,
+        pal,
+    );
+    let inner = rounded_box(
+        buf,
+        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+        pal.line(),
+        pal.ink(),
+        &[("settings", pal.ink_bold())],
+        &[("~/.config/ezcode/config.jsonc", pal.dim())],
+    );
+    let rows = [
+        (
+            "look",
+            match state.look {
+                Look::Void => "Void",
+                Look::Paper => "Paper",
+                Look::Term16 => "16 colours",
+            },
+        ),
+        (
+            "motion",
+            match state.motion {
+                Motion::Full => "Full",
+                Motion::Calm => "Calm",
+                Motion::Off => "Off",
+            },
+        ),
+        (
+            "layout",
+            match state.layout_mode {
+                LayoutMode::Auto => "Auto (compact to wide)",
+                LayoutMode::Compact => "Compact",
+                LayoutMode::Wide => "Wide",
+            },
+        ),
+        ("mouse", if state.mouse_enabled { "on" } else { "off" }),
+        ("timestamps", if state.timestamps { "on" } else { "off" }),
+        (
+            "permissions",
+            match state.permission_mode {
+                PermissionMode::Ask => "Ask",
+                PermissionMode::Build => "Build",
+            },
+        ),
+    ];
+    for (idx, (k, v)) in rows.iter().enumerate() {
+        let y = inner.y + 2 + idx as u16 * 2;
+        let sel = idx == state.selected;
+        if sel {
+            put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+        }
+        put_str(buf, inner.x + 3, y, 16, k, if sel { pal.ink_bold() } else { pal.ink() });
+        put_str(buf, inner.x + 22, y, inner.width.saturating_sub(24), v, pal.acc());
+    }
+}
+
+/// Renders the Loader gallery previewing registered `ez-motion` animations.
+pub fn draw_loaders(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    draw_header(buf, area, state, pal);
+    draw_keys(
+        buf,
+        area,
+        &[("↑↓", "move", "key:move"), ("esc", "back", "key:back")],
+        state,
+        pal,
+    );
+    let count = format!("{} loaders", ALL.len());
+    let inner = rounded_box(
+        buf,
+        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
+        pal.line(),
+        pal.ink(),
+        &[("loaders", pal.ink_bold())],
+        &[(&count, pal.dim())],
+    );
+    let tw = 34_u16;
+    let th = 14_u16;
+    let cols = (inner.width / tw).max(1);
+    let rows = (inner.height / th).max(1);
+    for (idx, loader) in ALL.iter().take(usize::from(cols * rows)).enumerate() {
+        let col = (idx as u16) % cols;
+        let row = (idx as u16) / cols;
+        let x = inner.x + col * tw;
+        let y = inner.y + row * th;
+        let sel = idx == (state.selected % ALL.len());
+        let tile = rounded_box(
+            buf,
+            Rect::new(x, y, tw.saturating_sub(1), th.saturating_sub(1)),
+            if sel { pal.acc() } else { pal.line() },
+            pal.ink(),
+            &[(loader.label, if sel { pal.acc_bold() } else { pal.ink() })],
+            &[],
+        );
+        let frame = (loader.frame)(state.tick_ms, tile.width.min(30), tile.height.min(11));
+        render_motion_frame(buf, tile.x, tile.y, &frame, pal);
+        put_right(
+            buf,
+            tile.right(),
+            tile.bottom().saturating_sub(1),
+            &[(loader.id, pal.dim())],
+        );
+    }
+}

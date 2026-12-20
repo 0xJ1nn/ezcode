@@ -1,0 +1,40 @@
+ ›ez▌ ~/checkout main  Solo · Build                                         claude-sonnet-5-5   ctx 42%   ● 1 needs you 
+ billing webhooks  +                                                                                             ^s all 
+╭─ billing webhooks ──────────────────────────────────────────────────── ⠴ thinking ─╮╭─ solo · thinking ──────────────╮
+│ you                                                                          14:02 ││                                │
+│ Make webhook retries safe.                                                         ││           ##***    *           │
+│                                                                                    ││           #####::: #:          │
+│ ▾ ✓ edit   billing/webhooks.rs                                                     ││          #####+::              │
+│     │   const evt = parse(body)                                                    ││           ####:::              │
+│     │ - if (!evt) return                                                           ││                                │
+│     │ + if (await seen(evt.id)) return ok()                                        ││       81000 tok · $0.25        │
+│     │ + await remember(evt.id)                                                     │╰────────────────────────────────╯
+│                                                                                    │╭─ context ───────────── × hide ─╮
+│ ● solo                                                                       14:02 ││ ██████░░░░░░░░ 42%             │
+│ Each webhook now stores its event id before mutating state.                        ││                                │
+│                                                                                    ││ cache read: 43000              │
+│ ╭─ needs you ──────────────────────────────────────────────────────────╮           ││                                │
+│ │ solo wants to run an action                                          │           ││ model                          │
+│ │   shell cargo test                                                   │           ││ anthropic/claude-sonnet-5-5    │
+│ │                                                                      │           ││                                │
+│ │  y allow once   [a always]  [n no]                                   │           ││                                │
+│ ╰──────────────────────────────────────────────────────────────────────╯           ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+│                                                                                    ││                                │
+╰────────────────────────────────────────────────────────────────────────────────────╯│                                │
+╭────────────────────────────────────────────────────────────────────────────────────╮│                                │
+│ ez › ▌answer above, or type to reply                                               ││                                │
+╰─ Build · claude-sonnet-5-5  ⇧⇥ mode ───────────────────────── @ files  / commands ─╯╰────────────────────────────────╯
+ y allow once   a always   n no   ^s sessions   ^p commands   ? keys                                                    

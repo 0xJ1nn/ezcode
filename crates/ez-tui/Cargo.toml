@@ -6,5 +6,14 @@ license.workspace = true
 repository.workspace = true
 description = "The full-screen terminal UI: transcript, stage, crew list, dialogs, mouse and keys"
 
+[dependencies]
+crossterm = { workspace = true }
+ez-core = { path = "../ez-core" }
+ez-models = { path = "../ez-models" }
+ez-motion = { path = "../ez-motion" }
+ez-protocol = { path = "../ez-protocol" }
+ratatui = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+
 [lints]
 workspace = true

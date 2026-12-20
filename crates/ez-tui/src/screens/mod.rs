@@ -1,0 +1,51 @@
+//! Top-level screen dispatcher rendering any `Screen` into a ratatui buffer.
+
+pub mod dialogs;
+pub mod dialogs_sessions;
+pub mod header;
+pub mod home_intro;
+pub mod session;
+pub mod setup_doctor;
+pub mod tools;
+pub mod transcript_view;
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::kit::{fill, toast};
+use crate::store::{AppState, Screen};
+use crate::theme::Palette;
+
+/// Renders the active `state.screen` into `buf` and refreshes `state.hits`.
+pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
+    state.hits.clear();
+    let pal = Palette::for_look(state.look);
+    fill(buf, area, pal.ink());
+    match state.screen {
+        Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
+        Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),
+        Screen::Onboarding => home_intro::draw_onboarding(buf, area, state, pal),
+        Screen::Home => home_intro::draw_home(buf, area, state, pal),
+        Screen::Session => session::draw_session(buf, area, state, pal),
+        Screen::Palette => dialogs::draw_palette(buf, area, state, pal),
+        Screen::Models => dialogs::draw_models(buf, area, state, pal),
+        Screen::Login => dialogs::draw_login(buf, area, state, pal),
+        Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
+        Screen::Rewind => dialogs_sessions::draw_rewind(buf, area, state, pal),
+        Screen::Usage => tools::draw_usage(buf, area, state, pal),
+        Screen::Context => tools::draw_context(buf, area, state, pal),
+        Screen::Settings => tools::draw_settings(buf, area, state, pal),
+        Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
+        Screen::Keys => setup_doctor::draw_keys_help(buf, area, state, pal),
+        Screen::Doctor => setup_doctor::draw_doctor(buf, area, state, pal),
+        Screen::ExitRecap => setup_doctor::draw_exit_recap(buf, area, state, pal),
+    }
+    if let Some((msg, sub, is_err)) = state.toast.clone() {
+        let (mark, style) = if is_err {
+            ("✗ ", pal.err())
+        } else {
+            ("✓ ", pal.ok())
+        };
+        toast(buf, area, mark, style, &msg, sub.as_deref(), pal);
+    }
+}
