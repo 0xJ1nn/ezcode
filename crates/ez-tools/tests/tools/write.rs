@@ -138,3 +138,31 @@ async fn a_call_without_content_is_an_error() {
     let result = WriteTool.run(json!({ "path": "notes.txt" }), &context(&dir.path)).await;
     assert_error(&result, "content");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn replacing_a_file_preserves_mode_and_leaves_no_temp_sibling() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("atomic-write");
+    let file = dir.file("run.sh", "#!/bin/sh\necho old\n");
+    let set = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755));
+    assert!(set.is_ok(), "cannot chmod: {set:?}");
+    let result = WriteTool
+        .run(
+            json!({ "path": "run.sh", "content": "#!/bin/sh\necho new\n" }),
+            &context(&dir.path),
+        )
+        .await;
+    assert_eq!(output(&result), "replaced run.sh, 2 lines");
+    let mode = std::fs::metadata(&file)
+        .map(|meta| meta.permissions().mode() & 0o777)
+        .ok();
+    assert_eq!(mode, Some(0o755));
+    let names: Vec<String> = std::fs::read_dir(&dir.path)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, vec!["run.sh".to_owned()]);
+}

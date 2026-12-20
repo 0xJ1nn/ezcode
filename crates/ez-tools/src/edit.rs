@@ -69,9 +69,7 @@ async fn edit(input: Value, ctx: &Context) -> Result<String, String> {
         .await
         .map_err(|error| format!("cannot edit {path}: {error}"))??;
     project::check_cancelled(ctx)?;
-    tokio::fs::write(&file, &change.bytes)
-        .await
-        .map_err(|error| format!("cannot write {path}: {error}"))?;
+    project::atomic_write(&file, &change.bytes, &path).await?;
     Ok(change.diff)
 }
 

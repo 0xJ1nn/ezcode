@@ -54,25 +54,67 @@ async fn read(input: Value, ctx: &Context) -> Result<String, String> {
     Ok(number_lines(&String::from_utf8_lossy(&bytes), offset, limit))
 }
 
-/// The chosen window of the file, numbered, with a note when lines were cut.
+/// The chosen window of the file, numbered, with notices for cut lines or non-LF endings.
 fn number_lines(text: &str, offset: Option<usize>, limit: Option<usize>) -> String {
     let lines: Vec<&str> = text.lines().collect();
     let start = offset.unwrap_or(1).max(1) - 1;
     let count = limit.unwrap_or(DEFAULT_LINES);
     let mut out = Vec::new();
+    let mut truncated_lines = 0usize;
     for (index, line) in lines.iter().enumerate().skip(start).take(count) {
-        let mut text = (*line).to_owned();
-        if text.chars().count() > MAX_LINE_CHARS {
-            text = line.chars().take(MAX_LINE_CHARS - 1).collect::<String>() + "…";
+        let mut line_text = (*line).to_owned();
+        if line_text.chars().count() > MAX_LINE_CHARS {
+            line_text = line.chars().take(MAX_LINE_CHARS - 1).collect::<String>() + "…";
+            truncated_lines += 1;
         }
-        out.push(format!("{}\t{text}", index + 1));
+        out.push(format!("{}\t{line_text}", index + 1));
     }
-    let remaining = lines.len().saturating_sub(start.saturating_add(out.len()));
+    let shown_end = start.saturating_add(out.len());
+    let remaining = lines.len().saturating_sub(shown_end);
     if remaining > 0 {
+        let next = shown_end + 1;
         out.push(match remaining {
-            1 => "1 more line".to_owned(),
-            remaining => format!("{remaining} more lines"),
+            1 => format!("1 more line (pass offset: {next} to continue)"),
+            remaining => format!("{remaining} more lines (pass offset: {next} to continue)"),
         });
     }
+    if truncated_lines > 0 {
+        out.push(match truncated_lines {
+            1 => format!("[1 line truncated at {MAX_LINE_CHARS} chars]"),
+            count => format!("[{count} lines truncated at {MAX_LINE_CHARS} chars]"),
+        });
+    }
+    if let Some(notice) = ending_notice(text) {
+        out.push(notice.to_owned());
+    }
     out.join("\n")
+}
+
+/// Describes non-standard line endings or a missing trailing newline when present.
+fn ending_notice(text: &str) -> Option<&'static str> {
+    if text.is_empty() {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut crlf = false;
+    let mut lf = false;
+    for (at, byte) in bytes.iter().enumerate() {
+        if *byte != b'\n' {
+            continue;
+        }
+        if at > 0 && bytes[at - 1] == b'\r' {
+            crlf = true;
+        } else {
+            lf = true;
+        }
+    }
+    let no_eof_nl = !text.ends_with('\n');
+    match (crlf, lf, no_eof_nl) {
+        (true, true, true) => Some("[mixed CRLF/LF line endings; no trailing newline]"),
+        (true, true, false) => Some("[mixed CRLF/LF line endings]"),
+        (true, false, true) => Some("[CRLF line endings; no trailing newline]"),
+        (true, false, false) => Some("[CRLF line endings]"),
+        (false, _, true) => Some("[no trailing newline]"),
+        (false, _, false) => None,
+    }
 }
