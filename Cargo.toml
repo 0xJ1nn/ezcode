@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/0xJ1nn/ezcode"
 
 [workspace.dependencies]
+anyhow = "=1.0.105"
 crossterm = "=0.29.0"
 futures-core = "=0.3.34"
 grep-regex = "=0.1.15"

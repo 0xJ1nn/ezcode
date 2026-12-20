@@ -1,8 +1,8 @@
-//! The command's process contract: what each stream carries and the code it exits with.
+//! Process contract tests for the `ez` CLI binary.
 
 use std::process::Command;
 
-/// Runs `ez` with the given arguments and returns its stdout, stderr and exit code.
+/// Runs `ez` with the given arguments and returns stdout, stderr, and exit code.
 fn ez(arguments: &[&str]) -> Result<(String, String, Option<i32>), String> {
     let output = Command::new(env!("CARGO_BIN_EXE_ez"))
         .args(arguments)
@@ -18,14 +18,34 @@ fn ez(arguments: &[&str]) -> Result<(String, String, Option<i32>), String> {
 #[test]
 fn version_goes_to_stdout_and_exits_zero() {
     assert_eq!(
-        ez(&["--version"]).map_err(|error| error.to_string()),
+        ez(&["--version"]),
         Ok((format!("ez {}\n", env!("CARGO_PKG_VERSION")), String::new(), Some(0)))
     );
 }
 
 #[test]
-fn any_other_argument_reports_the_command_line_is_not_built_and_exits_two() {
-    let expected = Ok((String::new(), "ez: not built yet\n".to_owned(), Some(2)));
-    assert_eq!(ez(&[]).map_err(|error| error.to_string()), expected);
-    assert_eq!(ez(&["--help"]).map_err(|error| error.to_string()), expected);
+fn help_doctor_import_update_schema_and_bench_smoke_exit_zero() {
+    let help = ez(&["--help"]);
+    assert!(help.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("ez -p")));
+
+    let doctor = ez(&["doctor"]);
+    assert!(doctor.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("terminal")));
+
+    let import = ez(&["import", "--dry-run"]);
+    assert!(import.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("read-only")));
+
+    let update = ez(&["update"]);
+    assert!(update.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("ez 0.1.0")));
+
+    let schema = ez(&["schema"]);
+    assert!(schema.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("\"properties\"")));
+
+    let bench = ez(&["bench-smoke"]);
+    assert!(bench.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("first_frame_us=")));
+}
+
+#[test]
+fn unknown_argument_exits_two() {
+    let bad = ez(&["--not-a-flag"]);
+    assert!(bad.is_ok_and(|(_, err, code)| code == Some(2) && err.contains("unknown argument")));
 }

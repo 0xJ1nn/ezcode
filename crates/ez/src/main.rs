@@ -1,13 +1,173 @@
-//! The ezCODE command: its arguments, the terminal UI, print mode and JSON mode.
+//! The ezCODE command: its arguments, the full-screen terminal UI, print mode, and JSON mode.
+
+mod args;
+mod commands;
+mod tools_adapter;
+mod tui_session;
+mod tui_worker;
 
 use std::process::ExitCode;
+use std::time::Instant;
+
+use ez_core::Config;
+use ez_protocol::ModelId;
+use ez_tui::{AppState, Screen, render_offscreen, run_tui_with_bridge};
+
+use crate::args::{CliAction, help_text, parse_args};
 
 fn main() -> ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if arguments == ["--version"] {
-        println!("ez {}", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let parsed = match parse_args(&raw) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            eprintln!("ez: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    match run(parsed) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ez: {error}");
+            ExitCode::FAILURE
+        }
     }
-    eprintln!("ez: not built yet");
-    ExitCode::from(2)
+}
+
+fn run(args: args::CliArgs) -> anyhow::Result<()> {
+    let cwd = std::env::current_dir()?;
+    let mut cfg = Config::load(Config::user_path().as_deref(), &cwd)?;
+    apply_overrides(&mut cfg, &args);
+    match args.action {
+        CliAction::Version => {
+            println!("ez {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        CliAction::Help => {
+            print!("{}", help_text());
+            Ok(())
+        }
+        CliAction::Schema => {
+            println!("{}", serde_json::to_string_pretty(&Config::json_schema())?);
+            Ok(())
+        }
+        CliAction::Doctor => commands::print_doctor(&cwd),
+        CliAction::Update => {
+            commands::print_update();
+            Ok(())
+        }
+        CliAction::Import => {
+            commands::print_import_preview(&cwd);
+            Ok(())
+        }
+        CliAction::BenchSmoke => {
+            run_bench_smoke(&cfg, &cwd);
+            Ok(())
+        }
+        CliAction::Print(prompt) => {
+            let rt = tokio::runtime::Runtime::new()?;
+            rt.block_on(commands::run_headless(&cfg, &cwd, &prompt, false, args.yes))
+        }
+        CliAction::Json(prompt) => {
+            let rt = tokio::runtime::Runtime::new()?;
+            rt.block_on(commands::run_headless(&cfg, &cwd, &prompt, true, args.yes))
+        }
+        CliAction::Setup => launch_tui(Screen::Onboarding, &cfg, &cwd, !args.no_mouse, None),
+        CliAction::Tui => {
+            let start = if args.resume.is_some() {
+                Screen::Session
+            } else if cfg.onboarded {
+                Screen::Home
+            } else {
+                Screen::Intro
+            };
+            launch_tui(start, &cfg, &cwd, !args.no_mouse, args.resume)
+        }
+    }
+}
+
+fn apply_overrides(cfg: &mut Config, args: &args::CliArgs) {
+    if let Some(model_str) = &args.model {
+        if let Some((provider, id)) = model_str.split_once('/') {
+            cfg.provider = provider.to_owned();
+            cfg.model = id.to_owned();
+        } else {
+            cfg.model = model_str.clone();
+        }
+    }
+    if let Some(mode) = args.mode {
+        cfg.permissions.mode = mode;
+    }
+    if let Some(layout) = args.layout {
+        cfg.layout = layout;
+    }
+    if let Some(look) = args.look {
+        cfg.look = look;
+    }
+    if let Some(motion) = args.motion {
+        cfg.motion = motion;
+    }
+    if args.no_mouse {
+        cfg.mouse = false;
+    }
+}
+
+fn launch_tui(
+    start: Screen,
+    cfg: &Config,
+    cwd: &std::path::Path,
+    mouse: bool,
+    resume_id: Option<String>,
+) -> anyhow::Result<()> {
+    let mut state = AppState::new(
+        start,
+        cwd.display().to_string(),
+        ModelId {
+            provider: cfg.provider.clone(),
+            id: cfg.model.clone(),
+        },
+    );
+    state.look = cfg.look;
+    state.motion = cfg.motion;
+    state.layout_mode = cfg.layout;
+    state.mouse_enabled = mouse && cfg.mouse;
+    state.timestamps = cfg.timestamps;
+    state.onboarded = cfg.onboarded;
+    state.permission_mode = cfg.permissions.mode;
+    state.doctor_rows = commands::collect_doctor_rows(cwd);
+    if let Some(dir) = ez_core::session_log::default_sessions_dir()
+        && let Ok(store) = ez_core::SessionStore::open(dir)
+    {
+        state.sessions = store
+            .list()
+            .into_iter()
+            .map(|s| (s.id, s.title, s.model, s.turns))
+            .collect();
+    }
+    let bridge = tui_worker::spawn_worker(cfg.clone(), cwd.to_path_buf(), resume_id);
+    let recap = run_tui_with_bridge(&mut state, bridge, mouse)?;
+    print!("{recap}");
+    Ok(())
+}
+
+fn run_bench_smoke(cfg: &Config, cwd: &std::path::Path) {
+    let t0 = Instant::now();
+    let mut state = AppState::new(
+        Screen::Session,
+        cwd.display().to_string(),
+        ModelId {
+            provider: cfg.provider.clone(),
+            id: cfg.model.clone(),
+        },
+    );
+    let cells = render_offscreen(&mut state, 120, 40);
+    let first_frame_us = t0.elapsed().as_micros();
+    let t1 = Instant::now();
+    for step in 0..50_u64 {
+        state.tick_ms = step * 80;
+        let _ = render_offscreen(&mut state, 120, 40);
+    }
+    let frame_avg_us = t1.elapsed().as_micros() / 50;
+    println!("cells={cells}");
+    println!("first_frame_us={first_frame_us}");
+    println!("frame_render_avg_us={frame_avg_us}");
 }

@@ -1,0 +1,10 @@
+[package]
+name = "ez-bench"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Real startup, frame latency, and memory benchmarks for ezCODE"
+
+[lints]
+workspace = true

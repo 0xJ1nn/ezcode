@@ -534,6 +534,21 @@ dependencies = [
 [[package]]
 name = "ez"
 version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ez-core",
+ "ez-models",
+ "ez-protocol",
+ "ez-tools",
+ "ez-tui",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+]
+
+[[package]]
+name = "ez-bench"
+version = "0.1.0"
 
 [[package]]
 name = "ez-core"
