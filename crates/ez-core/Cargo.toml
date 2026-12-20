@@ -6,5 +6,19 @@ license.workspace = true
 repository.workspace = true
 description = "Sessions, the turn loop, permissions, config loading, checkpoints and the event bus"
 
+[dependencies]
+ez-models = { path = "../ez-models" }
+ez-protocol = { path = "../ez-protocol" }
+futures-core = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "macros", "process", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+ez-models = { path = "../ez-models", features = ["fake"] }
+
 [lints]
 workspace = true
