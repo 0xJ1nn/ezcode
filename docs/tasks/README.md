@@ -46,3 +46,4 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-025](EZ-025-tui-looks.md) TUI kit and looks | M1 | ez-tui | M | draft |
 | [EZ-026](EZ-026-tool-results.md) tool calls and results in a request | M1 | ez-models | M | done |
 | [EZ-027](EZ-027-write-tool.md) write tool | M1 | ez-tools | M | done |
+| [EZ-028](EZ-028-edit-tool.md) edit tool | M1 | ez-tools | M | done |

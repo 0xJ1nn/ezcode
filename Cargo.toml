@@ -13,6 +13,7 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["rustls",
 schemars = { version = "=1.2.3", features = ["derive"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
+similar = { version = "=3.3.0", default-features = false, features = ["text"] }
 thiserror = "=2.0.21"
 tokio = { version = "=1.54.2", features = ["rt", "sync"] }
 tokio-util = "=0.7.20"
