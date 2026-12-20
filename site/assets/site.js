@@ -33,7 +33,7 @@ for (const chip of chips) {
 }
 form.addEventListener("submit", (event) => {
 	event.preventDefault();
-	const names = form.elements.roles.value.split(",").map((name) => name.trim().slice(0, 16).trim()).filter(Boolean).slice(0, 4);
+	const names = form.elements.roles.value.split(",").map((name) => name.trim()).filter(Boolean);
 	if (!names.length) return form.elements.roles.focus();
 	picked = true;
 	for (const chip of chips) chip.setAttribute("aria-pressed", "false");

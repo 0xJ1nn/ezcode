@@ -98,7 +98,7 @@ const free = {
 	},
 	view({ prompt, blocked, picked }, w) {
 		const rows = [split([["set  ", "dim"], ["Free only", "ink b"]], [["$0.00", "ok"], [" spent", "dim"]], w), []];
-		if (blocked) rows.push([["✗ ", "err"], ["gpt-5 has a price", "ink"]], ...text("Nobody in the crew can use it while Free only is on.", w, "dim"));
+		if (blocked) rows.push([["✗ ", "err"], ["gpt-5 has a price", "ink"]], ...text("The crew can’t use it unless you allow it.", w, "dim"));
 		if (picked) rows.push([], [["✓ ", "ok"], ["qwen3-coder", "ink"], ["  free", "ok"]]);
 		return [...pad(rows, 8), ...promptPane(w, prompt)];
 	},

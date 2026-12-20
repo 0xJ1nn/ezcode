@@ -66,9 +66,12 @@ const KINDS = [
 ];
 const kindOf = (name) => KINDS.find(([, pattern]) => pattern.test(name))?.[0] ?? "builder";
 
-/** Builds a crew from role names a visitor typed, and puts them in the order the work needs. */
+/** Builds a crew of any size from role names a visitor typed, and puts them in the order the work needs. */
 export const crewOf = (names) => {
-	const typed = [...new Set(names)];
+	const typed = names.map((name, i) => {
+		const before = names.slice(0, i).filter((other) => other === name).length;
+		return before ? `${name} ${before + 1}` : name;
+	});
 	const of = (kind) => typed.filter((name) => kindOf(name) === kind);
 	const steps = [];
 	if (typed.length === 1) {
@@ -78,18 +81,19 @@ export const crewOf = (names) => {
 		const [lead = "lead", ...others] = of("lead");
 		const builders = [...others, ...of("builder")];
 		const writers = builders.length ? builders : [lead];
-		const testers = of("tester");
+		const [first, ...testers] = of("tester");
 		steps.push([[lead, "planning", "made a plan", 0.04]]);
-		if (of("scout").length) steps.push(of("scout").map((name) => [name, "reading the code", "reported back", 0]));
-		for (const name of writers) steps.push([[name, "doing their part", "part done", 0.04]]);
-		if (testers.length) {
-			steps.push([[testers[0], "running the tests", "1 test fails", 0.01, "failed"]], [[writers.at(-1), "fixing it", "fixed it", 0.02]]);
-			for (const name of testers) steps.push([[name, "running the tests", "all tests pass", 0.01]]);
+		steps.push(of("scout").map((name) => [name, "reading the code", "reported back", 0]));
+		steps.push(writers.map((name) => [name, "doing their part", "part done", 0.04]));
+		if (first) {
+			steps.push([[first, "running the tests", "1 test fails", 0.01, "failed"], ...testers.map((name) => [name, "running the tests", "no failures", 0.01])]);
+			steps.push([[writers.at(-1), "fixing it", "fixed it", 0.02]], [[first, "running them again", "all tests pass", 0.01]]);
 		}
-		for (const name of of("reviewer")) steps.push([[name, "reading the diff", "nothing to add", 0.05]]);
+		steps.push(of("reviewer").map((name) => [name, "reading the diff", "nothing to add", 0.05]));
 	}
-	const order = [...new Set(steps.flat().map(([name]) => name))];
-	return { folder: "~/yours", task: "fix the login bug", models: Object.fromEntries(order.map((name, i) => [name, MODELS[i % MODELS.length]])), steps };
+	const work = steps.filter((step) => step.length);
+	const order = [...new Set(work.flat().map(([name]) => name))];
+	return { folder: "~/yours", task: "fix the login bug", models: Object.fromEntries(order.map((name, i) => [name, MODELS[i % MODELS.length]])), steps: work };
 };
 
 const MARKS = { done: ["✓", "ok"], failed: ["✗", "err"] };
@@ -101,6 +105,9 @@ const row = ({ role, model, state, note }, i, w, spin) => {
 	return w < 50 ? [...left, ...right] : [...left, ...fit([[model, "dim"]], 19), ...right];
 };
 
+/** Rows the crew box shows at once. A longer crew scrolls to whoever is working. */
+const ROWS = 5;
+
 export const crewScene = {
 	rows: 17,
 	rest: 3600,
@@ -108,6 +115,7 @@ export const crewScene = {
 	start: ({ crew = CREWS.shop }) => ({ crew, members: [], task: "", prompt: "", spent: 0, ask: false, end: false }),
 	async script(state, io) {
 		const { crew } = state;
+		const pace = (step, ms) => io.wait(Math.min(ms, 900 / step.length));
 		const put = (role, patch) => {
 			const known = state.members.some((member) => member.role === role);
 			const members = known ? state.members : [...state.members, { role, model: crew.models[role] }];
@@ -120,13 +128,13 @@ export const crewScene = {
 		for (const step of crew.steps) {
 			for (const [role, doing] of step) {
 				put(role, { state: "busy", note: doing });
-				await io.wait(180);
+				await pace(step, 180);
 			}
 			await io.wait(1150);
 			for (const [role, , did, cost, result = "done"] of step) {
 				put(role, { state: result, note: did });
 				io.set({ spent: state.spent + cost });
-				await io.wait(220);
+				await pace(step, 220);
 			}
 			await io.wait(380);
 		}
@@ -136,13 +144,18 @@ export const crewScene = {
 	},
 	view({ crew, members, task, prompt, spent, ask, end }, w, spin) {
 		const who = Object.keys(crew.models).length > 1 ? "Crew" : "Solo";
-		const list = members.map((member, i) => row(member, i, w - 4, spin));
-		while (list.length < 5) list.push([]);
+		const now = members.findLastIndex((member) => member.state === "busy");
+		const above = Math.max(0, (now < 0 ? members.length : now + 1) - ROWS);
+		const below = Math.max(0, members.length - above - ROWS);
+		const list = members.map((member, i) => row(member, i, w - 4, spin)).slice(above, above + ROWS);
+		while (list.length < ROWS) list.push([]);
+		const more = [above && `↑ ${above}`, below && `↓ ${below}`].filter(Boolean).join("  ");
 		const count = members.length ? ` · ${members.length} ${members.length === 1 ? "member" : "members"}` : "";
-		const meter = [[`$${spent.toFixed(2)}`, "ink"], [" of $1.00", "dim"]];
+		const limit = Math.max(1, Math.ceil(crew.steps.flat().reduce((sum, [, , , cost]) => sum + cost, 0)));
+		const meter = [[`$${spent.toFixed(2)}`, "ink"], [` of $${limit.toFixed(2)}`, "dim"]];
 		const body = [
 			split([["›", "acc"], ["ez", "ink b"], [`  ${crew.folder}`, "ink"]], [[who, "ink"], [" · ", "line"], ["Build", "ink"], [" · ", "line"], ["Here ", "ink"]], w),
-			...pane(w, { title: [["crew", "ink b"], [count, "dim"]], keys: meter }, list),
+			...pane(w, { title: [["crew", "ink b"], [count, "dim"]], foot: more ? [[`${more} more`, "dim"]] : [], keys: meter }, list),
 			task ? [["  you  ", "ink b"], [task, "ink"]] : [],
 			[],
 		];
