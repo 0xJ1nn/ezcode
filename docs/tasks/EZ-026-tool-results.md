@@ -26,7 +26,7 @@ A request can hold the tools the model called and what they returned, so the tur
 - A message is a system text, a user text, a model reply with its text and tool calls, or the result of one call.
 - A model reply with tool calls is sent as `tool_calls`, with each call's arguments as a JSON string. Its `content` is null when it said nothing.
 - A reply without tool calls has no `tool_calls` field, because some servers reject an empty list.
-- A tool result is sent with the `tool` role and the call's id. Output that is a string is sent as it is; any other output is sent as JSON. A failure is sent as `error: ` and its message.
+- A tool result is sent with the `tool` role and the call's id. Output that is a string is sent as it is; any other output is sent as JSON. Empty output is sent as `(no output)`. A failure is sent as `error: ` and its message.
 - Messages keep their order.
 
 ## Dependencies

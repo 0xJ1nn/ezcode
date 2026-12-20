@@ -35,6 +35,10 @@ fn message_body(message: &Message) -> Value {
         }
         Message::Tool { call_id, result } => {
             let content = match result {
+                // An empty result reads as a missing one, so the model is told there was no output.
+                ToolResult::Ok {
+                    output: Value::String(text),
+                } if text.is_empty() => "(no output)".to_owned(),
                 ToolResult::Ok {
                     output: Value::String(text),
                 } => text.clone(),
@@ -167,6 +171,13 @@ mod tests {
         });
 
         assert_eq!(message["content"], json!("{\"lines\":3}"));
+    }
+
+    #[test]
+    fn a_tool_that_printed_nothing_says_so() {
+        let message = result(ToolResult::Ok { output: json!("") });
+
+        assert_eq!(message["content"], json!("(no output)"));
     }
 
     #[test]
