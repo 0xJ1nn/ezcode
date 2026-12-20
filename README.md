@@ -5,10 +5,9 @@
   </picture>
 </p>
 
-<p align="center"><b>Any model. Any crew. Any device.</b><br>An open-source AI coding tool for the terminal, written in Rust. It is being built to run the model you choose, call in a crew when a task needs one, and remember how you work only if you ask it to.</p>
+<p align="center"><b>Rust like Codex. Open like opencode. Runs a crew.</b><br>An open-source AI coding CLI written in Rust: no Node or Bun runtime, split-pane to full-cockpit layout, in-loop verification, enforced spending caps, OS sandboxing, and optional Markdown memory.</p>
 
 <p align="center">
-  <a href="https://github.com/0xJ1nn/ezcode/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/0xJ1nn/ezcode/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5B8CFF?style=flat-square&labelColor=050505"></a>
   <a href="docs/roadmap.md"><img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-5B8CFF?style=flat-square&labelColor=050505"></a>
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-F4F4F4?style=flat-square&labelColor=050505">
@@ -19,78 +18,63 @@
 </p>
 
 > [!NOTE]
-> ezCODE is in development and has no release yet. Star the repo or watch releases to hear about v0.1. Everything below marked *planned* does not exist yet.
+> ezCODE is in development and has no release yet. Currently `ez` only supports `--version`; every other command exits `2`. Star the repo or watch releases to hear about v0.1.
 
 ## Why
 
-The right model for each job, a spending limit you set, and work that is checked before you see it. That is the aim; nothing below has been released yet.
-
 | | |
 |---|---|
-| **Freedom** | Frontier, open-weight, free or local models, switched at any time, even mid-session. No ezCODE server sits in between: what you send goes straight to the model's provider, and with a local model it stays on your machine. MIT licensed. |
-| **Productivity** | Work with one model, or let a lead call in a crew: scouts read, a builder writes, then a tester and a reviewer check the result, each on the model you choose. You approve what matters. |
-| **Speed** | One native binary. The targets: a first frame in under 50 ms, every key on screen within a frame, and an idle CPU near zero. Lean prompts and caching so the same work costs fewer tokens. |
-| **Ecosystem** | Skills, MCP servers, hooks and plugins you can share. Optional memory in plain Markdown that opens in Obsidian. Terminal first, then desktop; phone is on hold. |
+| **Speed** | Single native Rust binary with no Node or Bun runtime and no required background daemon. v0.1 targets: first frame under 50 ms, key-to-screen under 16 ms, idle RAM under 80 MB — measured side by side against Codex, Claude Code and opencode in `ez bench`. |
+| **Adaptive layout** | Narrow 80-column split shows transcript and prompt only. Widen the terminal and crew, tasks, diffs and context open beside your work. Adapts automatically and stays user-configurable. |
+| **Reliability** | Type checks, tests and a reviewer run before work is called done. One enforced spending limit covers the whole session and crew. Every turn is checkpointed and rewindable. |
+| **Ownership** | MIT licensed. No ezCODE proxy server in between. No default telemetry. Plain JSONL logs, JSONC config, Markdown roles and optional Markdown memory. |
 
 ## Install
 
-*Planned for v0.1.* `ez` is a single native binary for macOS and Linux, with Windows by v1.0. It will install from npm, which only downloads the right binary, or from a signed installer. The install command will be here when v0.1 ships.
-
-## What it will do
-
-| Feature | What it means | Arrives |
-|---|---|---|
-| Any model | Anthropic, OpenAI, Google, OpenRouter, DeepSeek, Moonshot, Zhipu and more, and local models through Ollama or LM Studio. Model sets such as Free only and Local only. Switch at any time | v0.1 |
-| Terminal UI | A full-screen terminal app you can click or drive by keys, with live 3D ASCII loaders that show what is happening | v0.1 |
-| Safe by default | Ask and Build modes, a diff viewer, and rewind for any turn | v0.1 |
-| Plan and Auto | Approve a plan before work starts, or let it run inside the sandbox | v0.2 |
-| Scriptable | `ez -p "task"` and `--json` for scripts and CI | v0.1 |
-| The crew | A lead you talk to, and roles with their own model, tools and rules that it calls in, as many as you want: scouts look, builders write, then testers and reviewers check | v0.2 |
-| Memory, if you want it | Off until you turn it on. What ezCODE learns, including your taste, is Markdown you can read, edit and undo. Bring your own memory provider | v0.3 |
-| Schedules and skills | Run work on a schedule; reusable know-how in the open `SKILL.md` format | v0.3 |
-| Make it yours | Themes, loader packs, scripts, WebAssembly plugins and MCP servers, shared through ezHub; editors through ACP | v0.4 |
-
-## Demos
-
-Demos are recorded from the real CLI with [VHS](https://github.com/charmbracelet/vhs) and regenerated on every release. The tapes are in [`demos/`](demos/); the first recordings land with v0.1.
+*Planned for v0.1.* `ez` will ship as a single native binary for macOS and Linux, with Windows on par by v1.0. The install command will be added here once v0.1 is published.
 
 ## Roadmap
 
-Terminal first. Then every screen. Each phase ships only when it passes its exit test.
+Every row below is **planned** (not yet released). Each phase moves forward when it passes its exit criteria.
 
-| Phase | What ships | Status |
+| Release | Focus | Ships |
+|---|---|---|
+| **v0.1 · The core** | `ez` CLI & adaptive TUI | Full-screen terminal UI (compact to wide), Ask and Build modes, read/edit/write/search/shell/web/git tools, diff viewer and rewind, AGENTS.md, resumable JSONL sessions, mid-session `/model` switching, `ez -p` / `--json`, `ez doctor`, `ez update`, import from other tools, `ez bench` and speed targets. Signed macOS and Linux builds. |
+| **v0.2 · Your crew** | Multi-role execution | Lead, roles with their own model/tools/rules, helpers, crew channel, missions, Plan and Auto modes, sandbox (Seatbelt, Landlock/seccomp), verify loop with LSP diagnostics, enforced budgets, MCP client, hooks, custom commands. |
+| **v0.3 · Remembers you** | Optional memory & automation | Markdown vault (off until turned on) that opens in Obsidian, editable taste learning, cited recall, memory providers, `SKILL.md` skills, OS-scheduled runs and inbox, browser use (`ez-browser`). |
+| **v0.4 · Make it yours** | Extensibility & editors | Themes, loader packs, scripts and WebAssembly plugins, keymap presets, ezHub index, editors through ACP, desktop and phone use (`ez-desktop`, `ez-phone`). |
+| **v1.0 · Stable** | Production readiness | Windows on par, tested terminal matrix (including tmux and ssh), accessible high-contrast look, frozen config schema with semver promise, CI action, complete docs. |
+
+| Phase | Scope | Status |
 |---|---|---|
 | 0 · Foundations | Cargo workspace, checks, protocol, landing page | **now** |
-| 1 · Terminal | v0.1 any model · v0.2 your crew · v0.3 remembers you · v0.4 make it yours · v1.0 stable | next |
-| 2 · Desktop | Many sessions, a crew you can watch think, diff review; macOS, Windows, Linux | later |
-| 3 · Mobile | Approve, review and steer from your phone | on hold until it beats what exists |
-| 4 · Sync and teams | Optional encrypted sync and shared crews; the core stays free | later |
+| 1 · Terminal | v0.1 through v1.0 above | in progress (engine tools and protocol started) |
+| 2 · Desktop | `ez-server` + native desktop app sharing live sessions (macOS, Windows, Linux) | later |
+| 3 · Mobile | Native iPhone and Android approval and diff review | on hold |
+| 4 · Sync and teams | Optional encrypted vault sync and shared crews/policies (MIT, free) | later |
 
-The full roadmap, with each phase's exit test: [`docs/roadmap.md`](docs/roadmap.md).
+Full exit criteria: [`docs/roadmap.md`](docs/roadmap.md).
 
-## How it is built
+## Demos
 
-ezCODE is one Cargo workspace of small crates in four layers, built into a single `ez` binary. The terminal UI is [ratatui](https://ratatui.rs) on crossterm.
+Demo tapes live in [`demos/`](demos/) and are recorded from the real CLI with [VHS](https://github.com/charmbracelet/vhs). Recordings land with v0.1.
+
+## Architecture
+
+One Cargo workspace of small crates in four layers, enforced by `cargo xtask layers`. Today `ez-protocol`, `ez-models` (OpenAI-compatible streaming and fake provider), `ez-tools` (`read`, `write`, `edit`, `search`, Unix `shell`) and `xtask` contain real code; `ez-core`, `ez-motion` and `ez-tui` are skeletons, and `ez` prints only `--version`.
 
 ```
-surfaces    ez · ez-tui · ez-server · site
-features    ez-crew · ez-memory · ez-skills · ez-ext · ez-motion · ez-lsp · ez-index · ez-bench
-engine      ez-core · ez-models · ez-tools · ez-sandbox
-contracts   ez-protocol
+4  surfaces    ez (stub) · ez-tui (stub) · ez-server (planned) · site
+3  features    ez-motion (stub) · ez-crew · ez-memory · ez-skills · ez-ext · ez-lsp · ez-index · ez-bench (planned)
+2  engine      ez-models · ez-tools · ez-core (stub) · ez-sandbox (planned)
+1  contracts   ez-protocol
 ```
 
-Details and the reasons behind them: [`docs/architecture.md`](docs/architecture.md).
+Details: [`docs/architecture.md`](docs/architecture.md).
 
 ## Contributing
 
-ezCODE is built in the open from the first commit, by people and by coding agents working from the same rules.
-
-- Pick a card in [`docs/tasks/`](docs/tasks/) marked `ready`.
-- Read [`AGENTS.md`](AGENTS.md): the house rules, for humans and models alike.
-- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup and the PR checklist.
-- Words matter: the people-like parts of ezCODE are the crew, so product text never says agent or bot.
-
-Every rule has a check behind it, so CI tells you what is wrong before a reviewer has to.
+Read [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). Product text uses **crew** words (`crew`, `crew member`, `role`, `lead`, `helper`), never `agent` or `bot`.
 
 ## Security
 
@@ -98,6 +82,6 @@ Report vulnerabilities privately. See [`SECURITY.md`](SECURITY.md).
 
 ## License
 
-The code is [MIT](LICENSE). The ezCODE name and logo are not covered by the code license; see [`TRADEMARK.md`](TRADEMARK.md).
+The code is [MIT](LICENSE). The ezCODE name and logo are covered separately in [`TRADEMARK.md`](TRADEMARK.md).
 
-ezCODE's model layer learns from [pi](https://github.com/earendil-works/pi) by Earendil Inc., MIT licensed. Any file ported from it says so and keeps pi's license notice.
+`ez-models`'s Chat Completions handling learns from [pi](https://github.com/earendil-works/pi) by Earendil Inc. (MIT). Ported files name their upstream path and commit; notices are kept in [`docs/third-party.md`](docs/third-party.md).

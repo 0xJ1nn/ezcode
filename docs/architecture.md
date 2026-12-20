@@ -23,11 +23,11 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 |---|---|---|---|
 | `ez-protocol` | 1 | Events, messages, config and wire types (serde), with the JSON Schema generated from them (schemars) | M0 |
 | `ez-models` | 2 | Provider logins, the model catalog, streaming over the six API formats providers share, local models through Ollama and LM Studio | M1 |
-| `ez-core` | 2 | Sessions, the turn loop, permissions, config loading, checkpoints for rewind, the event bus | M1 |
-| `ez-tools` | 2 | `read`, `edit`, `write`, `shell` (in a pty), `search`, `web`, `git`; each tool is one module with its schema and tests | M1 |
-| `ez-motion` | 3 | The loader library: ASCII 3D, spinners, scenes and progress as pure frame functions, ported from the brand's own code | M1 |
-| `ez-tui` | 4 | The full-screen terminal UI on ratatui and crossterm: transcript, stage, crew list, dialogs, mouse and keys | M1 |
-| `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | M1 |
+| `ez-core` | 2 | Sessions, the turn loop, permissions, config loading, checkpoints for rewind, the event bus | M1 (skeleton) |
+| `ez-tools` | 2 | `read`, `edit`, `write`, `shell` (Unix pty; currently non-interactive `TERM=dumb`, bounded 8 MB buffer — live streaming and model trimming next), `search`, `web`, `git`; each tool is one module with its schema and tests | M1 (read/write/edit/search/shell done) |
+| `ez-motion` | 3 | Loaders as pure frame functions | M1 (skeleton) |
+| `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: transcript, stage, crew list, dialogs, mouse and keys | M1 (skeleton) |
+| `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode (`--version` only today) | M1 (skeleton) |
 | `ez-bench` | 3 | Real tasks in real repos, scored on pass rate, tokens, cost and time; a release cannot ship if it gets worse | M1 |
 | `ez-sandbox` | 2 | Seatbelt on macOS, Landlock and seccomp on Linux, a restricted token on Windows | M2 |
 | `ez-crew` | 3 | Roles, the crew channel, helpers, hand off, missions, plan mode, worktrees and merges | M2 |
@@ -37,7 +37,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-skills` | 3 | `SKILL.md` discovery, loading and install | M3 |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | M3 |
 | `ez-server` | 4 | A local HTTP and WebSocket API over `ez-core`, for the desktop app, the phone and editors | M6 |
-| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | M3, M4 |
+| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.3 (`ez-browser`), v0.4 (`ez-desktop`, `ez-phone`) |
 
 ## The terminal UI
 

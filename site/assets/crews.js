@@ -1,59 +1,65 @@
-/* The hero: a lead takes one task and calls in the crew the visitor picked or named, in the order work happens. */
+/* The hero: a lead takes a real engineering task and calls in the crew the visitor picked or named. */
 import { fit, pane, promptPane, split } from "./term.js";
 
-const HUES = ["vio", "cyan", "acc", "warn", "rose"];
 const MODELS = ["claude-sonnet-5-5", "qwen3-coder", "glm-4.6", "deepseek-v3.2", "gpt-5"];
 
-/** Example crews. A step is [who, while working, when done, cost]; steps in one list run side by side. */
+/** Role hues match brand decisions: lead/planner violet, scout cyan, builder blue, tester mint, reviewer amber, docs rose. */
+const ROLE_HUES = [
+	["vio", /lead|boss|manager|architect|planner/i],
+	["cyan", /scout|research|explor|search/i],
+	["warn", /review|critic|skeptic|audit/i],
+	["ok", /test|\bqa\b|player/i],
+	["rose", /doc|writer|copy/i],
+];
+const hueOf = (role) => ROLE_HUES.find(([, pattern]) => pattern.test(role))?.[0] ?? "acc";
+
+/** Example crews on realistic engineering workflows. */
 export const CREWS = {
-	shop: {
-		folder: "~/shop",
-		task: "let people save a cart for later",
+	auth: {
+		folder: "~/payments",
+		task: "fix 401 token refresh race",
 		models: { lead: MODELS[0], scout: MODELS[1], builder: MODELS[2], tester: MODELS[3], reviewer: MODELS[4] },
 		steps: [
-			[["lead", "planning", "planned 3 steps", 0.04]],
-			[["scout", "reading the code", "found the files", 0]],
-			[["builder", "editing", "changed 3 files", 0.05]],
-			[["tester", "running the tests", "1 test fails", 0.01, "failed"]],
-			[["builder", "fixing it", "fixed it", 0.02]],
-			[["tester", "running them again", "all tests pass", 0.01]],
-			[["reviewer", "reading the diff", "nothing to add", 0.06]],
+			[["lead", "planning", "split lock + retry", 0.04]],
+			[["scout", "tracing 401 handler", "found refresh.rs", 0.01]],
+			[["builder", "editing refresh.rs", "serialized refresh", 0.05]],
+			[["tester", "running auth tests", "1 race test fails", 0.01, "failed"]],
+			[["builder", "fixing lock scope", "fixed deadlock", 0.02]],
+			[["tester", "re-running suite", "24/24 tests pass", 0.01]],
+			[["reviewer", "auditing diff", "clean, no leaks", 0.06]],
 		],
 	},
-	game: {
-		folder: "~/moonfall",
-		task: "make the jump feel less floaty",
-		models: { lead: MODELS[4], "jump scout": MODELS[1], "level scout": MODELS[1], builder: MODELS[0], playtester: MODELS[2] },
+	ci: {
+		folder: "~/api",
+		task: "stabilize flaky retry backoff test in CI",
+		models: { lead: MODELS[4], "log scout": MODELS[1], "git scout": MODELS[1], builder: MODELS[0], tester: MODELS[2] },
 		steps: [
-			[["lead", "planning", "planned 2 steps", 0.05]],
-			[["jump scout", "reading physics", "found the gravity", 0], ["level scout", "reading levels", "found 2 tall walls", 0]],
-			[["builder", "editing", "tuned the jump", 0.08]],
-			[["playtester", "running level 2", "stuck on a wall", 0.02, "failed"]],
-			[["builder", "fixing it", "fixed the wall", 0.03]],
-			[["playtester", "running it again", "reached the end", 0.02]],
+			[["lead", "planning", "check clock + seed", 0.05]],
+			[["log scout", "reading CI logs", "fails on jitter", 0.01], ["git scout", "checking bisect", "started at #412", 0.01]],
+			[["builder", "injecting fake clock", "deterministic tests", 0.06]],
+			[["tester", "running 50 iterations", "50/50 pass", 0.02]],
 		],
 	},
-	data: {
-		folder: "~/churn",
-		task: "why did signups drop in March?",
-		models: { lead: MODELS[0], "sql scout": MODELS[1], "log scout": MODELS[1], writer: MODELS[2], skeptic: MODELS[3] },
+	review: {
+		folder: "~/checkout",
+		task: "audit webhook idempotency diff for edge cases",
+		models: { lead: MODELS[0], scout: MODELS[1], reviewer: MODELS[4], tester: MODELS[3] },
 		steps: [
-			[["lead", "planning", "split it in two", 0.04]],
-			[["sql scout", "reading the tables", "drop on 4 March", 0], ["log scout", "reading the logs", "form broke 4 March", 0]],
-			[["writer", "writing report.md", "wrote report.md", 0.03]],
-			[["skeptic", "checking the sums", "1 total is wrong", 0.01, "failed"]],
-			[["writer", "fixing it", "fixed the total", 0.01]],
-			[["skeptic", "checking again", "the sums add up", 0.01]],
+			[["lead", "scoping diff", "3 files touched", 0.03]],
+			[["scout", "mapping callers", "found replay path", 0.01]],
+			[["reviewer", "checking signatures", "1 missing await", 0.05, "failed"]],
+			[["tester", "replaying event id", "double-charge blocked", 0.01]],
 		],
 	},
 	solo: {
-		folder: "~/notes",
-		task: "fix the typo in the sync error",
+		folder: "~/cli",
+		task: "fix panic on empty config.jsonc",
+		local: true,
 		models: { builder: "qwen2.5-coder:14b" },
 		steps: [
-			[["builder", "reading the code", "found the typo", 0]],
-			[["builder", "editing", "fixed 1 line", 0]],
-			[["builder", "running the tests", "all tests pass", 0]],
+			[["builder", "reading config.rs", "found unwrap on EOF", 0]],
+			[["builder", "handling empty file", "returns default", 0]],
+			[["builder", "running config tests", "11/11 pass", 0]],
 		],
 	},
 };
@@ -76,14 +82,18 @@ export const crewOf = (names) => {
 	const steps = [];
 	if (typed.length === 1) {
 		const [only] = typed;
-		steps.push([[only, "reading the code", "found the bug", 0.02]], [[only, "editing", "fixed it", 0.04]], [[only, "running the tests", "all tests pass", 0.01]]);
+		const kind = kindOf(only);
+		if (kind === "scout") steps.push([[only, "reading the code", "mapped the files", 0.01]], [[only, "summarizing", "reported findings", 0.01]]);
+		else if (kind === "reviewer") steps.push([[only, "reading the diff", "found 1 edge case", 0.02]], [[only, "checking tests", "missing timeout test", 0.01]]);
+		else if (kind === "tester") steps.push([[only, "running the tests", "42 of 42 pass", 0.01]]);
+		else steps.push([[only, "reading the code", "found the bug", 0.02]], [[only, "editing", "fixed it", 0.04]], [[only, "running the tests", "all tests pass", 0.01]]);
 	} else {
 		const [lead = "lead", ...others] = of("lead");
 		const builders = [...others, ...of("builder")];
 		const writers = builders.length ? builders : [lead];
 		const [first, ...testers] = of("tester");
 		steps.push([[lead, "planning", "made a plan", 0.04]]);
-		steps.push(of("scout").map((name) => [name, "reading the code", "reported back", 0]));
+		steps.push(of("scout").map((name) => [name, "reading the code", "reported back", 0.01]));
 		steps.push(writers.map((name) => [name, "doing their part", "part done", 0.04]));
 		if (first) {
 			steps.push([[first, "running the tests", "1 test fails", 0.01, "failed"], ...testers.map((name) => [name, "running the tests", "no failures", 0.01])]);
@@ -93,26 +103,25 @@ export const crewOf = (names) => {
 	}
 	const work = steps.filter((step) => step.length);
 	const order = [...new Set(work.flat().map(([name]) => name))];
-	return { folder: "~/yours", task: "fix the login bug", models: Object.fromEntries(order.map((name, i) => [name, MODELS[i % MODELS.length]])), steps: work };
+	return { folder: "~/yours", task: "fix the auth race bug", models: Object.fromEntries(order.map((name, i) => [name, MODELS[i % MODELS.length]])), steps: work };
 };
 
 const MARKS = { done: ["✓", "ok"], failed: ["✗", "err"] };
 
-const row = ({ role, model, state, note }, i, w, spin) => {
+const row = ({ role, model, state, note }, w, spin) => {
 	const name = Math.min(16, Math.floor(w * 0.34));
-	const left = [["● ", HUES[i % HUES.length]], ...fit([[role, "ink b"]], name), [" ", ""]];
+	const left = [["● ", hueOf(role)], ...fit([[role, "ink b"]], name), [" ", ""]];
 	const right = [MARKS[state] ?? [spin, "acc"], [" ", ""], [note, state === "busy" ? "dim" : "ink"]];
 	return w < 50 ? [...left, ...right] : [...left, ...fit([[model, "dim"]], 19), ...right];
 };
 
-/** Rows the crew box shows at once. A longer crew scrolls to whoever is working. */
 const ROWS = 5;
 
 export const crewScene = {
 	rows: 17,
 	rest: 3600,
 	loop: false,
-	start: ({ crew = CREWS.shop }) => ({ crew, members: [], task: "", prompt: "", spent: 0, ask: false, end: false }),
+	start: ({ crew = CREWS.auth }) => ({ crew, members: [], task: "", prompt: "", spent: 0, ask: false, end: false }),
 	async script(state, io) {
 		const { crew } = state;
 		const pace = (step, ms) => io.wait(Math.min(ms, 900 / step.length));
@@ -147,12 +156,12 @@ export const crewScene = {
 		const now = members.findLastIndex((member) => member.state === "busy");
 		const above = Math.max(0, (now < 0 ? members.length : now + 1) - ROWS);
 		const below = Math.max(0, members.length - above - ROWS);
-		const list = members.map((member, i) => row(member, i, w - 4, spin)).slice(above, above + ROWS);
+		const list = members.map((member) => row(member, w - 4, spin)).slice(above, above + ROWS);
 		while (list.length < ROWS) list.push([]);
 		const more = [above && `↑ ${above}`, below && `↓ ${below}`].filter(Boolean).join("  ");
 		const count = members.length ? ` · ${members.length} ${members.length === 1 ? "member" : "members"}` : "";
-		const limit = Math.max(1, Math.ceil(crew.steps.flat().reduce((sum, [, , , cost]) => sum + cost, 0)));
-		const meter = [[`$${spent.toFixed(2)}`, "ink"], [` of $${limit.toFixed(2)}`, "dim"]];
+		const total = crew.steps.flat().reduce((sum, [, , , cost]) => sum + cost, 0);
+		const meter = crew.local ? [["local", "ok"]] : [[`$${spent.toFixed(2)}`, "ink"], [` of $${Math.max(1, Math.ceil(total)).toFixed(2)}`, "dim"]];
 		const body = [
 			split([["›", "acc"], ["ez", "ink b"], [`  ${crew.folder}`, "ink"]], [[who, "ink"], [" · ", "line"], ["Build", "ink"], [" · ", "line"], ["Here ", "ink"]], w),
 			...pane(w, { title: [["crew", "ink b"], [count, "dim"]], foot: more ? [[`${more} more`, "dim"]] : [], keys: meter }, list),
