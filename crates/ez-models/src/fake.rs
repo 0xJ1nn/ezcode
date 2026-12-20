@@ -142,7 +142,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
 #[cfg(test)]
 mod tests {
     use super::{FakeProvider, FakeTurn};
-    use crate::provider::{Message, Provider, Request, Role};
+    use crate::provider::{Message, Provider, Request};
     use ez_protocol::{Event, ModelId, TokenUsage};
     use futures_core::Stream;
     use serde_json::json;
@@ -158,8 +158,7 @@ mod tests {
                 provider: "fake".to_owned(),
                 id: "scripted".to_owned(),
             },
-            messages: vec![Message {
-                role: Role::User,
+            messages: vec![Message::User {
                 text: "read the file".to_owned(),
             }],
             tools: Vec::new(),
