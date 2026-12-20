@@ -108,6 +108,32 @@ async fn a_mixed_file_is_matched_as_it_is_until_the_crlf_form_matches() {
 }
 
 #[tokio::test]
+async fn carriage_returns_in_the_call_are_not_doubled() {
+    let dir = TempDir::new("edit-sent-crlf");
+    let file = dir.file("notes.txt", "one\r\ntwo\r\n");
+    let result = run(
+        &dir,
+        json!({ "path": "notes.txt", "edits": [{ "old": "one\r\ntwo", "new": "1\r\n2" }] }),
+    )
+    .await;
+    assert!(matches!(result, ToolResult::Ok { .. }), "{result:?}");
+    assert_eq!(contents(&file).as_deref(), Some("1\r\n2\r\n"));
+}
+
+#[tokio::test]
+async fn a_match_in_either_line_ending_counts_in_a_mixed_file() {
+    let dir = TempDir::new("edit-mixed-twice");
+    let file = dir.file("notes.txt", "a\r\nb\r\na\nb\n");
+    let result = run(
+        &dir,
+        json!({ "path": "notes.txt", "edits": [{ "old": "a\nb", "new": "x" }] }),
+    )
+    .await;
+    assert_error(&result, "edit 1: old appears 2 times, on lines 1, 3");
+    assert_eq!(contents(&file).as_deref(), Some("a\r\nb\r\na\nb\n"));
+}
+
+#[tokio::test]
 async fn a_byte_order_mark_is_kept() {
     let dir = TempDir::new("edit-bom");
     let file = dir.file("notes.txt", "\u{feff}one\ntwo\n");

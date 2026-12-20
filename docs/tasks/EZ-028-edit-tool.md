@@ -24,7 +24,7 @@ A crew member can change parts of a text file by exact replacement, for few toke
 - Input: `{ path, edits: [{ old, new }] }`. Unknown arguments are refused.
 - Every `old` must appear exactly once in the file as it was before the call, overlapping matches counted. All edits are matched against that original, then applied together, so their order does not matter.
 - Output: the hunks of a unified diff with three lines of context, without a file header.
-- Line endings are kept. In a file that uses CRLF, line feeds in `old` and `new` match and become CRLF, because the read tool shows no carriage returns. A file with mixed endings is matched as it is if the CRLF form does not match.
+- Line endings are kept. In a file that uses CRLF, line feeds in `old` and `new` match and become CRLF, because the read tool shows no carriage returns. In a file with mixed endings a match in either form counts, and the replacement takes the form it matched.
 - A byte order mark, and a missing final line feed, are kept.
 - Nothing is written unless every edit can be applied.
 - Errors as results, naming the edit by its position from 1: no edits; an empty `old`; `old` equal to `new`; `old` not found, saying to read the file again and copy the text without line numbers; `old` found more than once, with the line numbers of up to five matches; two edits that overlap.

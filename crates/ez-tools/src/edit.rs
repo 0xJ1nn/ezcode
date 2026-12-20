@@ -154,19 +154,17 @@ fn endings(text: &str) -> LineEndings {
 fn apply(working: &str, endings: LineEndings, edits: &[Edit]) -> Result<String, String> {
     let mut spans = Vec::with_capacity(edits.len());
     for (index, edit) in edits.iter().enumerate() {
-        let (old, new) = forms(working, endings, edit);
-        let found = occurrences(working, &old);
-        let (start, end) = match found.as_slice() {
-            [] => {
+        let found = matches(working, endings, edit);
+        let [(start, end, new)] = found.as_slice() else {
+            if found.is_empty() {
                 return Err(format!(
                     "edit {}: old was not found in the file; read the file again and copy the text without line numbers",
                     index + 1
                 ));
             }
-            [at] => (*at, at + old.len()),
-            found => return Err(elsewhere(index, working, found)),
+            return Err(elsewhere(index, working, &found));
         };
-        spans.push((start, end, new, index));
+        spans.push((*start, *end, new.clone(), index));
     }
     spans.sort_unstable_by_key(|(start, _, _, _)| *start);
     for pair in spans.windows(2) {
@@ -190,17 +188,21 @@ fn apply(working: &str, endings: LineEndings, edits: &[Edit]) -> Result<String, 
     Ok(edited)
 }
 
-/// The edit's two strings in the form the file is matched in.
-fn forms(working: &str, endings: LineEndings, edit: &Edit) -> (String, String) {
-    if endings == LineEndings::Crlf || working.contains(edit.old.as_str()) {
-        return (edit.old.clone(), edit.new.clone());
+/// Every place `old` sits in the text, with the replacement in the line endings of that place.
+fn matches(working: &str, endings: LineEndings, edit: &Edit) -> Vec<(usize, usize, String)> {
+    let (old, new) = (edit.old.replace("\r\n", "\n"), edit.new.replace("\r\n", "\n"));
+    let mut forms = vec![(old, new)];
+    // Both endings look the same to the model, so a match in either one counts.
+    if endings == LineEndings::AsIs && working.contains("\r\n") && forms[0].0.contains('\n') {
+        forms.push((forms[0].0.replace('\n', "\r\n"), forms[0].1.replace('\n', "\r\n")));
     }
-    (with_crlf(&edit.old), with_crlf(&edit.new))
-}
-
-/// The text with every line feed turned into a carriage return and a line feed.
-fn with_crlf(text: &str) -> String {
-    text.replace('\n', "\r\n")
+    let mut found = Vec::new();
+    for (old, new) in forms {
+        let places = occurrences(working, &old).into_iter();
+        found.extend(places.map(|at| (at, at + old.len(), new.clone())));
+    }
+    found.sort_unstable_by_key(|(start, _, _)| *start);
+    found
 }
 
 /// Every offset the text starts at, counting matches that overlap one another.
@@ -216,11 +218,11 @@ fn occurrences(hay: &str, needle: &str) -> Vec<usize> {
 }
 
 /// The error for an `old` that sits in the file more than once.
-fn elsewhere(index: usize, working: &str, found: &[usize]) -> String {
+fn elsewhere(index: usize, working: &str, found: &[(usize, usize, String)]) -> String {
     let lines: Vec<String> = found
         .iter()
         .take(MAX_LISTED)
-        .map(|at| (1 + working[..*at].matches('\n').count()).to_string())
+        .map(|(at, _, _)| (1 + working[..*at].matches('\n').count()).to_string())
         .collect();
     format!(
         "edit {}: old appears {} times, on lines {}; add a line or two around it so it matches once",
