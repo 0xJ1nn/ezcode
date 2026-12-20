@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ezCODE · any model, any agent, any device</title>
-<meta name="description" content="ezCODE is an open-source coding agent. Bring any model, let a crew of agents plan, build, review and test, approve what matters, and pick up where you left off on any device.">
-<meta name="claude:search" content="ezCODE landing page: an open-source coding agent. Any model (frontier, open-weight or local through Ollama or LM Studio), any agent (a crew of planner, builder, reviewer and tester), any device (terminal first, then desktop, then phone). How it works in six steps: bring any model, it reads and plans, a crew does the work, you approve, it remembers in a Markdown vault, continue anywhere. Built on pi. MIT licensed. In development; v0.1 coming.">
-<meta property="og:title" content="ezCODE · any model, any agent, any device">
+<title>ezCODE · any model, any crew, any device</title>
+<meta name="description" content="ezCODE is an open-source coding agent. Bring any model, let a crew plan, build, review and test, approve what matters, and pick up where you left off on any device.">
+<meta name="claude:search" content="ezCODE landing page: an open-source coding agent. Any model (frontier, open-weight or local through Ollama or LM Studio), any crew (planner, builder, reviewer and tester), any device (terminal first, then desktop, then phone). How it works in six steps: bring any model, it reads and plans, a crew does the work, you approve, it remembers in a Markdown vault, continue anywhere. Built on pi. MIT licensed. In development; v0.1 coming.">
+<meta property="og:title" content="ezCODE · any model, any crew, any device">
 <meta property="og:description" content="The open-source coding agent. Bring any model. Let a crew do the work. Pick up anywhere.">
 <meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.png">
 <meta property="og:url" content="https://get-ezcode.pages.dev/">
@@ -28,8 +28,8 @@
 <section class="hero"><div class="wrap">
 <div class="htext">
 <p class="status"><span class="dot"></span>Open source · v0.1 in development</p>
-<h1 class="claims"><button data-claim aria-pressed="true">Any model.</button><button data-claim aria-pressed="false">Any agent.</button><button data-claim aria-pressed="false">Any device.</button></h1>
-<p class="sub">The open-source coding agent that runs the model you choose, works as a crew, and remembers how you work. Start in the terminal, finish anywhere.</p>
+<h1 class="claims"><button data-claim aria-pressed="true">Any model.</button><button data-claim aria-pressed="false">Any crew.</button><button data-claim aria-pressed="false">Any device.</button></h1>
+<p class="sub">The open-source AI coding tool that runs the model you choose, works as a crew, and remembers how you work. Start in the terminal, finish anywhere.</p>
 <div class="cta">
 <a class="btn p" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a>
 <a class="btn" href="#how">See how it works</a>
@@ -37,7 +37,7 @@
 <div class="install"><span class="pr">›</span><code>npm i -g ezcode</code><span class="soon">at v0.1</span></div>
 </div>
 <div class="viz hero-viz">
-<canvas data-viz data-hero data-modes="ascii halftone particles cube" data-shapes="model agents device" role="img" aria-label="A 3D object that becomes a globe for any model, three spheres for any agent, and a phone for any device. Drag to spin it."></canvas>
+<canvas data-viz data-hero data-modes="ascii halftone particles cube" data-shapes="model agents device" role="img" aria-label="A 3D object that becomes a globe for any model, three spheres for any crew, and a phone for any device. Drag to spin it."></canvas>
 <pre class="asc big" data-shape="model" data-rows="30" data-z=".95" aria-hidden="true"></pre>
 </div>
 </div></section>
@@ -70,7 +70,7 @@
 <div class="viz"><canvas data-viz data-modes="particles" data-shapes="agents" data-points="4500" role="img" aria-label="Three spheres made of glowing particles, one in blue"></canvas><pre class="asc" data-shape="crew" data-rows="18" aria-hidden="true"></pre></div>
 <div class="stx"><span class="n">03</span><h3>A crew does the work, in parallel.</h3>
 <p>A planner, a builder, a reviewer and a tester, each with its own model, tools and rules. They work side by side and hand off, so you get changes that are already reviewed and tested.</p>
-<ul><li>Profiles you can tune and share</li><li>Parallel runs with clean handoffs</li><li>Watch every agent think, live</li></ul>
+<ul><li>Roles you can tune and share</li><li>Parallel runs with clean handoffs</li><li>Watch every crew member think, live</li></ul>
 <code class="cmd"><span>$</span> ez --crew planner,builder,reviewer,tester</code></div>
 </article>
 
@@ -104,10 +104,10 @@
 <p class="eyebrow">The terminal</p>
 <h2>Watch it think.</h2>
 <p class="lede">Fast and keyboard first. Every wait shows real work: who is doing what, the live log, and the change itself.</p>
-<div class="tui" role="img" aria-label="Preview of the ezCODE terminal: a crew of four agents, a live log, a diff and a prompt">
-<div class="tbar"><span><b class="wm">code<sup>ez</sup></b> ~/billing <i>main</i></span><span>claude · qwen · local · 4 agents</span></div>
+<div class="tui" role="img" aria-label="Preview of the ezCODE terminal: a crew of four, a live log, a diff and a prompt">
+<div class="tbar"><span><b class="wm">code<sup>ez</sup></b> ~/billing <i>main</i></span><span>claude · qwen · local · crew of 4</span></div>
 <div class="tgrid">
-<div class="pane"><h4>agents</h4>
+<div class="pane"><h4>crew</h4>
 <p><span style="color:#a98bff">●</span> planner <em>plan written · 4 steps</em></p>
 <p><span style="color:#5b8cff">●</span> builder <em>editing webhooks.ts</em></p>
 <p><span style="color:#ffb547">●</span> <b>reviewer</b> <em class="acc">needs you · 2 notes</em></p>
@@ -137,8 +137,8 @@
 <h2>Small core. Everything else is yours.</h2>
 <div class="feats">
 <div><h4>Any model</h4><p>Frontier, open-weight and local models through one interface.</p></div>
-<div><h4>Profiles</h4><p>Named agents with their own model, tools and rules, per project.</p></div>
-<div><h4>Crews</h4><p>Agents that run in parallel, hand off work and ask when it matters.</p></div>
+<div><h4>Roles</h4><p>Named crew members with their own model, tools and rules, per project.</p></div>
+<div><h4>The crew</h4><p>Members that run in parallel, hand off work and ask when it matters.</p></div>
 <div><h4>Vault memory</h4><p>What it learns is Markdown you can read, edit and keep.</p></div>
 <div><h4>Skills</h4><p>Reusable know-how in the open SKILL.md format.</p></div>
 <div><h4>Extensions</h4><p>Tools, themes, loader packs and MCP servers, shared through ezHub.</p></div>
@@ -154,7 +154,7 @@
 <div><span class="big">MIT</span><p>Open source from the first commit. Fork it, read it, ship it.</p></div>
 <div><span class="big">Local</span><p>Your code, keys and memory stay on your machine.</p></div>
 <div><span class="big">Opt-in</span><p>No telemetry unless you turn it on, with the payload documented.</p></div>
-<div><span class="big">Any</span><p>Swap the model, the agents or the device whenever you like.</p></div>
+<div><span class="big">Any</span><p>Swap the model, the crew or the device whenever you like.</p></div>
 </div>
 </div></section>
 
@@ -162,8 +162,8 @@
 <p class="eyebrow">Roadmap</p>
 <h2>Terminal first. Then every screen.</h2>
 <div class="road">
-<div class="rs now"><span>Now</span><h3>CLI</h3><p>v0.1 any model · v0.2 any agent · v0.3 memory · v0.4 extensions · v1.0 stable</p></div>
-<div class="rs"><span>Next</span><h3>Desktop</h3><p>Many sessions at once, agents you can watch think, diff review; macOS, Windows and Linux</p></div>
+<div class="rs now"><span>Now</span><h3>CLI</h3><p>v0.1 any model · v0.2 your crew · v0.3 memory · v0.4 extensions · v1.0 stable</p></div>
+<div class="rs"><span>Next</span><h3>Desktop</h3><p>Many sessions at once, a crew you can watch think, diff review; macOS, Windows and Linux</p></div>
 <div class="rs"><span>Later</span><h3>Mobile</h3><p>Approve, review and steer from your phone, natively on iPhone and Android</p></div>
 </div>
 <p class="lede" style="margin-top:28px">Each phase ships when it passes its test, not on a date. The full plan is <a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">in the repo</a>.</p>
