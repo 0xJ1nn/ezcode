@@ -117,7 +117,7 @@ const checks = {
 	},
 };
 
-/** Hard spending limit across session, crew, and helpers. */
+/** Hard spending limit across session, workflow stages, and helpers. */
 const budget = {
 	rows: 11,
 	start: () => ({ spent: 1.4, ask: false, stopped: false }),
@@ -135,33 +135,33 @@ const budget = {
 		const room = Math.max(8, w - 26);
 		const full = Math.round((spent / 5) * room);
 		const meter = [["cap   ", "dim"], ["█".repeat(full), ask ? "acc" : "ink"], ["░".repeat(room - full), "line"], [` $${spent.toFixed(2)} of $5.00`, "ink"]];
-		const rows = [split([["limit  ", "dim"], ["session + crew + helpers", "ink b"]], [[ask || stopped ? "halted" : `${spin} running`, "dim"]], w), [], meter, []];
+		const rows = [split([["limit  ", "dim"], ["workflow + helpers", "ink b"]], [[ask || stopped ? "halted" : `${spin} running`, "dim"]], w), [], meter, []];
 		if (ask) rows.push(...pane(w, { title: [["needs you", "acc b"], [" · budget", "ink"]], style: "acc" }, [...wrap("Next turn may cross $5.00. Halted before calling model.", w - 4).map((part) => [[part, "ink"]]), [], [[" n stop here ", "acc r"], ["  [", "line"], ["y", "ink b"], [" allow $2 more", "ink"], ["]", "line"]]]));
 		if (stopped) rows.push([["✓ ", "ok"], ["halted at $4.61", "ink"]], ...text("Zero spend past the cap without your approval.", w, "dim"));
 		return pad(rows, 11);
 	},
 };
 
-/** Switch role mid-session with context kept, and steer a live helper directly. */
+/** Switch crew persona or workflow mid-session with context kept, and steer a live helper directly. */
 const switchScene = {
-	rows: 13,
+	rows: 12,
 	start: () => ({ prompt: "", switched: false, steered: false }),
 	async script(state, io) {
 		await io.wait(600);
-		await io.type("prompt", "/role reviewer");
+		await io.type("prompt", "/workflow Deep & Strict");
 		await io.wait(400);
 		io.set({ prompt: "", switched: true });
 		await io.wait(1100);
-		await io.type("prompt", "@helper/tests check expired tokens too");
+		await io.type("prompt", "/crew Security · check replay path");
 		await io.wait(400);
 		io.set({ prompt: "", steered: true });
 		await io.wait(2200);
 	},
 	view({ prompt, switched, steered }, w) {
-		const rows = [say("builder", "glm-4.6", w, "acc"), ...text("Token refresh lock is wired up.", w), []];
-		if (switched) rows.push(line("role: reviewer · context kept · cache reset"), [], say("reviewer", "claude-sonnet-5-5", w, "warn"));
-		if (steered) rows.push([], [["● ", "ok"], ["helper/tests  ", "ink b"], ["received steer: adding expired-token case", "dim"]]);
-		return [...pad(rows, 10), ...promptPane(w, prompt)];
+		const rows = [say("Systems · Build & Check", "token lock wired", w, "acc"), ...text("Context preserved across switch.", w, "dim"), []];
+		if (switched) rows.push(line("workflow: Deep & Strict · cross-family review"), [], say("reviewer", "independent diff check", w, "warn"));
+		if (steered) rows.push([], [["● ", "cyan"], ["crew/Security  ", "ink b"], ["joined session · auditing replay guard", "dim"]]);
+		return [...pad(rows, 9), ...promptPane(w, prompt)];
 	},
 };
 
