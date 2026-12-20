@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>Any model. Any crew. Any device.</b><br>An open-source AI coding tool for the terminal, written in Rust. It runs the model you choose, works as a crew, and remembers how you work when you want it to.</p>
+<p align="center"><b>Any model. Any crew. Any device.</b><br>An open-source AI coding tool for the terminal, written in Rust. It is being built to run the model you choose, call in a crew when a task needs one, and remember how you work only if you ask it to.</p>
 
 <p align="center">
   <a href="https://github.com/0xJ1nn/ezcode/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/0xJ1nn/ezcode/actions/workflows/ci.yml/badge.svg"></a>
@@ -23,33 +23,29 @@
 
 ## Why
 
-Every coding agent today makes you give something up: the model, the memory, the speed or the device. ezCODE is built so you do not have to.
+The right model for each job, a spending limit you set, and work that is checked before you see it. That is the aim; nothing below has been released yet.
 
 | | |
 |---|---|
-| **Freedom** | Frontier, open-weight, free or local models, switched at any time, even mid-session. Your code, keys and memory stay on your machine. MIT licensed. |
-| **Productivity** | Work alone with one model, or with a crew: a planner, a builder, a reviewer and a tester, each with its own model and rules, working in parallel and talking to each other. You approve what matters. |
-| **Speed** | One native binary. The first frame in under 50 ms, every key on screen within a frame, and an idle CPU near zero. Lean prompts and caching so the same work costs fewer tokens. |
-| **Ecosystem** | Skills, MCP servers, hooks and plugins you can share. Optional memory in plain Markdown that opens in Obsidian. Terminal first, then desktop and phone. |
+| **Freedom** | Frontier, open-weight, free or local models, switched at any time, even mid-session. No ezCODE server sits in between: what you send goes straight to the model's provider, and with a local model it stays on your machine. MIT licensed. |
+| **Productivity** | Work with one model, or let a lead call in a crew: scouts read, a builder writes, then a tester and a reviewer check the result, each on the model you choose. You approve what matters. |
+| **Speed** | One native binary. The targets: a first frame in under 50 ms, every key on screen within a frame, and an idle CPU near zero. Lean prompts and caching so the same work costs fewer tokens. |
+| **Ecosystem** | Skills, MCP servers, hooks and plugins you can share. Optional memory in plain Markdown that opens in Obsidian. Terminal first, then desktop; phone is on hold. |
 
 ## Install
 
-*Planned for v0.1.* `ez` is a single native binary for macOS and Linux, with Windows by v1.0. It will install from npm, which only downloads the right binary, or from a signed installer:
-
-```sh
-npm install -g ezcode
-ez
-```
+*Planned for v0.1.* `ez` is a single native binary for macOS and Linux, with Windows by v1.0. It will install from npm, which only downloads the right binary, or from a signed installer. The install command will be here when v0.1 ships.
 
 ## What it will do
 
 | Feature | What it means | Arrives |
 |---|---|---|
-| Any model | Anthropic, OpenAI, Google, OpenRouter, DeepSeek, Moonshot, Zhipu and more, and local models through Ollama or LM Studio. Model sets such as Free only and Lead and workers. Switch at any time | v0.1 |
+| Any model | Anthropic, OpenAI, Google, OpenRouter, DeepSeek, Moonshot, Zhipu and more, and local models through Ollama or LM Studio. Model sets such as Free only and Local only. Switch at any time | v0.1 |
 | Terminal UI | A full-screen terminal app you can click or drive by keys, with live 3D ASCII loaders that show what is happening | v0.1 |
-| Safe by default | Ask, Plan, Build and Auto modes, a diff viewer, and rewind for any turn | v0.1 |
+| Safe by default | Ask and Build modes, a diff viewer, and rewind for any turn | v0.1 |
+| Plan and Auto | Approve a plan before work starts, or let it run inside the sandbox | v0.2 |
 | Scriptable | `ez -p "task"` and `--json` for scripts and CI | v0.1 |
-| The crew | Roles with their own model, tools and rules, working in parallel, handing off, talking in a crew channel and starting helpers | v0.2 |
+| The crew | A lead you talk to, and roles with their own model, tools and rules that it calls in: scouts side by side, one builder, then a tester and a reviewer | v0.2 |
 | Memory, if you want it | Off until you turn it on. What ezCODE learns, including your taste, is Markdown you can read, edit and undo. Bring your own memory provider | v0.3 |
 | Schedules and skills | Run work on a schedule; reusable know-how in the open `SKILL.md` format | v0.3 |
 | Make it yours | Themes, loader packs, scripts, WebAssembly plugins and MCP servers, shared through ezHub; editors through ACP | v0.4 |
