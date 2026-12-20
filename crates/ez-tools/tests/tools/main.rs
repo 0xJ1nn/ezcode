@@ -2,5 +2,6 @@
 
 mod edit;
 mod read;
+mod search;
 mod support;
 mod write;
