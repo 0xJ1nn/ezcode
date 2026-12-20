@@ -3,5 +3,7 @@
 mod edit;
 mod read;
 mod search;
+#[cfg(unix)]
+mod shell;
 mod support;
 mod write;

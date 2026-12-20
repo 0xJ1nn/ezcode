@@ -48,3 +48,4 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-027](EZ-027-write-tool.md) write tool | M1 | ez-tools | M | done |
 | [EZ-028](EZ-028-edit-tool.md) edit tool | M1 | ez-tools | M | done |
 | [EZ-029](EZ-029-search-tool.md) search tool | M1 | ez-tools | M | done |
+| [EZ-030](EZ-030-shell-tool.md) shell tool | M1 | ez-tools | M | done |
