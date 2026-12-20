@@ -15,8 +15,12 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 similar = { workspace = true }
-tokio = { workspace = true, features = ["fs", "macros"] }
+tokio = { workspace = true, features = ["fs", "macros", "time"] }
 tokio-util = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+portable-pty = { workspace = true }
+rustix = { workspace = true }
 
 [lints]
 workspace = true
