@@ -81,6 +81,16 @@ pub enum Event {
         /// What the user wrote.
         text: String,
     },
+    /// The model streamed another chunk of its thinking, which is not part of its reply.
+    #[serde(rename = "thinking.delta")]
+    ThinkingDelta {
+        /// The session the thinking belongs to.
+        session_id: String,
+        /// The identifier of the reply the model is thinking about.
+        message_id: String,
+        /// The chunk, appended to the chunks before it.
+        text: String,
+    },
     /// The model streamed another chunk of its reply.
     #[serde(rename = "message.delta")]
     MessageDelta {
@@ -158,6 +168,7 @@ mod tests {
         match event {
             Event::SessionStarted { .. } => "session.started",
             Event::MessageUser { .. } => "message.user",
+            Event::ThinkingDelta { .. } => "thinking.delta",
             Event::MessageDelta { .. } => "message.delta",
             Event::MessageDone { .. } => "message.done",
             Event::Status { .. } => "status",
@@ -215,6 +226,15 @@ mod tests {
                     session_id: "s-1".to_owned(),
                     message_id: "m-1".to_owned(),
                     text: "Add the event types".to_owned(),
+                },
+            },
+            Valid {
+                json: r#"{"type":"thinking.delta","session_id":"s-1","message_id":"m-1","text":"The types come first"}"#,
+                tag: "thinking.delta",
+                event: Event::ThinkingDelta {
+                    session_id: "s-1".to_owned(),
+                    message_id: "m-1".to_owned(),
+                    text: "The types come first".to_owned(),
                 },
             },
             Valid {
@@ -318,6 +338,11 @@ mod tests {
                 r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":7}"#,
                 "message.user",
                 "invalid type",
+            ),
+            (
+                r#"{"type":"thinking.delta","session_id":"s-1","message_id":"m-1"}"#,
+                "thinking.delta",
+                "missing field `text`",
             ),
             (
                 r#"{"type":"message.delta","session_id":"s-1","text":"Add the"}"#,

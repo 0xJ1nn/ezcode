@@ -276,3 +276,43 @@ fn a_reply_cut_at_the_token_limit_says_so() {
 fn a_tool_call_cut_at_the_token_limit_is_left_out() {
     assert_eq!(replay("token_limit_in_call.sse"), vec![truncated()]);
 }
+
+fn thinking(text: &str) -> Event {
+    Event::ThinkingDelta {
+        session_id: "s-1".to_owned(),
+        message_id: "m-1".to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn thinking_streams_apart_from_the_reply() {
+    assert_eq!(
+        replay("thinking.sse"),
+        vec![
+            thinking("The user wants"),
+            thinking(" a count."),
+            delta("Three files."),
+            done(30, 12, 0),
+        ]
+    );
+}
+
+#[test]
+fn thinking_is_read_once_under_either_name_and_before_the_reply() {
+    let deltas = [
+        r#"{"content":"Yes.","reasoning":"Check it."}"#,
+        r#"{"content":"Yes.","reasoning_content":"","reasoning":"Check it."}"#,
+        r#"{"content":"Yes.","reasoning_content":"Check it.","reasoning":"Check it."}"#,
+    ];
+    for fields in deltas {
+        let mut decoder = decoder();
+        decoder.push(format!("data: {{\"choices\":[{{\"delta\":{fields}}}]}}\n\n").as_bytes());
+
+        assert_eq!(
+            collect(&mut decoder),
+            vec![thinking("Check it."), delta("Yes.")],
+            "{fields}"
+        );
+    }
+}

@@ -1,6 +1,7 @@
 //! Model providers: logins, the model catalog, and streaming over the API formats they share.
 
 mod chat_request;
+mod chat_usage;
 pub mod openai_chat;
 pub mod provider;
 

@@ -4,7 +4,8 @@ Code in this repository that was ported from another project, and the licence th
 
 ## pi
 
-`crates/ez-models/src/openai_chat.rs` and `crates/ez-models/src/chat_request.rs` follow the Chat Completions handling in
+`crates/ez-models/src/openai_chat.rs`, `crates/ez-models/src/chat_request.rs` and
+`crates/ez-models/src/chat_usage.rs` follow the Chat Completions handling in
 [`packages/ai/src/api/openai-completions.ts`](https://github.com/earendil-works/pi/blob/14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c/packages/ai/src/api/openai-completions.ts)
 of [pi](https://github.com/earendil-works/pi), commit `14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c`.
 

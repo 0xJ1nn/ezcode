@@ -13,6 +13,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::chat_request::request_body;
+use crate::chat_usage::read_usage;
 use crate::provider::{Provider, Request};
 
 /// An OpenAI Chat Completions provider, pointed at the base URL the caller names.
@@ -256,11 +257,19 @@ impl ChatDecoder {
         let Some(delta) = choice.and_then(|choice| choice.get("delta")) else {
             return;
         };
-        if let Some(text) = delta
-            .get("content")
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        {
+        let text = |field: &str| {
+            let text = delta.get(field).and_then(Value::as_str);
+            text.filter(|text| !text.is_empty())
+        };
+        // Some servers send the same thinking under both names, so only the first is read.
+        if let Some(thinking) = text("reasoning_content").or_else(|| text("reasoning")) {
+            self.queue.push_back(Event::ThinkingDelta {
+                session_id: self.session_id.clone(),
+                message_id: self.message_id.clone(),
+                text: thinking.to_owned(),
+            });
+        }
+        if let Some(text) = text("content") {
             self.queue.push_back(Event::MessageDelta {
                 session_id: self.session_id.clone(),
                 message_id: self.message_id.clone(),
@@ -375,22 +384,4 @@ impl ChatDecoder {
 /// Whether a request that failed with this HTTP status may work when sent again.
 fn is_retryable(status: u64) -> bool {
     matches!(status, 429 | 500..=599)
-}
-
-fn read_usage(usage: &Value) -> TokenUsage {
-    let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
-    // OpenAI, DeepSeek and Kimi place cache reads in different fields; the first present wins.
-    let cache_read = usage
-        .get("prompt_tokens_details")
-        .and_then(|details| details.get("cached_tokens"))
-        .or_else(|| usage.get("prompt_cache_hit_tokens"))
-        .or_else(|| usage.get("cached_tokens"))
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    TokenUsage {
-        // The cached part is reported apart, as pi reports it, so a turn is not counted twice.
-        input_tokens: count("prompt_tokens").saturating_sub(cache_read),
-        output_tokens: count("completion_tokens"),
-        cache_read_tokens: cache_read,
-    }
 }
