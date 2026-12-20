@@ -16,8 +16,8 @@ ezCODE ships in phases. Each phase has an exit test, and nothing moves to the ne
 
 | Release | Name | Ships |
 |---|---|---|
-| v0.1 | Any model | `ez` in any folder: a full-screen terminal app you can click or drive by keys, with an intro, a quick start and onboarding. Frontier, open-weight, free and local models (Ollama, LM Studio), model sets such as Free only and Lead and workers, and switching model or role at any time. Read, edit, write, shell, search, web and git tools. Ask, Plan, Build and Auto modes, permission prompts, a diff viewer and rewind. Sessions, usage and context screens, settings, a loader gallery. Print and JSON modes, `ez doctor`, `ez update`, import from other tools. Signed builds for macOS and Linux. |
-| v0.2 | Your crew | The crew goes live: roles with their own model and rules, working in parallel, handing off, talking in a crew channel and starting helpers. Missions, plan mode, an approvals queue, merges with conflict handling. Model routing, a verify loop with language-server diagnostics, budgets, the MCP client, hooks, your own commands, the sandbox. |
+| v0.1 | Any model | `ez` in any folder: a full-screen terminal app you can click or drive by keys, with an intro, a quick start and onboarding. Frontier, open-weight, free and local models (Ollama, LM Studio), model sets such as Free only and Local only, and switching model at any time. Read, edit, write, shell, search, web and git tools. Ask and Build modes, permission prompts, a diff viewer and rewind. Sessions, usage and context screens, settings, a loader gallery. Print and JSON modes, `ez doctor`, `ez update`, import from other tools. Signed builds for macOS and Linux. |
+| v0.2 | Your crew | The crew goes live: a lead that calls in roles with their own model and rules, as many as you want. Scouts read, builders write, then testers and reviewers check the result; separate pieces of work run side by side. A crew channel, missions, the Lead and workers set, Plan mode, Auto mode inside the sandbox, an approvals queue, merges with conflict handling. Model routing, a verify loop with language-server diagnostics, budgets, the MCP client, hooks, your own commands, the sandbox. |
 | v0.3 | Remembers you | Memory, off until you turn it on: a plain-Markdown vault that opens in Obsidian, taste learning you can see and undo, recall with citations, and memory providers. Skills in the open `SKILL.md` format. Schedules and an inbox. Browser use. |
 | v0.4 | Make it yours | Themes and loader packs, scripts and WebAssembly plugins, keymap presets, and ezHub: a free, GitHub-based index of community skills, roles and plugins. Editors through ACP. Desktop and phone use. |
 | v1.0 | Stable | Windows on par, a tested list of terminals (including tmux and ssh), an accessible look, a frozen config schema with a semver promise, the full loader library, a CI action and complete docs. |
@@ -48,7 +48,7 @@ ezCODE ships in phases. Each phase has an exit test, and nothing moves to the ne
 ## Promises
 
 - **Free and open.** Everything is MIT licensed and nothing is held back for money. Sponsors keep it going.
-- **Local first.** Your code, keys and memory stay on your machine unless you choose otherwise.
+- **Local first.** Sessions, keys and memory are stored on your machine. What a model needs to see goes to the provider you chose; with a local model, nothing leaves.
 - **No telemetry.** Nothing is sent unless you say so. A crash writes a local report, and `ez` shows you exactly what is in it before offering to send it.
-- **Proven fast.** Every change runs the speed targets and a benchmark of real tasks; a release cannot ship if quality drops or tokens rise.
+- **Proven fast.** From v0.1, every release is measured against the speed targets and a benchmark of real tasks, and does not ship if quality drops or tokens rise.
 - **Demos, not promises.** Every release ships with recorded terminal demos of the real build.
