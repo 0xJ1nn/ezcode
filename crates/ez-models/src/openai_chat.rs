@@ -9,10 +9,11 @@ use std::task::{Context, Poll};
 
 use ez_protocol::{Event, TokenUsage};
 use futures_core::Stream;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::provider::{Provider, Request, Role};
+use crate::chat_request::request_body;
+use crate::provider::{Provider, Request};
 
 /// An OpenAI Chat Completions provider, pointed at the base URL the caller names.
 #[derive(Clone)]
@@ -107,45 +108,6 @@ async fn send_ready(sender: &mpsc::Sender<Event>, decoder: &mut ChatDecoder) -> 
         }
     }
     true
-}
-
-fn request_body(request: &Request) -> Value {
-    let messages: Vec<Value> = request
-        .messages
-        .iter()
-        .map(|message| {
-            let role = match message.role {
-                Role::System => "system",
-                Role::User => "user",
-                Role::Model => "assistant",
-            };
-            json!({ "role": role, "content": &message.text })
-        })
-        .collect();
-    let mut body = json!({
-        "model": &request.model.id,
-        "messages": messages,
-        "stream": true,
-        "stream_options": { "include_usage": true },
-    });
-    // Some servers reject an empty tool list, so it is left out when there is nothing to call.
-    if !request.tools.is_empty() {
-        body["tools"] = Value::Array(
-            request
-                .tools
-                .iter()
-                .map(|tool| {
-                    let function = json!({
-                        "name": &tool.name,
-                        "description": &tool.description,
-                        "parameters": &tool.input_schema,
-                    });
-                    json!({ "type": "function", "function": function })
-                })
-                .collect(),
-        );
-    }
-    body
 }
 
 /// Decodes one Chat Completions reply's server-sent events into the events of its turn.
