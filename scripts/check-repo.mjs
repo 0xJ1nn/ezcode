@@ -1,19 +1,17 @@
-// Enforces the repository rules in AGENTS.md that biome, tsc and knip cannot see.
+// Enforces the repository rules in AGENTS.md for tracked files and layout.
 // Usage: node scripts/check-repo.mjs   (exit code 1 when any rule is broken)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
+import { RULES } from "./public-text-rules.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 
-const TOP_DIRS = new Set([".cargo", ".changeset", ".github", "assets", "crates", "demos", "docs", "scripts", "site", "vendor"]);
+const TOP_DIRS = new Set([".cargo", ".github", "assets", "crates", "demos", "docs", "scripts", "site", "vendor"]);
 const TOP_FILES = new Set([
-	".dependency-cruiser.cjs",
 	".editorconfig",
 	".gitattributes",
 	".gitignore",
-	".npmrc",
-	".nvmrc",
 	"AGENTS.md",
 	"Cargo.lock",
 	"Cargo.toml",
@@ -25,25 +23,26 @@ const TOP_FILES = new Set([
 	"README.md",
 	"SECURITY.md",
 	"TRADEMARK.md",
-	"biome.json",
-	"commitlint.config.js",
 	"deny.toml",
-	"knip.json",
 	"lefthook.yml",
-	"package-lock.json",
-	"package.json",
 	"rust-toolchain.toml",
 	"rustfmt.toml",
-	"tsconfig.base.json",
-	"tsconfig.json",
-	"vitest.config.ts",
 ]);
 
 const CODE = new Set([".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css"]);
 const TEXT = new Set([...CODE, ".md", ".json", ".toml", ".yml", ".yaml", ".html", ".tape", ".svg"]);
 const MAX_LINES = 400;
+const RULE_TEXT = new Set([
+	"AGENTS.md",
+	"scripts/check-repo.mjs",
+	"scripts/check-public-text.mjs",
+	"scripts/public-text-rules.mjs",
+]);
 
-const STRAY_NAME = /^(notes?|todo|plans?|scratch|tmp|temp|untitled)([.-]|$)|\.(log|orig|bak|rej|swp)$|^\.DS_Store$/i;
+const STRAY_NAME = /^(notes?|todo|plans?|scratch|tmp|temp|untitled|handoff|transcript)([.-]|$)|\.(log|orig|bak|rej|swp)$|\.local\.md$|^\.DS_Store$/i;
+const AGENT_PATH = /(^|\/)(\.claude|\.opencode|\.hermes|\.cursor|\.codex|\.gemini|\.windsurf|\.continue|\.roo|\.kilocode|\.cline|\.clinerules|\.serena|\.aider[^/]*|\.specstory)(\/|$)/;
+const DESIGN_EXPORT = /\.dc\.html$|(^|\/)design_handoff_/;
+const FILE_RULES = RULES.filter((rule) => rule.files);
 const BARE_TODO = /\b(TODO|FIXME|XXX|HACK)\b(?!\(#\d+\))/;
 const COMMENTED_CODE = /^\s*\/\/\s*(import |export |const |let |var |return\b|await |if \(|for \(|while \(|function |class |[\w.$]+\(.*\);?\s*$|[\w.$\]]+\s*=[^=].*;\s*$|[{}]\s*$)/;
 const EMOJI = /\p{Extended_Pictographic}/u;
@@ -75,6 +74,8 @@ for (const file of files) {
 	if (rest.length === 0 && !TOP_FILES.has(top)) report(file, 0, "layout", "not an allowed top-level file (see AGENTS.md, Repository layout)");
 	if (rest.length > 0 && !TOP_DIRS.has(top)) report(file, 0, "layout", `top-level folder "${top}" is not allowed`);
 	if (STRAY_NAME.test(basename(file))) report(file, 0, "stray", "notes, plans, logs and backups do not belong in the repo");
+	if (AGENT_PATH.test(file)) report(file, 0, "agent", "agent and editor settings are personal; keep them out of the repo");
+	if (DESIGN_EXPORT.test(file)) report(file, 0, "design", "design exports and handoffs stay with the design, not in the repo");
 
 	const ext = extname(file);
 	if (!TEXT.has(ext)) continue;
@@ -82,7 +83,7 @@ for (const file of files) {
 	const text = readFileSync(join(ROOT, file), "utf8");
 	const lines = text.split("\n");
 	const isCode = CODE.has(ext);
-	const isRuleText = file === "AGENTS.md" || file === "scripts/check-repo.mjs";
+	const isRuleText = RULE_TEXT.has(file);
 
 	if (isCode && !GENERATED.test(lines.slice(0, 3).join("\n")) && lines.length > MAX_LINES) {
 		report(file, 0, "size", `${lines.length} lines; the limit is ${MAX_LINES}. Split it by concept`);
@@ -92,6 +93,7 @@ for (const file of files) {
 		const n = index + 1;
 		if (EMOJI.test(line)) report(file, n, "emoji", "no emojis in code or docs");
 		if (!isRuleText && AI_NOTE.test(line)) report(file, n, "ai-note", "no notes about which tool or model wrote this");
+		if (!isRuleText) for (const { rule, re, why } of FILE_RULES) if (re.test(line)) report(file, n, rule, why);
 		if (!isCode || isRuleText) return;
 		if (BARE_TODO.test(line)) report(file, n, "todo", "write it as TODO(#issue) or do it now");
 		if (COMMENTED_CODE.test(line)) report(file, n, "dead-code", "commented-out code; delete it, git keeps history");
