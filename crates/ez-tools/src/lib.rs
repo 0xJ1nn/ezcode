@@ -10,8 +10,6 @@ pub mod search;
 pub mod shell;
 mod shell_output;
 #[cfg(unix)]
-mod shell_output;
-#[cfg(unix)]
 mod terminal_text;
 pub mod tool;
 pub mod web;
