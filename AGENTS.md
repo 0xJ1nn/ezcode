@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Rules for anyone changing this repository: people, Claude, DeepSeek, GLM, Qwen, Kimi or any other model. Read this file first, then the `AGENTS.md` of the crate you are working in. Nothing else is required reading.
+Rules for anyone changing this repository: people and coding tools alike, whatever the model or harness. Read this file first, then the `AGENTS.md` of the crate you are working in. Nothing else is required reading.
 
-ezCODE is an open-source AI coding tool: any model, any crew, any device. It is one Cargo workspace written in Rust, built into the `ez` binary, terminal first, then a desktop app, then mobile.
+ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open like opencode, runs a crew. It is one Cargo workspace built into the `ez` binary, terminal first, then a desktop app (mobile is on hold).
 
 ## Where to look
 
@@ -97,6 +97,17 @@ Code ported from another project (pi, a crate, anywhere) names its source path, 
 - A new command, flag or config key ships in the same PR as its docs.
 - When behaviour changes, rewrite the doc that describes it. Docs describe the present; history lives in git and the changelog.
 
+## Public text
+
+This repository, its commit messages, PR titles and bodies, issues and comments are read by people who were not in your session. Everything here is finished text written for them.
+
+- Say what changed and why. Do not narrate the work, apologise, or paste model reasoning.
+- The person who opens a PR is its author. No `Co-Authored-By` lines or "generated with" footers for tools, no commits authored as a tool, no links to agent sessions, chats or artifacts.
+- Notes, plans, handoffs, prompts, transcripts and design exports stay on your machine. So do agent and editor settings (`.claude/`, `.opencode/`, `.cursor/` and the rest); `.gitignore` lists them.
+- No local paths such as `/Users/<name>/`, no tool or artifact metadata tags in HTML, and no secrets.
+
+PRs are squash-merged: the PR title becomes the commit subject on `main` and must be a conventional commit (`fix(tui): keep prompt focus after resize`); the body becomes its message. `scripts/check-repo.mjs` checks tracked files and the `public-text` workflow checks PR text and commits, with the rules in `scripts/public-text-rules.mjs`.
+
 ## Tests
 
 - `cargo test`. Unit tests in a `#[cfg(test)] mod tests` at the bottom of the file they test; cross-crate tests in the crate's `tests/`.
@@ -132,15 +143,17 @@ Code ported from another project (pi, a crate, anywhere) names its source path, 
 | Dependencies | `cargo deny check` | Licenses, advisories, duplicates |
 | Unused dependencies | `cargo machete` | Dependencies nothing uses |
 | Boundaries | `cargo xtask layers` | Upward dependencies between crates |
-| Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, bare TODOs, commented-out code, emojis and AI notes, oversized files, missing crate `AGENTS.md` |
+| Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, agent settings, design exports, session links, artifact metadata, local paths, bare TODOs, commented-out code, emojis and AI notes, oversized files, missing crate `AGENTS.md` |
+| Public text | `public-text` workflow | PR titles that are not conventional commits, empty PR template headings, tool credits, session links, narration and local paths in PR text and commit messages |
 | Commits | `cargo xtask commit-msg` | Messages that break the convention |
 | Speed | `ez-bench` | First frame, key to screen, idle CPU and memory past their targets |
 
-Until the card that builds them merges, only `node scripts/check-repo.mjs` runs. A red check is never fixed by weakening the check. Fix the code, or ask.
+A red check is never fixed by weakening the check. Fix the code, or ask.
 
 ## Repository layout
 
 ```
+.cargo/       Cargo configuration
 .github/      CI, issue and PR templates, CODEOWNERS
 assets/       logo, icon and README images
 crates/       the Cargo workspace, one crate per job, and xtask

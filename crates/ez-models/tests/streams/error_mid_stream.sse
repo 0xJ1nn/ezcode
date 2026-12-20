@@ -1,0 +1,8 @@
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1766186400,"model":"openai/gpt-4o-mini","choices":[{"index":0,"delta":{"role":"assistant","content":"The file"},"finish_reason":null}]}
+
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1766186400,"model":"openai/gpt-4o-mini","error":{"code":502,"message":"upstream overloaded"},"choices":[{"index":0,"delta":{"content":""},"finish_reason":"error"}]}
+
+data: {"id":"gen-1","object":"chat.completion.chunk","created":1766186400,"model":"openai/gpt-4o-mini","choices":[{"index":0,"delta":{"content":" never shown"},"finish_reason":null}]}
+
+data: [DONE]
+

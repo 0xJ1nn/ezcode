@@ -1,0 +1,47 @@
+name: public-text
+
+# Everything a pull request adds to the public history must be finished text for a reader:
+# its title and body (they become the squash commit on main) and every commit message.
+# The rules are in scripts/public-text-rules.mjs; AGENTS.md, "Public text", explains them.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-text-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  public-text:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s' "$TITLE" | node scripts/check-public-text.mjs title
+
+      - name: Body
+        if: github.event.pull_request.user.type != 'Bot'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s' "$BODY" | node scripts/check-public-text.mjs body
+
+      - name: Commit messages and authors
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git log --format='Author: %an <%ae>%n%n%B%x00' "$BASE..$HEAD" | node scripts/check-public-text.mjs commits

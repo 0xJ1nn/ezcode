@@ -52,6 +52,7 @@ fn done(input_tokens: u64, output_tokens: u64, cache_read_tokens: u64) -> Event 
             output_tokens,
             cache_read_tokens,
         },
+        truncated: false,
     }
 }
 
@@ -176,4 +177,142 @@ fn a_stream_without_done_is_retryable() {
             },
         ]
     );
+}
+
+#[test]
+fn an_error_sent_mid_stream_ends_the_turn() {
+    assert_eq!(
+        replay("error_mid_stream.sse"),
+        vec![
+            delta("The file"),
+            Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: "openai failed during the reply: upstream overloaded".to_owned(),
+                retryable: true,
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_mid_stream_error_is_retryable_unless_its_code_says_otherwise() {
+    let cases = [
+        (
+            r#"{"error":{"code":429,"message":"slow down"}}"#,
+            "openai failed during the reply: slow down",
+            true,
+        ),
+        (
+            r#"{"error":{"code":402,"message":"add credits"}}"#,
+            "openai failed during the reply: add credits",
+            false,
+        ),
+        (
+            r#"{"error":{"code":"400","message":"context is too long"}}"#,
+            "openai failed during the reply: context is too long",
+            false,
+        ),
+        (
+            r#"{"error":{"code":null,"message":"the server had an error"}}"#,
+            "openai failed during the reply: the server had an error",
+            true,
+        ),
+        (
+            r#"{"error":"the model crashed"}"#,
+            "openai failed during the reply: the model crashed",
+            true,
+        ),
+        (
+            r#"{"choices":[{"delta":{},"finish_reason":"error"}]}"#,
+            "openai failed during the reply: no reason given",
+            true,
+        ),
+    ];
+    for (chunk, message, retryable) in cases {
+        let mut decoder = decoder();
+        decoder.push(format!("data: {chunk}\n\ndata: [DONE]\n\n").as_bytes());
+        decoder.finish();
+
+        assert_eq!(
+            collect(&mut decoder),
+            vec![Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: message.to_owned(),
+                retryable,
+            }],
+            "{chunk}"
+        );
+    }
+}
+
+#[test]
+fn a_null_error_is_not_a_failure() {
+    let mut decoder = decoder();
+    decoder.push(b"data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n");
+
+    assert_eq!(collect(&mut decoder), vec![delta("hi"), done(0, 0, 0)]);
+}
+
+/// How a reply that reached the token limit ends.
+fn truncated() -> Event {
+    Event::MessageDone {
+        session_id: "s-1".to_owned(),
+        message_id: "m-1".to_owned(),
+        usage: TokenUsage {
+            input_tokens: 30,
+            output_tokens: 12,
+            cache_read_tokens: 0,
+        },
+        truncated: true,
+    }
+}
+
+#[test]
+fn a_reply_cut_at_the_token_limit_says_so() {
+    assert_eq!(replay("token_limit.sse"), vec![delta("The file"), truncated()]);
+}
+
+#[test]
+fn a_tool_call_cut_at_the_token_limit_is_left_out() {
+    assert_eq!(replay("token_limit_in_call.sse"), vec![truncated()]);
+}
+
+fn thinking(text: &str) -> Event {
+    Event::ThinkingDelta {
+        session_id: "s-1".to_owned(),
+        message_id: "m-1".to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+#[test]
+fn thinking_streams_apart_from_the_reply() {
+    assert_eq!(
+        replay("thinking.sse"),
+        vec![
+            thinking("The user wants"),
+            thinking(" a count."),
+            delta("Three files."),
+            done(30, 12, 0),
+        ]
+    );
+}
+
+#[test]
+fn thinking_is_read_once_under_either_name_and_before_the_reply() {
+    let deltas = [
+        r#"{"content":"Yes.","reasoning":"Check it."}"#,
+        r#"{"content":"Yes.","reasoning_content":"","reasoning":"Check it."}"#,
+        r#"{"content":"Yes.","reasoning_content":"Check it.","reasoning":"Check it."}"#,
+    ];
+    for fields in deltas {
+        let mut decoder = decoder();
+        decoder.push(format!("data: {{\"choices\":[{{\"delta\":{fields}}}]}}\n\n").as_bytes());
+
+        assert_eq!(
+            collect(&mut decoder),
+            vec![thinking("Check it."), delta("Yes.")],
+            "{fields}"
+        );
+    }
 }
