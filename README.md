@@ -45,7 +45,7 @@ The right model for each job, a spending limit you set, and work that is checked
 | Safe by default | Ask and Build modes, a diff viewer, and rewind for any turn | v0.1 |
 | Plan and Auto | Approve a plan before work starts, or let it run inside the sandbox | v0.2 |
 | Scriptable | `ez -p "task"` and `--json` for scripts and CI | v0.1 |
-| The crew | A lead you talk to, and roles with their own model, tools and rules that it calls in: scouts side by side, one builder, then a tester and a reviewer | v0.2 |
+| The crew | A lead you talk to, and roles with their own model, tools and rules that it calls in, as many as you want: scouts look, builders write, then testers and reviewers check | v0.2 |
 | Memory, if you want it | Off until you turn it on. What ezCODE learns, including your taste, is Markdown you can read, edit and undo. Bring your own memory provider | v0.3 |
 | Schedules and skills | Run work on a schedule; reusable know-how in the open `SKILL.md` format | v0.3 |
 | Make it yours | Themes, loader packs, scripts, WebAssembly plugins and MCP servers, shared through ezHub; editors through ACP | v0.4 |
