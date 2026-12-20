@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ezCODE · any model, any crew, any device</title>
-<meta name="description" content="ezCODE is an open-source coding agent. Bring any model, put together your own crew, approve what matters, and pick up where you left off on any device.">
-<meta name="claude:search" content="ezCODE landing page: an open-source coding agent. Any model (frontier, open-weight or local through Ollama or LM Studio), any crew (roles you name and write yourself), any device (terminal first, then desktop, then phone). What is different: change the model mid-task, write your own roles, rewrite the plan before it runs, a Free only setting, talk to one crew member while the rest work, and memory you can read and edit. Written in Rust. MIT licensed. In development; v0.1 coming.">
+<meta name="description" content="ezCODE is an open-source coding agent. Pick the model for each job, set a spending limit, and have the work checked before you see it. In development.">
+<meta name="claude:search" content="ezCODE landing page: an open-source coding agent. Any model (frontier, open-weight or local through Ollama or LM Studio), any crew (a lead calls in scouts, a builder, a tester and a reviewer, each on the model you choose), any device (terminal first, desktop later, phone on hold). Planned: a spending limit for the whole crew, checks before work is called done, changing model mid-task, a Free only setting, and memory you can read and edit. Written in Rust. MIT licensed. In development; v0.1 coming.">
 <meta property="og:title" content="ezCODE · any model, any crew, any device">
-<meta property="og:description" content="The open-source coding agent. Bring any model. Let a crew do the work. Pick up anywhere.">
+<meta property="og:description" content="The open-source coding agent. The right model for each job, a spending limit you set, and work that is checked before you see it.">
 <meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.png">
 <meta property="og:url" content="https://get-ezcode.pages.dev/">
 <link rel="canonical" href="https://get-ezcode.pages.dev/">
@@ -21,7 +21,7 @@
 <body>
 <header class="nav"><div class="wrap row">
 <a class="brand" href="#top" aria-label="ezCODE home"><img src="favicon.svg" width="28" height="28" alt=""><span class="wm">code<sup>ez</sup></span></a>
-<nav aria-label="Main"><a href="#different">What's different</a><a href="#features">Features</a><a href="#roadmap">Roadmap</a><a class="gh" href="https://github.com/0xJ1nn/ezcode"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>Star</a></nav>
+<nav aria-label="Main"><a href="#different">Why ezCODE</a><a href="#features">Features</a><a href="#roadmap">Roadmap</a><a class="gh" href="https://github.com/0xJ1nn/ezcode"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>Star</a></nav>
 </div></header>
 
 <main id="top">
@@ -29,86 +29,85 @@
 <div class="htext">
 <p class="status"><span class="dot"></span>Open source · v0.1 in development</p>
 <h1 class="claims"><span>Any model.</span> <span>Any crew.</span> <span>Any device.</span></h1>
-<p class="sub">The open-source AI coding tool that runs the models you choose, with a crew you put together yourself. Start in the terminal, finish anywhere.</p>
+<p class="sub">The right model for each job, a spending limit you set, and work that’s checked before you see it. Open source, and starting in the terminal.</p>
 <div class="cta">
 <a class="btn p" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a>
-<a class="btn" href="#different">See what's different</a>
+<a class="btn" href="#different">See why</a>
 </div>
-<div class="install"><span class="pr">›</span><code>npm i -g ezcode</code><span class="soon">at v0.1</span></div>
 </div>
 <div class="try">
 <div class="chips" role="group" aria-label="Pick a crew">
 <button type="button" data-crew="shop" aria-pressed="true">A shop</button><button type="button" data-crew="game" aria-pressed="false">A game</button><button type="button" data-crew="data" aria-pressed="false">Some data</button><button type="button" data-crew="solo" aria-pressed="false">Just one</button>
 <button type="button" class="motion" data-motion>Pause motion</button>
 </div>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-crew-screen role="img" aria-label="A preview of the ezCODE terminal: the crew you picked joins, takes a task, gets one more member and asks you to keep the result"></pre></div>
+<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-crew-screen role="img" aria-label="A preview of the ezCODE terminal: a lead takes your task and calls in the crew one after another, a check fails and is fixed, and you are asked to keep the result"></pre></div>
 <form class="own" data-own-crew>
-<label for="roles">Name your own crew</label>
-<input id="roles" name="roles" autocomplete="off" maxlength="90" placeholder="designer, coder, grumpy critic">
+<label for="roles">Name your own crew, up to four</label>
+<input id="roles" name="roles" autocomplete="off" maxlength="90" placeholder="scout, coder, tester, grumpy critic">
 <button type="submit" class="btn">Hire them</button>
 </form>
-<p class="note">An animated preview with sample work. The crew arrives in v0.2.</p>
+<p class="note">An animated preview with sample work and sample prices. The crew is planned for v0.2.</p>
 </div>
 </div></section>
 
-<div class="works" aria-label="Works with"><span class="lbl">Works with</span><div class="marq" aria-hidden="true"><div><span>Anthropic</span><span>OpenAI</span><span>Google</span><span>DeepSeek</span><span>Mistral</span><span>xAI</span><span>OpenRouter</span><span>Groq</span><span>Ollama</span><span>LM Studio</span><span>Anthropic</span><span>OpenAI</span><span>Google</span><span>DeepSeek</span><span>Mistral</span><span>xAI</span><span>OpenRouter</span><span>Groq</span><span>Ollama</span><span>LM Studio</span></div></div><p class="sr">Anthropic, OpenAI, Google, DeepSeek, Mistral, xAI, OpenRouter, Groq, and local models through Ollama and LM Studio.</p></div>
+<div class="works" aria-label="Models planned for v0.1"><span class="lbl">Planned for v0.1</span><div class="marq" aria-hidden="true"><div><span>Anthropic</span><span>OpenAI</span><span>Google</span><span>OpenRouter</span><span>DeepSeek</span><span>Moonshot</span><span>Zhipu</span><span>Ollama</span><span>LM Studio</span><span>Anthropic</span><span>OpenAI</span><span>Google</span><span>OpenRouter</span><span>DeepSeek</span><span>Moonshot</span><span>Zhipu</span><span>Ollama</span><span>LM Studio</span></div></div><p class="sr">Anthropic, OpenAI, Google, OpenRouter, DeepSeek, Moonshot, Zhipu, and local models through Ollama and LM Studio.</p></div>
 
 <section class="band" id="different"><div class="wrap">
-<p class="eyebrow">What's different</p>
-<div class="split"><h2>Six things to ask any coding tool.</h2><button type="button" class="motion" data-motion>Pause motion</button></div>
-<p class="lede">ezCODE is being built so the answer to all six is yes.</p>
+<p class="eyebrow">Why ezCODE</p>
+<div class="split"><h2>The right model for each job. A limit on the bill.</h2><button type="button" class="motion" data-motion>Pause motion</button></div>
+<p class="lede">Some tools already do some of this. ezCODE is being built to do all of it, with models from any company.</p>
 <div class="asks">
 <article class="ask">
-<h3>Can I change the model halfway through?</h3>
-<p>Type /model and carry on. The new one gets the whole conversation, so you don’t explain the task again.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="model" role="img" aria-label="The model changes in the middle of a task and the new one carries on"></pre></div>
-<p class="note">Animated preview. Arrives in v0.1.</p>
-</article>
-<article class="ask">
-<h3>Can I make up my own role?</h3>
-<p>A role is a text file: the model it uses, what it may do and how it should think. Write your own, or change the ones that come with ezCODE.</p>
+<h3>Each role gets its own model</h3>
+<p>A role is a text file: the model it uses, what it may do and how it should think. Let a strong model lead and a cheap one do the reading. Write your own roles, or change ours.</p>
 <div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="role" role="img" aria-label="A role file is written, then that role joins the crew and asks a question"></pre></div>
-<p class="note">Animated preview. Arrives in v0.2.</p>
+<p class="note">Animated preview. Planned for v0.2.</p>
 </article>
 <article class="ask">
-<h3>Can I rewrite the plan before it runs?</h3>
-<p>Change a step, drop one or add one. Work starts when you say so, and it follows your version.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="plan" role="img" aria-label="A step in the plan is rewritten, then the crew works through the new plan"></pre></div>
-<p class="note">Animated preview. Arrives in v0.2.</p>
+<h3>You set the spending limit</h3>
+<p>One limit covers the whole crew. When the next step might pass it, work stops and you decide.</p>
+<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="budget" role="img" aria-label="Spending climbs towards a daily limit, then the crew stops and asks you"></pre></div>
+<p class="note">Animated preview. Planned for v0.2.</p>
 </article>
 <article class="ask">
-<h3>Can I be sure it won’t spend money?</h3>
-<p>Pick Free only. No one in the crew can use a paid model until you change that setting.</p>
+<h3>Checked before it says done</h3>
+<p>The type checker, your tests and a reviewer go over the change first. What they find gets fixed before it reaches you.</p>
+<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="checks" role="img" aria-label="A type error and a failing test are found and fixed, then a reviewer reads the change"></pre></div>
+<p class="note">Animated preview. Planned for v0.2.</p>
+</article>
+<article class="ask">
+<h3>Change the model halfway through</h3>
+<p>Type /model and carry on. The next one gets the conversation, or a summary if it doesn’t fit.</p>
+<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="model" role="img" aria-label="The model changes in the middle of a task and the new one carries on"></pre></div>
+<p class="note">Animated preview. Planned for v0.1.</p>
+</article>
+<article class="ask">
+<h3>Stay on free models</h3>
+<p>Pick Free only. Nobody in the crew can use a model that has a price until you change that setting.</p>
 <div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="free" role="img" aria-label="A paid model is refused because the Free only set is on"></pre></div>
-<p class="note">Animated preview. Arrives in v0.1.</p>
+<p class="note">Animated preview. Planned for v0.1.</p>
 </article>
 <article class="ask">
-<h3>Can I talk to one of them while the rest work?</h3>
-<p>Type @ and a name. They hear you straight away and the others keep going. You can read what they say to each other too.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="steer" role="img" aria-label="You send a message to the tester while the builder keeps working"></pre></div>
-<p class="note">Animated preview. Arrives in v0.2.</p>
-</article>
-<article class="ask">
-<h3>Can I open what it remembers and delete a line?</h3>
-<p>Memory is off until you turn it on. After that it is a Markdown file on your own disk.</p>
+<h3>Memory you can open and edit</h3>
+<p>It is off until you turn it on. After that it is Markdown on your own disk, and you can delete any line.</p>
 <div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="memory" role="img" aria-label="Memory is turned on, three notes are written and one is deleted"></pre></div>
-<p class="note">Animated preview. Arrives in v0.3.</p>
+<p class="note">Animated preview. Planned for v0.3.</p>
 </article>
 </div>
 </div></section>
 
 <section class="band" id="features"><div class="wrap">
-<p class="eyebrow">Features</p>
+<p class="eyebrow">Planned features</p>
 <h2>Small core. Everything else is yours.</h2>
 <div class="feats">
 <div><h4>Any model</h4><p>Frontier, open-weight and local models through one interface.</p></div>
 <div><h4>Roles</h4><p>Named crew members with their own model, tools and rules, per project.</p></div>
-<div><h4>The crew</h4><p>Members that run in parallel, hand off work and ask when it matters.</p></div>
+<div><h4>The crew</h4><p>A lead calls in members when they help. Scouts read side by side, one builder writes, others check.</p></div>
 <div><h4>Vault memory</h4><p>Off until you turn it on. What it learns is Markdown you can read, edit and keep.</p></div>
 <div><h4>Skills</h4><p>Reusable know-how in the open SKILL.md format.</p></div>
 <div><h4>Extensions</h4><p>Tools, themes, loader packs and MCP servers, shared through ezHub.</p></div>
 <div><h4>Scriptable</h4><p>Print and JSON modes for scripts and CI.</p></div>
-<div><h4>Resumable</h4><p>Sessions survive restarts and move between your devices.</p></div>
+<div><h4>Resumable</h4><p>Close the terminal and pick the session up again later.</p></div>
 </div>
 </div></section>
 
@@ -117,9 +116,9 @@
 <h2>No lock-in. No leash.</h2>
 <div class="trust">
 <div><span class="big">MIT</span><p>Open source from the first commit. Fork it, read it, ship it.</p></div>
-<div><span class="big">Local</span><p>Your code, keys and memory stay on your machine.</p></div>
+<div><span class="big">Direct</span><p>No ezCODE server in between. Your prompts go straight to the provider you pick, or stay on your machine with a local model.</p></div>
 <div><span class="big">Opt-in</span><p>No telemetry unless you turn it on, with the payload documented.</p></div>
-<div><span class="big">Any</span><p>Swap the model, the crew or the device whenever you like.</p></div>
+<div><span class="big">Any</span><p>Swap the model or the crew whenever you like.</p></div>
 </div>
 </div></section>
 
@@ -128,7 +127,7 @@
 <h2>Terminal first. Then every screen.</h2>
 <div class="road">
 <div class="rs now"><span>Now</span><h3>CLI</h3><p>v0.1 any model · v0.2 your crew · v0.3 remembers you · v0.4 make it yours · v1.0 stable</p></div>
-<div class="rs"><span>Next</span><h3>Desktop</h3><p>Many sessions at once, a crew you can watch think, diff review; macOS, Windows and Linux</p></div>
+<div class="rs"><span>Later</span><h3>Desktop</h3><p>Many sessions at once, a crew you can watch think, diff review; macOS, Windows and Linux</p></div>
 <div class="rs"><span>On hold</span><h3>Mobile</h3><p>Approve, review and steer from your phone, natively on iPhone and Android, once it beats what exists</p></div>
 </div>
 <p class="lede" style="margin-top:28px">Each phase ships when it passes its test, not on a date. The full plan is <a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">in the repo</a>.</p>

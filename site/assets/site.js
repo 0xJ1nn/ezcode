@@ -1,4 +1,4 @@
-/* Wires the page's terminals: the crew picker in the hero, the six answers and the motion button. */
+/* Wires the page's terminals: the crew picker in the hero, the six reasons and the motion button. */
 import { ANSWERS } from "./answers.js";
 import { CREWS, crewOf, crewScene } from "./crews.js";
 import { Stage } from "./term.js";
@@ -33,7 +33,7 @@ for (const chip of chips) {
 }
 form.addEventListener("submit", (event) => {
 	event.preventDefault();
-	const names = form.elements.roles.value.split(",").map((name) => name.trim().slice(0, 16).trim()).filter(Boolean).slice(0, 5);
+	const names = form.elements.roles.value.split(",").map((name) => name.trim().slice(0, 16).trim()).filter(Boolean).slice(0, 4);
 	if (!names.length) return form.elements.roles.focus();
 	picked = true;
 	for (const chip of chips) chip.setAttribute("aria-pressed", "false");

@@ -1,4 +1,4 @@
-/* The six questions, each answered by a short scene. */
+/* The six reasons, each shown in a short scene. */
 import { pane, promptPane, split, wrap } from "./term.js";
 
 const line = (text) => [["── ", "line"], [text, "dim"], [" ──", "line"]];
@@ -17,7 +17,7 @@ const model = {
 		await io.wait(400);
 		io.set({ prompt: "", switched: true });
 		await io.wait(700);
-		await io.type("next", "I have the whole conversation. Writing the first of the two tests.");
+		await io.type("next", "I can see the work so far. Writing the first of the two tests.");
 	},
 	view({ prompt, said, switched, next }, w) {
 		const rows = [say("builder", "glm-4.6", w), ...text(said, w), []];
@@ -49,37 +49,36 @@ const role = {
 	},
 };
 
-/** Change the plan before it runs. */
-const plan = {
+/** Work is checked, and fixed, before it is called done. */
+const checks = {
 	rows: 11,
-	start: () => ({ steps: ["add the export button", "write the CSV file", "email it to every admin", "test a large export"], at: 0, typing: "", editing: false, go: false, done: 0 }),
+	start: () => ({ list: [], said: "" }),
 	async script(state, io) {
-		await io.wait(700);
-		for (const at of [1, 2]) {
-			io.set({ at });
-			await io.wait(420);
-		}
-		io.set({ editing: true });
-		await io.type("typing", "let the person download it");
-		await io.wait(350);
-		io.set({ editing: false, steps: state.steps.with(2, state.typing), typing: "" });
-		await io.wait(700);
-		io.set({ go: true });
-		for (let done = 1; done <= 4; done++) {
-			await io.wait(750);
-			io.set({ done });
-		}
+		const run = async (name, result, note) => {
+			const others = state.list.filter((check) => check.name !== name);
+			io.set({ list: [...others, { name, result: "busy", note: "checking" }] });
+			await io.wait(1100);
+			io.set({ list: [...others, { name, result, note }] });
+			await io.wait(700);
+		};
+		await io.wait(500);
+		await run("types", "failed", "1 error in cart.ts");
+		io.set({ said: "builder fixes the type" });
+		await run("types", "done", "no errors");
+		await run("tests", "failed", "1 of 42 fails");
+		io.set({ said: "builder fixes the code" });
+		await run("tests", "done", "42 of 42 pass");
+		io.set({ said: "reviewer reads the change" });
+		await run("review", "done", "nothing to add");
+		io.set({ said: "Done. Ready for you to look at." });
 	},
-	view({ steps, at, typing, editing, go, done }, w, spin) {
-		const rows = steps.map((step, i) => {
-			const here = !go && i === at;
-			const mark = !go ? [`${i + 1} `, "dim"] : i < done ? ["✓ ", "ok"] : i === done ? [`${spin} `, "acc"] : ["○ ", "dim"];
-			const body = here && editing ? [[typing, "ink"], ["▌", "acc"]] : [[step, here ? "ink b" : "ink"]];
-			return [[here ? "› " : "  ", "acc"], mark, ...body];
+	view({ list, said }, w, spin) {
+		const marks = { busy: [spin, "acc"], done: ["✓", "ok"], failed: ["✗", "err"] };
+		const rows = ["types", "tests", "review"].map((name) => {
+			const { result, note } = list.find((check) => check.name === name) ?? {};
+			return [marks[result] ?? ["○", "dim"], [` ${name.padEnd(9)}`, "ink b"], [note ?? "waiting", result === "failed" || result === "done" ? "ink" : "dim"]];
 		});
-		const keys = go ? [[done < 4 ? "  working to your plan" : "  done, the way you wrote it", "dim"]] : [["[", "line"], ["e", "ink b"], [" edit", "ink"], ["] [", "line"], ["x", "ink b"], [" drop", "ink"], ["] ", "line"], [" ⏎ start ", "acc r"]];
-		const title = [["plan", "ink b"], [go ? " · approved" : " · waiting for you", go ? "dim" : "acc"]];
-		return pane(w, { title }, [[], ...rows, [], keys, [], []]);
+		return pane(w, { title: [["before it says done", "ink b"]] }, [[], ...rows, [], [[said, "ink"]], [], [], []]);
 	},
 };
 
@@ -99,37 +98,34 @@ const free = {
 	},
 	view({ prompt, blocked, picked }, w) {
 		const rows = [split([["set  ", "dim"], ["Free only", "ink b"]], [["$0.00", "ok"], [" spent", "dim"]], w), []];
-		if (blocked) rows.push([["✗ ", "err"], ["gpt-5 costs money", "ink"]], ...text("Nobody in the crew can use it while Free only is on.", w, "dim"));
+		if (blocked) rows.push([["✗ ", "err"], ["gpt-5 has a price", "ink"]], ...text("Nobody in the crew can use it while Free only is on.", w, "dim"));
 		if (picked) rows.push([], [["✓ ", "ok"], ["qwen3-coder", "ink"], ["  free", "ok"]]);
 		return [...pad(rows, 8), ...promptPane(w, prompt)];
 	},
 };
 
-/** Talk to one member while the rest carry on. */
-const steer = {
-	rows: 13,
-	start: () => ({ prompt: "", log: [], done: false }),
+/** A spending limit for the whole crew. */
+const budget = {
+	rows: 11,
+	start: () => ({ spent: 0, ask: false, stopped: false }),
 	async script(state, io) {
-		const post = (who, hue, body) => io.set({ log: [...state.log, [who, hue, body]] });
-		await io.wait(600);
-		post("builder", "acc", "@tester it is ready to try");
-		await io.wait(1300);
-		post("tester", "ok", "trying it with 3 old orders");
 		await io.wait(700);
-		await io.type("prompt", "@tester try a refunded one too");
-		await io.wait(350);
-		io.set({ prompt: "" });
-		post("you", "ink", "@tester try a refunded one too");
-		await io.wait(1300);
-		post("tester", "ok", "good call, that one breaks");
-		await io.wait(1100);
-		post("builder", "acc", "fixing it now");
+		for (const spent of [0.4, 1.1, 1.9, 2.7, 3.4, 4.1, 4.61]) {
+			io.set({ spent });
+			await io.wait(520);
+		}
+		io.set({ ask: true });
+		await io.wait(3200);
+		io.set({ ask: false, stopped: true });
 	},
-	view({ prompt, log }, w, spin) {
-		const member = (name, hue, doing) => [["● ", hue], [name.padEnd(9), "ink b"], [`${spin} `, "acc"], [doing, "dim"]];
-		const rows = [member("builder", "acc", "editing"), member("tester", "ok", "testing"), [["── ", "line"], ["channel", "dim"], [` ${"─".repeat(Math.max(2, w - 11))}`, "line"]]];
-		for (const [who, hue, body] of log) rows.push([["  ", ""], [who.padEnd(9), hue === "ink" ? "ink b" : hue], [body, "ink"]]);
-		return [...pad(rows, 10), ...promptPane(w, prompt)];
+	view({ spent, ask, stopped }, w, spin) {
+		const room = Math.max(8, w - 26);
+		const full = Math.round((spent / 5) * room);
+		const meter = [["today ", "dim"], ["█".repeat(full), ask ? "acc" : "ink"], ["░".repeat(room - full), "line"], [` $${spent.toFixed(2)} of $5.00`, "ink"]];
+		const rows = [split([["limit  ", "dim"], ["the whole crew", "ink b"]], [[ask || stopped ? "waiting" : `${spin} working`, "dim"]], w), [], meter, []];
+		if (ask) rows.push(...pane(w, { title: [["needs you", "acc b"], [" · budget", "ink"]], style: "acc" }, [...wrap("The next turn may pass the limit. Keep going?", w - 4).map((part) => [[part, "ink"]]), [], [[" n stop here ", "acc r"], ["  [", "line"], ["y", "ink b"], [" allow $2 more", "ink"], ["]", "line"]]]));
+		if (stopped) rows.push([["✓ ", "ok"], ["stopped at $4.61", "ink"]], ...text("Nothing more is spent until you say so.", w, "dim"));
+		return pad(rows, 11);
 	},
 };
 
@@ -158,4 +154,4 @@ const memory = {
 	},
 };
 
-export const ANSWERS = { model, role, plan, free, steer, memory };
+export const ANSWERS = { role, budget, checks, model, free, memory };

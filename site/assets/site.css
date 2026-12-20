@@ -36,9 +36,6 @@ p,ul{margin:0}
 .btn{display:inline-flex;align-items:center;height:48px;padding:0 22px;border-radius:999px;border:1px solid var(--line);text-decoration:none;font-weight:500;transition:transform .25s cubic-bezier(.2,.8,.2,1),background .25s}
 .btn:hover{transform:translateY(-2px);background:#18181a}
 .btn.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn.p:hover{background:#fff}
-.install{display:inline-flex;align-items:center;gap:12px;margin-top:22px;font:14px var(--fm);color:var(--mut);border:1px dashed var(--line);border-radius:12px;padding:10px 14px}
-.install .pr{color:var(--acc)}.install code{color:var(--ink)}
-.install .soon{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 8px}
 
 .win{overflow:hidden;border-radius:12px;border:1px solid #3a3a3e;box-shadow:0 24px 60px -12px rgba(0,0,0,.8)}
 .bar{display:grid;grid-template-columns:repeat(3,12px) 1fr;gap:8px;align-items:center;height:36px;padding:0 13px;background:#262629;border-bottom:1px solid #000}
@@ -57,6 +54,7 @@ p,ul{margin:0}
 .chips button,.motion{border:1px solid transparent;background:none;cursor:pointer;min-height:38px;padding:0 14px;border-radius:999px;font-size:15px;color:var(--mut)}
 .chips button:hover,.motion:hover{color:var(--ink)}
 .chips button[aria-pressed=true]{background:var(--dim);color:var(--ink)}
+.motion{flex:none}
 .chips .motion{margin-left:auto}
 .own{display:grid;grid-template-columns:1fr auto;gap:8px 10px}
 .own label{grid-column:1/-1;font-size:15px}
