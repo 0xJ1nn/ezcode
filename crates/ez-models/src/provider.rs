@@ -1,27 +1,47 @@
 //! The contract every model adapter implements, and the request it answers.
 
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{Event, ModelId, ToolResult};
 use futures_core::Stream;
 use serde_json::Value;
 
-/// Who wrote one message of a request's conversation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
+/// One message the request continues from.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Message {
     /// The instructions the session runs under.
-    System,
-    /// The user.
-    User,
-    /// The model, on an earlier turn.
-    Model,
+    System {
+        /// What they say.
+        text: String,
+    },
+    /// What the user wrote.
+    User {
+        /// What it says.
+        text: String,
+    },
+    /// What the model answered on an earlier turn.
+    Model {
+        /// What it said, empty when it only called tools.
+        text: String,
+        /// The tools it called, in the order it called them.
+        calls: Vec<ToolCall>,
+    },
+    /// What one of the model's tool calls produced.
+    Tool {
+        /// The identifier the call carried.
+        call_id: String,
+        /// How the call ended.
+        result: ToolResult,
+    },
 }
 
-/// One message the request continues from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Message {
-    /// Who wrote the message.
-    pub role: Role,
-    /// What it says.
-    pub text: String,
+/// A tool call the model made on an earlier turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCall {
+    /// The identifier its result carries.
+    pub call_id: String,
+    /// The tool's name.
+    pub name: String,
+    /// The arguments the model passed.
+    pub input: Value,
 }
 
 /// A tool the model may call this turn.
