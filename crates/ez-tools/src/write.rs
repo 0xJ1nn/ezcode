@@ -54,9 +54,7 @@ async fn write(input: Value, ctx: &Context) -> Result<String, String> {
             .await
             .map_err(|error| format!("cannot create the directory for {path}: {error}"))?;
     }
-    tokio::fs::write(&file, &content)
-        .await
-        .map_err(|error| format!("cannot write {path}: {error}"))?;
+    project::atomic_write(&file, content.as_bytes(), &path).await?;
     let verb = if replaces { "replaced" } else { "created" };
     let lines = match content.lines().count() {
         1 => "1 line".to_owned(),

@@ -282,6 +282,32 @@ fn the_schema_describes_the_arguments() {
 }
 
 #[tokio::test]
+async fn long_output_is_trimmed_and_saved_to_disk() {
+    let dir = TempDir::new("shell-trim");
+    let result = ShellTool
+        .run(json!({ "command": "seq 1 2500" }), &context(&dir.path))
+        .await;
+    let text = output(&result);
+    assert!(text.contains("1\n") && text.contains("2500\n"), "missing head or tail");
+    assert!(text.contains("[output truncated: 500 lines /"), "{text}");
+    let marker = "full output saved to ";
+    let start = text.find(marker).map(|i| i + marker.len()).unwrap_or(0);
+    let end = text[start..].find(']').map(|i| start + i).unwrap_or(start);
+    let path = &text[start..end];
+    let saved = std::fs::read_to_string(path).ok();
+    assert!(saved.as_deref().is_some_and(|s| s.lines().count() == 2500));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path)
+            .map(|meta| meta.permissions().mode() & 0o077)
+            .ok();
+        assert_eq!(mode, Some(0), "saved shell output must be owner-only");
+    }
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
 async fn a_short_command_run_a_hundred_times_keeps_its_output() {
     let dir = TempDir::new("shell-hundred");
     let ctx = context(&dir.path);

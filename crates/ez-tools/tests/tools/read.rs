@@ -34,7 +34,7 @@ async fn offset_and_limit_select_a_window() {
     assert_eq!(
         result,
         ToolResult::Ok {
-            output: json!("2\tb\n3\tc\n2 more lines")
+            output: json!("2\tb\n3\tc\n2 more lines (pass offset: 4 to continue)")
         }
     );
     let result = ReadTool
@@ -46,7 +46,7 @@ async fn offset_and_limit_select_a_window() {
     assert_eq!(
         result,
         ToolResult::Ok {
-            output: json!("4\td\n1 more line")
+            output: json!("4\td\n1 more line (pass offset: 5 to continue)")
         }
     );
 }
@@ -62,7 +62,10 @@ async fn the_default_limit_is_two_thousand_lines() {
     let result = ReadTool.run(json!({ "path": "long.txt" }), &context(&dir.path)).await;
     let text = output(&result);
     assert!(text.starts_with("1\tline 1\n2\tline 2\n"), "{text}");
-    assert!(text.ends_with("2000\tline 2000\n1 more line"), "{text}");
+    assert!(
+        text.ends_with("2000\tline 2000\n1 more line (pass offset: 2001 to continue)\n[no trailing newline]"),
+        "{text}"
+    );
 }
 
 #[tokio::test]
@@ -70,7 +73,11 @@ async fn a_line_over_two_thousand_characters_is_cut() {
     let dir = TempDir::new("long-line");
     dir.file("long.txt", format!("{}\n{}\n", "x".repeat(2001), "y".repeat(2000)));
     let result = ReadTool.run(json!({ "path": "long.txt" }), &context(&dir.path)).await;
-    let expected = format!("1\t{}…\n2\t{}", "x".repeat(1999), "y".repeat(2000));
+    let expected = format!(
+        "1\t{}…\n2\t{}\n[1 line truncated at 2000 chars]",
+        "x".repeat(1999),
+        "y".repeat(2000)
+    );
     assert_eq!(
         result,
         ToolResult::Ok {
@@ -214,4 +221,18 @@ fn the_schema_describes_the_arguments() {
         );
     }
     assert_eq!(schema["required"], json!(["path"]));
+}
+
+#[tokio::test]
+async fn non_standard_line_endings_and_missing_final_newline_are_noted() {
+    let dir = TempDir::new("endings");
+    dir.file("crlf.txt", "a\r\nb\r\n");
+    dir.file("mixed.txt", "a\r\nb\nc");
+    let crlf = ReadTool.run(json!({ "path": "crlf.txt" }), &context(&dir.path)).await;
+    assert_eq!(output(&crlf), "1\ta\n2\tb\n[CRLF line endings]");
+    let mixed = ReadTool.run(json!({ "path": "mixed.txt" }), &context(&dir.path)).await;
+    assert_eq!(
+        output(&mixed),
+        "1\ta\n2\tb\n3\tc\n[mixed CRLF/LF line endings; no trailing newline]"
+    );
 }

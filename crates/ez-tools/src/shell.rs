@@ -1,6 +1,7 @@
 //! The shell tool: one command in a real terminal, inside the project directory.
 
 use crate::project;
+use crate::shell_output;
 use crate::terminal_text::TerminalText;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
@@ -119,7 +120,7 @@ async fn run(cwd: &Path, command: &str, timeout: Duration, cancel: &Cancellation
     };
     if let Ending::Exited(exit) = ending {
         read_rest(&mut reader).await;
-        let text = take(&output);
+        let text = shell_output::trim_for_model(take(&output)).await;
         return Ok(match exit.note() {
             Some(note) => with_note(&text, &note),
             None => text,
@@ -134,7 +135,7 @@ async fn run(cwd: &Path, command: &str, timeout: Duration, cancel: &Cancellation
         "[timed out after {}s; pass a larger timeout_seconds to allow more time]",
         timeout.as_secs()
     );
-    Err(with_note(&take(&output), &note))
+    Err(with_note(&shell_output::trim_for_model(take(&output)).await, &note))
 }
 
 /// Waits for the output to end, for at most 500 ms, in case a process still holds the terminal.

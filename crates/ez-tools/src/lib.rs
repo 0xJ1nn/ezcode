@@ -7,6 +7,8 @@ pub mod search;
 #[cfg(unix)]
 pub mod shell;
 #[cfg(unix)]
+mod shell_output;
+#[cfg(unix)]
 mod terminal_text;
 pub mod tool;
 pub mod write;
