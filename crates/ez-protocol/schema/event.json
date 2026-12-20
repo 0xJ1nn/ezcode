@@ -67,6 +67,35 @@
       ]
     },
     {
+      "description": "The model streamed another chunk of its thinking, which is not part of its reply.",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "The identifier of the reply the model is thinking about.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the thinking belongs to.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The chunk, appended to the chunks before it.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "thinking.delta"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message_id",
+        "text"
+      ]
+    },
+    {
       "description": "The model streamed another chunk of its reply.",
       "type": "object",
       "properties": {
@@ -107,6 +136,10 @@
           "description": "The session the reply belongs to.",
           "type": "string"
         },
+        "truncated": {
+          "description": "Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.",
+          "type": "boolean"
+        },
         "type": {
           "type": "string",
           "const": "message.done"
@@ -121,7 +154,8 @@
         "type",
         "session_id",
         "message_id",
-        "usage"
+        "usage",
+        "truncated"
       ]
     },
     {

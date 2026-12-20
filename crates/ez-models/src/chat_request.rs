@@ -7,15 +7,26 @@ use serde_json::{Value, json};
 
 use crate::provider::{Message, Request, ToolCall, ToolSpec};
 
+/// Whether to request token usage in the final server-sent event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StreamUsage {
+    /// Include `stream_options.include_usage` (OpenAI, DeepSeek, Kimi and most gateways).
+    Include,
+    /// Omit `stream_options` for servers that reject it.
+    Omit,
+}
+
 /// Builds the JSON body that asks for the request's next turn as a stream.
-pub(crate) fn request_body(request: &Request) -> Value {
+pub(crate) fn request_body(request: &Request, usage: StreamUsage) -> Value {
     let messages: Vec<Value> = request.messages.iter().map(message_body).collect();
     let mut body = json!({
         "model": &request.model.id,
         "messages": messages,
         "stream": true,
-        "stream_options": { "include_usage": true },
     });
+    if usage == StreamUsage::Include {
+        body["stream_options"] = json!({ "include_usage": true });
+    }
     // Some servers reject an empty tool list, so it is left out when there is nothing to call.
     if !request.tools.is_empty() {
         body["tools"] = request.tools.iter().map(tool_body).collect();
@@ -67,7 +78,7 @@ fn tool_body(tool: &ToolSpec) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::request_body;
+    use super::{StreamUsage, request_body};
     use crate::provider::{Message, Request, ToolCall, ToolSpec};
     use ez_protocol::{ModelId, ToolResult};
     use serde_json::{Value, json};
@@ -94,35 +105,41 @@ mod tests {
     }
 
     fn result(result: ToolResult) -> Value {
-        let body = request_body(&request(vec![Message::Tool {
-            call_id: "call_1".to_owned(),
-            result,
-        }]));
+        let body = request_body(
+            &request(vec![Message::Tool {
+                call_id: "call_1".to_owned(),
+                result,
+            }]),
+            StreamUsage::Include,
+        );
         body["messages"][0].clone()
     }
 
     #[test]
     fn a_conversation_with_parallel_calls_keeps_every_message_in_order() {
-        let body = request_body(&request(vec![
-            Message::System {
-                text: "be brief".to_owned(),
-            },
-            Message::User {
-                text: "compare them".to_owned(),
-            },
-            Message::Model {
-                text: "Reading both.".to_owned(),
-                calls: vec![read_call("call_1", "a.rs"), read_call("call_2", "b.rs")],
-            },
-            Message::Tool {
-                call_id: "call_1".to_owned(),
-                result: ToolResult::Ok { output: json!("one") },
-            },
-            Message::Tool {
-                call_id: "call_2".to_owned(),
-                result: ToolResult::Ok { output: json!("two") },
-            },
-        ]));
+        let body = request_body(
+            &request(vec![
+                Message::System {
+                    text: "be brief".to_owned(),
+                },
+                Message::User {
+                    text: "compare them".to_owned(),
+                },
+                Message::Model {
+                    text: "Reading both.".to_owned(),
+                    calls: vec![read_call("call_1", "a.rs"), read_call("call_2", "b.rs")],
+                },
+                Message::Tool {
+                    call_id: "call_1".to_owned(),
+                    result: ToolResult::Ok { output: json!("one") },
+                },
+                Message::Tool {
+                    call_id: "call_2".to_owned(),
+                    result: ToolResult::Ok { output: json!("two") },
+                },
+            ]),
+            StreamUsage::Include,
+        );
 
         assert_eq!(
             body,
@@ -146,20 +163,26 @@ mod tests {
 
     #[test]
     fn a_reply_that_only_called_tools_has_null_content() {
-        let body = request_body(&request(vec![Message::Model {
-            text: String::new(),
-            calls: vec![read_call("call_1", "a.rs")],
-        }]));
+        let body = request_body(
+            &request(vec![Message::Model {
+                text: String::new(),
+                calls: vec![read_call("call_1", "a.rs")],
+            }]),
+            StreamUsage::Include,
+        );
 
         assert_eq!(body["messages"][0]["content"], Value::Null);
     }
 
     #[test]
     fn a_reply_without_calls_leaves_the_list_out() {
-        let body = request_body(&request(vec![Message::Model {
-            text: "Done.".to_owned(),
-            calls: Vec::new(),
-        }]));
+        let body = request_body(
+            &request(vec![Message::Model {
+                text: "Done.".to_owned(),
+                calls: Vec::new(),
+            }]),
+            StreamUsage::Include,
+        );
 
         assert_eq!(body["messages"][0], json!({ "role": "assistant", "content": "Done." }));
     }
@@ -202,12 +225,18 @@ mod tests {
         });
 
         assert_eq!(
-            request_body(&request)["tools"],
+            request_body(&request, StreamUsage::Include)["tools"],
             json!([{ "type": "function", "function": {
                 "name": "read",
                 "description": "Read a file.",
                 "parameters": { "type": "object" },
             } }])
         );
+    }
+
+    #[test]
+    fn omitting_stream_usage_leaves_stream_options_out() {
+        let body = request_body(&request(Vec::new()), StreamUsage::Omit);
+        assert!(body.get("stream_options").is_none());
     }
 }
