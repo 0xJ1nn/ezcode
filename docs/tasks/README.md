@@ -47,3 +47,4 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-026](EZ-026-tool-results.md) tool calls and results in a request | M1 | ez-models | M | done |
 | [EZ-027](EZ-027-write-tool.md) write tool | M1 | ez-tools | M | done |
 | [EZ-028](EZ-028-edit-tool.md) edit tool | M1 | ez-tools | M | done |
+| [EZ-029](EZ-029-search-tool.md) search tool | M1 | ez-tools | M | done |
