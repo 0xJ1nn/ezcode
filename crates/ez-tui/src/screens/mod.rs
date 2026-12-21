@@ -7,6 +7,8 @@ pub mod home_intro;
 pub mod session;
 pub mod setup_doctor;
 pub mod tools;
+pub mod transcript_markdown;
+pub mod transcript_tools;
 pub mod transcript_view;
 
 use ratatui::buffer::Buffer;

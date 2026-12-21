@@ -1,14 +1,14 @@
 //! Usage, Context, Settings, and Loader gallery screens.
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{LayoutMode, Motion, PermissionMode};
 use ez_motion::ALL;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{bar_string, button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::kit::{button, fill, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Palette, look_label};
 
 /// Renders token, cache-hit, and cost usage metrics.
 pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -75,19 +75,21 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         &[(&pct, pal.ink())],
     );
     let bar_w = usize::from(inner.width.saturating_sub(14)).min(60);
-    let (full, empty) = bar_string(f64::from(state.context_percent) / 100.0, bar_w);
+    let mut cx = put_str(buf, inner.x + 2, inner.y + 2, 1, "▕", pal.line());
+    cx = put_meter(
+        buf,
+        cx,
+        inner.y + 2,
+        f64::from(state.context_percent) / 100.0,
+        bar_w,
+        pal,
+    );
     put_segs(
         buf,
-        inner.x + 2,
+        cx,
         inner.y + 2,
-        inner.width.saturating_sub(4),
-        &[
-            ("▕", pal.line()),
-            (&full, pal.ink()),
-            (&empty, pal.line()),
-            ("▏ ", pal.line()),
-            (&pct, pal.ink_bold()),
-        ],
+        inner.width.saturating_sub(bar_w as u16 + 4),
+        &[("▏ ".to_owned(), pal.line()), (pct.clone(), pal.ink_bold())],
     );
     let parts = [
         ("transcript", format!("{} items", state.transcript.len())),
@@ -133,14 +135,7 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         &[("~/.config/ezcode/config.jsonc", pal.dim())],
     );
     let rows = [
-        (
-            "look",
-            match state.look {
-                Look::Void => "Void",
-                Look::Paper => "Paper",
-                Look::Term16 => "16 colours",
-            },
-        ),
+        ("look", look_label(state.look)),
         (
             "motion",
             match state.motion {
@@ -171,10 +166,30 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         let y = inner.y + 2 + idx as u16 * 2;
         let sel = idx == state.selected;
         if sel {
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+            fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
+            put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold().bg(pal.s2));
         }
-        put_str(buf, inner.x + 3, y, 16, k, if sel { pal.ink_bold() } else { pal.ink() });
-        put_str(buf, inner.x + 22, y, inner.width.saturating_sub(24), v, pal.acc());
+        let base = if sel { pal.ink().bg(pal.s2) } else { pal.ink() };
+        put_str(
+            buf,
+            inner.x + 3,
+            y,
+            16,
+            k,
+            if sel {
+                base.add_modifier(ratatui::style::Modifier::BOLD)
+            } else {
+                base
+            },
+        );
+        put_str(
+            buf,
+            inner.x + 22,
+            y,
+            inner.width.saturating_sub(24),
+            v,
+            if sel { pal.acc().bg(pal.s2) } else { pal.acc() },
+        );
     }
 }
 

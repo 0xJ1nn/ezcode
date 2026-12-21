@@ -96,9 +96,10 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
 pub fn advance_onboarding(state: &mut AppState) {
     match state.tab {
         0 => {
-            state.look = match state.selected % 3 {
+            state.look = match state.selected % 4 {
                 0 => Look::Void,
                 1 => Look::Paper,
+                2 => Look::Mono,
                 _ => Look::Term16,
             };
         }
@@ -225,7 +226,8 @@ fn toggle_setting(state: &mut AppState) {
         0 => {
             state.look = match state.look {
                 Look::Void => Look::Paper,
-                Look::Paper => Look::Term16,
+                Look::Paper => Look::Mono,
+                Look::Mono => Look::Term16,
                 Look::Term16 => Look::Void,
             };
         }

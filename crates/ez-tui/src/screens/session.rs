@@ -5,15 +5,17 @@ use ez_motion::ALL;
 use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 
 use crate::kit::{
-    ScrollMetrics, bar_string, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box, scrollbar,
+    ScrollMetrics, fill, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box,
+    scrollbar,
 };
 use crate::layout::SizeTier;
 use crate::screens::header::{draw_header, draw_keys, draw_prompt, spin_glyph};
 use crate::screens::transcript_view::draw_transcript;
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 const SESSION_KEYS: &[(&str, &str, &str)] = &[
     ("⏎", "send", "key:send"),
@@ -199,12 +201,17 @@ fn draw_sessions_rail(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: P
         &[("^s", pal.ink_bold()), (" all", pal.dim())],
     );
     let mut y = inner.y;
+    fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
     put_segs(
         buf,
-        inner.x + 1,
+        inner.x,
         y,
-        inner.width.saturating_sub(2),
-        &[("● ", pal.acc()), (&state.session_title, pal.ink_bold())],
+        inner.width.saturating_sub(1),
+        &[
+            ("›".to_owned(), pal.acc_bold().bg(pal.s2)),
+            ("● ".to_owned(), pal.acc().bg(pal.s2)),
+            (state.session_title.clone(), pal.ink_bold().bg(pal.s2)),
+        ],
     );
     y += 2;
     for (_, title, _, _) in state
@@ -228,18 +235,25 @@ fn draw_sessions_rail(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: P
 }
 
 fn draw_stage_card(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
-    let status = match state.member_state {
-        MemberState::Idle => "ready",
-        MemberState::Thinking => "thinking",
-        MemberState::Tool => "running tool",
-        MemberState::NeedsYou => "needs you",
+    let (status, hue) = match state.member_state {
+        MemberState::Idle => ("ready", Hue::Line),
+        MemberState::Thinking => ("thinking", Hue::Vio),
+        MemberState::Tool => ("running tool", Hue::Ok),
+        MemberState::NeedsYou => ("needs you", Hue::Acc),
+    };
+    let active = !matches!(state.member_state, MemberState::Idle);
+    let edge = if active { pal.hue_color(hue) } else { pal.rule };
+    let word_style = if active {
+        pal.fg(pal.hue_color(hue)).add_modifier(Modifier::BOLD)
+    } else {
+        pal.dim()
     };
     let inner = rounded_box(
         buf,
         area,
-        pal.line(),
+        pal.fg(edge),
         pal.ink(),
-        &[("solo", pal.ink_bold()), (" · ", pal.line()), (status, pal.dim())],
+        &[("crew", pal.dim()), (" · ", pal.line()), (status, word_style)],
         &[],
     );
     let t = if state.motion == Motion::Full {
@@ -257,7 +271,11 @@ fn draw_stage_card(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette)
         inner.x,
         inner.width,
         inner.bottom().saturating_sub(1),
-        &[(&tokens, pal.dim()), (" · ", pal.line()), (&cost, pal.dim())],
+        &[
+            (tokens.as_str(), pal.dim()),
+            (" · ", pal.line()),
+            (cost.as_str(), pal.dim()),
+        ],
     );
 }
 
@@ -273,15 +291,10 @@ fn draw_context_side(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
     state.add_hit(Rect::new(area.right().saturating_sub(9), area.y, 8, 1), "side:toggle");
     let mut y = inner.y;
     let bar_w = usize::from(inner.width.saturating_sub(8)).min(14);
-    let (full, empty) = bar_string(f64::from(state.context_percent) / 100.0, bar_w);
+    let mut cx = put_str(buf, inner.x + 1, y, 1, "▕", pal.line());
+    cx = put_meter(buf, cx, y, f64::from(state.context_percent) / 100.0, bar_w, pal);
     let pct = format!(" {}%", state.context_percent);
-    put_segs(
-        buf,
-        inner.x + 1,
-        y,
-        inner.width.saturating_sub(2),
-        &[(&full, pal.ink()), (&empty, pal.line()), (&pct, pal.ink())],
-    );
+    put_str(buf, cx, y, inner.right().saturating_sub(cx), &pct, pal.ink_bold());
     y += 2;
     let cache = state.usage.cache_read_tokens;
     let cache_line = format!("cache read: {cache}");

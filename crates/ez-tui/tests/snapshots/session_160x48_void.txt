@@ -1,24 +1,24 @@
- ›ez▌ ~/checkout main    Solo · Build ▾                                                                claude-sonnet-5-5   ctx ▕████░░░░░░▏ 42%   ● 1 needs you 
-╭─ sessions ────────────── ^s all ─╮╭─ billing webhooks ──────────────────────────────────────────────────────── ⠴ thinking ─╮╭─ solo · thinking ──────────────╮
-│ ● billing webhooks               ││ you                                                                              14:02 ││                                │
-│                                  ││ Make webhook retries safe.                                                             ││                                │
+ ›ez▌  ~/checkout main   ⠴ Solo ▾   Build ▾                                                                                     — tok/s   $0.25   ● 1 needs you 
+╭─ sessions ────────────── ^s all ─╮╭─ billing webhooks ──────────────────────────────────────────────────────── ⠴ thinking ─╮╭─ crew · thinking ──────────────╮
+│›● billing webhooks               ││                                                                                        ││                                │
+│                                  ││   › Make webhook retries safe.                                                 14:02   ││                                │
 │  fix flaky test                  ││                                                                                        ││         ###*****     ##*       │
-│                                  ││ ▾ ✓ edit   billing/webhooks.rs                                                         ││        ########**** ###:       │
-│                                  ││     │   const evt = parse(body)                                                        ││       #########::::            │
-│                                  ││     │ - if (!evt) return                                                               ││       ########::::-            │
-│                                  ││     │ + if (await seen(evt.id)) return ok()                                            ││       -######:::::             │
-│                                  ││     │ + await remember(evt.id)                                                         ││           ###::::              │
+│                                  ││                                                                                        ││        ########**** ###:       │
+│                                  ││ ╭─ ✓ edit  billing/webhooks.rs  +2 −1 ─────────────────────────────────── full diff ─╮ ││       #########::::            │
+│                                  ││ │   1      const evt = parse(body)                                                   │ ││       ########::::-            │
+│                                  ││ │   2  −  if (!evt) return                                                           │ ││       -######:::::             │
+│                                  ││ │   3  +  if (await seen(evt.id)) return ok()                                        │ ││           ###::::              │
+│                                  ││ │   4  +  await remember(evt.id)                                                     │ ││                                │
+│                                  ││ ╰────────────────────────────────────────────────────────────────────────────────────╯ ││       81000 tok · $0.25        │
+│                                  ││                                                                                        │╰────────────────────────────────╯
+│                                  ││ ● solo   builder                                                                 14:02 │╭─ context ───────────── × hide ─╮
+│                                  ││ Each webhook now stores its event id before mutating state.                            ││ ▕━━━━━━━━━━━━━━ 42%            │
 │                                  ││                                                                                        ││                                │
-│                                  ││ ● solo                                                                           14:02 ││       81000 tok · $0.25        │
-│                                  ││ Each webhook now stores its event id before mutating state.                            │╰────────────────────────────────╯
-│                                  ││                                                                                        │╭─ context ───────────── × hide ─╮
-│                                  ││ ╭─ needs you ──────────────────────────────────────────────────────────╮               ││ ██████░░░░░░░░ 42%             │
-│                                  ││ │ solo wants to run an action                                          │               ││                                │
-│                                  ││ │   shell cargo test                                                   │               ││ cache read: 43000              │
-│                                  ││ │                                                                      │               ││                                │
-│                                  ││ │  y allow once   [a always]  [n no]                                   │               ││ model                          │
-│                                  ││ ╰──────────────────────────────────────────────────────────────────────╯               ││ anthropic/claude-sonnet-5-5    │
-│                                  ││                                                                                        ││                                │
+│                                  ││ ╭─ ● solo   builder   needs you ────────────────────────────────────── waiting 0:00 ─╮ ││ cache read: 43000              │
+│                                  ││ │ wants to run  shell cargo test                                                     │ ││                                │
+│                                  ││ │                                                                                    │ ││ model                          │
+│                                  ││ │  y allow once   a  always  n  no  d  details                                       │ ││ anthropic/claude-sonnet-5-5    │
+│                                  ││ ╰────────────────────────────────────────────────────────────────────────────────────╯ ││                                │
 │                                  ││                                                                                        ││                                │
 │                                  ││                                                                                        ││                                │
 │                                  ││                                                                                        ││                                │
@@ -43,6 +43,6 @@
 │                                  ││                                                                                        ││                                │
 │                                  │╰────────────────────────────────────────────────────────────────────────────────────────╯│                                │
 │                                  │╭────────────────────────────────────────────────────────────────────────────────────────╮│                                │
-│ + new session  ^n                ││ ez › ▌answer above, or type to reply                                                   ││                                │
-╰──────────────────────────────────╯╰─ Build · claude-sonnet-5-5  ⇧⇥ mode ──── ⇧⏎/^j new line  @ files  ! shell  / commands ─╯╰────────────────────────────────╯
- y allow once   a always   n no   ^s sessions   ^p commands   ? keys                                                                                            
+│ + new session  ^n                ││ ez › ▌ y to allow, or type to reply                                                    ││                                │
+╰──────────────────────────────────╯╰─ Solo · Build · claude-sonnet-5-5 ─────────────────────────────────────────── y allow ─╯╰────────────────────────────────╯
+  y  allow once    a  always    n  no    ^s  sessions    ^p  commands    ?  keys                                                                                
