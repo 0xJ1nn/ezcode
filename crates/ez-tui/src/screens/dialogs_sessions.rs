@@ -4,7 +4,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::input::actions::filtered_sessions;
-use crate::kit::{button, put_center, put_right, put_segs, put_str, rounded_box};
+use crate::kit::{button, put_center, put_right, put_segs, put_str, rounded_box, select_row};
 use crate::screens::dialogs::center_dialog;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::screens::session::draw_session;
@@ -71,18 +71,13 @@ pub fn draw_sessions(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         }
         let sel = idx == state.selected.min(list.len().saturating_sub(1));
         if sel {
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
         let meta = format!("{turns} turns · {model}");
-        put_str(
-            buf,
-            inner.x + 3,
-            y,
-            inner.width.saturating_sub(28),
-            title,
-            if sel { pal.ink_bold() } else { pal.ink() },
-        );
-        put_right(buf, inner.right().saturating_sub(2), y, &[(&meta, pal.dim())]);
+        let title_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
+        let meta_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+        put_str(buf, inner.x + 3, y, inner.width.saturating_sub(28), title, title_style);
+        put_right(buf, inner.right().saturating_sub(2), y, &[(&meta, meta_style)]);
     }
 }
 
@@ -107,17 +102,11 @@ pub fn draw_rewind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         }
         let sel = idx == state.selected;
         if sel {
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
         let text = format!("{turn:>2}  {label}");
-        put_str(
-            buf,
-            inner.x + 3,
-            y,
-            inner.width.saturating_sub(5),
-            &text,
-            if sel { pal.ink_bold() } else { pal.ink() },
-        );
+        let style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
+        put_str(buf, inner.x + 3, y, inner.width.saturating_sub(5), &text, style);
     }
     let bx = button(
         buf,

@@ -1,24 +1,24 @@
- ›ez▌ checkout main  Solo·Build                             42%   ● 1 needs you 
+ ›ez█  checkout main   ⠴ Solo ▾   Build ▾              ⠴ thinking   $0.25   ● 1 
  billing webhooks  +                                                     ^s all 
 ╭─ billing webhooks ────────────────────────────────────────────── ⠴ thinking ─╮
 │                                                                              │
-│ ▾ ✓ edit   billing/webhooks.rs                                               │
-│     │   const evt = parse(body)                                              ┃
-│     │ - if (!evt) return                                                     ┃
-│     │ + if (await seen(evt.id)) return ok()                                  ┃
-│     │ + await remember(evt.id)                                               ┃
+│ ╭─ ✓ edit  billing/webhooks.rs  +2 −1 ───────────────────────── full diff ─╮ │
+│ │   1      const evt = parse(body)                                         │ │
+│ │   2  −  if (!evt) return                                                 │ ┃
+│ │   3  +  if (await seen(evt.id)) return ok()                              │ ┃
+│ │   4  +  await remember(evt.id)                                           │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────╯ ┃
 │                                                                              ┃
-│ ● solo                                                                 14:02 ┃
+│ ● solo   builder                                                       14:02 ┃
 │ Each webhook now stores its event id before mutating state.                  ┃
 │                                                                              ┃
-│ ╭─ needs you ──────────────────────────────────────────────────────────╮     ┃
-│ │ solo wants to run an action                                          │     ┃
-│ │   shell cargo test                                                   │     ┃
-│ │                                                                      │     ┃
-│ │  y allow once   [a always]  [n no]                                   │     ┃
-│ ╰──────────────────────────────────────────────────────────────────────╯     ┃
+│ ╭─ ● solo   builder   needs you ──────────────────────────── waiting 0:00 ─╮ ┃
+│ │ wants to run  shell cargo test                                           │ ┃
+│ │                                                                          │ ┃
+│ │  y allow once   a  always  n  no  d  details                             │ ┃
+│ ╰──────────────────────────────────────────────────────────────────────────╯ ┃
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌answer above, or type to reply                                         │
-╰─ Build · claude-sonnet-5-5  ⇧⇥ mode ─────────────────── @ files  / commands ─╯
- y allow once  a always  n no  ^s sessions  ^p cmds  ? keys                     
+│ ez › █ y to allow, or type to reply                                          │
+╰─ Solo · Build · claude-sonnet-5-5 ───────────────────────────────── y allow ─╯
+  y  allow once   a  always   n  no   ^s  sessions   ^p  cmds   ?  keys         
