@@ -1,4 +1,4 @@
- ›ez█  ~/checkout main   ⠴ Solo ▾   Build ▾                                             — tok/s   $0.25   ● 1 needs you 
+ ›ez▌  ~/checkout main   ⠴ Solo ▾   Build ▾                                             — tok/s   $0.25   ● 1 needs you 
  billing webhooks  +                                                                                             ^s all 
 ╭─ billing webhooks ──────────────────────────────────────────────────── ⠴ thinking ─╮╭─ crew · thinking ──────────────╮
 │                                                                                    ││                                │
@@ -35,6 +35,6 @@
 │                                                                                    ││                                │
 ╰────────────────────────────────────────────────────────────────────────────────────╯│                                │
 ╭────────────────────────────────────────────────────────────────────────────────────╮│                                │
-│ ez › █ y to allow, or type to reply                                                ││                                │
+│ ez › ▌ y to allow, or type to reply                                                ││                                │
 ╰─ Solo · Build · claude-sonnet-5-5 ─────────────────────────────────────── y allow ─╯╰────────────────────────────────╯
   y  allow once    a  always    n  no    ^s  sessions    ^p  commands    ?  keys                                        

@@ -32,7 +32,7 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     x = put_str(buf, x, area.y, 2, " ›", pal.acc_bold().bg(tint_acc));
     x = put_str(buf, x, area.y, 2, "ez", pal.ink_bold().bg(tint_acc));
     if running {
-        x = put_str(buf, x, area.y, 1, "█", pal.acc().bg(tint_acc));
+        x = put_str(buf, x, area.y, 1, "▌", pal.acc().bg(tint_acc));
     } else {
         x = put_str(buf, x, area.y, 1, " ", pal.text().bg(tint_acc));
     }
@@ -185,7 +185,7 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
     for (idx, line) in lines.iter().take(usize::from(inner.height)).enumerate() {
         let cy = inner.y + idx as u16;
         if line.is_empty() && idx == 0 {
-            put_str(buf, inner.x + 6, cy, 1, "█", accent);
+            put_str(buf, inner.x + 6, cy, 1, "▌", accent);
             let ph = if needs {
                 "y to allow, or type to reply"
             } else if state.member_state == MemberState::Idle {
@@ -204,7 +204,7 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
         } else {
             let after = put_str(buf, inner.x + 6, cy, inner.width.saturating_sub(8), line, ink);
             if idx + 1 == lines.len() {
-                put_str(buf, after, cy, 1, "█", accent);
+                put_str(buf, after, cy, 1, "▌", accent);
             }
         }
     }

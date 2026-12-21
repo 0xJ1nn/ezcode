@@ -151,9 +151,11 @@ fn session_frames_never_draw_a_left_bar() {
                 untrusted: false,
             });
             let buf = render_buf(&mut state, width, height);
-            for y in 0..buf.area.height {
+            // A one-sided bar is a bar glyph stacked down one column; a single `▌` is the caret.
+            for y in 1..buf.area.height {
                 for x in 0..buf.area.width {
-                    assert_ne!(symbol(&buf, x, y), "▌", "{look:?} {width}x{height} at ({x},{y})");
+                    let bar = |yy| ["▌", "▎", "▍"].contains(&symbol(&buf, x, yy));
+                    assert!(!(bar(y - 1) && bar(y)), "{look:?} {width}x{height} bar at ({x},{y})");
                 }
             }
         }
