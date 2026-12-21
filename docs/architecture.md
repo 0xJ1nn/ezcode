@@ -49,7 +49,7 @@ ez-tui/src/
   store/        state per screen, and the reducer
   commands/     the registry of every action
   input/        keymap and pointer
-  theme/        the Void, Paper and 16-colour looks
+  theme/        the ez dark, ez light, ez mono and 16-colour looks
   kit/          pane, button, tabs, list, toast, key bar, stage, scrollbar
   session/      message, markdown, highlight, diff, tool call, permission, todo
   dialogs/      palette, model picker, sessions, loader gallery, keys
