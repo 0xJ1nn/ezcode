@@ -4,4 +4,4 @@ pub mod detect;
 pub mod looks;
 
 pub use detect::Capabilities;
-pub use looks::Palette;
+pub use looks::{Hue, Palette, look_label};

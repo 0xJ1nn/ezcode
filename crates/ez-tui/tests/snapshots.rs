@@ -157,7 +157,7 @@ fn all_screens_render_cleanly_across_sizes_and_looks() {
     ];
     for screen in screens {
         for (w, h) in [(80_u16, 24_u16), (120, 40), (160, 48)] {
-            for look in [Look::Void, Look::Paper, Look::Term16] {
+            for look in [Look::Void, Look::Paper, Look::Mono, Look::Term16] {
                 let mut state = sample_state(screen, look);
                 let backend = TestBackend::new(w, h);
                 let mut buf = backend.buffer().clone();
@@ -311,7 +311,7 @@ fn interactive_dialogs_emit_expected_actions() {
 
 fn buffer_to_html(buf: &Buffer, look: Look) -> String {
     let default_bg = match look {
-        Look::Void => "#050505",
+        Look::Void | Look::Mono => "#050505",
         Look::Paper => "#ffffff",
         Look::Term16 => "#000000",
     };
@@ -373,6 +373,7 @@ fn color_hex(color: Color, look: Look, is_fg: bool) -> String {
         Color::Magenta => "#cd00cd".to_owned(),
         Color::LightMagenta => "#ff00ff".to_owned(),
         Color::Cyan => "#00cdcd".to_owned(),
+        Color::White => "#ffffff".to_owned(),
         _ => match (look, is_fg) {
             (Look::Paper, true) => "#0a0a0a".to_owned(),
             (Look::Paper, false) => "#ffffff".to_owned(),

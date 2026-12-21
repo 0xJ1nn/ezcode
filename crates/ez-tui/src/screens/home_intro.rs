@@ -1,14 +1,13 @@
 //! Intro, Quick start, Onboarding (7 steps), and Home screens.
 
-use ez_core::Look;
 use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::kit::{button, fill, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
 use crate::screens::header::{draw_header, draw_keys, draw_prompt};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Palette, look_label};
 
 const STEPS: [&str; 7] = ["Look", "Model", "Permissions", "Motion", "Folder", "Import", "Ready"];
 
@@ -68,14 +67,7 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         ("model", model_text.as_str()),
         ("permissions", "ask before commands"),
         ("layout", "auto (compact to wide)"),
-        (
-            "look",
-            match state.look {
-                Look::Void => "Void",
-                Look::Paper => "Paper",
-                Look::Term16 => "16 colours",
-            },
-        ),
+        ("look", look_label(state.look)),
     ] {
         put_str(buf, mx + 2, y, 14, k, pal.dim());
         put_str(buf, mx + 16, y, mw.saturating_sub(18), v, pal.ink());
@@ -115,8 +107,8 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     let (title, body, opts): (&str, &str, &[&str]) = match step {
         0 => (
             "How should ez look?",
-            "Void is dark; Paper is light; 16 colours uses your terminal palette.",
-            &["Void (default)", "Paper", "16 colours"],
+            "ez dark is dark; ez light is light; ez mono is black and white; 16 colours uses your terminal palette.",
+            &["ez dark (default)", "ez light", "ez mono", "16 colours"],
         ),
         1 => (
             "Which model set?",
@@ -242,17 +234,17 @@ pub fn draw_home(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
             break;
         }
         if sel {
-            put_str(buf, mx.saturating_sub(2), row_y, 1, "›", pal.acc());
+            fill(
+                buf,
+                Rect::new(mx.saturating_sub(2), row_y, mw + 2, 1),
+                pal.text().bg(pal.s2),
+            );
+            put_str(buf, mx.saturating_sub(2), row_y, 1, "›", pal.acc_bold().bg(pal.s2));
         }
         let info = format!("{turns} turns · {model}");
-        put_str(
-            buf,
-            mx,
-            row_y,
-            mw.saturating_sub(24),
-            title,
-            if sel { pal.ink_bold() } else { pal.ink() },
-        );
-        put_right(buf, mx + mw, row_y, &[(&info, pal.dim())]);
+        let title_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
+        let info_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+        put_str(buf, mx, row_y, mw.saturating_sub(24), title, title_style);
+        put_right(buf, mx + mw, row_y, &[(&info, info_style)]);
     }
 }

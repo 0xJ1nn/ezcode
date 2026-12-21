@@ -16,6 +16,6 @@ Layer 4, the full-screen terminal UI on ratatui and crossterm: the transcript, t
 
 ## Rules
 
-- Screens are ported from the design, cell by cell, in the Void, Paper and 16-colour looks.
+- Screens are ported from the design, cell by cell, in the ez dark, ez light, ez mono and 16-colour looks.
 - Every action is a command in the registry, with a key, a click target and a palette entry.
 - A screen test renders into ratatui's `TestBackend` and compares the frame, as text, with a checked-in snapshot.
