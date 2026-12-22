@@ -3,6 +3,7 @@
 pub mod agents_md;
 pub mod bus;
 mod changed_files;
+mod check;
 pub mod checkpoint;
 pub mod clock;
 mod command_parts;
@@ -25,6 +26,7 @@ pub mod session_log;
 pub mod settings;
 mod snapshots;
 pub mod styles;
+mod tool_call;
 pub mod turn;
 mod visible_text;
 
@@ -37,7 +39,7 @@ pub use config::{
 };
 pub use controls::Controls;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};
-pub use permissions::{CallCheck, Decision, check_permission, holds_secrets, is_closed};
+pub use permissions::{CallCheck, Decision, check_permission, closed_patterns, holds_secrets, is_closed};
 pub use question::Question;
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session::{Session, SessionSetup};

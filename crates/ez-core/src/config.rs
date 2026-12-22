@@ -57,13 +57,15 @@ pub enum LayoutMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMode {
-    /// Asks before edits, writes, shell commands, and git commits.
+    /// Asks before every change and every command.
     Ask,
-    /// Allows file edits inside the project; asks before shell and git commits.
+    /// Edits files inside the project and runs commands in the sandbox. Asks before a command leaves it.
     #[default]
     Build,
-    /// Never asks. Deny rules still refuse.
+    /// Never asks the user. Works like Build, and the model checks what Build would ask about.
     Auto,
+    /// Never asks and checks nothing. Commands have all the rights of the user. Deny rules still refuse.
+    Bypass,
 }
 
 /// What Enter does with a message while a turn runs.
@@ -78,15 +80,28 @@ pub enum WhileWorking {
 }
 
 /// Permission rule lists configured by the user or project.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct PermissionRules {
     /// Active mode controlling default prompt behaviour.
     pub mode: PermissionMode,
+    /// Whether Build and Auto run commands in the sandbox. Without it, Build asks before each one.
+    pub sandbox: bool,
     /// Wildcard command or path patterns allowed without asking.
     pub allow: Vec<String>,
     /// Wildcard command or path patterns always refused.
     pub deny: Vec<String>,
+}
+
+impl Default for PermissionRules {
+    fn default() -> Self {
+        Self {
+            mode: PermissionMode::default(),
+            sandbox: true,
+            allow: Vec::new(),
+            deny: Vec::new(),
+        }
+    }
 }
 
 /// Full ezCODE configuration loaded from user and project JSONC files.

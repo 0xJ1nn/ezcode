@@ -81,7 +81,12 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
 
 - **Sessions:** a JSONL log per session is the record: readable, greppable and safe if `ez` is killed mid-write. The list of sessions is read from the logs, and only the ones written to since are read again.
 - **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ez/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it. A project's file comes with its code, so it may set how `ez` looks, suggest a model and add deny rules, but not set `base_url`, allow a command or loosen the permission mode. Saving a setting changes that key in the user's file and nothing else.
-- **Permissions:** rules are matched against the command, address or path a tool call names, and against the file behind a link. Deny wins, in every mode. A line whose commands cannot all be read asks. Build mode allows edits inside the project, except of files other programs run or obey later (`.git`, `.vscode`, shell startup files). Ask and Build ask before a file with secrets, such as `.env`, is read. Auto never asks. Once a turn has read a web page, allow rules stop covering commands and pages until the user's next message. Rules match text: they are not a sandbox.
+- **Permissions:** rules are matched against the command, address or path a tool call names, and against the file behind a link. Deny wins, in every mode. A line whose commands cannot all be read is not covered by an allow rule. Once a turn has read a web page, allow rules stop counting until the user's next message.
+  - **Ask** asks before every change and command.
+  - **Build** edits files in the project and runs commands in the sandbox. It asks before a command leaves the sandbox, before a file with secrets such as `.env` is read, and before a file other programs run or obey later is changed (`.git`, `.vscode`, shell startup files).
+  - **Auto** never asks. What Build would ask about, the model checks in a request of its own that holds only the user's words and the step. Anything but a clear yes refuses it.
+  - **Bypass** never asks, uses no sandbox and checks nothing.
+- **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, cannot read keys, and reaches only this computer. macOS only for now; elsewhere Build asks before commands, and Auto has them checked.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided

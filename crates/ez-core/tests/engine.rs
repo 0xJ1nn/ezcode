@@ -88,6 +88,7 @@ fn config_merges_jsonc_user_and_project_files_and_emits_schema() {
 fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
     let build = PermissionRules {
         mode: PermissionMode::Build,
+        sandbox: true,
         allow: vec!["cargo test*".to_owned()],
         deny: vec!["rm -rf *".to_owned()],
     };
@@ -99,6 +100,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
                 input: &json!({ "path": "src/lib.rs" }),
                 cwd: Path::new("/work"),
                 untrusted: false,
+                sandbox: false,
             }
         ),
         Decision::Allow
@@ -111,6 +113,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
                 input: &json!({ "command": "cargo test --workspace" }),
                 cwd: Path::new("/work"),
                 untrusted: false,
+                sandbox: false,
             }
         ),
         Decision::Allow
@@ -123,6 +126,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
                 input: &json!({ "command": "rm -rf /" }),
                 cwd: Path::new("/work"),
                 untrusted: false,
+                sandbox: false,
             }
         ),
         Decision::Deny { .. }
@@ -135,6 +139,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
                 input: &json!({ "command": "cargo test --workspace" }),
                 cwd: Path::new("/work"),
                 untrusted: true,
+                sandbox: false,
             }
         ),
         Decision::Ask(Question { untrusted: true, .. })
@@ -151,6 +156,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
                 input: &json!({ "path": "a.txt" }),
                 cwd: Path::new("/work"),
                 untrusted: false,
+                sandbox: false,
             }
         ),
         Decision::Ask(Question { untrusted: false, .. })

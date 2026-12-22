@@ -11,6 +11,7 @@ anyhow = { workspace = true }
 ez-core = { path = "../ez-core" }
 ez-models = { path = "../ez-models" }
 ez-protocol = { path = "../ez-protocol" }
+ez-sandbox = { path = "../ez-sandbox" }
 ez-tools = { path = "../ez-tools" }
 ez-tui = { path = "../ez-tui" }
 futures-core = { workspace = true }

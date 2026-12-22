@@ -9,6 +9,7 @@ fn rules(allow: &[&str], deny: &[&str]) -> PermissionRules {
     let list = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
     PermissionRules {
         mode: PermissionMode::Build,
+        sandbox: true,
         allow: list(allow),
         deny: list(deny),
     }
@@ -20,6 +21,7 @@ fn check(rules: &PermissionRules, name: &str, input: &Value) -> Decision {
         input,
         cwd: Path::new("/work"),
         untrusted: false,
+        sandbox: false,
     };
     check_permission(rules, call)
 }
@@ -75,9 +77,9 @@ fn always_allows_exactly_what_was_shown() {
 }
 
 #[test]
-fn auto_never_asks_but_a_deny_rule_still_refuses() {
-    let auto = PermissionRules {
-        mode: PermissionMode::Auto,
+fn bypass_never_asks_but_a_deny_rule_still_refuses() {
+    let bypass = PermissionRules {
+        mode: PermissionMode::Bypass,
         ..rules(&[], &["git push*"])
     };
     let calls = [
@@ -93,9 +95,10 @@ fn auto_never_asks_but_a_deny_rule_still_refuses() {
                 input: &input,
                 cwd: Path::new("/work"),
                 untrusted,
+                sandbox: false,
             };
-            assert_eq!(check_permission(&auto, call), Decision::Allow, "{name}");
+            assert_eq!(check_permission(&bypass, call), Decision::Allow, "{name}");
         }
     }
-    assert!(matches!(shell(&auto, "npm test && git push"), Decision::Deny { .. }));
+    assert!(matches!(shell(&bypass, "npm test && git push"), Decision::Deny { .. }));
 }

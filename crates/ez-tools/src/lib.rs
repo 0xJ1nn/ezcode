@@ -1,5 +1,7 @@
 //! The tools a model can call: read, edit, write, shell, search, web, git and todo, one module each.
 
+#[cfg(unix)]
+mod command_run;
 pub mod diff;
 pub mod edit;
 pub mod git;

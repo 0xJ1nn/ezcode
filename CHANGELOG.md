@@ -58,5 +58,7 @@ version and date, and its text becomes the GitHub release notes.
 - `CLAUDE.md` is read where a folder has no `AGENTS.md`, and so are your own instructions, from `~/.config/ezcode/AGENTS.md` or `~/.claude/CLAUDE.md`. (#146)
 - Ask and Build ask before the model reads a file with secrets, such as `.env` or a private key, and search passes over it. (#146)
 - A project's config is `.ez/config.jsonc`. (#146)
+- Four modes. Build now runs commands in a sandbox without asking, and asks only when one has to leave it. Auto never asks either: it works in the sandbox and has the model check risky steps. Bypass is what Auto was: no questions, no sandbox, no checks. `/bypass`, `--mode bypass`. (#150)
+- A command in the sandbox can change only the project and temporary folders, cannot read your keys, and has no network. Settings turns it off. macOS only for now. (#150)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

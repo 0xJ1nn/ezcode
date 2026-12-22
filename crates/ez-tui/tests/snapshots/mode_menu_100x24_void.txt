@@ -14,11 +14,11 @@
 │                                                                   │                               
 │                                                                   │                               
 │                                                                   │                               
-│                                                                   │                               
 │╭─ what it may do ─────────────────────────────────────────────╮   │                               
 ││ ○ Ask            asks before every change and command        │   │                               
-╰│ ● Build          edits files, asks before commands           │───╯                               
-╭│ ○ Auto           no questions, runs everything               │───╮                               
+││ ● Build          edits freely, asks to leave the sandbox     │   │                               
+╰│ ○ Auto           no questions, sandboxed and checked         │───╯                               
+╭│ ○ Bypass         no questions, no sandbox, no checks         │───╮                               
 │╰──────────────────────────────────────────────────────────────╯   │                               
 ╰───────────────────────────────────────────────────────────────────╯                               
   Build ▾   scripted ▾                                                          / commands   ? help 

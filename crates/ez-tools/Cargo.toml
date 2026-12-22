@@ -8,6 +8,7 @@ description = "The tools a model can call, one module each, with its schema and 
 
 [dependencies]
 ez-protocol = { path = "../ez-protocol" }
+ez-sandbox = { path = "../ez-sandbox" }
 grep-regex = { workspace = true }
 grep-searcher = { workspace = true }
 ignore = { workspace = true }

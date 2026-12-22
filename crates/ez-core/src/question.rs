@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use crate::permissions::leaves_sandbox;
 use crate::visible_text::visible_text;
 
 /// One tool call waiting for the user's word, in the words the screen shows.
@@ -22,6 +23,7 @@ impl Question {
     pub fn new(name: &str, target: impl Into<String>, input: &Value, untrusted: bool) -> Self {
         let target = target.into();
         let (verb, target) = match name {
+            "shell" if leaves_sandbox(input) => ("run outside the sandbox", target),
             "shell" => ("run", target),
             "edit" | "write" => (if name == "edit" { "edit" } else { "write" }, target),
             "read" => ("read", target),
@@ -43,6 +45,7 @@ fn detail(name: &str, input: &Value) -> Vec<String> {
     let marked =
         |mark: &'static str, body: &str| -> Vec<String> { body.lines().map(|line| format!("{mark}{line}")).collect() };
     match name {
+        "shell" => text("outside").lines().map(|why| format!("because: {why}")).collect(),
         "write" => marked("+ ", text("content")),
         "edit" => input
             .get("edits")

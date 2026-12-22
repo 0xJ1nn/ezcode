@@ -10,6 +10,7 @@ fn shell(allow: &[&str], deny: &[&str], mode: PermissionMode, command: &str) -> 
     let list = |rules: &[&str]| rules.iter().map(|rule| (*rule).to_owned()).collect();
     let rules = PermissionRules {
         mode,
+        sandbox: true,
         allow: list(allow),
         deny: list(deny),
     };
@@ -19,6 +20,7 @@ fn shell(allow: &[&str], deny: &[&str], mode: PermissionMode, command: &str) -> 
         input: &input,
         cwd: Path::new("/tmp/project"),
         untrusted: false,
+        sandbox: false,
     };
     check_permission(&rules, call)
 }
@@ -81,7 +83,7 @@ fn a_refused_command_stays_refused_however_it_is_written() {
         "echo $'\\'' ; rm -rf build #'",
         "echo a # it's\nrm -rf build",
     ] {
-        let decision = shell(&["*"], &["rm -rf *"], PermissionMode::Auto, command);
+        let decision = shell(&["*"], &["rm -rf *"], PermissionMode::Bypass, command);
         assert!(
             matches!(decision, Decision::Deny { .. }),
             "{command:?} gave {decision:?}"
@@ -92,7 +94,7 @@ fn a_refused_command_stays_refused_however_it_is_written() {
         "git commit -m 'no more rm -rf here'",
         "ls rm -rf",
     ] {
-        let decision = shell(&[], &["rm -rf *"], PermissionMode::Auto, command);
+        let decision = shell(&[], &["rm -rf *"], PermissionMode::Bypass, command);
         assert_eq!(decision, Decision::Allow, "{command:?}");
     }
 }
@@ -128,6 +130,7 @@ fn on_path(rules: &PermissionRules, cwd: &Path, name: &str, path: &str) -> Decis
         input: &input,
         cwd,
         untrusted: false,
+        sandbox: false,
     };
     check_permission(rules, call)
 }
@@ -150,6 +153,7 @@ fn a_link_is_the_file_it_leads_to() {
     }
     let allow = PermissionRules {
         mode: PermissionMode::Ask,
+        sandbox: true,
         allow: vec!["notes.txt".to_owned()],
         deny: Vec::new(),
     };
@@ -207,6 +211,7 @@ fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
 fn a_rule_for_a_site_covers_that_site_only() {
     let rules = PermissionRules {
         mode: PermissionMode::Build,
+        sandbox: true,
         allow: vec!["https://docs.rs/*".to_owned(), "https://*.python.org/*".to_owned()],
         deny: vec!["https://evil.test/*".to_owned()],
     };
@@ -217,6 +222,7 @@ fn a_rule_for_a_site_covers_that_site_only() {
             input: &input,
             cwd: Path::new("/tmp/project"),
             untrusted: false,
+            sandbox: false,
         };
         check_permission(&rules, call)
     };
@@ -243,6 +249,7 @@ fn files_with_secrets_are_asked_about_and_passed_over() {
     let project = Path::new("/tmp/project");
     let rules = |mode, allow: &[&str]| PermissionRules {
         mode,
+        sandbox: true,
         allow: allow.iter().map(|rule| (*rule).to_owned()).collect(),
         deny: Vec::new(),
     };
@@ -261,7 +268,7 @@ fn files_with_secrets_are_asked_about_and_passed_over() {
             );
         }
         assert_eq!(
-            on_path(&rules(PermissionMode::Auto, &[]), project, "read", path),
+            on_path(&rules(PermissionMode::Bypass, &[]), project, "read", path),
             Decision::Allow
         );
     }
@@ -277,7 +284,7 @@ fn files_with_secrets_are_asked_about_and_passed_over() {
         &rules(PermissionMode::Build, &["api/.env"]),
         "api/.env"
     ));
-    assert!(!ez_core::is_closed(&rules(PermissionMode::Auto, &[]), "api/.env"));
+    assert!(!ez_core::is_closed(&rules(PermissionMode::Bypass, &[]), "api/.env"));
 }
 
 #[test]

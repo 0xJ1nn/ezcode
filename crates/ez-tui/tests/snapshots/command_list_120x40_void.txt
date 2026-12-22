@@ -24,7 +24,7 @@
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
-│╭─ commands ─────────────────────────────────────────────── 1 of 20 ─╮                 │                               
+│╭─ commands ─────────────────────────────────────────────── 1 of 21 ─╮                 │                               
 ││›/rewind     undo files and chat to a turn                          ┃                 │                               
 ││ /models     pick a model or provider                               ┃                 │                               
 ││ /new        start a fresh session                                  ┃                 │                               

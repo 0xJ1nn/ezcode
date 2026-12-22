@@ -210,7 +210,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         key: "shift+tab",
         click_target: "mode:1",
         slash: "/build",
-        description: "edit, ask before commands",
+        description: "edit, ask to leave the sandbox",
     },
     CommandSpec {
         id: CommandId::SetMode(PermissionMode::Auto),
@@ -219,7 +219,16 @@ pub const COMMANDS: &[CommandSpec] = &[
         key: "shift+tab",
         click_target: "mode:2",
         slash: "/auto",
-        description: "never ask, run everything",
+        description: "never ask, in a sandbox",
+    },
+    CommandSpec {
+        id: CommandId::SetMode(PermissionMode::Bypass),
+        group: CommandGroup::Session,
+        label: "bypass mode",
+        key: "shift+tab",
+        click_target: "mode:3",
+        slash: "/bypass",
+        description: "never ask, no sandbox",
     },
     CommandSpec {
         id: CommandId::Effort,

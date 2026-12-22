@@ -21,6 +21,8 @@ pub enum Setting {
     Timestamps(bool),
     /// The permission mode sessions start in.
     Mode(PermissionMode),
+    /// Whether commands run in the sandbox.
+    Sandbox(bool),
     /// The model sessions start with.
     Model(ModelId),
     /// How hard the model thinks.
@@ -47,6 +49,7 @@ impl Setting {
             Self::Mouse(on) => config.mouse = on,
             Self::Timestamps(on) => config.timestamps = on,
             Self::Mode(mode) => config.permissions.mode = mode,
+            Self::Sandbox(on) => config.permissions.sandbox = on,
             Self::Model(model) => {
                 if config.provider != model.provider {
                     config.base_url = None;

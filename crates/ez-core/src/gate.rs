@@ -13,6 +13,8 @@ pub enum ApprovalReply {
     Deny,
     /// Refuse the call and tell the model what the user wrote instead.
     Reply(String),
+    /// The mode changed while the question was open, so what the new one says counts.
+    Recheck,
 }
 
 /// Callback invoked whenever policy returns `Decision::Ask`.

@@ -539,6 +539,7 @@ dependencies = [
  "ez-core",
  "ez-models",
  "ez-protocol",
+ "ez-sandbox",
  "ez-tools",
  "ez-tui",
  "futures-core",
@@ -558,6 +559,7 @@ version = "0.1.0"
 dependencies = [
  "ez-models",
  "ez-protocol",
+ "ez-sandbox",
  "futures-core",
  "schemars",
  "serde",
@@ -604,6 +606,7 @@ name = "ez-tools"
 version = "0.1.0"
 dependencies = [
  "ez-protocol",
+ "ez-sandbox",
  "grep-regex",
  "grep-searcher",
  "ignore",

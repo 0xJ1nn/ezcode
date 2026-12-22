@@ -19,7 +19,7 @@ pub struct ModeSpec {
 }
 
 /// Every mode, from the one that asks most to the one that never asks.
-pub const MODES: [ModeSpec; 3] = [
+pub const MODES: [ModeSpec; 4] = [
     ModeSpec {
         mode: PermissionMode::Ask,
         name: "Ask",
@@ -29,14 +29,20 @@ pub const MODES: [ModeSpec; 3] = [
     ModeSpec {
         mode: PermissionMode::Build,
         name: "Build",
-        note: "edits files, asks before commands",
+        note: "edits freely, asks to leave the sandbox",
         hue: Hue::Acc,
     },
     ModeSpec {
         mode: PermissionMode::Auto,
         name: "Auto",
-        note: "no questions, runs everything",
+        note: "no questions, sandboxed and checked",
         hue: Hue::Warn,
+    },
+    ModeSpec {
+        mode: PermissionMode::Bypass,
+        name: "Bypass",
+        note: "no questions, no sandbox, no checks",
+        hue: Hue::Err,
     },
 ];
 
@@ -46,6 +52,7 @@ pub fn index_of(mode: PermissionMode) -> usize {
         PermissionMode::Ask => 0,
         PermissionMode::Build => 1,
         PermissionMode::Auto => 2,
+        PermissionMode::Bypass => 3,
     }
 }
 

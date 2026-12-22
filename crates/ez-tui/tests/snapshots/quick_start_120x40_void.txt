@@ -13,7 +13,7 @@
                                                ez is ready in ~/checkout                                                
                                                                                                                         
               model         pick a model or a local server                                                              
-              permissions   edits files, asks before commands                                                           
+              permissions   edits freely, asks to leave the sandbox                                                     
               layout        fits the window                                                                             
               look          ez dark                                                                                     
                                                                                                                         

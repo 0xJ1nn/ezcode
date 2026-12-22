@@ -41,6 +41,11 @@ impl Controls {
         lock(&self.rules).mode = mode;
     }
 
+    /// Turns the sandbox for commands on or off, from the next tool call on.
+    pub fn set_sandbox(&self, on: bool) {
+        lock(&self.rules).sandbox = on;
+    }
+
     /// How hard the model is asked to think.
     pub fn effort(&self) -> Effort {
         *lock(&self.effort)
