@@ -5,7 +5,7 @@
 .term .head span{margin-left:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .term button{margin-left:auto;flex:none;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:#9A9A9A;font:13px var(--font-mono);cursor:pointer}
 .term button:hover{color:#F4F4F4;background:#18181A}
-.term pre{--fs:min(calc((100cqw - 28px)/(var(--cols)*.6)),18px);margin:0 auto;padding:12px 0 14px;width:calc(var(--cols)*.6*var(--fs));height:calc(var(--rows)*var(--lh)*1px + 26px);font-family:var(--font-mono);font-size:var(--fs);line-height:calc(var(--lh)*1px);white-space:pre;overflow:hidden;font-variant-ligatures:none;font-kerning:none;letter-spacing:0;-webkit-font-smoothing:antialiased}
+.term pre{contain:strict;--fs:min(calc((100cqw - 28px)/(var(--cols)*.6)),18px);margin:0 auto;padding:12px 0 14px;width:calc(var(--cols)*.6*var(--fs));height:calc(var(--rows)*var(--lh)*1px + 26px);font-family:var(--font-mono);font-size:var(--fs);line-height:calc(var(--lh)*1px);white-space:pre;overflow:hidden;font-variant-ligatures:none;font-kerning:none;letter-spacing:0;-webkit-font-smoothing:antialiased}
 .term pre>div{height:calc(var(--lh)*1px)}
 .term pre s{text-decoration:none;display:inline-block;width:.6em;height:calc(var(--lh)*1px);vertical-align:top;overflow:hidden;text-align:center}
 .term pre s:is(.h,.v,.tl,.tr,.bl,.br){position:relative;color:inherit;font-size:0;width:calc(.6*var(--fs))}

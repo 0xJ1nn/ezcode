@@ -44,6 +44,7 @@ function drawLetters(gl, texture) {
  * Returns null where WebGL 2 is missing.
  */
 export function createSpace(canvas, stops, { material = "liquid", still = false, start = 0 } = {}) {
+	const touch = matchMedia("(pointer: coarse)").matches;
 	const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
 	if (!gl) return null;
 	const [scene, lens] = [program(gl, SCENE), program(gl, LENS)];
@@ -51,14 +52,20 @@ export function createSpace(canvas, stops, { material = "liquid", still = false,
 	const [sky, metal, letters, frame] = [gl.createTexture(), gl.createTexture(), gl.createTexture(), gl.createFramebuffer()];
 	drawLetters(gl, letters);
 
-	let [w, h, scale, list] = [0, 0, Math.min(devicePixelRatio, 1.5), []];
+	const scale = Math.min(devicePixelRatio, 1.5);
+	let [w, h, list] = [0, 0, []];
+	// The share of the scene's buffers that is drawn into: the most this machine can keep up with, and the share now.
+	let [most, detail] = [1, 1];
 	let [from, to] = [MATERIALS.indexOf(material), MATERIALS.indexOf(material)];
 	let [waveAt, centre] = [-1e6, [0, 0]];
 	let [target, place, clock, last, queued] = [start, start, 60, 0, 0];
+	let [ticked, scrolled, covered] = [0, -1e6, false];
 	let [slow, counted] = [0, 0];
+	let [first, lowered, raised, good, capped] = [0, 0, 0, 0, false];
 	const [mouse, aim] = [[0, 0], [0, 0]];
 
 	const resize = () => {
+		if (w === canvas.clientWidth && h === canvas.clientHeight) return;
 		[w, h] = [canvas.clientWidth, canvas.clientHeight];
 		if (!w || !h) return;
 		const dpr = Math.min(devicePixelRatio, 2);
@@ -76,42 +83,61 @@ export function createSpace(canvas, stops, { material = "liquid", still = false,
 		gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
 	};
 
-	/** Draws the scene smaller when the machine cannot keep up. */
+	/** Finds the most detail this machine can keep up with. */
 	const pace = (step) => {
 		if (step > 200) return;
 		slow += step;
 		counted += 1;
 		if (counted < 45) return;
-		if (slow / counted > 21 && scale > 0.5) {
-			scale = Math.max(0.5, scale * 0.75);
-			resize();
-		}
+		const mean = slow / counted;
 		[slow, counted] = [0, 0];
+		if (capped) return;
+		if (mean > 21) {
+			if (!lowered) first = mean;
+			// Two steps down and no faster: something else sets the rate, such as a phone's low power mode.
+			capped = lowered === 2 && !raised && mean > first * 0.9;
+			most = capped ? 0.75 : Math.max(0.5 / scale, most * 0.75);
+			lowered += 1;
+			good = 0;
+		} else if (mean < 18 && most < 1 && !(raised && lowered > raised)) {
+			good += 1;
+			if (good < 3) return;
+			most = Math.min(1, most / 0.75);
+			raised = lowered;
+			good = 0;
+		}
 	};
 
 	const draw = (now) => {
 		queued = 0;
 		if (!w || !h) return;
-		const step = now - last;
+		if (!still) pace(now - ticked);
+		ticked = now;
+		// A phone draws 60 times a second at most, and 30 while a panel covers the sky.
+		if (touch && !still && now - last < (covered ? 30 : 12)) return ask();
+		const step = Math.min(now - last, 100);
 		last = now;
-		if (!still) {
-			clock += Math.min(step, 100) / 1000;
-			pace(step);
-		}
-		mouse.forEach((m, i) => { mouse[i] += (aim[i] - m) * 0.045; });
-		place = still ? target : place + (target - place) * 0.08;
+		if (!still) clock += step / 1000;
+		const ease = (rate) => 1 - (1 - rate) ** (step / 16.7);
+		mouse.forEach((m, i) => { mouse[i] += (aim[i] - m) * ease(0.045); });
+		place = still ? target : place + (target - place) * ease(0.08);
+		// It also draws with less detail behind a panel or while the page moves, and sharpens when it rests.
+		const share = touch && !still ? (covered ? 0.5 : now - scrolled < 160 ? 0.7 : 1) : 1;
+		detail = still ? most : detail + (most * share - detail) * ease(0.2);
+		const [across, down] = [Math.round(w * scale), Math.round(h * scale)];
+		const [cols, rows] = [Math.round(across * detail), Math.round(down * detail)];
 		const index = Math.min(Math.floor(place), list.length - 1);
 		const [one, two] = [list[index], list[Math.min(index + 1, list.length - 1)]];
-		const share = place - index;
-		const k = share * share * (3 - 2 * share);
+		const part = place - index;
+		const k = part * part * (3 - 2 * part);
 		const both = (a, b) => a.map((v, i) => mix(v, b[i], k));
 		const ship = (stop, i) => stop.ships[i] ?? NOWHERE;
 
 		gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-		gl.viewport(0, 0, Math.round(w * scale), Math.round(h * scale));
+		gl.viewport(0, 0, cols, rows);
 		scene.use();
 		gl.uniform1f(scene.at("t"), clock);
-		gl.uniform2f(scene.at("size"), Math.round(w * scale), Math.round(h * scale));
+		gl.uniform2f(scene.at("size"), cols, rows);
 		gl.uniform2f(scene.at("mouse"), ...mouse);
 		gl.uniform4fv(scene.at("planet"), both(one.planet, two.planet));
 		gl.uniform4fv(scene.at("craft"), [0, 1, 2, 3].flatMap((i) => {
@@ -130,11 +156,15 @@ export function createSpace(canvas, stops, { material = "liquid", still = false,
 		["scene", "glyphs", "metal"].forEach((name, unit) => gl.uniform1i(lens.at(name), unit));
 		gl.uniform2f(lens.at("size"), w, h);
 		gl.uniform2f(lens.at("centre"), ...centre);
+		gl.uniform2f(lens.at("fill"), cols / across, rows / down);
+		gl.uniform2f(lens.at("rim"), (cols - 0.5) / across, (rows - 0.5) / down);
 		gl.uniform1f(lens.at("dpr"), canvas.width / w);
 		gl.uniform1f(lens.at("t"), clock);
 		gl.uniform1f(lens.at("count"), RAMP.length);
 		for (const name of ["dim", "shade"]) gl.uniform1f(lens.at(name), mix(one[name], two[name], k));
-		gl.uniform1f(lens.at("wave"), still ? 1e5 : (Math.max(0, now - waveAt) / 1000) ** 1.5 * 900);
+		const wave = still ? 1e5 : (Math.max(0, now - waveAt) / 1000) ** 1.5 * 900;
+		if (wave > Math.hypot(w, h) + 200) from = to;
+		gl.uniform1f(lens.at("wave"), wave);
 		gl.uniform1i(lens.at("from"), from);
 		gl.uniform1i(lens.at("to"), to);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -152,7 +182,11 @@ export function createSpace(canvas, stops, { material = "liquid", still = false,
 	ask();
 
 	return {
-		go(stop) { target = stop; ask(); },
+		/** Flies to `stop`. `behind` says that a panel covers the sky. */
+		go(stop, behind = false) {
+			[target, covered, scrolled] = [stop, behind, performance.now()];
+			ask();
+		},
 		material(name, x = w * 0.7, y = h * 0.4) {
 			const next = MATERIALS.indexOf(name);
 			if (next < 0 || next === to) return;
