@@ -111,6 +111,11 @@ impl SessionStore {
         self.dir.join(format!("{session_id}.files"))
     }
 
+    /// Where the shadows of the projects are, which tell what a command changed.
+    pub(crate) fn shadow_dir(&self) -> PathBuf {
+        self.dir.join("shadow")
+    }
+
     /// Opens the log of a session for writing, at its end.
     pub fn open_log(&self, session_id: &str) -> Result<SessionLog, LogError> {
         let path = self.log_path(session_id);

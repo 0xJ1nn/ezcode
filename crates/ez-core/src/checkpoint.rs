@@ -147,6 +147,23 @@ impl CheckpointStore {
         }
     }
 
+    /// Notes files a command changed, with what they held before and after it.
+    pub(crate) fn record_changes(&self, changes: Vec<(PathBuf, FileSnapshot)>) {
+        let mut inner = self.lock();
+        let Some(point) = inner.points.last_mut() else {
+            return;
+        };
+        for (path, change) in changes {
+            match point.files.get_mut(&path) {
+                Some(file) => file.after = change.after,
+                None => {
+                    point.files.insert(path, change);
+                }
+            }
+        }
+        inner.save();
+    }
+
     /// Every turn, oldest first.
     pub fn turns(&self) -> Vec<TurnMark> {
         self.lock().points.iter().map(|point| point.mark.clone()).collect()

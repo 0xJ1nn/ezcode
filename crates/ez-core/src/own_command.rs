@@ -45,8 +45,11 @@ impl Session {
         let result = match check_permission(&self.controls.rules(), check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
+                let before = self.look().await;
                 let place = self.place(&cancel, false, SiteDesk::closed());
-                tools.execute(&call.name, call.input.clone(), place).await
+                let result = tools.execute(&call.name, call.input.clone(), place).await;
+                self.note_changes(before).await;
+                result
             }
         };
         self.answer(call.call_id, result);

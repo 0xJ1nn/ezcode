@@ -24,6 +24,7 @@ pub mod secrets;
 pub mod session;
 pub mod session_log;
 pub mod settings;
+mod shadow;
 mod site_desk;
 mod snapshots;
 pub mod styles;

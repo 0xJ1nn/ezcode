@@ -1,9 +1,12 @@
 //! A session: the conversation, where it runs, and the events it publishes.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use ez_models::{Effort, Message};
 use ez_protocol::{Event, MemberState, ModelId};
+use tokio::sync::OnceCell;
+use tokio::task::JoinHandle;
 
 use crate::bus::EventBus;
 use crate::changed_files::changed_files;
@@ -13,6 +16,7 @@ use crate::config::PermissionRules;
 use crate::controls::Controls;
 use crate::history::messages_from_events;
 use crate::session_log::{LogError, SessionLog, SessionStore};
+use crate::shadow::{Shadow, Tree};
 
 /// Everything a session needs to open.
 pub struct SessionSetup {
@@ -52,6 +56,9 @@ pub struct Session {
     /// The session's file, from its first event on.
     log: Option<SessionLog>,
     save_error: Option<String>,
+    /// Tells what a command changed. It gets ready while the model reads the first message.
+    shadow: OnceCell<Option<Shadow>>,
+    getting_ready: Mutex<Option<JoinHandle<Option<Shadow>>>>,
     last_message: u64,
     announced: bool,
     /// True once this turn read a web page, whose text may try to steer the model.
@@ -108,6 +115,8 @@ impl Session {
             store: setup.log,
             log: None,
             save_error: None,
+            shadow: OnceCell::new(),
+            getting_ready: Mutex::default(),
             last_message: 0,
             announced: false,
             read_a_page: false,
@@ -158,6 +167,7 @@ impl Session {
 
     pub(crate) fn begin_turn(&mut self, text: &str) {
         self.controls.forget_always();
+        self.get_shadow_ready();
         self.read_a_page = false;
         if !self.announced {
             self.announced = true;
@@ -207,6 +217,48 @@ impl Session {
             None => self.log.insert(store.open_log(&self.id)?),
         };
         log.append(event)
+    }
+
+    /// Reads the project's files once in the background. In a large project that takes seconds, which the
+    /// first command would otherwise wait for.
+    pub(crate) fn get_shadow_ready(&self) {
+        let mut getting_ready = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner);
+        let (Some(store), None, None) = (&self.store, self.shadow.get(), getting_ready.as_ref()) else {
+            return;
+        };
+        let (dir, cwd, id) = (store.shadow_dir(), self.cwd.clone(), self.id.clone());
+        *getting_ready = Some(tokio::spawn(async move {
+            let shadow = Shadow::open(&dir, &cwd, &id).await?;
+            shadow.take().await?;
+            Some(shadow)
+        }));
+    }
+
+    /// The files as they are now, to see later what a command did to them. `None` in a session without a log.
+    pub(crate) async fn look(&self) -> Option<Tree> {
+        let ready = || async {
+            let waiting = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner).take();
+            waiting?.await.ok().flatten()
+        };
+        self.shadow.get_or_init(ready).await.as_ref()?.take().await
+    }
+
+    /// Notes what changed since `before`, so a rewind can take it back.
+    pub(crate) async fn note_changes(&mut self, before: Option<Tree>) {
+        let Some(before) = before else {
+            return;
+        };
+        let Some(after) = self.look().await else {
+            return;
+        };
+        let Some(Some(shadow)) = self.shadow.get() else {
+            return;
+        };
+        let changes = shadow.changes(&before, &after).await;
+        if !changes.is_empty() {
+            self.checkpoints.record_changes(changes);
+            self.emit_files();
+        }
     }
 
     /// Why the session stopped being saved, the first time it is asked.

@@ -61,5 +61,6 @@ version and date, and its text becomes the GitHub release notes.
 - Four modes. Build now runs commands in a sandbox without asking, and asks only when one has to leave it. Auto never asks either: it works in the sandbox and has the model check risky steps. Bypass is what Auto was: no questions, no sandbox, no checks. `/bypass`, `--mode bypass`. (#150)
 - A command in the sandbox can change only the project and temporary folders, and cannot read your keys. Settings turns it off. macOS only for now. (#150)
 - A command in the sandbox can reach the network over HTTP and HTTPS: Build asks once for each site, Auto has the model check it, and your rules for web addresses answer for you. (#152)
+- Rewind, the files panel and the diff viewer cover what commands do to your files, not only edits: deleted, changed and new files come back or go away. Files git ignores are left out. (#154)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
