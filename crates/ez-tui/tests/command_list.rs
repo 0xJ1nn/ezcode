@@ -20,6 +20,7 @@ fn new_state(screen: Screen) -> AppState {
         id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Make webhook retries safe.".to_owned(),
+        steer: false,
     }];
     state
 }

@@ -78,17 +78,23 @@ impl Session {
     {
         let mut said: Vec<String> = Vec::new();
         loop {
+            // The step begins before the notes are read, so a note that comes in between stops it.
+            let step = self.controls.begin_step(&cancel);
             self.read_notes();
             if cancel.is_cancelled() {
                 return self.stop_turn();
             }
             self.emit_status(MemberState::Thinking);
-            let (reply, end) = self.ask(provider, tools, &cancel).await;
+            let (reply, end) = self.ask(provider, tools, &step).await;
             match end {
                 StreamEnd::Done => {}
                 StreamEnd::Stopped => {
                     self.keep(reply);
-                    return self.stop_turn();
+                    if cancel.is_cancelled() {
+                        return self.stop_turn();
+                    }
+                    self.close_open_calls();
+                    continue;
                 }
                 StreamEnd::Failed { message, retryable } => return self.fail_turn(message, retryable),
             }
@@ -105,13 +111,17 @@ impl Session {
             }
             self.emit_status(MemberState::Tool);
             for call in calls {
-                if cancel.is_cancelled() {
-                    return self.stop_turn();
+                if step.is_cancelled() {
+                    break;
                 }
                 let call_id = call.call_id.clone();
-                let result = self.run_tool(call, tools, gate, &cancel).await;
+                let result = self.run_tool(call, tools, gate, &step).await;
                 self.answer(call_id, result);
             }
+            if cancel.is_cancelled() {
+                return self.stop_turn();
+            }
+            self.close_open_calls();
         }
     }
 
@@ -240,7 +250,8 @@ impl Session {
         self.messages.push(Message::Tool { call_id, result });
     }
 
-    fn stop_turn(&mut self) -> TurnEnd {
+    /// Gives every call that did not run a result that says so.
+    fn close_open_calls(&mut self) {
         for call_id in answer_open_calls(&mut self.messages) {
             self.emit(Event::ToolResultEvent {
                 session_id: self.id.clone(),
@@ -248,6 +259,12 @@ impl Session {
                 result: refused(STOPPED.to_owned()),
             });
         }
+    }
+
+    fn stop_turn(&mut self) -> TurnEnd {
+        self.close_open_calls();
+        // A note nobody read yet is still part of what the user said.
+        self.read_notes();
         self.emit(Event::TurnStopped {
             session_id: self.id.clone(),
         });

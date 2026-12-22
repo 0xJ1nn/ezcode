@@ -1,12 +1,12 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_core::{LayoutMode, Look, Motion, PermissionMode, Setting};
+use ez_core::{Look, Motion, PermissionMode, Setting};
 use ez_models::Catalog;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
-use crate::modes;
+use crate::preferences::PREFERENCES;
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
 
@@ -213,53 +213,14 @@ fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
 }
 
 fn toggle_setting(state: &mut AppState) {
-    if state.selected >= 6 {
-        if let Some(element) = ELEMENTS.get(state.selected - 6) {
+    let Some(preference) = PREFERENCES.get(state.selected) else {
+        if let Some(element) = ELEMENTS.get(state.selected - PREFERENCES.len()) {
             element.cycle(&mut state.styles);
         }
         save_setting(state, Setting::Styles(state.styles.clone()));
         return;
-    }
-    let setting = match state.selected {
-        0 => {
-            state.look = match state.look {
-                Look::Void => Look::Paper,
-                Look::Paper => Look::Mono,
-                Look::Mono => Look::Term16,
-                Look::Term16 => Look::Void,
-            };
-            Setting::Look(state.look)
-        }
-        1 => {
-            state.motion = match state.motion {
-                Motion::Full => Motion::Calm,
-                Motion::Calm => Motion::Off,
-                Motion::Off => Motion::Full,
-            };
-            Setting::Motion(state.motion)
-        }
-        2 => {
-            state.layout_mode = match state.layout_mode {
-                LayoutMode::Auto => LayoutMode::Compact,
-                LayoutMode::Compact => LayoutMode::Wide,
-                LayoutMode::Wide => LayoutMode::Auto,
-            };
-            Setting::Layout(state.layout_mode)
-        }
-        3 => {
-            state.mouse_enabled = !state.mouse_enabled;
-            Setting::Mouse(state.mouse_enabled)
-        }
-        4 => {
-            state.timestamps = !state.timestamps;
-            Setting::Timestamps(state.timestamps)
-        }
-        _ => {
-            state.default_mode = modes::next(state.default_mode);
-            state.set_mode(state.default_mode);
-            Setting::Mode(state.default_mode)
-        }
     };
+    let setting = (preference.change)(state);
     save_setting(state, setting);
 }
 

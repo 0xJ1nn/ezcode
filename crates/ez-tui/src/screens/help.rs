@@ -20,7 +20,15 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("tab", "complete a command"),
         ],
     ),
-    ("working", &[("esc", "stop"), ("⇧⇥", "next mode: Ask, Build")]),
+    (
+        "working",
+        &[
+            ("esc", "stop"),
+            ("⇧⇥", "next mode: Ask, Build, Auto"),
+            ("alt+⏎", "steer the turn, or queue"),
+            ("^g", "steer it now"),
+        ],
+    ),
     ("starting a prompt with", &[("/", "commands")]),
     ("leaving", &[("^c", "quit")]),
 ];

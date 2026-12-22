@@ -20,6 +20,7 @@ fn state() -> AppState {
         id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Make webhook retries safe.".to_owned(),
+        steer: false,
     }];
     state
 }
@@ -261,6 +262,7 @@ fn a_sent_message_keeps_its_line_breaks() {
         id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Rules:\n- verify first\n\n  indented".to_owned(),
+        steer: false,
     }];
     let text = render_text(&mut state, 100, 30);
     let rows: Vec<&str> = text.lines().collect();

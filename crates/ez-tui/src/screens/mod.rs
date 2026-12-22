@@ -6,9 +6,11 @@ pub mod header;
 pub mod help;
 pub mod home_column;
 pub mod home_intro;
+mod queue_dock;
 pub mod rewind;
 pub mod session;
 mod session_rows;
+pub mod settings;
 pub mod setup_doctor;
 pub mod tools;
 pub mod transcript_approval;
@@ -42,7 +44,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
         Screen::Usage => tools::draw_usage(buf, area, state, pal),
         Screen::Context => tools::draw_context(buf, area, state, pal),
-        Screen::Settings => tools::draw_settings(buf, area, state, pal),
+        Screen::Settings => settings::draw_settings(buf, area, state, pal),
         Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
         Screen::Keys => help::draw_help(buf, area, state, pal),
         Screen::Doctor => setup_doctor::draw_doctor(buf, area, state, pal),

@@ -64,7 +64,8 @@ pub(crate) fn start(start: Start) -> (TuiBridge, JoinHandle<()>) {
 
 async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updates: mpsc::UnboundedSender<UiUpdate>) {
     let bus = EventBus::default();
-    forward(&bus, &updates);
+    let screen = updates.clone();
+    bus.read_with(move |event| screen.send(UiUpdate::Event(event.clone())).is_ok());
     let mut host = Host {
         address: Address {
             provider: start.cfg.provider.clone(),
@@ -87,17 +88,6 @@ async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updat
     // Closing their channels stops the runners; waiting lets them end the commands they started.
     host.running.clear();
     while host.tasks.join_next().await.is_some() {}
-}
-
-/// Passes every event to the screen.
-fn forward(bus: &EventBus, updates: &mpsc::UnboundedSender<UiUpdate>) {
-    let mut events = bus.subscribe();
-    let updates = updates.clone();
-    tokio::spawn(async move {
-        while let Some(event) = events.recv().await {
-            let _ = updates.send(UiUpdate::Event(event));
-        }
-    });
 }
 
 fn refresh_catalog(updates: mpsc::UnboundedSender<UiUpdate>) {

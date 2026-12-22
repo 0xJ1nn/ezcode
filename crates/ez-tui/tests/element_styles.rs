@@ -193,6 +193,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                     id: "m-1".to_owned(),
                     at: "14:02".to_owned(),
                     text: "Make retries safe.".to_owned(),
+                    steer: false,
                 },
                 TranscriptItem::Thinking {
                     at: "14:02".to_owned(),

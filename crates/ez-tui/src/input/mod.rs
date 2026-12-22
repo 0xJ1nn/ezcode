@@ -14,7 +14,7 @@ use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
 use crate::modes::MODES;
 use crate::prompt::{self, slash};
-use crate::store::{AppState, Screen, SessionAction};
+use crate::store::{AppState, Screen, Send, SessionAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -63,7 +63,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
             }
         }
         KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => state.insert_input("\n"),
-        KeyCode::Enter => handle_enter(state),
+        KeyCode::Enter => handle_enter(state, Send::by_choice(state.while_working)[0]),
         KeyCode::Char(ch) => {
             if is_text_filter_screen(state) || state.find_open {
                 state.query.push(ch);
@@ -106,6 +106,7 @@ fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('e') => state.view.input_cursor = state.view.input.chars().count(),
         KeyCode::Char('w') => state.delete_word_back(),
         KeyCode::Char('u') => state.clear_input(),
+        KeyCode::Char('g') => send_other(state, Send::SteerNow),
         _ => {}
     }
 }
@@ -121,9 +122,26 @@ fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('h') => CommandId::Home,
         KeyCode::Char('l') => CommandId::Login,
         KeyCode::Char(',') => CommandId::Settings,
+        KeyCode::Enter => {
+            send_other(state, Send::by_choice(state.while_working)[1]);
+            return;
+        }
         _ => return,
     };
     state.run_command(command);
+}
+
+/// Sends what is written in another way than Enter does. With nothing written, it is the first queued
+/// message that goes.
+fn send_other(state: &mut AppState, how: Send) {
+    if !prompt_screen(state.screen) {
+        return;
+    }
+    if state.view.input.trim().is_empty() {
+        state.push_queued(0, how);
+    } else {
+        handle_enter(state, how);
+    }
 }
 
 fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
@@ -222,7 +240,7 @@ fn prompt_screen(screen: Screen) -> bool {
     matches!(screen, Screen::Session | Screen::Home | Screen::QuickStart)
 }
 
-fn handle_enter(state: &mut AppState) {
+fn handle_enter(state: &mut AppState, how: Send) {
     if state.screen == Screen::Palette {
         let filtered = crate::commands::filter_commands(&state.query);
         if let Some(cmd) = filtered.get(state.selected) {
@@ -256,20 +274,11 @@ fn handle_enter(state: &mut AppState) {
     let text = crate::prompt::paste::open(&trimmed, &state.view.pastes);
     state.input_history.push(text.clone());
     state.clear_input();
-    if let Some(rest) = text.strip_prefix("/btw ") {
-        state.view.btw_note = Some(rest.to_owned());
-        return;
-    }
     if let Some(cmd) = find_slash(&text) {
         state.run_command(cmd.id);
         return;
     }
-    if state.view.member_state != MemberState::Idle {
-        state.view.queued.push(text);
-    } else {
-        state.tell(SessionAction::Prompt(text));
-        state.screen = Screen::Session;
-    }
+    state.send(text, how);
 }
 
 fn is_text_filter_screen(state: &AppState) -> bool {

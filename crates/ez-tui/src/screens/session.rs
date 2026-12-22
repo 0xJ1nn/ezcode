@@ -10,6 +10,7 @@ use crate::layout::SizeTier;
 use crate::prompt;
 use crate::screens::header::draw_header;
 use crate::screens::home_column::draw_home_column;
+use crate::screens::queue_dock;
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::screens::transcript_view::draw_transcript;
 use crate::store::{AppState, SavedSession, TranscriptItem};
@@ -55,11 +56,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         );
     }
     let prompt_h = prompt::height(state, mid_w, area.height);
-    let dock_h = if state.view.queued.is_empty() {
-        0
-    } else {
-        (state.view.queued.len() as u16 + 2).min(5)
-    };
+    let dock_h = queue_dock::height(state);
     let prompt_bottom = bottom_row;
     let prompt_top = prompt_bottom.saturating_sub(prompt_h.saturating_sub(1));
     let dock_y = prompt_top.saturating_sub(dock_h);
@@ -114,19 +111,8 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         ScrollMetrics { total, view, off },
         pal,
     );
-    if let Some(note) = &state.view.btw_note {
-        let msg = format!("/btw: {note}");
-        put_str(
-            buf,
-            inner.x + 1,
-            inner.bottom().saturating_sub(1),
-            inner.width.saturating_sub(2),
-            &msg,
-            pal.dim(),
-        );
-    }
     if dock_h > 0 {
-        draw_queue_dock(
+        queue_dock::draw(
             buf,
             Rect::new(mid_x + 2, dock_y, mid_w.saturating_sub(4), dock_h),
             state,
@@ -308,19 +294,4 @@ fn now_rows(state: &AppState, pal: Palette, active: bool, _word: &str) -> Vec<Ve
         }
     }
     rows
-}
-
-fn draw_queue_dock(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
-    let inner = rounded_box(buf, area, pal.line(), pal.ink(), &[("queued", pal.ink_bold())], &[]);
-    for (idx, item) in state.view.queued.iter().take(usize::from(inner.height)).enumerate() {
-        let label = format!("{}  {item}", idx + 1);
-        put_str(
-            buf,
-            inner.x + 1,
-            inner.y + idx as u16,
-            inner.width.saturating_sub(2),
-            &label,
-            pal.ink(),
-        );
-    }
 }

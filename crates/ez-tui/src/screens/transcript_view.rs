@@ -171,6 +171,7 @@ fn render_item(
     draw_ctx: &DrawCtx,
 ) {
     match item {
+        TranscriptItem::User { text, steer: true, .. } => render_steer(blocks, text, ctx, pal),
         TranscriptItem::User { at, text, .. } => render_user(blocks, at, text, ctx, pal),
         TranscriptItem::Thinking { .. } => {
             if let Some(blocks_out) = thinking::blocks_for(state, item, draw_ctx.width, draw_ctx) {
@@ -243,6 +244,23 @@ fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, p
         blocks.push(card(segs));
     }
     blocks.push(card(Vec::new()));
+}
+
+/// A message sent into the running turn, in a frame of its own so it does not read as a new turn.
+fn render_steer(blocks: &mut Vec<Block>, text: &str, ctx: &RenderCtx, pal: Palette) {
+    let wrapped = wrap(&text.replace('\t', "  "), 0, ctx.w.saturating_sub(4).max(1));
+    let row = |line: String| FrameRow {
+        segs: vec![(line, pal.ink())],
+        bg: None,
+    };
+    blocks.push(Block::Frame(FrameBlock {
+        edge: pal.warn,
+        fill: Some(pal.tint(Hue::Warn)),
+        title: vec![("steer".to_owned(), pal.warn().add_modifier(Modifier::BOLD))],
+        right: Vec::new(),
+        rows: wrapped.lines.into_iter().map(row).collect(),
+        sweep: None,
+    }));
 }
 
 fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {

@@ -24,5 +24,6 @@ version and date, and its text becomes the GitHub release notes.
 - Messages carry the real time of day, lists show how long ago a session was used, and toasts go away. (#94)
 - Quitting ends the commands that are still running. (#94)
 - Auto mode never asks: pick it in the bar's new mode menu, with shift+tab, `/auto`, Settings or `--mode auto`. Deny rules still refuse, new sessions start in your default mode, and a project cannot turn it on. (#100)
+- A message written while a turn runs can be queued, steered (read before the next step) or steered now (stops the step first), from the prompt or from the queue, where it can also be edited or removed. `while_working` in the config, or Settings, picks what Enter does. (#103)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
