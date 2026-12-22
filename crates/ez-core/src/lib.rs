@@ -6,6 +6,7 @@ mod changed_files;
 pub mod checkpoint;
 pub mod clock;
 mod command_parts;
+mod command_spellings;
 pub mod compact;
 pub mod config;
 pub mod controls;

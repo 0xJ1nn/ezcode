@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use serde_json::Value;
 
 use crate::command_parts::command_parts;
+use crate::command_spellings::spellings;
 use crate::config::{PermissionMode, PermissionRules};
 use crate::question::Question;
 
@@ -61,16 +62,15 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     }
 }
 
-/// A command is refused when any command inside it is.
+/// A command is refused when any command inside it is, however it is written.
 fn is_denied(rules: &PermissionRules, name: &str, target: &str) -> bool {
     if matches_any(&rules.deny, name, target) {
         return true;
     }
     name == "shell"
-        && command_parts(target)
-            .parts
+        && spellings(target)
             .iter()
-            .any(|part| matches_any(&rules.deny, name, part))
+            .any(|command| matches_any(&rules.deny, name, command))
 }
 
 /// A command is allowed when it is written out in a rule, or when every command inside it is allowed.
