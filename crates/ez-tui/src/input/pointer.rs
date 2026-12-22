@@ -7,6 +7,7 @@ use ez_protocol::MemberState;
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_rewind, advance_onboarding};
 use crate::input::{answers, handle_enter};
+use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
 use crate::store::{AppState, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
 
@@ -73,6 +74,17 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     }
     if let Some(id) = target.strip_prefix("home:session:") {
         state.open_session(id);
+        return;
+    }
+    if let Some((item, code)) = target.strip_prefix("copy:").and_then(|rest| rest.split_once(':')) {
+        let place = item.parse::<usize>().ok().zip(code.parse::<usize>().ok());
+        let text = place.and_then(|(item, code)| match state.view.transcript.get(item)? {
+            TranscriptItem::Reply { text, .. } => nth_code(text, code),
+            _ => None,
+        });
+        if let Some(text) = text {
+            state.copy(text);
+        }
         return;
     }
     if let Some(rest) = target.strip_prefix("think:") {

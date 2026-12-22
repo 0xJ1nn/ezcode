@@ -9,6 +9,7 @@ use ez_tui::store::{AppState, PendingApproval, SavedSession, Screen, SessionActi
 use serde_json::{Value, json};
 
 mod frame;
+mod shots;
 
 fn model() -> ModelId {
     ModelId {
@@ -131,7 +132,7 @@ fn tabs_and_the_header_say_who_needs_you() {
             open: false,
         });
     }
-    frame::snapshot_screen("sessions_needs_you", &mut state, 120, 40);
+    shots::snapshot_screen("sessions_needs_you", &mut state, 120, 40);
 }
 
 #[test]

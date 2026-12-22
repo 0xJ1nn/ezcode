@@ -1,5 +1,7 @@
 //! Styled transcript item rendering matching `brand/tui/src/transcript.js`.
 
+use std::rc::Rc;
+
 use ez_core::{Look, Motion};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -9,8 +11,9 @@ use crate::kit::{
     Block, FrameBlock, FrameCtx, FrameRow, FrameSpec, Line, RuleLine, Segs, draw_frame, plain, put_segs, put_segs_on,
     put_str, tint_rect,
 };
+use crate::markdown::{self, inline};
 use crate::prompt::wrap::wrap;
-use crate::screens::transcript_markdown::{MdBlock, code_line, inline_segs, parse_markdown, wrap_segs};
+use crate::screens::drawn::Frame;
 use crate::store::{AppState, Mark, TranscriptItem};
 use crate::styles::DrawCtx;
 use crate::styles::{thinking, tokens};
@@ -31,8 +34,10 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         tick_ms: state.tick_ms,
         motion: state.motion,
     };
-    let mut blocks: Vec<Block> = Vec::new();
-    let mut block_hits: Vec<(usize, String)> = Vec::new();
+    // Each section is an item with the gap under it; only the ones in sight are drawn below.
+    let mut sections: Vec<(Rc<Vec<Block>>, usize)> = Vec::new();
+    let mut section_hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut drawn = std::mem::take(&mut state.view.drawn);
     {
         let draw_ctx = DrawCtx {
             buf: &mut *buf,
@@ -41,77 +46,82 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             tick_ms: state.tick_ms,
             motion: state.motion,
         };
+        let frame = Frame {
+            width: ctx.w,
+            look: state.look,
+            timestamps: state.timestamps,
+            styles: state.styles.clone(),
+        };
+        drawn.begin(frame, state.view.transcript.len());
         for (idx, item) in state.view.transcript.iter().enumerate() {
             if idx > 0 {
-                blocks.push(plain(Vec::new()));
+                sections.push((Rc::new(vec![plain(Vec::new())]), 1));
             }
-            let start_block = blocks.len();
-            render_item(&mut blocks, item, state, &ctx, pal, &draw_ctx);
-            if matches!(item, TranscriptItem::Thinking { .. }) && blocks.len() > start_block {
-                block_hits.push((start_block, format!("think:{idx}")));
+            let section = sections.len();
+            let item_drawn = drawn.get(idx, item, || {
+                let mut blocks = Vec::new();
+                render_item(&mut blocks, item, state, &ctx, pal, &draw_ctx);
+                blocks
+            });
+            match item {
+                TranscriptItem::Thinking { .. } if !item_drawn.blocks.is_empty() => {
+                    section_hits.push((section, 0, format!("think:{idx}")));
+                }
+                TranscriptItem::Reply { .. } => {
+                    let blocks = item_drawn.blocks.iter().enumerate();
+                    let frames = blocks.filter(|(_, block)| matches!(block, Block::Frame(_)));
+                    let hits = frames
+                        .zip(0..)
+                        .map(|((at, _), code)| (section, at, format!("copy:{idx}:{code}")));
+                    section_hits.extend(hits);
+                }
+                _ => {}
             }
+            sections.push((item_drawn.blocks, item_drawn.height));
         }
+        let mut last: Vec<Block> = Vec::new();
         if state.view.turn_active && state.view.pending_approval.is_none() {
-            if !blocks.is_empty() {
-                blocks.push(plain(Vec::new()));
-            }
-            blocks.extend(tokens::run_blocks(state, area.width, &draw_ctx));
+            last.push(plain(Vec::new()));
+            last.extend(tokens::run_blocks(state, area.width, &draw_ctx));
         }
-    }
-    if let Some(ask) = &state.view.pending_approval {
-        if !blocks.is_empty() {
-            blocks.push(plain(Vec::new()));
+        if let Some(ask) = &state.view.pending_approval {
+            last.push(plain(Vec::new()));
+            super::transcript_approval::render_approval(&mut last, ask, &state.view.cwd, ctx.w, pal);
         }
-        super::transcript_approval::render_approval(&mut blocks, ask, &state.view.cwd, ctx.w, pal);
+        if sections.is_empty() && !last.is_empty() {
+            last.remove(0);
+        }
+        let height = last.iter().map(Block::height).sum();
+        sections.push((Rc::new(last), height));
     }
-    let total: usize = blocks.iter().map(Block::height).sum();
+    state.view.drawn = drawn;
+    let total: usize = sections.iter().map(|(_, height)| height).sum();
     let view = usize::from(area.height);
     let max_off = total.saturating_sub(view);
     let off = state.view.scroll.min(max_off);
     let start = max_off.saturating_sub(off);
     let end = start.saturating_add(view);
     let mut row = 0usize;
-    for (block_index, block) in blocks.iter().enumerate() {
-        let height = block.height();
-        if row >= start
-            && row < end
-            && let Some((_, target)) = block_hits.iter().find(|(index, _)| *index == block_index)
-        {
-            state.add_hit(
-                Rect::new(area.x, area.y + (row - start) as u16, area.width, 1),
-                target.clone(),
-            );
+    for (index, (blocks, height)) in sections.iter().enumerate() {
+        if row + height <= start || row >= end {
+            row += height;
+            continue;
         }
-        match block {
-            Block::Line(line) if row >= start && row < end => {
-                draw_plain_line(buf, area, area.y + (row - start) as u16, line, pal);
+        for (block_index, block) in blocks.iter().enumerate() {
+            let hit = section_hits
+                .iter()
+                .find(|(section, at, _)| (*section, *at) == (index, block_index));
+            if row >= start
+                && row < end
+                && let Some((_, _, target)) = hit
+            {
+                let y = area.y + (row - start) as u16;
+                state.add_hit(Rect::new(area.x, y, area.width, 1), target.clone());
             }
-            Block::Line(_) => {}
-            Block::Rule(rule) if row >= start && row < end => {
-                draw_rule(buf, area, area.y + (row - start) as u16, rule, pal);
-            }
-            Block::Rule(_) => {}
-            Block::Frame(frame) => {
-                let y = i32::from(area.y) + (row as i32 - start as i32);
-                let spec = FrameSpec {
-                    edge: frame.edge,
-                    fill: frame.fill,
-                    title: &frame.title,
-                    right: &frame.right,
-                    rows: &frame.rows,
-                    sweep: frame.sweep,
-                };
-                let mut frame_ctx = FrameCtx {
-                    buf,
-                    pal,
-                    tick_ms: ctx.tick_ms,
-                    motion: ctx.motion,
-                    clip: area,
-                };
-                draw_frame(&mut frame_ctx, area.x, y, area.width, &spec);
-            }
+            let place = Place { area, row, start, end };
+            draw_block(buf, block, place, &ctx, pal);
+            row += block.height();
         }
-        row += height;
     }
     if let Some(ask) = &state.view.pending_approval {
         // The answers are the last row inside the last frame.
@@ -124,6 +134,45 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         }
     }
     (total, view, start)
+}
+
+/// Where a block goes: its row in the whole transcript, and the rows in sight.
+#[derive(Clone, Copy)]
+struct Place {
+    area: Rect,
+    row: usize,
+    start: usize,
+    end: usize,
+}
+
+fn draw_block(buf: &mut Buffer, block: &Block, place: Place, ctx: &RenderCtx, pal: Palette) {
+    let Place { area, row, start, end } = place;
+    let in_sight = row >= start && row < end;
+    let y = || area.y + (row - start) as u16;
+    match block {
+        Block::Line(line) if in_sight => draw_plain_line(buf, area, y(), line, pal),
+        Block::Rule(rule) if in_sight => draw_rule(buf, area, y(), rule, pal),
+        Block::Line(_) | Block::Rule(_) => {}
+        Block::Frame(frame) => {
+            let y = i32::from(area.y) + (row as i32 - start as i32);
+            let spec = FrameSpec {
+                edge: frame.edge,
+                fill: frame.fill,
+                title: &frame.title,
+                right: &frame.right,
+                rows: &frame.rows,
+                sweep: frame.sweep,
+            };
+            let mut frame_ctx = FrameCtx {
+                buf,
+                pal,
+                tick_ms: ctx.tick_ms,
+                motion: ctx.motion,
+                clip: area,
+            };
+            draw_frame(&mut frame_ctx, area.x, y, area.width, &spec);
+        }
+    }
 }
 
 fn draw_rule(buf: &mut Buffer, area: Rect, y: u16, rule: &RuleLine, pal: Palette) {
@@ -188,7 +237,7 @@ fn render_item(
                 Mark::Back => ("↺ ".to_owned(), pal.warn()),
                 Mark::Switch => ("⇄ ".to_owned(), pal.vio()),
             }];
-            segs.extend(inline_segs(text, pal.soft(), pal));
+            segs.extend(inline(text, pal.soft(), pal));
             blocks.push(plain(segs));
         }
         TranscriptItem::Error { message, retryable } => {
@@ -278,58 +327,5 @@ fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, 
         pal,
     );
     blocks.push(plain(head));
-    let md = parse_markdown(text);
-    let mut prev_item = false;
-    for (idx, block) in md.iter().enumerate() {
-        let is_item = matches!(block, MdBlock::Item(_));
-        if idx > 0 && !(prev_item && is_item) {
-            blocks.push(plain(Vec::new()));
-        }
-        render_md_block(blocks, block, ctx, pal);
-        prev_item = is_item;
-    }
-}
-
-fn render_md_block(blocks: &mut Vec<Block>, block: &MdBlock, ctx: &RenderCtx, pal: Palette) {
-    match block {
-        MdBlock::Paragraph(text) => {
-            let segs = inline_segs(text, pal.text(), pal);
-            for line in wrap_segs(&segs, ctx.w, 0, pal) {
-                blocks.push(plain(line));
-            }
-        }
-        MdBlock::Item(text) => {
-            let segs = inline_segs(text, pal.text(), pal);
-            for (idx, mut line) in wrap_segs(&segs, ctx.w.saturating_sub(2), 4, pal)
-                .into_iter()
-                .enumerate()
-            {
-                if idx == 0
-                    && let Some(first) = line.first_mut()
-                {
-                    first.0 = "  • ".to_owned();
-                    first.1 = pal.acc();
-                }
-                blocks.push(plain(line));
-            }
-        }
-        MdBlock::Code { title, lines } => {
-            let rows = lines
-                .iter()
-                .enumerate()
-                .map(|(n, code)| FrameRow {
-                    segs: code_line(code, n + 1, pal),
-                    bg: None,
-                })
-                .collect();
-            blocks.push(Block::Frame(FrameBlock {
-                edge: pal.rule,
-                fill: Some(pal.s1),
-                title: vec![(title.clone(), pal.cyan())],
-                right: vec![("copy".to_owned(), pal.dim().add_modifier(Modifier::UNDERLINED))],
-                rows,
-                sweep: None,
-            }));
-        }
-    }
+    blocks.extend(markdown::draw(text, ctx.w, pal));
 }

@@ -7,6 +7,7 @@ use ez_tui::input::handle_key;
 use ez_tui::store::{AppState, FileEffect, RewindPoint, Screen, SessionAction, TranscriptItem, UiAction};
 
 mod frame;
+mod shots;
 
 fn session() -> AppState {
     let model = ModelId {
@@ -64,8 +65,8 @@ fn the_dialog_shows_what_each_turn_takes_back() {
         point(3, "run it", &[]),
     ];
     state.selected = 2;
-    frame::snapshot_screen("rewind", &mut state, 120, 40);
-    frame::snapshot_screen("rewind", &mut state, 80, 24);
+    shots::snapshot_screen("rewind", &mut state, 120, 40);
+    shots::snapshot_screen("rewind", &mut state, 80, 24);
 }
 
 #[test]

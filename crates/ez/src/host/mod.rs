@@ -19,6 +19,7 @@ use ez_tui::{SessionAction, TuiBridge, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
+use crate::clipboard::copy;
 use crate::commands::collect_doctor_rows;
 use crate::host::runner::{Address, Runner};
 use crate::tui_session::session_setup;
@@ -124,6 +125,9 @@ impl Host {
             UiAction::DeleteSession(id) => {
                 let result = self.store.as_ref().map(|store| store.delete(&id));
                 self.report(result, "session deleted", "cannot delete session");
+            }
+            UiAction::Copy(text) => {
+                tokio::task::spawn_blocking(move || copy(&text));
             }
             UiAction::RerunDoctor => {
                 let _ = self.updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&self.cwd)));

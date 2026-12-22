@@ -28,5 +28,7 @@ version and date, and its text becomes the GitHub release notes.
 - Context, tokens, cache and cost sit in the bar under the prompt and are real: they come from the provider's own counts and the model's window. A number that is not known is left out. `context_window` in the config sets the window of a model the catalog does not know. (#106)
 - The header shows the real git branch. Buttons at its two ends, or alt+b and alt+s, turn the side panels on and off at any width, and the choice is kept. (#106)
 - The Context screen shows what fills the context, and the recap after quitting says how to resume. (#106)
+- Replies keep their line breaks and show headings, numbered and nested lists, task lists, quotes, links and tables properly. Long words and addresses wrap instead of being cut. `copy` on a block of code copies it. (#104)
+- A long session draws as fast as a short one, and a waiting session uses next to no CPU. (#104)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

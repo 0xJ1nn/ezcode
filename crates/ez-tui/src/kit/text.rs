@@ -93,7 +93,9 @@ pub fn wrap_segs(segs: &[(String, Style)], width: usize, indent: usize, pal: Pal
     let mut words: Vec<(String, Style)> = Vec::new();
     for (text, style) in segs {
         for token in split_runs(text) {
-            words.push((token, *style));
+            // A word longer than a line goes on in the next one; cut off, it would be lost.
+            let letters: Vec<char> = token.chars().collect();
+            words.extend(letters.chunks(limit).map(|part| (part.iter().collect(), *style)));
         }
     }
     let mut lines: Vec<Segs> = Vec::new();
