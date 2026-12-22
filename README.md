@@ -39,8 +39,8 @@ Every row below is **planned** (not yet released). Each phase moves forward when
 
 | Release | Focus | Ships |
 |---|---|---|
-| **v0.1 · The core** | `ez` CLI & adaptive TUI | Full-screen terminal UI (compact to wide), Ask and Build modes, read/edit/write/search/shell/web/git tools, diff viewer and rewind, AGENTS.md, resumable JSONL sessions, mid-session `/model` switching, `ez -p` / `--json`, `ez doctor`, `ez update`, import from other tools, `ez bench` and speed targets. Signed macOS and Linux builds. |
-| **v0.2 · Your crew** | Multi-role execution | Lead, roles with their own model/tools/rules, helpers, crew channel, missions, Plan and Auto modes, sandbox (Seatbelt, Landlock/seccomp), verify loop with LSP diagnostics, enforced budgets, MCP client, hooks, custom commands. |
+| **v0.1 · The core** | `ez` CLI & adaptive TUI | Full-screen terminal UI (compact to wide), Ask, Build and Auto modes, several sessions side by side, read/edit/write/search/shell/web/git tools, diff viewer and rewind, AGENTS.md, resumable JSONL sessions, mid-session `/model` switching, `ez -p` / `--json`, `ez doctor`, `ez update`, import from other tools, `ez bench` and speed targets. Signed macOS and Linux builds. |
+| **v0.2 · Your crew** | Multi-role execution | Lead, roles with their own model/tools/rules, helpers, crew channel, missions, Plan mode, sandbox (Seatbelt, Landlock/seccomp), verify loop with LSP diagnostics, enforced budgets, MCP client, hooks, custom commands. |
 | **v0.3 · Remembers you** | Optional memory & automation | Markdown vault (off until turned on) that opens in Obsidian, editable taste learning, cited recall, memory providers, `SKILL.md` skills, OS-scheduled runs and inbox, browser use (`ez-browser`). |
 | **v0.4 · Make it yours** | Extensibility & editors | Themes, loader packs, scripts and WebAssembly plugins, keymap presets, ezHub index, editors through ACP, desktop and phone use (`ez-desktop`, `ez-phone`). |
 | **v1.0 · Stable** | Production readiness | Windows on par, tested terminal matrix (including tmux and ssh), accessible high-contrast look, frozen config schema with semver promise, CI action, complete docs. |
