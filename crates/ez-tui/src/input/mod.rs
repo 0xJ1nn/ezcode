@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod answers;
+mod diff;
 mod pointer;
 
 pub use actions::osc52_sequence;
@@ -31,6 +32,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     }
     if key.modifiers.contains(KeyModifiers::ALT) {
         handle_alt_key(state, key);
+        return;
+    }
+    if state.screen == Screen::Diff && diff::handle_diff_key(state, key) {
         return;
     }
     if handle_slash_key(state, key) {
@@ -115,6 +119,9 @@ fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
     let command = match key.code {
         KeyCode::Char('p') => CommandId::Models,
         KeyCode::Char('b') => CommandId::ToggleLeft,
+        KeyCode::Char('c') => CommandId::Compact,
+        KeyCode::Char('k') => CommandId::Commit,
+        KeyCode::Char('v') => CommandId::Diff,
         KeyCode::Char('s') => CommandId::ToggleRight,
         KeyCode::Char('u') => CommandId::Usage,
         KeyCode::Char('x') => CommandId::Context,

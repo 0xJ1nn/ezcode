@@ -1,4 +1,4 @@
-//! The tools a model can call: read, edit, write, shell, search, web and git, one module each.
+//! The tools a model can call: read, edit, write, shell, search, web, git and todo, one module each.
 
 pub mod diff;
 pub mod edit;
@@ -12,6 +12,7 @@ pub mod shell;
 mod shell_output;
 #[cfg(unix)]
 mod terminal_text;
+pub mod todo_tool;
 pub mod tool;
 pub mod web;
 pub mod write;
@@ -22,6 +23,7 @@ pub use read::ReadTool;
 pub use search::SearchTool;
 #[cfg(unix)]
 pub use shell::ShellTool;
+pub use todo_tool::TodoTool;
 pub use tool::{Context, Tool};
 pub use web::WebTool;
 pub use write::WriteTool;

@@ -103,6 +103,14 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         ScrollMetrics { total, view, off },
         pal,
     );
+    if state.view.scroll > 0 {
+        let label = " ↓ jump to latest ";
+        let len = label.chars().count() as u16;
+        let x = tbox.x + tbox.width.saturating_sub(len) / 2;
+        let y = tbox.bottom().saturating_sub(1);
+        put_str(buf, x, y, len, label, pal.ink_rev());
+        state.add_hit(Rect::new(x, y, len, 1), "key:latest");
+    }
     if dock_h > 0 {
         queue_dock::draw(
             buf,

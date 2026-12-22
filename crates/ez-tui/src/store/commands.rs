@@ -5,7 +5,7 @@ use ez_core::Setting;
 use crate::commands::CommandId;
 use crate::layout::{Side, SizeTier};
 use crate::modes;
-use crate::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, Send, SessionAction, TranscriptItem, UiAction};
 
 impl AppState {
     fn toggle_panel(&mut self, side: Side) {
@@ -60,6 +60,14 @@ impl AppState {
             }
             CommandId::CycleMode => self.set_mode(modes::next(self.view.mode)),
             CommandId::SetMode(mode) => self.set_mode(mode),
+            CommandId::Diff => {
+                self.screen = Screen::Diff;
+                self.tell(SessionAction::ListChanges);
+            }
+            CommandId::Commit => {
+                let ask = "Commit the changes of this session, with a message that says what changed and why.";
+                self.send(ask.to_owned(), Send::by_choice(self.while_working)[0]);
+            }
             CommandId::Compact => {
                 self.view
                     .transcript

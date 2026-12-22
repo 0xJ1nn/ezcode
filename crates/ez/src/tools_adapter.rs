@@ -7,7 +7,7 @@ use ez_models::ToolSpec;
 use ez_protocol::ToolResult;
 #[cfg(unix)]
 use ez_tools::ShellTool;
-use ez_tools::{Context, EditTool, GitTool, ReadTool, SearchTool, Tool, WebTool, WriteTool};
+use ez_tools::{Context, EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -26,6 +26,7 @@ impl ToolExecutor for BuiltinTools {
             spec_for(&SearchTool),
             spec_for(&GitTool),
             spec_for(&self.web),
+            spec_for(&TodoTool),
         ];
         #[cfg(unix)]
         specs.push(spec_for(&ShellTool));
@@ -41,6 +42,7 @@ impl ToolExecutor for BuiltinTools {
             "search" => SearchTool.run(input, &ctx).await,
             "git" => GitTool.run(input, &ctx).await,
             "web" => self.web.run(input, &ctx).await,
+            "todo" => TodoTool.run(input, &ctx).await,
             #[cfg(unix)]
             "shell" => ShellTool.run(input, &ctx).await,
             other => ToolResult::Error {

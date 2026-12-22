@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ez_protocol::Event;
 
@@ -9,7 +10,7 @@ use crate::snapshots::Snapshots;
 
 /// One file as a turn found it and as the turn left it. `None` means there was no file.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileSnapshot {
+pub(crate) struct FileSnapshot {
     /// Content before the turn.
     pub before: Option<Vec<u8>>,
     /// Content after the turn's last change to it.
@@ -18,15 +19,21 @@ pub struct FileSnapshot {
 
 /// One turn and the files it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Checkpoint {
+pub(crate) struct Checkpoint {
+    pub mark: TurnMark,
+    /// The files it changed, by absolute path.
+    pub files: BTreeMap<PathBuf, FileSnapshot>,
+}
+
+/// A turn the session can go back to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnMark {
     /// Turn number, counting from 1.
     pub turn: u64,
     /// The message that started the turn.
     pub message_id: String,
     /// The start of that message, for a list.
     pub label: String,
-    /// The files it changed, by absolute path.
-    pub files: BTreeMap<PathBuf, FileSnapshot>,
 }
 
 /// A file a session changed, across a range of turns.
@@ -51,9 +58,15 @@ pub struct RewindOutcome {
     pub kept: Vec<PathBuf>,
 }
 
-/// The checkpoints of one session, oldest first.
+/// The checkpoints of one session, oldest first. A clone is the same list, so the screen can ask what
+/// changed while a turn is still changing it.
 #[derive(Debug, Default, Clone)]
 pub struct CheckpointStore {
+    inner: Arc<Mutex<Inner>>,
+}
+
+#[derive(Debug, Default)]
+struct Inner {
     points: Vec<Checkpoint>,
     disk: Option<Snapshots>,
 }
@@ -62,27 +75,38 @@ impl CheckpointStore {
     /// Opens the checkpoints kept in `dir`, and keeps new ones there.
     pub fn open(dir: PathBuf) -> Self {
         let disk = Snapshots::new(dir);
-        Self {
+        let inner = Inner {
             points: disk.load(),
             disk: Some(disk),
+        };
+        Self {
+            inner: Arc::new(Mutex::new(inner)),
         }
     }
 
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Starts the next turn and returns its number.
-    pub fn begin_turn(&mut self, message_id: impl Into<String>, label: impl Into<String>) -> u64 {
-        let turn = self.points.last().map_or(1, |point| point.turn + 1);
-        self.points.push(Checkpoint {
+    pub fn begin_turn(&self, message_id: impl Into<String>, label: impl Into<String>) -> u64 {
+        let mut inner = self.lock();
+        let turn = inner.points.last().map_or(1, |point| point.mark.turn + 1);
+        let mark = TurnMark {
             turn,
             message_id: message_id.into(),
             label: label.into(),
+        };
+        inner.points.push(Checkpoint {
+            mark,
             files: BTreeMap::new(),
         });
-        self.save();
+        inner.save();
         turn
     }
 
     /// Makes a checkpoint without files for each message of a session that has none on disk.
-    pub(crate) fn adopt(&mut self, events: &[Event]) {
+    pub(crate) fn adopt(&self, events: &[Event]) {
         for event in events {
             match event {
                 Event::MessageUser { message_id, text, .. } => {
@@ -97,8 +121,9 @@ impl CheckpointStore {
     }
 
     /// Notes what a file holds just before the current turn changes it.
-    pub fn record_before(&mut self, path: &Path) {
-        let Some(point) = self.points.last_mut() else {
+    pub fn record_before(&self, path: &Path) {
+        let mut inner = self.lock();
+        let Some(point) = inner.points.last_mut() else {
             return;
         };
         point.files.entry(path.to_path_buf()).or_insert_with(|| {
@@ -109,26 +134,54 @@ impl CheckpointStore {
             }
         });
         // On disk before the change is made, so a crash in between can still be undone.
-        self.save();
+        inner.save();
     }
 
     /// Notes what the file holds now that the turn changed it.
-    pub fn record_after(&mut self, path: &Path) {
-        if let Some(file) = self.points.last_mut().and_then(|point| point.files.get_mut(path)) {
+    pub fn record_after(&self, path: &Path) {
+        let mut inner = self.lock();
+        let file = inner.points.last_mut().and_then(|point| point.files.get_mut(path));
+        if let Some(file) = file {
             file.after = std::fs::read(path).ok();
-            self.save();
+            inner.save();
         }
     }
 
-    /// Every checkpoint, oldest first.
-    pub fn list(&self) -> &[Checkpoint] {
-        &self.points
+    /// Every turn, oldest first.
+    pub fn turns(&self) -> Vec<TurnMark> {
+        self.lock().points.iter().map(|point| point.mark.clone()).collect()
     }
 
     /// The files that differ because of the turns after `turn`, compared with what is on disk now.
     pub fn changes_since(&self, turn: u64) -> Vec<FileChange> {
+        self.lock().changes_since(turn)
+    }
+
+    /// Puts files back as they were at the end of `turn` and forgets the turns after it.
+    pub fn rewind(&self, turn: u64) -> RewindOutcome {
+        let mut inner = self.lock();
+        let mut outcome = RewindOutcome::default();
+        for change in inner.changes_since(turn) {
+            if !change.changed_outside && put_back(&change).is_ok() {
+                outcome.restored.push(change.path);
+            } else {
+                outcome.kept.push(change.path);
+            }
+        }
+        if let Some(disk) = &inner.disk {
+            for point in inner.points.iter().filter(|point| point.mark.turn > turn) {
+                disk.forget(point.mark.turn);
+            }
+        }
+        inner.points.retain(|point| point.mark.turn <= turn);
+        outcome
+    }
+}
+
+impl Inner {
+    fn changes_since(&self, turn: u64) -> Vec<FileChange> {
         let mut found: BTreeMap<&PathBuf, FileChange> = BTreeMap::new();
-        for point in self.points.iter().filter(|point| point.turn > turn) {
+        for point in self.points.iter().filter(|point| point.mark.turn > turn) {
             for (path, file) in &point.files {
                 let change = found.entry(path).or_insert_with(|| FileChange {
                     path: path.clone(),
@@ -148,25 +201,6 @@ impl CheckpointStore {
             })
             .filter(|change| change.before != change.after || change.changed_outside)
             .collect()
-    }
-
-    /// Puts files back as they were at the end of `turn` and forgets the turns after it.
-    pub fn rewind(&mut self, turn: u64) -> RewindOutcome {
-        let mut outcome = RewindOutcome::default();
-        for change in self.changes_since(turn) {
-            if !change.changed_outside && put_back(&change).is_ok() {
-                outcome.restored.push(change.path);
-            } else {
-                outcome.kept.push(change.path);
-            }
-        }
-        if let Some(disk) = &self.disk {
-            for point in self.points.iter().filter(|point| point.turn > turn) {
-                disk.forget(point.turn);
-            }
-        }
-        self.points.retain(|point| point.turn <= turn);
-        outcome
     }
 
     fn save(&self) {

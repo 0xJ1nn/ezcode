@@ -52,6 +52,8 @@ pub enum TranscriptItem {
         started_ms: u64,
         /// Clock reading when the result arrived.
         ended_ms: Option<u64>,
+        /// Whether all of the output is shown.
+        open: bool,
     },
     /// Inline status divider (model switch, rewind, compaction).
     Notice {

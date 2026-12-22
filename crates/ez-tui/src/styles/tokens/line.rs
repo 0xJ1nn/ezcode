@@ -46,7 +46,11 @@ impl TokenLook for Line {
         if let Some(cost) = &view.cost {
             left.push((cost.clone(), pal.ok()));
         }
-        let right = if narrow(width) { Vec::new() } else { acts(pal) };
+        let right = if !view.acts || narrow(width) {
+            Vec::new()
+        } else {
+            acts(pal)
+        };
         vec![Block::Rule(RuleLine { left, right })]
     }
 }

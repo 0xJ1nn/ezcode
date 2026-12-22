@@ -8,15 +8,15 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│╭─ commands ─────────────────────────────────────────────── 1 of 16 ─╮        │
+│╭─ commands ─────────────────────────────────────────────── 1 of 18 ─╮        │
 ││›/rewind     undo files and chat to a turn                          ┃        │
 ││ /models     pick a model or provider                               ┃        │
 ││ /new        start a fresh session                                  ┃        │
-││ /sessions   pick a past session                                    ┃        │
+││ /sessions   pick a past session                                    │        │
 ││ /compact    summarise to free context                              │        │
+││ /diff       review all changes                                     │        │
+││ /commit     commit with a good message                             │        │
 ││ /ask        ask before every change                                │        │
-││ /build      edit, ask before commands                              │        │
-││ /auto       never ask, run everything                              │        │
 ╰╰────────────────────────────────────────────────────────────────────╯────────╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ez › /▌                                                                      │

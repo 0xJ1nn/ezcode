@@ -6,10 +6,11 @@ use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_rewind, advance_onboarding};
+use crate::input::diff::{handle_diff_click, scroll};
 use crate::input::{answers, handle_enter};
 use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
-use crate::store::{AppState, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
+use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
@@ -17,6 +18,8 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         return;
     }
     match mouse.kind {
+        MouseEventKind::ScrollUp if state.screen == Screen::Diff => scroll(state, -3),
+        MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
         MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
         MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
         MouseEventKind::Down(_) => {
@@ -87,6 +90,27 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         return;
     }
+    if let Some(rest) = target.strip_prefix("diff:") {
+        handle_diff_click(state, rest);
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("files:open:") {
+        open_file(state, rest);
+        return;
+    }
+    if let Some(index) = target
+        .strip_prefix("tool:")
+        .and_then(|index| index.parse::<usize>().ok())
+    {
+        if let Some(TranscriptItem::Tool { open, .. }) = state.view.transcript.get_mut(index) {
+            *open = !*open;
+        }
+        return;
+    }
+    if let Some(action) = target.strip_prefix("turn:") {
+        handle_turn(state, action);
+        return;
+    }
     if let Some(rest) = target.strip_prefix("think:") {
         if let Ok(index) = rest.parse::<usize>()
             && let Some(TranscriptItem::Thinking { open, .. }) = state.view.transcript.get_mut(index)
@@ -155,6 +179,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     match target {
+        "key:latest" => state.view.scroll = 0,
         "key:back" => state.screen = Screen::Session,
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
@@ -188,6 +213,65 @@ fn handle_queue(state: &mut AppState, target: &str) {
         "now" => state.push_queued(index, Send::SteerNow),
         "edit" => state.edit_queued(index),
         "drop" => state.drop_queued(index),
+        _ => {}
+    }
+}
+
+/// Opens the diff viewer at one file. The list that comes back from the host keeps it open.
+fn open_file(state: &mut AppState, path: &str) {
+    let known = state
+        .view
+        .changes
+        .files
+        .iter()
+        .position(|entry| entry.file.path == path);
+    let index = known.or_else(|| {
+        // Not looked at before: start from the list the panel has.
+        let entries = state.view.files.iter().map(|file| FileDiff {
+            file: file.clone(),
+            diff: String::new(),
+            changed_outside: false,
+        });
+        let entries: Vec<FileDiff> = entries.collect();
+        state.view.changes.update(entries);
+        state
+            .view
+            .changes
+            .files
+            .iter()
+            .position(|entry| entry.file.path == path)
+    });
+    state.view.changes.show(index.unwrap_or(0));
+    state.run_command(CommandId::Diff);
+}
+
+/// `copy`, `retry` and `fork` on the line that closes the last turn.
+fn handle_turn(state: &mut AppState, action: &str) {
+    let start = state
+        .view
+        .transcript
+        .iter()
+        .rposition(|item| matches!(item, TranscriptItem::User { steer: false, .. }));
+    let turn = &state.view.transcript[start.unwrap_or(0)..];
+    match action {
+        "copy" => {
+            let replies = turn.iter().filter_map(|item| match item {
+                TranscriptItem::Reply { text, .. } => Some(text.trim()),
+                _ => None,
+            });
+            let text = replies.collect::<Vec<_>>().join("\n\n");
+            state.copy(text);
+        }
+        "retry" => {
+            if let Some(TranscriptItem::User { text, .. }) = turn.first() {
+                let text = text.clone();
+                state.send(text, Send::Queue);
+            }
+        }
+        "fork" => {
+            let id = state.view.id.clone();
+            state.push_action(UiAction::ForkSession(id));
+        }
         _ => {}
     }
 }

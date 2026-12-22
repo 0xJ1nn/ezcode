@@ -210,6 +210,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                     failed: false,
                     started_ms: 0,
                     ended_ms: Some(1200),
+                    open: false,
                 },
                 TranscriptItem::Reply {
                     at: "14:02".to_owned(),

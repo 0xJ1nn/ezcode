@@ -41,6 +41,32 @@ pub enum ToolResult {
     },
 }
 
+/// What a session did to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileKind {
+    /// It was not there before.
+    Added,
+    /// Its content changed.
+    Modified,
+    /// It is gone.
+    Deleted,
+}
+
+/// A file that differs from how the session found it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangedFile {
+    /// Its path from the project's folder.
+    pub path: String,
+    /// What happened to it.
+    pub kind: FileKind,
+    /// How many lines were added.
+    pub added: u64,
+    /// How many lines were removed.
+    pub removed: u64,
+}
+
 /// What a crew member is doing, as the crew list shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -203,6 +229,14 @@ pub enum Event {
         /// The model it talks to now.
         model: ModelId,
     },
+    /// The files the session changed, all of them, each time one changes.
+    #[serde(rename = "files.changed")]
+    FilesChanged {
+        /// The session that changed them.
+        session_id: String,
+        /// Every file that differs from how the session found it.
+        files: Vec<ChangedFile>,
+    },
 }
 
 impl Event {
@@ -222,7 +256,8 @@ impl Event {
             | Self::TurnStopped { session_id, .. }
             | Self::SessionRewound { session_id, .. }
             | Self::SessionCompacted { session_id, .. }
-            | Self::ModelSwitched { session_id, .. } => session_id,
+            | Self::ModelSwitched { session_id, .. }
+            | Self::FilesChanged { session_id, .. } => session_id,
         }
     }
 }

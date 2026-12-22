@@ -33,7 +33,11 @@ impl TokenLook for Trace {
         if let Some(cost) = &view.cost {
             left.push((format!("   {cost}"), pal.ok()));
         }
-        let right = if narrow(width) { Vec::new() } else { acts(pal) };
+        let right = if !view.acts || narrow(width) {
+            Vec::new()
+        } else {
+            acts(pal)
+        };
         vec![line(left, right, width, pal)]
     }
 }

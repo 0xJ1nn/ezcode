@@ -49,6 +49,10 @@ pub enum CommandId {
     Usage,
     /// Open Context screen.
     Context,
+    /// See what the session changed.
+    Diff,
+    /// Have the changes committed.
+    Commit,
     /// Show or hide the left panel.
     ToggleLeft,
     /// Show or hide the right panel.
@@ -158,6 +162,24 @@ pub const COMMANDS: &[CommandSpec] = &[
         click_target: "ctx:compact",
         slash: "/compact",
         description: "summarise to free context",
+    },
+    CommandSpec {
+        id: CommandId::Diff,
+        group: CommandGroup::Session,
+        label: "review changes",
+        key: "alt+v",
+        click_target: "files:diff",
+        slash: "/diff",
+        description: "review all changes",
+    },
+    CommandSpec {
+        id: CommandId::Commit,
+        group: CommandGroup::Session,
+        label: "commit",
+        key: "alt+k",
+        click_target: "files:commit",
+        slash: "/commit",
+        description: "commit with a good message",
     },
     CommandSpec {
         id: CommandId::CycleMode,

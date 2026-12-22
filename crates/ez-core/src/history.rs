@@ -51,7 +51,8 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
             | Event::Status { .. }
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
-            | Event::ModelSwitched { .. } => {}
+            | Event::ModelSwitched { .. }
+            | Event::FilesChanged { .. } => {}
         }
     }
     reply.close(&mut out);

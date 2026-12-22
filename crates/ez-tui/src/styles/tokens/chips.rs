@@ -53,7 +53,7 @@ impl TokenLook for Chips {
             chips.push((cost.clone(), String::new(), Hue::Ok));
         }
         let left = chip_segs(&chips, pal);
-        let right = if n { Vec::new() } else { acts(pal) };
+        let right = if !view.acts || n { Vec::new() } else { acts(pal) };
         vec![line(left, right, width, pal)]
     }
 }

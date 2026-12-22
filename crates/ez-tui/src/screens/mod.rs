@@ -3,6 +3,8 @@
 pub mod context;
 pub mod dialogs;
 pub mod dialogs_sessions;
+pub mod diff;
+mod diff_rows_view;
 mod drawn;
 pub mod header;
 pub mod help;
@@ -45,6 +47,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Login => dialogs::draw_login(buf, area, state, pal),
         Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
         Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
+        Screen::Diff => diff::draw_diff(buf, area, state, pal),
         Screen::Usage => tools::draw_usage(buf, area, state, pal),
         Screen::Context => context::draw_context(buf, area, state, pal),
         Screen::Settings => settings::draw_settings(buf, area, state, pal),

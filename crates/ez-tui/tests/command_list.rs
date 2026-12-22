@@ -207,3 +207,21 @@ fn command_list_and_help_snapshots() {
         snapshot(&format!("help_shortcuts_{suffix}_void"), &mut help_shortcuts, w, h);
     }
 }
+
+#[test]
+fn every_key_in_the_registry_runs_its_command() {
+    for spec in COMMANDS {
+        let (modifiers, letter) = match (spec.key.strip_prefix("alt+"), spec.key.strip_prefix('^')) {
+            (Some(letter), _) => (KeyModifiers::ALT, letter),
+            (None, Some(letter)) => (KeyModifiers::CONTROL, letter),
+            (None, None) => continue,
+        };
+        let mut letters = letter.chars();
+        let (Some(letter), None) = (letters.next(), letters.next()) else {
+            continue;
+        };
+        let mut state = new_state(Screen::Session);
+        handle_key(&mut state, KeyEvent::new(KeyCode::Char(letter), modifiers));
+        assert_eq!(state.last_command, Some(spec.id), "{} on {}", spec.label, spec.key);
+    }
+}

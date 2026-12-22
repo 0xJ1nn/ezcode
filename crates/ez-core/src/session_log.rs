@@ -303,7 +303,8 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::SessionRewound { .. }
-            | Event::SessionCompacted { .. } => {}
+            | Event::SessionCompacted { .. }
+            | Event::FilesChanged { .. } => {}
         }
     }
     if title.is_empty() {

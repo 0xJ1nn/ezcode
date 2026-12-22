@@ -2,6 +2,7 @@
 
 pub mod agents_md;
 pub mod bus;
+mod changed_files;
 pub mod checkpoint;
 pub mod clock;
 mod command_parts;
@@ -25,7 +26,8 @@ pub mod styles;
 pub mod turn;
 
 pub use bus::EventBus;
-pub use checkpoint::{Checkpoint, CheckpointStore, FileChange, RewindOutcome};
+pub use changed_files::summary;
+pub use checkpoint::{CheckpointStore, FileChange, RewindOutcome, TurnMark};
 pub use compact::CompactEnd;
 pub use config::{
     Config, ConfigError, LayoutMode, Loaded, Look, Motion, PermissionMode, PermissionRules, WhileWorking,

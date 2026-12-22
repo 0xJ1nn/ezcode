@@ -74,6 +74,7 @@ pub(crate) async fn read_reply(
             | Event::TurnStopped { .. }
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
+            | Event::FilesChanged { .. }
             | Event::ModelSwitched { .. } => {}
         }
         pass_on(event);

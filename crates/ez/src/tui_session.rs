@@ -11,6 +11,7 @@ pub fn build_system_prompt(cwd: &Path) -> String {
     let mut prompt = format!(
         "You are ez, a concise coding assistant working inside {}.\n\
          Use the provided tools (read, write, edit, search, git, web, shell) to inspect files, make targeted edits, and run tests to verify your changes before saying done.\n\
+         For work with three or more steps, keep the todo list current with the todo tool.\n\
          Keep edits minimal, read files before modifying them, and never fabricate command output.",
         cwd.display()
     );

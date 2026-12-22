@@ -6,6 +6,7 @@ use ez_models::Message;
 use ez_protocol::{Event, MemberState, ModelId, TokenUsage};
 
 use crate::bus::EventBus;
+use crate::changed_files::changed_files;
 use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
 use crate::config::PermissionRules;
@@ -71,7 +72,7 @@ impl Session {
             .filter(|event| shapes_conversation(event))
             .cloned()
             .collect();
-        if session.checkpoints.list().is_empty() {
+        if session.checkpoints.turns().is_empty() {
             session.checkpoints.adopt(events);
         }
         if let Some(model) = events.iter().rev().find_map(model_of) {
@@ -128,7 +129,8 @@ impl Session {
     /// Goes back to the end of `turn`: files, conversation and all. 0 is the start of the session.
     /// Returns false, having changed nothing, when there is no later turn.
     pub fn rewind(&mut self, turn: u64) -> bool {
-        let later = self.checkpoints.list().iter().find(|point| point.turn > turn);
+        let turns = self.checkpoints.turns();
+        let later = turns.iter().find(|point| point.turn > turn);
         let Some(message_id) = later.map(|point| point.message_id.clone()) else {
             return false;
         };
@@ -194,6 +196,15 @@ impl Session {
         if shapes_conversation(&event) {
             self.record.push(event);
         }
+    }
+
+    /// Tells what the session changed so far.
+    pub(crate) fn emit_files(&mut self) {
+        let files = changed_files(&self.checkpoints, &self.cwd);
+        self.emit(Event::FilesChanged {
+            session_id: self.id.clone(),
+            files,
+        });
     }
 
     pub(crate) fn emit_status(&mut self, state: MemberState) {

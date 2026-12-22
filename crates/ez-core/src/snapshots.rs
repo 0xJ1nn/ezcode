@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::checkpoint::{Checkpoint, FileSnapshot};
+use crate::checkpoint::{Checkpoint, FileSnapshot, TurnMark};
 
 /// A directory with one `turn-N.json` per turn and one file per distinct content.
 #[derive(Debug, Clone)]
@@ -40,13 +40,13 @@ impl Snapshots {
             files.insert(path.clone(), names);
         }
         let record = Record {
-            turn: point.turn,
-            message_id: point.message_id.clone(),
-            label: point.label.clone(),
+            turn: point.mark.turn,
+            message_id: point.mark.message_id.clone(),
+            label: point.mark.label.clone(),
             files,
         };
         let text = serde_json::to_string(&record).map_err(std::io::Error::other)?;
-        let path = self.record(point.turn);
+        let path = self.record(point.mark.turn);
         let temp = path.with_extension("tmp");
         std::fs::write(&temp, text)?;
         std::fs::rename(temp, path)
@@ -62,7 +62,7 @@ impl Snapshots {
             .filter(|entry| entry.path().extension().is_some_and(|kind| kind == "json"))
             .filter_map(|entry| self.read(&entry.path()))
             .collect();
-        points.sort_by_key(|point| point.turn);
+        points.sort_by_key(|point| point.mark.turn);
         points
     }
 
@@ -90,9 +90,11 @@ impl Snapshots {
             files.insert(path, snapshot);
         }
         Some(Checkpoint {
-            turn: record.turn,
-            message_id: record.message_id,
-            label: record.label,
+            mark: TurnMark {
+                turn: record.turn,
+                message_id: record.message_id,
+                label: record.label,
+            },
             files,
         })
     }

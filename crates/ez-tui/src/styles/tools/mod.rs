@@ -3,12 +3,11 @@
 pub mod badges;
 pub mod cards;
 pub mod columns;
-mod diff;
 pub mod framed;
 mod paint;
 pub mod tree;
 
-use crate::kit::{Block, fmt_duration};
+use crate::kit::{Block, DiffLine, DiffRow, diff_rows, fmt_duration};
 use crate::store::{AppState, TranscriptItem};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
@@ -184,6 +183,7 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
         failed,
         started_ms,
         ended_ms,
+        open,
         ..
     } = item
     else {
@@ -196,7 +196,18 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
     let d = duration.filter(|ms| *ms > 0).map(fmt_duration);
     let t = Some(clock(*started_ms));
     if matches!(name.as_str(), "edit" | "write") {
-        return Some(edit_view(name, arg, output.as_deref(), run, d, t));
+        return Some(edit_view(
+            name,
+            arg,
+            output.as_deref(),
+            Look {
+                run,
+                failed: *failed,
+                open: *open,
+            },
+            d,
+            t,
+        ));
     }
     let hue = if *failed { Hue::Err } else { tool_hue(name) };
     let mark = if run {
@@ -212,8 +223,10 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
         let all: Vec<&str> = out.lines().collect();
         if name == "read" && !failed {
             result = Some(count(all.len(), "line"));
+        } else if name == "todo" && !failed {
+            // The step says it already, and the panel shows the list.
         } else {
-            lines = output_lines(&all);
+            lines = output_lines(&all, *open);
         }
     }
     let waiting = if asking {
@@ -245,9 +258,12 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
     })
 }
 
-/// The first lines of an output, and how many more there are.
-fn output_lines(all: &[&str]) -> Vec<ToolLine> {
-    let shown = 8;
+/// Lines of an output shown before it is opened.
+const SHOWN: usize = 8;
+
+/// The first lines of an output, or all of them once it is opened.
+fn output_lines(all: &[&str], open: bool) -> Vec<ToolLine> {
+    let shown = if open { usize::MAX } else { SHOWN };
     let mut lines: Vec<ToolLine> = all
         .iter()
         .take(shown)
@@ -276,19 +292,47 @@ fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
-fn edit_view(name: &str, arg: &str, output: Option<&str>, run: bool, d: Option<String>, t: Option<String>) -> ToolView {
-    let rows = diff::rows(output.unwrap_or_default());
+/// How far an edit is, and whether its output is opened.
+#[derive(Clone, Copy)]
+struct Look {
+    run: bool,
+    failed: bool,
+    open: bool,
+}
+
+fn edit_view(
+    name: &str,
+    arg: &str,
+    output: Option<&str>,
+    look: Look,
+    d: Option<String>,
+    t: Option<String>,
+) -> ToolView {
+    let rows: Vec<DiffLine> = diff_rows(output.unwrap_or_default())
+        .into_iter()
+        .filter_map(|row| match row {
+            DiffRow::Line(line) => Some(line),
+            DiffRow::Hunk(_) => None,
+        })
+        .collect();
     let changed = |sign| rows.iter().filter(|row| row.sign == sign).count() as u32;
     let (add, del) = (changed('+'), changed('-'));
-    let is_diff = add + del > 0;
+    let is_diff = add + del > 0 && !look.failed;
     let lines = if is_diff {
         rows.iter().map(diff_line).collect()
     } else {
-        output_lines(&output.map(|text| text.lines().collect::<Vec<_>>()).unwrap_or_default())
+        output_lines(
+            &output.map(|text| text.lines().collect::<Vec<_>>()).unwrap_or_default(),
+            look.open,
+        )
     };
     ToolView {
-        hue: Hue::Acc,
-        mark: if run { Mark::Run } else { Mark::Ok },
+        hue: if look.failed { Hue::Err } else { Hue::Acc },
+        mark: match look {
+            Look { run: true, .. } => Mark::Run,
+            Look { failed: true, .. } => Mark::Fail,
+            Look { .. } => Mark::Ok,
+        },
         verb: name.to_owned(),
         arg: arg.to_owned(),
         arg_hue: Some(Hue::Cyan),
@@ -297,21 +341,21 @@ fn edit_view(name: &str, arg: &str, output: Option<&str>, run: bool, d: Option<S
         result: None,
         d,
         t,
-        run,
+        run: look.run,
         lines,
         foldable: output.is_some(),
         link: is_diff.then_some(("full diff", "diff")),
     }
 }
 
-fn diff_line(row: &diff::Row) -> ToolLine {
+fn diff_line(row: &DiffLine) -> ToolLine {
     let (tone, bg) = match row.sign {
         '+' => (Tone::Add, Some(Surface::Tint(Hue::Add))),
         '-' => (Tone::Del, Some(Surface::Tint(Hue::Del))),
         _ => (Tone::Soft, None),
     };
     let sign = if row.sign == '-' { '−' } else { row.sign };
-    let number = row.number.map_or_else(String::new, |n| n.to_string());
+    let number = row.new.or(row.old).map_or_else(String::new, |n| n.to_string());
     ToolLine {
         segs: vec![
             (format!("{number:>3}"), if bg.is_some() { tone } else { Tone::Line }),
@@ -330,6 +374,7 @@ fn verb(name: &str) -> &str {
 fn tool_hue(name: &str) -> Hue {
     match name {
         "read" | "search" | "list" | "explore" => Hue::Cyan,
+        "todo" => Hue::Vio,
         "edit" | "write" => Hue::Acc,
         "run" | "test" | "shell" => Hue::Ok,
         "mcp" => Hue::Rose,

@@ -1,14 +1,16 @@
 //! One session at work: it takes one action after another, and hears the user while a turn runs.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 
-use ez_core::{ApprovalReply, CompactEnd, PermissionMode, Session, SessionStore};
+use ez_core::{ApprovalReply, CheckpointStore, CompactEnd, PermissionMode, Session, SessionStore};
 use ez_protocol::Event;
 use ez_tui::{SessionAction, UiUpdate};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
+use crate::changes_view::file_diffs;
 use crate::host::answers::Answers;
 use crate::host::list_sessions;
 use crate::providers::{Connected, connect};
@@ -80,6 +82,7 @@ impl Runner {
                 SessionAction::Compact => self.work(Work::Compact, &mut actions).await,
                 SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
                 SessionAction::SwitchModel(model) => self.session.switch_model(model),
+                SessionAction::ListChanges => self.changes().send(),
                 SessionAction::ListRewind => {
                     let points = rewind_points(&self.session);
                     let _ = self
@@ -101,6 +104,7 @@ impl Runner {
         };
         let cancel = CancellationToken::new();
         let controls = self.session.controls();
+        let changes = self.changes();
         let answers = &self.answers;
         let turn = do_work(&mut self.session, work, &provider, &self.tools, answers, cancel.clone());
         let mut turn = Box::pin(turn);
@@ -111,6 +115,8 @@ impl Runner {
                 action = actions.recv(), if open => match action {
                     Some(SessionAction::Cancel) => cancel.cancel(),
                     Some(SessionAction::Approve(reply)) => answers.give(reply),
+                    // Asked while a turn runs, this shows the changes as they are made.
+                    Some(SessionAction::ListChanges) => changes.send(),
                     Some(SessionAction::Steer(text)) => controls.steer(text),
                     Some(SessionAction::SteerNow(text)) => controls.steer_now(text),
                     Some(SessionAction::SetMode(mode)) => {
@@ -141,6 +147,15 @@ impl Runner {
         }
     }
 
+    fn changes(&self) -> Changes {
+        Changes {
+            id: self.session.id.clone(),
+            cwd: self.session.cwd.clone(),
+            checkpoints: self.session.checkpoints.clone(),
+            updates: self.updates.clone(),
+        }
+    }
+
     fn connect(&self) -> Option<Connected> {
         let provider = &self.session.model.provider;
         let base_url = self
@@ -159,6 +174,21 @@ impl Runner {
                 None
             }
         }
+    }
+}
+
+/// Tells the screen what the session changed, also while a turn holds the session.
+struct Changes {
+    id: String,
+    cwd: PathBuf,
+    checkpoints: CheckpointStore,
+    updates: mpsc::UnboundedSender<UiUpdate>,
+}
+
+impl Changes {
+    fn send(&self) {
+        let files = file_diffs(&self.checkpoints, &self.cwd);
+        let _ = self.updates.send(UiUpdate::Changes(self.id.clone(), files));
     }
 }
 

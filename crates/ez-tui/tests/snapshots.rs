@@ -107,6 +107,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             failed: false,
             started_ms: 0,
             ended_ms: Some(1000),
+            open: false,
         },
         TranscriptItem::Reply {
             at: "14:02".to_owned(),

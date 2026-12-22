@@ -2,11 +2,11 @@
 
 use ez_core::PermissionMode;
 use ez_core::clock::new_session_id;
-use ez_protocol::{MemberState, ModelId, TokenUsage};
+use ez_protocol::{ChangedFile, MemberState, ModelId, TokenUsage};
 
 use crate::prompt::paste::PasteTag;
 use crate::screens::DrawnItems;
-use crate::store::{PendingApproval, RewindPoint, TranscriptItem};
+use crate::store::{Changes, PendingApproval, RewindPoint, TodoItem, TranscriptItem};
 
 /// What a session nobody has written in is called.
 pub const UNTITLED: &str = "new session";
@@ -54,6 +54,12 @@ pub struct SessionView {
     pub input_cursor: usize,
     /// Prompts queued while a turn is running.
     pub queued: Vec<String>,
+    /// The model's own list of steps.
+    pub todo: Vec<TodoItem>,
+    /// Files that differ from how the session found them.
+    pub files: Vec<ChangedFile>,
+    /// The diff viewer.
+    pub changes: Changes,
     /// Messages on their way into the running turn.
     pub steering: Vec<String>,
     /// Active permission prompt awaiting a reply.
@@ -68,6 +74,8 @@ pub struct SessionView {
     pub turn_start_usage: TokenUsage,
     /// Cost before the active turn started.
     pub turn_start_cost: f64,
+    /// How many lines the transcript had when it was last drawn.
+    pub lines_drawn: usize,
     /// How the finished items look, kept between frames.
     pub drawn: DrawnItems,
     /// Whether a turn ended while another session was on screen.
@@ -108,6 +116,9 @@ impl SessionView {
             slash_closed: false,
             input_cursor: 0,
             queued: Vec::new(),
+            todo: Vec::new(),
+            files: Vec::new(),
+            changes: Changes::default(),
             steering: Vec::new(),
             pending_approval: None,
             rewind_points: Vec::new(),
@@ -115,6 +126,7 @@ impl SessionView {
             turn_started_ms: None,
             turn_start_usage: none,
             turn_start_cost: 0.0,
+            lines_drawn: 0,
             drawn: DrawnItems::default(),
             done_unseen: false,
         }

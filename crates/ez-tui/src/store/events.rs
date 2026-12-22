@@ -4,8 +4,9 @@ use ez_models::{Catalog, switch_model};
 use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
 
 use crate::kit::{tilde, time_of_day};
+use crate::store::todo_steps::read_todo;
 use crate::store::view::UNTITLED;
-use crate::store::{AppState, Mark, SessionView, TranscriptItem, tool_text};
+use crate::store::{AppState, Mark, Screen, SessionAction, SessionView, TranscriptItem, tool_text};
 
 /// What a session needs to know of the rest of the app to take in an event.
 #[derive(Clone, Copy)]
@@ -28,7 +29,11 @@ impl AppState {
             catalog: &self.catalog,
         };
         if event.session_id() == self.view.id {
+            let files = matches!(event, Event::FilesChanged { .. });
             self.view.apply(event, now);
+            if files && self.screen == Screen::Diff {
+                self.tell(SessionAction::ListChanges);
+            }
             return;
         }
         let hidden = self.tabs.hidden_mut().find(|view| view.id == event.session_id());
@@ -130,6 +135,11 @@ impl SessionView {
                 call_id, name, input, ..
             } => {
                 self.finish_thinking(now.tick_ms);
+                if name == "todo"
+                    && let Some(todo) = read_todo(&input)
+                {
+                    self.todo = todo;
+                }
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
                     arg: tool_text::subject(&name, &input),
@@ -138,6 +148,7 @@ impl SessionView {
                     failed: false,
                     started_ms: now.tick_ms,
                     ended_ms: None,
+                    open: false,
                 });
             }
             Event::ToolResultEvent { call_id, result, .. } => {
@@ -199,6 +210,7 @@ impl SessionView {
                     text: rewound(turn, restored.len(), &kept),
                 });
             }
+            Event::FilesChanged { files, .. } => self.files = files,
             Event::ModelSwitched { model, .. } => {
                 let notice = switch_model(&self.model, &model, self.usage.cache_read_tokens);
                 self.model = model;
