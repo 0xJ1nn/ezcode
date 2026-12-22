@@ -4,7 +4,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::commands::filter_commands;
+use crate::commands::{CommandSpec, filter_commands};
 use crate::kit::{dim_backdrop, fill, pad, put_center, put_segs, put_str, rounded_box};
 use crate::screens::session::draw_session;
 use crate::store::AppState;
@@ -29,7 +29,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
 pub fn draw_help(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_session(buf, area, state, pal);
     dim_backdrop(buf, pal);
-    let bw = 92_u16.min(area.width.saturating_sub(2)).max(24);
+    let bw = 100_u16.min(area.width.saturating_sub(2)).max(24);
     let bh = 34_u16.min(area.height.saturating_sub(2)).max(10);
     let bx = area.x + area.width.saturating_sub(bw) / 2;
     let by = area.y + area.height.saturating_sub(bh) / 2;
@@ -108,30 +108,33 @@ fn draw_commands(buf: &mut Buffer, d: Rect, state: &mut AppState, pal: Palette) 
     let per = if two { rows.min(list.len().div_ceil(2)) } else { rows };
     let slots = if two { per * 2 } else { rows };
     let cw = if two { d.width / 2 - 1 } else { d.width };
+    let names = list.iter().map(|cmd| name(cmd).chars().count()).max().unwrap_or(0) + 2;
     for (idx, cmd) in list.iter().take(slots).enumerate() {
         let cx = d.x + (idx / per) as u16 * (cw + 2);
         let cy = d.y + 5 + (idx % per) as u16;
         if cy >= d.y + d.height {
             break;
         }
-        let name = if cmd.slash.is_empty() { cmd.label } else { cmd.slash };
-        let heading = if name.chars().count() >= 11 {
-            format!("{name}  ")
-        } else {
-            pad(name, 11)
-        };
         put_segs(
             buf,
             cx,
             cy,
             cw,
-            &[(heading, pal.cyan()), (cmd.description.to_owned(), pal.text())],
+            &[
+                (pad(name(cmd), names), pal.cyan()),
+                (cmd.description.to_owned(), pal.text()),
+            ],
         );
     }
     if !two && list.len() > rows {
         let more = format!("↓ {} more", list.len() - rows);
         put_str(buf, d.x, d.y + d.height - 1, d.width, &more, pal.dim());
     }
+}
+
+/// What to type for a command, or what it is called when it has no slash name.
+fn name(cmd: &CommandSpec) -> &'static str {
+    if cmd.slash.is_empty() { cmd.label } else { cmd.slash }
 }
 
 fn draw_shortcuts(buf: &mut Buffer, d: Rect, pal: Palette) {

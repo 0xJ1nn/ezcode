@@ -74,7 +74,7 @@ pub fn wrap(text: &str, cursor: usize, width: usize) -> Wrapped {
         starts.push(start);
         lines.push(chars[start..end.min(chars.len())].iter().collect());
         start = if soft { end } else { end + 1 };
-        if end >= chars.len() {
+        if end >= chars.len() && !soft {
             break;
         }
     }
@@ -176,6 +176,13 @@ mod tests {
             assert!(w.row < w.lines.len(), "row {cursor}");
             assert!(w.col <= 7, "col {cursor}: {}", w.col);
         }
+    }
+
+    #[test]
+    fn a_space_that_fills_the_line_moves_the_caret_down() {
+        let w = wrap("hello ", 6, 5);
+        assert_eq!(w.lines, vec!["hello ".to_owned(), String::new()]);
+        assert_eq!((w.row, w.col), (1, 0));
     }
 
     #[test]

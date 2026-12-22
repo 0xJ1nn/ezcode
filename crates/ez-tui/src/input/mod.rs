@@ -9,8 +9,7 @@ use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
-use crate::prompt::slash;
-use crate::prompt::wrap;
+use crate::prompt::{self, slash};
 use crate::store::{AppState, Screen, TranscriptItem, UiAction};
 
 /// Handles one crossterm key event and updates `state`.
@@ -169,12 +168,8 @@ fn handle_escape(state: &mut AppState) {
 
 fn handle_up(state: &mut AppState) {
     if prompt_screen(state.screen) {
-        if !state.input.is_empty() {
-            let width = usize::from(state.prompt_wrap_width.max(1));
-            if let Some(cursor) = wrap::move_vertical(&state.input, state.input_cursor, width, false) {
-                state.input_cursor = cursor;
-                return;
-            }
+        if !state.input.is_empty() && prompt::move_caret(state, false) {
+            return;
         }
         if state.screen == Screen::Session || !state.input.is_empty() {
             state.history_prev();
@@ -186,12 +181,8 @@ fn handle_up(state: &mut AppState) {
 
 fn handle_down(state: &mut AppState) {
     if prompt_screen(state.screen) {
-        if !state.input.is_empty() {
-            let width = usize::from(state.prompt_wrap_width.max(1));
-            if let Some(cursor) = wrap::move_vertical(&state.input, state.input_cursor, width, true) {
-                state.input_cursor = cursor;
-                return;
-            }
+        if !state.input.is_empty() && prompt::move_caret(state, true) {
+            return;
         }
         if state.screen == Screen::Session || !state.input.is_empty() {
             state.history_next();

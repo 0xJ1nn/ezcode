@@ -238,3 +238,32 @@ fn tall_prompt_snapshots() {
         snapshot(name, &mut state, w, h);
     }
 }
+
+#[test]
+fn up_and_down_step_over_a_folded_paste_where_it_is_drawn() {
+    let mut state = state();
+    let log = (1..=48).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
+    handle_paste(&mut state, &log);
+    type_text(&mut state, " after\ntwenty columns along");
+    render_text(&mut state, 100, 30);
+    let end = state.input_cursor;
+    press(&mut state, KeyCode::Up);
+    // Column 20 of `[pasted 48 lines] after` is the `t`: the tag counts as one, then ` af`.
+    assert_eq!(state.input_cursor, 4);
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.input_cursor, end);
+}
+
+#[test]
+fn a_sent_message_keeps_its_line_breaks() {
+    let mut state = state();
+    state.transcript = vec![TranscriptItem::User {
+        at: "14:02".to_owned(),
+        text: "Rules:\n- verify first\n\n  indented".to_owned(),
+    }];
+    let text = render_text(&mut state, 100, 30);
+    let rows: Vec<&str> = text.lines().collect();
+    let first = rows.iter().position(|row| row.contains("› Rules:")).unwrap_or_default();
+    assert!(rows[first + 1].contains("  - verify first"), "{text}");
+    assert!(rows[first + 3].contains("    indented"), "{text}");
+}

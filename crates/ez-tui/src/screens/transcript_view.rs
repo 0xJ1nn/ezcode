@@ -9,6 +9,7 @@ use crate::kit::{
     Block, FrameBlock, FrameCtx, FrameRow, FrameSpec, Line, RuleLine, Segs, draw_frame, plain, put_segs, put_segs_on,
     put_str, tint_rect,
 };
+use crate::prompt::wrap::wrap;
 use crate::screens::transcript_markdown::{MdBlock, code_line, inline_segs, parse_markdown, wrap_segs};
 use crate::store::{AppState, TranscriptItem};
 use crate::styles::DrawCtx;
@@ -203,18 +204,17 @@ fn lr(mut left: Segs, right: &str, right_style: Style, width: usize, pal: Palett
 
 fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
     let iw = ctx.w.saturating_sub(4).max(1);
-    let wrapped = wrap_segs(&[(text.to_owned(), pal.ink())], iw.saturating_sub(12).max(1), 0, pal);
+    // Wrapped as the prompt wraps it, so a message looks the way it was written.
+    let wrapped = wrap(&text.replace('\t', "  "), 0, iw.saturating_sub(12).max(1));
     let mut rows: Vec<Segs> = Vec::new();
-    for (idx, segs) in wrapped.into_iter().enumerate() {
-        if idx == 0 {
-            let mut line = vec![("› ".to_owned(), pal.acc_bold())];
-            line.extend(segs);
-            rows.push(lr(line, right_time(at, ctx.timestamps), pal.line(), iw, pal));
+    for (idx, line) in wrapped.lines.iter().enumerate() {
+        let body = (line.trim_end().to_owned(), pal.ink());
+        rows.push(if idx == 0 {
+            let first = vec![("› ".to_owned(), pal.acc_bold()), body];
+            lr(first, right_time(at, ctx.timestamps), pal.line(), iw, pal)
         } else {
-            let mut line = vec![("  ".to_owned(), pal.text())];
-            line.extend(segs);
-            rows.push(line);
-        }
+            vec![("  ".to_owned(), pal.text()), body]
+        });
     }
     let card = |segs: Segs| {
         Block::Line(Line {

@@ -21,7 +21,10 @@ pub fn lines(text: &str) -> usize {
 
 /// Display label for a folded paste.
 pub fn label(text: &str) -> String {
-    format!("[pasted {} lines]", lines(text))
+    match lines(text) {
+        1 => "[pasted 1 line]".to_owned(),
+        n => format!("[pasted {n} lines]"),
+    }
 }
 
 /// Picks an unused private-use token for a new tag.
@@ -100,6 +103,22 @@ pub fn display(input: &str, cursor: usize, tags: &[PasteTag]) -> (String, Vec<Op
     (out, map, display_cursor)
 }
 
+/// Turns a caret in the display text back into one in `input`. Inside a tag it lands on the nearer side.
+pub fn stored_cursor(input: &str, tags: &[PasteTag], shown: usize) -> usize {
+    let mut at = 0usize;
+    for (idx, ch) in input.chars().enumerate() {
+        let width = tags
+            .iter()
+            .find(|tag| tag.token == ch)
+            .map_or(1, |tag| label(&tag.text).chars().count());
+        if shown < at + width {
+            return if (shown - at) * 2 > width { idx + 1 } else { idx };
+        }
+        at += width;
+    }
+    input.chars().count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +189,23 @@ mod tests {
         tags.retain(|tag| tag.token != token);
         assert_eq!(kept, "xy");
         assert!(tags.is_empty());
+    }
+
+    #[test]
+    fn a_long_single_line_is_one_line() {
+        assert_eq!(label(&"x".repeat(151)), "[pasted 1 line]");
+    }
+
+    #[test]
+    fn a_caret_inside_a_tag_goes_to_its_nearer_side() {
+        let tags = [PasteTag {
+            token: '\u{E000}',
+            text: sample(3),
+        }];
+        let input = "a\u{E000}b";
+        assert_eq!(stored_cursor(input, &tags, 0), 0);
+        assert_eq!(stored_cursor(input, &tags, 3), 1);
+        assert_eq!(stored_cursor(input, &tags, 15), 2);
+        assert_eq!(stored_cursor(input, &tags, 99), 3);
     }
 }
