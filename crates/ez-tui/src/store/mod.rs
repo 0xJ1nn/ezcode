@@ -349,22 +349,6 @@ impl AppState {
         self.pending_actions.push(action);
     }
 
-    /// Builds a `UiAction::SaveConfig` snapshot from the current UI settings.
-    pub fn save_config_action(&self) -> UiAction {
-        UiAction::SaveConfig {
-            look: self.look,
-            motion: self.motion,
-            layout: self.layout_mode,
-            mouse: self.mouse_enabled,
-            timestamps: self.timestamps,
-            permission_mode: self.permission_mode,
-            provider: self.model.provider.clone(),
-            model: self.model.id.clone(),
-            onboarded: self.onboarded,
-            styles: self.styles.clone(),
-        }
-    }
-
     /// Registers one clickable rectangle for pointer hit-testing.
     pub fn add_hit(&mut self, rect: Rect, target: impl Into<String>) {
         self.hits.push(HitTarget {

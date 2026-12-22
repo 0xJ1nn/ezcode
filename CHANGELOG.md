@@ -14,5 +14,7 @@ version and date, and its text becomes the GitHub release notes.
 - A provider `ez` does not know needs a `base_url`; its key is never sent to another provider's address. (#91)
 - Questions are answered with a letter and Enter, or a click, so typing a reply never allows anything. A longer reply refuses the call and goes to the model. The question shows all of a command or edit. (#88)
 - `always` allows exactly the command shown. A rule such as `npm *` no longer covers a second command joined to it, and a deny rule reaches every command and every spelling of a path. (#93)
+- Changing a setting writes only that setting to your config file and keeps your comments. (#85)
+- A project's own config can choose a look or a model and ask for more care. It can no longer set `base_url`, allow commands or loosen the permission mode; `ez` says when it left something out. (#85)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

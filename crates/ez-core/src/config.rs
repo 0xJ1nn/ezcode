@@ -6,6 +6,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::jsonc::strip_jsonc;
+use crate::jsonc_edit::set;
+use crate::project_config::keep_safe;
 use crate::styles::StyleChoices;
 
 /// Visual theme selection for the terminal UI.
@@ -118,6 +121,15 @@ impl Default for Config {
     }
 }
 
+/// A loaded config, and what a project asked for that only the user may decide.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    /// The config to run with.
+    pub config: Config,
+    /// Keys in the project's file that were left out.
+    pub ignored: Vec<&'static str>,
+}
+
 /// Errors raised when reading or parsing configuration JSONC files.
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -153,42 +165,51 @@ impl Config {
         Some(base.join("ezcode").join("config.jsonc"))
     }
 
-    /// Loads defaults, merges user config, then merges `.ezcode/config.jsonc` under `project_dir`.
-    pub fn load(user_path: Option<&Path>, project_dir: &Path) -> Result<Self, ConfigError> {
+    /// Loads defaults, then the user's file, then what a project's `.ezcode/config.jsonc` may set.
+    pub fn load(user_path: Option<&Path>, project_dir: &Path) -> Result<Loaded, ConfigError> {
         let mut merged = serde_json::to_value(Self::default()).unwrap_or_default();
+        let mut last = "the defaults".to_owned();
         if let Some(path) = user_path
             && path.exists()
         {
-            let value = parse_jsonc_file(path)?;
-            merge_objects(&mut merged, value);
+            merge_objects(&mut merged, parse_jsonc_file(path)?);
+            last = path.display().to_string();
         }
+        let mut ignored = Vec::new();
         let project_path = project_dir.join(".ezcode").join("config.jsonc");
         if project_path.exists() {
-            let value = parse_jsonc_file(&project_path)?;
-            merge_objects(&mut merged, value);
+            let mut project = parse_jsonc_file(&project_path)?;
+            ignored = keep_safe(&mut project, &merged);
+            merge_objects(&mut merged, project);
+            last = project_path.display().to_string();
         }
-        serde_json::from_value(merged).map_err(|error| ConfigError::Parse {
-            path: project_path.display().to_string(),
-            message: error.to_string(),
-        })
-    }
-
-    /// Writes `self` as pretty JSONC to `path`, creating parent directories when needed.
-    pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| ConfigError::Io {
-                path: parent.display().to_string(),
-                source,
-            })?;
-        }
-        let text = serde_json::to_string_pretty(self).map_err(|error| ConfigError::Parse {
-            path: path.display().to_string(),
+        let config = serde_json::from_value(merged).map_err(|error| ConfigError::Parse {
+            path: last,
             message: error.to_string(),
         })?;
-        std::fs::write(path, format!("{text}\n")).map_err(|source| ConfigError::Io {
+        Ok(Loaded { config, ignored })
+    }
+
+    /// Writes what differs between `self` and `next` into the file at `path`, and nothing else.
+    pub fn save_changes(&self, next: &Self, path: &Path) -> Result<(), ConfigError> {
+        let parse = |message: String| ConfigError::Parse {
+            path: path.display().to_string(),
+            message,
+        };
+        let io = |source: std::io::Error| ConfigError::Io {
             path: path.display().to_string(),
             source,
-        })
+        };
+        let mut text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(io(error)),
+        };
+        let value = |config: &Self| serde_json::to_value(config).map_err(|error| parse(error.to_string()));
+        for (keys, value) in changes(&value(self)?, &value(next)?) {
+            text = set(&text, &keys, &value).map_err(parse)?;
+        }
+        write_whole(path, &text).map_err(io)
     }
 }
 
@@ -219,91 +240,35 @@ fn merge_objects(base: &mut serde_json::Value, overlay: serde_json::Value) {
     }
 }
 
-/// Strips `//` line comments, `/* ... */` block comments, and trailing commas from JSONC text.
-pub fn strip_jsonc(input: &str) -> String {
-    let mut no_comments = String::with_capacity(input.len());
-    let chars: Vec<char> = input.chars().collect();
-    let mut i = 0;
-    let mut in_string = false;
-    while i < chars.len() {
-        let ch = chars[i];
-        if in_string {
-            no_comments.push(ch);
-            if ch == '\\' && i + 1 < chars.len() {
-                no_comments.push(chars[i + 1]);
-                i += 2;
-                continue;
+/// The keys whose values differ, as paths into the file.
+fn changes(before: &serde_json::Value, after: &serde_json::Value) -> Vec<(Vec<String>, serde_json::Value)> {
+    let (Some(before), Some(after)) = (before.as_object(), after.as_object()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (key, next) in after {
+        let old = before.get(key).unwrap_or(&serde_json::Value::Null);
+        if old.is_object() && next.is_object() {
+            for (mut path, value) in changes(old, next) {
+                path.insert(0, key.clone());
+                out.push((path, value));
             }
-            if ch == '"' {
-                in_string = false;
-            }
-            i += 1;
-            continue;
+        } else if old != next {
+            out.push((vec![key.clone()], next.clone()));
         }
-        if ch == '"' {
-            in_string = true;
-            no_comments.push(ch);
-            i += 1;
-            continue;
-        }
-        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
-            while i < chars.len() && chars[i] != '\n' {
-                i += 1;
-            }
-            continue;
-        }
-        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
-            i += 2;
-            while i + 1 < chars.len() && !(chars[i] == '*' && chars[i + 1] == '/') {
-                i += 1;
-            }
-            i = (i + 2).min(chars.len());
-            continue;
-        }
-        no_comments.push(ch);
-        i += 1;
-    }
-    strip_trailing_commas(&no_comments)
-}
-
-fn strip_trailing_commas(input: &str) -> String {
-    let chars: Vec<char> = input.chars().collect();
-    let mut out = String::with_capacity(input.len());
-    let mut i = 0;
-    let mut in_string = false;
-    while i < chars.len() {
-        let ch = chars[i];
-        if in_string {
-            out.push(ch);
-            if ch == '\\' && i + 1 < chars.len() {
-                out.push(chars[i + 1]);
-                i += 2;
-                continue;
-            }
-            if ch == '"' {
-                in_string = false;
-            }
-            i += 1;
-            continue;
-        }
-        if ch == '"' {
-            in_string = true;
-            out.push(ch);
-            i += 1;
-            continue;
-        }
-        if ch == ',' {
-            let mut j = i + 1;
-            while j < chars.len() && chars[j].is_whitespace() {
-                j += 1;
-            }
-            if j < chars.len() && matches!(chars[j], '}' | ']') {
-                i += 1;
-                continue;
-            }
-        }
-        out.push(ch);
-        i += 1;
     }
     out
+}
+
+/// Replaces the file in one step, so a crash leaves the old one. A linked file stays a link.
+fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let temp = target.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&temp, text)?;
+    std::fs::rename(&temp, &target).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temp);
+    })
 }
