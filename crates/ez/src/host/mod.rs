@@ -143,14 +143,11 @@ impl Host {
 
     /// Passes an action to its session, starting the session when this is the first one.
     fn tell(&mut self, id: String, action: SessionAction) {
-        match &action {
-            // What the user picks in one session is what the next one starts with.
-            SessionAction::SetMode(mode) => self.cfg.permissions.mode = *mode,
-            SessionAction::SwitchModel(model) => {
-                self.cfg.provider = model.provider.clone();
-                self.cfg.model = model.id.clone();
-            }
-            _ => {}
+        // The next session starts with the model picked last, but always in the mode of the config:
+        // working without questions is chosen for one session, not for all that follow.
+        if let SessionAction::SwitchModel(model) = &action {
+            self.cfg.provider = model.provider.clone();
+            self.cfg.model = model.id.clone();
         }
         if let Some(runner) = self.running.get(&id) {
             let _ = runner.send(action);

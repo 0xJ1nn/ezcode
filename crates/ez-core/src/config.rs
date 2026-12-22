@@ -52,7 +52,7 @@ pub enum LayoutMode {
     Wide,
 }
 
-/// Permission mode available in v0.1 (`Plan` and `Auto` arrive in v0.2).
+/// What a session may do without asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMode {
@@ -61,6 +61,8 @@ pub enum PermissionMode {
     /// Allows file edits inside the project; asks before shell and git commits.
     #[default]
     Build,
+    /// Never asks. Deny rules still refuse.
+    Auto,
 }
 
 /// Permission rule lists configured by the user or project.

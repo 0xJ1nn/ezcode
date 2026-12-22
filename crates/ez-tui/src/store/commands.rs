@@ -1,8 +1,7 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
-use ez_core::PermissionMode;
-
 use crate::commands::CommandId;
+use crate::modes;
 use crate::store::{AppState, Screen, SessionAction, TranscriptItem};
 
 impl AppState {
@@ -44,13 +43,8 @@ impl AppState {
                 self.find_open = !self.find_open;
                 self.screen = Screen::Session;
             }
-            CommandId::CycleMode => {
-                self.view.mode = match self.view.mode {
-                    PermissionMode::Ask => PermissionMode::Build,
-                    PermissionMode::Build => PermissionMode::Ask,
-                };
-                self.tell(SessionAction::SetMode(self.view.mode));
-            }
+            CommandId::CycleMode => self.set_mode(modes::next(self.view.mode)),
+            CommandId::SetMode(mode) => self.set_mode(mode),
             CommandId::Compact => {
                 self.view
                     .transcript

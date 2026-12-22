@@ -12,6 +12,7 @@ use ez_protocol::MemberState;
 
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
+use crate::modes::MODES;
 use crate::prompt::{self, slash};
 use crate::store::{AppState, Screen, SessionAction};
 
@@ -19,6 +20,9 @@ use crate::store::{AppState, Screen, SessionAction};
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if state.screen == Screen::Intro {
         state.screen = Screen::QuickStart;
+        return;
+    }
+    if handle_mode_menu(state, key) {
         return;
     }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
@@ -69,6 +73,25 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         }
         _ => {}
     }
+}
+
+/// While the mode menu is open, arrows move in it and Enter picks. Any other key closes it and does its
+/// usual work.
+fn handle_mode_menu(state: &mut AppState, key: KeyEvent) -> bool {
+    let Some(picked) = state.mode_menu else {
+        return false;
+    };
+    match key.code {
+        KeyCode::Up => state.mode_menu = Some(picked.saturating_sub(1)),
+        KeyCode::Down => state.mode_menu = Some((picked + 1).min(MODES.len() - 1)),
+        KeyCode::Enter => state.set_mode(MODES[picked.min(MODES.len() - 1)].mode),
+        KeyCode::Esc => state.mode_menu = None,
+        _ => {
+            state.mode_menu = None;
+            return false;
+        }
+    }
+    true
 }
 
 fn handle_control_key(state: &mut AppState, key: KeyEvent) {

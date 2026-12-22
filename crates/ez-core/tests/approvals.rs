@@ -73,3 +73,29 @@ fn always_allows_exactly_what_was_shown() {
     let untrusted = Question::new("shell", "rm *.log", &json!({}), true);
     assert!(!controls.always_allows(&untrusted));
 }
+
+#[test]
+fn auto_never_asks_but_a_deny_rule_still_refuses() {
+    let auto = PermissionRules {
+        mode: PermissionMode::Auto,
+        ..rules(&[], &["git push*"])
+    };
+    let calls = [
+        ("shell", json!({ "command": "rm -rf build && npm test > log.txt" })),
+        ("edit", json!({ "path": "src/lib.rs" })),
+        ("web", json!({ "url": "https://example.com" })),
+        ("git", json!({ "action": "commit", "message": "x" })),
+    ];
+    for (name, input) in calls {
+        for untrusted in [false, true] {
+            let call = CallCheck {
+                name,
+                input: &input,
+                cwd: Path::new("/work"),
+                untrusted,
+            };
+            assert_eq!(check_permission(&auto, call), Decision::Allow, "{name}");
+        }
+    }
+    assert!(matches!(shell(&auto, "npm test && git push"), Decision::Deny { .. }));
+}

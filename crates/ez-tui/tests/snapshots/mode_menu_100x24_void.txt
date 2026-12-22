@@ -1,0 +1,24 @@
+ ›ez  ~/checkout main                                                                               
+  · new session ×    +                                               ╭─ now · ready ─────────── × ─╮
+╭─━━━━━━━━━━━━━━━────────────────────────────────────────── turn 1 ─╮│· your turn                  │
+│ · ready                                                           │╰─────────────────────────────╯
+│                                                                   │╭─ context ───────── compact ─╮
+│                                                                   ││▕━━━━━━━━━━━━ 4%             │
+│                                                                   ││fake/scripted                │
+│                                                                   │╰─────────────────────────────╯
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│╭─ what it may do ─────────────────────────────────────────────╮   │                               
+││ ○ Ask            asks before every change and command        │   │                               
+╰│ ● Build          edits files, asks before commands           │───╯                               
+╭│ ○ Auto           no questions, runs everything               │───╮                               
+│╰──────────────────────────────────────────────────────────────╯   │                               
+╰───────────────────────────────────────────────────────────────────╯                               
+  Build ▾   scripted ▾                                   ━━━━━━━━ 4%   $0.00    / commands   ? help 

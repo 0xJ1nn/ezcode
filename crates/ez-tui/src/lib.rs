@@ -5,6 +5,7 @@ pub mod commands;
 pub mod input;
 pub mod kit;
 pub mod layout;
+pub mod modes;
 pub mod prompt;
 pub mod screens;
 pub mod store;

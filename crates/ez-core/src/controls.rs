@@ -34,10 +34,15 @@ impl Controls {
         lock(&self.rules).mode = mode;
     }
 
-    /// Allows exactly what a question asked, for the rest of the session. It is not a pattern: a `*`
-    /// in a command stays a star.
+    /// Allows exactly what a question asked, until the next message from the user. It is not a
+    /// pattern: a `*` in a command stays a star.
     pub fn always_allow(&self, question: &Question) {
         lock(&self.always).insert((question.verb, question.target.clone()));
+    }
+
+    /// Ends every "always": it was given for the task at hand.
+    pub(crate) fn forget_always(&self) {
+        lock(&self.always).clear();
     }
 
     /// Whether the user already said "always" to exactly this.

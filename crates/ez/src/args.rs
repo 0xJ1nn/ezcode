@@ -96,11 +96,12 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
             }
             "--mode" => {
                 i += 1;
-                let val = raw.get(i).ok_or_else(|| "--mode needs ask or build".to_owned())?;
+                let val = raw.get(i).ok_or_else(|| "--mode needs ask, build or auto".to_owned())?;
                 args.mode = Some(match val.as_str() {
                     "ask" => PermissionMode::Ask,
                     "build" => PermissionMode::Build,
-                    other => return Err(format!("unknown mode `{other}`; use ask or build")),
+                    "auto" => PermissionMode::Auto,
+                    other => return Err(format!("unknown mode `{other}`; use ask, build or auto")),
                 });
             }
             "--layout" => {
