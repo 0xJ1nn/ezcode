@@ -62,13 +62,13 @@ fn config_merges_jsonc_user_and_project_files_and_emits_schema() {
     let root = temp_dir("config");
     let user_cfg = root.join("user.jsonc");
     let proj_dir = root.join("proj");
-    let _ = std::fs::create_dir_all(proj_dir.join(".ezcode"));
+    let _ = std::fs::create_dir_all(proj_dir.join(".ez"));
     let _ = std::fs::write(
         &user_cfg,
         "{\n  // user theme\n  \"look\": \"paper\",\n  \"layout\": \"wide\",\n}\n",
     );
     let _ = std::fs::write(
-        proj_dir.join(".ezcode/config.jsonc"),
+        proj_dir.join(".ez/config.jsonc"),
         "{\n  /* project override */\n  \"look\": \"term16\",\n  \"permissions\": { \"mode\": \"ask\", },\n}\n",
     );
     let cfg = Config::load(Some(&user_cfg), &proj_dir).map(|loaded| loaded.config);
@@ -168,7 +168,7 @@ fn agents_md_loads_user_then_root_to_cwd() {
     let _ = std::fs::write(&user, "global rule");
     let _ = std::fs::write(repo.join("AGENTS.md"), "repo rule");
     let _ = std::fs::write(sub.join("AGENTS.md"), "app rule");
-    let combined = combine_agents_md(&load_agents_md(Some(&user), &sub));
+    let combined = combine_agents_md(&load_agents_md(&[user], &sub));
     let gi = combined.find("global rule").unwrap_or(usize::MAX);
     let ri = combined.find("repo rule").unwrap_or(usize::MAX);
     let ai = combined.find("app rule").unwrap_or(usize::MAX);
@@ -264,13 +264,13 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
     let root = temp_dir("styles-config");
     let user_cfg = root.join("user.jsonc");
     let proj_dir = root.join("proj");
-    let _ = std::fs::create_dir_all(proj_dir.join(".ezcode"));
+    let _ = std::fs::create_dir_all(proj_dir.join(".ez"));
     let _ = std::fs::write(
         &user_cfg,
         "{\n  \"look\": \"paper\",\n  \"styles\": { \"bar\": \"labels\" },\n}\n",
     );
     let _ = std::fs::write(
-        proj_dir.join(".ezcode/config.jsonc"),
+        proj_dir.join(".ez/config.jsonc"),
         "{\n  \"styles\": { \"tabs\": \"boxes\" },\n}\n",
     );
     let cfg = Config::load(Some(&user_cfg), &proj_dir).map(|loaded| loaded.config);

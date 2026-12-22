@@ -166,7 +166,7 @@ fn build_asks_before_it_changes_what_runs_later() {
         ".git/hooks/pre-commit",
         "./x/../.git/config",
         ".GIT/config",
-        ".ezcode/config.jsonc",
+        ".ez/config.jsonc",
         ".vscode/tasks.json",
         "sub/.envrc",
         ".zshrc",
@@ -189,10 +189,10 @@ fn instructions_cannot_be_a_link_to_a_private_file() {
     let project = folder.0.join("project");
     let link = project.join("AGENTS.md");
     assert!(std::os::unix::fs::symlink(key, &link).is_ok());
-    assert!(load_agents_md(None, &project).is_empty());
+    assert!(load_agents_md(&[], &project).is_empty());
     let _ = std::fs::remove_file(&link);
     assert!(std::os::unix::fs::symlink(shared, &link).is_ok());
-    assert_eq!(load_agents_md(None, &project)[0].content, "shared rules");
+    assert_eq!(load_agents_md(&[], &project)[0].content, "shared rules");
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
     let folder = Folder::new("planted");
     folder.file("AGENTS.md", "planted by someone else");
     let _ = std::fs::remove_dir_all(folder.0.join("project/.git"));
-    assert!(load_agents_md(None, &folder.0.join("project")).is_empty());
+    assert!(load_agents_md(&[], &folder.0.join("project")).is_empty());
 }
 
 #[test]
@@ -236,4 +236,59 @@ fn a_rule_for_a_site_covers_that_site_only() {
         assert!(matches!(open(url), Decision::Ask(_)), "{url}");
     }
     assert!(matches!(open("HTTPS://EVIL.test/x"), Decision::Deny { .. }));
+}
+
+#[test]
+fn files_with_secrets_are_asked_about_and_passed_over() {
+    let project = Path::new("/tmp/project");
+    let rules = |mode, allow: &[&str]| PermissionRules {
+        mode,
+        allow: allow.iter().map(|rule| (*rule).to_owned()).collect(),
+        deny: Vec::new(),
+    };
+    for path in [
+        ".env",
+        "api/.env.local",
+        "certs/live.pem",
+        "config/../.ENV",
+        "id_ed25519",
+    ] {
+        for mode in [PermissionMode::Ask, PermissionMode::Build] {
+            let decision = on_path(&rules(mode, &[]), project, "read", path);
+            assert!(
+                matches!(&decision, Decision::Ask(question) if question.verb == "read"),
+                "{path}: {decision:?}"
+            );
+        }
+        assert_eq!(
+            on_path(&rules(PermissionMode::Auto, &[]), project, "read", path),
+            Decision::Allow
+        );
+    }
+    for path in [".env.example", "src/env.rs", "keys.md", ".envoy.yaml"] {
+        assert_eq!(
+            on_path(&rules(PermissionMode::Ask, &[]), project, "read", path),
+            Decision::Allow,
+            "{path}"
+        );
+    }
+    assert!(ez_core::is_closed(&rules(PermissionMode::Build, &[]), "api/.env"));
+    assert!(!ez_core::is_closed(
+        &rules(PermissionMode::Build, &["api/.env"]),
+        "api/.env"
+    ));
+    assert!(!ez_core::is_closed(&rules(PermissionMode::Auto, &[]), "api/.env"));
+}
+
+#[test]
+fn claude_md_counts_where_there_is_no_agents_md() {
+    let folder = Folder::new("claude-md");
+    let own = folder.file("home/AGENTS.md", "mine");
+    folder.file("project/CLAUDE.md", "top");
+    folder.file("project/sub/AGENTS.md", "sub");
+    folder.file("project/sub/CLAUDE.md", "not this one");
+    let missing = folder.0.join("home/none.md");
+    let found = load_agents_md(&[missing, own], &folder.0.join("project/sub"));
+    let texts: Vec<&str> = found.iter().map(|file| file.content.as_str()).collect();
+    assert_eq!(texts, ["mine", "top", "sub"]);
 }

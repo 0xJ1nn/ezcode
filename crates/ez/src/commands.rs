@@ -125,12 +125,12 @@ pub fn print_doctor(cwd: &Path) -> Result<()> {
 pub fn print_import_preview(cwd: &Path) {
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let checks = [
-        ("Claude Code", cwd.join("CLAUDE.md"), "rules -> AGENTS.md"),
+        ("Claude Code", cwd.join("CLAUDE.md"), "read as it is"),
         ("Cursor", cwd.join(".cursorrules"), "rules -> AGENTS.md"),
         (
             "MCP",
             cwd.join(".mcp.json"),
-            "servers -> .ezcode/config.jsonc (disabled by default)",
+            "servers -> .ez/config.jsonc (disabled by default)",
         ),
     ];
     let mut found = 0usize;
