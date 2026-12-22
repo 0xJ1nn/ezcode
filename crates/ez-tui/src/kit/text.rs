@@ -1,0 +1,152 @@
+//! Shared text measurement, wrapping, clipping and animation helpers.
+
+use ez_core::Motion;
+use ez_motion::loaders::braille;
+use ratatui::style::{Modifier, Style};
+
+use crate::kit::lines::Segs;
+use crate::theme::Palette;
+
+/// Total character width of styled runs.
+pub fn seg_len(segs: &[(String, Style)]) -> usize {
+    segs.iter().map(|(text, _)| text.chars().count()).sum()
+}
+
+/// Left and right runs on one line, with a gap of at least one cell between them.
+pub fn lr(mut left: Segs, right: Segs, width: usize, pal: Palette) -> Segs {
+    let gap = width.saturating_sub(seg_len(&left) + seg_len(&right)).max(1);
+    left.push((" ".repeat(gap), pal.text()));
+    left.extend(right);
+    left
+}
+
+/// Clips text to `n` characters, adding an ellipsis when it does not fit.
+pub fn clip(text: &str, n: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= n {
+        text.to_owned()
+    } else if n < 2 {
+        String::new()
+    } else {
+        let mut out: String = chars[..n - 1].iter().collect();
+        out.push('…');
+        out
+    }
+}
+
+/// Pads or truncates text to exactly `n` characters.
+pub fn pad(text: &str, n: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() >= n {
+        chars[..n].iter().collect()
+    } else {
+        let mut out = text.to_owned();
+        out.push_str(&" ".repeat(n - chars.len()));
+        out
+    }
+}
+
+/// Formats a token count with a `k` suffix from 1000 up.
+pub fn fmt_short(n: u64) -> String {
+    if n >= 1000 {
+        format!("{:.1}k", n as f64 / 1000.0)
+    } else {
+        format!("{n}")
+    }
+}
+
+/// Returns the active braille spinner glyph or a quiet dot when motion is off.
+pub fn spin_glyph(motion: Motion, tick_ms: u64) -> String {
+    if motion == Motion::Off {
+        "·".to_owned()
+    } else {
+        braille::glyph(tick_ms).to_string()
+    }
+}
+
+/// A shimmering label: a bright band sweeps the word once every 1.2 seconds.
+pub fn shim(word: &str, tick_ms: u64, motion: Motion, base: Style, pal: Palette) -> Segs {
+    if motion != Motion::Full {
+        return vec![(word.to_owned(), base)];
+    }
+    let n = word.chars().count() as f64;
+    let pos = (tick_ms as f64 / 1200.0).fract() * (n + 8.0) - 4.0;
+    word.chars()
+        .enumerate()
+        .map(|(i, ch)| {
+            let dist = (i as f64 - pos).abs();
+            let style = if dist < 1.2 {
+                pal.ink_bold()
+            } else if dist < 2.4 {
+                base.add_modifier(Modifier::BOLD)
+            } else {
+                base
+            };
+            (ch.to_string(), style)
+        })
+        .collect()
+}
+
+/// Wraps styled runs to `width`, indenting each line by `indent` spaces.
+pub fn wrap_segs(segs: &[(String, Style)], width: usize, indent: usize, pal: Palette) -> Vec<Segs> {
+    let limit = width.saturating_sub(indent).max(1);
+    let mut words: Vec<(String, Style)> = Vec::new();
+    for (text, style) in segs {
+        for token in split_runs(text) {
+            words.push((token, *style));
+        }
+    }
+    let mut lines: Vec<Segs> = Vec::new();
+    let mut cur: Segs = Vec::new();
+    let mut used = 0usize;
+    for (word, style) in words {
+        let len = word.chars().count();
+        if word.chars().all(char::is_whitespace) {
+            if used > 0 {
+                cur.push((" ".to_owned(), pal.text()));
+                used += 1;
+            }
+            continue;
+        }
+        if used + len > limit && used > 0 {
+            while cur.last().is_some_and(|(t, _)| t == " ") {
+                cur.pop();
+            }
+            lines.push(cur);
+            cur = Vec::new();
+            used = 0;
+        }
+        cur.push((word, style));
+        used += len;
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    if indent > 0 {
+        for line in &mut lines {
+            line.insert(0, (" ".repeat(indent), pal.text()));
+        }
+    }
+    lines
+}
+
+fn split_runs(text: &str) -> Vec<String> {
+    let mut runs = Vec::new();
+    let mut cur = String::new();
+    let mut space: Option<bool> = None;
+    for ch in text.chars() {
+        let is_space = ch.is_whitespace();
+        if let Some(prev) = space
+            && prev != is_space
+            && !cur.is_empty()
+        {
+            runs.push(std::mem::take(&mut cur));
+        }
+        cur.push(ch);
+        space = Some(is_space);
+    }
+    if !cur.is_empty() {
+        runs.push(cur);
+    }
+    runs
+}

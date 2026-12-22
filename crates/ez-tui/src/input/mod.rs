@@ -246,6 +246,23 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
                 state.run_command(spec.id);
                 return;
             }
+            if let Some(rest) = target.strip_prefix("tab:hidden:") {
+                let _ = rest;
+                state.run_command(CommandId::Sessions);
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("tab:") {
+                if let Ok(index) = rest.parse::<usize>()
+                    && index != state.current_tab
+                    && let Some(open) = state.open_sessions.get(index)
+                    && !open.id.is_empty()
+                {
+                    let id = open.id.clone();
+                    state.push_action(UiAction::ResumeSession(id));
+                    state.screen = Screen::Session;
+                }
+                return;
+            }
             match target.as_str() {
                 "key:back" => state.screen = Screen::Session,
                 "key:stop" if state.member_state != MemberState::Idle => state.push_action(UiAction::Cancel),

@@ -1,8 +1,12 @@
 //! Low-level cell drawing kit matching `brand/tui/src/kit.js` and `parts.js`.
 
 pub mod frame;
+pub mod lines;
+pub mod text;
 
 pub use frame::{FrameCtx, FrameRow, FrameSpec, draw_frame};
+pub use lines::{Block, FrameBlock, Line, RuleLine, Segs, plain};
+pub use text::{clip, fmt_short, lr, pad, seg_len, shim, spin_glyph, wrap_segs};
 
 use ez_motion::Frame;
 use ratatui::buffer::Buffer;
@@ -19,6 +23,21 @@ pub fn fill(buf: &mut Buffer, area: Rect, style: Style) {
         for x in area.x..max_x {
             if let Some(cell) = buf.cell_mut((x, y)) {
                 cell.set_char(' ').set_style(style);
+            }
+        }
+    }
+}
+
+/// Paints `color` as the background of `area` while keeping the glyphs already drawn there.
+pub fn tint_rect(buf: &mut Buffer, area: Rect, color: Color) {
+    let max_y = area.y.saturating_add(area.height).min(buf.area.bottom());
+    let max_x = area.x.saturating_add(area.width).min(buf.area.right());
+    for y in area.y..max_y {
+        for x in area.x..max_x {
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                let mut style = cell.style();
+                style.bg = Some(color);
+                cell.set_style(style);
             }
         }
     }

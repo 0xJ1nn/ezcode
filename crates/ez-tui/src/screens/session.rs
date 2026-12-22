@@ -8,11 +8,12 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
 use crate::kit::{
-    ScrollMetrics, fill, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box,
+    ScrollMetrics, fill, put_center, put_meter, put_segs, put_str, render_motion_frame, rounded_box,
     scrollbar,
 };
 use crate::layout::SizeTier;
 use crate::screens::header::{draw_header, draw_keys, draw_prompt, spin_glyph};
+use crate::styles::{DrawCtx, tabs};
 use crate::screens::transcript_view::draw_transcript;
 use crate::store::AppState;
 use crate::theme::{Hue, Palette};
@@ -60,9 +61,17 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     } else {
         0
     };
-    let top = area.y + if tier == SizeTier::Wide { 1 } else { 2 };
-    if tier != SizeTier::Wide {
-        draw_tabs(buf, area.x, area.y + 1, area.width, state, pal);
+    let tab_rows = tabs::rows(state.styles.tabs);
+    let top = area.y + 1 + tab_rows;
+    {
+        let mut ctx = DrawCtx {
+            buf,
+            pal,
+            width: area.width,
+            tick_ms: state.tick_ms,
+            motion: state.motion,
+        };
+        tabs::draw(&mut ctx, state, area.x, area.y + 1, area.width);
     }
     if left_w > 0 {
         draw_sessions_rail(buf, Rect::new(area.x, area.y + 1, left_w, area.height - 2), state, pal);
@@ -86,10 +95,14 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         MemberState::NeedsYou => "needs you".to_owned(),
     };
     let tbox = Rect::new(mid_x, top, mid_w, trans_h.max(3));
+    let tab_edge = match tabs::edge(state.styles.tabs) {
+        tabs::TabEdge::Line => pal.line(),
+        tabs::TabEdge::Rule => pal.rule(),
+    };
     let inner = rounded_box(
         buf,
         tbox,
-        pal.line(),
+        tab_edge,
         pal.ink(),
         &[(&title_text, pal.ink_bold())],
         &[(&rlabel, pal.dim())],
@@ -181,14 +194,6 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         );
     }
     draw_prompt(buf, mid_x, area.bottom() - 2, mid_w, state, pal);
-}
-
-fn draw_tabs(buf: &mut Buffer, x: u16, y: u16, width: u16, state: &mut AppState, pal: Palette) {
-    let mut cx = x + 1;
-    cx = put_str(buf, cx, y, 24, &state.session_title, pal.ink_bold());
-    cx = put_str(buf, cx + 2, y, 1, "+", pal.ink_bold());
-    state.add_hit(Rect::new(cx - 1, y, 2, 1), "rail:new");
-    put_right(buf, x + width - 1, y, &[("^s", pal.ink_bold()), (" all", pal.dim())]);
 }
 
 fn draw_sessions_rail(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {

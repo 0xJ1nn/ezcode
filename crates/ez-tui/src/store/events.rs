@@ -15,6 +15,9 @@ impl AppState {
             Event::MessageUser { text, .. } => {
                 if self.session_title == "new session" {
                     self.session_title = text.lines().next().unwrap_or("session").chars().take(36).collect();
+                    if let Some(open) = self.open_sessions.get_mut(self.current_tab) {
+                        open.title = self.session_title.clone();
+                    }
                 }
                 let turn = self.rewind_turns.len() as u64 + 1;
                 let label: String = text.lines().next().unwrap_or("turn").chars().take(40).collect();
@@ -107,10 +110,28 @@ impl AppState {
             cache_read_tokens: 0,
         };
         self.cost_usd = 0.0;
-        self.session_title = session_id;
+        self.session_title = session_id.clone();
         self.scroll = 0;
         for event in events {
             self.apply_event(event);
+        }
+        if let Some(index) = self.open_sessions.iter().position(|open| open.id == session_id) {
+            self.current_tab = index;
+        } else if self.open_sessions.len() == 1 && self.open_sessions[0].id.is_empty() {
+            self.current_tab = 0;
+            self.open_sessions[0] = crate::store::OpenSession {
+                id: session_id,
+                title: self.session_title.clone(),
+            };
+        } else {
+            self.open_sessions.push(crate::store::OpenSession {
+                id: session_id,
+                title: self.session_title.clone(),
+            });
+            self.current_tab = self.open_sessions.len().saturating_sub(1);
+        }
+        if let Some(open) = self.open_sessions.get_mut(self.current_tab) {
+            open.title = self.session_title.clone();
         }
     }
 }

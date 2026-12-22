@@ -4,6 +4,8 @@ use ratatui::style::{Modifier, Style};
 
 use crate::theme::Palette;
 
+pub use crate::kit::wrap_segs;
+
 /// One styled run of text.
 pub type Span = (String, Style);
 
@@ -61,70 +63,6 @@ pub fn inline_segs(text: &str, base: Style, pal: Palette) -> Vec<Span> {
         out.push((rest.to_owned(), base));
     }
     out
-}
-
-/// Wraps styled runs to `width`, indenting continuation and first lines by `indent` spaces.
-pub fn wrap_segs(segs: &[Span], width: usize, indent: usize, pal: Palette) -> Vec<Vec<Span>> {
-    let limit = width.saturating_sub(indent).max(1);
-    let mut words: Vec<Span> = Vec::new();
-    for (text, style) in segs {
-        for token in split_runs(text) {
-            words.push((token, *style));
-        }
-    }
-    let mut lines: Vec<Vec<Span>> = Vec::new();
-    let mut cur: Vec<Span> = Vec::new();
-    let mut used = 0usize;
-    for (word, style) in words {
-        let len = word.chars().count();
-        if word.chars().all(char::is_whitespace) {
-            if used > 0 {
-                cur.push((" ".to_owned(), pal.text()));
-                used += 1;
-            }
-            continue;
-        }
-        if used + len > limit && used > 0 {
-            while cur.last().is_some_and(|(t, _)| t == " ") {
-                cur.pop();
-            }
-            lines.push(cur);
-            cur = Vec::new();
-            used = 0;
-        }
-        cur.push((word, style));
-        used += len;
-    }
-    if !cur.is_empty() {
-        lines.push(cur);
-    }
-    if indent > 0 {
-        for line in &mut lines {
-            line.insert(0, (" ".repeat(indent), pal.text()));
-        }
-    }
-    lines
-}
-
-fn split_runs(text: &str) -> Vec<String> {
-    let mut runs = Vec::new();
-    let mut cur = String::new();
-    let mut space: Option<bool> = None;
-    for ch in text.chars() {
-        let is_space = ch.is_whitespace();
-        if let Some(prev) = space
-            && prev != is_space
-            && !cur.is_empty()
-        {
-            runs.push(std::mem::take(&mut cur));
-        }
-        cur.push(ch);
-        space = Some(is_space);
-    }
-    if !cur.is_empty() {
-        runs.push(cur);
-    }
-    runs
 }
 
 /// Parses reply markdown into paragraphs, bullet items and fenced code blocks.

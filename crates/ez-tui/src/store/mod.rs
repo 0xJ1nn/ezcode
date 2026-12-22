@@ -103,6 +103,15 @@ pub enum TranscriptItem {
     },
 }
 
+/// One session opened in this run, shown as a tab above the transcript.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenSession {
+    /// Session identifier, empty until the session reports one.
+    pub id: String,
+    /// Session title.
+    pub title: String,
+}
+
 /// A pending permission confirmation shown inline in the session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingApproval {
@@ -207,6 +216,10 @@ pub struct AppState {
     pub onboarded: bool,
     /// Chosen style for each terminal element.
     pub styles: StyleChoices,
+    /// Sessions opened in this run, in tab order.
+    pub open_sessions: Vec<OpenSession>,
+    /// Index of the open session inside `open_sessions`.
+    pub current_tab: usize,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
     /// True while typing a provider key on the Login screen.
@@ -265,6 +278,11 @@ impl AppState {
             stage_loader: 1,
             onboarded: false,
             styles: StyleChoices::default(),
+            open_sessions: vec![OpenSession {
+                id: String::new(),
+                title: "new session".to_owned(),
+            }],
+            current_tab: 0,
             login_input: String::new(),
             login_editing: false,
             pending_actions: Vec::new(),
@@ -323,6 +341,18 @@ impl AppState {
             CommandId::Home => self.screen = Screen::Home,
             CommandId::Sessions => self.screen = Screen::Sessions,
             CommandId::NewSession => {
+                let fresh = self
+                    .open_sessions
+                    .get(self.current_tab)
+                    .is_some_and(|open| open.id.is_empty() && open.title == "new session")
+                    && self.transcript.is_empty();
+                if !fresh {
+                    self.open_sessions.push(OpenSession {
+                        id: String::new(),
+                        title: "new session".to_owned(),
+                    });
+                    self.current_tab = self.open_sessions.len().saturating_sub(1);
+                }
                 self.transcript.clear();
                 self.rewind_turns.clear();
                 self.pending_approval = None;
