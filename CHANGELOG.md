@@ -53,5 +53,6 @@ version and date, and its text becomes the GitHub release notes.
 - Long sessions on Claude, direct or on Bedrock, no longer pay full price for the conversation at every step. Tokens written to the cache are counted and priced, and so are the ones Gemini thinks with. (#130)
 - `ez doctor`, `--version` and `--help` work with a mistake in the config file, and doctor shows the mistake. `ez update` says that nothing is released yet. (#128)
 - `ez` stays as fast with thousands of saved sessions as with a few, and says so when a session can no longer be saved. (#137)
+- The model can read the part of a long output it was not shown. `--look mono` works. (#140)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -131,12 +131,13 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
                 i += 1;
                 let val = raw
                     .get(i)
-                    .ok_or_else(|| "--look needs void, paper, or term16".to_owned())?;
+                    .ok_or_else(|| "--look needs void, paper, mono, or term16".to_owned())?;
                 args.look = Some(match val.as_str() {
                     "void" => Look::Void,
                     "paper" => Look::Paper,
+                    "mono" => Look::Mono,
                     "term16" => Look::Term16,
-                    other => return Err(format!("unknown look `{other}`; use void, paper, or term16")),
+                    other => return Err(format!("unknown look `{other}`; use void, paper, mono, or term16")),
                 });
             }
             "--motion" => {
@@ -188,7 +189,7 @@ Options:\n  \
   --effort <off|low|medium|high|xhigh|max>\n                                  \
   How hard the model thinks (medium unless changed)\n  \
   --layout <auto|compact|wide>    Override adaptive layout\n  \
-  --look <void|paper|term16>      Override colour look\n  \
+  --look <void|paper|mono|term16> Override colour look\n  \
   --motion <full|calm|off>        Override loader motion\n  \
   -r, --resume <session-id>       Resume an earlier session\n  \
   --no-mouse                      Disable terminal mouse capture\n  \

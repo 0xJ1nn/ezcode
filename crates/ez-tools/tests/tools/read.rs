@@ -236,3 +236,27 @@ async fn non_standard_line_endings_and_missing_final_newline_are_noted() {
         "1\ta\n2\tb\n3\tc\n[mixed CRLF/LF line endings; no trailing newline]"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn output_too_long_to_show_can_be_read_from_where_it_was_saved() {
+    let dir = TempDir::new("read-output");
+    let shell = ez_tools::ShellTool
+        .run(json!({ "command": "seq 1 3000" }), &context(&dir.path))
+        .await;
+    let shown = output(&shell);
+    let place = shown
+        .split("full output saved to ")
+        .nth(1)
+        .and_then(|rest| rest.split([']', '\n']).next());
+    let place = place.unwrap_or_default().to_owned();
+    let read = ReadTool
+        .run(json!({ "path": place, "offset": 700, "limit": 1 }), &context(&dir.path))
+        .await;
+    assert!(output(&read).contains("700"), "{read:?}");
+    let beside = std::path::Path::new(&place).parent().and_then(|dir| dir.parent());
+    let outside = beside.map(|dir| dir.join("elsewhere.txt"));
+    let outside = outside.unwrap_or_default().display().to_string();
+    let refused = ReadTool.run(json!({ "path": outside }), &context(&dir.path)).await;
+    assert!(matches!(refused, ez_protocol::ToolResult::Error { .. }));
+}

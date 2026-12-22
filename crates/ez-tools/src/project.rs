@@ -1,5 +1,6 @@
 //! Where a tool may reach: paths inside the project, and the text files there.
 
+use crate::shell_output;
 use crate::tool::Context;
 use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
@@ -73,7 +74,21 @@ pub(crate) async fn writable(ctx: &Context, path: &str) -> Result<PathBuf, Strin
 /// Opens a text file of the project, refusing directories, large files and binary ones.
 pub(crate) async fn read_text(ctx: &Context, path: &str) -> Result<(PathBuf, Vec<u8>), String> {
     let file = existing(ctx, path).await?;
-    let metadata = tokio::fs::metadata(&file)
+    let bytes = text_of(&file, path).await?;
+    Ok((file, bytes))
+}
+
+/// The text of a file to read: one of the project, or output a tool saved because it was too long.
+pub(crate) async fn read_only(ctx: &Context, path: &str) -> Result<Vec<u8>, String> {
+    let file = match shell_output::saved(path).await {
+        Some(file) => file,
+        None => existing(ctx, path).await?,
+    };
+    text_of(&file, path).await
+}
+
+async fn text_of(file: &Path, path: &str) -> Result<Vec<u8>, String> {
+    let metadata = tokio::fs::metadata(file)
         .await
         .map_err(|error| format!("cannot read {path}: {error}"))?;
     if metadata.is_dir() {
@@ -82,13 +97,13 @@ pub(crate) async fn read_text(ctx: &Context, path: &str) -> Result<(PathBuf, Vec
     if metadata.len() > MAX_BYTES {
         return Err(format!("{path} is {} bytes; ez stops at 10 MB", metadata.len()));
     }
-    let bytes = tokio::fs::read(&file)
+    let bytes = tokio::fs::read(file)
         .await
         .map_err(|error| format!("cannot read {path}: {error}"))?;
     if bytes[..bytes.len().min(BINARY_SNIFF)].contains(&0) {
         return Err(format!("{path} is a binary file"));
     }
-    Ok((file, bytes))
+    Ok(bytes)
 }
 
 /// Writes `bytes` to a sibling temp file, syncs it, preserves mode, and renames it into place.

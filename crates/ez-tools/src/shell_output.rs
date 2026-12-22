@@ -122,6 +122,13 @@ async fn save_full_output(text: &str) -> Option<PathBuf> {
         .flatten()
 }
 
+/// The real path of an output saved earlier, so the model can read the part it was not shown.
+pub(crate) async fn saved(path: &str) -> Option<PathBuf> {
+    let dir = tokio::fs::canonicalize(output_dir()).await.ok()?;
+    let file = tokio::fs::canonicalize(path).await.ok()?;
+    file.starts_with(dir).then_some(file)
+}
+
 fn save_full_output_sync(text: &str) -> Option<PathBuf> {
     let id = LOG_COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = output_dir();
