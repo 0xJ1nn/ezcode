@@ -233,8 +233,6 @@ pub struct AppState {
     pub btw_note: Option<String>,
     /// Doctor check rows `(group, name, status, detail)`.
     pub doctor_rows: Vec<(String, String, &'static str, String)>,
-    /// Index into `ez_motion::ALL` rendered in the Session stage card.
-    pub stage_loader: usize,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
     /// Chosen style for each terminal element.
@@ -306,7 +304,6 @@ impl AppState {
             submitted_prompt: None,
             btw_note: None,
             doctor_rows: Vec::new(),
-            stage_loader: 1,
             onboarded: false,
             styles: StyleChoices::default(),
             open_sessions: vec![OpenSession {

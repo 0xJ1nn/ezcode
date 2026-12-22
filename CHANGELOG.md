@@ -8,6 +8,6 @@ version and date, and its text becomes the GitHub release notes.
 
 - `ez --version` prints the version. Every other argument reports that the command line is not built yet.
 - The terminal UI uses the brand look: ez dark, ez light, ez mono and 16-colour themes, framed session items, header chips, keycaps and coloured meters.
-- Session tabs, the bottom bar, token lines, tool calls and thinking can each use one of five styles, chosen in Settings or the config's `styles` section.
+- Session tabs, the bottom bar, token lines, tool calls and thinking can each be drawn in several styles, chosen in Settings or the config's `styles` section.
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

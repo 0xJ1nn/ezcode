@@ -3,7 +3,6 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode};
 use ez_models::{Catalog, switch_model};
-use ez_motion::ALL;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
@@ -68,13 +67,6 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         }
         (Screen::Rewind, KeyCode::Enter) => {
             activate_rewind(state);
-            true
-        }
-        (Screen::Loaders, KeyCode::Enter) => {
-            let idx = state.selected % ALL.len();
-            state.stage_loader = idx;
-            state.toast = Some((format!("stage loader: {}", ALL[idx].label), None, false));
-            state.screen = Screen::Session;
             true
         }
         (Screen::Sessions, KeyCode::Enter) => {

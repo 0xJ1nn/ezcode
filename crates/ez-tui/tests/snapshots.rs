@@ -291,7 +291,11 @@ fn interactive_dialogs_emit_expected_actions() {
     state.screen = Screen::Loaders;
     state.selected = 0;
     handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(state.stage_loader, 0);
+    assert_eq!(
+        state.screen,
+        Screen::Loaders,
+        "the gallery is a preview; enter picks nothing"
+    );
 
     state.screen = Screen::Rewind;
     state.selected = 0;
