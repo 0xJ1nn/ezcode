@@ -115,6 +115,11 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
             }
             UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
             UiUpdate::Sessions(sessions) => state.sessions = sessions,
+            UiUpdate::Branch(id, branch) => {
+                if let Some(view) = state.session_mut(&id) {
+                    view.branch = branch;
+                }
+            }
             UiUpdate::RewindPoints(id, points) => {
                 if let Some(view) = state.session_mut(&id) {
                     view.rewind_points = points;

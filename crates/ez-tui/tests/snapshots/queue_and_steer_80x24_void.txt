@@ -1,4 +1,4 @@
- ›ez▌ checkout main                                                             
+ ◧  ›ez▌ checkout                                                             ◨ 
   ⠋ add billing webhooks ×    +                                                 
 ╭─━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────── turn 1 ─╮
 │                                                                              │
@@ -21,4 +21,4 @@
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ez › add a retry test for bad signatures▌                                    │
 ╰─────────────────────────────────────────────────  ⏎ queue   steer  steer now ╯
-  Build ▾   scripted ▾                                            $0.00    /  ? 
+  Build ▾   scripted ▾                                      / commands   ? help 

@@ -108,8 +108,14 @@ pub struct Config {
     pub model: String,
     /// Optional base URL override for OpenAI-compatible or local servers.
     pub base_url: Option<String>,
+    /// How many tokens `model` can hold, for a model the catalog does not know.
+    pub context_window: Option<u64>,
     /// Active permission mode and allow/deny rule patterns.
     pub permissions: PermissionRules,
+    /// Show the left panel. Without a value, wide windows do.
+    pub left_panel: Option<bool>,
+    /// Show the right panel. Without a value, all but narrow windows do.
+    pub right_panel: Option<bool>,
     /// What Enter does with a message while a turn runs.
     pub while_working: WhileWorking,
     /// Whether the first-run onboarding/intro screen has been completed.
@@ -129,7 +135,10 @@ impl Default for Config {
             provider: "anthropic".to_owned(),
             model: "claude-sonnet-5-5".to_owned(),
             base_url: None,
+            context_window: None,
             permissions: PermissionRules::default(),
+            left_panel: None,
+            right_panel: None,
             while_working: WhileWorking::Queue,
             onboarded: false,
             styles: StyleChoices::default(),

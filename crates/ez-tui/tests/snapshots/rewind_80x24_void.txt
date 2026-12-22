@@ -1,4 +1,4 @@
- ›ez  checkout main                                                             
+ ◧  ›ez  checkout                                                             ◨ 
  ╭─ rewind ─────────────────────────────────────────────────────── esc close ─╮ 
 ╭│                                                                            │╮
 ││ turns                                                                      ││
@@ -21,4 +21,4 @@
 ╭│   what commands changed, anything outside ~/checkout                       │╮
 ││  ⏎ rewind to turn 1     esc  cancel                                        ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
-  Build ▾   scripted ▾                                            $0.00    /  ? 
+  Build ▾   scripted ▾                                      / commands   ? help 

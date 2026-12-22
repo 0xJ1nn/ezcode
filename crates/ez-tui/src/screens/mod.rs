@@ -1,11 +1,13 @@
 //! Top-level screen dispatcher rendering any `Screen` into a ratatui buffer.
 
+pub mod context;
 pub mod dialogs;
 pub mod dialogs_sessions;
 pub mod header;
 pub mod help;
 pub mod home_column;
 pub mod home_intro;
+mod inspector;
 mod queue_dock;
 pub mod rewind;
 pub mod session;
@@ -43,7 +45,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
         Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
         Screen::Usage => tools::draw_usage(buf, area, state, pal),
-        Screen::Context => tools::draw_context(buf, area, state, pal),
+        Screen::Context => context::draw_context(buf, area, state, pal),
         Screen::Settings => settings::draw_settings(buf, area, state, pal),
         Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
         Screen::Keys => help::draw_help(buf, area, state, pal),

@@ -52,7 +52,8 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
     state.look = look;
     state.tick_ms = 1200;
     state.view.title = "billing webhooks".to_owned();
-    state.view.context_percent = 42;
+    state.view.context_tokens = 84_000;
+    state.view.branch = Some("main".to_owned());
     state.view.member_state = MemberState::Thinking;
     state.view.usage = TokenUsage {
         input_tokens: 71_200,
@@ -224,12 +225,12 @@ fn keys_mouse_and_osc52_work() {
     handle_key(&mut state, KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
     assert_eq!(state.view.mode, PermissionMode::Auto);
 
-    // Click the ›ez logo at (1, 0) to jump home.
+    // Click the ›ez logo at (5, 0) to jump home.
     handle_mouse(
         &mut state,
         MouseEvent {
             kind: MouseEventKind::Down(MouseButton::Left),
-            column: 2,
+            column: 5,
             row: 0,
             modifiers: KeyModifiers::NONE,
         },

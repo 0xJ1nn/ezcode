@@ -2,6 +2,10 @@
 
 use ez_core::LayoutMode;
 
+mod panels;
+
+pub use panels::{LEFT_WIDTH, Panels, RIGHT_WIDTH, Side};
+
 /// Effective screen layout tier derived from terminal width and user config.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SizeTier {

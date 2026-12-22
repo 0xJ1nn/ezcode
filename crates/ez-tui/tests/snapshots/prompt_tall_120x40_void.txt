@@ -1,11 +1,11 @@
- ›ez  ~/demo main                                                                                                       
-  · new session ×    +                                                                   ╭─ now · ready ─────────── × ─╮
-╭─━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────── turn 1 ─╮│· your turn          turn 1  │
+ ◧  ›ez  ~/demo                                                                                                       ◨ 
+  · new session ×    +                                                                   ╭─ now · ready ───────────────╮
+╭─━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
 │                                                                                       │╰─────────────────────────────╯
-│   › Make webhook retries safe.                                                14:02   │╭─ context ───────── compact ─╮
-│                                                                                       ││▕━━━━━━━━━━━━ 4%             │
-│                                                                                       ││fake/fake                    │
-│                                                                                       │╰─────────────────────────────╯
+│   › Make webhook retries safe.                                                14:02   │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
@@ -37,4 +37,4 @@
 │      - a replayed event charges once                                                  │                               
 │      - a bad signature gets a 400▌                                                    │                               
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
-  Build ▾   fake ▾                                                           ━━━━━━━━ 4%   $0.00    / commands   ? help 
+  Build ▾   fake ▾                                                                                  / commands   ? help 

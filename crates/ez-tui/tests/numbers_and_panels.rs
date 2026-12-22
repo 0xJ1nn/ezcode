@@ -1,0 +1,118 @@
+//! The numbers under the prompt are true or absent, and the header's buttons move the side panels.
+
+use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ez_core::Setting;
+use ez_protocol::{Event, ModelId, TokenUsage};
+use ez_tui::input::handle_mouse;
+use ez_tui::screens::setup_doctor::format_exit_recap;
+use ez_tui::store::{AppState, Screen, UiAction};
+
+mod frame;
+
+fn session(provider: &str, model: &str) -> AppState {
+    let model = ModelId {
+        provider: provider.to_owned(),
+        id: model.to_owned(),
+    };
+    let mut state = AppState::new(Screen::Session, "~/checkout", model);
+    state.view.id = "s-1".to_owned();
+    state.apply_event(Event::MessageUser {
+        session_id: "s-1".to_owned(),
+        message_id: "m-1".to_owned(),
+        text: "add billing webhooks".to_owned(),
+    });
+    state
+}
+
+fn replied(state: &mut AppState, new: u64, cached: u64, written: u64) {
+    state.apply_event(Event::MessageDone {
+        session_id: "s-1".to_owned(),
+        message_id: "m-2".to_owned(),
+        usage: TokenUsage {
+            input_tokens: new,
+            output_tokens: written,
+            cache_read_tokens: cached,
+        },
+        truncated: false,
+    });
+}
+
+fn bar(state: &mut AppState, width: u16) -> String {
+    frame::rows(state, width, 40).pop().unwrap_or_default()
+}
+
+fn click(state: &mut AppState, column: u16) {
+    let event = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row: 0,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_mouse(state, event);
+}
+
+#[test]
+fn nothing_is_claimed_before_the_first_reply_or_about_an_unknown_model() {
+    let mut state = session("acme", "secret-1");
+    let before = bar(&mut state, 120);
+    assert!(!before.contains('%') && !before.contains('$'), "{before}");
+    replied(&mut state, 1_000, 3_000, 200);
+    let after = bar(&mut state, 120);
+    assert!(after.contains("4.2k   75% cache"), "{after}");
+    assert!(!after.contains('$') && !after.contains("━"), "{after}");
+
+    state.known_window = Some((state.view.model.clone(), 42_000));
+    let known = bar(&mut state, 120);
+    assert!(known.contains("10% 4.2k   75% cache"), "{known}");
+}
+
+#[test]
+fn context_is_the_last_reply_and_cost_is_all_of_them() {
+    let mut state = session("anthropic", "claude-sonnet-5-5");
+    replied(&mut state, 1_000, 0, 1_000);
+    let first = state.view.cost_usd;
+    replied(&mut state, 100, 2_000, 100);
+    assert_eq!(state.view.context_tokens, 2_200);
+    assert!(first > 0.0 && state.view.cost_usd > first);
+    for (width, parts) in [
+        (120, vec!["━", "2.2k", " cache", "$", "commands"]),
+        (80, vec!["%", "$", "?"]),
+    ] {
+        let bar = bar(&mut state, width);
+        assert!(parts.iter().all(|part| bar.contains(part)), "{width}: {bar}");
+    }
+}
+
+#[test]
+fn the_header_buttons_turn_the_panels_on_and_off_and_the_choice_is_kept() {
+    let mut state = session("fake", "scripted");
+    replied(&mut state, 1_000, 3_000, 200);
+    frame::snapshot_screen("panels_default", &mut state, 120, 40);
+    click(&mut state, 1);
+    assert_eq!(state.pending_actions, [UiAction::Save(vec![Setting::LeftPanel(true)])]);
+    let _ = frame::rows(&mut state, 120, 40);
+    click(&mut state, 118);
+    assert_eq!(
+        state.pending_actions[1],
+        UiAction::Save(vec![Setting::RightPanel(false)])
+    );
+    frame::snapshot_screen("panels_left_only", &mut state, 120, 40);
+}
+
+#[test]
+fn the_context_screen_shows_what_fills_it() {
+    let mut state = session("anthropic", "claude-sonnet-5-5");
+    replied(&mut state, 9_000, 3_000, 200);
+    state.screen = Screen::Context;
+    let text = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(text.contains("instructions") && text.contains("about 12.2k"), "{text}");
+    assert!(text.contains("you") && text.contains("1 message"), "{text}");
+}
+
+#[test]
+fn the_recap_says_how_to_go_on_and_is_silent_when_nothing_happened() {
+    let mut state = session("fake", "scripted");
+    assert!(format_exit_recap(&state).contains("ez --resume s-1"));
+    state.new_session();
+    assert_eq!(format_exit_recap(&state), "");
+}

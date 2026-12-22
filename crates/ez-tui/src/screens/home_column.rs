@@ -49,13 +49,14 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     let frame = raised::frame(t, ow, oh);
     render_motion_frame(buf, ox, y, &frame, pal);
     y += oh + 1;
-    let meta = [
-        (state.view.cwd.clone(), pal.dim()),
-        (" · ".to_owned(), pal.line()),
-        (state.view.branch.clone(), pal.dim()),
-        (" · ".to_owned(), pal.line()),
-        (state.view.model.id.clone(), pal.dim()),
-    ];
+    let mut meta = vec![(state.view.cwd.clone(), pal.dim())];
+    for part in [state.view.branch.clone(), Some(state.view.model.id.clone())]
+        .into_iter()
+        .flatten()
+    {
+        meta.push((" · ".to_owned(), pal.line()));
+        meta.push((part, pal.dim()));
+    }
     let meta_len: u16 = meta.iter().map(|(t, _)| t.chars().count() as u16).sum();
     let meta_x = area.x + (width.saturating_sub(meta_len)) / 2;
     put_segs(buf, meta_x, y, width, &meta);

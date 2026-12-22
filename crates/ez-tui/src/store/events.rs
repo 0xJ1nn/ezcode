@@ -103,8 +103,10 @@ impl SessionView {
                 self.usage.input_tokens = self.usage.input_tokens.saturating_add(usage.input_tokens);
                 self.usage.output_tokens = self.usage.output_tokens.saturating_add(usage.output_tokens);
                 self.usage.cache_read_tokens = self.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens);
-                if let Some(cost) = now.catalog.get(&self.model).and_then(|m| m.cost_usd(usage)) {
-                    self.cost_usd += cost;
+                self.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
+                match now.catalog.get(&self.model).and_then(|entry| entry.cost_usd(usage)) {
+                    Some(cost) => self.cost_usd += cost,
+                    None => self.unpriced = true,
                 }
                 if truncated {
                     self.transcript.push(TranscriptItem::note(
@@ -189,6 +191,7 @@ impl SessionView {
                     |item: &TranscriptItem| matches!(item, TranscriptItem::User { id, .. } if *id == message_id);
                 if let Some(at) = self.transcript.iter().position(hidden) {
                     self.transcript.truncate(at);
+                    self.context_from = self.context_from.min(at);
                 }
                 self.transcript.push(TranscriptItem::Notice {
                     mark: Mark::Back,

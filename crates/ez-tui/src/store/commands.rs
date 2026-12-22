@@ -1,10 +1,24 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
+use ez_core::Setting;
+
 use crate::commands::CommandId;
+use crate::layout::{Side, SizeTier};
 use crate::modes;
-use crate::store::{AppState, Screen, SessionAction, TranscriptItem};
+use crate::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 
 impl AppState {
+    fn toggle_panel(&mut self, side: Side) {
+        let width = self.viewport_width;
+        let tier = SizeTier::resolve(width, self.layout_mode);
+        let on = self.panels.toggle(side, width, tier);
+        let setting = match side {
+            Side::Left => Setting::LeftPanel(on),
+            Side::Right => Setting::RightPanel(on),
+        };
+        self.push_action(UiAction::Save(vec![setting]));
+    }
+
     /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
     pub fn run_command(&mut self, cmd: CommandId) {
         self.last_command = Some(cmd);
@@ -30,7 +44,8 @@ impl AppState {
             CommandId::Login => self.screen = Screen::Login,
             CommandId::Usage => self.screen = Screen::Usage,
             CommandId::Context => self.screen = Screen::Context,
-            CommandId::ToggleSidebar => self.show_sidebar = !self.show_sidebar,
+            CommandId::ToggleLeft => self.toggle_panel(Side::Left),
+            CommandId::ToggleRight => self.toggle_panel(Side::Right),
             CommandId::Loaders => self.screen = Screen::Loaders,
             CommandId::Settings => self.screen = Screen::Settings,
             CommandId::Keys => {

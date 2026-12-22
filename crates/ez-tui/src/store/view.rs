@@ -18,7 +18,7 @@ pub struct SessionView {
     /// Current working directory display label.
     pub cwd: String,
     /// Active git branch label.
-    pub branch: String,
+    pub branch: Option<String>,
     /// Active session title.
     pub title: String,
     /// Active model identifier.
@@ -27,8 +27,12 @@ pub struct SessionView {
     pub mode: PermissionMode,
     /// Current status of the solo session runner.
     pub member_state: MemberState,
-    /// Current context usage estimate (0..=100).
-    pub context_percent: u8,
+    /// Tokens in the conversation as of the last reply.
+    pub context_tokens: u64,
+    /// The first transcript item the model still has word for word.
+    pub context_from: usize,
+    /// Whether some of the usage has no known price.
+    pub unpriced: bool,
     /// Accumulated token totals for the session.
     pub usage: TokenUsage,
     /// Accumulated USD cost estimate.
@@ -83,12 +87,14 @@ impl SessionView {
         Self {
             id,
             cwd: cwd.into(),
-            branch: "main".to_owned(),
+            branch: None,
             title: UNTITLED.to_owned(),
             model,
             mode,
             member_state: MemberState::Idle,
-            context_percent: 4,
+            context_tokens: 0,
+            context_from: 0,
+            unpriced: false,
             usage: none,
             cost_usd: 0.0,
             transcript: Vec::new(),

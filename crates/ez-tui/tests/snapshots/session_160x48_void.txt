@@ -1,12 +1,12 @@
- ›ez▌ ~/checkout main                                                                                                                             ● 1 needs you 
-╭─ earlier ───────── all ─╮  ● billing webhooks ×    +                                                                           ╭─ now · thinking ──────── × ─╮
-│ · fix flaky test    Mon │╭─━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────── turn 1 ─╮│124.0k tok           turn 1  │
-╰─────────────────────────╯│                                                                                                    ││42% context           $0.25  │
-                           │   › Make webhook retries safe.                                                             14:02   │╰─────────────────────────────╯
-                           │                                                                                                    │╭─ context ───────── compact ─╮
-                           │                                                                                                    ││▕━━━━━━━━━━━━ 42%  124.0k    │
-                           │ ● edit  billing/webhooks.rs  +2 −1                                                 full diff  1.0s ││38% cache                    │
-                           │   └  38      const evt = parse(body)                                                               │╰─────────────────────────────╯
+ ◧  ›ez▌ ~/checkout main                                                                                                                       ● 1 needs you  ◨ 
+╭─ earlier ───────── all ─╮  ● billing webhooks ×    +                                                                           ╭─ now · thinking ────────────╮
+│ · fix flaky test    Mon │╭─━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
+╰─────────────────────────╯│                                                                                                    │╰─────────────────────────────╯
+                           │   › Make webhook retries safe.                                                             14:02   │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │ ● edit  billing/webhooks.rs  +2 −1                                                 full diff  1.0s │                               
+                           │   └  38      const evt = parse(body)                                                               │                               
                            │      39  −  if (!evt) return                                                                       │                               
                            │      39  +  if (await seen(evt.id)) return ok()                                                    │                               
                            │      40  +  await remember(evt.id)                                                                 │                               
@@ -45,4 +45,4 @@
                            ╭────────────────────────────────────────────────────────────────────────────────────────────────────╮                               
                            │ ez › ▌y then enter to allow, or type to reply                                                      │                               
                            ╰────────────────────────────────────────────────────────────────────────────────────────────────────╯                               
-  Build ▾   claude-sonnet-5-5 ▾                                                                                     ━━━━━━━━ 42%   $0.25    / commands   ? help 
+  Build ▾   claude-sonnet-5-5 ▾                                                                      ━━━━━━━━ 8% 84k   38% cache   $0.25    / commands   ? help 

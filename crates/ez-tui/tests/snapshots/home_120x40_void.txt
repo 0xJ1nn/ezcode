@@ -37,4 +37,4 @@
               · fix flaky test                                                         /work/checkout  Mon              
                                                                                                                         
                                                                                                                         
-  Build ▾   claude-sonnet-5-5 ▾                                             ━━━━━━━━ 42%   $0.25    / commands   ? help 
+  Build ▾   claude-sonnet-5-5 ▾                              ━━━━━━━━ 8% 84k   38% cache   $0.25    / commands   ? help 
