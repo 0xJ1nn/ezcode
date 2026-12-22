@@ -56,6 +56,7 @@ async fn a_page_ends_what_the_rules_allow_until_the_next_message() {
             allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
             ..PermissionRules::default()
         },
+        effort: ez_models::Effort::Medium,
         system_prompt: String::new(),
         bus: EventBus::default(),
         log: None,

@@ -1,6 +1,7 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
 use ez_core::Setting;
+use ez_models::Thinking;
 
 use crate::commands::CommandId;
 use crate::layout::{Side, SizeTier};
@@ -17,6 +18,20 @@ impl AppState {
             Side::Right => Setting::RightPanel(on),
         };
         self.push_action(UiAction::Save(vec![setting]));
+    }
+
+    /// Goes on to the next level, and says what the model on screen makes of it.
+    pub fn change_effort(&mut self) {
+        self.effort = self.effort.next();
+        let model = &self.view.model;
+        let asked = match self.catalog.limits(model).thinks.ask(self.effort) {
+            Thinking::On { level: Some(level), .. } if level != self.effort => {
+                Some(format!("{} thinks at {}", model.id, level.name()))
+            }
+            Thinking::Unsaid if !model.id.is_empty() => Some(format!("{} has no levels to choose", model.id)),
+            Thinking::On { .. } | Thinking::Off | Thinking::Unsaid => None,
+        };
+        self.toast = Some((format!("effort: {}", self.effort.name()), asked, false));
     }
 
     /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
@@ -43,6 +58,10 @@ impl AppState {
             CommandId::Models => {
                 self.screen = Screen::Models;
                 self.tab = 0;
+            }
+            CommandId::Effort => {
+                self.change_effort();
+                self.push_action(UiAction::Save(vec![Setting::Effort(self.effort)]));
             }
             CommandId::Login => self.screen = Screen::Login,
             CommandId::Usage => self.screen = Screen::Usage,

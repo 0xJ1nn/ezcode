@@ -137,6 +137,7 @@ fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('o') => CommandId::Setup,
         KeyCode::Char('h') => CommandId::Home,
         KeyCode::Char('l') => CommandId::Login,
+        KeyCode::Char('t') => CommandId::Effort,
         KeyCode::Char(',') => CommandId::Settings,
         KeyCode::Enter => {
             send_other(state, Send::by_choice(state.while_working)[1]);

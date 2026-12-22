@@ -1,6 +1,7 @@
 //! Command-line argument parsing for the `ez` binary (no extra parser dependency).
 
 use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_models::Effort;
 
 /// Top-level command chosen by the user on the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +39,8 @@ pub struct CliArgs {
     pub model: Option<String>,
     /// Optional permission mode override.
     pub mode: Option<PermissionMode>,
+    /// Optional override of how hard the model thinks.
+    pub effort: Option<Effort>,
     /// Optional layout override.
     pub layout: Option<LayoutMode>,
     /// Optional look override.
@@ -58,6 +61,7 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
         action: CliAction::Tui,
         model: None,
         mode: None,
+        effort: None,
         layout: None,
         look: None,
         motion: None,
@@ -103,6 +107,13 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
                     "auto" => PermissionMode::Auto,
                     other => return Err(format!("unknown mode `{other}`; use ask, build or auto")),
                 });
+            }
+            "--effort" => {
+                i += 1;
+                let names = Effort::ALL.map(Effort::name).join(", ");
+                let val = raw.get(i).ok_or_else(|| format!("--effort needs one of {names}"))?;
+                let effort = Effort::from_name(val);
+                args.effort = Some(effort.ok_or_else(|| format!("unknown effort `{val}`; use one of {names}"))?);
             }
             "--layout" => {
                 i += 1;
@@ -173,7 +184,9 @@ Usage:\n  \
   ez schema                       Print the config.jsonc JSON Schema\n\n\
 Options:\n  \
   -m, --model <provider/id>       Override model\n  \
-  --mode <ask|build>              Override permission mode\n  \
+  --mode <ask|build|auto>         Override permission mode\n  \
+  --effort <off|low|medium|high|xhigh|max>\n                                  \
+  How hard the model thinks (medium unless changed)\n  \
   --layout <auto|compact|wide>    Override adaptive layout\n  \
   --look <void|paper|term16>      Override colour look\n  \
   --motion <full|calm|off>        Override loader motion\n  \

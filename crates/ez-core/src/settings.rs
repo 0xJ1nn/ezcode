@@ -1,5 +1,6 @@
 //! One setting changed by the user.
 
+use ez_models::Effort;
 use ez_protocol::ModelId;
 
 use crate::config::{Config, LayoutMode, Look, Motion, PermissionMode, WhileWorking};
@@ -22,6 +23,8 @@ pub enum Setting {
     Mode(PermissionMode),
     /// The model sessions start with.
     Model(ModelId),
+    /// How hard the model thinks.
+    Effort(Effort),
     /// How each element is drawn.
     Styles(StyleChoices),
     /// Whether the left panel shows.
@@ -52,6 +55,7 @@ impl Setting {
                 config.provider = model.provider;
                 config.model = model.id;
             }
+            Self::Effort(effort) => config.effort = effort,
             Self::Styles(styles) => config.styles = styles,
             Self::LeftPanel(on) => config.left_panel = Some(on),
             Self::RightPanel(on) => config.right_panel = Some(on),

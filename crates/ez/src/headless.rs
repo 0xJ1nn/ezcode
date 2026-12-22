@@ -2,10 +2,13 @@
 
 use std::io::IsTerminal;
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use ez_core::config::Config;
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, SessionStore, TurnEnd, visible_text};
+use ez_models::{Catalog, default_catalog_cache_path};
+use ez_protocol::ModelId;
 use tokio_util::sync::CancellationToken;
 
 use crate::providers::connect;
@@ -21,6 +24,9 @@ pub(crate) enum Output {
     Events,
 }
 
+/// How long to wait for the list of models when there is no recent copy.
+const CATALOG_WAIT: Duration = Duration::from_secs(5);
+
 /// Runs one turn and prints it. `allow_trusted` answers yes wherever the screen would ask.
 pub(crate) async fn run_headless(
     cfg: &Config,
@@ -29,7 +35,15 @@ pub(crate) async fn run_headless(
     output: Output,
     allow_trusted: bool,
 ) -> Result<()> {
-    let provider = connect(&cfg.provider, cfg.base_url.as_deref())?;
+    let model = ModelId {
+        provider: cfg.provider.clone(),
+        id: cfg.model.clone(),
+    };
+    let cache = default_catalog_cache_path();
+    let mut catalog = Catalog::load(cache.as_deref(), None);
+    // Without it the model is not told how hard to think. A turn does not wait long for it, though.
+    let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref())).await;
+    let provider = connect(&model, cfg.base_url.as_deref(), &catalog)?;
     let bus = EventBus::default();
     let printer = (output == Output::Events).then(|| {
         let mut events = bus.subscribe();

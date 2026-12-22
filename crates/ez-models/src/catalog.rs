@@ -6,6 +6,9 @@ use std::path::Path;
 use ez_protocol::{ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
+use crate::effort::{Effort, Thinks};
+use crate::provider::Limits;
+
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModelEntry {
@@ -27,6 +30,12 @@ pub struct ModelEntry {
     pub local: bool,
     /// Whether the model accepts tool definitions.
     pub supports_tools: bool,
+    /// The longest reply it can write, in tokens.
+    #[serde(default)]
+    pub max_output: Option<u64>,
+    /// What can be chosen about its thinking.
+    #[serde(default)]
+    pub thinks: Thinks,
 }
 
 impl ModelEntry {
@@ -155,6 +164,12 @@ impl Catalog {
                 cache_read_per_million: Some(0.20),
                 local: false,
                 supports_tools: true,
+                max_output: Some(128_000),
+                thinks: Thinks {
+                    levels: vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max],
+                    can_stop: false,
+                    budget: false,
+                },
             },
             ModelEntry {
                 provider: "openai".to_owned(),
@@ -166,6 +181,8 @@ impl Catalog {
                 cache_read_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_output: None,
+                thinks: Thinks::default(),
             },
             ModelEntry {
                 provider: "openrouter".to_owned(),
@@ -177,6 +194,8 @@ impl Catalog {
                 cache_read_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_output: None,
+                thinks: Thinks::default(),
             },
             ModelEntry {
                 provider: "deepseek".to_owned(),
@@ -188,6 +207,8 @@ impl Catalog {
                 cache_read_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_output: None,
+                thinks: Thinks::default(),
             },
             ModelEntry {
                 provider: "ollama".to_owned(),
@@ -199,6 +220,8 @@ impl Catalog {
                 cache_read_per_million: None,
                 local: true,
                 supports_tools: true,
+                max_output: None,
+                thinks: Thinks::default(),
             },
         ];
         let mut entries = BTreeMap::new();
@@ -220,6 +243,29 @@ impl Catalog {
     /// Looks up one model by `ModelId`.
     pub fn get(&self, model: &ModelId) -> Option<&ModelEntry> {
         self.entries.get(&format!("{}/{}", model.provider, model.id))
+    }
+
+    /// What a request to this model has to respect. A model the catalog does not list under its provider is
+    /// looked up by name, because the same model is served in many places and under dated names.
+    pub fn limits(&self, model: &ModelId) -> Limits {
+        let entry = self.get(model).or_else(|| self.by_name(&model.id));
+        entry.map_or_else(Limits::default, |entry| Limits {
+            thinks: entry.thinks.clone(),
+            max_output: entry.max_output,
+        })
+    }
+
+    fn by_name(&self, id: &str) -> Option<&ModelEntry> {
+        let short = |id: &str| id.rsplit('/').next().unwrap_or(id).to_ascii_lowercase();
+        let wanted = short(id);
+        let part = |entry: &&ModelEntry| {
+            let known = short(&entry.id);
+            wanted
+                .strip_prefix(&known)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', ':', '@']))
+        };
+        let same = self.entries.values().filter(part);
+        same.max_by_key(|entry| (short(&entry.id).len(), !entry.thinks.levels.is_empty()))
     }
 
     /// Returns the default v0.1 model sets (`Best`, `Fast and cheap`, `Local only`).

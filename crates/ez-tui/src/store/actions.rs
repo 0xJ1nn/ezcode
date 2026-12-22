@@ -1,7 +1,7 @@
 //! What the screen asks the host to do, and what the host tells the screen.
 
 use ez_core::{ApprovalReply, PermissionMode, Setting};
-use ez_models::Catalog;
+use ez_models::{Catalog, Effort};
 use ez_protocol::{Event as CoreEvent, ModelId};
 
 use crate::store::{FileDiff, PendingApproval, RewindPoint, SavedSession};
@@ -63,6 +63,8 @@ pub enum SessionAction {
     SwitchModel(ModelId),
     /// Change what is asked about, from the next tool call on.
     SetMode(PermissionMode),
+    /// Change how hard the model thinks, from its next step on.
+    SetEffort(Effort),
     /// Replace the conversation with a summary of it.
     Compact,
 }

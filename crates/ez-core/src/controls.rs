@@ -3,6 +3,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use ez_models::Effort;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::{PermissionMode, PermissionRules};
@@ -15,16 +16,18 @@ pub struct Controls {
     always: Arc<Mutex<HashSet<(&'static str, String)>>>,
     notes: Arc<Mutex<VecDeque<String>>>,
     step: Arc<Mutex<CancellationToken>>,
+    effort: Arc<Mutex<Effort>>,
 }
 
 impl Controls {
-    /// Starts from the rules in the config.
-    pub fn new(rules: PermissionRules) -> Self {
+    /// Starts from the rules and the effort in the config.
+    pub fn new(rules: PermissionRules, effort: Effort) -> Self {
         Self {
             rules: Arc::new(Mutex::new(rules)),
             always: Arc::default(),
             notes: Arc::default(),
             step: Arc::default(),
+            effort: Arc::new(Mutex::new(effort)),
         }
     }
 
@@ -36,6 +39,16 @@ impl Controls {
     /// Changes the permission mode, from the next tool call on.
     pub fn set_mode(&self, mode: PermissionMode) {
         lock(&self.rules).mode = mode;
+    }
+
+    /// How hard the model is asked to think.
+    pub fn effort(&self) -> Effort {
+        *lock(&self.effort)
+    }
+
+    /// Changes how hard the model thinks, from its next step on.
+    pub fn set_effort(&self, effort: Effort) {
+        *lock(&self.effort) = effort;
     }
 
     /// Allows exactly what a question asked, until the next message from the user. It is not a

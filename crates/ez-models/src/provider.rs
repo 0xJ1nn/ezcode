@@ -4,6 +4,8 @@ use ez_protocol::{Event, ModelId, ToolResult};
 use futures_core::Stream;
 use serde_json::Value;
 
+use crate::effort::{Effort, Thinking, Thinks};
+
 /// One message the request continues from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
@@ -73,6 +75,15 @@ pub struct ToolSpec {
     pub input_schema: Value,
 }
 
+/// What a model can do that a request has to respect.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Limits {
+    /// What can be chosen about its thinking.
+    pub thinks: Thinks,
+    /// The longest reply it can write, in tokens, when known.
+    pub max_output: Option<u64>,
+}
+
 /// What one call to a provider asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
@@ -86,6 +97,17 @@ pub struct Request {
     pub messages: Vec<Message>,
     /// The tools the model may call.
     pub tools: Vec<ToolSpec>,
+    /// How hard the user wants the model to think.
+    pub effort: Effort,
+    /// What the catalog knows about this model.
+    pub limits: Limits,
+}
+
+impl Request {
+    /// What to tell the model about thinking.
+    pub(crate) fn thinking(&self) -> Thinking {
+        self.limits.thinks.ask(self.effort)
+    }
 }
 
 /// One model provider, which turns a request into the events of the turn it answers.

@@ -43,6 +43,8 @@ pub enum CommandId {
     Rewind,
     /// Open Model picker (`alt+p` / `F2`).
     Models,
+    /// Think harder, or less hard (`alt+t`).
+    Effort,
     /// Open Provider login screen.
     Login,
     /// Open Usage screen.
@@ -218,6 +220,15 @@ pub const COMMANDS: &[CommandSpec] = &[
         click_target: "mode:2",
         slash: "/auto",
         description: "never ask, run everything",
+    },
+    CommandSpec {
+        id: CommandId::Effort,
+        group: CommandGroup::Models,
+        label: "thinking effort",
+        key: "alt+t",
+        click_target: "models:effort",
+        slash: "/effort",
+        description: "how hard the model thinks",
     },
     CommandSpec {
         id: CommandId::Login,

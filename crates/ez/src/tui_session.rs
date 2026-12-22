@@ -33,6 +33,7 @@ pub fn session_setup(id: String, cwd: &Path, cfg: &Config, bus: EventBus, log: O
             id: cfg.model.clone(),
         },
         rules: cfg.permissions.clone(),
+        effort: cfg.effort,
         system_prompt: build_system_prompt(cwd),
         bus,
         log,

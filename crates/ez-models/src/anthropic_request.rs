@@ -3,11 +3,15 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
+use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request};
 use crate::turns::add_turn;
 
+/// The longest reply asked for when the catalog does not know the model. Every current Claude model can.
+const MAX_OUTPUT: u64 = 32_000;
+
 /// Builds an Anthropic Messages JSON body with ephemeral cache breakpoints on system and tools.
-pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
+pub fn anthropic_body(request: &Request) -> Value {
     let mut system_blocks = Vec::new();
     let mut messages = Vec::new();
     for message in &request.messages {
@@ -67,10 +71,11 @@ pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
     }
     let mut body = json!({
         "model": request.model.id,
-        "max_tokens": max_tokens,
+        "max_tokens": request.limits.max_output.unwrap_or(MAX_OUTPUT),
         "stream": true,
         "messages": messages,
     });
+    add_thinking(&mut body, request.thinking());
     if !system_blocks.is_empty() {
         body["system"] = Value::Array(system_blocks);
     }
@@ -92,4 +97,21 @@ pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
         body["tools"] = Value::Array(tools);
     }
     body
+}
+
+/// Asks a Claude model to think, and to say what it thought: newer ones leave that out unless asked.
+pub(crate) fn add_thinking(fields: &mut Value, thinking: Thinking) {
+    match thinking {
+        Thinking::Unsaid => {}
+        Thinking::Off => fields["thinking"] = json!({ "type": "disabled" }),
+        Thinking::On { level, budget } => {
+            fields["thinking"] = match budget {
+                Some(tokens) => json!({ "type": "enabled", "budget_tokens": tokens }),
+                None => json!({ "type": "adaptive", "display": "summarized" }),
+            };
+            if let Some(level) = level {
+                fields["output_config"] = json!({ "effort": level.name() });
+            }
+        }
+    }
 }

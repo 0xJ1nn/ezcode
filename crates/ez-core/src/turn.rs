@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use ez_models::{Message, Provider, Request, ToolCall, ToolSpec, UNREADABLE};
+use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, UNREADABLE};
 use ez_protocol::{Event, MemberState, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -151,6 +151,8 @@ impl Session {
                 model: self.model.clone(),
                 messages: self.messages.clone(),
                 tools: tools.specs(),
+                effort: self.controls.effort(),
+                limits: Limits::default(),
             };
             let stream = provider.stream(request);
             let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;

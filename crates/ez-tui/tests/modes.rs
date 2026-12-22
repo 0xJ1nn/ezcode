@@ -108,3 +108,28 @@ fn a_new_session_starts_in_the_mode_of_the_config() {
     state.new_session();
     assert_eq!(state.view.mode, PermissionMode::Build);
 }
+
+#[test]
+fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
+    let model = ez_protocol::ModelId {
+        provider: "deepseek".to_owned(),
+        id: "deepseek-v4-pro".to_owned(),
+    };
+    let mut state = AppState::new(Screen::Session, "~/checkout", model);
+    assert_eq!(state.effort, ez_models::Effort::Medium);
+    let listed = r#"{"deepseek":{"models":{"deepseek-v4-pro":{"reasoning_options":[{"type":"effort","values":["low","high","max"]}]}}}}"#;
+    for entry in ez_models::parse_models_dev_json(listed).unwrap_or_default() {
+        state
+            .catalog
+            .entries
+            .insert("deepseek/deepseek-v4-pro".to_owned(), entry);
+    }
+    state.run_command(ez_tui::commands::CommandId::Effort);
+    assert_eq!(state.effort, ez_models::Effort::High);
+    assert_eq!(state.toast, Some(("effort: high".to_owned(), None, false)));
+    let saved = ez_tui::store::UiAction::Save(vec![ez_core::Setting::Effort(ez_models::Effort::High)]);
+    assert!(state.pending_actions.contains(&saved));
+    state.run_command(ez_tui::commands::CommandId::Effort);
+    let sub = state.toast.as_ref().and_then(|toast| toast.1.clone());
+    assert_eq!(sub.as_deref(), Some("deepseek-v4-pro thinks at max"));
+}

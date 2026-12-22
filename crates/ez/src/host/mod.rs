@@ -7,6 +7,7 @@ mod runner;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
 
 use ez_core::clock::new_session_id;
@@ -43,6 +44,8 @@ struct Host {
     store: Option<SessionStore>,
     bus: EventBus,
     updates: mpsc::UnboundedSender<UiUpdate>,
+    /// What is known about models, refreshed in the background.
+    catalog: SharedCatalog,
     running: HashMap<String, mpsc::UnboundedSender<SessionAction>>,
     tasks: JoinSet<()>,
 }
@@ -77,12 +80,17 @@ async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updat
         cwd: start.cwd,
         store: ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok()),
         bus,
+        catalog: Arc::new(RwLock::new(Catalog::load(
+            default_catalog_cache_path().as_deref(),
+            None,
+        ))),
         updates,
         running: HashMap::new(),
         tasks: JoinSet::new(),
     };
     host.list_sessions();
-    refresh_catalog(host.updates.clone());
+    let _ = host.updates.send(UiUpdate::Catalog(lock(&host.catalog).clone()));
+    refresh_catalog(Arc::clone(&host.catalog), host.updates.clone());
     while let Some(action) = actions.recv().await {
         host.handle(action);
     }
@@ -91,11 +99,19 @@ async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updat
     while host.tasks.join_next().await.is_some() {}
 }
 
-fn refresh_catalog(updates: mpsc::UnboundedSender<UiUpdate>) {
+/// The catalog every session reads its model's limits from.
+pub(super) type SharedCatalog = Arc<RwLock<Catalog>>;
+
+/// Reads the catalog, also after a panic elsewhere: it is only ever replaced whole.
+pub(super) fn lock(catalog: &SharedCatalog) -> RwLockReadGuard<'_, Catalog> {
+    catalog.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn refresh_catalog(shared: SharedCatalog, updates: mpsc::UnboundedSender<UiUpdate>) {
     tokio::spawn(async move {
-        let cache = default_catalog_cache_path();
-        let mut catalog = Catalog::load(cache.as_deref(), None);
-        if catalog.refresh(cache.as_deref()).await.is_ok() {
+        let mut catalog = lock(&shared).clone();
+        if matches!(catalog.refresh(default_catalog_cache_path().as_deref()).await, Ok(true)) {
+            *shared.write().unwrap_or_else(PoisonError::into_inner) = catalog.clone();
             let _ = updates.send(UiUpdate::Catalog(catalog));
         }
     });
@@ -211,7 +227,13 @@ impl Host {
     fn run(&mut self, session: Session) -> mpsc::UnboundedSender<SessionAction> {
         let (sender, receiver) = mpsc::unbounded_channel();
         self.running.insert(session.id.clone(), sender.clone());
-        let runner = Runner::new(session, self.address.clone(), self.updates.clone(), self.store.clone());
+        let runner = Runner::new(
+            session,
+            self.address.clone(),
+            Arc::clone(&self.catalog),
+            self.updates.clone(),
+            self.store.clone(),
+        );
         self.tasks.spawn(runner.run(receiver));
         sender
     }
@@ -221,6 +243,12 @@ impl Host {
     fn save(&mut self, settings: Vec<Setting>) {
         let mut next = self.saved.clone();
         for setting in settings {
+            if let Setting::Effort(effort) = setting {
+                // It is about how to work from now on, so the open sessions follow.
+                for runner in self.running.values() {
+                    let _ = runner.send(SessionAction::SetEffort(effort));
+                }
+            }
             setting.clone().apply(&mut next);
             setting.apply(&mut self.cfg);
         }

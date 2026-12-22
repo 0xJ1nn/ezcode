@@ -6,6 +6,7 @@ use ez_protocol::{ModelId, ToolResult};
 use serde_json::{Value, json};
 
 use crate::chat_reasoning::give_back;
+use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request, ToolCall, ToolSpec};
 
 /// Whether to request token usage in the final server-sent event.
@@ -32,11 +33,31 @@ pub(crate) fn request_body(request: &Request, usage: StreamUsage) -> Value {
     if usage == StreamUsage::Include {
         body["stream_options"] = json!({ "include_usage": true });
     }
+    add_effort(&mut body, request);
     // Some servers reject an empty tool list, so it is left out when there is nothing to call.
     if !request.tools.is_empty() {
         body["tools"] = request.tools.iter().map(tool_body).collect();
     }
     body
+}
+
+/// Says how hard to think, in the words of the server asked.
+fn add_effort(body: &mut Value, request: &Request) {
+    let effort = match request.thinking() {
+        Thinking::Unsaid => return,
+        Thinking::Off => "none",
+        Thinking::On { level: Some(level), .. } => level.name(),
+        Thinking::On { level: None, .. } => return,
+    };
+    match request.model.provider.as_str() {
+        "openrouter" => body["reasoning"] = json!({ "effort": effort }),
+        "deepseek" if effort == "none" => body["thinking"] = json!({ "type": "disabled" }),
+        "deepseek" => {
+            body["thinking"] = json!({ "type": "enabled" });
+            body["reasoning_effort"] = json!(effort);
+        }
+        _ => body["reasoning_effort"] = json!(effort),
+    }
 }
 
 fn message_body(message: &Message, model: &ModelId) -> Value {
@@ -89,6 +110,7 @@ fn tool_body(tool: &ToolSpec) -> Value {
 #[cfg(test)]
 mod tests {
     use super::{StreamUsage, request_body};
+    use crate::effort::{Effort, Thinks};
     use crate::provider::{Message, Request, ToolCall, ToolSpec};
     use ez_protocol::{ModelId, ToolResult};
     use serde_json::{Value, json};
@@ -103,6 +125,8 @@ mod tests {
             },
             messages,
             tools: Vec::new(),
+            effort: crate::effort::Effort::Medium,
+            limits: crate::provider::Limits::default(),
         }
     }
 
@@ -251,5 +275,34 @@ mod tests {
     fn omitting_stream_usage_leaves_stream_options_out() {
         let body = request_body(&request(Vec::new()), StreamUsage::Omit);
         assert!(body.get("stream_options").is_none());
+    }
+
+    #[test]
+    fn every_server_hears_the_effort_in_its_own_words() {
+        let asked = |provider: &str, effort| {
+            let mut request = request(Vec::new());
+            request.model.provider = provider.to_owned();
+            request.effort = effort;
+            request.limits.thinks = Thinks {
+                levels: vec![Effort::Low, Effort::High],
+                can_stop: true,
+                budget: false,
+            };
+            request_body(&request, StreamUsage::Omit)
+        };
+        assert_eq!(asked("mistral", Effort::Medium)["reasoning_effort"], "high");
+        assert_eq!(
+            asked("openrouter", Effort::Low)["reasoning"],
+            json!({ "effort": "low" })
+        );
+        let deepseek = asked("deepseek", Effort::Medium);
+        assert_eq!(deepseek["thinking"], json!({ "type": "enabled" }));
+        assert_eq!(deepseek["reasoning_effort"], "high");
+        assert_eq!(
+            asked("deepseek", Effort::Off)["thinking"],
+            json!({ "type": "disabled" })
+        );
+        let unknown = request_body(&request(Vec::new()), StreamUsage::Omit);
+        assert!(unknown.get("reasoning_effort").is_none());
     }
 }

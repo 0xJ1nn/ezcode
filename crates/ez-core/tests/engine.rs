@@ -210,6 +210,7 @@ async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules::default(),
+        effort: ez_models::Effort::Medium,
         system_prompt: "Be concise.".to_owned(),
         bus,
         log: Some(store.clone()),

@@ -79,6 +79,7 @@ fn setup(bus: EventBus, allow: &[&str]) -> SessionSetup {
             allow: allow.iter().map(|rule| (*rule).to_owned()).collect(),
             ..PermissionRules::default()
         },
+        effort: ez_models::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: None,

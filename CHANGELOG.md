@@ -47,5 +47,8 @@ version and date, and its text becomes the GitHub release notes.
 - A question writes out characters that hide or reorder text, and `ez -p` in a terminal writes out control codes instead of sending them. A pipe or file still gets exactly what the model wrote. (#124)
 - A reply from Bedrock or Gemini that is cut off is tried again instead of counted as finished, and the reason a prompt was blocked or failed is shown. Calls made together over the Responses API run in the order they were made. Stopping a turn closes its connection at once. (#131)
 - The model's reasoning goes back to it with every tool result: DeepSeek's `reasoning_content`, Gemini's and Claude's signatures, OpenAI's encrypted reasoning. DeepSeek's and Gemini's own services refuse a conversation without it. OpenAI is told to store nothing. (#129)
+- Models think at medium effort unless you change it, with `/effort` or alt+t, in Settings, with `--effort` or with `effort` in the config. A model that lacks the level gets the next one up, and `/effort` says so. Claude's and Gemini's thinking is shown. (#132)
+- OpenAI models are called through the Responses API, the only one that lets its newer models use tools while they think. A server set with `base_url` is still called the old way. (#132)
+- A reply can be as long as the model allows instead of 8,192 tokens on Claude. (#130)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
