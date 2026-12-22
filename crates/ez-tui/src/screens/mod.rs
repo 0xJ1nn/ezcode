@@ -22,6 +22,8 @@ use crate::theme::Palette;
 /// Renders the active `state.screen` into `buf` and refreshes `state.hits`.
 pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     state.hits.clear();
+    state.viewport_width = area.width;
+    state.viewport_height = area.height;
     let pal = Palette::for_look(state.look);
     fill(buf, area, pal.ink());
     match state.screen {

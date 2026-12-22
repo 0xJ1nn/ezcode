@@ -1,0 +1,209 @@
+//! Wrapping the prompt text and placing its caret, measured in terminal cells.
+
+/// Wrapped lines, caret placement and the character range of each line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wrapped {
+    /// Visible lines of text, including any trailing spaces kept at a soft wrap.
+    pub lines: Vec<String>,
+    /// Caret row inside `lines`.
+    pub row: usize,
+    /// Caret column in cells inside `lines[row]`.
+    pub col: usize,
+    /// Character offset where each line starts in the wrapped input.
+    pub starts: Vec<usize>,
+}
+
+/// Returns how many terminal cells `ch` occupies.
+pub fn char_width(ch: char) -> usize {
+    if ch == '\0' || ch.is_control() {
+        return 0;
+    }
+    if is_combining(ch) {
+        return 0;
+    }
+    if is_wide(ch) { 2 } else { 1 }
+}
+
+/// Total terminal cell width of `text`.
+pub fn cells(text: &str) -> usize {
+    text.chars().map(char_width).sum()
+}
+
+/// Wraps `text` to `width` cells and finds the caret at `cursor` chars.
+pub fn wrap(text: &str, cursor: usize, width: usize) -> Wrapped {
+    let chars: Vec<char> = text.chars().collect();
+    let at = cursor.min(chars.len());
+    let limit = width.max(1);
+    let mut lines = Vec::new();
+    let mut starts = Vec::new();
+    let mut row = 0usize;
+    let mut col = 0usize;
+    let mut start = 0usize;
+    while start <= chars.len() {
+        let mut end = start;
+        let mut space: Option<usize> = None;
+        let mut used = 0usize;
+        while end < chars.len() && chars[end] != '\n' && used < limit {
+            let cw = char_width(chars[end]);
+            if end > start && used + cw > limit {
+                break;
+            }
+            if chars[end] == ' ' {
+                space = Some(end);
+            }
+            used += cw;
+            end += 1;
+        }
+        let soft = end < chars.len() && chars[end] != '\n';
+        if soft {
+            if chars[end] == ' ' {
+                end += 1;
+            } else if let Some(sp) = space
+                && sp > start
+            {
+                end = sp + 1;
+            }
+        }
+        if at >= start && (at < end || (at == end && !soft)) {
+            row = lines.len();
+            col = cells(&chars[start..at].iter().collect::<String>());
+        } else if at == end && soft {
+            row = lines.len() + 1;
+            col = 0;
+        }
+        starts.push(start);
+        lines.push(chars[start..end.min(chars.len())].iter().collect());
+        start = if soft { end } else { end + 1 };
+        if end >= chars.len() {
+            break;
+        }
+    }
+    let row = row.min(lines.len().saturating_sub(1));
+    Wrapped {
+        lines,
+        row,
+        col,
+        starts,
+    }
+}
+
+/// Moves the caret one wrapped row up or down, keeping its column where possible.
+pub fn move_vertical(text: &str, cursor: usize, width: usize, down: bool) -> Option<usize> {
+    let wrapped = wrap(text, cursor, width);
+    let target = if down {
+        wrapped.row.checked_add(1)?
+    } else {
+        wrapped.row.checked_sub(1)?
+    };
+    if target >= wrapped.lines.len() {
+        return None;
+    }
+    let start = wrapped.starts[target];
+    let mut used = 0usize;
+    let mut offset = 0usize;
+    for ch in wrapped.lines[target].chars() {
+        let cw = char_width(ch);
+        if used + cw > wrapped.col {
+            break;
+        }
+        used += cw;
+        offset += 1;
+    }
+    Some(start + offset)
+}
+
+fn is_combining(ch: char) -> bool {
+    matches!(u32::from(ch), 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF | 0xFE20..=0xFE2F)
+}
+
+fn is_wide(ch: char) -> bool {
+    matches!(u32::from(ch),
+        0x1100..=0x115F
+        | 0x2329..=0x232A
+        | 0x2E80..=0xA4CF
+        | 0xAC00..=0xD7A3
+        | 0xF900..=0xFAFF
+        | 0xFE10..=0xFE19
+        | 0xFE30..=0xFE6F
+        | 0xFF00..=0xFF60
+        | 0xFFE0..=0xFFE6
+        | 0x1F300..=0x1FAFF
+        | 0x20000..=0x3FFFD)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_text_is_one_blank_line() {
+        let w = wrap("", 0, 10);
+        assert_eq!(w.lines, vec![String::new()]);
+        assert_eq!((w.row, w.col), (0, 0));
+    }
+
+    #[test]
+    fn one_line_keeps_its_characters_and_caret() {
+        let w = wrap("hello", 2, 10);
+        assert_eq!(w.lines, vec!["hello".to_owned()]);
+        assert_eq!((w.row, w.col), (0, 2));
+    }
+
+    #[test]
+    fn wraps_at_a_space() {
+        let w = wrap("hello world", 0, 5);
+        assert_eq!(w.lines, vec!["hello ".to_owned(), "world".to_owned()]);
+        assert_eq!(w.lines.len(), 2);
+    }
+
+    #[test]
+    fn breaks_a_word_longer_than_the_line() {
+        let w = wrap("abcdefgh", 0, 3);
+        assert_eq!(w.lines, vec!["abc".to_owned(), "def".to_owned(), "gh".to_owned()]);
+    }
+
+    #[test]
+    fn keeps_trailing_spaces_and_blank_lines() {
+        let w = wrap("a  \n\nb  ", 0, 10);
+        assert_eq!(w.lines, vec!["a  ".to_owned(), String::new(), "b  ".to_owned()]);
+    }
+
+    #[test]
+    fn caret_stays_inside_a_wrapped_text_at_every_position() {
+        let text = "alpha beta gamma delta\nsecond line\n\nnaïve 日本語 tests";
+        for cursor in 0..=text.chars().count() {
+            let w = wrap(text, cursor, 7);
+            assert!(w.row < w.lines.len(), "row {cursor}");
+            assert!(w.col <= 7, "col {cursor}: {}", w.col);
+        }
+    }
+
+    #[test]
+    fn accented_and_japanese_text_count_cells() {
+        assert_eq!(char_width('é'), 1);
+        assert_eq!(char_width('日'), 2);
+        let w = wrap("a日本b", 0, 4);
+        assert_eq!(w.lines, vec!["a日".to_owned(), "本b".to_owned()]);
+        assert_eq!(cells("日本"), 4);
+    }
+
+    #[test]
+    fn width_one_still_advances() {
+        let w = wrap("abc", 0, 1);
+        assert_eq!(w.lines, vec!["a".to_owned(), "b".to_owned(), "c".to_owned()]);
+        let j = wrap("日本", 0, 1);
+        assert_eq!(j.lines.len(), 2);
+    }
+
+    #[test]
+    fn vertical_moves_stay_on_wrapped_rows() {
+        let text = "alpha beta gamma";
+        let top = wrap(text, 0, 6);
+        assert_eq!(top.lines[0], "alpha ");
+        let down = move_vertical(text, 0, 6, true);
+        assert_eq!(down, Some(6));
+        let up = move_vertical(text, 6, 6, false);
+        assert_eq!(up, Some(0));
+        assert_eq!(move_vertical(text, 0, 6, false), None);
+    }
+}

@@ -176,7 +176,7 @@ pub struct ScrollMetrics {
     pub off: usize,
 }
 
-/// Draws a heavy ink scrollbar thumb along a box's right border.
+/// Draws a heavy line scrollbar thumb along a box's right border.
 pub fn scrollbar(buf: &mut Buffer, x: u16, y: u16, height: u16, metrics: ScrollMetrics, pal: Palette) {
     let ScrollMetrics { total, view, off } = metrics;
     if total <= view || height < 3 {
@@ -186,7 +186,7 @@ pub fn scrollbar(buf: &mut Buffer, x: u16, y: u16, height: u16, metrics: ScrollM
     let max_off = total.saturating_sub(view).max(1);
     let top = ((usize::from(height) - thumb) * off.min(max_off)) / max_off;
     for row in 0..thumb {
-        put_str(buf, x, y + (top + row) as u16, 1, "┃", pal.ink());
+        put_str(buf, x, y + (top + row) as u16, 1, "┃", pal.line());
     }
 }
 

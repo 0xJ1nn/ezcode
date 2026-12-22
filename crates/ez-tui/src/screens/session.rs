@@ -7,7 +7,8 @@ use ratatui::style::Modifier;
 
 use crate::kit::{ScrollMetrics, fill, fmt_short, put_meter, put_segs, put_str, rounded_box, scrollbar};
 use crate::layout::SizeTier;
-use crate::screens::header::{draw_header, draw_prompt, prompt_height};
+use crate::prompt;
+use crate::screens::header::draw_header;
 use crate::screens::home_column::draw_home_column;
 use crate::screens::transcript_view::draw_transcript;
 use crate::store::{AppState, TranscriptItem};
@@ -52,7 +53,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
             pal,
         );
     }
-    let prompt_h = prompt_height(state);
+    let prompt_h = prompt::height(state, mid_w, area.height);
     let dock_h = if state.queued.is_empty() {
         0
     } else {
@@ -131,7 +132,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
             pal,
         );
     }
-    draw_prompt(buf, mid_x, prompt_bottom, mid_w, state, pal, false);
+    prompt::draw(buf, mid_x, prompt_bottom, mid_w, state, pal, false);
     draw_bar(buf, area, state, pal);
 }
 
