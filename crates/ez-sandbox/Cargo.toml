@@ -1,0 +1,12 @@
+[package]
+name = "ez-sandbox"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Runs a command so that it can change only the project and reach only what it was given"
+
+[dependencies]
+
+[lints]
+workspace = true
