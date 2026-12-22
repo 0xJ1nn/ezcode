@@ -3,8 +3,9 @@
 pub mod bar;
 pub mod tabs;
 pub mod tokens;
+pub mod tools;
 
-use ez_core::{BarStyle, StyleChoices, TabsStyle, TokensStyle};
+use ez_core::{BarStyle, StyleChoices, TabsStyle, TokensStyle, ToolsStyle};
 use ratatui::buffer::Buffer;
 
 use crate::theme::Palette;
@@ -47,6 +48,56 @@ pub fn tabs_style(choice: TabsStyle) -> &'static dyn tabs::TabStyle {
         TabsStyle::Boxes => &tabs::boxes::Boxes,
     }
 }
+
+/// Registry lookup for the tool call element.
+pub fn tools_style(choice: ToolsStyle) -> &'static dyn tools::ToolStyle {
+    match choice {
+        ToolsStyle::Framed => &tools::framed::Framed,
+        ToolsStyle::Tree => &tools::tree::Tree,
+        ToolsStyle::Cards => &tools::cards::Cards,
+        ToolsStyle::Columns => &tools::columns::Columns,
+        ToolsStyle::Badges => &tools::badges::Badges,
+    }
+}
+
+/// Style entries for tool calls, in Settings order.
+pub const TOOLS_STYLES: &[StyleInfo] = &[
+    StyleInfo {
+        id: "framed",
+        name: "Framed",
+        note: "A frame per step, in its colour",
+        is: |s| s.tools == ToolsStyle::Framed,
+        set: |s| s.tools = ToolsStyle::Framed,
+    },
+    StyleInfo {
+        id: "tree",
+        name: "Tree",
+        note: "Dot and branch. Least ink, easy to copy",
+        is: |s| s.tools == ToolsStyle::Tree,
+        set: |s| s.tools = ToolsStyle::Tree,
+    },
+    StyleInfo {
+        id: "cards",
+        name: "Cards",
+        note: "Filled blocks without lines",
+        is: |s| s.tools == ToolsStyle::Cards,
+        set: |s| s.tools = ToolsStyle::Cards,
+    },
+    StyleInfo {
+        id: "columns",
+        name: "Columns",
+        note: "Time, step and result in columns",
+        is: |s| s.tools == ToolsStyle::Columns,
+        set: |s| s.tools = ToolsStyle::Columns,
+    },
+    StyleInfo {
+        id: "badges",
+        name: "Badges",
+        note: "The step is a coloured badge",
+        is: |s| s.tools == ToolsStyle::Badges,
+        set: |s| s.tools = ToolsStyle::Badges,
+    },
+];
 
 /// Registry lookup for the token line element.
 pub fn tokens_style(choice: TokensStyle) -> &'static dyn tokens::TokenStyle {

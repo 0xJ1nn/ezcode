@@ -90,6 +90,10 @@ pub enum TranscriptItem {
         output: Option<String>,
         /// Whether the call failed.
         failed: bool,
+        /// Clock reading when the call started.
+        started_ms: u64,
+        /// Clock reading when the result arrived.
+        ended_ms: Option<u64>,
     },
     /// Inline status divider (model switch, rewind, compaction).
     Notice {

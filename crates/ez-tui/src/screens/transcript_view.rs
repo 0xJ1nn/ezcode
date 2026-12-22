@@ -9,28 +9,24 @@ use crate::kit::{
     Block, FrameBlock, FrameCtx, FrameRow, FrameSpec, Line, RuleLine, Segs, draw_frame, plain, put_segs,
     put_segs_on, put_str, tint_rect,
 };
-use crate::screens::header::spin_glyph;
 use crate::screens::transcript_markdown::{MdBlock, code_line, inline_segs, parse_markdown, wrap_segs};
 use crate::store::{AppState, TranscriptItem};
 use crate::styles::DrawCtx;
 use crate::styles::tokens;
 use crate::theme::{Hue, Palette};
 
-pub(super) struct RenderCtx<'a> {
+pub(super) struct RenderCtx {
     pub(super) w: usize,
     pub(super) timestamps: bool,
-    pub(super) spin: &'a str,
     pub(super) tick_ms: u64,
     pub(super) motion: Motion,
 }
 
 /// Renders transcript items bottom-up inside `area`, returning `(total_lines, view_rows, start_offset)`.
 pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) -> (usize, usize, usize) {
-    let spin = spin_glyph(state);
     let ctx = RenderCtx {
         w: usize::from(area.width).max(1),
         timestamps: state.timestamps,
-        spin: &spin,
         tick_ms: state.tick_ms,
         motion: state.motion,
     };
@@ -149,13 +145,9 @@ fn render_item(
         TranscriptItem::User { at, text } => render_user(blocks, at, text, ctx, pal),
         TranscriptItem::Thinking { at, text } => render_thinking(blocks, at, text, ctx, pal),
         TranscriptItem::Reply { at, text } => render_reply(blocks, at, text, ctx, pal),
-        TranscriptItem::Tool {
-            name,
-            arg,
-            output,
-            failed,
-            ..
-        } => super::transcript_tools::render_tool(blocks, name, arg, output.as_deref(), *failed, ctx, pal),
+        TranscriptItem::Tool { .. } => {
+            blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
+        }
         TranscriptItem::Notice { text } => {
             let mut segs = vec![("· ".to_owned(), pal.line())];
             segs.extend(inline_segs(text, pal.soft(), pal));

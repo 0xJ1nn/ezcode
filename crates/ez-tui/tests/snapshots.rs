@@ -73,6 +73,8 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             arg: "billing/webhooks.rs".to_owned(),
             output: Some("  const evt = parse(body)\n- if (!evt) return\n+ if (await seen(evt.id)) return ok()\n+ await remember(evt.id)".to_owned()),
             failed: false,
+            started_ms: 0,
+            ended_ms: Some(1000),
         },
         TranscriptItem::Reply {
             at: "14:02".to_owned(),

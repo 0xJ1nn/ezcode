@@ -81,6 +81,8 @@ impl AppState {
                     arg: input.to_string(),
                     output: None,
                     failed: false,
+                    started_ms: self.tick_ms,
+                    ended_ms: None,
                 });
             }
             Event::ToolResultEvent { call_id, result, .. } => {
@@ -88,17 +90,20 @@ impl AppState {
                     ToolResult::Ok { output } => (output.to_string(), false),
                     ToolResult::Error { message } => (message, true),
                 };
+                let now = self.tick_ms;
                 for item in self.transcript.iter_mut().rev() {
                     if let TranscriptItem::Tool {
                         call_id: id,
                         output,
                         failed: f,
+                        ended_ms,
                         ..
                     } = item
                         && id == &call_id
                     {
                         *output = Some(text);
                         *f = failed;
+                        *ended_ms = Some(now);
                         break;
                     }
                 }
