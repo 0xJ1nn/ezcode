@@ -6,7 +6,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{fill, put_center, put_right, put_segs, put_str, render_motion_frame};
-use crate::screens::header::{draw_prompt, prompt_height};
+use crate::prompt;
 use crate::store::AppState;
 use crate::styles::bar;
 use crate::theme::Palette;
@@ -25,7 +25,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     } else {
         Vec::new()
     };
-    let prompt_h = prompt_height(state);
+    let prompt_h = prompt::height(state, mw, height);
     let list_h = if sessions.is_empty() {
         0
     } else {
@@ -60,7 +60,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     put_segs(buf, meta_x, y, width, &meta);
     state.add_hit(Rect::new(meta_x, y, meta_len, 1), "header:folder");
     y += 2;
-    draw_prompt(buf, mx, y + prompt_h - 1, mw, state, pal, true);
+    prompt::draw(buf, mx, y + prompt_h - 1, mw, state, pal, true);
     y += prompt_h + 1;
     if sessions.is_empty() {
         if show_sessions {

@@ -1,0 +1,40 @@
+ ›ez  ~/demo main                                                                                                       
+  · new session ×    +                                                                   ╭─ now · ready ─────────── × ─╮
+╭─━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────── turn 1 ─╮│· your turn                  │
+│         ╭─ help ─────────────────────────────────────────────────────────────────────────────── esc close ─╮─────────╯
+│   › Make│                                                                                                  │compact ─╮
+│         │  Commands   Shortcuts                                                                            │         │
+│         │                                                                                                  │         │
+│         │   ▌search commands                                                                               │─────────╯
+│         │                                                                                                  │          
+│         │ commands         open the command palette        /usage           tokens, cache hits, cost, time │          
+│         │ /rewind          undo files and chat to a turn   home             go back to Home                │          
+│         │ /models          pick a model or provider        /context         context contents and cost      │          
+│         │ /new             start a fresh session           toggle sidebar   show or hide the sidebar       │          
+│         │ /sessions        pick a past session             /loaders         preview every loader animation │          
+│         │ find in session  find in the transcript          /settings        every setting                  │          
+│         │ /compact         summarise to free context       /keys            help, commands and shortcuts   │          
+│         │ cycle mode       switch between Ask and Build    /doctor          check the terminal and setup   │          
+│         │ /login           providers and API keys          /quit            leave; the session is saved    │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+╰─────────│                                                                                                  │          
+╭─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯          
+│ ez › ▌ask for anything                                                                │                               
+╰───────────────────────────────────────────────────────────────────────────────────────╯                               
+  Build ▾   fake ▾                                                           ━━━━━━━━ 4%   $0.00    / commands   ? help 

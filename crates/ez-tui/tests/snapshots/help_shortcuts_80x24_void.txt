@@ -1,0 +1,24 @@
+ ›ez  demo main                                                                 
+ ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
+╭│                                                                            │╮
+││  Commands   Shortcuts                                                      ││
+││                                                                            ││
+││ typing                                                                     ││
+││ ⏎         send                                                             ││
+││ ⇧⏎        new line                                                         ││
+││ ↑ ↓       earlier prompts                                                  ││
+││ tab       complete a command                                               ││
+││                                                                            ││
+││ working                                                                    ││
+││ esc       stop                                                             ││
+││ ⇧⇥        next mode: Ask, Build                                            ││
+││                                                                            ││
+││ starting a prompt with                                                     ││
+││ /         commands                                                         ││
+││                                                                            ││
+││ leaving                                                                    ││
+╰│ ^c        quit                                                             │╯
+╭│                                                                            │╮
+││                                                                            ││
+╰╰────────────────────────────────────────────────────────────────────────────╯╯
+  Build ▾   fake ▾                                                $0.00    /  ? 

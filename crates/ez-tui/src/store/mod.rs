@@ -14,6 +14,7 @@ use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ratatui::layout::Rect;
 
 use crate::commands::CommandId;
+use crate::prompt::paste::PasteTag;
 
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +47,7 @@ pub enum Screen {
     Settings,
     /// Loader gallery previewing all registered `ez-motion` loaders.
     Loaders,
-    /// Keybindings help dialog (`?` / `F1`).
+    /// Help screen with commands and shortcuts (`?` / `F1`).
     Keys,
     /// Terminal and setup diagnostic checks (`ez doctor`).
     Doctor,
@@ -195,6 +196,18 @@ pub struct AppState {
     pub scroll: usize,
     /// Current prompt editor buffer.
     pub input: String,
+    /// Folded long pastes keyed by their single-character token.
+    pub pastes: Vec<PasteTag>,
+    /// Selected row in the slash command list.
+    pub slash_pick: usize,
+    /// True after Esc dismissed the slash list for the current text.
+    pub slash_closed: bool,
+    /// Last rendered terminal width.
+    pub viewport_width: u16,
+    /// Last rendered terminal height.
+    pub viewport_height: u16,
+    /// Width in cells available for prompt text on the last frame.
+    pub prompt_wrap_width: u16,
     /// Character cursor offset inside `input`.
     pub input_cursor: usize,
     /// Previously submitted prompts for `↑`/`↓` recall.
@@ -285,6 +298,12 @@ impl AppState {
             transcript: Vec::new(),
             scroll: 0,
             input: String::new(),
+            pastes: Vec::new(),
+            slash_pick: 0,
+            slash_closed: false,
+            viewport_width: 80,
+            viewport_height: 24,
+            prompt_wrap_width: 68,
             input_cursor: 0,
             input_history: Vec::new(),
             history_idx: None,

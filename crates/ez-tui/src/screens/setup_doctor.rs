@@ -1,54 +1,12 @@
-//! Keys help, Doctor diagnostics, and Exit recap screens.
+//! Doctor diagnostics and Exit recap screens.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::commands::COMMANDS;
-use crate::kit::{dim_backdrop, put_str, rounded_box};
+use crate::kit::{put_str, rounded_box};
 use crate::screens::header::{draw_header, draw_keys};
-use crate::screens::session::draw_session;
 use crate::store::AppState;
 use crate::theme::Palette;
-
-/// Renders the Keys reference dialog (`?` / `F1`).
-pub fn draw_keys_help(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_session(buf, area, state, pal);
-    dim_backdrop(buf, pal);
-    let w = 86_u16.min(area.width.saturating_sub(2)).max(24);
-    let h = 28_u16.min(area.height.saturating_sub(2)).max(10);
-    let inner = rounded_box(
-        buf,
-        Rect::new(
-            area.x + area.width.saturating_sub(w) / 2,
-            area.y + area.height.saturating_sub(h) / 2,
-            w,
-            h,
-        ),
-        pal.ink(),
-        pal.ink(),
-        &[("keys", pal.ink_bold())],
-        &[("esc", pal.ink_bold()), (" close", pal.dim())],
-    );
-    let two_cols = inner.width >= 66;
-    let col_w = if two_cols { inner.width / 2 - 1 } else { inner.width };
-    for (idx, cmd) in COMMANDS.iter().enumerate() {
-        let (x, y) = if two_cols {
-            let half = COMMANDS.len().div_ceil(2);
-            if idx < half {
-                (inner.x + 1, inner.y + 1 + idx as u16)
-            } else {
-                (inner.x + col_w + 2, inner.y + 1 + (idx - half) as u16)
-            }
-        } else {
-            (inner.x + 1, inner.y + 1 + idx as u16)
-        };
-        if y >= inner.bottom() {
-            continue;
-        }
-        put_str(buf, x, y, 12, cmd.key, pal.ink_bold());
-        put_str(buf, x + 12, y, col_w.saturating_sub(13), cmd.label, pal.ink());
-    }
-}
 
 /// Renders the `ez doctor` screen showing terminal and setup check results.
 pub fn draw_doctor(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {

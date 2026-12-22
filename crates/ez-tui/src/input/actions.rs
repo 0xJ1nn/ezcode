@@ -34,6 +34,13 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         return handle_session_alt(state, key);
     }
     match (state.screen, key.code) {
+        (Screen::Keys, KeyCode::Tab) => {
+            state.tab = (state.tab + 1) % 2;
+            state.query.clear();
+            true
+        }
+        (Screen::Keys, KeyCode::Char(_) | KeyCode::Backspace) if state.tab != 0 => true,
+        (Screen::Keys, KeyCode::Enter) => true,
         (Screen::Settings, KeyCode::Tab | KeyCode::Char(' ') | KeyCode::Enter) => {
             toggle_setting(state);
             true
@@ -320,4 +327,30 @@ fn activate_session_resume(state: &mut AppState) {
     };
     state.push_action(UiAction::ResumeSession(id.clone()));
     state.screen = Screen::Session;
+}
+
+/// Encodes `text` as an OSC 52 terminal clipboard escape sequence.
+pub fn osc52_sequence(text: &str) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes = text.as_bytes();
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = if chunk.len() > 1 { u32::from(chunk[1]) } else { 0 };
+        let b2 = if chunk.len() > 2 { u32::from(chunk[2]) } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        encoded.push(TABLE[((triple >> 18) & 0x3f) as usize] as char);
+        encoded.push(TABLE[((triple >> 12) & 0x3f) as usize] as char);
+        encoded.push(if chunk.len() > 1 {
+            TABLE[((triple >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        encoded.push(if chunk.len() > 2 {
+            TABLE[(triple & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    format!("\x1b]52;c;{encoded}\x07")
 }

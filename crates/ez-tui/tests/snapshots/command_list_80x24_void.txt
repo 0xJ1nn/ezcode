@@ -1,0 +1,24 @@
+ ›ez  demo main                                                                 
+  · new session ×    +                                                          
+╭─━━━━━━━━━━━━━━━───────────────────────────────────────────────────── turn 1 ─╮
+│                                                                              │
+│   › Make webhook retries safe.                                       14:02   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│╭─ commands ─────────────────────────────────────────────── 1 of 13 ─╮        │
+││›/rewind     undo files and chat to a turn                          ┃        │
+││ /models     pick a model or provider                               ┃        │
+││ /new        start a fresh session                                  ┃        │
+││ /sessions   pick a past session                                    ┃        │
+││ /compact    summarise to free context                              │        │
+││ /login      providers and API keys                                 │        │
+││ /usage      tokens, cache hits, cost, time                         │        │
+││ /context    context contents and cost                              │        │
+╰╰────────────────────────────────────────────────────────────────────╯────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ez › /▌                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Build ▾   fake ▾                                                $0.00    /  ? 

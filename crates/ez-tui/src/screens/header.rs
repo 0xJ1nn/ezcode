@@ -1,15 +1,13 @@
-//! Shared header bar, footer key bar, and prompt box matching `brand/tui/src/parts.js`.
+//! Shared header bar and hint line matching `brand/tui/src/parts.js`.
 
-use ez_core::Look;
 use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{fill, keycap, put_right, put_str, rounded_box};
+use crate::kit::{fill, put_right, put_segs, put_str};
 use crate::layout::SizeTier;
 use crate::store::{AppState, TranscriptItem};
-use crate::styles::bar;
 use crate::theme::{Hue, Palette};
 
 /// Returns the active braille spinner glyph or a quiet dot when motion is off.
@@ -83,148 +81,44 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     }
 }
 
-/// Renders the bottom key bar as keycaps, shortening labels then dropping trailing items on narrow widths.
+/// Renders at most three plain-word hint keys and a clickable `? help` on the right.
 pub fn draw_keys(buf: &mut Buffer, area: Rect, items: &[(&str, &str, &str)], state: &mut AppState, pal: Palette) {
+    const PLAIN: &[&str] = &["⏎", "esc", "↑↓", "space", "y", "n"];
     let y = area.y + area.height - 1;
     fill(buf, Rect::new(area.x, y, area.width, 1), pal.ink());
+    let keys_target = crate::commands::COMMANDS
+        .iter()
+        .find(|cmd| cmd.id == crate::commands::CommandId::Keys)
+        .map_or("key:keys", |cmd| cmd.click_target);
+    let right_end = area.x + area.width.saturating_sub(1);
+    let right_start = right_end.saturating_sub(6);
+    put_segs(buf, right_start, y, 6, &[("?", pal.ink_bold()), (" help", pal.dim())]);
+    state.add_hit(Rect::new(right_start, y, 6, 1), keys_target);
     let narrow = area.width < 100;
-    let gap = if narrow { 2 } else { 3 };
     let mut x = area.x + 1;
+    let mut shown = 0usize;
     for &(key, label, target) in items {
+        if shown >= 3 || !PLAIN.contains(&key) {
+            continue;
+        }
         let short = match label {
             "commands" if narrow => "cmds",
             "all sessions" if narrow => "all",
             other => other,
         };
-        let width = key.chars().count() + 2 + if short.is_empty() { 0 } else { 1 + short.chars().count() };
-        if x.saturating_add(width as u16) > area.x + area.width - 1 {
+        let width = key.chars().count() + 1 + short.chars().count();
+        if x.saturating_add(width as u16) >= right_start {
             break;
         }
         let start = x;
-        x = keycap(buf, x, y, key, pal);
-        if !short.is_empty() {
-            x = put_str(buf, x + 1, y, short.chars().count() as u16, short, pal.line());
-        }
-        state.add_hit(Rect::new(start, y, x.saturating_sub(start), 1), target);
-        x = x.saturating_add(gap);
+        let after_key = put_str(buf, x, y, key.chars().count() as u16, key, pal.text());
+        let end = put_str(buf, after_key + 1, y, short.chars().count() as u16, short, pal.line());
+        state.add_hit(Rect::new(start, y, end.saturating_sub(start), 1), target);
+        x = end.saturating_add(3);
+        shown += 1;
     }
-}
-
-/// Renders the bottom prompt box (`ez ›`) with the dials in its edge when the bar style asks for it.
-pub fn draw_prompt(
-    buf: &mut Buffer,
-    x: u16,
-    bottom_y: u16,
-    width: u16,
-    state: &mut AppState,
-    pal: Palette,
-    home: bool,
-) -> u16 {
-    let lines: Vec<&str> = if state.input.is_empty() {
-        vec![""]
-    } else {
-        state.input.split('\n').collect()
-    };
-    let h = (lines.len() as u16 + 2).min(7);
-    let y = bottom_y.saturating_sub(h - 1);
-    let needs = state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou;
-    let fill_color = if needs { pal.tint(Hue::Acc) } else { pal.s1 };
-    let flat = pal.look == Look::Term16;
-    let inner = rounded_box(buf, Rect::new(x, y, width, h), pal.fg(pal.acc), pal.ink(), &[], &[]);
-    if !flat && inner.width > 0 && inner.height > 0 {
-        fill(buf, inner, pal.text().bg(fill_color));
-    }
-    let surface = if flat { pal.bg } else { fill_color };
-    let accent = pal.acc().bg(surface);
-    let ink = pal.ink().bg(surface);
-    put_str(buf, inner.x + 1, inner.y, 4, "ez ›", accent);
-    let (cur_line, cur_col) = cursor_line_col(&state.input, state.input_cursor);
-    for (idx, line) in lines.iter().take(usize::from(inner.height)).enumerate() {
-        let cy = inner.y + idx as u16;
-        if state.input.is_empty() && idx == 0 {
-            put_str(buf, inner.x + 6, cy, 1, "▌", accent);
-            let ph = if needs {
-                "y to allow, or type to reply"
-            } else if home && !state.sessions.is_empty() {
-                "ask for anything, or press enter to resume the first session"
-            } else if state.member_state == MemberState::Idle {
-                "ask for anything"
-            } else {
-                "type to add to the queue"
-            };
-            put_str(
-                buf,
-                inner.x + 8,
-                cy,
-                inner.width.saturating_sub(9),
-                ph,
-                pal.line().bg(surface),
-            );
-        } else if idx == cur_line {
-            let (before, rest) = line.split_at(crate::store::input_buf::char_to_byte(line, cur_col));
-            let room = inner.width.saturating_sub(8);
-            let mut cx = put_str(buf, inner.x + 6, cy, room, before, ink);
-            cx = put_str(buf, cx, cy, 1, "▌", accent);
-            put_str(
-                buf,
-                cx,
-                cy,
-                room.saturating_sub(cx.saturating_sub(inner.x + 6)),
-                rest,
-                ink,
-            );
-        } else {
-            put_str(buf, inner.x + 6, cy, inner.width.saturating_sub(8), line, ink);
-        }
-    }
-    let foot_y = y + h - 1;
-    if bar::STYLES.look(&state.styles).in_prompt() && !home {
-        let dials = bar::dials(state);
-        let segs = bar::dial_words(&dials, " · ", pal);
-        let mut cx = x + 2;
-        let mut dial_idx = 0usize;
-        for (text, style) in segs {
-            let len = text.chars().count() as u16;
-            if dial_idx > 0 && text == " · " {
-                put_str(buf, cx, foot_y, len, &text, style);
-                cx += len;
-                continue;
-            }
-            put_str(buf, cx, foot_y, len, &text, style);
-            if let Some(dial) = dials.get(dial_idx) {
-                state.add_hit(Rect::new(cx, foot_y, len, 1), format!("bar:{}", dial.id));
-            }
-            cx += len;
-            dial_idx += 1;
-        }
-    }
-    h
-}
-
-/// Height of the prompt box for the current input.
-pub fn prompt_height(state: &AppState) -> u16 {
-    let lines = if state.input.is_empty() {
-        1
-    } else {
-        state.input.split('\n').count() as u16
-    };
-    (lines + 2).min(7)
 }
 
 fn short_folder(cwd: &str) -> &str {
     cwd.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(cwd)
-}
-
-fn cursor_line_col(text: &str, cursor_chars: usize) -> (usize, usize) {
-    let mut line = 0usize;
-    let mut col = 0usize;
-    for ch in text.chars().take(cursor_chars) {
-        if ch == '\n' {
-            line += 1;
-            col = 0;
-        } else {
-            col += 1;
-        }
-    }
-    (line, col)
 }

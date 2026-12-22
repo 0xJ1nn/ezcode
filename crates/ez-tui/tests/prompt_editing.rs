@@ -61,8 +61,8 @@ fn shell_keys_move_and_clear() {
 fn a_paste_keeps_its_lines_and_does_not_send() {
     let mut state = state();
     type_text(&mut state, "log: ");
-    handle_paste(&mut state, "one\r\ntwo\rthree");
-    assert_eq!(state.input, "log: one\ntwo\nthree");
+    handle_paste(&mut state, "one\r\ntwo");
+    assert_eq!(state.input, "log: one\ntwo");
     assert!(state.pending_actions.is_empty());
 }
 

@@ -43,7 +43,10 @@ impl AppState {
             CommandId::ToggleSidebar => self.show_sidebar = !self.show_sidebar,
             CommandId::Loaders => self.screen = Screen::Loaders,
             CommandId::Settings => self.screen = Screen::Settings,
-            CommandId::Keys => self.screen = Screen::Keys,
+            CommandId::Keys => {
+                self.screen = Screen::Keys;
+                self.tab = 0;
+            }
             CommandId::Doctor => self.screen = Screen::Doctor,
             CommandId::Palette => self.screen = Screen::Palette,
             CommandId::Find => {

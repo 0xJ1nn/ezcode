@@ -5,7 +5,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
-use crate::screens::header::{draw_header, draw_keys, draw_prompt};
+use crate::prompt;
+use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{DrawCtx, bar};
 use crate::theme::{Palette, look_label};
@@ -75,7 +76,7 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         y += 1;
     }
     let prompt_bottom = (y + 4).min(area.y + area.height - 4);
-    draw_prompt(buf, mx, prompt_bottom, mw, state, pal, false);
+    prompt::draw(buf, mx, prompt_bottom, mw, state, pal, false);
     let mut bx = button(buf, mx + 2, prompt_bottom + 1, "⏎", "start", true, pal) + 2;
     bx = button(buf, bx, prompt_bottom + 1, "c", "customize", false, pal) + 2;
     button(buf, bx, prompt_bottom + 1, "i", "import", false, pal);
