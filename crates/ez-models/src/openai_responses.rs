@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use ez_protocol::{Event, TokenUsage};
 use futures_core::Stream;
@@ -12,12 +11,11 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::call_input::call_input;
+use crate::http;
 use crate::provider::{Provider, Request};
 use crate::refusal::refusal;
 pub use crate::responses_request::responses_body;
 use crate::sse::{SseEvent, SseParser};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// OpenAI Responses API provider using Server-Sent Events.
 #[derive(Clone)]
@@ -35,7 +33,7 @@ impl OpenAiResponses {
         base_url: impl Into<String>,
         api_key: impl Into<String>,
     ) -> Result<Self, reqwest::Error> {
-        let client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT).build()?;
+        let client = http::client()?;
         Ok(Self {
             provider: provider.into(),
             base_url: base_url.into(),

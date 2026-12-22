@@ -68,6 +68,7 @@ impl SessionStore {
             path: dir.display().to_string(),
             source,
         })?;
+        keep_private(&dir);
         Ok(Self { dir })
     }
 
@@ -331,4 +332,15 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
         active_at,
         path: path.to_path_buf(),
     })
+}
+
+/// Closes the folder to other users of this computer: a session holds code, output and what was typed.
+fn keep_private(dir: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }

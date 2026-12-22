@@ -131,24 +131,33 @@ impl SecretStore for KeychainStore {
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
         #[cfg(target_os = "macos")]
         {
-            let status = Command::new("/usr/bin/security")
-                .args([
-                    "add-generic-password",
-                    "-U",
-                    "-s",
-                    SERVICE_NAME,
-                    "-a",
-                    account,
-                    "-w",
-                    secret,
-                ])
+            use std::io::Write;
+            let failed = |message: String| SecretError::Backend {
+                account: account.to_owned(),
+                message,
+            };
+            if account.contains('\n') || secret.contains('\n') {
+                return Err(failed("a key is one line".to_owned()));
+            }
+            // Sent through its input: any program can read the arguments of another one.
+            let mut child = Command::new("/usr/bin/security")
+                .arg("-i")
+                .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
-                .status()
-                .map_err(|error| SecretError::Backend {
-                    account: account.to_owned(),
-                    message: error.to_string(),
-                })?;
+                .spawn()
+                .map_err(|error| failed(error.to_string()))?;
+            if let Some(mut stdin) = child.stdin.take() {
+                let line = format!(
+                    "add-generic-password -U -s {SERVICE_NAME} -a {} -w {}\n",
+                    quoted(account),
+                    quoted(secret)
+                );
+                stdin
+                    .write_all(line.as_bytes())
+                    .map_err(|error| failed(error.to_string()))?;
+            }
+            let status = child.wait().map_err(|error| failed(error.to_string()))?;
             if !status.success() {
                 return Err(SecretError::Backend {
                     account: account.to_owned(),
@@ -217,5 +226,22 @@ impl SecretStore for KeychainStore {
             let _ = account;
             Ok(())
         }
+    }
+}
+
+/// One word for the `security` tool, whatever is in it.
+#[cfg(target_os = "macos")]
+fn quoted(word: &str) -> String {
+    format!("\"{}\"", word.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::quoted;
+
+    #[test]
+    fn a_key_cannot_end_its_quotes() {
+        assert_eq!(quoted("sk-1"), "\"sk-1\"");
+        assert_eq!(quoted(r#"a"b\c"#), r#""a\"b\\c""#);
     }
 }

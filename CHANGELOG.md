@@ -40,5 +40,8 @@ version and date, and its text becomes the GitHub release notes.
 - A command can no longer hide from an allow rule behind a comment, `$'…'`, a here-document or an open quote: such a line asks. A deny rule finds a command behind a path, quotes, spaces, `sudo`, `env`, `xargs`, `bash -c` and other wrappers, in every mode. (#120)
 - A rule for a path also holds for the file behind a link, and a question names both. Search passes over files a deny rule covers. Build mode asks before it changes files that run or steer other programs later, such as `.git`, `.vscode`, `.envrc` or a shell's startup file. (#121)
 - `AGENTS.md` is read from the project, its repository and the folders up to your home. A link to a file outside the project is followed only when that file is Markdown. (#121)
+- Your key stays with the provider: a redirect to another address is never followed, and saving a key no longer shows it in the list of running programs. Saved sessions are closed to other users of the computer. (#123)
+- Opening a page follows a redirect only inside the same site; another site is asked for by itself. A rule for a site such as `https://docs.rs/*` covers that site only. (#123)
+- Once a turn has read a web page, allow rules stop covering commands and pages until your next message, because a page can try to steer the model. With `--yes`, such a call is refused. Auto is unchanged. (#123)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

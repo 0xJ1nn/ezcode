@@ -51,6 +51,8 @@ pub struct Session {
     log: Option<SessionStore>,
     last_message: u64,
     announced: bool,
+    /// True once this turn read a web page, whose text may try to steer the model.
+    pub(crate) read_a_page: bool,
     /// The events the conversation can be rebuilt from.
     record: Vec<Event>,
 }
@@ -108,6 +110,7 @@ impl Session {
             log: setup.log,
             last_message: 0,
             announced: false,
+            read_a_page: false,
             record: Vec::new(),
         }
     }
@@ -155,6 +158,7 @@ impl Session {
 
     pub(crate) fn begin_turn(&mut self, text: &str) {
         self.controls.forget_always();
+        self.read_a_page = false;
         if !self.announced {
             self.announced = true;
             self.emit(Event::SessionStarted {

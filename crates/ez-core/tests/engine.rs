@@ -85,7 +85,7 @@ fn config_merges_jsonc_user_and_project_files_and_emits_schema() {
 }
 
 #[test]
-fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
+fn permissions_enforce_ask_build_deny_allow_and_untrusted() {
     let build = PermissionRules {
         mode: PermissionMode::Build,
         allow: vec!["cargo test*".to_owned()],
@@ -131,8 +131,8 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
         check_permission(
             &build,
             CallCheck {
-                name: "edit",
-                input: &json!({ "path": "src/lib.rs" }),
+                name: "shell",
+                input: &json!({ "command": "cargo test --workspace" }),
                 cwd: Path::new("/work"),
                 untrusted: true,
             }

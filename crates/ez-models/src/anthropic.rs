@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use ez_protocol::{Event, TokenUsage};
 use futures_core::Stream;
@@ -13,11 +12,11 @@ use tokio::sync::mpsc;
 
 pub use crate::anthropic_request::anthropic_body;
 use crate::call_input::call_input;
+use crate::http;
 use crate::provider::{Provider, Request};
 use crate::refusal::refusal;
 use crate::sse::{SseEvent, SseParser};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_MAX_TOKENS: u64 = 8_192;
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 
@@ -38,7 +37,7 @@ impl AnthropicMessages {
         base_url: impl Into<String>,
         api_key: impl Into<String>,
     ) -> Result<Self, reqwest::Error> {
-        let client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT).build()?;
+        let client = http::client()?;
         Ok(Self {
             provider: provider.into(),
             base_url: base_url.into(),

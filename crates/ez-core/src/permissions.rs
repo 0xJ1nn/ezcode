@@ -1,4 +1,4 @@
-//! Permission checks for tool calls in Ask and Build modes with untrusted safeguards.
+//! Decides whether a tool call runs, asks the user or is refused.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -32,7 +32,7 @@ pub struct CallCheck<'a> {
     pub input: &'a Value,
     /// The project directory, so one file is one path however it is written.
     pub cwd: &'a Path,
-    /// True when the action originated from untrusted content (files, web pages, tool output).
+    /// True when the model read a web page earlier in this turn.
     pub untrusted: bool,
 }
 
@@ -55,10 +55,8 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
             call.untrusted,
         ))
     };
-    if call.untrusted {
-        return ask();
-    }
-    if targets.iter().all(|target| is_allowed(rules, call.name, target)) {
+    // A web page may try to steer the model, so after reading one a standing rule covers nothing.
+    if !call.untrusted && targets.iter().all(|target| is_allowed(rules, call.name, target)) {
         return Decision::Allow;
     }
     let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
@@ -100,6 +98,9 @@ fn is_allowed(rules: &PermissionRules, name: &str, target: &str) -> bool {
 }
 
 fn matches_any(patterns: &[String], name: &str, target: &str) -> bool {
+    if name == "web" {
+        return patterns.iter().any(|pattern| matches_address(pattern, target));
+    }
     let key = format!("{name} {target}");
     patterns
         .iter()
@@ -182,6 +183,24 @@ fn project_path(cwd: &Path, path: &str) -> String {
         }
     }
     clean.strip_prefix(cwd).unwrap_or(&clean).display().to_string()
+}
+
+/// Matches the site apart from the page, so a `*` for one cannot reach into the other.
+fn matches_address(pattern: &str, target: &str) -> bool {
+    let pattern = pattern.strip_prefix("web ").unwrap_or(pattern);
+    let (Some((site, page)), Some((asked_site, asked_page))) = (address(pattern), address(target)) else {
+        return wildcard_match(pattern, target);
+    };
+    wildcard_match(&site, &asked_site) && wildcard_match(page, asked_page)
+}
+
+/// An address as its site, in small letters, and the rest from the first slash on.
+fn address(text: &str) -> Option<(String, &str)> {
+    let start = text.find("://")? + 3;
+    let end = text[start..]
+        .find(['/', '\\', '?', '#'])
+        .map_or(text.len(), |at| start + at);
+    Some((text[..end].to_ascii_lowercase(), &text[end..]))
 }
 
 /// Simple `*` glob matcher supporting prefix, suffix, and contains patterns.

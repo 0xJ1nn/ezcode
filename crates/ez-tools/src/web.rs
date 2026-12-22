@@ -5,6 +5,7 @@ use crate::project;
 use crate::shell_output;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
+use reqwest::redirect::{Action, Attempt, Policy};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
@@ -18,6 +19,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_RESULTS: usize = 5;
 /// Hard cap on requested search results.
 const MAX_RESULTS: usize = 20;
+/// How many redirects one request follows.
+const MAX_REDIRECTS: usize = 5;
 /// Default HTML search endpoint accepting `?q=<query>`.
 const DEFAULT_SEARCH_URL: &str = "https://duckduckgo.com/html/";
 
@@ -58,6 +61,7 @@ impl WebTool {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
             .timeout(REQUEST_TIMEOUT)
+            .redirect(Policy::custom(same_host))
             .user_agent("ezcode/0.1")
             .build()
             .unwrap_or_default();
@@ -105,9 +109,14 @@ impl WebTool {
     }
 
     async fn fetch(&self, url: &str, ctx: &Context) -> Result<String, String> {
-        let lower = url.to_ascii_lowercase();
-        if !lower.starts_with("http://") && !lower.starts_with("https://") {
+        let address = reqwest::Url::parse(url).map_err(|error| format!("{url} is not a web address: {error}"))?;
+        if !matches!(address.scheme(), "http" | "https") {
             return Err(format!("web fetch accepts http:// or https:// URLs only: {url}"));
+        }
+        if !address.username().is_empty() || address.password().is_some() {
+            return Err(format!(
+                "{url} has a name in front of its host; ask for the address without it"
+            ));
         }
         let response = tokio::select! {
             biased;
@@ -115,6 +124,13 @@ impl WebTool {
             res = self.client.get(url).send() => res.map_err(|error| format!("cannot fetch {url}: {error}"))?,
         };
         let status = response.status();
+        if status.is_redirection() {
+            let place = response.headers().get(reqwest::header::LOCATION);
+            let place = place.and_then(|value| value.to_str().ok()).unwrap_or("another address");
+            return Err(format!(
+                "{url} moved to {place}, which is another site; fetch that address to go on"
+            ));
+        }
         if !status.is_success() {
             return Err(format!("GET {url} returned HTTP {}", status.as_u16()));
         }
@@ -164,6 +180,19 @@ impl WebTool {
         }
         Ok(parse_html_links(&body, count))
     }
+}
+
+/// Follows a redirect inside the site that was asked for. The user said yes to that one only.
+fn same_host(attempt: Attempt<'_>) -> Action {
+    if attempt.previous().len() > MAX_REDIRECTS {
+        return attempt.error("too many redirects");
+    }
+    let stays = attempt.previous().last().is_some_and(|from| {
+        let to = attempt.url();
+        let safer = from.scheme() == "http" && to.scheme() == "https";
+        from.host_str() == to.host_str() && (from.origin() == to.origin() || safer)
+    });
+    if stays { attempt.follow() } else { attempt.stop() }
 }
 
 async fn read_capped(mut response: reqwest::Response, ctx: &Context) -> Result<(Vec<u8>, bool), String> {
