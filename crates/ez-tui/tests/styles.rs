@@ -133,6 +133,9 @@ fn session_frames_never_draw_a_left_bar() {
                     TranscriptItem::Thinking {
                         at: "14:02".to_owned(),
                         text: "retries come from the provider".to_owned(),
+                        started_ms: 0,
+                        ended_ms: Some(1000),
+                        open: false,
                     },
                     TranscriptItem::Tool {
                         call_id: "c-1".to_owned(),

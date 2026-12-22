@@ -6,13 +6,13 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{
-    Block, FrameBlock, FrameCtx, FrameRow, FrameSpec, Line, RuleLine, Segs, draw_frame, plain, put_segs,
-    put_segs_on, put_str, tint_rect,
+    Block, FrameBlock, FrameCtx, FrameRow, FrameSpec, Line, RuleLine, Segs, draw_frame, plain, put_segs, put_segs_on,
+    put_str, tint_rect,
 };
 use crate::screens::transcript_markdown::{MdBlock, code_line, inline_segs, parse_markdown, wrap_segs};
 use crate::store::{AppState, TranscriptItem};
 use crate::styles::DrawCtx;
-use crate::styles::tokens;
+use crate::styles::{thinking, tokens};
 use crate::theme::{Hue, Palette};
 
 pub(super) struct RenderCtx {
@@ -31,6 +31,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         motion: state.motion,
     };
     let mut blocks: Vec<Block> = Vec::new();
+    let mut block_hits: Vec<(usize, String)> = Vec::new();
     {
         let draw_ctx = DrawCtx {
             buf: &mut *buf,
@@ -43,7 +44,11 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             if idx > 0 {
                 blocks.push(plain(Vec::new()));
             }
+            let start_block = blocks.len();
             render_item(&mut blocks, item, state, &ctx, pal, &draw_ctx);
+            if matches!(item, TranscriptItem::Thinking { .. }) && blocks.len() > start_block {
+                block_hits.push((start_block, format!("think:{idx}")));
+            }
         }
         if state.turn_active {
             if !blocks.is_empty() {
@@ -65,8 +70,17 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     let start = max_off.saturating_sub(off);
     let end = start.saturating_add(view);
     let mut row = 0usize;
-    for block in &blocks {
+    for (block_index, block) in blocks.iter().enumerate() {
         let height = block.height();
+        if row >= start
+            && row < end
+            && let Some((_, target)) = block_hits.iter().find(|(index, _)| *index == block_index)
+        {
+            state.add_hit(
+                Rect::new(area.x, area.y + (row - start) as u16, area.width, 1),
+                target.clone(),
+            );
+        }
         match block {
             Block::Line(line) if row >= start && row < end => {
                 draw_plain_line(buf, area, area.y + (row - start) as u16, line, pal);
@@ -104,8 +118,8 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
 fn draw_rule(buf: &mut Buffer, area: Rect, y: u16, rule: &RuleLine, pal: Palette) {
     let left_len = rule.left.iter().map(|(t, _)| t.chars().count()).sum::<usize>();
     let right_len = rule.right.iter().map(|(t, _)| t.chars().count()).sum::<usize>();
-    let reserved = if rule.left.is_empty() { 0 } else { left_len + 4 }
-        + if rule.right.is_empty() { 0 } else { right_len + 4 };
+    let reserved =
+        if rule.left.is_empty() { 0 } else { left_len + 4 } + if rule.right.is_empty() { 0 } else { right_len + 4 };
     let n = usize::from(area.width).saturating_sub(reserved);
     let mut cx = area.x;
     if !rule.left.is_empty() {
@@ -129,7 +143,11 @@ fn draw_plain_line(buf: &mut Buffer, area: Rect, y: u16, line: &Line, pal: Palet
     put_segs_on(buf, area.x + pad, y, width, &line.segs, None, pal.bg);
     if let Some(color) = tinted {
         let from = line.from.min(area.width);
-        tint_rect(buf, Rect::new(area.x + from, y, area.width.saturating_sub(from), 1), color);
+        tint_rect(
+            buf,
+            Rect::new(area.x + from, y, area.width.saturating_sub(from), 1),
+            color,
+        );
     }
 }
 
@@ -143,7 +161,11 @@ fn render_item(
 ) {
     match item {
         TranscriptItem::User { at, text } => render_user(blocks, at, text, ctx, pal),
-        TranscriptItem::Thinking { at, text } => render_thinking(blocks, at, text, ctx, pal),
+        TranscriptItem::Thinking { .. } => {
+            if let Some(blocks_out) = thinking::blocks_for(state, item, draw_ctx.width, draw_ctx) {
+                blocks.extend(blocks_out);
+            }
+        }
         TranscriptItem::Reply { at, text } => render_reply(blocks, at, text, ctx, pal),
         TranscriptItem::Tool { .. } => {
             blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
@@ -207,21 +229,6 @@ fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, p
         blocks.push(card(segs));
     }
     blocks.push(card(Vec::new()));
-}
-
-fn render_thinking(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
-    let italic = pal.vio().add_modifier(Modifier::ITALIC);
-    let head = lr(
-        vec![("Thinking".to_owned(), italic)],
-        right_time(at, ctx.timestamps),
-        pal.line(),
-        ctx.w,
-        pal,
-    );
-    blocks.push(plain(head));
-    for line in wrap_segs(&[(text.to_owned(), italic)], ctx.w.saturating_sub(2), 2, pal) {
-        blocks.push(plain(line));
-    }
 }
 
 fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {

@@ -34,16 +34,25 @@ impl AppState {
                 });
             }
             Event::ThinkingDelta { text, .. } => {
-                if let Some(TranscriptItem::Thinking { text: buf, .. }) = self.transcript.last_mut() {
+                if let Some(TranscriptItem::Thinking {
+                    text: buf, ended_ms, ..
+                }) = self.transcript.last_mut()
+                {
                     buf.push_str(&text);
+                    *ended_ms = None;
                 } else {
+                    self.finish_thinking();
                     self.transcript.push(TranscriptItem::Thinking {
                         at: short_time(self.tick_ms),
                         text,
+                        started_ms: self.tick_ms,
+                        ended_ms: None,
+                        open: false,
                     });
                 }
             }
             Event::MessageDelta { text, .. } => {
+                self.finish_thinking();
                 if let Some(TranscriptItem::Reply { text: buf, .. }) = self.transcript.last_mut() {
                     buf.push_str(&text);
                 } else {
@@ -54,6 +63,7 @@ impl AppState {
                 }
             }
             Event::MessageDone { usage, truncated, .. } => {
+                self.finish_thinking();
                 self.usage.input_tokens = self.usage.input_tokens.saturating_add(usage.input_tokens);
                 self.usage.output_tokens = self.usage.output_tokens.saturating_add(usage.output_tokens);
                 self.usage.cache_read_tokens = self.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens);
@@ -68,6 +78,9 @@ impl AppState {
             }
             Event::Status { state, .. } => {
                 self.member_state = state;
+                if state != MemberState::Thinking {
+                    self.finish_thinking();
+                }
                 if state == MemberState::Idle {
                     self.finish_turn();
                 }
@@ -75,6 +88,7 @@ impl AppState {
             Event::ToolCall {
                 call_id, name, input, ..
             } => {
+                self.finish_thinking();
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
                     name,
@@ -115,15 +129,35 @@ impl AppState {
         }
     }
 
+    fn finish_thinking(&mut self) {
+        if let Some(TranscriptItem::Thinking { ended_ms, .. }) = self.transcript.last_mut()
+            && ended_ms.is_none()
+        {
+            *ended_ms = Some(self.tick_ms);
+        }
+    }
+
     fn finish_turn(&mut self) {
+        self.finish_thinking();
         if !self.turn_active {
             return;
         }
-        let duration_ms = self.tick_ms.saturating_sub(self.turn_started_ms.unwrap_or(self.tick_ms));
+        let duration_ms = self
+            .tick_ms
+            .saturating_sub(self.turn_started_ms.unwrap_or(self.tick_ms));
         let usage = TokenUsage {
-            input_tokens: self.usage.input_tokens.saturating_sub(self.turn_start_usage.input_tokens),
-            output_tokens: self.usage.output_tokens.saturating_sub(self.turn_start_usage.output_tokens),
-            cache_read_tokens: self.usage.cache_read_tokens.saturating_sub(self.turn_start_usage.cache_read_tokens),
+            input_tokens: self
+                .usage
+                .input_tokens
+                .saturating_sub(self.turn_start_usage.input_tokens),
+            output_tokens: self
+                .usage
+                .output_tokens
+                .saturating_sub(self.turn_start_usage.output_tokens),
+            cache_read_tokens: self
+                .usage
+                .cache_read_tokens
+                .saturating_sub(self.turn_start_usage.cache_read_tokens),
         };
         let cost_micros = ((self.cost_usd - self.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
         self.transcript.push(TranscriptItem::TurnEnd {

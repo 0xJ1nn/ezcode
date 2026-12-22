@@ -7,7 +7,7 @@ use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen, TranscriptItem, UiAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -244,6 +244,14 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
             };
             if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
                 state.run_command(spec.id);
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("think:") {
+                if let Ok(index) = rest.parse::<usize>()
+                    && let Some(TranscriptItem::Thinking { open, .. }) = state.transcript.get_mut(index)
+                {
+                    *open = !*open;
+                }
                 return;
             }
             if let Some(rest) = target.strip_prefix("tab:hidden:") {

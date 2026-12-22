@@ -14,7 +14,6 @@ use ratatui::layout::Rect;
 
 use crate::commands::CommandId;
 
-
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -70,6 +69,12 @@ pub enum TranscriptItem {
         at: String,
         /// Accumulated reasoning text.
         text: String,
+        /// Clock reading when thinking started.
+        started_ms: u64,
+        /// Clock reading when thinking ended.
+        ended_ms: Option<u64>,
+        /// Whether the folded line is opened.
+        open: bool,
     },
     /// Model assistant reply text.
     Reply {
@@ -364,5 +369,4 @@ impl AppState {
             })
             .map(|hit| hit.target.as_str())
     }
-
 }

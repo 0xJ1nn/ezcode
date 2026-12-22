@@ -2,10 +2,11 @@
 
 pub mod bar;
 pub mod tabs;
+pub mod thinking;
 pub mod tokens;
 pub mod tools;
 
-use ez_core::{BarStyle, StyleChoices, TabsStyle, TokensStyle, ToolsStyle};
+use ez_core::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 use ratatui::buffer::Buffer;
 
 use crate::theme::Palette;
@@ -48,6 +49,48 @@ pub fn tabs_style(choice: TabsStyle) -> &'static dyn tabs::TabStyle {
         TabsStyle::Boxes => &tabs::boxes::Boxes,
     }
 }
+
+/// Registry lookup for the thinking element.
+pub fn thinking_style(choice: ThinkingStyle) -> &'static dyn thinking::ThinkingStyle {
+    match choice {
+        ThinkingStyle::Full => &thinking::full::Full,
+        ThinkingStyle::Ticker => &thinking::ticker::Ticker,
+        ThinkingStyle::Framed => &thinking::framed::Framed,
+        ThinkingStyle::Fading => &thinking::fading::Fading,
+    }
+}
+
+/// Style entries for thinking, in Settings order.
+pub const THINKING_STYLES: &[StyleInfo] = &[
+    StyleInfo {
+        id: "full",
+        name: "Full text",
+        note: "All of it, in grey italic",
+        is: |s| s.thinking == ThinkingStyle::Full,
+        set: |s| s.thinking = ThinkingStyle::Full,
+    },
+    StyleInfo {
+        id: "ticker",
+        name: "Ticker",
+        note: "One line that keeps moving",
+        is: |s| s.thinking == ThinkingStyle::Ticker,
+        set: |s| s.thinking = ThinkingStyle::Ticker,
+    },
+    StyleInfo {
+        id: "framed",
+        name: "Framed",
+        note: "In a frame of its own",
+        is: |s| s.thinking == ThinkingStyle::Framed,
+        set: |s| s.thinking = ThinkingStyle::Framed,
+    },
+    StyleInfo {
+        id: "fading",
+        name: "Fading lines",
+        note: "Only the last three lines, older ones fade",
+        is: |s| s.thinking == ThinkingStyle::Fading,
+        set: |s| s.thinking = ThinkingStyle::Fading,
+    },
+];
 
 /// Registry lookup for the tool call element.
 pub fn tools_style(choice: ToolsStyle) -> &'static dyn tools::ToolStyle {
