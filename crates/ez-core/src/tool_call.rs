@@ -9,9 +9,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::gate::{ApprovalGate, ApprovalReply};
 use crate::history::STOPPED;
-use crate::permissions::{CallCheck, Decision, check_permission};
+use crate::permissions::{CallCheck, Decision, check_permission, check_site};
 use crate::question::Question;
 use crate::session::Session;
+use crate::site_desk::SiteDesk;
 use crate::turn::{ToolExecutor, refused};
 
 /// What became of a call before it ran.
@@ -49,7 +50,20 @@ impl Session {
             self.checkpoints.record_before(path);
         }
         let name = call.name;
-        let result = tools.execute(&name, call.input, self.place(cancel, fenced)).await;
+        let command = call.input.get("command").and_then(Value::as_str).unwrap_or_default();
+        let command = command.to_owned();
+        let (desk, mut requests) = SiteDesk::open();
+        let mut running = Box::pin(tools.execute(&name, call.input, self.place(cancel, fenced, desk)));
+        let result = loop {
+            tokio::select! {
+                result = &mut running => break result,
+                Some(request) = requests.recv() => {
+                    let allowed = self.decide_site(&request.site, &command, provider, gate, cancel).await;
+                    let _ = request.answer.send(allowed);
+                }
+            }
+        };
+        drop(running);
         self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
         if let Some(path) = &tracked {
             self.checkpoints.record_after(path);
@@ -75,24 +89,48 @@ impl Session {
                 untrusted: self.read_a_page,
                 sandbox: rules.sandbox && ez_sandbox::is_available(),
             };
-            let question = match check_permission(&rules, check) {
-                Decision::Allow => return Verdict::Run { fenced: false },
-                Decision::Fenced => return Verdict::Run { fenced: true },
-                Decision::Deny { reason } => return Verdict::Refused(reason),
-                Decision::Check(question) => {
-                    return match self.check(&question, provider, cancel).await {
-                        Ok(()) => Verdict::Run { fenced: false },
-                        Err(why) => Verdict::Refused(why),
-                    };
-                }
-                Decision::Ask(question) => question,
-            };
-            if self.controls.always_allows(&question) {
-                return Verdict::Run { fenced: false };
-            }
-            if let Some(verdict) = self.ask_user(&question, gate, cancel).await {
+            let decision = check_permission(&rules, check);
+            if let Some(verdict) = self.settle(decision, provider, gate, cancel).await {
                 return verdict;
             }
+        }
+    }
+
+    /// The same for a site a command in the sandbox wants to reach.
+    async fn decide_site<P: Provider, G: ApprovalGate>(
+        &mut self,
+        site: &str,
+        command: &str,
+        provider: &P,
+        gate: &G,
+        cancel: &CancellationToken,
+    ) -> bool {
+        loop {
+            let decision = check_site(&self.controls.rules(), site, command, self.read_a_page);
+            if let Some(verdict) = self.settle(decision, provider, gate, cancel).await {
+                return matches!(verdict, Verdict::Run { .. });
+            }
+        }
+    }
+
+    /// Gets the answer a decision still needs. `None` when the mode changed instead, so it has to be made again.
+    async fn settle<P: Provider, G: ApprovalGate>(
+        &mut self,
+        decision: Decision,
+        provider: &P,
+        gate: &G,
+        cancel: &CancellationToken,
+    ) -> Option<Verdict> {
+        match decision {
+            Decision::Allow => Some(Verdict::Run { fenced: false }),
+            Decision::Fenced => Some(Verdict::Run { fenced: true }),
+            Decision::Deny { reason } => Some(Verdict::Refused(reason)),
+            Decision::Check(question) => Some(match self.check(&question, provider, cancel).await {
+                Ok(()) => Verdict::Run { fenced: false },
+                Err(why) => Verdict::Refused(why),
+            }),
+            Decision::Ask(question) if self.controls.always_allows(&question) => Some(Verdict::Run { fenced: false }),
+            Decision::Ask(question) => self.ask_user(&question, gate, cancel).await,
         }
     }
 

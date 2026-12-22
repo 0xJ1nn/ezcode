@@ -13,6 +13,7 @@ pub mod search;
 #[cfg(unix)]
 pub mod shell;
 mod shell_output;
+pub mod sites;
 #[cfg(unix)]
 mod terminal_text;
 pub mod todo_tool;
@@ -26,6 +27,7 @@ pub use read::ReadTool;
 pub use search::SearchTool;
 #[cfg(unix)]
 pub use shell::ShellTool;
+pub use sites::Sites;
 pub use todo_tool::TodoTool;
 pub use tool::{ClosedFiles, Context, Tool};
 pub use web::WebTool;

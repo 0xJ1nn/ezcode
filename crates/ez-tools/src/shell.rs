@@ -4,6 +4,7 @@ use crate::command_run::{Job, run};
 use crate::project;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
+use ez_sandbox::{Fence, Proxy};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
@@ -22,8 +23,8 @@ struct ShellInput {
     command: String,
     /// How many seconds the command may run, from 1 to 600; 120 by default.
     timeout_seconds: Option<u64>,
-    /// Commands may run in a sandbox: they write only to the project and to temporary folders, cannot read keys
-    /// and have no network. Leave this out first. If the command cannot work there, send it again with the
+    /// Commands may run in a sandbox: they write only to the project and to temporary folders, cannot read keys,
+    /// and reach sites only through HTTP and HTTPS, each after a yes. Leave this out first. If the command cannot work there, send it again with the
     /// reason here, in one short sentence the user can judge.
     #[expect(dead_code, reason = "the rules decide on it before the call gets here")]
     outside: Option<String>,
@@ -70,12 +71,26 @@ async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
     project::check_cancelled(ctx)?;
     // The pty library runs in the home directory when the one it is given is missing.
     let root = project::root(ctx).await?;
+    // The proxy lives as long as the command.
+    let proxy = match (&ctx.fence, &ctx.sites) {
+        (Some(_), Some(sites)) => Proxy::start(sites.counted()).await.ok(),
+        _ => None,
+    };
+    let fence = ctx.fence.clone().map(|fence| Fence {
+        proxy: proxy.as_ref().map(Proxy::port),
+        ..fence
+    });
     let job = Job {
         cwd: &root,
         command: &command,
-        fence: ctx.fence.as_ref(),
+        fence: fence.as_ref(),
+        sites: ctx.sites.as_ref(),
     };
     let text = run(job, Duration::from_secs(seconds), &ctx.cancel).await?;
+    let refused = proxy.as_ref().map(Proxy::refused).unwrap_or_default();
+    if !refused.is_empty() {
+        return Ok(format!("{text}\n[not allowed to reach: {}]", refused.join(", ")));
+    }
     // The last line says how a command failed; one that worked has none.
     let failed = text
         .lines()
@@ -90,7 +105,7 @@ async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
 }
 
 /// What the model reads after a command that seems to have failed on the sandbox.
-const FENCED: &str = "[this ran in the sandbox, which seems to have held it back: no network, and no writing outside the project. Send it again with `outside` set to the reason if it needs more]";
+const FENCED: &str = "[this ran in the sandbox, which seems to have held it back: no writing outside the project, no keys, and the network only through HTTP and HTTPS. Send it again with `outside` set to the reason if it needs more]";
 
 /// Whether the output reads like a command that was held back.
 fn hit_the_fence(text: &str) -> bool {

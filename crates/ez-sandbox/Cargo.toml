@@ -7,6 +7,10 @@ repository.workspace = true
 description = "Runs a command so that it can change only the project and reach only what it was given"
 
 [dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

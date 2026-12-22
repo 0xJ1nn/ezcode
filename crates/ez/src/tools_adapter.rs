@@ -1,6 +1,7 @@
 //! Connects `ez-tools` implementations to `ez-core`'s `ToolExecutor` trait.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_closed};
 use ez_models::ToolSpec;
@@ -8,7 +9,9 @@ use ez_protocol::ToolResult;
 use ez_sandbox::{Fence, temporary_folders};
 #[cfg(unix)]
 use ez_tools::ShellTool;
-use ez_tools::{ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
+use ez_tools::{
+    ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool, WriteTool,
+};
 use serde_json::Value;
 
 /// Built-in tool suite exposed to every model turn.
@@ -39,6 +42,7 @@ impl ToolExecutor for BuiltinTools {
             cancel,
             rules,
             fenced,
+            sites,
         } = place;
         let fence = fenced.then(|| Fence {
             root: cwd.clone(),
@@ -53,6 +57,10 @@ impl ToolExecutor for BuiltinTools {
             cancel,
             closed,
             fence,
+            sites: Some(Sites::new(Arc::new(move |site| {
+                let sites = sites.clone();
+                Box::pin(async move { sites.ask(site).await })
+            }))),
         };
         match name {
             "read" => ReadTool.run(input, &ctx).await,

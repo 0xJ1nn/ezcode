@@ -28,6 +28,7 @@ impl Question {
             "edit" | "write" => (if name == "edit" { "edit" } else { "write" }, target),
             "read" => ("read", target),
             "web" => ("open", target),
+            "site" => ("reach", target),
             "git" => ("run", format!("git {target}")),
             _ => ("use", format!("{name} {target}").trim().to_owned()),
         };
@@ -45,6 +46,7 @@ fn detail(name: &str, input: &Value) -> Vec<String> {
     let marked =
         |mark: &'static str, body: &str| -> Vec<String> { body.lines().map(|line| format!("{mark}{line}")).collect() };
     match name {
+        "site" => vec![format!("from: {}", text("command"))],
         "shell" => text("outside").lines().map(|why| format!("because: {why}")).collect(),
         "write" => marked("+ ", text("content")),
         "edit" => input

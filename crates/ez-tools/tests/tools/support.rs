@@ -63,6 +63,7 @@ pub fn context(cwd: &Path) -> Context {
         cancel: CancellationToken::new(),
         closed: ez_tools::ClosedFiles::default(),
         fence: None,
+        sites: None,
     }
 }
 

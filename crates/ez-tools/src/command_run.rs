@@ -1,6 +1,7 @@
 //! Runs one command in a terminal of its own, keeps what it prints, and ends it with everything it started.
 
 use crate::shell_output;
+use crate::sites::Sites;
 use crate::terminal_text::TerminalText;
 use ez_sandbox::Fence;
 use portable_pty::{CommandBuilder, PtyPair, PtySize, native_pty_system};
@@ -9,7 +10,7 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions, kill_proc
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -25,6 +26,8 @@ const OPEN_PAUSE: Duration = Duration::from_millis(10);
 const DRAIN: Duration = Duration::from_millis(500);
 /// How long the group has to end after SIGTERM before SIGKILL.
 const KILL_GRACE: Duration = Duration::from_secs(2);
+/// How often a command that is over its time is looked at while it waits for an answer.
+const LOOK_AGAIN: Duration = Duration::from_secs(1);
 /// What a call returns when the user stopped the turn.
 const CANCELLED: &str = "the call was cancelled";
 /// The shells a command may run in when `SHELL` names one we know.
@@ -39,6 +42,8 @@ pub(crate) struct Job<'a> {
     pub command: &'a str,
     /// The sandbox, when it runs in one.
     pub fence: Option<&'a Fence>,
+    /// Who it waits for when it wants to reach a site. That time is not its own.
+    pub sites: Option<&'a Sites>,
 }
 
 /// Why the call stopped waiting for the command.
@@ -59,13 +64,24 @@ pub(crate) async fn run(job: Job<'_>, timeout: Duration, cancel: &CancellationTo
         mut reader,
         mut status,
     } = Session::start(open_terminal().await?, job)?;
+    let started = Instant::now();
+    let waited = || job.sites.map_or(Duration::ZERO, Sites::waited);
     let deadline = tokio::time::sleep(timeout);
     tokio::pin!(deadline);
-    let ending = tokio::select! {
-        biased;
-        () = cancel.cancelled() => Ending::Cancelled,
-        () = &mut deadline => Ending::TimedOut,
-        exit = &mut status => Ending::Exited(exit.unwrap_or(Exit::Unknown)),
+    let ending = loop {
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => break Ending::Cancelled,
+            () = &mut deadline => {
+                let left = (timeout + waited()).saturating_sub(started.elapsed());
+                if left.is_zero() {
+                    break Ending::TimedOut;
+                }
+                // While a question is open what is left does not shrink, so look again in a moment.
+                deadline.as_mut().reset(tokio::time::Instant::now() + left.min(LOOK_AGAIN));
+            }
+            exit = &mut status => break Ending::Exited(exit.unwrap_or(Exit::Unknown)),
+        }
     };
     if let Ending::Exited(exit) = ending {
         read_rest(&mut reader).await;

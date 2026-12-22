@@ -3,7 +3,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use ez_sandbox::RUNS_LATER;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::command_parts::command_parts;
 use crate::command_spellings::spellings;
@@ -75,6 +75,28 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         "shell" | "git" if works_alone && call.sandbox && !leaves_sandbox(call.input) => Decision::Fenced,
         "web" if rules.mode == PermissionMode::Auto => Decision::Allow,
         _ => ask(),
+    }
+}
+
+/// Evaluates whether a command in the sandbox may reach a site. The rules for web addresses count for it.
+pub(crate) fn check_site(rules: &PermissionRules, site: &str, command: &str, untrusted: bool) -> Decision {
+    let covers = |patterns: &[String]| {
+        // A program can speak either, so a rule for one page of a site covers nothing here.
+        let addresses = [format!("https://{site}/"), format!("http://{site}/")];
+        addresses.iter().any(|address| matches_any(patterns, "web", address))
+    };
+    if covers(&rules.deny) {
+        return Decision::Deny {
+            reason: format!("blocked by deny rule for `{site}`"),
+        };
+    }
+    if rules.mode == PermissionMode::Bypass || (!untrusted && covers(&rules.allow)) {
+        return Decision::Allow;
+    }
+    let question = Question::new("site", site, &json!({ "command": command }), untrusted);
+    match rules.mode {
+        PermissionMode::Auto => Decision::Check(question),
+        PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
     }
 }
 

@@ -6,6 +6,9 @@ use std::path::PathBuf;
 mod macos;
 #[cfg(target_os = "macos")]
 mod places;
+mod proxy;
+
+pub use proxy::{AskSite, Proxy};
 
 /// Files and folders of a project that another program runs or obeys later, so changing one does more than it
 /// seems to. Git's are apart: it needs to write to its folder, only not to every place in it.

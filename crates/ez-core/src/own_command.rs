@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::permissions::{CallCheck, Decision, check_permission};
 use crate::session::Session;
+use crate::site_desk::SiteDesk;
 use crate::turn::ToolExecutor;
 
 /// The longest a command may take, in seconds. The user can stop it any time.
@@ -44,7 +45,7 @@ impl Session {
         let result = match check_permission(&self.controls.rules(), check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
-                let place = self.place(&cancel, false);
+                let place = self.place(&cancel, false, SiteDesk::closed());
                 tools.execute(&call.name, call.input.clone(), place).await
             }
         };
