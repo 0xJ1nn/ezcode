@@ -195,7 +195,7 @@ impl Config {
         Some(base.join("ezcode").join("config.jsonc"))
     }
 
-    /// Loads defaults, then the user's file, then what a project's `.ezcode/config.jsonc` may set.
+    /// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.
     pub fn load(user_path: Option<&Path>, project_dir: &Path) -> Result<Loaded, ConfigError> {
         let mut merged = serde_json::to_value(Self::default()).unwrap_or_default();
         let mut last = "the defaults".to_owned();
@@ -206,7 +206,7 @@ impl Config {
             last = path.display().to_string();
         }
         let mut ignored = Vec::new();
-        let project_path = project_dir.join(".ezcode").join("config.jsonc");
+        let project_path = project_dir.join(".ez").join("config.jsonc");
         if project_path.exists() {
             let mut project = parse_jsonc_file(&project_path)?;
             ignored = keep_safe(&mut project, &merged);

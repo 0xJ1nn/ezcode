@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
+use ez_core::agents_md::{combine_agents_md, load_agents_md, user_instructions};
 use ez_core::config::Config;
 use ez_core::{EventBus, SessionSetup, SessionStore};
 use ez_protocol::ModelId;
 
-/// Builds the built-in coding system prompt for `cwd`, appending any `AGENTS.md` instructions.
+/// Builds the built-in coding system prompt for `cwd`, appending the user's and the project's instructions.
 pub fn build_system_prompt(cwd: &Path) -> String {
     let mut prompt = format!(
         "You are ez, a concise coding assistant working inside {}.\n\
@@ -15,7 +16,7 @@ pub fn build_system_prompt(cwd: &Path) -> String {
          Keep edits minimal, read files before modifying them, and never fabricate command output.",
         cwd.display()
     );
-    let agents = ez_core::agents_md::combine_agents_md(&ez_core::agents_md::load_agents_md(None, cwd));
+    let agents = combine_agents_md(&load_agents_md(&user_instructions(), cwd));
     if !agents.trim().is_empty() {
         prompt.push_str("\n\n");
         prompt.push_str(agents.trim());

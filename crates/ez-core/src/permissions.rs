@@ -61,6 +61,7 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     }
     let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
     match call.name {
+        "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
         "read" | "search" | "todo" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
         "edit" | "write" if rules.mode == PermissionMode::Build && !targets.iter().any(|path| runs_later(path)) => {
@@ -70,9 +71,24 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     }
 }
 
-/// True when a deny rule keeps the model from reading this file, given from the project's root.
+/// True when a tool that comes across this file, given from the project's root, passes it over: a deny rule
+/// covers it, or it holds secrets and nobody was asked.
 pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
-    is_denied(rules, "read", path)
+    let asks = rules.mode != PermissionMode::Auto && holds_secrets(path) && !is_allowed(rules, "read", path);
+    asks || is_denied(rules, "read", path)
+}
+
+/// True for a file that is there to hold keys and passwords, going by its name.
+pub fn holds_secrets(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    if name == ".env" || name.starts_with(".env.") {
+        // The ones to copy hold names without values.
+        return ![".example", ".sample", ".template", ".dist"]
+            .iter()
+            .any(|kind| name.ends_with(kind));
+    }
+    matches!(name.as_str(), ".netrc" | "id_rsa" | "id_ecdsa" | "id_ed25519")
+        || [".pem", ".key", ".p8"].iter().any(|kind| name.ends_with(kind))
 }
 
 /// A command is refused when any command inside it is, however it is written.
@@ -139,7 +155,7 @@ fn real_path(cwd: &Path, path: &str) -> Option<String> {
 }
 
 /// Files that a later program runs or obeys, so changing one does more than an edit seems to.
-const RUNS_LATER: [&str; 22] = [
+const RUNS_LATER: [&str; 21] = [
     ".agents",
     ".bash_profile",
     ".bashrc",
@@ -149,7 +165,6 @@ const RUNS_LATER: [&str; 22] = [
     ".cursor",
     ".envrc",
     ".ez",
-    ".ezcode",
     ".git",
     ".gitconfig",
     ".husky",

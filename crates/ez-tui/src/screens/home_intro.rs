@@ -140,7 +140,7 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         ),
         4 => (
             "Trust this folder?",
-            "ez reads AGENTS.md and edits files inside this project directory.",
+            "ez reads AGENTS.md or CLAUDE.md, and edits files inside this folder.",
             &["Trust this folder", "Read only for now"],
         ),
         5 => (

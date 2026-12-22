@@ -37,7 +37,7 @@ pub use config::{
 };
 pub use controls::Controls;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};
-pub use permissions::{CallCheck, Decision, check_permission, is_closed};
+pub use permissions::{CallCheck, Decision, check_permission, holds_secrets, is_closed};
 pub use question::Question;
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session::{Session, SessionSetup};

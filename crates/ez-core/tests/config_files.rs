@@ -12,13 +12,13 @@ impl Files {
     fn new(tag: &str, user: &str, project: &str) -> Self {
         let root = std::env::temp_dir().join(format!("ez-config-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let _ = std::fs::create_dir_all(root.join("proj/.ezcode"));
+        let _ = std::fs::create_dir_all(root.join("proj/.ez"));
         let files = Self { root };
         if !user.is_empty() {
             let _ = std::fs::write(files.user(), user);
         }
         if !project.is_empty() {
-            let _ = std::fs::write(files.root.join("proj/.ezcode/config.jsonc"), project);
+            let _ = std::fs::write(files.root.join("proj/.ez/config.jsonc"), project);
         }
         files
     }

@@ -55,5 +55,8 @@ version and date, and its text becomes the GitHub release notes.
 - `ez` stays as fast with thousands of saved sessions as with a few, and says so when a session can no longer be saved. (#137)
 - The model can read the part of a long output it was not shown. `--look mono` works. (#140)
 - Claude on Bedrock and Mistral's models get their reasoning back as well. (#144)
+- `CLAUDE.md` is read where a folder has no `AGENTS.md`, and so are your own instructions, from `~/.config/ezcode/AGENTS.md` or `~/.claude/CLAUDE.md`. (#146)
+- Ask and Build ask before the model reads a file with secrets, such as `.env` or a private key, and search passes over it. (#146)
+- A project's config is `.ez/config.jsonc`. (#146)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -24,6 +24,7 @@ impl Question {
         let (verb, target) = match name {
             "shell" => ("run", target),
             "edit" | "write" => (if name == "edit" { "edit" } else { "write" }, target),
+            "read" => ("read", target),
             "web" => ("open", target),
             "git" => ("run", format!("git {target}")),
             _ => ("use", format!("{name} {target}").trim().to_owned()),
