@@ -1,0 +1,22 @@
+/* A recorded terminal. Font size follows the number of columns, so a recording always fills its window. */
+.term{container-type:inline-size;border:1px solid #2c2c30;border-radius:14px;background:#050505;color:#F4F4F4;overflow:hidden;box-shadow:0 40px 120px -20px #000}
+.term .head{display:flex;align-items:center;gap:8px;height:42px;padding:0 6px 0 16px;border-bottom:1px solid #1b1b1d;font:13px var(--font-mono);color:#9A9A9A}
+.term .head i{width:11px;height:11px;border-radius:50%;background:#2c2c30}
+.term .head span{margin-left:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.term button{margin-left:auto;flex:none;min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:#9A9A9A;font:13px var(--font-mono);cursor:pointer}
+.term button:hover{color:#F4F4F4;background:#18181A}
+.term pre{--fs:min(calc((100cqw - 28px)/(var(--cols)*.6)),18px);margin:0 auto;padding:12px 0 14px;width:calc(var(--cols)*.6*var(--fs));height:calc(var(--rows)*var(--lh)*1px + 26px);font-family:var(--font-mono);font-size:var(--fs);line-height:calc(var(--lh)*1px);white-space:pre;overflow:hidden;font-variant-ligatures:none;font-kerning:none;letter-spacing:0;-webkit-font-smoothing:antialiased}
+.term pre>div{height:calc(var(--lh)*1px)}
+.term pre s{text-decoration:none;display:inline-block;width:.6em;height:calc(var(--lh)*1px);vertical-align:top;overflow:hidden;text-align:center}
+.term pre s:is(.h,.v,.tl,.tr,.bl,.br){position:relative;color:inherit;font-size:0;width:calc(.6*var(--fs))}
+.term pre s:is(.h,.v,.tl,.tr,.bl,.br)::before{content:"";position:absolute;--w:max(1px,calc(var(--fs)*.075));--x:calc(50% - var(--w)/2);border:0 solid currentColor}
+.term pre s.h.h::before{left:0;right:0;top:var(--x);border-top-width:var(--w)}
+.term pre s.v.v::before{top:0;bottom:0;left:var(--x);border-left-width:var(--w)}
+.term pre s.b.b::before{--w:calc(var(--fs)*.16)}
+.term pre s:is(.tl.tl,.tr.tr)::before{top:var(--x);bottom:0;border-top-width:var(--w)}
+.term pre s:is(.bl.bl,.br.br)::before{bottom:calc(50% - var(--w)/2);top:0;border-bottom-width:var(--w)}
+.term pre s:is(.tl.tl,.bl.bl)::before{left:var(--x);right:0;border-left-width:var(--w)}
+.term pre s:is(.tr.tr,.br.br)::before{right:var(--x);left:0;border-right-width:var(--w)}
+.term pre s.tl.tl::before{border-top-left-radius:40%}.term pre s.tr.tr::before{border-top-right-radius:40%}
+.term pre s.bl.bl::before{border-bottom-left-radius:40%}.term pre s.br.br::before{border-bottom-right-radius:40%}
+.term .run{height:2px;background:#5B8CFF;transform-origin:0 0;transform:scaleX(0)}

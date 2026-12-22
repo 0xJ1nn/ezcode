@@ -6,6 +6,7 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- The website has a new look, shows the terminal at work and has docs for the v0.1 build.
 - `ez --version` prints the version. Every other argument reports that the command line is not built yet.
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

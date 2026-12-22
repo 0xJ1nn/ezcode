@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Modes and approvals · ezCODE docs</title>
+<meta name="description" content="What ezCODE may do without asking: Ask, Build and Auto modes, approvals, allow and deny rules.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/modes">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Modes and approvals</h1>
+<p>You decide what ez may do without asking, and what it may never do.</p>
+<p class="state">For v0.1</p>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="modes">The three modes</h2>
+<div class="scroll"><table>
+<thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead>
+<tbody>
+<tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
+<tr><td>Build</td><td>The same, plus edits and new files in the project</td><td>Shell commands, commits, web, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
+<tr><td>Auto</td><td>Everything</td><td>Nothing</td></tr>
+</tbody></table></div>
+<p>New sessions start in Build. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code> or <code>/auto</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
+<p><b>Auto has no sandbox.</b> Commands run with your own rights, and nobody checks them first. Use it only where you would run any command yourself. A sandbox is planned for v0.2.</p>
+
+<h2 id="answer">Answer a question</h2>
+<p>When ez needs you, it shows the whole command or edit. Type a letter and press <kbd>enter</kbd>, or click.</p>
+<div class="scroll"><table>
+<thead><tr><th>Answer</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td><code>y</code></td><td>Allow this once</td></tr>
+<tr><td><code>a</code></td><td>Allow exactly this until the turn ends</td></tr>
+<tr><td><code>n</code></td><td>Refuse</td></tr>
+<tr><td><code>d</code></td><td>Show the details</td></tr>
+<tr><td>Anything longer</td><td>Refuse, and send your words to the model</td></tr>
+</tbody></table></div>
+<p>A letter alone never acts, so starting to type a sentence cannot allow anything.</p>
+
+<h2 id="rules">Rules</h2>
+<p>Rules live in your <a href="/docs/config">configuration</a>. A <code>*</code> stands for any text.</p>
+<pre><code>{
+  "permissions": {
+    "mode": "build",
+    "allow": ["npm test", "cargo *"],
+    "deny": ["git push*", "edit .env*", "write .env*"]
+  }
+}</code></pre>
+<ul>
+<li>A rule matches a command, a path from the root of the project, or a web address. Put the tool's name in front to match only that tool, as in <code>edit .env*</code>.</li>
+<li>Deny wins over allow, and it holds in every mode, Auto included.</li>
+<li>In a line with several commands, each one is checked. <code>cargo *</code> does not let <code>cargo test &amp;&amp; rm -r build</code> through.</li>
+<li>Deny rules also apply to commands you run with <code>!</code>.</li>
+<li>A path rule holds for the file a link leads to, not only for the link.</li>
+<li>Once a turn has read a web page, allow rules stop covering commands and pages until your next message. A page could be trying to steer the model.</li>
+</ul>
+
+<h2 id="project">What a project can change</h2>
+<p>A project can carry its own configuration. It can add deny rules and ask for a more careful mode. It cannot allow commands, loosen the mode or change where requests are sent. If it tries, ez ignores that part and says so.</p>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>
