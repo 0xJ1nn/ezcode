@@ -174,7 +174,7 @@ fn message_events() -> Vec<Valid> {
             },
         },
         Valid {
-            json: r#"{"type":"message.done","session_id":"s-1","message_id":"m-1","usage":{"input_tokens":120,"output_tokens":48,"cache_read_tokens":64},"truncated":false}"#,
+            json: r#"{"type":"message.done","session_id":"s-1","message_id":"m-1","usage":{"input_tokens":120,"output_tokens":48,"cache_read_tokens":64,"cache_write_tokens":0},"truncated":false}"#,
             tag: "message.done",
             event: Event::MessageDone {
                 session_id: "s-1".to_owned(),
@@ -183,6 +183,7 @@ fn message_events() -> Vec<Valid> {
                     input_tokens: 120,
                     output_tokens: 48,
                     cache_read_tokens: 64,
+                    cache_write_tokens: 0,
                 },
                 truncated: false,
             },

@@ -193,7 +193,10 @@ impl AnthropicDecoder {
     fn merge_usage(&mut self, usage: &Value) {
         let get = |key: &str| usage.get(key).and_then(Value::as_u64);
         let known = &mut self.reply.usage;
-        known.input_tokens = get("input_tokens").unwrap_or(known.input_tokens);
+        // Claude counts what it writes to the cache apart from the rest of the input.
+        let plain = known.input_tokens - known.cache_write_tokens;
+        known.cache_write_tokens = get("cache_creation_input_tokens").unwrap_or(known.cache_write_tokens);
+        known.input_tokens = get("input_tokens").unwrap_or(plain) + known.cache_write_tokens;
         known.output_tokens = get("output_tokens").unwrap_or(known.output_tokens);
         known.cache_read_tokens = get("cache_read_input_tokens").unwrap_or(known.cache_read_tokens);
     }

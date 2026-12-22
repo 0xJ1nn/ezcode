@@ -150,6 +150,7 @@ impl ResponsesDecoder {
                 input_tokens: get("/input_tokens").saturating_sub(cached),
                 output_tokens: get("/output_tokens"),
                 cache_read_tokens: cached,
+                cache_write_tokens: 0,
             };
         }
         let calls = std::mem::take(&mut self.calls);

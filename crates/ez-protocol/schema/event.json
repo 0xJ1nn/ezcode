@@ -599,8 +599,15 @@
           "format": "uint64",
           "minimum": 0
         },
+        "cache_write_tokens": {
+          "description": "How many of the input tokens the provider wrote to its cache, which some charge more for.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
         "input_tokens": {
-          "description": "Tokens the model read this turn.",
+          "description": "Tokens the model read this turn, without those from the cache.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0

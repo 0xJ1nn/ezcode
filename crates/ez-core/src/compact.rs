@@ -64,9 +64,6 @@ impl Session {
             }
         })
         .await;
-        if let Some(usage) = reply.usage {
-            self.count(usage);
-        }
         let end = match end {
             StreamEnd::Stopped => CompactEnd::Stopped,
             StreamEnd::Failed { message, .. } => CompactEnd::Failed(message),

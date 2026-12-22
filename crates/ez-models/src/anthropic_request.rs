@@ -7,10 +7,13 @@ use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request};
 use crate::turns::add_turn;
 
+/// How many turns of the user are marked. With the tools and the system prompt that makes four, the most allowed.
+pub(crate) const CACHED_TURNS: usize = 2;
+
 /// The longest reply asked for when the catalog does not know the model. Every current Claude model can.
 const MAX_OUTPUT: u64 = 32_000;
 
-/// Builds an Anthropic Messages JSON body with ephemeral cache breakpoints on system and tools.
+/// Builds an Anthropic Messages JSON body with ephemeral cache breakpoints on tools, system and conversation.
 pub fn anthropic_body(request: &Request) -> Value {
     let mut system_blocks = Vec::new();
     let mut messages = Vec::new();
@@ -69,6 +72,7 @@ pub fn anthropic_body(request: &Request) -> Value {
     if let Some(last) = system_blocks.last_mut().and_then(Value::as_object_mut) {
         last.insert("cache_control".to_owned(), json!({ "type": "ephemeral" }));
     }
+    mark_history(&mut messages);
     let mut body = json!({
         "model": request.model.id,
         "max_tokens": request.limits.max_output.unwrap_or(MAX_OUTPUT),
@@ -97,6 +101,19 @@ pub fn anthropic_body(request: &Request) -> Value {
         body["tools"] = Value::Array(tools);
     }
     body
+}
+
+/// Marks the last two turns of the user, so the next request finds what this one wrote to the cache.
+fn mark_history(messages: &mut [Value]) {
+    let asked = messages.iter_mut().rev().filter(|turn| turn["role"] == "user");
+    for turn in asked.take(CACHED_TURNS) {
+        let last = turn["content"].as_array_mut().and_then(|blocks| blocks.last_mut());
+        if let Some(block) = last
+            && block["text"] != ""
+        {
+            block["cache_control"] = json!({ "type": "ephemeral" });
+        }
+    }
 }
 
 /// Asks a Claude model to think, and to say what it thought: newer ones leave that out unless asked.

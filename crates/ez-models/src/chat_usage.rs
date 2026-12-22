@@ -21,5 +21,6 @@ pub(crate) fn read_usage(usage: &Value) -> TokenUsage {
         input_tokens: count("prompt_tokens").saturating_sub(cache_read),
         output_tokens: count("completion_tokens"),
         cache_read_tokens: cache_read,
+        cache_write_tokens: 0,
     }
 }

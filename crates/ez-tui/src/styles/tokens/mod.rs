@@ -164,6 +164,7 @@ fn diff_usage(now: TokenUsage, start: TokenUsage) -> TokenUsage {
         input_tokens: now.input_tokens.saturating_sub(start.input_tokens),
         output_tokens: now.output_tokens.saturating_sub(start.output_tokens),
         cache_read_tokens: now.cache_read_tokens.saturating_sub(start.cache_read_tokens),
+        cache_write_tokens: 0,
     }
 }
 

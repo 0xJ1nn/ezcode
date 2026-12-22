@@ -32,7 +32,7 @@ pub mod fake;
 pub use anthropic::AnthropicMessages;
 pub use bedrock::BedrockConverse;
 pub use call_input::UNREADABLE;
-pub use catalog::{Catalog, CostLedger, ModelEntry, ModelSet, ModelSetKind, SwitchNotice, switch_model};
+pub use catalog::{Catalog, ModelEntry, ModelSet, ModelSetKind, SwitchNotice, switch_model};
 pub use catalog_refresh::{MODELS_DEV_URL, default_catalog_cache_path, parse_models_dev_json};
 pub use effort::{Effort, Thinking, Thinks};
 pub use gemini::GoogleGemini;

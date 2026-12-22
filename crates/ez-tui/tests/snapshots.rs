@@ -59,6 +59,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         input_tokens: 71_200,
         output_tokens: 9_800,
         cache_read_tokens: 43_000,
+        cache_write_tokens: 0,
     };
     state.view.cost_usd = 0.25;
     state.now_unix = NOW;

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use ez_models::{Effort, Message};
-use ez_protocol::{Event, MemberState, ModelId, TokenUsage};
+use ez_protocol::{Event, MemberState, ModelId};
 
 use crate::bus::EventBus;
 use crate::changed_files::changed_files;
@@ -46,8 +46,6 @@ pub struct Session {
     pub messages: Vec<Message>,
     /// File checkpoints for rewind.
     pub checkpoints: CheckpointStore,
-    /// Accumulated token totals.
-    pub total_usage: TokenUsage,
     pub(crate) controls: Controls,
     bus: EventBus,
     log: Option<SessionStore>,
@@ -102,11 +100,6 @@ impl Session {
             model: setup.model,
             messages,
             checkpoints,
-            total_usage: TokenUsage {
-                input_tokens: 0,
-                output_tokens: 0,
-                cache_read_tokens: 0,
-            },
             controls: Controls::new(setup.rules, setup.effort),
             bus: setup.bus,
             log: setup.log,
@@ -184,12 +177,6 @@ impl Session {
             text: text.to_owned(),
         });
         message_id
-    }
-
-    pub(crate) fn count(&mut self, usage: TokenUsage) {
-        self.total_usage.input_tokens += usage.input_tokens;
-        self.total_usage.output_tokens += usage.output_tokens;
-        self.total_usage.cache_read_tokens += usage.cache_read_tokens;
     }
 
     pub(crate) fn emit(&mut self, event: Event) {

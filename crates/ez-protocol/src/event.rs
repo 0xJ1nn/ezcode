@@ -17,12 +17,15 @@ pub struct ModelId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TokenUsage {
-    /// Tokens the model read this turn.
+    /// Tokens the model read this turn, without those from the cache.
     pub input_tokens: u64,
     /// Tokens the model wrote this turn.
     pub output_tokens: u64,
     /// Input tokens the provider served from its prompt cache.
     pub cache_read_tokens: u64,
+    /// How many of the input tokens the provider wrote to its cache, which some charge more for.
+    #[serde(default)]
+    pub cache_write_tokens: u64,
 }
 
 /// How a tool call ended.

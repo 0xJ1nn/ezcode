@@ -1,4 +1,4 @@
-//! Model catalog, model sets, cache-reset switch disclosure, and cost tracking.
+//! Model catalog, model sets, what a model costs, and what switching does to the cache.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -26,6 +26,9 @@ pub struct ModelEntry {
     pub output_per_million: Option<f64>,
     /// USD per 1M cached input tokens (`None` if unreported).
     pub cache_read_per_million: Option<f64>,
+    /// USD per 1M input tokens written to the cache (`None` when they cost what other input costs).
+    #[serde(default)]
+    pub cache_write_per_million: Option<f64>,
     /// True when the model runs locally on the user's machine.
     pub local: bool,
     /// Whether the model accepts tool definitions.
@@ -52,7 +55,10 @@ impl ModelEntry {
         let input_rate = self.input_per_million?;
         let output_rate = self.output_per_million?;
         let cache_rate = self.cache_read_per_million.unwrap_or(input_rate * 0.1);
-        let total = (usage.input_tokens as f64 * input_rate
+        let write_rate = self.cache_write_per_million.unwrap_or(input_rate);
+        let plain = usage.input_tokens.saturating_sub(usage.cache_write_tokens);
+        let total = (plain as f64 * input_rate
+            + usage.cache_write_tokens as f64 * write_rate
             + usage.output_tokens as f64 * output_rate
             + usage.cache_read_tokens as f64 * cache_rate)
             / 1_000_000.0;
@@ -162,6 +168,7 @@ impl Catalog {
                 input_per_million: Some(2.00),
                 output_per_million: Some(10.00),
                 cache_read_per_million: Some(0.20),
+                cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
                 max_output: Some(128_000),
@@ -179,6 +186,7 @@ impl Catalog {
                 input_per_million: None,
                 output_per_million: None,
                 cache_read_per_million: None,
+                cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
                 max_output: None,
@@ -192,6 +200,7 @@ impl Catalog {
                 input_per_million: None,
                 output_per_million: None,
                 cache_read_per_million: None,
+                cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
                 max_output: None,
@@ -205,6 +214,7 @@ impl Catalog {
                 input_per_million: None,
                 output_per_million: None,
                 cache_read_per_million: None,
+                cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
                 max_output: None,
@@ -218,6 +228,7 @@ impl Catalog {
                 input_per_million: None,
                 output_per_million: None,
                 cache_read_per_million: None,
+                cache_write_per_million: None,
                 local: true,
                 supports_tools: true,
                 max_output: None,
@@ -302,57 +313,5 @@ impl Catalog {
                 }],
             },
         ]
-    }
-}
-
-/// Cumulative token, cache-hit, and USD cost ledger for a session.
-#[derive(Debug, Default, Clone)]
-pub struct CostLedger {
-    /// Total tokens by `provider/id`.
-    pub by_model: BTreeMap<String, TokenUsage>,
-    /// Accumulated USD cost where pricing is known.
-    pub total_usd: f64,
-}
-
-impl CostLedger {
-    /// Records one completed turn's usage against the catalog.
-    pub fn record(&mut self, model: &ModelId, usage: TokenUsage, catalog: &Catalog) {
-        let key = format!("{}/{}", model.provider, model.id);
-        let entry = self.by_model.entry(key).or_insert(TokenUsage {
-            input_tokens: 0,
-            output_tokens: 0,
-            cache_read_tokens: 0,
-        });
-        entry.input_tokens = entry.input_tokens.saturating_add(usage.input_tokens);
-        entry.output_tokens = entry.output_tokens.saturating_add(usage.output_tokens);
-        entry.cache_read_tokens = entry.cache_read_tokens.saturating_add(usage.cache_read_tokens);
-        if let Some(cost) = catalog.get(model).and_then(|meta| meta.cost_usd(usage)) {
-            self.total_usd += cost;
-        }
-    }
-
-    /// Returns overall input, output, and cache-read totals across all models.
-    pub fn totals(&self) -> TokenUsage {
-        let mut total = TokenUsage {
-            input_tokens: 0,
-            output_tokens: 0,
-            cache_read_tokens: 0,
-        };
-        for usage in self.by_model.values() {
-            total.input_tokens = total.input_tokens.saturating_add(usage.input_tokens);
-            total.output_tokens = total.output_tokens.saturating_add(usage.output_tokens);
-            total.cache_read_tokens = total.cache_read_tokens.saturating_add(usage.cache_read_tokens);
-        }
-        total
-    }
-
-    /// Returns cache hit percentage across input + cache-read tokens (0.0..=100.0).
-    pub fn cache_hit_percent(&self) -> f64 {
-        let total = self.totals();
-        let denom = total.input_tokens.saturating_add(total.cache_read_tokens);
-        if denom == 0 {
-            return 0.0;
-        }
-        (total.cache_read_tokens as f64 / denom as f64) * 100.0
     }
 }

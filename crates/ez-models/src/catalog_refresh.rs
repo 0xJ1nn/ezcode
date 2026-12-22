@@ -44,6 +44,7 @@ pub fn parse_models_dev_json(raw: &str) -> Result<Vec<ModelEntry>, String> {
             let input_per_million = cost.and_then(|c| c.get("input")).and_then(Value::as_f64);
             let output_per_million = cost.and_then(|c| c.get("output")).and_then(Value::as_f64);
             let cache_read_per_million = cost.and_then(|c| c.get("cache_read")).and_then(Value::as_f64);
+            let cache_write_per_million = cost.and_then(|c| c.get("cache_write")).and_then(Value::as_f64);
             let supports_tools = meta.get("tool_call").and_then(Value::as_bool).unwrap_or(true);
             let local = matches!(provider_id.as_str(), "ollama" | "lmstudio");
             entries.push(ModelEntry {
@@ -54,6 +55,7 @@ pub fn parse_models_dev_json(raw: &str) -> Result<Vec<ModelEntry>, String> {
                 input_per_million,
                 output_per_million,
                 cache_read_per_million,
+                cache_write_per_million,
                 local,
                 supports_tools,
                 max_output: meta.pointer("/limit/output").and_then(Value::as_u64),

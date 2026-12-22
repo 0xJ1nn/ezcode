@@ -112,8 +112,9 @@ impl GeminiDecoder {
             let cached = get("cachedContentTokenCount");
             self.reply.usage = TokenUsage {
                 input_tokens: get("promptTokenCount").saturating_sub(cached),
-                output_tokens: get("candidatesTokenCount"),
+                output_tokens: get("candidatesTokenCount") + get("thoughtsTokenCount"),
                 cache_read_tokens: cached,
+                cache_write_tokens: 0,
             };
         }
         let Some(candidate) = value.pointer("/candidates/0") else {

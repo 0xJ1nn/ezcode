@@ -52,6 +52,7 @@ fn done(input_tokens: u64, output_tokens: u64, cache_read_tokens: u64) -> Event 
             input_tokens,
             output_tokens,
             cache_read_tokens,
+            cache_write_tokens: 0,
         },
         truncated: false,
     }
@@ -213,6 +214,7 @@ fn truncated() -> Event {
             input_tokens: 30,
             output_tokens: 12,
             cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
         truncated: true,
     }

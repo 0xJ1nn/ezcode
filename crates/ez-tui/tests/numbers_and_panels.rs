@@ -35,6 +35,7 @@ fn own(context_window: u64) -> ModelEntry {
         input_per_million: None,
         output_per_million: None,
         cache_read_per_million: None,
+        cache_write_per_million: None,
         local: false,
         supports_tools: true,
         max_output: None,
@@ -50,6 +51,7 @@ fn replied(state: &mut AppState, new: u64, cached: u64, written: u64) {
             input_tokens: new,
             output_tokens: written,
             cache_read_tokens: cached,
+            cache_write_tokens: 0,
         },
         truncated: false,
     });
