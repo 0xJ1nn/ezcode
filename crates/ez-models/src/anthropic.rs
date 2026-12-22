@@ -12,6 +12,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 pub use crate::anthropic_request::anthropic_body;
+use crate::call_input::call_input;
 use crate::provider::{Provider, Request};
 use crate::sse::{SseEvent, SseParser, is_retryable_status, status_error};
 
@@ -312,19 +313,7 @@ impl AnthropicDecoder {
                 self.fail(format!("{} sent a tool call without a name", self.provider), false);
                 return;
             }
-            let input = match tool.arguments.trim() {
-                "" => Value::Object(Default::default()),
-                raw => match serde_json::from_str::<Value>(raw) {
-                    Ok(parsed) => parsed,
-                    Err(error) => {
-                        self.fail(
-                            format!("{} sent bad arguments for {}: {error}", self.provider, tool.name),
-                            false,
-                        );
-                        return;
-                    }
-                },
-            };
+            let input = call_input(&tool.arguments);
             let call_id = if tool.id.is_empty() {
                 format!("call-{}-{index}", self.message_id)
             } else {

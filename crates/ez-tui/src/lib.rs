@@ -11,7 +11,7 @@ pub mod store;
 pub mod styles;
 pub mod theme;
 
-pub use app::{TuiBridge, run_tui, run_tui_with_bridge};
+pub use app::{TuiBridge, run_tui_with_bridge};
 pub use store::{AppState, Screen, TranscriptItem, UiAction, UiUpdate};
 
 /// Renders one frame of `state` into an offscreen buffer (used by benchmarks and tests).

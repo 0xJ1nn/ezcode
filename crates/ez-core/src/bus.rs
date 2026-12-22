@@ -1,37 +1,32 @@
-//! Broadcast event bus carrying every session state change as an `ez-protocol` event.
+//! The event bus: every session state change, to every reader, with none left out.
+
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_protocol::Event;
-use tokio::sync::broadcast;
+use tokio::sync::mpsc;
 
-/// Default capacity of the in-memory broadcast channel.
-const DEFAULT_CAPACITY: usize = 1024;
-
-/// Publishes `ez-protocol` events to all attached surfaces and session loggers.
-#[derive(Clone)]
+/// Publishes `ez-protocol` events to all attached surfaces.
+///
+/// Each reader has its own queue. A shared ring would drop events for a reader that falls behind,
+/// and a transcript with a hole in it cannot be repaired.
+#[derive(Clone, Default)]
 pub struct EventBus {
-    sender: broadcast::Sender<Event>,
-}
-
-impl Default for EventBus {
-    fn default() -> Self {
-        Self::new(DEFAULT_CAPACITY)
-    }
+    readers: Arc<Mutex<Vec<mpsc::UnboundedSender<Event>>>>,
 }
 
 impl EventBus {
-    /// Creates an event bus with the requested ring-buffer capacity.
-    pub fn new(capacity: usize) -> Self {
-        let (sender, _) = broadcast::channel(capacity.max(1));
-        Self { sender }
+    /// Sends one event to every reader still listening.
+    pub fn publish(&self, event: &Event) {
+        self.readers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|reader| reader.send(event.clone()).is_ok());
     }
 
-    /// Publishes one event; returns the number of active subscribers that received it.
-    pub fn publish(&self, event: Event) -> usize {
-        self.sender.send(event).unwrap_or(0)
-    }
-
-    /// Subscribes a new consumer to subsequent events.
-    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
-        self.sender.subscribe()
+    /// Adds a reader, which receives every event published from now on.
+    pub fn subscribe(&self) -> mpsc::UnboundedReceiver<Event> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.readers.lock().unwrap_or_else(PoisonError::into_inner).push(sender);
+        receiver
     }
 }

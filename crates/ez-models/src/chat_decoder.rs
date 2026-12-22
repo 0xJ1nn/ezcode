@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use ez_protocol::{Event, TokenUsage};
 use serde_json::Value;
 
+use crate::call_input::call_input;
 use crate::chat_usage::read_usage;
 
 /// Decodes one Chat Completions reply's server-sent events into the events of its turn.
@@ -212,19 +213,7 @@ impl ChatDecoder {
                 self.fail(format!("{} sent a tool call without a name", self.provider), false);
                 return;
             }
-            let input = match call.arguments.trim() {
-                "" => Value::Object(Default::default()),
-                arguments => match serde_json::from_str::<Value>(arguments) {
-                    Ok(input) => input,
-                    Err(error) => {
-                        self.fail(
-                            format!("{} sent bad arguments for {}: {error}", self.provider, call.name),
-                            false,
-                        );
-                        return;
-                    }
-                },
-            };
+            let input = call_input(&call.arguments);
             let call_id = if call.id.is_empty() {
                 format!("call-{}-{index}", self.message_id)
             } else {

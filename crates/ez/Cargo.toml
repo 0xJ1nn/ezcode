@@ -13,6 +13,8 @@ ez-models = { path = "../ez-models" }
 ez-protocol = { path = "../ez-protocol" }
 ez-tools = { path = "../ez-tools" }
 ez-tui = { path = "../ez-tui" }
+futures-core = { workspace = true }
+reqwest = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
 tokio-util = { workspace = true }

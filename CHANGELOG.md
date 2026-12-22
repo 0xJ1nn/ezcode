@@ -10,5 +10,7 @@ version and date, and its text becomes the GitHub release notes.
 - The terminal UI uses the brand look: ez dark, ez light, ez mono and 16-colour themes, framed session items, header chips, keycaps and coloured meters.
 - Session tabs, the bottom bar, token lines, tool calls and thinking can each be drawn in several styles, chosen in Settings or the config's `styles` section.
 - The prompt grows and scrolls with its text, folds long pastes into clickable tags, lists slash commands above it, and help covers commands and common shortcuts with at most three hint keys on screen.
+- Stopping, a dropped connection, a malformed tool call or a resume no longer breaks a session: the next message always works. Dropped requests are sent again, `r` then Enter tries a failed turn again, and stopping works while a question is open. (#91)
+- A provider `ez` does not know needs a `base_url`; its key is never sent to another provider's address. (#91)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

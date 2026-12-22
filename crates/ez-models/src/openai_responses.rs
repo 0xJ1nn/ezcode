@@ -11,6 +11,7 @@ use futures_core::Stream;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
+use crate::call_input::call_input;
 use crate::provider::{Provider, Request};
 pub use crate::responses_request::responses_body;
 use crate::sse::{SseEvent, SseParser, is_retryable_status, status_error};
@@ -302,19 +303,7 @@ impl ResponsesDecoder {
                 self.fail(format!("{} sent a tool call without a name", self.provider), false);
                 return;
             }
-            let input = match call.arguments.trim() {
-                "" => Value::Object(Default::default()),
-                raw => match serde_json::from_str::<Value>(raw) {
-                    Ok(parsed) => parsed,
-                    Err(error) => {
-                        self.fail(
-                            format!("{} sent bad arguments for {}: {error}", self.provider, call.name),
-                            false,
-                        );
-                        return;
-                    }
-                },
-            };
+            let input = call_input(&call.arguments);
             let call_id = if call.call_id.is_empty() {
                 format!("call-{}-{idx}", self.message_id)
             } else {

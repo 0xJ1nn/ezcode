@@ -2,6 +2,8 @@
 
 mod args;
 mod commands;
+mod headless;
+mod providers;
 mod saved_sessions;
 mod tools_adapter;
 mod tui_session;
@@ -66,11 +68,23 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
         }
         CliAction::Print(prompt) => {
             let rt = tokio::runtime::Runtime::new()?;
-            rt.block_on(commands::run_headless(&cfg, &cwd, &prompt, false, args.yes))
+            rt.block_on(headless::run_headless(
+                &cfg,
+                &cwd,
+                &prompt,
+                headless::Output::Text,
+                args.yes,
+            ))
         }
         CliAction::Json(prompt) => {
             let rt = tokio::runtime::Runtime::new()?;
-            rt.block_on(commands::run_headless(&cfg, &cwd, &prompt, true, args.yes))
+            rt.block_on(headless::run_headless(
+                &cfg,
+                &cwd,
+                &prompt,
+                headless::Output::Events,
+                args.yes,
+            ))
         }
         CliAction::Setup => launch_tui(Screen::Onboarding, &cfg, &cwd, !args.no_mouse, None),
         CliAction::Tui => {

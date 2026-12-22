@@ -10,7 +10,7 @@ use ez_core::config::{Config, LayoutMode, Look, PermissionMode, PermissionRules,
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
 use ez_core::session_log::SessionStore;
-use ez_core::turn::{AllowTrustedGate, Session, ToolExecutor};
+use ez_core::{AllowTrustedGate, Session, SessionSetup, ToolExecutor, TurnEnd};
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
 use ez_protocol::{ModelId, ToolResult};
@@ -224,18 +224,18 @@ async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
     };
     let bus = EventBus::default();
     let mut rx = bus.subscribe();
-    let mut session = Session::start(
-        "s-1",
-        &proj,
-        ModelId {
+    let mut session = Session::start(SessionSetup {
+        id: "s-1".to_owned(),
+        cwd: proj.clone(),
+        model: ModelId {
             provider: "fake".to_owned(),
             id: "scripted".to_owned(),
         },
-        PermissionRules::default(),
-        "Be concise.",
+        rules: PermissionRules::default(),
+        system_prompt: "Be concise.".to_owned(),
         bus,
-        Some(store.clone()),
-    );
+        log: Some(store.clone()),
+    });
     let provider = FakeProvider::new(vec![
         FakeTurn::Tool {
             name: "write".to_owned(),
@@ -252,7 +252,7 @@ async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
             CancellationToken::new(),
         )
         .await;
-    assert_eq!(reply.as_deref(), Ok("updated hello.txt"));
+    assert_eq!(reply, TurnEnd::Done("updated hello.txt".to_owned()));
     assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), Some("after"));
     assert!(rx.try_recv().is_ok());
 

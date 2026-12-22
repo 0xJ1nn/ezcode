@@ -1,0 +1,288 @@
+//! However a turn ends, the next message can be sent.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use ez_core::history::{STOPPED, messages_from_events};
+use ez_core::{
+    AllowTrustedGate, ApprovalGate, ApprovalReply, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor,
+    TurnEnd,
+};
+use ez_models::fake::{FakeProvider, FakeTurn};
+use ez_models::{Message, ToolSpec, UNREADABLE};
+use ez_protocol::{Event, MemberState, ModelId, ToolResult};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_util::sync::CancellationToken;
+
+/// Remembers what ran, and stops the turn when `stop` is called.
+struct Tools {
+    ran: Mutex<Vec<String>>,
+    stop: CancellationToken,
+}
+
+impl ToolExecutor for Tools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        Vec::new()
+    }
+
+    async fn execute(&self, name: &str, _input: Value, _cwd: PathBuf, _cancel: CancellationToken) -> ToolResult {
+        if let Ok(mut ran) = self.ran.lock() {
+            ran.push(name.to_owned());
+        }
+        if name == "stop" {
+            self.stop.cancel();
+        }
+        ToolResult::Ok { output: json!("ran") }
+    }
+}
+
+/// A person who never answers.
+struct Silent;
+
+impl ApprovalGate for Silent {
+    async fn approve(&self, _summary: &str, _untrusted: bool) -> ApprovalReply {
+        std::future::pending().await
+    }
+}
+
+fn setup(bus: EventBus, allow: &[&str]) -> SessionSetup {
+    SessionSetup {
+        id: "s-1".to_owned(),
+        cwd: std::env::temp_dir(),
+        model: ModelId {
+            provider: "fake".to_owned(),
+            id: "scripted".to_owned(),
+        },
+        rules: PermissionRules {
+            allow: allow.iter().map(|rule| (*rule).to_owned()).collect(),
+            ..PermissionRules::default()
+        },
+        system_prompt: String::new(),
+        bus,
+        log: None,
+    }
+}
+
+fn open(allow: &[&str]) -> (Session, UnboundedReceiver<Event>, Tools) {
+    let bus = EventBus::default();
+    let events = bus.subscribe();
+    let tools = Tools {
+        ran: Mutex::default(),
+        stop: CancellationToken::new(),
+    };
+    (Session::start(setup(bus, allow)), events, tools)
+}
+
+fn drain(events: &mut UnboundedReceiver<Event>) -> Vec<Event> {
+    let mut out = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        out.push(event);
+    }
+    out
+}
+
+fn tool(name: &str) -> FakeTurn {
+    FakeTurn::Tool {
+        name: name.to_owned(),
+        input: json!({}),
+    }
+}
+
+fn text(text: &str) -> FakeTurn {
+    FakeTurn::Text(vec![text.to_owned()])
+}
+
+fn busy() -> FakeTurn {
+    FakeTurn::Error {
+        message: "busy".to_owned(),
+        retryable: true,
+    }
+}
+
+/// Every call in the conversation has exactly one result, right after the reply that made it.
+fn assert_answered(messages: &[Message]) {
+    for (at, message) in messages.iter().enumerate() {
+        let Message::Model { calls, .. } = message else {
+            continue;
+        };
+        for (offset, call) in calls.iter().enumerate() {
+            let next = messages.get(at + 1 + offset);
+            assert!(
+                matches!(next, Some(Message::Tool { call_id, .. }) if *call_id == call.call_id),
+                "{} has no result: {messages:?}",
+                call.call_id
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn stopping_between_tools_leaves_a_conversation_that_can_go_on() {
+    let (mut session, mut events, tools) = open(&["*"]);
+    let provider = FakeProvider::new(vec![tool("stop"), text("hello again")]);
+    let end = session
+        .run_turn("go", &provider, &tools, &AllowTrustedGate, tools.stop.clone())
+        .await;
+    assert_eq!(end, TurnEnd::Stopped);
+    assert_answered(&session.messages);
+    let seen = drain(&mut events);
+    assert!(seen.iter().any(|event| matches!(event, Event::TurnStopped { .. })));
+    assert!(!seen.iter().any(|event| matches!(event, Event::SessionError { .. })));
+
+    let end = session
+        .run_turn("again", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("hello again".to_owned()));
+}
+
+#[tokio::test]
+async fn stopping_works_while_a_question_is_open() {
+    let (mut session, mut events, tools) = open(&[]);
+    let provider = FakeProvider::new(vec![tool("shell")]);
+    let cancel = CancellationToken::new();
+    let stop = cancel.clone();
+    let watch = async {
+        while let Some(event) = events.recv().await {
+            if matches!(
+                event,
+                Event::Status {
+                    state: MemberState::NeedsYou,
+                    ..
+                }
+            ) {
+                stop.cancel();
+                return;
+            }
+        }
+    };
+    let (end, ()) = tokio::join!(session.run_turn("go", &provider, &tools, &Silent, cancel), watch);
+    assert_eq!(end, TurnEnd::Stopped);
+    assert!(tools.ran.lock().is_ok_and(|ran| ran.is_empty()));
+    assert_answered(&session.messages);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_request_is_sent_again_before_the_user_hears_of_a_failure() {
+    let (mut session, mut events, tools) = open(&[]);
+    let provider = FakeProvider::new(vec![busy(), busy(), text("made it")]);
+    let end = session
+        .run_turn("go", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("made it".to_owned()));
+    let seen = drain(&mut events);
+    let tries: Vec<u32> = seen
+        .iter()
+        .filter_map(|event| match event {
+            Event::SessionRetrying { attempt, .. } => Some(*attempt),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tries, [1, 2]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failure_is_reported_once_and_can_be_tried_again() {
+    let (mut session, mut events, tools) = open(&[]);
+    let provider = FakeProvider::new(vec![busy(), busy(), busy(), busy(), text("made it")]);
+    let end = session
+        .run_turn("go", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Failed("busy".to_owned()));
+    let errors = drain(&mut events)
+        .iter()
+        .filter(|event| matches!(event, Event::SessionError { .. }))
+        .count();
+    assert_eq!(errors, 1);
+
+    let end = session
+        .continue_turn(&provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("made it".to_owned()));
+    let asked = session
+        .messages
+        .iter()
+        .filter(|m| matches!(m, Message::User { .. }))
+        .count();
+    assert_eq!(asked, 1, "trying again does not repeat the message");
+}
+
+#[tokio::test]
+async fn a_call_with_unreadable_arguments_goes_back_to_the_model_without_asking() {
+    let (mut session, _events, tools) = open(&[]);
+    let broken = FakeTurn::Tool {
+        name: "shell".to_owned(),
+        input: json!({ UNREADABLE: "{\"command\":" }),
+    };
+    let provider = FakeProvider::new(vec![broken, text("sorry, done")]);
+    let end = session
+        .run_turn("go", &provider, &tools, &Silent, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("sorry, done".to_owned()));
+    assert!(tools.ran.lock().is_ok_and(|ran| ran.is_empty()));
+}
+
+#[tokio::test]
+async fn a_resumed_session_holds_the_conversation_the_live_one_did() {
+    let (mut session, mut events, tools) = open(&["*"]);
+    let provider = FakeProvider::new(vec![tool("read"), tool("stop"), text("later")]);
+    session
+        .run_turn("go", &provider, &tools, &AllowTrustedGate, tools.stop.clone())
+        .await;
+    let log = drain(&mut events);
+    assert_eq!(messages_from_events(&log), session.messages);
+
+    let mut resumed = Session::resume(setup(EventBus::default(), &["*"]), &log);
+    assert_eq!(resumed.messages, session.messages);
+    resumed
+        .run_turn("more", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    let ids: Vec<String> = provider
+        .requests()
+        .into_iter()
+        .map(|request| request.message_id)
+        .collect();
+    let mut unique = ids.clone();
+    unique.dedup();
+    assert_eq!(ids, unique, "a resumed session never reuses a message id");
+}
+
+#[tokio::test]
+async fn a_note_left_during_the_last_reply_is_still_read() {
+    let (mut session, _events, tools) = open(&[]);
+    session.controls().steer("use tabs");
+    let provider = FakeProvider::new(vec![text("ok"), text("never asked")]);
+    session
+        .run_turn("go", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert!(session.messages.contains(&Message::User {
+        text: "use tabs".to_owned()
+    }));
+}
+
+#[test]
+fn a_reader_that_falls_far_behind_still_gets_every_event() {
+    let bus = EventBus::default();
+    let mut events = bus.subscribe();
+    for _ in 0..5_000 {
+        bus.publish(&Event::TurnStopped {
+            session_id: "s-1".to_owned(),
+        });
+    }
+    assert_eq!(drain(&mut events).len(), 5_000);
+}
+
+#[test]
+fn an_unanswered_call_says_why() {
+    let call = Event::ToolCall {
+        session_id: "s-1".to_owned(),
+        call_id: "c-1".to_owned(),
+        name: "shell".to_owned(),
+        input: json!({}),
+    };
+    let last = messages_from_events(&[call]).pop();
+    assert!(matches!(
+        last,
+        Some(Message::Tool { result: ToolResult::Error { message }, .. }) if message == STOPPED
+    ));
+}

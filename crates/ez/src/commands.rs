@@ -1,4 +1,4 @@
-//! Subcommand implementations: `doctor`, `import`, `update`, and provider dispatch.
+//! Subcommand implementations: `doctor`, `import` and `update`.
 
 use std::path::Path;
 use std::process::Command;
@@ -6,13 +6,7 @@ use std::process::Command;
 use anyhow::Result;
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
-use ez_core::{AllowTrustedGate, ApprovalGate, DenyAllGate, EventBus, Session, SessionStore};
-use ez_models::{AnthropicMessages, BedrockConverse, GoogleGemini, MistralChat, OpenAiChat, OpenAiResponses};
-use ez_protocol::ModelId;
 use ez_tui::theme::Capabilities;
-use tokio_util::sync::CancellationToken;
-
-use crate::tools_adapter::BuiltinTools;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
 pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, String)> {
@@ -175,137 +169,4 @@ pub fn print_update() {
     println!("ez {}", env!("CARGO_PKG_VERSION"));
     println!("Upgrade via Homebrew, npm, or the SHA-256 verified release tarball.");
     println!("Current repository: https://github.com/0xJ1nn/ezcode/releases");
-}
-
-/// Dispatches one headless turn against the configured provider, printing text or JSONL events.
-pub async fn run_headless(cfg: &Config, cwd: &Path, prompt: &str, json_mode: bool, allow_trusted: bool) -> Result<()> {
-    let model = ModelId {
-        provider: cfg.provider.clone(),
-        id: cfg.model.clone(),
-    };
-    let key = resolve_required_key(&cfg.provider, cfg.base_url.as_deref())?;
-    let bus = EventBus::default();
-    let mut rx = bus.subscribe();
-    let printer = if json_mode {
-        Some(tokio::spawn(async move {
-            while let Ok(event) = rx.recv().await {
-                if let Ok(line) = serde_json::to_string(&event) {
-                    println!("{line}");
-                }
-            }
-        }))
-    } else {
-        None
-    };
-    let log = ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok());
-    let system = crate::tui_session::build_system_prompt(cwd);
-    let mut session = Session::start(
-        format!("cli-{}", std::process::id()),
-        cwd,
-        model.clone(),
-        cfg.permissions.clone(),
-        system,
-        bus,
-        log,
-    );
-    let tools = BuiltinTools::default();
-    let cancel = CancellationToken::new();
-    let target = ProviderTarget {
-        name: &cfg.provider,
-        base_url: cfg.base_url.as_deref(),
-        api_key: &key,
-    };
-    let reply = if allow_trusted {
-        run_provider_turn(target, &mut session, prompt, &tools, &AllowTrustedGate, cancel).await
-    } else {
-        run_provider_turn(target, &mut session, prompt, &tools, &DenyAllGate, cancel).await
-    };
-    drop(session);
-    if let Some(handle) = printer {
-        let _ = handle.await;
-    }
-    let text = reply.map_err(|msg| anyhow::anyhow!("{msg}"))?;
-    if !json_mode {
-        println!("{text}");
-    }
-    Ok(())
-}
-
-/// Resolves a provider API key, failing early with guidance when a cloud provider lacks credentials.
-pub fn resolve_required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
-    if let Some(key) = KeychainStore.resolve_provider_key(provider) {
-        return Ok(key);
-    }
-    let is_local_provider = matches!(provider, "ollama" | "lmstudio");
-    let is_local_url = base_url.is_some_and(|u| u.contains("127.0.0.1") || u.contains("localhost"));
-    if is_local_provider || is_local_url {
-        return Ok(String::new());
-    }
-    let env_hint = KeychainStore::env_var_for(provider).unwrap_or("API key");
-    anyhow::bail!("No API key for `{provider}`. Open Login (alt+l) in `ez` or export {env_hint}.")
-}
-
-/// Target provider endpoint and credentials for one turn.
-pub struct ProviderTarget<'a> {
-    /// Provider name (`anthropic`, `openai`, `ollama`, etc.).
-    pub name: &'a str,
-    /// Optional base URL override for local or compatible servers.
-    pub base_url: Option<&'a str>,
-    /// API key or bearer token (empty for local servers).
-    pub api_key: &'a str,
-}
-
-/// Runs one turn against the provider named by `target`, sharing dispatch across CLI and TUI.
-pub async fn run_provider_turn<G: ApprovalGate>(
-    target: ProviderTarget<'_>,
-    session: &mut Session,
-    prompt: &str,
-    tools: &BuiltinTools,
-    gate: &G,
-    cancel: CancellationToken,
-) -> Result<String, String> {
-    let key = target.api_key.to_owned();
-    let base_url = target.base_url;
-    match target.name {
-        "anthropic" => {
-            let base = base_url.unwrap_or("https://api.anthropic.com");
-            let p = AnthropicMessages::new("anthropic", base, key).map_err(|e| e.to_string())?;
-            session.run_turn(prompt, &p, tools, gate, cancel).await
-        }
-        "google" | "gemini" => {
-            let base = base_url.unwrap_or("https://generativelanguage.googleapis.com");
-            let p = GoogleGemini::new("google", base, key).map_err(|e| e.to_string())?;
-            session.run_turn(prompt, &p, tools, gate, cancel).await
-        }
-        "openai-responses" => {
-            let base = base_url.unwrap_or("https://api.openai.com/v1");
-            let p = OpenAiResponses::new("openai", base, key).map_err(|e| e.to_string())?;
-            session.run_turn(prompt, &p, tools, gate, cancel).await
-        }
-        "mistral" => {
-            let base = base_url.unwrap_or("https://api.mistral.ai/v1");
-            let p = MistralChat::new(base, key).map_err(|e| e.to_string())?;
-            session.run_turn(prompt, &p, tools, gate, cancel).await
-        }
-        "bedrock" => {
-            let region = std::env::var("AWS_REGION").unwrap_or_else(|_| "us-east-1".to_owned());
-            let mut p = BedrockConverse::new(region, key).map_err(|e| e.to_string())?;
-            if let Some(base) = base_url {
-                p = p.with_base_url(base.to_owned());
-            }
-            session.run_turn(prompt, &p, tools, gate, cancel).await
-        }
-        other => {
-            let default_base = match other {
-                "ollama" => "http://localhost:11434/v1",
-                "lmstudio" => "http://localhost:1234/v1",
-                "openrouter" => "https://openrouter.ai/api/v1",
-                "deepseek" => "https://api.deepseek.com/v1",
-                _ => "https://api.openai.com/v1",
-            };
-            let base = base_url.unwrap_or(default_base);
-            let p = OpenAiChat::new(other, base, key).map_err(|e| e.to_string())?;
-            session.run_turn(prompt, &p, tools, gate, cancel).await
-        }
-    }
 }

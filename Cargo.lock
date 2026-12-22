@@ -541,6 +541,8 @@ dependencies = [
  "ez-protocol",
  "ez-tools",
  "ez-tui",
+ "futures-core",
+ "reqwest",
  "serde_json",
  "tokio",
  "tokio-util",

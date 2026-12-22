@@ -274,7 +274,9 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
             | Event::Status { .. }
             | Event::ToolCall { .. }
             | Event::ToolResultEvent { .. }
-            | Event::SessionError { .. } => {}
+            | Event::SessionError { .. }
+            | Event::SessionRetrying { .. }
+            | Event::TurnStopped { .. } => {}
         }
     }
     if title.is_empty() {
