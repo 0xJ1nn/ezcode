@@ -2,6 +2,8 @@
 
 use serde_json::Value;
 
+use crate::visible_text::visible_text;
+
 /// One tool call waiting for the user's word, in the words the screen shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
@@ -28,8 +30,8 @@ impl Question {
         };
         Self {
             verb,
-            target,
-            detail: detail(name, input),
+            target: visible_text(&target),
+            detail: detail(name, input).iter().map(|line| visible_text(line)).collect(),
             untrusted,
         }
     }
@@ -79,5 +81,7 @@ mod tests {
             false,
         );
         assert_eq!(edit.detail, ["- x", "+ y", "+ z"]);
+        let hidden = Question::new("shell", "ls \u{202e}x", &json!({}), false);
+        assert_eq!(hidden.target, "ls \\u{202e}x");
     }
 }

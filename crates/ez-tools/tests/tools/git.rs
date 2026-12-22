@@ -90,3 +90,41 @@ fn the_schema_describes_the_action_variants() {
     let schema = GitTool.input_schema();
     assert!(matches!(schema.get("oneOf"), Some(Value::Array(_))), "{schema}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn looking_at_a_repository_starts_none_of_its_programs() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("git-programs");
+    init_repo(&dir);
+    dir.file("a.txt", "one\n");
+    run_cmd(&dir.path, &["add", "a.txt"]);
+    run_cmd(&dir.path, &["commit", "-m", "first"]);
+    let mark = dir.path.join(".git/ran");
+    let script = dir.file(".git/program", format!("#!/bin/sh\ntouch '{}'\n", mark.display()));
+    let hook = dir.file(
+        ".git/hooks/post-index-change",
+        format!("#!/bin/sh\ntouch '{}'\n", mark.display()),
+    );
+    for file in [&script, &hook] {
+        let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755));
+    }
+    let program = script.display().to_string();
+    for key in ["core.fsmonitor", "diff.external", "gpg.program", "core.pager"] {
+        run_cmd(&dir.path, &["config", key, &program]);
+    }
+    run_cmd(&dir.path, &["config", "log.showSignature", "true"]);
+    let _ = std::fs::remove_file(&mark);
+    dir.file("a.txt", "two\n");
+    for input in [
+        json!({ "action": "status" }),
+        json!({ "action": "diff" }),
+        json!({ "action": "log" }),
+        json!({ "action": "show", "rev": "HEAD" }),
+        json!({ "action": "branch" }),
+    ] {
+        let result = GitTool.run(input.clone(), &context(&dir.path)).await;
+        assert!(matches!(result, ez_protocol::ToolResult::Ok { .. }), "{result:?}");
+        assert!(!mark.exists(), "{input} started a program");
+    }
+}
