@@ -76,10 +76,13 @@ fn profile(fence: &Fence) -> String {
         rules.push(format!(
             r##"(deny file-read-data file-write* (regex #"^{own}/{whole}$"))"##
         ));
-        // A folder that gets another name would take its closed files out of the rule.
-        for (at, _) in rule.match_indices('/') {
+        // A folder that gets another name would take its closed files out of the rule. A rule that starts with
+        // `*/` holds in every folder, whatever its name.
+        for (at, _) in rule.match_indices('/').filter(|(at, _)| rule[..*at] != *"*") {
             let folder = pattern(&rule[..at]);
-            rules.push(format!(r##"(deny file-write-unlink (regex #"^{own}/{folder}$"))"##));
+            rules.push(format!(
+                r##"(deny file-write-unlink (require-all (vnode-type DIRECTORY) (regex #"^{own}/{folder}$")))"##
+            ));
         }
     }
     format!("{BASE}\n{}\n", rules.join("\n"))

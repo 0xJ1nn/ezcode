@@ -63,6 +63,8 @@ pub enum SessionAction {
     SwitchModel(ModelId),
     /// Change what is asked about, from the next tool call on.
     SetMode(PermissionMode),
+    /// Turn the sandbox for commands on or off, from the next tool call on.
+    SetSandbox(bool),
     /// Change how hard the model thinks, from its next step on.
     SetEffort(Effort),
     /// Replace the conversation with a summary of it.

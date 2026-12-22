@@ -53,6 +53,7 @@ async fn a_page_ends_what_the_rules_allow_until_the_next_message() {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules {
+            sandbox: false,
             allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
             ..PermissionRules::default()
         },

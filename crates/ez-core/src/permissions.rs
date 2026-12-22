@@ -2,6 +2,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use ez_sandbox::RUNS_LATER;
 use serde_json::Value;
 
 use crate::command_parts::command_parts;
@@ -14,6 +15,8 @@ use crate::question::Question;
 pub enum Decision {
     /// Proceed without asking the user.
     Allow,
+    /// Proceed inside the sandbox.
+    Fenced,
     /// Refuse immediately without running the tool.
     Deny {
         /// Plain explanation shown to the user and model.
@@ -21,6 +24,8 @@ pub enum Decision {
     },
     /// Prompt the user before running the tool.
     Ask(Question),
+    /// Have the model check it, because this mode does not ask the user.
+    Check(Question),
 }
 
 /// Metadata describing a tool invocation needing permission evaluation.
@@ -34,6 +39,8 @@ pub struct CallCheck<'a> {
     pub cwd: &'a Path,
     /// True when the model read a web page earlier in this turn.
     pub untrusted: bool,
+    /// True when commands can run in the sandbox.
+    pub sandbox: bool,
 }
 
 /// Evaluates whether a tool call should proceed, ask, or be refused.
@@ -44,38 +51,67 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
             reason: format!("blocked by deny rule for `{} {target}`", call.name),
         };
     }
-    if rules.mode == PermissionMode::Auto {
+    if rules.mode == PermissionMode::Bypass {
         return Decision::Allow;
     }
     let ask = || {
-        Decision::Ask(Question::new(
-            call.name,
-            targets.join(" → "),
-            call.input,
-            call.untrusted,
-        ))
+        let question = Question::new(call.name, targets.join(" → "), call.input, call.untrusted);
+        match rules.mode {
+            PermissionMode::Auto => Decision::Check(question),
+            PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
+        }
     };
     // A web page may try to steer the model, so after reading one a standing rule covers nothing.
     if !call.untrusted && targets.iter().all(|target| is_allowed(rules, call.name, target)) {
         return Decision::Allow;
     }
     let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
+    let works_alone = matches!(rules.mode, PermissionMode::Build | PermissionMode::Auto);
     match call.name {
         "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
         "read" | "search" | "todo" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
-        "edit" | "write" if rules.mode == PermissionMode::Build && !targets.iter().any(|path| runs_later(path)) => {
-            Decision::Allow
-        }
+        "edit" | "write" if works_alone && !targets.iter().any(|path| runs_later(path)) => Decision::Allow,
+        "shell" | "git" if works_alone && call.sandbox && !leaves_sandbox(call.input) => Decision::Fenced,
+        "web" if rules.mode == PermissionMode::Auto => Decision::Allow,
         _ => ask(),
     }
+}
+
+/// True when the model asks to run a command outside the sandbox, and says why.
+pub(crate) fn leaves_sandbox(input: &Value) -> bool {
+    let why = input.get("outside").and_then(Value::as_str);
+    why.is_some_and(|why| !why.trim().is_empty())
 }
 
 /// True when a tool that comes across this file, given from the project's root, passes it over: a deny rule
 /// covers it, or it holds secrets and nobody was asked.
 pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
-    let asks = rules.mode != PermissionMode::Auto && holds_secrets(path) && !is_allowed(rules, "read", path);
+    let asks = rules.mode != PermissionMode::Bypass && holds_secrets(path) && !is_allowed(rules, "read", path);
     asks || is_denied(rules, "read", path)
+}
+
+/// Names of files that hold keys and passwords, for the sandbox. It takes patterns, so the ones to copy, such as
+/// `.env.example`, are not among them.
+const SECRET_PATTERNS: [&str; 8] = [
+    ".env",
+    ".env.local",
+    ".env.*.local",
+    ".env.development",
+    ".env.production",
+    ".env.staging",
+    "id_rsa",
+    "id_ed25519",
+];
+
+/// The files a fenced command cannot open, as patterns from the project's root.
+pub fn closed_patterns(rules: &PermissionRules) -> Vec<String> {
+    let secrets = SECRET_PATTERNS.iter().filter(|name| !is_allowed(rules, "read", name));
+    let secrets = secrets.flat_map(|name| [(*name).to_owned(), format!("*/{name}")]);
+    // A deny rule may be about a command. As a file it then matches nothing.
+    secrets
+        .chain(rules.deny.iter().filter(|rule| *rule != "*").cloned())
+        .collect()
 }
 
 /// True for a file that is there to hold keys and passwords, going by its name.
@@ -154,35 +190,12 @@ fn real_path(cwd: &Path, path: &str) -> Option<String> {
     Some(project_path(&root, &real.display().to_string()))
 }
 
-/// Files that a later program runs or obeys, so changing one does more than an edit seems to.
-const RUNS_LATER: [&str; 21] = [
-    ".agents",
-    ".bash_profile",
-    ".bashrc",
-    ".claude",
-    ".codex",
-    ".config",
-    ".cursor",
-    ".envrc",
-    ".ez",
-    ".git",
-    ".gitconfig",
-    ".husky",
-    ".idea",
-    ".mcp.json",
-    ".profile",
-    ".ssh",
-    ".vscode",
-    ".zlogin",
-    ".zprofile",
-    ".zshenv",
-    ".zshrc",
-];
-
 /// True when any part of the path is one of those files or folders.
 fn runs_later(path: &str) -> bool {
-    path.split('/')
-        .any(|part| RUNS_LATER.contains(&part.to_ascii_lowercase().as_str()))
+    path.split('/').any(|part| {
+        let part = part.to_ascii_lowercase();
+        part == ".git" || RUNS_LATER.contains(&part.as_str())
+    })
 }
 
 /// The path from the project's root, without `.` and `..`, so a rule cannot be dodged by spelling.

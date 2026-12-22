@@ -243,10 +243,15 @@ impl Host {
     fn save(&mut self, settings: Vec<Setting>) {
         let mut next = self.saved.clone();
         for setting in settings {
-            if let Setting::Effort(effort) = setting {
-                // It is about how to work from now on, so the open sessions follow.
+            // These are about how to work from now on, so the open sessions follow.
+            let follow = match &setting {
+                Setting::Effort(effort) => Some(SessionAction::SetEffort(*effort)),
+                Setting::Sandbox(on) => Some(SessionAction::SetSandbox(*on)),
+                _ => None,
+            };
+            if let Some(action) = follow {
                 for runner in self.running.values() {
-                    let _ = runner.send(SessionAction::SetEffort(effort));
+                    let _ = runner.send(action.clone());
                 }
             }
             setting.clone().apply(&mut next);

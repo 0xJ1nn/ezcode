@@ -2,18 +2,17 @@
 //!
 //! However a turn ends, every tool call has a result, so the next message can always be sent.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
-use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, UNREADABLE};
+use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec};
 use ez_protocol::{Event, MemberState, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::PermissionRules;
-use crate::gate::{ApprovalGate, ApprovalReply};
+use crate::gate::ApprovalGate;
 use crate::history::{STOPPED, answer_open_calls};
-use crate::permissions::{CallCheck, Decision, check_permission};
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
 
@@ -29,6 +28,8 @@ pub struct CallPlace {
     pub cancel: CancellationToken,
     /// The rules of the session, for a tool that comes across files nobody named.
     pub rules: PermissionRules,
+    /// Whether a command runs in the sandbox.
+    pub fenced: bool,
 }
 
 /// Executes tool calls on behalf of the turn loop.
@@ -126,7 +127,7 @@ impl Session {
                     break;
                 }
                 let call_id = call.call_id.clone();
-                let result = self.run_tool(call, tools, gate, &step).await;
+                let result = self.run_tool(call, provider, tools, gate, &step).await;
                 self.answer(call_id, result);
             }
             if cancel.is_cancelled() {
@@ -182,64 +183,6 @@ impl Session {
         }
     }
 
-    async fn run_tool<T: ToolExecutor, G: ApprovalGate>(
-        &mut self,
-        call: ToolCall,
-        tools: &T,
-        gate: &G,
-        cancel: &CancellationToken,
-    ) -> ToolResult {
-        if call.input.get(UNREADABLE).is_some() {
-            return refused(format!(
-                "the arguments for {} are not a JSON object; send the call again",
-                call.name
-            ));
-        }
-        let decision = check_permission(
-            &self.controls.rules(),
-            CallCheck {
-                name: &call.name,
-                input: &call.input,
-                cwd: &self.cwd,
-                untrusted: self.read_a_page,
-            },
-        );
-        match decision {
-            Decision::Allow => {}
-            Decision::Deny { reason } => return refused(reason),
-            Decision::Ask(question) if self.controls.always_allows(&question) => {}
-            Decision::Ask(question) => {
-                self.emit_status(MemberState::NeedsYou);
-                let reply = tokio::select! {
-                    biased;
-                    () = cancel.cancelled() => return refused(STOPPED.to_owned()),
-                    reply = gate.approve(&question) => reply,
-                };
-                self.emit_status(MemberState::Tool);
-                match reply {
-                    ApprovalReply::AllowOnce => {}
-                    ApprovalReply::AllowAlways if !question.untrusted => self.controls.always_allow(&question),
-                    ApprovalReply::AllowAlways | ApprovalReply::Deny => {
-                        return refused(format!("the user said no to {}", question.target));
-                    }
-                    ApprovalReply::Reply(text) => return refused(format!("not run; the user said: {text}")),
-                }
-            }
-        }
-        let tracked = tracked_file(&self.cwd, &call.name, &call.input);
-        if let Some(path) = &tracked {
-            self.checkpoints.record_before(path);
-        }
-        let name = call.name;
-        let result = tools.execute(&name, call.input, self.place(cancel)).await;
-        self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
-        if let Some(path) = &tracked {
-            self.checkpoints.record_after(path);
-            self.emit_files();
-        }
-        result
-    }
-
     /// Adds a reply to the conversation and hands back the calls it made.
     fn keep(&mut self, reply: Reply) -> Vec<ToolCall> {
         if reply.is_empty() {
@@ -263,11 +206,12 @@ impl Session {
     }
 
     /// Where this session's calls run.
-    pub(crate) fn place(&self, cancel: &CancellationToken) -> CallPlace {
+    pub(crate) fn place(&self, cancel: &CancellationToken, fenced: bool) -> CallPlace {
         CallPlace {
             cwd: self.cwd.clone(),
             cancel: cancel.clone(),
             rules: self.controls.rules(),
+            fenced,
         }
     }
 
@@ -313,14 +257,6 @@ impl Session {
     }
 }
 
-fn refused(message: String) -> ToolResult {
+pub(crate) fn refused(message: String) -> ToolResult {
     ToolResult::Error { message }
-}
-
-fn tracked_file(cwd: &Path, name: &str, input: &Value) -> Option<PathBuf> {
-    if !matches!(name, "edit" | "write") {
-        return None;
-    }
-    let rel = input.get("path").and_then(Value::as_str)?;
-    Some(cwd.join(rel))
 }

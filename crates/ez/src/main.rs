@@ -211,6 +211,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.default_mode = cfg.permissions.mode;
     state.while_working = cfg.while_working;
     state.effort = cfg.effort;
+    state.sandbox = cfg.permissions.sandbox;
     state.panels.left = cfg.left_panel;
     state.panels.right = cfg.right_panel;
     if !cfg.model.is_empty() {

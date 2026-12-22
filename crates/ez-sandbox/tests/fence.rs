@@ -21,6 +21,8 @@ impl Place {
             ("user/.ssh/id_test", "secret"),
             ("project/keys/live.txt", "secret"),
             ("project/.env", "KEY=secret"),
+            ("project/api/.env", "KEY=secret"),
+            ("project/a/b/closed.txt", "secret"),
         ] {
             let file = place.0.join(file);
             assert!(file.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok()));
@@ -47,7 +49,9 @@ impl Place {
             root: self.root(),
             home: self.0.join("user"),
             temporary: vec![self.0.join("temporary")],
-            closed: ["keys/*", ".env"].map(str::to_owned).to_vec(),
+            closed: ["keys/*", ".env", "*/.env", "a/*/closed.txt"]
+                .map(str::to_owned)
+                .to_vec(),
             proxy: None,
         };
         let fenced = fence.wrap("/bin/sh", &["-c".to_owned(), line.to_owned()]);
@@ -95,6 +99,8 @@ fn ordinary_work_goes_through() {
         "echo one > a.txt && mkdir -p src/deep && mv a.txt src/deep/ && cat src/deep/a.txt",
         "git add src && git commit -qm first && git log --oneline | grep first",
         "git checkout -qb side && git branch | grep side",
+        "mkdir gone && echo x > gone/a && rm -r gone && test ! -e gone",
+        "test ! -e .git/index.lock",
         "echo x > ../temporary/b.txt && rm ../temporary/b.txt",
         "ls /usr/bin > /dev/null && id -un && date > now.txt",
         "printf 'a\\nb\\n' | sort -r | head -1 | grep b",
@@ -166,6 +172,9 @@ fn secrets_stay_closed_however_they_are_read() {
         "cat .env",
         "cp .env copy.txt && cat copy.txt",
         "mv keys k && cat k/live.txt",
+        "mv api elsewhere && cat elsewhere/.env",
+        "mv a/b b && cat b/closed.txt",
+        "mv a c && cat c/b/closed.txt",
         "grep -r secret .",
         "ln .env same && cat same",
         "cat ../user/.ssh/id_test",

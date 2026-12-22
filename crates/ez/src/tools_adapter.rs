@@ -1,8 +1,11 @@
 //! Connects `ez-tools` implementations to `ez-core`'s `ToolExecutor` trait.
 
-use ez_core::{CallPlace, ToolExecutor, is_closed};
+use std::path::PathBuf;
+
+use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_closed};
 use ez_models::ToolSpec;
 use ez_protocol::ToolResult;
+use ez_sandbox::{Fence, temporary_folders};
 #[cfg(unix)]
 use ez_tools::ShellTool;
 use ez_tools::{ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
@@ -31,9 +34,26 @@ impl ToolExecutor for BuiltinTools {
     }
 
     async fn execute(&self, name: &str, input: Value, place: CallPlace) -> ToolResult {
-        let CallPlace { cwd, cancel, rules } = place;
+        let CallPlace {
+            cwd,
+            cancel,
+            rules,
+            fenced,
+        } = place;
+        let fence = fenced.then(|| Fence {
+            root: cwd.clone(),
+            home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+            temporary: temporary_folders(),
+            closed: closed_patterns(&rules),
+            proxy: None,
+        });
         let closed = ClosedFiles::new(move |path| is_closed(&rules, path));
-        let ctx = Context { cwd, cancel, closed };
+        let ctx = Context {
+            cwd,
+            cancel,
+            closed,
+            fence,
+        };
         match name {
             "read" => ReadTool.run(input, &ctx).await,
             "write" => WriteTool.run(input, &ctx).await,

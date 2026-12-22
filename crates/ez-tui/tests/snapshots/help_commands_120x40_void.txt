@@ -18,9 +18,9 @@
 │         │ /commit          commit with a good message      /settings        every setting                  │          
 │         │ cycle mode       go to the next mode             /keys            help, commands and shortcuts   │          
 │         │ /ask             ask before every change         /setup           go through setup again         │          
-│         │ /build           edit, ask before commands       /doctor          check the terminal and setup   │          
-│         │ /auto            never ask, run everything       /quit            leave; the session is saved    │          
-│         │                                                                                                  │          
+│         │ /build           edit, ask to leave the sandbox  /doctor          check the terminal and setup   │          
+│         │ /auto            never ask, in a sandbox         /quit            leave; the session is saved    │          
+│         │ /bypass          never ask, no sandbox                                                           │          
 │         │                                                                                                  │          
 │         │                                                                                                  │          
 │         │                                                                                                  │          

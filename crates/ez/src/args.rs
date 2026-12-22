@@ -100,12 +100,15 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
             }
             "--mode" => {
                 i += 1;
-                let val = raw.get(i).ok_or_else(|| "--mode needs ask, build or auto".to_owned())?;
+                let val = raw
+                    .get(i)
+                    .ok_or_else(|| "--mode needs ask, build, auto or bypass".to_owned())?;
                 args.mode = Some(match val.as_str() {
                     "ask" => PermissionMode::Ask,
                     "build" => PermissionMode::Build,
                     "auto" => PermissionMode::Auto,
-                    other => return Err(format!("unknown mode `{other}`; use ask, build or auto")),
+                    "bypass" => PermissionMode::Bypass,
+                    other => return Err(format!("unknown mode `{other}`; use ask, build, auto or bypass")),
                 });
             }
             "--effort" => {
@@ -185,7 +188,7 @@ Usage:\n  \
   ez schema                       Print the config.jsonc JSON Schema\n\n\
 Options:\n  \
   -m, --model <provider/id>       Override model\n  \
-  --mode <ask|build|auto>         Override permission mode\n  \
+  --mode <ask|build|auto|bypass>  Override permission mode\n  \
   --effort <off|low|medium|high|xhigh|max>\n                                  \
   How hard the model thinks (medium unless changed)\n  \
   --layout <auto|compact|wide>    Override adaptive layout\n  \

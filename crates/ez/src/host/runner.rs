@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-use ez_core::{ApprovalReply, CheckpointStore, CompactEnd, PermissionMode, Session, SessionStore};
+use ez_core::{ApprovalReply, CheckpointStore, CompactEnd, Session, SessionStore};
 use ez_protocol::Event;
 use ez_tools::project_files::project_files;
 use ez_tui::{SessionAction, UiUpdate};
@@ -87,6 +87,7 @@ impl Runner {
                 SessionAction::Retry => self.work(Work::Again, &mut actions).await,
                 SessionAction::Compact => self.work(Work::Compact, &mut actions).await,
                 SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
+                SessionAction::SetSandbox(on) => self.session.controls().set_sandbox(on),
                 SessionAction::SetEffort(effort) => self.session.controls().set_effort(effort),
                 SessionAction::SwitchModel(model) => self.session.switch_model(model),
                 SessionAction::ListChanges => self.files().send_changes(),
@@ -130,13 +131,12 @@ impl Runner {
                     Some(SessionAction::ListFiles) => files.send_files(),
                     Some(SessionAction::Steer(text)) => controls.steer(text),
                     Some(SessionAction::SteerNow(text)) => controls.steer_now(text),
+                    Some(SessionAction::SetSandbox(on)) => controls.set_sandbox(on),
                     Some(SessionAction::SetEffort(effort)) => controls.set_effort(effort),
                     Some(SessionAction::SetMode(mode)) => {
                         controls.set_mode(mode);
-                        if mode == PermissionMode::Auto {
-                            // It never asks, so it does not leave a question open either.
-                            answers.give(ApprovalReply::AllowOnce);
-                        }
+                        // An open question may be none in the new mode.
+                        answers.give(ApprovalReply::Recheck);
                     }
                     Some(later) => self.later.push_back(later),
                     None => {

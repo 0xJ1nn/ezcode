@@ -9,6 +9,7 @@ description = "Sessions, the turn loop, permissions, config loading, checkpoints
 [dependencies]
 ez-models = { path = "../ez-models" }
 ez-protocol = { path = "../ez-protocol" }
+ez-sandbox = { path = "../ez-sandbox" }
 futures-core = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }

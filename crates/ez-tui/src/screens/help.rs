@@ -25,7 +25,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("esc", "stop"),
             ("esc esc", "rewind to a turn"),
-            ("⇧⇥", "next mode: Ask, Build, Auto"),
+            ("⇧⇥", "next mode: Ask, Build, Auto, Bypass"),
             ("alt+⏎", "steer the turn, or queue"),
             ("^g", "steer it now"),
         ],

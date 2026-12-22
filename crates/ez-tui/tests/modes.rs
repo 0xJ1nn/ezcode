@@ -78,11 +78,12 @@ fn arrows_and_enter_pick_and_escape_changes_nothing() {
 fn shift_tab_goes_through_every_mode_and_slash_names_one() {
     let mut state = session();
     let mut seen = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         press(&mut state, KeyCode::BackTab);
         seen.push(state.view.mode);
     }
-    assert_eq!(seen, [PermissionMode::Auto, PermissionMode::Ask, PermissionMode::Build]);
+    let (auto, bypass) = (PermissionMode::Auto, PermissionMode::Bypass);
+    assert_eq!(seen, [auto, bypass, PermissionMode::Ask, PermissionMode::Build]);
     for ch in "/auto".chars() {
         press(&mut state, KeyCode::Char(ch));
     }
@@ -91,7 +92,7 @@ fn shift_tab_goes_through_every_mode_and_slash_names_one() {
 }
 
 #[test]
-fn auto_takes_an_open_question_away() {
+fn a_change_of_mode_takes_an_open_question_away() {
     let mut state = session();
     state.view.pending_approval = Some(PendingApproval {
         question: Question::new("shell", "npm test", &Value::Null, false),

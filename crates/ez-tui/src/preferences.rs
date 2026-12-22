@@ -90,6 +90,14 @@ pub const PREFERENCES: &[Preference] = &[
         },
     },
     Preference {
+        name: "sandbox",
+        value: |state| on_off(state.sandbox),
+        change: |state| {
+            state.sandbox = !state.sandbox;
+            Setting::Sandbox(state.sandbox)
+        },
+    },
+    Preference {
         name: "thinking effort",
         value: |state| state.effort.name(),
         change: |state| {

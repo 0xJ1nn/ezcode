@@ -39,11 +39,12 @@ impl Session {
             input: &call.input,
             cwd: &self.cwd,
             untrusted: false,
+            sandbox: false,
         };
         let result = match check_permission(&self.controls.rules(), check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
-            Decision::Allow | Decision::Ask(_) => {
-                let place = self.place(&cancel);
+            Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
+                let place = self.place(&cancel, false);
                 tools.execute(&call.name, call.input.clone(), place).await
             }
         };

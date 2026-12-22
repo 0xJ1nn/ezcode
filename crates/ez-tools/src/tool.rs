@@ -1,6 +1,7 @@
 //! What every tool shares: its name, its schema and the context one call runs in.
 
 use ez_protocol::ToolResult;
+use ez_sandbox::Fence;
 use serde_json::Value;
 use std::fmt;
 use std::future::Future;
@@ -17,6 +18,8 @@ pub struct Context {
     pub cancel: CancellationToken,
     /// Files a tool passes over when it comes across them.
     pub closed: ClosedFiles,
+    /// The sandbox a command runs in. Without one it has the rights of the user.
+    pub fence: Option<Fence>,
 }
 
 /// Says which files, given from the project's root, a rule keeps from the model.

@@ -189,6 +189,8 @@ pub struct AppState {
     pub doctor_rows: Vec<(String, String, &'static str, String)>,
     /// What Enter does with a message while a turn runs.
     pub while_working: WhileWorking,
+    /// Whether Build and Auto run commands in the sandbox.
+    pub sandbox: bool,
     /// How hard the model is asked to think.
     pub effort: Effort,
     /// Whether first-run onboarding has been completed.
@@ -246,6 +248,7 @@ impl AppState {
             last_command: None,
             doctor_rows: Vec::new(),
             while_working: WhileWorking::Queue,
+            sandbox: true,
             effort: Effort::Medium,
             onboarded: false,
             styles: StyleChoices::default(),
@@ -281,8 +284,8 @@ impl AppState {
     pub fn set_mode(&mut self, mode: PermissionMode) {
         self.mode_menu = None;
         self.view.mode = mode;
-        if mode == PermissionMode::Auto && self.view.pending_approval.is_some() {
-            // The host allows it: this mode asks nothing.
+        if self.view.pending_approval.is_some() {
+            // The host looks at the call again, and asks again when the new mode does.
             self.view.close_approval(self.tick_ms);
         }
         self.tell(SessionAction::SetMode(mode));

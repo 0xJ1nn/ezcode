@@ -28,6 +28,13 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
         {
             ignored.push("permissions.allow");
         }
+        // Off means more questions in Build, but no fence in Auto. Which of the two is up to the user.
+        if permissions
+            .remove("sandbox")
+            .is_some_and(|on| Some(&on) != user.pointer("/permissions/sandbox"))
+        {
+            ignored.push("permissions.sandbox");
+        }
         let user_mode = user.pointer("/permissions/mode");
         let loosens = permissions
             .get("mode")
