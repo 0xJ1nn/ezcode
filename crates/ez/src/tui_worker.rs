@@ -4,19 +4,21 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use ez_core::clock::{new_session_id, unix_secs};
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
 use ez_core::{ApprovalGate, ApprovalReply, EventBus, Session, SessionStore};
 use ez_models::{Catalog, default_catalog_cache_path};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, ModelId};
 use ez_tui::store::PendingApproval;
 use ez_tui::{TuiBridge, UiAction, UiUpdate};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::commands::{ProviderTarget, collect_doctor_rows, resolve_required_key, run_provider_turn};
+use crate::commands::collect_doctor_rows;
+use crate::providers::connect;
 use crate::tools_adapter::BuiltinTools;
-use crate::tui_session::{events_to_messages, make_session, new_session_id, now_secs};
+use crate::tui_session::session_setup;
 
 struct ChannelGate {
     updates: mpsc::UnboundedSender<UiUpdate>,
@@ -78,14 +80,14 @@ async fn run_worker(
     let mut bus_rx = bus.subscribe();
     let fwd = updates.clone();
     tokio::spawn(async move {
-        while let Ok(event) = bus_rx.recv().await {
+        while let Some(event) = bus_rx.recv().await {
             let _ = fwd.send(UiUpdate::Event(event));
         }
     });
     let store = ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok());
     let (turn_done_tx, mut turn_done_rx) = mpsc::unbounded_channel();
     let initial_id = resume_id.clone().unwrap_or_else(new_session_id);
-    let session = make_session(&initial_id, &cwd, &cfg, bus.clone(), store.clone());
+    let session = Session::start(session_setup(initial_id, &cwd, &cfg, bus.clone(), store.clone()));
     let mut state = WorkerState {
         cwd,
         cfg,
@@ -111,7 +113,7 @@ async fn run_worker(
                     state.session = Some(finished);
                     push_sessions_list(&state);
                     if let Some(next) = state.queued.pop_front() {
-                        start_turn(&mut state, next);
+                        start_turn(&mut state, Start::Prompt(next));
                     }
                 }
             }
@@ -130,7 +132,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
     match action {
         UiAction::SubmitPrompt(text) => {
             if state.session.is_some() {
-                start_turn(state, text);
+                start_turn(state, Start::Prompt(text));
             } else {
                 state.queued.push_back(text);
             }
@@ -142,6 +144,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
                 let _ = tx.send(reply);
             }
         }
+        UiAction::Retry => start_turn(state, Start::Again),
         UiAction::Cancel => state.cancel.cancel(),
         UiAction::RewindTo(turn) => rewind_session(state, turn),
         UiAction::SwitchModel { provider, id } => {
@@ -157,7 +160,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
         UiAction::SetMode(mode) => {
             state.cfg.permissions.mode = mode;
             if let Some(session) = state.session.as_mut() {
-                session.permissions.mode = mode;
+                session.controls().set_mode(mode);
             }
         }
         UiAction::SaveConfig {
@@ -197,14 +200,13 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
             state.cancel.cancel();
             state.generation = state.generation.wrapping_add(1);
             state.queued.clear();
-            let id = new_session_id();
-            state.session = Some(make_session(
-                &id,
+            state.session = Some(Session::start(session_setup(
+                new_session_id(),
                 &state.cwd,
                 &state.cfg,
                 state.bus.clone(),
                 state.store.clone(),
-            ));
+            )));
         }
         UiAction::Compact => compact_session(state),
         UiAction::RerunDoctor => {
@@ -214,62 +216,43 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
     }
 }
 
-fn start_turn(state: &mut WorkerState, prompt: String) {
-    let key = match resolve_required_key(&state.cfg.provider, state.cfg.base_url.as_deref()) {
-        Ok(key) => key,
-        Err(err) => {
-            let session_id = state
-                .session
-                .as_ref()
-                .map_or_else(|| "session".to_owned(), |s| s.id.clone());
-            let _ = state.updates.send(UiUpdate::Event(Event::SessionError {
-                session_id: session_id.clone(),
-                message: err.to_string(),
-                retryable: false,
-            }));
-            let _ = state.updates.send(UiUpdate::Event(Event::Status {
-                session_id,
-                member: "solo".to_owned(),
-                state: MemberState::Idle,
-            }));
-            return;
-        }
-    };
+/// What a turn starts from.
+enum Start {
+    Prompt(String),
+    Again,
+}
+
+fn start_turn(state: &mut WorkerState, start: Start) {
     let Some(mut session) = state.session.take() else {
         return;
     };
+    let provider = match connect(&state.cfg.provider, state.cfg.base_url.as_deref()) {
+        Ok(provider) => provider,
+        Err(error) => {
+            let _ = state.updates.send(UiUpdate::Event(Event::SessionError {
+                session_id: session.id.clone(),
+                message: error.to_string(),
+                retryable: false,
+            }));
+            state.session = Some(session);
+            return;
+        }
+    };
     let cancel = CancellationToken::new();
     state.cancel = cancel.clone();
-    let provider_name = state.cfg.provider.clone();
-    let base_url = state.cfg.base_url.clone();
     let gate = ChannelGate {
         updates: state.updates.clone(),
         pending: Arc::clone(&state.pending_approval),
     };
-    let done_tx = state.turn_done_tx.clone();
-    let err_updates = state.updates.clone();
+    let done = state.turn_done_tx.clone();
     let turn_gen = state.generation;
     tokio::spawn(async move {
         let tools = BuiltinTools::default();
-        let target = ProviderTarget {
-            name: &provider_name,
-            base_url: base_url.as_deref(),
-            api_key: &key,
+        match start {
+            Start::Prompt(text) => session.run_turn(&text, &provider, &tools, &gate, cancel).await,
+            Start::Again => session.continue_turn(&provider, &tools, &gate, cancel).await,
         };
-        let session_id = session.id.clone();
-        if let Err(message) = run_provider_turn(target, &mut session, &prompt, &tools, &gate, cancel).await {
-            let _ = err_updates.send(UiUpdate::Event(Event::SessionError {
-                session_id: session_id.clone(),
-                message,
-                retryable: false,
-            }));
-            let _ = err_updates.send(UiUpdate::Event(Event::Status {
-                session_id,
-                member: "solo".to_owned(),
-                state: MemberState::Idle,
-            }));
-        }
-        let _ = done_tx.send((turn_gen, session));
+        let _ = done.send((turn_gen, session));
     });
 }
 
@@ -340,9 +323,8 @@ fn load_session_into_state(state: &mut WorkerState, id: &str) {
     };
     match store.load(id) {
         Ok(events) => {
-            let mut session = make_session(id, &state.cwd, &state.cfg, state.bus.clone(), Some(store));
-            session.messages.extend(events_to_messages(&events));
-            state.session = Some(session);
+            let setup = session_setup(id.to_owned(), &state.cwd, &state.cfg, state.bus.clone(), Some(store));
+            state.session = Some(Session::resume(setup, &events));
             let _ = state.updates.send(UiUpdate::ReplaceTranscript {
                 session_id: id.to_owned(),
                 events,
@@ -356,7 +338,7 @@ fn fork_session(state: &WorkerState, id: &str) {
     let Some(store) = &state.store else {
         return;
     };
-    let target = format!("{id}-fork-{}", now_secs());
+    let target = format!("{id}-fork-{}", unix_secs());
     match store.fork(id, &target) {
         Ok(_) => {
             toast(state, "session forked", Some(target), false);

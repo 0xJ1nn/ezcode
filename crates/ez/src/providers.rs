@@ -1,0 +1,106 @@
+//! Connects the configured provider: its address, its key and the API format it speaks.
+
+use std::pin::Pin;
+
+use anyhow::{Result, anyhow, bail};
+use ez_core::secrets::KeychainStore;
+use ez_models::{
+    AnthropicMessages, BedrockConverse, GoogleGemini, MistralChat, OpenAiChat, OpenAiResponses, Provider, Request,
+};
+use ez_protocol::Event;
+use futures_core::Stream;
+
+/// A provider ready to answer, whichever format it speaks.
+pub(crate) enum Connected {
+    Anthropic(AnthropicMessages),
+    Bedrock(BedrockConverse),
+    Chat(OpenAiChat),
+    Gemini(GoogleGemini),
+    Mistral(MistralChat),
+    Responses(OpenAiResponses),
+}
+
+impl Provider for Connected {
+    fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
+        let stream: Pin<Box<dyn Stream<Item = Event> + Send + '_>> = match self {
+            Self::Anthropic(provider) => Box::pin(provider.stream(request)),
+            Self::Bedrock(provider) => Box::pin(provider.stream(request)),
+            Self::Chat(provider) => Box::pin(provider.stream(request)),
+            Self::Gemini(provider) => Box::pin(provider.stream(request)),
+            Self::Mistral(provider) => Box::pin(provider.stream(request)),
+            Self::Responses(provider) => Box::pin(provider.stream(request)),
+        };
+        stream
+    }
+}
+
+/// Connects `provider`, at `base_url` when one is set.
+pub(crate) fn connect(provider: &str, base_url: Option<&str>) -> Result<Connected> {
+    let key = required_key(provider, base_url)?;
+    let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
+    let refused = |error: reqwest::Error| anyhow!("cannot reach {provider}: {error}");
+    Ok(match provider {
+        "anthropic" => Connected::Anthropic(
+            AnthropicMessages::new("anthropic", at("https://api.anthropic.com"), key).map_err(refused)?,
+        ),
+        "google" | "gemini" => Connected::Gemini(
+            GoogleGemini::new("google", at("https://generativelanguage.googleapis.com"), key).map_err(refused)?,
+        ),
+        "openai-responses" => {
+            Connected::Responses(OpenAiResponses::new("openai", at("https://api.openai.com/v1"), key).map_err(refused)?)
+        }
+        "mistral" => Connected::Mistral(MistralChat::new(at("https://api.mistral.ai/v1"), key).map_err(refused)?),
+        "bedrock" => {
+            let region = std::env::var("AWS_REGION").unwrap_or_else(|_| "us-east-1".to_owned());
+            let bedrock = BedrockConverse::new(region, key).map_err(refused)?;
+            Connected::Bedrock(match base_url {
+                Some(base) => bedrock.with_base_url(base.to_owned()),
+                None => bedrock,
+            })
+        }
+        other => {
+            let Some(base) = base_url.or_else(|| chat_address(other)) else {
+                bail!("ez does not know where {other} is; set base_url in config.jsonc");
+            };
+            Connected::Chat(OpenAiChat::new(other, base, key).map_err(refused)?)
+        }
+    })
+}
+
+/// Where the known providers that speak the Chat Completions format answer.
+fn chat_address(provider: &str) -> Option<&'static str> {
+    match provider {
+        "openai" => Some("https://api.openai.com/v1"),
+        "ollama" => Some("http://localhost:11434/v1"),
+        "lmstudio" => Some("http://localhost:1234/v1"),
+        "openrouter" => Some("https://openrouter.ai/api/v1"),
+        "deepseek" => Some("https://api.deepseek.com/v1"),
+        _ => None,
+    }
+}
+
+fn required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
+    if let Some(key) = KeychainStore.resolve_provider_key(provider) {
+        return Ok(key);
+    }
+    let local = matches!(provider, "ollama" | "lmstudio")
+        || base_url.is_some_and(|url| url.contains("127.0.0.1") || url.contains("localhost"));
+    if local {
+        return Ok(String::new());
+    }
+    let variable = KeychainStore::env_var_for(provider).unwrap_or("API key");
+    bail!("No API key for `{provider}`. Open Login (alt+l) in `ez` or export {variable}.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::connect;
+
+    #[test]
+    fn an_unknown_provider_never_gets_another_ones_address() {
+        let missing = connect("nobody-knows-this", None).err().map(|error| error.to_string());
+        assert!(missing.is_some_and(|text| text.contains("nobody-knows-this")));
+        assert!(connect("nobody-knows-this", Some("http://127.0.0.1:9/v1")).is_ok());
+        assert!(connect("ollama", None).is_ok());
+    }
+}

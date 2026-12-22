@@ -13,6 +13,8 @@ pub enum UiAction {
     SubmitPrompt(String),
     /// Reply to an active tool permission prompt.
     Approve(ApprovalReply),
+    /// Try the failed turn again, without sending anything new.
+    Retry,
     /// Cancel the currently running turn.
     Cancel,
     /// Rewind file checkpoints back to `turn`.

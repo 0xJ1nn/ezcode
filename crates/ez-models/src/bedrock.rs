@@ -11,6 +11,7 @@ use futures_core::Stream;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use crate::call_input::call_input;
 use crate::provider::{Message, Provider, Request};
 use crate::sse::{is_retryable_status, status_error};
 
@@ -342,10 +343,7 @@ impl BedrockDecoder {
                 self.fail("bedrock sent a tool call without a name".to_owned(), false);
                 return;
             }
-            let input = match tool.input.trim() {
-                "" => Value::Object(Default::default()),
-                raw => serde_json::from_str::<Value>(raw).unwrap_or_else(|_| Value::Object(Default::default())),
-            };
+            let input = call_input(&tool.input);
             let call_id = if tool.id.is_empty() {
                 format!("call-{}-{idx}", self.message_id)
             } else {

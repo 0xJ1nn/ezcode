@@ -82,6 +82,7 @@ impl AppState {
                     self.finish_thinking();
                 }
                 if state == MemberState::Idle {
+                    self.pending_approval = None;
                     self.finish_turn();
                 }
             }
@@ -122,8 +123,26 @@ impl AppState {
                     }
                 }
             }
+            Event::SessionRetrying {
+                message,
+                attempt,
+                wait_ms,
+                ..
+            } => {
+                self.finish_thinking();
+                self.transcript.push(TranscriptItem::Notice {
+                    text: format!("{message} · try {} in {}s", attempt + 1, wait_ms / 1000),
+                });
+            }
+            Event::TurnStopped { .. } => {
+                self.pending_approval = None;
+                self.transcript.push(TranscriptItem::Notice {
+                    text: "stopped".to_owned(),
+                });
+            }
             Event::SessionError { message, retryable, .. } => {
                 self.finish_thinking();
+                self.pending_approval = None;
                 self.finish_turn();
                 self.transcript.push(TranscriptItem::Error { message, retryable });
                 self.member_state = MemberState::Idle;

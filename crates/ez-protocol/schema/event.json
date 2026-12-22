@@ -277,6 +277,63 @@
         "message",
         "retryable"
       ]
+    },
+    {
+      "description": "The provider dropped the request before replying, and it will be sent again.",
+      "type": "object",
+      "properties": {
+        "attempt": {
+          "description": "Which try comes next, counting the first retry as 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "message": {
+          "description": "What went wrong, in words the user can act on.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session waiting to try again.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.retrying"
+        },
+        "wait_ms": {
+          "description": "How long the session waits before it, in milliseconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message",
+        "attempt",
+        "wait_ms"
+      ]
+    },
+    {
+      "description": "The user stopped the turn. Every tool call it had made has a result before this.",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "description": "The session whose turn stopped.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "turn.stopped"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id"
+      ]
     }
   ],
   "$defs": {

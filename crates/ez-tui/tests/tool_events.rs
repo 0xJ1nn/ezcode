@@ -1,8 +1,10 @@
 //! Tool steps drawn from the events the engine really sends.
 
+use crossterm::event::{KeyCode, KeyEvent};
 use ez_protocol::{Event, ModelId, ToolResult};
+use ez_tui::input::handle_key;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen};
+use ez_tui::store::{AppState, PendingApproval, Screen, UiAction};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -21,6 +23,13 @@ fn run_tool(state: &mut AppState, id: &str, name: &str, input: &str, output: &st
         call_id: id.to_owned(),
         result: ToolResult::Ok { output: output.into() },
     });
+}
+
+fn model() -> ModelId {
+    ModelId {
+        provider: "fake".to_owned(),
+        id: "scripted".to_owned(),
+    }
 }
 
 fn draw(state: &mut AppState) -> (Buffer, Vec<String>) {
@@ -96,4 +105,24 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
     let (_, running) = draw(&mut state);
     let step = running.iter().find(|line| line.contains("run  ls")).cloned();
     assert!(step.unwrap_or_default().contains("2.0s"));
+}
+
+#[test]
+fn r_and_enter_tries_a_failed_turn_again_but_a_sentence_never_does() {
+    let mut state = AppState::new(Screen::Session, "/work", model());
+    state.apply_event(Event::SessionError {
+        session_id: "s".to_owned(),
+        message: "busy".to_owned(),
+        retryable: true,
+    });
+    for ch in "run it".chars() {
+        handle_key(&mut state, KeyEvent::from(KeyCode::Char(ch)));
+    }
+    assert_eq!(state.input, "run it");
+    assert!(state.pending_actions.is_empty());
+    state.clear_input();
+    handle_key(&mut state, KeyEvent::from(KeyCode::Char('r')));
+    assert!(state.pending_actions.is_empty());
+    handle_key(&mut state, KeyEvent::from(KeyCode::Enter));
+    assert_eq!(state.pending_actions, [UiAction::Retry]);
 }

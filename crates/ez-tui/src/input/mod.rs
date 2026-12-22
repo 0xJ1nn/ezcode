@@ -1,6 +1,7 @@
 //! Keyboard, mouse hit-testing, wheel scroll, and OSC 52 clipboard helpers.
 
 pub mod actions;
+mod answers;
 
 pub use actions::osc52_sequence;
 
@@ -221,6 +222,10 @@ fn handle_enter(state: &mut AppState) {
     }
     let trimmed = state.input.trim().to_owned();
     if trimmed.is_empty() {
+        return;
+    }
+    if state.screen == Screen::Session && answers::answer(state, &trimmed) {
+        state.clear_input();
         return;
     }
     let text = crate::prompt::paste::open(&trimmed, &state.pastes);

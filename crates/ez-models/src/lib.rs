@@ -3,6 +3,7 @@
 pub mod anthropic;
 mod anthropic_request;
 pub mod bedrock;
+mod call_input;
 pub mod catalog;
 pub mod catalog_refresh;
 mod chat_decoder;
@@ -21,6 +22,7 @@ pub mod fake;
 
 pub use anthropic::AnthropicMessages;
 pub use bedrock::BedrockConverse;
+pub use call_input::UNREADABLE;
 pub use catalog::{Catalog, CostLedger, ModelEntry, ModelSet, ModelSetKind, SwitchNotice, switch_model};
 pub use catalog_refresh::{MODELS_DEV_URL, default_catalog_cache_path, parse_models_dev_json};
 pub use gemini::GoogleGemini;

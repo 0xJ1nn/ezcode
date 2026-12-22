@@ -8,10 +8,10 @@ use crossterm::event::{
 };
 use crossterm::execute;
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode};
-use ez_protocol::{Event as CoreEvent, MemberState};
+use ez_protocol::MemberState;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::mpsc;
 
 use crate::input::{handle_key, handle_mouse};
 use crate::screens::render;
@@ -26,32 +26,8 @@ pub struct TuiBridge {
     pub updates: mpsc::UnboundedReceiver<UiUpdate>,
 }
 
-/// Runs the full-screen TUI until the user exits, returning the plain-text exit recap.
-pub fn run_tui(
-    state: &mut AppState,
-    mut bus: Option<broadcast::Receiver<CoreEvent>>,
-    enable_mouse: bool,
-) -> io::Result<String> {
-    let (_tx, rx) = mpsc::unbounded_channel();
-    let (atx, _arx) = mpsc::unbounded_channel();
-    let mut bridge = TuiBridge {
-        actions: atx,
-        updates: rx,
-    };
-    run_tui_inner(state, bus.as_mut(), Some(&mut bridge), enable_mouse)
-}
-
 /// Runs the full-screen TUI connected to a live session worker via [`TuiBridge`].
 pub fn run_tui_with_bridge(state: &mut AppState, mut bridge: TuiBridge, enable_mouse: bool) -> io::Result<String> {
-    run_tui_inner(state, None, Some(&mut bridge), enable_mouse)
-}
-
-fn run_tui_inner(
-    state: &mut AppState,
-    mut bus: Option<&mut broadcast::Receiver<CoreEvent>>,
-    mut bridge: Option<&mut TuiBridge>,
-    enable_mouse: bool,
-) -> io::Result<String> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
@@ -62,7 +38,7 @@ fn run_tui_inner(
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     let started = Instant::now();
-    let result = event_loop(&mut terminal, state, &mut bus, &mut bridge, started);
+    let result = event_loop(&mut terminal, state, &mut bridge, started);
     if mouse_on {
         let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
     }
@@ -77,22 +53,14 @@ fn run_tui_inner(
 fn event_loop(
     terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
     state: &mut AppState,
-    bus: &mut Option<&mut broadcast::Receiver<CoreEvent>>,
-    bridge: &mut Option<&mut TuiBridge>,
+    bridge: &mut TuiBridge,
     started: Instant,
 ) -> io::Result<()> {
     let tick_rate = Duration::from_millis(62);
     loop {
         state.tick_ms = started.elapsed().as_millis() as u64;
-        if let Some(rx) = bus.as_mut() {
-            while let Ok(core_event) = rx.try_recv() {
-                state.apply_event(core_event);
-            }
-        }
-        if let Some(conn) = bridge.as_mut() {
-            drain_updates(state, &mut conn.updates);
-            flush_actions(state, &conn.actions);
-        }
+        drain_updates(state, &mut bridge.updates);
+        flush_actions(state, &bridge.actions);
         terminal.draw(|frame| {
             let area = frame.area();
             render(frame.buffer_mut(), area, state);
@@ -107,9 +75,7 @@ fn event_loop(
                 TermEvent::Paste(text) => crate::input::handle_paste(state, &text),
                 TermEvent::Resize(_, _) | TermEvent::FocusGained | TermEvent::FocusLost => {}
             }
-            if let Some(conn) = bridge.as_mut() {
-                flush_actions(state, &conn.actions);
-            }
+            flush_actions(state, &bridge.actions);
         }
     }
 }
