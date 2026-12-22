@@ -5,12 +5,13 @@ const GITHUB = "https://github.com/0xJ1nn/ezcode";
 const PLACES = [
 	["This site", [
 		["/home", "the front page", "/"],
-		["/rust", "startup, size and memory, measured", "/#rust"],
+		["/fix", "a bug, from prompt to passing tests", "/#fix"],
+		["/speed", "startup measured against five others", "/#rust"],
 		["/features", "what the v0.1 build does, recorded", "/#features"],
-		["/sessions", "several at once, one per tab", "/#sessions"],
+		["/tabs", "several sessions at once, one per tab", "/#sessions"],
 		["/crew", "optional, planned for v0.2", "/#crew"],
 		["/server", "work that goes on after you close it, planned for v0.1", "/#server"],
-		["/privacy", "where your code goes", "/#yours"],
+		["/providers", "your API keys, straight to the provider", "/#yours"],
 		["/desktop", "comes after the terminal", "/#desktop"],
 		["/faq", "short answers", "/#faq"],
 	]],

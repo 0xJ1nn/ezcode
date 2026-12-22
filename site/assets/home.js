@@ -11,6 +11,7 @@ const canvas = document.querySelector("#scene");
 const scene = createSpace(canvas, flight, { material: calm.matches ? "liquid" : "ascii", still: calm.matches });
 let own = null;
 let stop = 0;
+const rail = [...document.querySelectorAll(".rail a")];
 const look = () => scene?.material(own ?? LOOKS[Math.round(stop)]);
 
 /** The ship travels while the edge between two sections crosses the middle of the screen. */
@@ -23,25 +24,33 @@ const follow = () => {
 		const share = Math.min(1, Math.max(0, (middle + reach - edge) / (2 * reach)));
 		stop += (+section.dataset.stop - stop) * share;
 	}
-	scene.go(stop);
+	for (const link of rail) {
+		const here = document.querySelector(link.hash).dataset.stop === String(Math.round(stop));
+		if (here) link.setAttribute("aria-current", "true");
+		else link.removeAttribute("aria-current");
+	}
+	scene?.go(stop);
 	look();
 };
+const begin = () => {
+	addEventListener("scroll", follow, { passive: true });
+	addEventListener("resize", follow);
+	follow();
+};
 if (scene) {
-	const begin = () => {
-		addEventListener("scroll", follow, { passive: true });
-		addEventListener("resize", follow);
-		follow();
-	};
 	// The page opens in the terminal's own letters, then turns to metal.
 	if (scrollY > 10 || calm.matches) begin();
 	else setTimeout(begin, 1400);
 	// A click on open sky changes the material from that point.
 	addEventListener("click", (event) => {
-		if (event.target.closest("a,button,summary,details[open] p,.term,dialog,.top,.foot") || getSelection().toString()) return;
+		if (event.target.closest("a,button,summary,details[open] p,.shell,.rail,dialog,.top,.foot") || getSelection().toString()) return;
 		own = MATERIALS[(MATERIALS.indexOf(own ?? LOOKS[Math.round(stop)]) + 1) % MATERIALS.length];
 		scene.material(own, event.clientX, event.clientY);
 	});
-} else canvas.classList.add("photo");
+} else {
+	canvas.classList.add("photo");
+	begin();
+}
 
 const RECORDINGS = {
 	diff: "The diff viewer with two changed files, stepping through the changes.",
