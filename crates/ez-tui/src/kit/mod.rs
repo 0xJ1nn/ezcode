@@ -1,9 +1,13 @@
 //! Low-level cell drawing kit matching `brand/tui/src/kit.js` and `parts.js`.
 
+pub mod frame;
+
+pub use frame::{FrameCtx, FrameRow, FrameSpec, draw_frame};
+
 use ez_motion::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::Palette;
 
@@ -40,28 +44,51 @@ pub fn put_str(buf: &mut Buffer, x: u16, y: u16, max_width: u16, text: &str, sty
 }
 
 /// Writes segments `(text, style)` left to right, clipped at `max_width`.
-pub fn put_segs(buf: &mut Buffer, x: u16, y: u16, max_width: u16, segs: &[(&str, Style)]) -> u16 {
+pub fn put_segs<S: AsRef<str>>(buf: &mut Buffer, x: u16, y: u16, max_width: u16, segs: &[(S, Style)]) -> u16 {
     let mut cx = x;
     let end = x.saturating_add(max_width);
-    for &(text, style) in segs {
+    for (text, style) in segs {
         if cx >= end {
             break;
         }
-        cx = put_str(buf, cx, y, end - cx, text, style);
+        cx = put_str(buf, cx, y, end - cx, text.as_ref(), *style);
     }
     cx
 }
 
+/// Writes segments over an optional surface, overriding canvas-backed run backgrounds.
+pub fn put_segs_on<S: AsRef<str>>(
+    buf: &mut Buffer,
+    x: u16,
+    y: u16,
+    max_width: u16,
+    segs: &[(S, Style)],
+    bg: Option<Color>,
+    canvas: Color,
+) -> u16 {
+    let mapped: Vec<(&str, Style)> = segs
+        .iter()
+        .map(|(text, style)| {
+            let style = match bg {
+                Some(color) if style.bg.is_none() || style.bg == Some(canvas) => style.bg(color),
+                _ => *style,
+            };
+            (text.as_ref(), style)
+        })
+        .collect();
+    put_segs(buf, x, y, max_width, &mapped)
+}
+
 /// Right-aligns segments against `x_end` (exclusive).
-pub fn put_right(buf: &mut Buffer, x_end: u16, y: u16, segs: &[(&str, Style)]) {
-    let total: usize = segs.iter().map(|(t, _)| t.chars().count()).sum();
+pub fn put_right<S: AsRef<str>>(buf: &mut Buffer, x_end: u16, y: u16, segs: &[(S, Style)]) {
+    let total: usize = segs.iter().map(|(t, _)| t.as_ref().chars().count()).sum();
     let start = x_end.saturating_sub(total as u16);
     put_segs(buf, start, y, x_end.saturating_sub(start), segs);
 }
 
 /// Centres segments horizontally inside `[x, x + width)`.
-pub fn put_center(buf: &mut Buffer, x: u16, width: u16, y: u16, segs: &[(&str, Style)]) {
-    let total: usize = segs.iter().map(|(t, _)| t.chars().count()).sum();
+pub fn put_center<S: AsRef<str>>(buf: &mut Buffer, x: u16, width: u16, y: u16, segs: &[(S, Style)]) {
+    let total: usize = segs.iter().map(|(t, _)| t.as_ref().chars().count()).sum();
     let pad = width.saturating_sub(total as u16) / 2;
     put_segs(buf, x.saturating_add(pad), y, width.saturating_sub(pad), segs);
 }
@@ -144,15 +171,43 @@ pub fn scrollbar(buf: &mut Buffer, x: u16, y: u16, height: u16, metrics: ScrollM
     }
 }
 
-/// Draws a progress bar using exact `█` / `░` block glyphs.
-pub fn bar_string(ratio: f64, width: usize) -> (String, String) {
+/// Returns the coloured meter runs for `ratio` at `width` cells, matching `P.bar`.
+pub fn meter_segs(ratio: f64, width: usize, pal: Palette) -> Vec<(String, Style)> {
     let clamped = ratio.clamp(0.0, 1.0);
-    let filled = (clamped * width as f64).round() as usize;
-    let empty = width.saturating_sub(filled);
-    ("█".repeat(filled), "░".repeat(empty))
+    let rounded = (clamped * width as f64).round() as usize;
+    let filled = if clamped > 0.0 { rounded.max(1).min(width) } else { 0 };
+    let style = if clamped > 0.9 {
+        pal.err()
+    } else if clamped > 0.7 {
+        pal.warn()
+    } else {
+        pal.ok()
+    };
+    vec![
+        ("━".repeat(filled), style),
+        ("━".repeat(width.saturating_sub(filled)), pal.rule()),
+    ]
 }
 
-/// Draws a `[k label]` button, or reversed when `focused`.
+/// Draws a meter of `width` cells at `(x, y)` and returns the next x position.
+pub fn put_meter(buf: &mut Buffer, x: u16, y: u16, ratio: f64, width: usize, pal: Palette) -> u16 {
+    let segs = meter_segs(ratio, width, pal);
+    put_segs(buf, x, y, width as u16, &segs)
+}
+
+/// Draws a keycap ` k ` in ink on card step three and returns the next x position.
+pub fn keycap(buf: &mut Buffer, x: u16, y: u16, key: &str, pal: Palette) -> u16 {
+    let text = format!(" {key} ");
+    put_str(buf, x, y, text.chars().count() as u16, &text, pal.ink().bg(pal.s3))
+}
+
+/// Fills a selected list row with card step two and draws the bold accent caret.
+pub fn select_row(buf: &mut Buffer, x: u16, y: u16, width: u16, pal: Palette) {
+    fill(buf, Rect::new(x, y, width, 1), pal.text().bg(pal.s2));
+    put_str(buf, x, y, 1, "›", pal.acc_bold().bg(pal.s2));
+}
+
+/// Draws a chip button: filled accent when `focused`, otherwise a keycap and a dim label.
 pub fn button(buf: &mut Buffer, x: u16, y: u16, key: &str, label: &str, focused: bool, pal: Palette) -> u16 {
     if focused {
         let text = if key.is_empty() {
@@ -160,15 +215,25 @@ pub fn button(buf: &mut Buffer, x: u16, y: u16, key: &str, label: &str, focused:
         } else {
             format!(" {key} {label} ")
         };
-        return put_str(buf, x, y, text.chars().count() as u16, &text, pal.acc_rev());
+        let style = pal.acc_rev().add_modifier(Modifier::BOLD);
+        return put_str(buf, x, y, text.chars().count() as u16, &text, style);
     }
-    let mut cx = put_str(buf, x, y, 1, "[", pal.line());
-    if !key.is_empty() {
-        cx = put_str(buf, cx, y, key.chars().count() as u16, key, pal.ink_bold());
-        cx = put_str(buf, cx, y, 1, " ", pal.ink());
+    let mut cx = put_str(buf, x, y, 1, " ", pal.ink());
+    if key.is_empty() {
+        cx = put_str(
+            buf,
+            cx,
+            y,
+            label.chars().count() as u16,
+            label,
+            pal.ink().add_modifier(Modifier::UNDERLINED),
+        );
+        return put_str(buf, cx, y, 1, " ", pal.ink());
     }
-    cx = put_str(buf, cx, y, label.chars().count() as u16, label, pal.ink());
-    put_str(buf, cx, y, 1, "]", pal.line())
+    cx = keycap(buf, cx, y, key, pal);
+    cx = put_str(buf, cx, y, 1, " ", pal.ink());
+    cx = put_str(buf, cx, y, label.chars().count() as u16, label, pal.dim());
+    put_str(buf, cx, y, 1, " ", pal.ink())
 }
 
 /// Renders an `ez-motion` `Frame` into `buf` at `(x, y)`.

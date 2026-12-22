@@ -1,0 +1,163 @@
+//! Style assertions for framed items, diff tints, user cards and session bars.
+
+use ez_core::Look;
+use ez_protocol::{MemberState, ModelId};
+use ez_tui::screens::render;
+use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem};
+use ez_tui::theme::{Hue, Palette};
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::Style;
+
+fn state_with(items: Vec<TranscriptItem>, look: Look) -> AppState {
+    let mut state = AppState::new(
+        Screen::Session,
+        "~/checkout",
+        ModelId {
+            provider: "anthropic".to_owned(),
+            id: "claude-sonnet-5-5".to_owned(),
+        },
+    );
+    state.look = look;
+    state.member_state = MemberState::Tool;
+    state.tick_ms = 0;
+    state.transcript = items;
+    state
+}
+
+fn render_buf(state: &mut AppState, width: u16, height: u16) -> Buffer {
+    let mut buf = TestBackend::new(width, height).buffer().clone();
+    render(&mut buf, Rect::new(0, 0, width, height), state);
+    buf
+}
+
+fn row_text(buf: &Buffer, y: u16) -> String {
+    (0..buf.area.width)
+        .filter_map(|x| buf.cell((x, y)).map(|c| c.symbol().to_owned()))
+        .collect()
+}
+
+fn find_row(buf: &Buffer, needle: &str) -> Option<u16> {
+    (0..buf.area.height).find(|&y| row_text(buf, y).contains(needle))
+}
+
+fn symbol(buf: &Buffer, x: u16, y: u16) -> &str {
+    buf.cell((x, y)).map_or("", |c| c.symbol())
+}
+
+fn style(buf: &Buffer, x: u16, y: u16) -> Style {
+    buf.cell((x, y)).map_or_else(Style::default, |c| c.style())
+}
+
+fn find_x(buf: &Buffer, y: u16, glyph: &str) -> Option<u16> {
+    (0..buf.area.width).find(|&x| symbol(buf, x, y) == glyph)
+}
+
+#[test]
+fn framed_tool_uses_cyan_edge_and_faint_fill() {
+    let mut state = state_with(
+        vec![TranscriptItem::Tool {
+            call_id: "c-1".to_owned(),
+            name: "read".to_owned(),
+            arg: "billing/webhooks.ts".to_owned(),
+            output: None,
+            failed: false,
+        }],
+        Look::Void,
+    );
+    let buf = render_buf(&mut state, 100, 24);
+    let pal = Palette::for_look(Look::Void);
+    let y = find_row(&buf, "read").unwrap_or_default();
+    let x0 = find_x(&buf, y, "╭").unwrap_or_default();
+    assert_eq!(symbol(&buf, x0, y), "╭");
+    assert_eq!(style(&buf, x0, y).fg, Some(pal.edge(Hue::Cyan)));
+    assert_eq!(style(&buf, x0 + 2, y + 1).bg, Some(pal.faint(Hue::Cyan)));
+}
+
+#[test]
+fn diff_add_row_has_tint_across_the_width() {
+    let mut state = state_with(
+        vec![TranscriptItem::Tool {
+            call_id: "c-1".to_owned(),
+            name: "edit".to_owned(),
+            arg: "billing/webhooks.ts".to_owned(),
+            output: Some("- old line\n+ new line\n same line".to_owned()),
+            failed: false,
+        }],
+        Look::Void,
+    );
+    let buf = render_buf(&mut state, 100, 24);
+    let pal = Palette::for_look(Look::Void);
+    let top = find_row(&buf, "full diff").unwrap_or_default();
+    let x0 = find_x(&buf, top, "╭").unwrap_or_default();
+    let x1 = find_x(&buf, top, "╮").unwrap_or_default();
+    let y = find_row(&buf, "new line").unwrap_or_default();
+    for x in (x0 + 1)..x1 {
+        assert_eq!(style(&buf, x, y).bg, Some(pal.tint(Hue::Add)), "x={x}");
+    }
+}
+
+#[test]
+fn user_card_row_has_s2_surface() {
+    let mut state = state_with(
+        vec![TranscriptItem::User {
+            at: "14:02".to_owned(),
+            text: "hello world".to_owned(),
+        }],
+        Look::Void,
+    );
+    let buf = render_buf(&mut state, 100, 24);
+    let pal = Palette::for_look(Look::Void);
+    let y = find_row(&buf, "hello world").unwrap_or_default();
+    let x = find_x(&buf, y, "›").unwrap_or_default();
+    assert_eq!(style(&buf, x, y).bg, Some(pal.s2));
+    let text_x = find_x(&buf, y, "h").unwrap_or_default();
+    assert_eq!(style(&buf, text_x, y).bg, Some(pal.s2));
+    assert_eq!(style(&buf, text_x, y - 1).bg, Some(pal.s2));
+    assert_eq!(style(&buf, text_x, y + 1).bg, Some(pal.s2));
+}
+
+#[test]
+fn session_frames_never_draw_a_left_bar() {
+    for look in [Look::Void, Look::Paper, Look::Mono, Look::Term16] {
+        for (width, height) in [(80_u16, 24_u16), (120, 40), (160, 48)] {
+            let mut state = state_with(
+                vec![
+                    TranscriptItem::User {
+                        at: "14:02".to_owned(),
+                        text: "Make webhook retries safe.".to_owned(),
+                    },
+                    TranscriptItem::Thinking {
+                        at: "14:02".to_owned(),
+                        text: "retries come from the provider".to_owned(),
+                    },
+                    TranscriptItem::Tool {
+                        call_id: "c-1".to_owned(),
+                        name: "run".to_owned(),
+                        arg: "npm test".to_owned(),
+                        output: Some("ok".to_owned()),
+                        failed: false,
+                    },
+                    TranscriptItem::Reply {
+                        at: "14:02".to_owned(),
+                        text: "Each webhook stores its event id **before** any work.".to_owned(),
+                    },
+                ],
+                look,
+            );
+            state.pending_approval = Some(PendingApproval {
+                summary: "shell cargo test".to_owned(),
+                untrusted: false,
+            });
+            let buf = render_buf(&mut state, width, height);
+            // A one-sided bar is a bar glyph stacked down one column; a single `▌` is the caret.
+            for y in 1..buf.area.height {
+                for x in 0..buf.area.width {
+                    let bar = |yy| ["▌", "▎", "▍"].contains(&symbol(&buf, x, yy));
+                    assert!(!(bar(y - 1) && bar(y)), "{look:?} {width}x{height} bar at ({x},{y})");
+                }
+            }
+        }
+    }
+}

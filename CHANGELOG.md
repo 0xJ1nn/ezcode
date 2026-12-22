@@ -7,5 +7,6 @@ version and date, and its text becomes the GitHub release notes.
 ## Unreleased
 
 - `ez --version` prints the version. Every other argument reports that the command line is not built yet.
+- The terminal UI uses the brand look: ez dark, ez light, ez mono and 16-colour themes, framed session items, header chips, keycaps and coloured meters.
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

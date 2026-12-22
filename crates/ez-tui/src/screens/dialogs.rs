@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 
 use crate::commands::filter_commands;
 use crate::input::actions::PROVIDERS;
-use crate::kit::{button, dim_backdrop, put_center, put_right, put_segs, put_str, rounded_box};
+use crate::kit::{button, dim_backdrop, put_center, put_right, put_segs, put_str, rounded_box, select_row};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::screens::session::draw_session;
 use crate::store::AppState;
@@ -71,17 +71,23 @@ pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     for (idx, cmd) in cmds.iter().take(max_rows).enumerate() {
         let y = inner.y + 2 + idx as u16;
         if idx == sel {
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
+        let label_style = if idx == sel {
+            pal.ink_bold().bg(pal.s2)
+        } else {
+            pal.ink()
+        };
+        let key_style = if idx == sel { pal.dim().bg(pal.s2) } else { pal.dim() };
         put_str(
             buf,
             inner.x + 3,
             y,
             inner.width.saturating_sub(18),
             cmd.label,
-            if idx == sel { pal.ink_bold() } else { pal.ink() },
+            label_style,
         );
-        put_right(buf, inner.right().saturating_sub(1), y, &[(cmd.key, pal.dim())]);
+        put_right(buf, inner.right().saturating_sub(1), y, &[(cmd.key, key_style)]);
     }
 }
 
@@ -110,30 +116,26 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         for (idx, set) in Catalog::default_sets().iter().enumerate() {
             let sel = idx == state.selected;
             if sel {
-                put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+                select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
             }
             let is_cur = set.primary == state.model;
             let primary = format!("{}/{}", set.primary.provider, set.primary.id);
-            put_str(
-                buf,
-                inner.x + 3,
-                y,
-                22,
-                &set.label,
-                if sel { pal.ink_bold() } else { pal.ink() },
-            );
+            let label_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
+            let dim_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+            put_str(buf, inner.x + 3, y, 22, &set.label, label_style);
             put_str(
                 buf,
                 inner.x + 26,
                 y,
                 inner.width.saturating_sub(42),
                 &primary,
-                pal.dim(),
+                dim_style,
             );
             if is_cur {
-                put_right(buf, inner.right().saturating_sub(1), y, &[("current", pal.acc())]);
+                let style = if sel { pal.acc().bg(pal.s2) } else { pal.acc() };
+                put_right(buf, inner.right().saturating_sub(1), y, &[("current", style)]);
             } else if set.label == "Local only" {
-                put_right(buf, inner.right().saturating_sub(1), y, &[("local", pal.dim())]);
+                put_right(buf, inner.right().saturating_sub(1), y, &[("local", dim_style)]);
             }
             y += 1;
         }
@@ -161,23 +163,18 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
             }
             let sel = idx == state.selected;
             if sel {
-                put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+                select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
             }
             let price = match (entry.input_per_million, entry.output_per_million) {
                 (Some(inp), Some(out)) => format!("${inp:.2} / ${out:.2}"),
                 _ if entry.local => "local".to_owned(),
                 _ => "provider".to_owned(),
             };
-            put_str(
-                buf,
-                inner.x + 3,
-                y,
-                26,
-                &entry.id,
-                if sel { pal.ink_bold() } else { pal.ink() },
-            );
-            put_str(buf, inner.x + 30, y, 14, &entry.provider, pal.dim());
-            put_right(buf, inner.right().saturating_sub(1), y, &[(&price, pal.dim())]);
+            let id_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
+            let dim_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+            put_str(buf, inner.x + 3, y, 26, &entry.id, id_style);
+            put_str(buf, inner.x + 30, y, 14, &entry.provider, dim_style);
+            put_right(buf, inner.right().saturating_sub(1), y, &[(&price, dim_style)]);
             y += 1;
         }
     } else {
@@ -197,10 +194,12 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
             }
             let sel = idx == state.selected;
             if sel {
-                put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+                select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
             }
-            put_str(buf, inner.x + 3, y, 16, name, pal.ink());
-            put_str(buf, inner.x + 20, y, inner.width.saturating_sub(22), how, pal.dim());
+            let name_style = if sel { pal.ink().bg(pal.s2) } else { pal.ink() };
+            let how_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+            put_str(buf, inner.x + 3, y, 16, name, name_style);
+            put_str(buf, inner.x + 20, y, inner.width.saturating_sub(22), how, how_style);
             y += 1;
         }
     }
@@ -264,17 +263,12 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         }
         let sel = idx == (state.selected % PROVIDERS.len());
         if sel {
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc());
+            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
-        put_str(
-            buf,
-            inner.x + 3,
-            y,
-            16,
-            name,
-            if sel { pal.ink_bold() } else { pal.ink() },
-        );
-        put_str(buf, inner.x + 20, y, 26, auth, pal.dim());
+        let name_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
+        let auth_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+        put_str(buf, inner.x + 3, y, 16, name, name_style);
+        put_str(buf, inner.x + 20, y, 26, auth, auth_style);
     }
     if state.login_editing {
         let masked = "•".repeat(state.login_input.chars().count());
@@ -287,9 +281,9 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
             prompt_y,
             inner.width.saturating_sub(4),
             &[
-                (&label, pal.ink_bold()),
+                (label.as_str(), pal.ink_bold()),
                 ("▕ ", pal.line()),
-                (&masked, pal.ink()),
+                (masked.as_str(), pal.ink()),
                 ("▌ ▏", pal.acc()),
             ],
         );

@@ -15,6 +15,8 @@ pub enum Look {
     Void,
     /// Light Paper theme.
     Paper,
+    /// Black and white, hues on marks only.
+    Mono,
     /// Terminal's own 16-colour ANSI palette.
     Term16,
 }
