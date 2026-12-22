@@ -43,46 +43,47 @@ fn main() -> ExitCode {
 
 fn run(args: args::CliArgs) -> anyhow::Result<()> {
     let cwd = std::env::current_dir()?;
+    // These need no config, so a mistake in it does not keep them from running.
+    match &args.action {
+        CliAction::Version => println!("ez {}", env!("CARGO_PKG_VERSION")),
+        CliAction::Help => print!("{}", help_text()),
+        CliAction::Schema => println!("{}", serde_json::to_string_pretty(&Config::json_schema())?),
+        CliAction::Doctor => return commands::print_doctor(&cwd),
+        CliAction::Update => commands::print_update(),
+        CliAction::Import => commands::print_import_preview(&cwd),
+        CliAction::BenchSmoke | CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {
+            return run_with_config(args, &cwd);
+        }
+    }
+    Ok(())
+}
+
+fn run_with_config(args: args::CliArgs, cwd: &std::path::Path) -> anyhow::Result<()> {
     let Loaded {
         config: mut cfg,
         ignored,
-    } = Config::load(Config::user_path().as_deref(), &cwd)?;
+    } = Config::load(Config::user_path().as_deref(), cwd)?;
     if !ignored.is_empty() {
         eprintln!("ez: {}", ignored_note(&ignored));
     }
     let saved = cfg.clone();
     apply_overrides(&mut cfg, &args);
     match args.action {
-        CliAction::Version => {
-            println!("ez {}", env!("CARGO_PKG_VERSION"));
-            Ok(())
-        }
-        CliAction::Help => {
-            print!("{}", help_text());
-            Ok(())
-        }
-        CliAction::Schema => {
-            println!("{}", serde_json::to_string_pretty(&Config::json_schema())?);
-            Ok(())
-        }
-        CliAction::Doctor => commands::print_doctor(&cwd),
-        CliAction::Update => {
-            commands::print_update();
-            Ok(())
-        }
-        CliAction::Import => {
-            commands::print_import_preview(&cwd);
-            Ok(())
-        }
+        CliAction::Version
+        | CliAction::Help
+        | CliAction::Schema
+        | CliAction::Doctor
+        | CliAction::Update
+        | CliAction::Import => Ok(()),
         CliAction::BenchSmoke => {
-            run_bench_smoke(&cfg, &cwd);
+            run_bench_smoke(&cfg, cwd);
             Ok(())
         }
         CliAction::Print(prompt) => {
             let rt = tokio::runtime::Runtime::new()?;
             rt.block_on(headless::run_headless(
                 &cfg,
-                &cwd,
+                cwd,
                 &prompt,
                 headless::Output::Text,
                 args.yes,
@@ -92,7 +93,7 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
             let rt = tokio::runtime::Runtime::new()?;
             rt.block_on(headless::run_headless(
                 &cfg,
-                &cwd,
+                cwd,
                 &prompt,
                 headless::Output::Events,
                 args.yes,
@@ -102,7 +103,7 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
             start: Screen::Onboarding,
             cfg,
             saved,
-            cwd: &cwd,
+            cwd,
             mouse: !args.no_mouse,
             resume_id: None,
             ignored: &ignored,
@@ -119,7 +120,7 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
                 start,
                 cfg,
                 saved,
-                cwd: &cwd,
+                cwd,
                 mouse: !args.no_mouse,
                 resume_id: args.resume,
                 ignored: &ignored,

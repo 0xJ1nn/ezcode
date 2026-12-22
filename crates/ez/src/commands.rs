@@ -171,9 +171,9 @@ pub fn print_import_preview(cwd: &Path) {
     }
 }
 
-/// Prints version and update instructions cleanly without mutating binaries automatically.
+/// Says which version this is and where newer ones will be. It changes nothing.
 pub fn print_update() {
     println!("ez {}", env!("CARGO_PKG_VERSION"));
-    println!("Upgrade via Homebrew, npm, or the SHA-256 verified release tarball.");
-    println!("Current repository: https://github.com/0xJ1nn/ezcode/releases");
+    println!("Nothing is released yet. Releases will be at https://github.com/0xJ1nn/ezcode/releases");
+    println!("Until then, update by building from source.");
 }

@@ -51,5 +51,6 @@ version and date, and its text becomes the GitHub release notes.
 - OpenAI models are called through the Responses API, the only one that lets its newer models use tools while they think. A server set with `base_url` is still called the old way. (#132)
 - A reply can be as long as the model allows instead of 8,192 tokens on Claude. (#130)
 - Long sessions on Claude, direct or on Bedrock, no longer pay full price for the conversation at every step. Tokens written to the cache are counted and priced, and so are the ones Gemini thinks with. (#130)
+- `ez doctor`, `--version` and `--help` work with a mistake in the config file, and doctor shows the mistake. `ez update` says that nothing is released yet. (#128)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
