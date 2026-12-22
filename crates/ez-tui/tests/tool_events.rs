@@ -1,6 +1,7 @@
 //! Tool steps drawn from the events the engine really sends.
 
 use crossterm::event::{KeyCode, KeyEvent};
+use ez_core::Question;
 use ez_protocol::{Event, ModelId, ToolResult};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
@@ -92,8 +93,8 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
         input: serde_json::json!({"command": "ls"}),
     });
     state.pending_approval = Some(PendingApproval {
-        summary: "shell ls".to_owned(),
-        untrusted: false,
+        question: Question::new("shell", "ls", &serde_json::Value::Null, false),
+        open: false,
     });
     state.tick_ms += 30_000;
     let (_, asking) = draw(&mut state);

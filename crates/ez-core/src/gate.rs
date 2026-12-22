@@ -1,20 +1,24 @@
 //! Who answers when a tool call needs the user's word.
 
+use crate::question::Question;
+
 /// User choice when prompted for permission on a tool call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApprovalReply {
     /// Run this call once.
     AllowOnce,
-    /// Allow this pattern in future calls and run now.
+    /// Run this call, and allow exactly the same one for the rest of the session.
     AllowAlways,
     /// Refuse the call and tell the model why.
     Deny,
+    /// Refuse the call and tell the model what the user wrote instead.
+    Reply(String),
 }
 
 /// Callback invoked whenever policy returns `Decision::Ask`.
 pub trait ApprovalGate: Send + Sync {
     /// Requests a decision from the active surface (`ez-tui` prompt or CLI flag).
-    fn approve(&self, summary: &str, untrusted: bool) -> impl std::future::Future<Output = ApprovalReply> + Send;
+    fn approve(&self, question: &Question) -> impl std::future::Future<Output = ApprovalReply> + Send;
 }
 
 /// Default gate that automatically denies any action needing approval (used in headless mode).
@@ -22,7 +26,7 @@ pub trait ApprovalGate: Send + Sync {
 pub struct DenyAllGate;
 
 impl ApprovalGate for DenyAllGate {
-    async fn approve(&self, _summary: &str, _untrusted: bool) -> ApprovalReply {
+    async fn approve(&self, _question: &Question) -> ApprovalReply {
         ApprovalReply::Deny
     }
 }
@@ -32,8 +36,8 @@ impl ApprovalGate for DenyAllGate {
 pub struct AllowTrustedGate;
 
 impl ApprovalGate for AllowTrustedGate {
-    async fn approve(&self, _summary: &str, untrusted: bool) -> ApprovalReply {
-        if untrusted {
+    async fn approve(&self, question: &Question) -> ApprovalReply {
+        if question.untrusted {
             ApprovalReply::Deny
         } else {
             ApprovalReply::AllowOnce

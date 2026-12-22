@@ -180,26 +180,29 @@ impl Session {
             CallCheck {
                 name: &call.name,
                 input: &call.input,
+                cwd: &self.cwd,
                 untrusted: false,
             },
         );
         match decision {
             Decision::Allow => {}
             Decision::Deny { reason } => return refused(reason),
-            Decision::Ask { summary, untrusted } => {
+            Decision::Ask(question) if self.controls.always_allows(&question) => {}
+            Decision::Ask(question) => {
                 self.emit_status(MemberState::NeedsYou);
                 let reply = tokio::select! {
                     biased;
                     () = cancel.cancelled() => return refused(STOPPED.to_owned()),
-                    reply = gate.approve(&summary, untrusted) => reply,
+                    reply = gate.approve(&question) => reply,
                 };
                 self.emit_status(MemberState::Tool);
                 match reply {
                     ApprovalReply::AllowOnce => {}
-                    ApprovalReply::AllowAlways if !untrusted => self.controls.allow(summary),
+                    ApprovalReply::AllowAlways if !question.untrusted => self.controls.always_allow(&question),
                     ApprovalReply::AllowAlways | ApprovalReply::Deny => {
-                        return refused(format!("permission denied for {summary}"));
+                        return refused(format!("the user said no to {}", question.target));
                     }
+                    ApprovalReply::Reply(text) => return refused(format!("not run; the user said: {text}")),
                 }
             }
         }

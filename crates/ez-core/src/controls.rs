@@ -1,14 +1,16 @@
 //! What can change while a turn runs: the permission rules, and notes for the model.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::config::{PermissionMode, PermissionRules};
+use crate::question::Question;
 
 /// A handle on a session that keeps working while the session is busy with a turn.
 #[derive(Debug, Clone, Default)]
 pub struct Controls {
     rules: Arc<Mutex<PermissionRules>>,
+    always: Arc<Mutex<HashSet<(&'static str, String)>>>,
     notes: Arc<Mutex<VecDeque<String>>>,
 }
 
@@ -17,6 +19,7 @@ impl Controls {
     pub fn new(rules: PermissionRules) -> Self {
         Self {
             rules: Arc::new(Mutex::new(rules)),
+            always: Arc::default(),
             notes: Arc::default(),
         }
     }
@@ -31,9 +34,15 @@ impl Controls {
         lock(&self.rules).mode = mode;
     }
 
-    /// Allows a pattern for the rest of the session.
-    pub fn allow(&self, pattern: String) {
-        lock(&self.rules).allow.push(pattern);
+    /// Allows exactly what a question asked, for the rest of the session. It is not a pattern: a `*`
+    /// in a command stays a star.
+    pub fn always_allow(&self, question: &Question) {
+        lock(&self.always).insert((question.verb, question.target.clone()));
+    }
+
+    /// Whether the user already said "always" to exactly this.
+    pub fn always_allows(&self, question: &Question) -> bool {
+        !question.untrusted && lock(&self.always).contains(&(question.verb, question.target.clone()))
     }
 
     /// Leaves a note the model reads before its next reply in this turn.

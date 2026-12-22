@@ -1,6 +1,6 @@
 //! Integration tests for `ez-core`: config, permissions, checkpoints, logs, compaction, turn loop.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md};
@@ -10,7 +10,7 @@ use ez_core::config::{Config, LayoutMode, Look, PermissionMode, PermissionRules,
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
 use ez_core::session_log::SessionStore;
-use ez_core::{AllowTrustedGate, Session, SessionSetup, ToolExecutor, TurnEnd};
+use ez_core::{AllowTrustedGate, Question, Session, SessionSetup, ToolExecutor, TurnEnd};
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
 use ez_protocol::{ModelId, ToolResult};
@@ -97,6 +97,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
             CallCheck {
                 name: "edit",
                 input: &json!({ "path": "src/lib.rs" }),
+                cwd: Path::new("/work"),
                 untrusted: false,
             }
         ),
@@ -108,6 +109,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
             CallCheck {
                 name: "shell",
                 input: &json!({ "command": "cargo test --workspace" }),
+                cwd: Path::new("/work"),
                 untrusted: false,
             }
         ),
@@ -119,6 +121,7 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
             CallCheck {
                 name: "shell",
                 input: &json!({ "command": "rm -rf /" }),
+                cwd: Path::new("/work"),
                 untrusted: false,
             }
         ),
@@ -130,10 +133,11 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
             CallCheck {
                 name: "edit",
                 input: &json!({ "path": "src/lib.rs" }),
+                cwd: Path::new("/work"),
                 untrusted: true,
             }
         ),
-        Decision::Ask { untrusted: true, .. }
+        Decision::Ask(Question { untrusted: true, .. })
     ));
     let ask = PermissionRules {
         mode: PermissionMode::Ask,
@@ -145,10 +149,11 @@ fn permissions_enforce_ask_build_deny_allow_and_untrusted_always_ask() {
             CallCheck {
                 name: "write",
                 input: &json!({ "path": "a.txt" }),
+                cwd: Path::new("/work"),
                 untrusted: false,
             }
         ),
-        Decision::Ask { untrusted: false, .. }
+        Decision::Ask(Question { untrusted: false, .. })
     ));
 }
 

@@ -5,8 +5,8 @@ use std::sync::Mutex;
 
 use ez_core::history::{STOPPED, messages_from_events};
 use ez_core::{
-    AllowTrustedGate, ApprovalGate, ApprovalReply, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor,
-    TurnEnd,
+    AllowTrustedGate, ApprovalGate, ApprovalReply, EventBus, PermissionRules, Question, Session, SessionSetup,
+    ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec, UNREADABLE};
@@ -41,7 +41,7 @@ impl ToolExecutor for Tools {
 struct Silent;
 
 impl ApprovalGate for Silent {
-    async fn approve(&self, _summary: &str, _untrusted: bool) -> ApprovalReply {
+    async fn approve(&self, _question: &Question) -> ApprovalReply {
         std::future::pending().await
     }
 }

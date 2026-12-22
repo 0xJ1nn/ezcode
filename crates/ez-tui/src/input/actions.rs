@@ -1,7 +1,7 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{LayoutMode, Look, Motion, PermissionMode};
 use ez_models::{Catalog, switch_model};
 use ez_protocol::ModelId;
 
@@ -26,9 +26,6 @@ pub const PROVIDERS: &[(&str, &str)] = &[
 pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
     if state.screen == Screen::Login && state.login_editing {
         return handle_login_edit(state, key);
-    }
-    if state.screen == Screen::Session && state.input.is_empty() && state.pending_approval.is_some() {
-        return handle_approval_key(state, key);
     }
     if key.modifiers.contains(KeyModifiers::ALT) && state.screen == Screen::Sessions {
         return handle_session_alt(state, key);
@@ -179,27 +176,6 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char(ch) => state.login_input.push(ch),
         _ => {}
     }
-    true
-}
-
-fn handle_approval_key(state: &mut AppState, key: KeyEvent) -> bool {
-    let untrusted = state.pending_approval.as_ref().is_some_and(|ask| ask.untrusted);
-    let reply = match key.code {
-        KeyCode::Char('y') => ApprovalReply::AllowOnce,
-        KeyCode::Char('a') if untrusted => {
-            state.toast = Some((
-                "always disabled for untrusted action".to_owned(),
-                Some("press y for once or n to deny".to_owned()),
-                true,
-            ));
-            return true;
-        }
-        KeyCode::Char('a') => ApprovalReply::AllowAlways,
-        KeyCode::Char('n') => ApprovalReply::Deny,
-        _ => return false,
-    };
-    state.close_approval();
-    state.push_action(UiAction::Approve(reply));
     true
 }
 

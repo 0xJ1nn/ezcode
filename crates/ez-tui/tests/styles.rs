@@ -1,6 +1,6 @@
 //! Style assertions for framed items, diff tints, user cards and session bars.
 
-use ez_core::{Look, ToolsStyle};
+use ez_core::{Look, Question, ToolsStyle};
 use ez_protocol::{MemberState, ModelId};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem};
@@ -154,8 +154,8 @@ fn session_frames_never_draw_a_left_bar() {
                 look,
             );
             state.pending_approval = Some(PendingApproval {
-                summary: "shell cargo test".to_owned(),
-                untrusted: false,
+                question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
+                open: false,
             });
             let buf = render_buf(&mut state, width, height);
             // A one-sided bar is a bar glyph stacked down one column; a single `▌` is the caret.

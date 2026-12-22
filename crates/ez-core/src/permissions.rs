@@ -1,8 +1,12 @@
 //! Permission checks for tool calls in Ask and Build modes with untrusted safeguards.
 
+use std::path::{Component, Path, PathBuf};
+
 use serde_json::Value;
 
+use crate::command_parts::command_parts;
 use crate::config::{PermissionMode, PermissionRules};
+use crate::question::Question;
 
 /// Outcome of evaluating a pending tool call against active policy rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,12 +19,7 @@ pub enum Decision {
         reason: String,
     },
     /// Prompt the user before running the tool.
-    Ask {
-        /// Short summary of what will happen.
-        summary: String,
-        /// When true, the UI must not offer "always allow".
-        untrusted: bool,
-    },
+    Ask(Question),
 }
 
 /// Metadata describing a tool invocation needing permission evaluation.
@@ -30,71 +29,90 @@ pub struct CallCheck<'a> {
     pub name: &'a str,
     /// JSON input arguments.
     pub input: &'a Value,
+    /// The project directory, so one file is one path however it is written.
+    pub cwd: &'a Path,
     /// True when the action originated from untrusted content (files, web pages, tool output).
     pub untrusted: bool,
 }
 
 /// Evaluates whether a tool call should proceed, ask, or be refused.
 pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decision {
-    let target = extract_target(call.name, call.input);
-    let rule_key = format!("{} {target}", call.name);
-    if rules
-        .deny
-        .iter()
-        .any(|pat| wildcard_match(pat, &target) || wildcard_match(pat, &rule_key))
-    {
+    let target = extract_target(call);
+    if is_denied(rules, call.name, &target) {
         return Decision::Deny {
-            reason: format!("blocked by deny rule for `{rule_key}`"),
+            reason: format!("blocked by deny rule for `{} {target}`", call.name),
         };
     }
+    let ask = |target: String| Decision::Ask(Question::new(call.name, target, call.input, call.untrusted));
     if call.untrusted {
-        return Decision::Ask {
-            summary: format!("untrusted suggestion: {rule_key}"),
-            untrusted: true,
-        };
+        return ask(target);
     }
-    if rules
-        .allow
-        .iter()
-        .any(|pat| wildcard_match(pat, &target) || wildcard_match(pat, &rule_key))
-    {
+    if is_allowed(rules, call.name, &target) {
         return Decision::Allow;
     }
     match call.name {
         "read" | "search" => Decision::Allow,
-        "git" => match call.input.get("action").and_then(Value::as_str) {
-            Some("status" | "diff" | "log" | "show" | "branch") => Decision::Allow,
-            _ => Decision::Ask {
-                summary: format!("git {target}"),
-                untrusted: false,
-            },
-        },
-        "edit" | "write" => match rules.mode {
-            PermissionMode::Build => Decision::Allow,
-            PermissionMode::Ask => Decision::Ask {
-                summary: format!("{} {target}", call.name),
-                untrusted: false,
-            },
-        },
-        _ => Decision::Ask {
-            summary: rule_key,
-            untrusted: false,
-        },
+        "git" if matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch") => Decision::Allow,
+        "edit" | "write" if rules.mode == PermissionMode::Build => Decision::Allow,
+        _ => ask(target),
     }
 }
 
-fn extract_target(name: &str, input: &Value) -> String {
-    match name {
-        "shell" => input.get("command").and_then(Value::as_str).unwrap_or("").to_owned(),
-        "web" => input
-            .get("url")
-            .or_else(|| input.get("query"))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned(),
-        "git" => input.get("action").and_then(Value::as_str).unwrap_or("").to_owned(),
-        _ => input.get("path").and_then(Value::as_str).unwrap_or("").to_owned(),
+/// A command is refused when any command inside it is.
+fn is_denied(rules: &PermissionRules, name: &str, target: &str) -> bool {
+    if matches_any(&rules.deny, name, target) {
+        return true;
     }
+    name == "shell"
+        && command_parts(target)
+            .parts
+            .iter()
+            .any(|part| matches_any(&rules.deny, name, part))
+}
+
+/// A command is allowed when it is written out in a rule, or when every command inside it is allowed.
+fn is_allowed(rules: &PermissionRules, name: &str, target: &str) -> bool {
+    if name != "shell" || rules.allow.iter().any(|rule| rule == target || rule == "*") {
+        return matches_any(&rules.allow, name, target);
+    }
+    let command = command_parts(target);
+    !command.hides_more
+        && !command.parts.is_empty()
+        && command.parts.iter().all(|part| matches_any(&rules.allow, name, part))
+}
+
+fn matches_any(patterns: &[String], name: &str, target: &str) -> bool {
+    let key = format!("{name} {target}");
+    patterns
+        .iter()
+        .any(|pattern| wildcard_match(pattern, target) || wildcard_match(pattern, &key))
+}
+
+fn extract_target(call: CallCheck<'_>) -> String {
+    let text = |key: &str| call.input.get(key).and_then(Value::as_str);
+    match call.name {
+        "shell" => text("command").unwrap_or_default().trim().to_owned(),
+        "web" => text("url").or_else(|| text("query")).unwrap_or_default().to_owned(),
+        "git" => text("action").unwrap_or_default().to_owned(),
+        _ => text("path")
+            .map(|path| project_path(call.cwd, path))
+            .unwrap_or_default(),
+    }
+}
+
+/// The path from the project's root, without `.` and `..`, so a rule cannot be dodged by spelling.
+fn project_path(cwd: &Path, path: &str) -> String {
+    let mut clean = PathBuf::new();
+    for part in Path::new(path).components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if matches!(clean.components().next_back(), Some(Component::Normal(_))) => {
+                clean.pop();
+            }
+            other => clean.push(other),
+        }
+    }
+    clean.strip_prefix(cwd).unwrap_or(&clean).display().to_string()
 }
 
 /// Simple `*` glob matcher supporting prefix, suffix, and contains patterns.

@@ -8,7 +8,7 @@ mod tool_text;
 
 pub use actions::{UiAction, UiUpdate};
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode, StyleChoices};
+use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices};
 use ez_models::Catalog;
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ratatui::layout::Rect;
@@ -139,10 +139,10 @@ pub struct OpenSession {
 /// A pending permission confirmation shown inline in the session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingApproval {
-    /// Human-readable description of the requested action.
-    pub summary: String,
-    /// True when the action originated from untrusted content (hides "always").
-    pub untrusted: bool,
+    /// What would run or change.
+    pub question: Question,
+    /// Whether everything it would do is shown, or only the start.
+    pub open: bool,
 }
 
 /// A clickable screen rectangle bound to a command or target.

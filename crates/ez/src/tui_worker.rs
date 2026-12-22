@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use ez_core::clock::{new_session_id, unix_secs};
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
-use ez_core::{ApprovalGate, ApprovalReply, EventBus, Session, SessionStore};
+use ez_core::{ApprovalGate, ApprovalReply, EventBus, Question, Session, SessionStore};
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::{Event, ModelId};
 use ez_tui::store::PendingApproval;
@@ -26,14 +26,14 @@ struct ChannelGate {
 }
 
 impl ApprovalGate for ChannelGate {
-    async fn approve(&self, summary: &str, untrusted: bool) -> ApprovalReply {
+    async fn approve(&self, question: &Question) -> ApprovalReply {
         let (tx, rx) = oneshot::channel();
         if let Ok(mut slot) = self.pending.lock() {
             *slot = Some(tx);
         }
         let _ = self.updates.send(UiUpdate::ApprovalRequest(PendingApproval {
-            summary: summary.to_owned(),
-            untrusted,
+            question: question.clone(),
+            open: false,
         }));
         rx.await.unwrap_or(ApprovalReply::Deny)
     }

@@ -2,9 +2,8 @@
   ⠴ billing webhooks ×    +                                                     
 ╭─━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────── turn 2 ─╮
 │                                                                              │
-│                                                                              │
-│ ● edit  billing/webhooks.rs  +2 −1                           full diff  1.0s ┃
-│   └  38      const evt = parse(body)                                         ┃
+│ ● edit  billing/webhooks.rs  +2 −1                           full diff  1.0s │
+│   └  38      const evt = parse(body)                                         │
 │      39  −  if (!evt) return                                                 ┃
 │      39  +  if (await seen(evt.id)) return ok()                              ┃
 │      40  +  await remember(evt.id)                                           ┃
@@ -13,12 +12,13 @@
 │ Each webhook now stores its event id before mutating state.                  ┃
 │                                                                              ┃
 │ ╭─ ● solo   builder   needs you ───────────────────────────────────────────╮ ┃
-│ │ wants to run  shell cargo test                                           │ ┃
+│ │ wants to run  cargo test                                                 │ ┃
+│ │ in ~/checkout                                                            │ ┃
 │ │                                                                          │ ┃
 │ │  y allow once   a  always  n  no  d  details                             │ ┃
 │ ╰──────────────────────────────────────────────────────────────────────────╯ ┃
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭──────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌y to allow, or type to reply                                           │
+│ ez › ▌y then enter to allow, or type to reply                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
   Build ▾   claude-sonnet-5-5 ▾                                   $0.25    /  ? 

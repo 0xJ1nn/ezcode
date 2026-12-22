@@ -15,7 +15,8 @@
 │ Each webhook now stores its event id before mutating state.                           │                               
 │                                                                                       │                               
 │ ╭─ ● solo   builder   needs you ────────────────────────────────────────────────────╮ │                               
-│ │ wants to run  shell cargo test                                                    │ │                               
+│ │ wants to run  cargo test                                                          │ │                               
+│ │ in ~/checkout                                                                     │ │                               
 │ │                                                                                   │ │                               
 │ │  y allow once   a  always  n  no  d  details                                      │ │                               
 │ ╰───────────────────────────────────────────────────────────────────────────────────╯ │                               
@@ -32,9 +33,8 @@
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
-│                                                                                       │                               
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
 ╭───────────────────────────────────────────────────────────────────────────────────────╮                               
-│ ez › ▌y to allow, or type to reply                                                    │                               
+│ ez › ▌y then enter to allow, or type to reply                                         │                               
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
   Build ▾   claude-sonnet-5-5 ▾                                             ━━━━━━━━ 42%   $0.25    / commands   ? help 
