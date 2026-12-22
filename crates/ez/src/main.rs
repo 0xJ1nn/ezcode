@@ -17,6 +17,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use ez_core::{Config, Loaded};
+use ez_models::ModelEntry;
 use ez_protocol::ModelId;
 use ez_tui::{AppState, Screen, render_offscreen, run_tui_with_bridge};
 
@@ -210,7 +211,19 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.while_working = cfg.while_working;
     state.panels.left = cfg.left_panel;
     state.panels.right = cfg.right_panel;
-    state.known_window = cfg.context_window.map(|window| (state.view.model.clone(), window));
+    if !cfg.model.is_empty() {
+        state.own_model = Some(ModelEntry {
+            provider: cfg.provider.clone(),
+            id: cfg.model.clone(),
+            label: cfg.model.clone(),
+            context_window: cfg.context_window.unwrap_or(0),
+            input_per_million: None,
+            output_per_million: None,
+            cache_read_per_million: None,
+            local: false,
+            supports_tools: true,
+        });
+    }
     state.view.branch = branch::branch(cwd);
     if let Some(id) = &resume_id {
         state.open_session(id);
@@ -218,6 +231,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     if !ignored.is_empty() {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
     }
+    state.keep_own_model();
     let (bridge, host) = host::start(host::Start {
         cfg,
         saved,

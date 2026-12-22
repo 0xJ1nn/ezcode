@@ -1,5 +1,6 @@
 //! Opening, reopening and closing sessions.
 
+use ez_core::Setting;
 use ez_protocol::{Event, MemberState};
 
 use crate::store::events::Now;
@@ -7,6 +8,13 @@ use crate::store::sending::start_with;
 use crate::store::{AppState, Screen, SessionView, TranscriptItem, UiAction};
 
 impl AppState {
+    /// Starts working. The quick start has been seen, so it does not come again.
+    pub fn leave_quick_start(&mut self) {
+        self.screen = Screen::Session;
+        self.onboarded = true;
+        self.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
+    }
+
     /// Shows an empty session in a tab of its own.
     pub fn new_session(&mut self) {
         let (cwd, model) = self.start.clone();

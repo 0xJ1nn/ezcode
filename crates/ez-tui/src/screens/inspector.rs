@@ -124,10 +124,10 @@ fn draw_now(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) ->
         pal.dim()
     };
     let width = usize::from(area.width.saturating_sub(4));
-    let turns = vec![
-        ("turn ".to_owned(), pal.dim()),
-        (state.view.turns().to_string(), pal.ink()),
-    ];
+    let turns = match state.view.turns() {
+        0 => Vec::new(),
+        turns => vec![("turn ".to_owned(), pal.dim()), (turns.to_string(), pal.ink())],
+    };
     let mut rows: Vec<Segs> = Vec::new();
     if active {
         if let Some(step) = running_step(state) {

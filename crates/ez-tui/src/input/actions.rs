@@ -48,8 +48,8 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             true
         }
         (Screen::Login, KeyCode::Char('k') | KeyCode::Enter) => {
-            let sel = state.selected % PROVIDERS.len();
-            if PROVIDERS[sel].0 == "ollama" {
+            let providers = state.providers();
+            if providers.get(state.selected).is_some_and(|(name, _)| name == "ollama") {
                 state.toast = Some((
                     "ollama runs locally".to_owned(),
                     Some("no key needed".to_owned()),
@@ -64,6 +64,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         (Screen::Models, KeyCode::Tab) => {
             state.tab = (state.tab + 1) % 3;
             state.selected = 0;
+            state.query.clear();
             true
         }
         (Screen::Models, KeyCode::Enter) => {
@@ -137,6 +138,12 @@ pub fn advance_onboarding(state: &mut AppState) {
         state.screen = Screen::Home;
     } else {
         state.tab += 1;
+        // The model step rests on "Pick later": which model, and whether to pay, is not for ez to suggest.
+        state.selected = if state.tab == 1 {
+            Catalog::default_sets().len()
+        } else {
+            0
+        };
     }
 }
 
@@ -169,7 +176,7 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
         }
         KeyCode::Enter => {
             let secret = state.login_input.trim().to_owned();
-            let provider = PROVIDERS[state.selected % PROVIDERS.len()].0.to_owned();
+            let provider = state.providers().swap_remove(state.selected).0;
             state.login_input.clear();
             state.login_editing = false;
             if !secret.is_empty() {
@@ -229,29 +236,31 @@ fn save_setting(state: &mut AppState, setting: Setting) {
     state.toast = Some(("settings saved".to_owned(), Some("config.jsonc".to_owned()), false));
 }
 
-fn activate_model_selection(state: &mut AppState) {
-    let tab = state.tab % 3;
-    if tab == 0 {
-        let sets = Catalog::default_sets();
-        if let Some(set) = sets.get(state.selected.min(sets.len().saturating_sub(1))) {
-            apply_model_switch(state, set.primary.clone());
-            state.screen = Screen::Session;
+pub(super) fn activate_model_selection(state: &mut AppState) {
+    let picked = match state.tab % 3 {
+        0 => Catalog::default_sets()
+            .get(state.selected)
+            .map(|set| set.primary.clone()),
+        1 => state.models_found().get(state.selected).map(|entry| entry.model_id()),
+        _ => {
+            state.screen = Screen::Login;
+            return;
         }
-    } else if tab == 1 {
-        let items: Vec<_> = state.catalog.entries.values().collect();
-        if let Some(entry) = items.get(state.selected.min(items.len().saturating_sub(1))) {
-            apply_model_switch(state, entry.model_id());
-            state.screen = Screen::Session;
-        }
-    } else {
-        state.selected = (state.selected % 6).min(PROVIDERS.len().saturating_sub(1));
-        state.screen = Screen::Login;
+    };
+    if let Some(model) = picked {
+        apply_model_switch(state, model);
+        state.query.clear();
+        state.screen = Screen::Session;
     }
 }
 
 fn apply_model_switch(state: &mut AppState, next: ModelId) {
     if next == state.view.model {
         return;
+    }
+    if state.start.1.id.is_empty() {
+        // The first model ever picked is the one to start with from now on.
+        state.push_action(UiAction::Save(vec![Setting::Model(next.clone())]));
     }
     state.start.1 = next.clone();
     state.view.model = next.clone();

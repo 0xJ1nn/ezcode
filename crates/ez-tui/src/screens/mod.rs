@@ -12,6 +12,8 @@ pub mod help;
 pub mod home_column;
 pub mod home_intro;
 mod inspector;
+pub mod login;
+pub mod models;
 mod queue_dock;
 pub mod rewind;
 pub mod session;
@@ -45,8 +47,8 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Home => home_intro::draw_home(buf, area, state, pal),
         Screen::Session => session::draw_session(buf, area, state, pal),
         Screen::Palette => dialogs::draw_palette(buf, area, state, pal),
-        Screen::Models => dialogs::draw_models(buf, area, state, pal),
-        Screen::Login => dialogs::draw_login(buf, area, state, pal),
+        Screen::Models => models::draw_models(buf, area, state, pal),
+        Screen::Login => login::draw_login(buf, area, state, pal),
         Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
         Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
         Screen::Diff => diff::draw_diff(buf, area, state, pal),

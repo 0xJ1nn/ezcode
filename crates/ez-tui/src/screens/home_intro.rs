@@ -5,6 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::modes;
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
@@ -64,22 +65,32 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     let ready = format!("ez is ready in {}", state.view.cwd);
     put_center(buf, area.x, area.width, y, &[(&ready, pal.ink_bold())]);
     y += 2;
-    let model_text = format!("{}/{}", state.view.model.provider, state.view.model.id);
+    let model_text = if state.view.model.id.is_empty() {
+        "pick a model or a local server".to_owned()
+    } else {
+        format!("{}/{}", state.view.model.provider, state.view.model.id)
+    };
     for (k, v) in [
         ("model", model_text.as_str()),
-        ("permissions", "ask before commands"),
-        ("layout", "auto (compact to wide)"),
+        ("permissions", modes::spec(state.default_mode).note),
+        ("layout", "fits the window"),
         ("look", look_label(state.look)),
     ] {
         put_str(buf, mx + 2, y, 14, k, pal.dim());
         put_str(buf, mx + 16, y, mw.saturating_sub(18), v, pal.ink());
+        if k == "model" {
+            state.add_hit(Rect::new(mx + 2, y, mw.saturating_sub(4), 1), "bar:model");
+        }
         y += 1;
     }
     let prompt_bottom = (y + 4).min(area.y + area.height - 4);
     prompt::draw(buf, mx, prompt_bottom, mw, state, pal, false);
-    let mut bx = button(buf, mx + 2, prompt_bottom + 1, "⏎", "start", true, pal) + 2;
-    bx = button(buf, bx, prompt_bottom + 1, "c", "customize", false, pal) + 2;
-    button(buf, bx, prompt_bottom + 1, "i", "import", false, pal);
+    let row = prompt_bottom + 1;
+    let start = button(buf, mx + 2, row, "⏎", "start", true, pal);
+    let end = button(buf, start + 2, row, "", "customize", false, pal);
+    state.add_hit(Rect::new(mx + 2, row, start - (mx + 2), 1), "key:start");
+    state.add_hit(Rect::new(start + 2, row, end - (start + 2), 1), "key:setup");
+    put_str(buf, end + 2, row, mw, "or /setup", pal.line());
 }
 
 /// Renders the 7-step Onboarding screen (`ez setup`).

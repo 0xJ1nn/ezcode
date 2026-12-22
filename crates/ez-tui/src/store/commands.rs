@@ -40,7 +40,10 @@ impl AppState {
                 self.selected = 1;
                 self.tell(SessionAction::ListRewind);
             }
-            CommandId::Models => self.screen = Screen::Models,
+            CommandId::Models => {
+                self.screen = Screen::Models;
+                self.tab = 0;
+            }
             CommandId::Login => self.screen = Screen::Login,
             CommandId::Usage => self.screen = Screen::Usage,
             CommandId::Context => self.screen = Screen::Context,
@@ -50,6 +53,10 @@ impl AppState {
             CommandId::Settings => self.screen = Screen::Settings,
             CommandId::Keys => {
                 self.screen = Screen::Keys;
+                self.tab = 0;
+            }
+            CommandId::Setup => {
+                self.screen = Screen::Onboarding;
                 self.tab = 0;
             }
             CommandId::Doctor => {

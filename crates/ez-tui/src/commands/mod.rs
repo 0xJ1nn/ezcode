@@ -49,6 +49,8 @@ pub enum CommandId {
     Usage,
     /// Open Context screen.
     Context,
+    /// Go through setup again.
+    Setup,
     /// See what the session changed.
     Diff,
     /// Have the changes committed.
@@ -297,6 +299,15 @@ pub const COMMANDS: &[CommandSpec] = &[
         click_target: "key:keys",
         slash: "/keys",
         description: "help, commands and shortcuts",
+    },
+    CommandSpec {
+        id: CommandId::Setup,
+        group: CommandGroup::Ez,
+        label: "setup",
+        key: "alt+o",
+        click_target: "key:setup",
+        slash: "/setup",
+        description: "go through setup again",
     },
     CommandSpec {
         id: CommandId::Doctor,

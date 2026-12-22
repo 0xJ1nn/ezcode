@@ -7,12 +7,17 @@ use crate::prompt::wrap::wrap;
 use crate::store::PendingApproval;
 use crate::theme::{Hue, Palette};
 
-pub(super) fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bool, pal: Palette) {
+pub(super) fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bool, width: usize, pal: Palette) {
     let title = vec![("✗ ".to_owned(), pal.err()), ("error".to_owned(), pal.ink_bold())];
-    let mut rows = vec![FrameRow {
-        segs: vec![(message.to_owned(), pal.soft())],
-        bg: None,
-    }];
+    let wrapped = wrap(message, 0, width.saturating_sub(4).max(8));
+    let mut rows: Vec<FrameRow> = wrapped
+        .lines
+        .into_iter()
+        .map(|line| FrameRow {
+            segs: vec![(line, pal.soft())],
+            bg: None,
+        })
+        .collect();
     if retryable {
         rows.push(FrameRow {
             segs: Vec::new(),

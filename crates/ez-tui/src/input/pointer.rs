@@ -5,7 +5,7 @@ use ez_core::{Setting, WhileWorking};
 use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
-use crate::input::actions::{activate_rewind, advance_onboarding};
+use crate::input::actions::{activate_model_selection, activate_rewind, advance_onboarding};
 use crate::input::diff::{handle_diff_click, scroll};
 use crate::input::{answers, handle_enter};
 use crate::markdown::nth_code;
@@ -130,6 +130,15 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     }
     if let Some(index) = target.strip_prefix("at:").and_then(|index| index.parse().ok()) {
         files::accept(state, index);
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("models:") {
+        handle_models(state, rest);
+        return;
+    }
+    if let Some(index) = target.strip_prefix("login:row:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        state.login_editing = false;
         return;
     }
     if target == "tab:close" {
@@ -278,5 +287,26 @@ fn handle_turn(state: &mut AppState, action: &str) {
             state.push_action(UiAction::ForkSession(id));
         }
         _ => {}
+    }
+}
+
+/// A click in the model picker: a tab, a row, or the button.
+fn handle_models(state: &mut AppState, target: &str) {
+    match target.split_once(':') {
+        Some(("tab", index)) => {
+            state.tab = index.parse().unwrap_or(0);
+            state.selected = 0;
+            state.query.clear();
+        }
+        Some(("row", index)) => {
+            let index = index.parse().unwrap_or(0);
+            // The first click picks the row, the next one uses it.
+            if state.selected == index {
+                activate_model_selection(state);
+            } else {
+                state.selected = index;
+            }
+        }
+        _ => activate_model_selection(state),
     }
 }

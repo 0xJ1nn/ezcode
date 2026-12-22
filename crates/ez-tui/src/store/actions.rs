@@ -80,6 +80,8 @@ pub enum UiUpdate {
     Changes(String, Vec<FileDiff>),
     /// The files of the project the session with this id works in.
     ProjectFiles(String, Vec<String>),
+    /// A message the session with this id could not send.
+    GiveBack(String, String),
     /// A copy of a session was made, with this id.
     Forked(String),
     /// The branch the session with this id works on.

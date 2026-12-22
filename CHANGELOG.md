@@ -36,5 +36,6 @@ version and date, and its text becomes the GitHub release notes.
 - `^f` finds text in the session, folded outputs included, lights every match and steps through them. (#109)
 - When a provider refuses a request, its own reason is shown, never with your key in it. An empty account is no longer retried as if the provider were busy. (#113)
 - `ez` opens without waiting for saved sessions or the health check to be read. (#113)
+- A fresh start picks no model for you: the first message opens the picker and waits. The picker searches every model as you type and works by click. A message that could not be sent comes back to the prompt, long errors are shown to the end, and `/setup` goes through setup again. (#114)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

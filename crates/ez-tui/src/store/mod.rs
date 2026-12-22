@@ -7,6 +7,7 @@ mod events;
 mod find;
 pub mod input_buf;
 mod item;
+mod models;
 mod numbers;
 mod opening;
 mod rewind;
@@ -27,7 +28,7 @@ pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
 
 use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, WhileWorking};
-use ez_models::Catalog;
+use ez_models::{Catalog, ModelEntry};
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
 
@@ -130,8 +131,8 @@ pub struct AppState {
     pub escaped_ms: Option<u64>,
     /// Which side panels show.
     pub panels: Panels,
-    /// The configured model and how many tokens it holds, when the config says so.
-    pub known_window: Option<(ModelId, u64)>,
+    /// The configured model, when no catalog knows it.
+    pub own_model: Option<ModelEntry>,
     /// The session on screen.
     pub view: SessionView,
     /// The other open sessions, and the order of their tabs.
@@ -218,7 +219,7 @@ impl AppState {
             quit_armed_ms: None,
             escaped_ms: None,
             panels: Panels::default(),
-            known_window: None,
+            own_model: None,
             tick_ms: 0,
             viewport_width: 80,
             viewport_height: 24,

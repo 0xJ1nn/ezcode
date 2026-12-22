@@ -19,7 +19,7 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         Some(window) => format!(" · {} of {}", fmt_short(used), fmt_short(window)),
         None => format!(" · {}", fmt_short(used)),
     };
-    let model = state.view.model.id.clone();
+    let model = state.model_name().to_owned();
     let inner = rounded_box(
         buf,
         Rect::new(area.x, area.y + 1, area.width, area.height - 2),

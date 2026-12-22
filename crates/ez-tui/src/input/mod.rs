@@ -134,6 +134,7 @@ fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('x') => CommandId::Context,
         KeyCode::Char('g') => CommandId::Loaders,
         KeyCode::Char('d') => CommandId::Doctor,
+        KeyCode::Char('o') => CommandId::Setup,
         KeyCode::Char('h') => CommandId::Home,
         KeyCode::Char('l') => CommandId::Login,
         KeyCode::Char(',') => CommandId::Settings,
@@ -284,7 +285,7 @@ fn handle_enter(state: &mut AppState, how: Send) {
         return;
     }
     if state.screen == Screen::QuickStart {
-        state.screen = Screen::Session;
+        state.leave_quick_start();
     }
     if prompt_screen(state.screen)
         && let Some(cmd) = slash::selected(state)
@@ -313,7 +314,9 @@ fn handle_enter(state: &mut AppState, how: Send) {
 }
 
 fn is_text_filter_screen(state: &AppState) -> bool {
-    matches!(state.screen, Screen::Palette | Screen::Sessions) || (state.screen == Screen::Keys && state.tab == 0)
+    matches!(state.screen, Screen::Palette | Screen::Sessions)
+        || (state.screen == Screen::Models && state.tab % 3 == 1)
+        || (state.screen == Screen::Keys && state.tab == 0)
 }
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
