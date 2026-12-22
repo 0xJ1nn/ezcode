@@ -5,6 +5,7 @@ use ez_core::clock::new_session_id;
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 
 use crate::prompt::paste::PasteTag;
+use crate::screens::DrawnItems;
 use crate::store::{PendingApproval, RewindPoint, TranscriptItem};
 
 /// What a session nobody has written in is called.
@@ -67,6 +68,8 @@ pub struct SessionView {
     pub turn_start_usage: TokenUsage,
     /// Cost before the active turn started.
     pub turn_start_cost: f64,
+    /// How the finished items look, kept between frames.
+    pub drawn: DrawnItems,
     /// Whether a turn ended while another session was on screen.
     pub done_unseen: bool,
 }
@@ -112,6 +115,7 @@ impl SessionView {
             turn_started_ms: None,
             turn_start_usage: none,
             turn_start_cost: 0.0,
+            drawn: DrawnItems::default(),
             done_unseen: false,
         }
     }

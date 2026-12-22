@@ -7,6 +7,7 @@ use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 
 mod frame;
+mod shots;
 
 fn working() -> AppState {
     let model = ModelId {
@@ -153,8 +154,8 @@ fn the_ways_to_send_show_only_while_a_turn_runs() {
     ];
     state.view.steering = vec!["use the existing retry helper".to_owned()];
     write(&mut state, "add a retry test for bad signatures");
-    frame::snapshot_screen("queue_and_steer", &mut state, 120, 40);
-    frame::snapshot_screen("queue_and_steer", &mut state, 80, 24);
+    shots::snapshot_screen("queue_and_steer", &mut state, 120, 40);
+    shots::snapshot_screen("queue_and_steer", &mut state, 80, 24);
     status(&mut state, MemberState::Idle);
     let text = frame::rows(&mut state, 120, 40).concat();
     assert!(!text.contains("steer now") || !state.view.queued.is_empty());

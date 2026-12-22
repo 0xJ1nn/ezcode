@@ -1,6 +1,6 @@
 //! Full-screen terminal event loop driving ratatui and crossterm.
 
-use std::io;
+use std::io::{self, Write};
 use std::time::{Duration, Instant};
 
 use crossterm::event::{
@@ -12,7 +12,7 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use tokio::sync::mpsc;
 
-use crate::input::{handle_key, handle_mouse};
+use crate::input::{handle_key, handle_mouse, osc52_sequence};
 use crate::screens::render;
 use crate::screens::setup_doctor::format_exit_recap;
 use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
@@ -57,20 +57,24 @@ fn event_loop(
 ) -> io::Result<()> {
     let tick_rate = Duration::from_millis(62);
     let mut shown = ShownToast::default();
+    let mut redraw = Redraw::default();
     loop {
         state.tick_ms = started.elapsed().as_millis() as u64;
         state.now_unix = ez_core::clock::unix_secs();
-        drain_updates(state, &mut bridge.updates);
+        redraw.now |= drain_updates(state, &mut bridge.updates);
         flush_actions(state, &bridge.actions);
         shown.expire(state);
-        terminal.draw(|frame| {
-            let area = frame.area();
-            render(frame.buffer_mut(), area, state);
-        })?;
+        if redraw.due(state) {
+            terminal.draw(|frame| {
+                let area = frame.area();
+                render(frame.buffer_mut(), area, state);
+            })?;
+        }
         if state.should_quit {
             return Ok(());
         }
         if event::poll(tick_rate)? {
+            redraw.now = true;
             match event::read()? {
                 TermEvent::Key(key) => handle_key(state, key),
                 TermEvent::Mouse(mouse) => handle_mouse(state, mouse),
@@ -79,6 +83,38 @@ fn event_loop(
             }
             flush_actions(state, &bridge.actions);
         }
+    }
+}
+
+/// Decides when a frame is worth drawing: something happened, something moves, or the ages of
+/// sessions are due to change. Waiting costs next to nothing that way.
+struct Redraw {
+    now: bool,
+    last_ms: u64,
+    moving: bool,
+}
+
+impl Default for Redraw {
+    fn default() -> Self {
+        Self {
+            now: true,
+            last_ms: 0,
+            moving: true,
+        }
+    }
+}
+
+impl Redraw {
+    fn due(&mut self, state: &AppState) -> bool {
+        let moving = state.is_moving();
+        // One more frame after the last move, so nothing is left half way.
+        let due = self.now || moving || self.moving || state.tick_ms.saturating_sub(self.last_ms) >= 30_000;
+        self.moving = moving;
+        if due {
+            self.now = false;
+            self.last_ms = state.tick_ms;
+        }
+        due
     }
 }
 
@@ -104,8 +140,11 @@ impl ShownToast {
     }
 }
 
-fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiUpdate>) {
+/// Takes in everything the host sent, and says whether there was anything.
+fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiUpdate>) -> bool {
+    let mut any = false;
     while let Ok(update) = updates.try_recv() {
+        any = true;
         match update {
             UiUpdate::Event(event) => state.apply_event(event),
             UiUpdate::Ask(id, ask) => {
@@ -136,10 +175,16 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
         }
     }
     state.send_queued();
+    any
 }
 
 fn flush_actions(state: &mut AppState, tx: &mpsc::UnboundedSender<UiAction>) {
     for action in state.pending_actions.drain(..) {
+        if let UiAction::Copy(text) = &action {
+            // The terminal's own clipboard, which also reaches the user's machine over SSH.
+            let _ = io::stdout().write_all(osc52_sequence(text).as_bytes());
+            let _ = io::stdout().flush();
+        }
         let _ = tx.send(action);
     }
 }

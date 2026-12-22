@@ -8,6 +8,7 @@ use ez_tui::screens::setup_doctor::format_exit_recap;
 use ez_tui::store::{AppState, Screen, UiAction};
 
 mod frame;
+mod shots;
 
 fn session(provider: &str, model: &str) -> AppState {
     let model = ModelId {
@@ -87,7 +88,7 @@ fn context_is_the_last_reply_and_cost_is_all_of_them() {
 fn the_header_buttons_turn_the_panels_on_and_off_and_the_choice_is_kept() {
     let mut state = session("fake", "scripted");
     replied(&mut state, 1_000, 3_000, 200);
-    frame::snapshot_screen("panels_default", &mut state, 120, 40);
+    shots::snapshot_screen("panels_default", &mut state, 120, 40);
     click(&mut state, 1);
     assert_eq!(state.pending_actions, [UiAction::Save(vec![Setting::LeftPanel(true)])]);
     let _ = frame::rows(&mut state, 120, 40);
@@ -96,7 +97,7 @@ fn the_header_buttons_turn_the_panels_on_and_off_and_the_choice_is_kept() {
         state.pending_actions[1],
         UiAction::Save(vec![Setting::RightPanel(false)])
     );
-    frame::snapshot_screen("panels_left_only", &mut state, 120, 40);
+    shots::snapshot_screen("panels_left_only", &mut state, 120, 40);
 }
 
 #[test]

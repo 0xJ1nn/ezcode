@@ -191,6 +191,7 @@ impl SessionView {
                     |item: &TranscriptItem| matches!(item, TranscriptItem::User { id, .. } if *id == message_id);
                 if let Some(at) = self.transcript.iter().position(hidden) {
                     self.transcript.truncate(at);
+                    self.drawn.clear();
                     self.context_from = self.context_from.min(at);
                 }
                 self.transcript.push(TranscriptItem::Notice {

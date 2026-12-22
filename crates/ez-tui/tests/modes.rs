@@ -8,6 +8,7 @@ use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, Transcript
 use serde_json::Value;
 
 mod frame;
+mod shots;
 
 fn session() -> AppState {
     let model = ModelId {
@@ -49,9 +50,9 @@ fn click(state: &mut AppState, target: &str) {
 #[test]
 fn the_menu_opens_from_the_bar_and_picks_with_a_click() {
     let mut state = session();
-    frame::snapshot_screen("mode_closed", &mut state, 100, 24);
+    shots::snapshot_screen("mode_closed", &mut state, 100, 24);
     click(&mut state, "bar:mode");
-    frame::snapshot_screen("mode_menu", &mut state, 100, 24);
+    shots::snapshot_screen("mode_menu", &mut state, 100, 24);
     click(&mut state, "mode:2");
     assert_eq!(state.pending_actions, [set(PermissionMode::Auto)]);
     assert!(state.mode_menu.is_none());

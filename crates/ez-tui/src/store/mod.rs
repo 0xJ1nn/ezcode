@@ -228,6 +228,16 @@ impl AppState {
         }
     }
 
+    /// Whether anything on screen moves by itself.
+    pub fn is_moving(&self) -> bool {
+        let object = matches!(self.screen, Screen::Home | Screen::QuickStart | Screen::Onboarding)
+            || (self.screen == Screen::Session && self.view.is_empty());
+        self.toast.is_some()
+            || matches!(self.screen, Screen::Intro | Screen::Loaders)
+            || (object && self.motion == Motion::Full)
+            || self.sessions_open().any(SessionView::is_busy)
+    }
+
     /// Asks the session on screen to do something.
     pub fn tell(&mut self, action: SessionAction) {
         if matches!(
@@ -249,6 +259,18 @@ impl AppState {
             self.view.close_approval(self.tick_ms);
         }
         self.tell(SessionAction::SetMode(mode));
+    }
+
+    /// Puts text on the clipboard and says so.
+    pub fn copy(&mut self, text: String) {
+        let lines = text.lines().count();
+        let what = if lines == 1 {
+            "1 line".to_owned()
+        } else {
+            format!("{lines} lines")
+        };
+        self.toast = Some(("copied".to_owned(), Some(what), false));
+        self.push_action(UiAction::Copy(text));
     }
 
     /// Queues a `UiAction` for the host worker to execute.

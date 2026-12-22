@@ -3,6 +3,7 @@
 pub mod context;
 pub mod dialogs;
 pub mod dialogs_sessions;
+mod drawn;
 pub mod header;
 pub mod help;
 pub mod home_column;
@@ -16,9 +17,9 @@ pub mod settings;
 pub mod setup_doctor;
 pub mod tools;
 pub mod transcript_approval;
-pub mod transcript_markdown;
 pub mod transcript_view;
 
+pub use drawn::DrawnItems;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 

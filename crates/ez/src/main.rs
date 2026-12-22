@@ -2,6 +2,7 @@
 
 mod args;
 mod branch;
+mod clipboard;
 mod commands;
 mod headless;
 mod host;

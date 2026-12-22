@@ -28,6 +28,8 @@ pub enum UiAction {
     ForkSession(String),
     /// Delete a saved session.
     DeleteSession(String),
+    /// Put text on the clipboard.
+    Copy(String),
     /// Refresh terminal, config, tool, and key diagnostics.
     RerunDoctor,
 }
