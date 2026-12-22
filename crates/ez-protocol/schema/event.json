@@ -159,6 +159,39 @@
       ]
     },
     {
+      "description": "The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "The identifier the reply's chunks carried.",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model that wrote it, the only one it means anything to.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "reply": {
+          "description": "What to send back, in the shape of that provider's API."
+        },
+        "session_id": {
+          "description": "The session the reply belongs to.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "reply.kept"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message_id",
+        "model",
+        "reply"
+      ]
+    },
+    {
       "description": "A crew member changed what it is doing.",
       "type": "object",
       "properties": {

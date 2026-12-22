@@ -54,7 +54,13 @@ impl GoogleGemini {
 impl Provider for GoogleGemini {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
         let decoder = GeminiDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
+        reply_stream(
+            &self.provider,
+            &self.api_key,
+            &request.model,
+            self.build_request(&request),
+            decoder,
+        )
     }
 }
 
@@ -62,6 +68,8 @@ impl Provider for GoogleGemini {
 pub struct GeminiDecoder {
     parser: SseParser,
     calls: Vec<PendingCall>,
+    /// Every part of the reply as it came, for sending signed thoughts back.
+    parts: Vec<Value>,
     /// Whether the model said it was done; a stream that ends before that was cut off.
     done: bool,
     reply: ReplyEvents,
@@ -73,6 +81,7 @@ impl GeminiDecoder {
         Self {
             parser: SseParser::new(),
             calls: Vec::new(),
+            parts: Vec::new(),
             done: false,
             reply: ReplyEvents::new(provider, session_id, message_id),
         }
@@ -116,6 +125,7 @@ impl GeminiDecoder {
         }
         let parts = candidate.pointer("/content/parts").and_then(Value::as_array);
         for part in parts.into_iter().flatten() {
+            self.parts.push(part.clone());
             self.part(part);
         }
     }
@@ -150,7 +160,10 @@ impl ReplyDecoder for GeminiDecoder {
             self.handle_data(&event.data);
         }
         if self.done {
-            self.reply.complete(std::mem::take(&mut self.calls));
+            let parts = std::mem::take(&mut self.parts);
+            let signed = parts.iter().any(|part| part.get("thoughtSignature").is_some());
+            let kept = signed.then_some(Value::Array(parts));
+            self.reply.complete(std::mem::take(&mut self.calls), kept);
         } else {
             self.reply.cut_off();
         }

@@ -3,7 +3,8 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
-use crate::provider::{Message, Request};
+use crate::provider::{KeptReply, Message, Request};
+use crate::turns::add_turn;
 
 /// Builds an Anthropic Messages JSON body with ephemeral cache breakpoints on system and tools.
 pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
@@ -13,9 +14,18 @@ pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
         match message {
             Message::System { text } => system_blocks.push(json!({ "type": "text", "text": text })),
             Message::User { text } => {
-                messages.push(json!({ "role": "user", "content": [{ "type": "text", "text": text }] }));
+                add_turn(
+                    &mut messages,
+                    "user",
+                    "content",
+                    vec![json!({ "type": "text", "text": text })],
+                );
             }
-            Message::Model { text, calls } => {
+            Message::Model { text, calls, kept } => {
+                if let Some(Value::Array(blocks)) = KeptReply::for_model(kept.as_ref(), &request.model) {
+                    add_turn(&mut messages, "assistant", "content", blocks.clone());
+                    continue;
+                }
                 let mut content = Vec::new();
                 if !text.is_empty() {
                     content.push(json!({ "type": "text", "text": text }));
@@ -28,7 +38,7 @@ pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
                         "input": call.input,
                     }));
                 }
-                messages.push(json!({ "role": "assistant", "content": content }));
+                add_turn(&mut messages, "assistant", "content", content);
             }
             Message::Tool { call_id, result } => {
                 let (content, is_error) = match result {
@@ -38,15 +48,17 @@ pub fn anthropic_body(request: &Request, max_tokens: u64) -> Value {
                     },
                     ToolResult::Error { message } => (message.clone(), true),
                 };
-                messages.push(json!({
-                    "role": "user",
-                    "content": [{
+                add_turn(
+                    &mut messages,
+                    "user",
+                    "content",
+                    vec![json!({
                         "type": "tool_result",
                         "tool_use_id": call_id,
                         "content": content,
                         "is_error": is_error,
-                    }],
-                }));
+                    })],
+                );
             }
         }
     }

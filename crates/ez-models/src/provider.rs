@@ -23,6 +23,8 @@ pub enum Message {
         text: String,
         /// The tools it called, in the order it called them.
         calls: Vec<ToolCall>,
+        /// The reply as the provider wrote it, when it wants it back that way.
+        kept: Option<KeptReply>,
     },
     /// What one of the model's tool calls produced.
     Tool {
@@ -31,6 +33,22 @@ pub enum Message {
         /// How the call ended.
         result: ToolResult,
     },
+}
+
+/// A reply in the form of the provider that wrote it: signed thinking, encrypted reasoning and the like.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptReply {
+    /// The model that wrote it.
+    pub model: ModelId,
+    /// What to send back, in the shape of that provider's API.
+    pub reply: Value,
+}
+
+impl KeptReply {
+    /// What to send back to `model`. Nothing when another model wrote it, which could not read it.
+    pub(crate) fn for_model<'a>(kept: Option<&'a Self>, model: &ModelId) -> Option<&'a Value> {
+        kept.filter(|kept| kept.model == *model).map(|kept| &kept.reply)
+    }
 }
 
 /// A tool call the model made on an earlier turn.

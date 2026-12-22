@@ -2,7 +2,7 @@
 
 use std::future::poll_fn;
 
-use ez_models::ToolCall;
+use ez_models::{KeptReply, ToolCall};
 use ez_protocol::{Event, TokenUsage};
 use futures_core::Stream;
 use tokio_util::sync::CancellationToken;
@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) struct Reply {
     pub text: String,
     pub calls: Vec<ToolCall>,
+    pub kept: Option<KeptReply>,
     pub usage: Option<TokenUsage>,
 }
 
@@ -57,6 +58,14 @@ pub(crate) async fn read_reply(
                 name: name.clone(),
                 input: input.clone(),
             }),
+            Event::ReplyKept {
+                model, reply: whole, ..
+            } => {
+                reply.kept = Some(KeptReply {
+                    model: model.clone(),
+                    reply: whole.clone(),
+                });
+            }
             Event::MessageDone { usage, .. } => reply.usage = Some(*usage),
             Event::SessionError { message, retryable, .. } => {
                 let end = StreamEnd::Failed {

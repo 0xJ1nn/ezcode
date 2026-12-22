@@ -53,7 +53,13 @@ impl OpenAiResponses {
 impl Provider for OpenAiResponses {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
         let decoder = ResponsesDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
+        reply_stream(
+            &self.provider,
+            &self.api_key,
+            &request.model,
+            self.build_request(&request),
+            decoder,
+        )
     }
 }
 
@@ -62,6 +68,8 @@ pub struct ResponsesDecoder {
     parser: SseParser,
     /// The calls in the order the model made them, each with the id its pieces carry.
     calls: Vec<(String, PendingCall)>,
+    /// Every finished item of the reply as it came, for sending encrypted reasoning back.
+    items: Vec<Value>,
     reply: ReplyEvents,
 }
 
@@ -71,6 +79,7 @@ impl ResponsesDecoder {
         Self {
             parser: SseParser::new(),
             calls: Vec::new(),
+            items: Vec::new(),
             reply: ReplyEvents::new(provider, session_id, message_id),
         }
     }
@@ -93,6 +102,7 @@ impl ResponsesDecoder {
             "response.output_text.delta" => self.reply.text(delta),
             "response.reasoning_summary_text.delta" => self.reply.thinking(delta),
             "response.output_item.added" => self.item_added(&value),
+            "response.output_item.done" => self.items.extend(value.get("item").cloned()),
             "response.function_call_arguments.delta" => {
                 let item = value.get("item_id").and_then(Value::as_str).unwrap_or_default();
                 self.call(item).arguments.push_str(delta);
@@ -143,7 +153,12 @@ impl ResponsesDecoder {
             };
         }
         let calls = std::mem::take(&mut self.calls);
-        self.reply.complete(calls.into_iter().map(|(_, call)| call));
+        let items = std::mem::take(&mut self.items);
+        let mut thoughts = items.iter().filter(|item| item["type"] == "reasoning").peekable();
+        // Reasoning that is not in the item stayed with the provider, which was told to keep nothing.
+        let whole = thoughts.peek().is_some() && thoughts.all(|item| item["encrypted_content"].is_string());
+        let kept = whole.then_some(Value::Array(items));
+        self.reply.complete(calls.into_iter().map(|(_, call)| call), kept);
     }
 }
 

@@ -3,7 +3,7 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
-use crate::provider::{Message, Request};
+use crate::provider::{KeptReply, Message, Request};
 
 /// Builds an OpenAI Responses API JSON request body.
 pub fn responses_body(request: &Request) -> Value {
@@ -15,7 +15,11 @@ pub fn responses_body(request: &Request) -> Value {
             Message::User { text } => {
                 input.push(json!({ "role": "user", "content": text }));
             }
-            Message::Model { text, calls } => {
+            Message::Model { text, calls, kept } => {
+                if let Some(Value::Array(items)) = KeptReply::for_model(kept.as_ref(), &request.model) {
+                    input.extend(items.iter().cloned());
+                    continue;
+                }
                 if !text.is_empty() {
                     input.push(json!({ "role": "assistant", "content": text }));
                 }
@@ -47,6 +51,9 @@ pub fn responses_body(request: &Request) -> Value {
     let mut body = json!({
         "model": request.model.id,
         "stream": true,
+        // The conversation stays on this computer; reasoning comes back encrypted instead.
+        "store": false,
+        "include": ["reasoning.encrypted_content"],
         "input": input,
     });
     if !instructions.is_empty() {

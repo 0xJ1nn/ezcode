@@ -46,5 +46,6 @@ version and date, and its text becomes the GitHub release notes.
 - Looking at a repository (status, diff, log, show, branch) never starts a program its config or hooks name. (#124)
 - A question writes out characters that hide or reorder text, and `ez -p` in a terminal writes out control codes instead of sending them. A pipe or file still gets exactly what the model wrote. (#124)
 - A reply from Bedrock or Gemini that is cut off is tried again instead of counted as finished, and the reason a prompt was blocked or failed is shown. Calls made together over the Responses API run in the order they were made. Stopping a turn closes its connection at once. (#131)
+- The model's reasoning goes back to it with every tool result: DeepSeek's `reasoning_content`, Gemini's and Claude's signatures, OpenAI's encrypted reasoning. DeepSeek's and Gemini's own services refuse a conversation without it. OpenAI is told to store nothing. (#129)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

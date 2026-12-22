@@ -2,10 +2,11 @@
 //!
 //! Ported from pi's `packages/ai/src/api/openai-completions.ts` (commit 14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c), MIT, Copyright (c) Earendil Inc. See `docs/third-party.md`.
 
-use ez_protocol::ToolResult;
+use ez_protocol::{ModelId, ToolResult};
 use serde_json::{Value, json};
 
-use crate::provider::{Message, Request, ToolCall, ToolSpec};
+use crate::chat_reasoning::give_back;
+use crate::provider::{KeptReply, Message, Request, ToolCall, ToolSpec};
 
 /// Whether to request token usage in the final server-sent event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,7 +19,11 @@ pub(crate) enum StreamUsage {
 
 /// Builds the JSON body that asks for the request's next turn as a stream.
 pub(crate) fn request_body(request: &Request, usage: StreamUsage) -> Value {
-    let messages: Vec<Value> = request.messages.iter().map(message_body).collect();
+    let messages: Vec<Value> = request
+        .messages
+        .iter()
+        .map(|message| message_body(message, &request.model))
+        .collect();
     let mut body = json!({
         "model": &request.model.id,
         "messages": messages,
@@ -34,15 +39,20 @@ pub(crate) fn request_body(request: &Request, usage: StreamUsage) -> Value {
     body
 }
 
-fn message_body(message: &Message) -> Value {
+fn message_body(message: &Message, model: &ModelId) -> Value {
     match message {
         Message::System { text } => json!({ "role": "system", "content": text }),
         Message::User { text } => json!({ "role": "user", "content": text }),
-        Message::Model { text, calls } if calls.is_empty() => json!({ "role": "assistant", "content": text }),
-        Message::Model { text, calls } => {
-            let content = if text.is_empty() { Value::Null } else { json!(text) };
-            let calls: Vec<Value> = calls.iter().map(call_body).collect();
-            json!({ "role": "assistant", "content": content, "tool_calls": calls })
+        Message::Model { text, calls, kept } => {
+            let mut message = if calls.is_empty() {
+                json!({ "role": "assistant", "content": text })
+            } else {
+                let content = if text.is_empty() { Value::Null } else { json!(text) };
+                let calls: Vec<Value> = calls.iter().map(call_body).collect();
+                json!({ "role": "assistant", "content": content, "tool_calls": calls })
+            };
+            give_back(&mut message, KeptReply::for_model(kept.as_ref(), model), &model.id);
+            message
         }
         Message::Tool { call_id, result } => {
             let content = match result {
@@ -128,6 +138,7 @@ mod tests {
                 Message::Model {
                     text: "Reading both.".to_owned(),
                     calls: vec![read_call("call_1", "a.rs"), read_call("call_2", "b.rs")],
+                    kept: None,
                 },
                 Message::Tool {
                     call_id: "call_1".to_owned(),
@@ -167,6 +178,7 @@ mod tests {
             &request(vec![Message::Model {
                 text: String::new(),
                 calls: vec![read_call("call_1", "a.rs")],
+                kept: None,
             }]),
             StreamUsage::Include,
         );
@@ -180,6 +192,7 @@ mod tests {
             &request(vec![Message::Model {
                 text: "Done.".to_owned(),
                 calls: Vec::new(),
+                kept: None,
             }]),
             StreamUsage::Include,
         );

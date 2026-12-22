@@ -33,6 +33,7 @@ fn sample_request() -> Request {
                     name: "read".to_owned(),
                     input: json!({ "path": "a.rs" }),
                 }],
+                kept: None,
             },
             Message::Tool {
                 call_id: "call_long_identifier_12345".to_owned(),

@@ -139,6 +139,18 @@ pub enum Event {
         /// Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.
         truncated: bool,
     },
+    /// The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.
+    #[serde(rename = "reply.kept")]
+    ReplyKept {
+        /// The session the reply belongs to.
+        session_id: String,
+        /// The identifier the reply's chunks carried.
+        message_id: String,
+        /// The model that wrote it, the only one it means anything to.
+        model: ModelId,
+        /// What to send back, in the shape of that provider's API.
+        reply: serde_json::Value,
+    },
     /// A crew member changed what it is doing.
     #[serde(rename = "status")]
     Status {
@@ -248,6 +260,7 @@ impl Event {
             | Self::ThinkingDelta { session_id, .. }
             | Self::MessageDelta { session_id, .. }
             | Self::MessageDone { session_id, .. }
+            | Self::ReplyKept { session_id, .. }
             | Self::Status { session_id, .. }
             | Self::ToolCall { session_id, .. }
             | Self::ToolResultEvent { session_id, .. }
