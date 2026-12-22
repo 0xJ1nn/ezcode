@@ -381,12 +381,9 @@ fn delete_session(state: &WorkerState, id: &str) {
 
 fn push_sessions_list(state: &WorkerState) {
     if let Some(store) = &state.store {
-        let list = store
-            .list()
-            .into_iter()
-            .map(|s| (s.id, s.title, s.model, s.turns))
-            .collect();
-        let _ = state.updates.send(UiUpdate::Sessions(list));
+        let _ = state
+            .updates
+            .send(UiUpdate::Sessions(crate::saved_sessions::saved_sessions(store)));
     }
 }
 

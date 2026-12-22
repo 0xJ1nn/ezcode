@@ -3,13 +3,16 @@
 pub mod badges;
 pub mod cards;
 pub mod columns;
+mod diff;
 pub mod framed;
+mod paint;
 pub mod tree;
 
-use crate::kit::Block;
+use crate::kit::{Block, fmt_duration};
 use crate::store::{AppState, TranscriptItem};
-use crate::styles::{DrawCtx, tools_style};
+use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
+use ez_core::ToolsStyle;
 
 /// Semantic text tone in a tool line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,20 +124,59 @@ pub struct ToolView {
 }
 
 /// Drawing contract for one tools style.
-pub trait ToolStyle: Sync {
+pub trait ToolLook: Sync {
     /// Draws one tool call as transcript blocks.
     fn draw(&self, view: &ToolView, width: u16, ctx: &DrawCtx) -> Vec<Block>;
 }
 
+/// Every tool calls style. A new one is a file in this folder and a row here.
+pub static STYLES: Styles<ToolsStyle, dyn ToolLook> = Styles {
+    name: "tool calls",
+    all: &[
+        StyleEntry {
+            choice: ToolsStyle::Framed,
+            name: "Framed",
+            note: "A frame per step, in its colour",
+            look: &framed::Framed,
+        },
+        StyleEntry {
+            choice: ToolsStyle::Tree,
+            name: "Tree",
+            note: "Dot and branch. Least ink, easy to copy",
+            look: &tree::Tree,
+        },
+        StyleEntry {
+            choice: ToolsStyle::Cards,
+            name: "Cards",
+            note: "Filled blocks without lines",
+            look: &cards::Cards,
+        },
+        StyleEntry {
+            choice: ToolsStyle::Columns,
+            name: "Columns",
+            note: "Time, step and result in columns",
+            look: &columns::Columns,
+        },
+        StyleEntry {
+            choice: ToolsStyle::Badges,
+            name: "Badges",
+            note: "The step is a coloured badge",
+            look: &badges::Badges,
+        },
+    ],
+    get: |choices| choices.tools,
+    set: |choices, choice| choices.tools = choice,
+};
+
 /// Builds a tool view and draws it with the chosen style.
 pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Vec<Block> {
-    let Some(view) = view(item, ctx) else {
+    let Some(view) = view(item, state.pending_approval.is_some(), ctx) else {
         return Vec::new();
     };
-    tools_style(state.styles.tools).draw(&view, width, ctx)
+    STYLES.look(&state.styles).draw(&view, width, ctx)
 }
 
-fn view(item: &TranscriptItem, ctx: &DrawCtx) -> Option<ToolView> {
+fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> {
     let TranscriptItem::Tool {
         name,
         arg,
@@ -150,8 +192,8 @@ fn view(item: &TranscriptItem, ctx: &DrawCtx) -> Option<ToolView> {
     let run = ended_ms.is_none() && !failed;
     let duration = ended_ms
         .map(|end| end.saturating_sub(*started_ms))
-        .or_else(|| run.then(|| ctx.tick_ms.saturating_sub(*started_ms)));
-    let d = duration.map(fmt_duration);
+        .or_else(|| (run && !asking).then(|| ctx.tick_ms.saturating_sub(*started_ms)));
+    let d = duration.filter(|ms| *ms > 0).map(fmt_duration);
     let t = Some(clock(*started_ms));
     if matches!(name.as_str(), "edit" | "write") {
         return Some(edit_view(name, arg, output.as_deref(), run, d, t));
@@ -165,46 +207,35 @@ fn view(item: &TranscriptItem, ctx: &DrawCtx) -> Option<ToolView> {
         Mark::Ok
     };
     let mut lines = Vec::new();
+    let mut result = None;
     if let Some(out) = output {
         let all: Vec<&str> = out.lines().collect();
-        for text in all.iter().take(8) {
-            let tone = if text.starts_with('✗') {
-                Tone::Err
-            } else if text.starts_with('✓') {
-                Tone::Hue
-            } else {
-                Tone::Soft
-            };
-            lines.push(ToolLine {
-                segs: vec![((*text).to_owned(), tone)],
-                bg: None,
-            });
-        }
-        if all.len() > 8 {
-            lines.push(ToolLine {
-                segs: vec![
-                    (format!("… {} more lines", all.len() - 8), Tone::DimUnderline),
-                    ("  ^o".to_owned(), Tone::Key),
-                ],
-                bg: None,
-            });
+        if name == "read" && !failed {
+            result = Some(count(all.len(), "line"));
+        } else {
+            lines = output_lines(&all);
         }
     }
+    let waiting = if asking {
+        "waiting for your answer"
+    } else {
+        "waiting for output…"
+    };
     if run && lines.is_empty() {
         lines.push(ToolLine {
-            segs: vec![("waiting for output…".to_owned(), Tone::DimItalic)],
+            segs: vec![(waiting.to_owned(), Tone::DimItalic)],
             bg: None,
         });
     }
     Some(ToolView {
         hue,
         mark,
-        verb: name.clone(),
+        verb: verb(name).to_owned(),
         arg: arg.clone(),
         arg_hue: None,
         add: None,
         del: None,
-        result: None,
+        result,
         d,
         t,
         run,
@@ -214,65 +245,86 @@ fn view(item: &TranscriptItem, ctx: &DrawCtx) -> Option<ToolView> {
     })
 }
 
-fn edit_view(name: &str, arg: &str, output: Option<&str>, run: bool, d: Option<String>, t: Option<String>) -> ToolView {
-    let raw: Vec<&str> = output.map(|s| s.lines().collect()).unwrap_or_default();
-    let adds = raw.iter().filter(|l| split_diff(l).0 == '+').count() as u32;
-    let dels = raw.iter().filter(|l| split_diff(l).0 == '-').count() as u32;
-    let lines = raw
+/// The first lines of an output, and how many more there are.
+fn output_lines(all: &[&str]) -> Vec<ToolLine> {
+    let shown = 8;
+    let mut lines: Vec<ToolLine> = all
         .iter()
-        .enumerate()
-        .map(|(idx, line)| {
-            let (sign, text) = split_diff(line);
-            let sign_char = if sign == '-' { '−' } else { sign };
-            let (tone, bg) = match sign {
-                '+' => (Tone::Add, Some(Surface::Tint(Hue::Add))),
-                '-' => (Tone::Del, Some(Surface::Tint(Hue::Del))),
-                _ => (Tone::Soft, None),
+        .take(shown)
+        .map(|text| {
+            let tone = match text.chars().next() {
+                Some('✗') => Tone::Err,
+                Some('✓') => Tone::Hue,
+                _ => Tone::Soft,
             };
-            let number_tone = if sign == ' ' { Tone::Line } else { tone };
             ToolLine {
-                segs: vec![
-                    (format!("{:>3}", idx + 1), number_tone),
-                    (format!("  {sign_char} "), tone),
-                    (text.to_owned(), tone),
-                ],
-                bg,
+                segs: vec![((*text).to_owned(), tone)],
+                bg: None,
             }
         })
         .collect();
+    if all.len() > shown {
+        lines.push(ToolLine {
+            segs: vec![(format!("… {} more lines", all.len() - shown), Tone::DimUnderline)],
+            bg: None,
+        });
+    }
+    lines
+}
+
+fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+fn edit_view(name: &str, arg: &str, output: Option<&str>, run: bool, d: Option<String>, t: Option<String>) -> ToolView {
+    let rows = diff::rows(output.unwrap_or_default());
+    let changed = |sign| rows.iter().filter(|row| row.sign == sign).count() as u32;
+    let (add, del) = (changed('+'), changed('-'));
+    let is_diff = add + del > 0;
+    let lines = if is_diff {
+        rows.iter().map(diff_line).collect()
+    } else {
+        output_lines(&output.map(|text| text.lines().collect::<Vec<_>>()).unwrap_or_default())
+    };
     ToolView {
         hue: Hue::Acc,
         mark: if run { Mark::Run } else { Mark::Ok },
         verb: name.to_owned(),
         arg: arg.to_owned(),
         arg_hue: Some(Hue::Cyan),
-        add: Some(adds),
-        del: Some(dels),
+        add: is_diff.then_some(add),
+        del: is_diff.then_some(del),
         result: None,
         d,
         t,
         run,
         lines,
         foldable: output.is_some(),
-        link: Some(("full diff", "diff")),
+        link: is_diff.then_some(("full diff", "diff")),
     }
 }
 
-fn split_diff(line: &str) -> (char, &str) {
-    if let Some(rest) = line.strip_prefix('+')
-        && !line.starts_with("+++")
-    {
-        return ('+', rest);
+fn diff_line(row: &diff::Row) -> ToolLine {
+    let (tone, bg) = match row.sign {
+        '+' => (Tone::Add, Some(Surface::Tint(Hue::Add))),
+        '-' => (Tone::Del, Some(Surface::Tint(Hue::Del))),
+        _ => (Tone::Soft, None),
+    };
+    let sign = if row.sign == '-' { '−' } else { row.sign };
+    let number = row.number.map_or_else(String::new, |n| n.to_string());
+    ToolLine {
+        segs: vec![
+            (format!("{number:>3}"), if bg.is_some() { tone } else { Tone::Line }),
+            (format!("  {sign} "), tone),
+            (row.text.clone(), tone),
+        ],
+        bg,
     }
-    if let Some(rest) = line.strip_prefix('-')
-        && !line.starts_with("---")
-    {
-        return ('-', rest);
-    }
-    if let Some(rest) = line.strip_prefix('−') {
-        return ('-', rest);
-    }
-    (' ', line)
+}
+
+/// The word people know a tool by.
+fn verb(name: &str) -> &str {
+    if name == "shell" { "run" } else { name }
 }
 
 fn tool_hue(name: &str) -> Hue {
@@ -282,14 +334,6 @@ fn tool_hue(name: &str) -> Hue {
         "run" | "test" | "shell" => Hue::Ok,
         "mcp" => Hue::Rose,
         _ => Hue::Acc,
-    }
-}
-
-fn fmt_duration(ms: u64) -> String {
-    if ms < 10_000 {
-        format!("{:.1}s", ms as f64 / 1000.0)
-    } else {
-        format!("{}s", (ms as f64 / 1000.0).round() as u64)
     }
 }
 

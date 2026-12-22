@@ -41,7 +41,7 @@ fn settings_style_choice_changes_state_and_queues_save() {
     let target = state
         .hits
         .iter()
-        .find(|hit| hit.target == "style:0:boxes")
+        .find(|hit| hit.target == "style:0:4")
         .map(|hit| (hit.rect.x, hit.rect.y));
     assert!(target.is_some(), "style hit target is registered");
     if let Some(target) = target {

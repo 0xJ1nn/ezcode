@@ -4,7 +4,7 @@ use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, Segs};
 use crate::styles::DrawCtx;
-use crate::styles::tokens::{TokenStyle, TokenView, acts, done, head, line, narrow, stop};
+use crate::styles::tokens::{TokenLook, TokenView, acts, done, head, line, narrow, stop};
 use crate::theme::{Hue, Palette};
 
 /// Speed trace token style.
@@ -12,7 +12,7 @@ pub struct Trace;
 
 const SPARK: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 
-impl TokenStyle for Trace {
+impl TokenLook for Trace {
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let k = if ctx.motion == ez_core::Motion::Full {

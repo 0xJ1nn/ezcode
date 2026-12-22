@@ -150,3 +150,12 @@ fn split_runs(text: &str) -> Vec<String> {
     }
     runs
 }
+
+/// How long something took, short enough for one column.
+pub fn fmt_duration(ms: u64) -> String {
+    if ms < 10_000 {
+        format!("{:.1}s", ms as f64 / 1000.0)
+    } else {
+        format!("{}s", (ms as f64 / 1000.0).round() as u64)
+    }
+}

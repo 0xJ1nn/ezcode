@@ -5,11 +5,12 @@ pub mod framed;
 pub mod full;
 pub mod ticker;
 
+use ez_core::ThinkingStyle;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{Block, Segs, lr, shim, spin_glyph};
+use crate::kit::{Block, Segs, fmt_duration, lr, shim, spin_glyph};
 use crate::store::{AppState, TranscriptItem};
-use crate::styles::{DrawCtx, thinking_style};
+use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Palette;
 
 /// One thinking block as a style sees it.
@@ -26,12 +27,45 @@ pub struct ThinkingView {
 }
 
 /// Drawing contract for one thinking style.
-pub trait ThinkingStyle: Sync {
+pub trait ThinkingLook: Sync {
     /// Draws the expanded or running form.
     fn run(&self, view: &ThinkingView, width: u16, ctx: &DrawCtx) -> Vec<Block>;
     /// Draws the single folded line.
     fn folded(&self, view: &ThinkingView, width: u16, ctx: &DrawCtx) -> Vec<Block>;
 }
+
+/// Every thinking style. A new one is a file in this folder and a row here.
+pub static STYLES: Styles<ThinkingStyle, dyn ThinkingLook> = Styles {
+    name: "thinking",
+    all: &[
+        StyleEntry {
+            choice: ThinkingStyle::Full,
+            name: "Full text",
+            note: "All of it, in grey italic",
+            look: &full::Full,
+        },
+        StyleEntry {
+            choice: ThinkingStyle::Ticker,
+            name: "Ticker",
+            note: "One line that keeps moving",
+            look: &ticker::Ticker,
+        },
+        StyleEntry {
+            choice: ThinkingStyle::Framed,
+            name: "Framed",
+            note: "In a frame of its own",
+            look: &framed::Framed,
+        },
+        StyleEntry {
+            choice: ThinkingStyle::Fading,
+            name: "Fading lines",
+            note: "Only the last three lines, older ones fade",
+            look: &fading::Fading,
+        },
+    ],
+    get: |choices| choices.thinking,
+    set: |choices, choice| choices.thinking = choice,
+};
 
 /// Builds a thinking view and draws it with the chosen style.
 pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Option<Vec<Block>> {
@@ -48,24 +82,18 @@ pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &Dra
     let end = ended_ms.unwrap_or(ctx.tick_ms);
     let view = ThinkingView {
         text: text.replace('\n', " "),
-        d: Some(fmt_duration(end.saturating_sub(*started_ms))),
+        d: Some(end.saturating_sub(*started_ms))
+            .filter(|ms| *ms > 0)
+            .map(fmt_duration),
         run: ended_ms.is_none(),
         open: *open,
     };
-    let style = thinking_style(state.styles.thinking);
+    let style = STYLES.look(&state.styles);
     Some(if view.run || view.open {
         style.run(&view, width, ctx)
     } else {
         style.folded(&view, width, ctx)
     })
-}
-
-fn fmt_duration(ms: u64) -> String {
-    if ms < 10_000 {
-        format!("{:.1}s", ms as f64 / 1000.0)
-    } else {
-        format!("{}s", (ms as f64 / 1000.0).round() as u64)
-    }
 }
 
 /// Label with spinner and shimmering word while running, or the fold marker when done.

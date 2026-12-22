@@ -8,6 +8,7 @@ use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
 use crate::store::{AppState, Screen, TranscriptItem, UiAction};
+use crate::styles::ELEMENTS;
 
 /// Providers displayed on the Login and Models screens in consistent order.
 pub const PROVIDERS: &[(&str, &str)] = &[
@@ -198,7 +199,7 @@ fn handle_approval_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('n') => ApprovalReply::Deny,
         _ => return false,
     };
-    state.pending_approval = None;
+    state.close_approval();
     state.push_action(UiAction::Approve(reply));
     true
 }
@@ -223,7 +224,9 @@ fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
 
 fn toggle_setting(state: &mut AppState) {
     if state.selected >= 6 {
-        crate::styles::cycle(&mut state.styles, state.selected - 6);
+        if let Some(element) = ELEMENTS.get(state.selected - 6) {
+            element.cycle(&mut state.styles);
+        }
         save_settings(state);
         return;
     }

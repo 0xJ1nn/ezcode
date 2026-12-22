@@ -6,12 +6,13 @@ pub mod ledger;
 pub mod line;
 pub mod trace;
 
+use ez_core::TokensStyle;
 use ez_protocol::{MemberState, TokenUsage};
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{Block, Segs, fmt_short, shim, spin_glyph};
+use crate::kit::{Block, Segs, fmt_duration, fmt_short, shim, spin_glyph};
 use crate::store::{AppState, TranscriptItem};
-use crate::styles::{DrawCtx, tokens_style};
+use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::{Hue, Palette};
 
 /// One token line as a style sees it.
@@ -38,12 +39,51 @@ pub struct TokenView {
 }
 
 /// Drawing contract for one token style.
-pub trait TokenStyle: Sync {
+pub trait TokenLook: Sync {
     /// The line shown while a turn runs.
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block>;
     /// The line that closes a finished turn.
     fn end(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block>;
 }
+
+/// Every tokens style. A new one is a file in this folder and a row here.
+pub static STYLES: Styles<TokensStyle, dyn TokenLook> = Styles {
+    name: "tokens",
+    all: &[
+        StyleEntry {
+            choice: TokensStyle::Line,
+            name: "One line",
+            note: "Plain and small",
+            look: &line::Line,
+        },
+        StyleEntry {
+            choice: TokensStyle::Chips,
+            name: "Chips",
+            note: "Each number in its own colour",
+            look: &chips::Chips,
+        },
+        StyleEntry {
+            choice: TokensStyle::Bar,
+            name: "Token bar",
+            note: "See what was cached, new and written",
+            look: &bar::TokenBar,
+        },
+        StyleEntry {
+            choice: TokensStyle::Trace,
+            name: "Speed trace",
+            note: "The speed as a moving line",
+            look: &trace::Trace,
+        },
+        StyleEntry {
+            choice: TokensStyle::Ledger,
+            name: "Ledger",
+            note: "Numbers over labels, easy to scan",
+            look: &ledger::Ledger,
+        },
+    ],
+    get: |choices| choices.tokens,
+    set: |choices, choice| choices.tokens = choice,
+};
 
 fn run_view(state: &AppState) -> TokenView {
     let (word, hue) = match state.member_state {
@@ -82,7 +122,7 @@ fn end_view(item: &TranscriptItem) -> Option<TokenView> {
 
 fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage, cost_micros: u64) -> TokenView {
     let total = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens;
-    let d = duration_ms.map(fmt_duration);
+    let d = duration_ms.filter(|ms| *ms > 0).map(fmt_duration);
     let tok = (total > 0).then(|| fmt_short(total));
     let tps = match duration_ms {
         Some(ms) if ms > 0 && total > 0 => Some(((total as f64) / (ms as f64 / 1000.0)).round().to_string()),
@@ -117,24 +157,16 @@ fn diff_usage(now: TokenUsage, start: TokenUsage) -> TokenUsage {
     }
 }
 
-fn fmt_duration(ms: u64) -> String {
-    if ms < 10_000 {
-        format!("{:.1}s", ms as f64 / 1000.0)
-    } else {
-        format!("{}s", (ms as f64 / 1000.0).round() as u64)
-    }
-}
-
 /// Renders the running line from the app state.
 pub fn run_blocks(state: &AppState, width: u16, ctx: &DrawCtx) -> Vec<Block> {
     let view = run_view(state);
-    tokens_style(state.styles.tokens).run(&view, width, ctx)
+    STYLES.look(&state.styles).run(&view, width, ctx)
 }
 
 /// Renders the finished turn line from a transcript item.
 pub fn end_blocks(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Option<Vec<Block>> {
     let view = end_view(item)?;
-    Some(tokens_style(state.styles.tokens).end(&view, width, ctx))
+    Some(STYLES.look(&state.styles).end(&view, width, ctx))
 }
 
 /// Head of a running line: spinner and shimmering phase word.

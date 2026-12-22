@@ -2,20 +2,20 @@
 
 use ratatui::style::Modifier;
 
-use crate::kit::tool_paint::{counts, mark_char, result_segs, styled, surface_color};
+use super::paint::{arg_room, counts, mark_char, result_segs, styled, surface_color};
 use crate::kit::{Block, Line, clip, lr};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{ToolStyle, ToolView};
+use crate::styles::tools::{ToolLook, ToolView};
 
 /// Cards tool style.
 pub struct Cards;
 
-impl ToolStyle for Cards {
+impl ToolLook for Cards {
     fn draw(&self, view: &ToolView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let hue_style = pal.fg(pal.hue_color(view.hue)).add_modifier(Modifier::BOLD);
         let mark = mark_char(view, ctx, false).to_string();
-        let arg_limit = usize::from(width.saturating_sub(28)).max(8);
+        let arg_limit = arg_room(view, width, pal, view.verb.chars().count() + 4);
         let mut left = vec![
             (format!("{mark} "), hue_style),
             (view.verb.clone(), hue_style),

@@ -29,7 +29,7 @@ impl AppState {
                 }
                 self.transcript.clear();
                 self.rewind_turns.clear();
-                self.pending_approval = None;
+                self.close_approval();
                 self.session_title = "new session".to_owned();
                 self.scroll = 0;
                 self.screen = Screen::Session;

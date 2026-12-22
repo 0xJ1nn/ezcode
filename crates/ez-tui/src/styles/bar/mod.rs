@@ -12,7 +12,7 @@ use ratatui::style::{Modifier, Style};
 
 use crate::kit::{fill, meter_segs, put_segs, put_str, seg_len};
 use crate::store::AppState;
-use crate::styles::{DrawCtx, bar_style};
+use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::{Hue, Palette};
 
 /// One control shown in the bar.
@@ -40,15 +40,44 @@ pub trait BarLook: Sync {
     fn dial_rects(&self, x: u16, y: u16, dials: &[Dial], width: u16) -> Vec<(Rect, &'static str)>;
 }
 
-/// Height of the bottom bar at the given width.
-pub fn rows(choice: BarStyle, width: u16) -> u16 {
-    bar_style(choice).rows(width)
-}
-
-/// Whether the chosen bar style moves its dials into the prompt edge.
-pub fn in_prompt(choice: BarStyle) -> bool {
-    bar_style(choice).in_prompt()
-}
+/// Every bottom bar style. A new one is a file in this folder and a row here.
+pub static STYLES: Styles<BarStyle, dyn BarLook> = Styles {
+    name: "bottom bar",
+    all: &[
+        StyleEntry {
+            choice: BarStyle::Chips,
+            name: "Chips",
+            note: "Each control is a small button",
+            look: &chips::Chips,
+        },
+        StyleEntry {
+            choice: BarStyle::Mode,
+            name: "Mode first",
+            note: "The mode comes first and in colour",
+            look: &mode::Mode,
+        },
+        StyleEntry {
+            choice: BarStyle::Words,
+            name: "Plain words",
+            note: "Quietest. Words and dots",
+            look: &words::Words,
+        },
+        StyleEntry {
+            choice: BarStyle::Labels,
+            name: "Labels",
+            note: "A small label over each value",
+            look: &labels::Labels,
+        },
+        StyleEntry {
+            choice: BarStyle::Prompt,
+            name: "In the prompt",
+            note: "Set into the edge of the prompt",
+            look: &prompt::Prompt,
+        },
+    ],
+    get: |choices| choices.bar,
+    set: |choices, choice| choices.bar = choice,
+};
 
 /// Dials the app really has: permission mode and model.
 pub fn dials(state: &AppState) -> Vec<Dial> {
@@ -88,7 +117,7 @@ pub fn dial_words(dials: &[Dial], sep: &str, pal: Palette) -> Vec<(String, Style
 
 /// Draws the bottom bar across the bottom rows of the area and registers its click targets.
 pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
-    let style = bar_style(state.styles.bar);
+    let style = STYLES.look(&state.styles);
     let height = style.rows(area.width);
     let y = area.bottom().saturating_sub(1);
     fill(

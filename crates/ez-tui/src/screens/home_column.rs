@@ -18,7 +18,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     let narrow = width < 100;
     let mw = width.saturating_sub(4).min(96);
     let mx = area.x + (width.saturating_sub(mw)) / 2;
-    let bar_rows = bar::rows(state.styles.bar, width);
+    let bar_rows = bar::STYLES.look(&state.styles).rows(width);
     let bottom = area.bottom().saturating_sub(1 + bar_rows);
     let sessions: Vec<(String, String, String, u64)> = if show_sessions {
         state.sessions.iter().take(6).cloned().collect()

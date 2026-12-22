@@ -1,20 +1,20 @@
 //! Tree tool style: dot and branch; least ink, easy to copy.
 
-use crate::kit::tool_paint::{counts, mark_char, styled, surface_color};
+use super::paint::{arg_room, counts, mark_char, styled, surface_color};
 use crate::kit::{Block, Line, clip, lr};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{ToolStyle, ToolView};
+use crate::styles::tools::{ToolLook, ToolView};
 use crate::theme::Palette;
 
 /// Tree tool style.
 pub struct Tree;
 
-impl ToolStyle for Tree {
+impl ToolLook for Tree {
     fn draw(&self, view: &ToolView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let hue_style = pal.fg(pal.hue_color(view.hue));
         let mark = mark_char(view, ctx, true).to_string();
-        let arg_limit = usize::from(width.saturating_sub(26)).max(8);
+        let arg_limit = arg_room(view, width, pal, view.verb.chars().count() + 2);
         let mut left = vec![
             (format!("{mark} "), hue_style),
             (view.verb.clone(), pal.ink_bold()),

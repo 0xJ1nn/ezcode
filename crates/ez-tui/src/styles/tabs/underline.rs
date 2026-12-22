@@ -4,12 +4,12 @@ use ratatui::style::Style;
 
 use crate::kit::put_str;
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Tab, TabEdge, TabStyle};
+use crate::styles::tabs::{Tab, TabEdge, TabLook};
 
 /// Underline tabs style.
 pub struct Underline;
 
-impl TabStyle for Underline {
+impl TabLook for Underline {
     fn rows(&self) -> u16 {
         1
     }

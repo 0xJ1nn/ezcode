@@ -2,12 +2,12 @@
 
 use crate::kit::{Block, clip, lr, plain};
 use crate::styles::DrawCtx;
-use crate::styles::thinking::{ThinkingStyle, ThinkingView, label, thought_style, time};
+use crate::styles::thinking::{ThinkingLook, ThinkingView, label, thought_style, time};
 
 /// Ticker thinking style.
 pub struct Ticker;
 
-impl ThinkingStyle for Ticker {
+impl ThinkingLook for Ticker {
     fn run(&self, view: &ThinkingView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let chars: Vec<char> = view.text.chars().collect();

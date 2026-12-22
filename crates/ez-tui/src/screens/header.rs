@@ -145,7 +145,7 @@ pub fn draw_prompt(
             put_str(buf, inner.x + 6, cy, 1, "▌", accent);
             let ph = if needs {
                 "y to allow, or type to reply"
-            } else if home {
+            } else if home && !state.sessions.is_empty() {
                 "ask for anything, or press enter to resume the first session"
             } else if state.member_state == MemberState::Idle {
                 "ask for anything"
@@ -178,7 +178,7 @@ pub fn draw_prompt(
         }
     }
     let foot_y = y + h - 1;
-    if bar::in_prompt(state.styles.bar) && !home {
+    if bar::STYLES.look(&state.styles).in_prompt() && !home {
         let dials = bar::dials(state);
         let segs = bar::dial_words(&dials, " · ", pal);
         let mut cx = x + 2;

@@ -2,6 +2,7 @@
 
 mod args;
 mod commands;
+mod saved_sessions;
 mod tools_adapter;
 mod tui_session;
 mod tui_worker;
@@ -144,11 +145,7 @@ fn launch_tui(
     if let Some(dir) = ez_core::session_log::default_sessions_dir()
         && let Ok(store) = ez_core::SessionStore::open(dir)
     {
-        state.sessions = store
-            .list()
-            .into_iter()
-            .map(|s| (s.id, s.title, s.model, s.turns))
-            .collect();
+        state.sessions = saved_sessions::saved_sessions(&store);
     }
     let bridge = tui_worker::spawn_worker(cfg.clone(), cwd.to_path_buf(), resume_id);
     let recap = run_tui_with_bridge(&mut state, bridge, mouse)?;

@@ -1,15 +1,15 @@
 //! Framed tool style: a frame per step, in its colour.
 
-use crate::kit::tool_paint::{counts, frame_rows, link_segs, mark_char, result_segs, tone_style};
+use super::paint::{counts, frame_rows, link_segs, mark_char, result_segs, tone_style};
 use crate::kit::{Block, FrameBlock, Segs, lr};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{Tone, ToolStyle, ToolView};
+use crate::styles::tools::{Tone, ToolLook, ToolView};
 use crate::theme::Palette;
 
 /// Framed tool style.
 pub struct Framed;
 
-impl ToolStyle for Framed {
+impl ToolLook for Framed {
     fn draw(&self, view: &ToolView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let hue_style = pal.fg(pal.hue_color(view.hue));

@@ -6,15 +6,15 @@
 │                         ││                                                                                                    │╭─ context ───────── compact ─╮
 │                         ││                                                                                                    ││▕━━━━━━━━━━━━ 42%  124.0k    │
 │                         ││ ● edit  billing/webhooks.rs  +2 −1                                                 full diff  1.0s ││38% cache                    │
-│                         ││   └   1      const evt = parse(body)                                                               │╰─────────────────────────────╯
-│                         ││       2  −  if (!evt) return                                                                       │                               
-│                         ││       3  +  if (await seen(evt.id)) return ok()                                                    │                               
-│                         ││       4  +  await remember(evt.id)                                                                 │                               
+│                         ││   └  38      const evt = parse(body)                                                               │╰─────────────────────────────╯
+│                         ││      39  −  if (!evt) return                                                                       │                               
+│                         ││      39  +  if (await seen(evt.id)) return ok()                                                    │                               
+│                         ││      40  +  await remember(evt.id)                                                                 │                               
 │                         ││                                                                                                    │                               
 │                         ││ ● solo   builder                                                                             14:02 │                               
 │                         ││ Each webhook now stores its event id before mutating state.                                        │                               
 │                         ││                                                                                                    │                               
-│                         ││ ╭─ ● solo   builder   needs you ────────────────────────────────────────────────── waiting 0:00 ─╮ │                               
+│                         ││ ╭─ ● solo   builder   needs you ─────────────────────────────────────────────────────────────────╮ │                               
 │                         ││ │ wants to run  shell cargo test                                                                 │ │                               
 │                         ││ │                                                                                                │ │                               
 │                         ││ │  y allow once   a  always  n  no  d  details                                                   │ │                               

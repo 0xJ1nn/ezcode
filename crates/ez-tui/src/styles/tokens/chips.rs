@@ -2,13 +2,13 @@
 
 use crate::kit::{Block, Segs};
 use crate::styles::DrawCtx;
-use crate::styles::tokens::{TokenStyle, TokenView, acts, head, hue_on_tint, line, narrow, stop};
+use crate::styles::tokens::{TokenLook, TokenView, acts, head, hue_on_tint, line, narrow, stop};
 use crate::theme::{Hue, Palette};
 
 /// Chips token style.
 pub struct Chips;
 
-impl TokenStyle for Chips {
+impl TokenLook for Chips {
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let n = narrow(width);

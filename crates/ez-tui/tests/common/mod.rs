@@ -1,8 +1,7 @@
 //! Shared helpers for element style snapshot tests.
 
-use ez_core::{Look, Motion, StyleChoices};
+use ez_core::{Look, Motion};
 use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_segs_on, put_str, tint_rect};
-use ez_tui::styles::StyleInfo;
 use ez_tui::styles::bar::Dial;
 use ez_tui::styles::tabs::Tab;
 use ez_tui::styles::tokens::TokenView;
@@ -40,10 +39,9 @@ pub fn snapshot(name: &str, width: u16, height: u16, draw: impl FnOnce(&mut Buff
     assert_eq!(text, expected.trim_end_matches('\n'), "{name}");
 }
 
-pub fn style_id(list: &[StyleInfo], choices: &StyleChoices) -> &'static str {
-    list.iter()
-        .find(|info| (info.is)(choices))
-        .map_or("unknown", |info| info.id)
+/// The config name of a style, as snapshot files are named.
+pub fn style_id(choice: impl std::fmt::Debug) -> String {
+    format!("{choice:?}").to_lowercase()
 }
 
 pub fn render_blocks(buf: &mut Buffer, area: Rect, blocks: &[Block], pal: Palette) {

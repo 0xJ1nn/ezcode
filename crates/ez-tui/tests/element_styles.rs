@@ -9,38 +9,16 @@ use ez_tui::kit::{Block, Line, put_segs};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ez_tui::styles::DrawCtx;
-use ez_tui::styles::bar;
 use ez_tui::styles::thinking::ThinkingView;
+use ez_tui::styles::{ELEMENTS, bar, tabs, thinking, tokens, tools};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 
 #[test]
 fn every_tabs_style_snapshots_at_80_and_120() {
-    for choices in [
-        StyleChoices {
-            tabs: ez_core::TabsStyle::Folder,
-            ..Default::default()
-        },
-        StyleChoices {
-            tabs: ez_core::TabsStyle::Blocks,
-            ..Default::default()
-        },
-        StyleChoices {
-            tabs: ez_core::TabsStyle::Underline,
-            ..Default::default()
-        },
-        StyleChoices {
-            tabs: ez_core::TabsStyle::Numbers,
-            ..Default::default()
-        },
-        StyleChoices {
-            tabs: ez_core::TabsStyle::Boxes,
-            ..Default::default()
-        },
-    ] {
-        let style = ez_tui::styles::tabs_style(choices.tabs);
-        let id = style_id(ez_tui::styles::TABS_STYLES, &choices);
+    for entry in tabs::STYLES.all {
+        let (style, id) = (entry.look, style_id(entry.choice));
         for width in [80_u16, 120_u16] {
             let height = style.rows() + 2;
             snapshot(&format!("tabs_{id}_{width}"), width, height, |buf| {
@@ -68,31 +46,8 @@ fn every_tabs_style_snapshots_at_80_and_120() {
 
 #[test]
 fn every_bar_style_snapshots_at_80_and_120() {
-    let choices_list = [
-        StyleChoices {
-            bar: ez_core::BarStyle::Chips,
-            ..Default::default()
-        },
-        StyleChoices {
-            bar: ez_core::BarStyle::Mode,
-            ..Default::default()
-        },
-        StyleChoices {
-            bar: ez_core::BarStyle::Words,
-            ..Default::default()
-        },
-        StyleChoices {
-            bar: ez_core::BarStyle::Labels,
-            ..Default::default()
-        },
-        StyleChoices {
-            bar: ez_core::BarStyle::Prompt,
-            ..Default::default()
-        },
-    ];
-    for choices in choices_list {
-        let style = ez_tui::styles::bar_style(choices.bar);
-        let id = style_id(ez_tui::styles::BAR_STYLES, &choices);
+    for entry in bar::STYLES.all {
+        let (style, id) = (entry.look, style_id(entry.choice));
         for width in [80_u16, 120_u16] {
             snapshot(&format!("bar_{id}_{width}"), width, 4, |buf| {
                 let pal = Palette::for_look(Look::Void);
@@ -117,31 +72,8 @@ fn every_bar_style_snapshots_at_80_and_120() {
 
 #[test]
 fn every_tokens_style_snapshots_at_80_and_120() {
-    let choices_list = [
-        StyleChoices {
-            tokens: ez_core::TokensStyle::Line,
-            ..Default::default()
-        },
-        StyleChoices {
-            tokens: ez_core::TokensStyle::Chips,
-            ..Default::default()
-        },
-        StyleChoices {
-            tokens: ez_core::TokensStyle::Bar,
-            ..Default::default()
-        },
-        StyleChoices {
-            tokens: ez_core::TokensStyle::Trace,
-            ..Default::default()
-        },
-        StyleChoices {
-            tokens: ez_core::TokensStyle::Ledger,
-            ..Default::default()
-        },
-    ];
-    for choices in choices_list {
-        let style = ez_tui::styles::tokens_style(choices.tokens);
-        let id = style_id(ez_tui::styles::TOKENS_STYLES, &choices);
+    for entry in tokens::STYLES.all {
+        let (style, id) = (entry.look, style_id(entry.choice));
         for width in [80_u16, 120_u16] {
             snapshot(&format!("tokens_{id}_{width}"), width, 8, |buf| {
                 let pal = Palette::for_look(Look::Void);
@@ -172,31 +104,8 @@ fn every_tokens_style_snapshots_at_80_and_120() {
 
 #[test]
 fn every_tools_style_snapshots_at_80_and_120() {
-    let choices_list = [
-        StyleChoices {
-            tools: ez_core::ToolsStyle::Framed,
-            ..Default::default()
-        },
-        StyleChoices {
-            tools: ez_core::ToolsStyle::Tree,
-            ..Default::default()
-        },
-        StyleChoices {
-            tools: ez_core::ToolsStyle::Cards,
-            ..Default::default()
-        },
-        StyleChoices {
-            tools: ez_core::ToolsStyle::Columns,
-            ..Default::default()
-        },
-        StyleChoices {
-            tools: ez_core::ToolsStyle::Badges,
-            ..Default::default()
-        },
-    ];
-    for choices in choices_list {
-        let style = ez_tui::styles::tools_style(choices.tools);
-        let id = style_id(ez_tui::styles::TOOLS_STYLES, &choices);
+    for entry in tools::STYLES.all {
+        let (style, id) = (entry.look, style_id(entry.choice));
         for width in [80_u16, 120_u16] {
             snapshot(&format!("tools_{id}_{width}"), width, 10, |buf| {
                 let pal = Palette::for_look(Look::Void);
@@ -219,27 +128,8 @@ fn every_tools_style_snapshots_at_80_and_120() {
 
 #[test]
 fn every_thinking_style_snapshots_at_80_and_120() {
-    let choices_list = [
-        StyleChoices {
-            thinking: ez_core::ThinkingStyle::Full,
-            ..Default::default()
-        },
-        StyleChoices {
-            thinking: ez_core::ThinkingStyle::Ticker,
-            ..Default::default()
-        },
-        StyleChoices {
-            thinking: ez_core::ThinkingStyle::Framed,
-            ..Default::default()
-        },
-        StyleChoices {
-            thinking: ez_core::ThinkingStyle::Fading,
-            ..Default::default()
-        },
-    ];
-    for choices in choices_list {
-        let style = ez_tui::styles::thinking_style(choices.thinking);
-        let id = style_id(ez_tui::styles::THINKING_STYLES, &choices);
+    for entry in thinking::STYLES.all {
+        let (style, id) = (entry.look, style_id(entry.choice));
         for width in [80_u16, 120_u16] {
             snapshot(&format!("thinking_{id}_{width}"), width, 12, |buf| {
                 let pal = Palette::for_look(Look::Void);
@@ -356,5 +246,21 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn every_config_style_has_one_row_and_can_be_chosen() {
+    let schema = ez_core::Config::json_schema();
+    let names = ["TabsStyle", "BarStyle", "TokensStyle", "ToolsStyle", "ThinkingStyle"];
+    for (element, name) in ELEMENTS.iter().zip(names) {
+        let listed = schema["$defs"][name]["oneOf"].as_array().map_or(0, Vec::len);
+        assert_eq!(element.options().len(), listed, "{name}");
+        let mut choices = StyleChoices::default();
+        for index in 0..listed {
+            assert!(element.choose(&mut choices, index), "{name} {index}");
+            assert_eq!(element.chosen(&choices), index, "{name} {index}");
+        }
+        assert!(!element.choose(&mut choices, listed), "{name} has no style {listed}");
     }
 }

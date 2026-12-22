@@ -17,7 +17,7 @@ use crate::theme::{Hue, Palette};
 /// Renders the adaptive Session workspace at narrow, medium, or wide width.
 pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
-    let bar_rows = bar::rows(state.styles.bar, area.width);
+    let bar_rows = bar::STYLES.look(&state.styles).rows(area.width);
     if state.transcript.is_empty() && state.pending_approval.is_none() {
         draw_home_column(buf, area, state, pal, false);
         draw_bar(buf, area, state, pal);
@@ -35,7 +35,8 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         0
     };
     let bottom_row = area.bottom().saturating_sub(1 + bar_rows);
-    let tab_rows = tabs::rows(state.styles.tabs);
+    let tab_look = tabs::STYLES.look(&state.styles);
+    let tab_rows = tab_look.rows();
     let top = area.y + 1 + tab_rows;
     let side_h = bottom_row.saturating_sub(area.y + 1).saturating_add(1);
     if left_w > 0 {
@@ -62,7 +63,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     let dock_y = prompt_top.saturating_sub(dock_h);
     let tbox_h = dock_y.saturating_sub(top).max(3);
     let tbox = Rect::new(mid_x, top, mid_w, tbox_h);
-    let tab_edge = match tabs::edge(state.styles.tabs) {
+    let tab_edge = match tab_look.edge() {
         tabs::TabEdge::Line => pal.line(),
         tabs::TabEdge::Rule => pal.rule(),
     };

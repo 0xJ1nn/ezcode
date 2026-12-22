@@ -12,7 +12,7 @@ use ratatui::layout::Rect;
 
 use crate::kit::{clip, fill, put_str, spin_glyph};
 use crate::store::AppState;
-use crate::styles::{DrawCtx, tabs_style};
+use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
 
 /// Which hairline the transcript pane takes from the tab row.
@@ -50,7 +50,7 @@ pub struct Tab {
 }
 
 /// Drawing contract for one tabs style.
-pub trait TabStyle: Sync {
+pub trait TabLook: Sync {
     /// Rows the style occupies above the transcript pane.
     fn rows(&self) -> u16;
     /// Hairline the transcript pane takes.
@@ -65,15 +65,44 @@ pub trait TabStyle: Sync {
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab);
 }
 
-/// Rows the chosen tabs style needs above the transcript pane.
-pub fn rows(choice: TabsStyle) -> u16 {
-    tabs_style(choice).rows()
-}
-
-/// Hairline the transcript pane takes for the chosen tabs style.
-pub fn edge(choice: TabsStyle) -> TabEdge {
-    tabs_style(choice).edge()
-}
+/// Every session tabs style. A new one is a file in this folder and a row here.
+pub static STYLES: Styles<TabsStyle, dyn TabLook> = Styles {
+    name: "session tabs",
+    all: &[
+        StyleEntry {
+            choice: TabsStyle::Folder,
+            name: "Folder",
+            note: "The open tab joins its pane",
+            look: &folder::Folder,
+        },
+        StyleEntry {
+            choice: TabsStyle::Blocks,
+            name: "Blocks",
+            note: "The open tab is lit, the rest are quiet",
+            look: &blocks::Blocks,
+        },
+        StyleEntry {
+            choice: TabsStyle::Underline,
+            name: "Underline",
+            note: "Lightest. A line under the open one",
+            look: &underline::Underline,
+        },
+        StyleEntry {
+            choice: TabsStyle::Numbers,
+            name: "Numbers",
+            note: "Numbered, like tmux",
+            look: &numbers::Numbers,
+        },
+        StyleEntry {
+            choice: TabsStyle::Boxes,
+            name: "Boxes",
+            note: "Most visible, two rows taller",
+            look: &boxes::Boxes,
+        },
+    ],
+    get: |choices| choices.tabs,
+    set: |choices, choice| choices.tabs = choice,
+};
 
 fn view(state: &AppState) -> Vec<Tab> {
     state
@@ -120,7 +149,7 @@ fn mark(state: &AppState, cur: bool) -> (char, Hue) {
 
 /// Lays out and draws the open tabs in the available width at (x, y), registering click targets.
 pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16) {
-    let style = tabs_style(state.styles.tabs);
+    let style = STYLES.look(&state.styles);
     let gap = style.gap();
     let mut tabs = view(state);
     let room = width.saturating_sub(9);
@@ -160,7 +189,7 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
     state.add_hit(Rect::new(plus_x, line, 1, 1), "rail:new");
 }
 
-fn layout_width(style: &dyn TabStyle, tabs: &[Tab], max: usize, gap: u16) -> usize {
+fn layout_width(style: &dyn TabLook, tabs: &[Tab], max: usize, gap: u16) -> usize {
     tabs.iter()
         .map(|tab| {
             let limit = if tab.cur { 28 } else { max };

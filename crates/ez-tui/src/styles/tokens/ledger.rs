@@ -4,13 +4,13 @@ use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, RuleLine, Segs, pad, plain, seg_len};
 use crate::styles::DrawCtx;
-use crate::styles::tokens::{TokenStyle, TokenView, head, stop};
+use crate::styles::tokens::{TokenLook, TokenView, head, stop};
 use crate::theme::Palette;
 
 /// Ledger token style.
 pub struct Ledger;
 
-impl TokenStyle for Ledger {
+impl TokenLook for Ledger {
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let mut cols: Vec<(String, &str, Option<Style>)> = Vec::new();

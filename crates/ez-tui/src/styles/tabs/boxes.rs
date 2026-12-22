@@ -5,12 +5,12 @@ use ratatui::style::Style;
 
 use crate::kit::{put_str, rounded_box};
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Tab, TabEdge, TabStyle};
+use crate::styles::tabs::{Tab, TabEdge, TabLook};
 
 /// Boxes tabs style.
 pub struct Boxes;
 
-impl TabStyle for Boxes {
+impl TabLook for Boxes {
     fn rows(&self) -> u16 {
         3
     }

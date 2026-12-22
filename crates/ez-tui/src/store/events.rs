@@ -2,7 +2,7 @@
 
 use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
 
-use crate::store::{AppState, TranscriptItem};
+use crate::store::{AppState, TranscriptItem, tool_text};
 
 impl AppState {
     /// Folds one incoming `ez-protocol` event into the transcript and header state.
@@ -91,8 +91,8 @@ impl AppState {
                 self.finish_thinking();
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
+                    arg: tool_text::subject(&name, &input),
                     name,
-                    arg: input.to_string(),
                     output: None,
                     failed: false,
                     started_ms: self.tick_ms,
@@ -101,7 +101,7 @@ impl AppState {
             }
             Event::ToolResultEvent { call_id, result, .. } => {
                 let (text, failed) = match result {
-                    ToolResult::Ok { output } => (output.to_string(), false),
+                    ToolResult::Ok { output } => (tool_text::output(&output), false),
                     ToolResult::Error { message } => (message, true),
                 };
                 let now = self.tick_ms;
@@ -127,6 +127,22 @@ impl AppState {
                 self.finish_turn();
                 self.transcript.push(TranscriptItem::Error { message, retryable });
                 self.member_state = MemberState::Idle;
+            }
+        }
+    }
+
+    /// Takes the question away once it is answered. The step's clock starts now: the wait was yours, not its own.
+    pub fn close_approval(&mut self) {
+        self.pending_approval = None;
+        for item in self.transcript.iter_mut().rev() {
+            if let TranscriptItem::Tool {
+                started_ms,
+                ended_ms: None,
+                ..
+            } = item
+            {
+                *started_ms = self.tick_ms;
+                break;
             }
         }
     }

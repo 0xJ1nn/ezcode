@@ -8,6 +8,7 @@ use ratatui::layout::Rect;
 use crate::kit::{button, fill, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
+use crate::styles::{ELEMENTS, Element};
 use crate::theme::{Palette, look_label};
 
 /// Renders token, cache-hit, and cost usage metrics.
@@ -194,44 +195,65 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
     let mut y = inner.y + 14;
     put_str(buf, inner.x + 2, y, 16, "styles", pal.ink_bold());
     y += 1;
-    for (element, name) in crate::styles::ELEMENTS.iter().enumerate() {
+    for (index, element) in ELEMENTS.iter().enumerate() {
         if y >= inner.bottom() {
             break;
         }
-        let sel = state.selected == 6 + element;
-        if sel {
-            fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold().bg(pal.s2));
+        y = draw_element_choice(buf, inner, y, (index, *element), state, pal) + 1;
+    }
+}
+
+/// One element's row in Settings: its name and its styles, wrapped to the pane. The selected element also says
+/// what its chosen style is good for. Returns the last row used.
+fn draw_element_choice(
+    buf: &mut Buffer,
+    inner: Rect,
+    top: u16,
+    (index, element): (usize, &dyn Element),
+    state: &mut AppState,
+    pal: Palette,
+) -> u16 {
+    let selected = state.selected == 6 + index;
+    let options = element.options();
+    let chosen = element.chosen(&state.styles);
+    let left = inner.x + 18;
+    let (mut x, mut y) = (left, top);
+    if selected {
+        put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold());
+    }
+    let name = if selected { pal.ink_bold() } else { pal.ink() };
+    put_str(buf, inner.x + 3, y, 14, element.name(), name);
+    for (position, (label, _)) in options.iter().enumerate() {
+        let text = format!(" {label} ");
+        let width = text.chars().count() as u16;
+        if x + width >= inner.right() && y + 1 < inner.bottom() {
+            x = left;
+            y += 1;
         }
+        let style = if position == chosen {
+            pal.ink_rev().add_modifier(ratatui::style::Modifier::BOLD)
+        } else {
+            pal.dim()
+        };
+        put_str(buf, x, y, width, &text, style);
+        state.add_hit(Rect::new(x, y, width, 1), format!("style:{index}:{position}"));
+        x += width;
+    }
+    if selected
+        && y + 1 < inner.bottom()
+        && let Some((_, note)) = options.get(chosen)
+    {
+        y += 1;
         put_str(
             buf,
-            inner.x + 3,
+            left + 1,
             y,
-            10,
-            name,
-            if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() },
+            inner.right().saturating_sub(left + 1),
+            note,
+            pal.dim(),
         );
-        let mut sx = inner.x + 14;
-        let items = crate::styles::list(element);
-        for info in items {
-            let chosen = (info.is)(&state.styles);
-            let text = format!(" {} ", info.name);
-            let style = if chosen {
-                pal.ink_rev().add_modifier(ratatui::style::Modifier::BOLD)
-            } else if sel {
-                pal.dim().bg(pal.s2)
-            } else {
-                pal.dim()
-            };
-            let len = text.chars().count() as u16;
-            if sx + len >= inner.right() {
-                break;
-            }
-            sx = put_str(buf, sx, y, len, &text, style);
-            state.add_hit(Rect::new(sx - len, y, len, 1), format!("style:{element}:{}", info.id));
-        }
-        y += 1;
     }
+    y
 }
 
 /// Renders the Loader gallery previewing registered `ez-motion` animations.

@@ -247,9 +247,10 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
                 return;
             }
             if let Some(rest) = target.strip_prefix("style:") {
-                if let Some((element, id)) = rest.split_once(':')
-                    && let Ok(index) = element.parse::<usize>()
-                    && crate::styles::choose(&mut state.styles, index, id)
+                if let Some((element, style)) = rest.split_once(':')
+                    && let (Ok(element), Ok(style)) = (element.parse::<usize>(), style.parse::<usize>())
+                    && let Some(element) = crate::styles::ELEMENTS.get(element)
+                    && element.choose(&mut state.styles, style)
                 {
                     let save = state.save_config_action();
                     state.push_action(save);

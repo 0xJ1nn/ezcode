@@ -50,7 +50,6 @@ pub(super) fn render_approval(blocks: &mut Vec<Block>, summary: &str, untrusted:
         (" builder ".to_owned(), pal.acc().bg(pal.tint(Hue::Acc))),
         ("  needs you".to_owned(), pal.acc_bold()),
     ];
-    let right = vec![("waiting 0:00".to_owned(), pal.acc())];
     let mut rows = vec![FrameRow {
         segs: vec![
             ("wants to run ".to_owned(), pal.soft()),
@@ -76,7 +75,7 @@ pub(super) fn render_approval(blocks: &mut Vec<Block>, summary: &str, untrusted:
         edge: pal.acc,
         fill: Some(pal.tint(Hue::Acc)),
         title,
-        right,
+        right: Vec::new(),
         rows,
         sweep: None,
     }));

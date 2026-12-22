@@ -2,13 +2,13 @@
 
 use crate::kit::{Block, Segs, wrap_segs};
 use crate::styles::DrawCtx;
-use crate::styles::thinking::{ThinkingStyle, ThinkingView, folded_line};
+use crate::styles::thinking::{ThinkingLook, ThinkingView, folded_line};
 use crate::theme::Palette;
 
 /// Fading thinking style.
 pub struct Fading;
 
-impl ThinkingStyle for Fading {
+impl ThinkingLook for Fading {
     fn run(&self, view: &ThinkingView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let all = wrap_segs(

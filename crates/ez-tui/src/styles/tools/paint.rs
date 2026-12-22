@@ -2,7 +2,7 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::kit::{FrameRow, Segs, spin_glyph};
+use crate::kit::{FrameRow, Segs, seg_len, spin_glyph};
 use crate::styles::DrawCtx;
 use crate::styles::tools::{Mark, Surface, Tone, ToolLine, ToolView};
 use crate::theme::{Hue, Palette};
@@ -106,4 +106,11 @@ pub(crate) fn link_segs(view: &ToolView, pal: Palette, style: Style) -> Segs {
         Some((label, _)) => vec![(label.to_owned(), style), ("  ".to_owned(), pal.text())],
         None => Vec::new(),
     }
+}
+
+/// Cells left for the argument once everything else on the line has its place.
+pub(crate) fn arg_room(view: &ToolView, width: u16, pal: Palette, lead: usize) -> usize {
+    let link = view.link.map_or(0, |(label, _)| label.chars().count() + 2);
+    let taken = lead + seg_len(&counts(view, pal)) + seg_len(&result_segs(view, pal)) + link + 4;
+    usize::from(width).saturating_sub(taken).max(8)
 }

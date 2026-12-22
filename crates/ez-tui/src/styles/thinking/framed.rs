@@ -2,12 +2,12 @@
 
 use crate::kit::{Block, FrameBlock, FrameRow, wrap_segs};
 use crate::styles::DrawCtx;
-use crate::styles::thinking::{ThinkingStyle, ThinkingView, folded_line, label, thought_style};
+use crate::styles::thinking::{ThinkingLook, ThinkingView, folded_line, label, thought_style};
 
 /// Framed thinking style.
 pub struct Framed;
 
-impl ThinkingStyle for Framed {
+impl ThinkingLook for Framed {
     fn run(&self, view: &ThinkingView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let rows = wrap_segs(

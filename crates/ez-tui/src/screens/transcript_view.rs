@@ -50,7 +50,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                 block_hits.push((start_block, format!("think:{idx}")));
             }
         }
-        if state.turn_active {
+        if state.turn_active && state.pending_approval.is_none() {
             if !blocks.is_empty() {
                 blocks.push(plain(Vec::new()));
             }

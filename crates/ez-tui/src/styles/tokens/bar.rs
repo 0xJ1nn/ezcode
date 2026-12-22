@@ -2,7 +2,7 @@
 
 use crate::kit::{Block, Segs, plain};
 use crate::styles::DrawCtx;
-use crate::styles::tokens::{TokenStyle, TokenView, done, head, line, narrow, short, stop};
+use crate::styles::tokens::{TokenLook, TokenView, done, head, line, narrow, short, stop};
 use crate::theme::{Hue, Palette};
 
 /// Token bar style.
@@ -10,7 +10,7 @@ pub struct TokenBar;
 
 const PARTS: [(&str, Hue); 3] = [("cached", Hue::Ok), ("new", Hue::Acc), ("written", Hue::Vio)];
 
-impl TokenStyle for TokenBar {
+impl TokenLook for TokenBar {
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let n: usize = if narrow(width) { 16 } else { 28 };

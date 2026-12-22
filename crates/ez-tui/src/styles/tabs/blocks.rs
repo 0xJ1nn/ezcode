@@ -5,12 +5,12 @@ use ratatui::style::Style;
 
 use crate::kit::{put_str, tint_rect};
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Tab, TabEdge, TabStyle};
+use crate::styles::tabs::{Tab, TabEdge, TabLook};
 
 /// Blocks tabs style.
 pub struct Blocks;
 
-impl TabStyle for Blocks {
+impl TabLook for Blocks {
     fn rows(&self) -> u16 {
         1
     }

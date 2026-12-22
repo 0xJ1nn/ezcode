@@ -4,6 +4,7 @@ pub mod actions;
 mod commands;
 mod events;
 pub mod input_buf;
+mod tool_text;
 
 pub use actions::{UiAction, UiUpdate};
 

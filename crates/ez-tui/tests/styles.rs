@@ -59,7 +59,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
     let mut state = state_with(
         vec![TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
-            name: "read".to_owned(),
+            name: "search".to_owned(),
             arg: "billing/webhooks.ts".to_owned(),
             output: Some("ok".to_owned()),
             failed: false,
@@ -71,7 +71,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
     state.styles.tools = ToolsStyle::Framed;
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
-    let y = find_row(&buf, "read").unwrap_or_default();
+    let y = find_row(&buf, "search").unwrap_or_default();
     let x0 = find_x(&buf, y, "╭").unwrap_or_default();
     assert_eq!(symbol(&buf, x0, y), "╭");
     assert_eq!(style(&buf, x0, y).fg, Some(pal.edge(Hue::Cyan)));
