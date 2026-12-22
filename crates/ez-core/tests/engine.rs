@@ -187,7 +187,7 @@ fn memory_secret_store_round_trips_and_deletes() {
 }
 
 #[tokio::test]
-async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
+async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
     let root = temp_dir("turn");
     let proj = root.join("proj");
     let logs = root.join("logs");
@@ -237,8 +237,10 @@ async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
 
     let loaded = store.load("s-1");
     assert!(loaded.is_ok_and(|events| events.len() >= 5));
-    let _ = store.rebuild_index();
-    assert_eq!(store.search("update hello").len(), 1);
+    assert_eq!(
+        store.list().first().map(|saved| saved.title.as_str()),
+        Some("update hello")
+    );
     assert!(store.fork("s-1", "s-2").is_ok());
     assert_eq!(store.list().len(), 2);
     assert!(store.delete("s-2").is_ok());

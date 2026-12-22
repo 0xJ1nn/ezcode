@@ -20,4 +20,4 @@ Layer 2, the engine's centre: a session, the turn loop that drives it, the permi
 
 - Every state change is an `ez-protocol` event on the bus, so any surface can show the same session.
 - Secrets go through the secret store and never into a log, an event or an error message.
-- A session's JSONL log is the record; the SQLite index can always be rebuilt from it.
+- A session's JSONL log is the record; everything else about it can be rebuilt from there.

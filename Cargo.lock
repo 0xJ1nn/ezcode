@@ -575,6 +575,7 @@ dependencies = [
  "ez-protocol",
  "futures-core",
  "reqwest",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
