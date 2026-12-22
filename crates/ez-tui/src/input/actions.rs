@@ -1,7 +1,7 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{LayoutMode, Look, Motion, PermissionMode, Setting};
 use ez_models::{Catalog, switch_model};
 use ez_protocol::ModelId;
 
@@ -125,8 +125,13 @@ pub fn advance_onboarding(state: &mut AppState) {
     state.selected = 0;
     if state.tab >= 6 {
         state.onboarded = true;
-        let save = state.save_config_action();
-        state.push_action(save);
+        state.push_action(UiAction::Save(vec![
+            Setting::Look(state.look),
+            Setting::Model(state.model.clone()),
+            Setting::Mode(state.permission_mode),
+            Setting::Motion(state.motion),
+            Setting::Onboarded(true),
+        ]));
         state.screen = Screen::Home;
     } else {
         state.tab += 1;
@@ -202,10 +207,10 @@ fn toggle_setting(state: &mut AppState) {
         if let Some(element) = ELEMENTS.get(state.selected - 6) {
             element.cycle(&mut state.styles);
         }
-        save_settings(state);
+        save_setting(state, Setting::Styles(state.styles.clone()));
         return;
     }
-    match state.selected {
+    let setting = match state.selected {
         0 => {
             state.look = match state.look {
                 Look::Void => Look::Paper,
@@ -213,6 +218,7 @@ fn toggle_setting(state: &mut AppState) {
                 Look::Mono => Look::Term16,
                 Look::Term16 => Look::Void,
             };
+            Setting::Look(state.look)
         }
         1 => {
             state.motion = match state.motion {
@@ -220,6 +226,7 @@ fn toggle_setting(state: &mut AppState) {
                 Motion::Calm => Motion::Off,
                 Motion::Off => Motion::Full,
             };
+            Setting::Motion(state.motion)
         }
         2 => {
             state.layout_mode = match state.layout_mode {
@@ -227,22 +234,29 @@ fn toggle_setting(state: &mut AppState) {
                 LayoutMode::Compact => LayoutMode::Wide,
                 LayoutMode::Wide => LayoutMode::Auto,
             };
+            Setting::Layout(state.layout_mode)
         }
-        3 => state.mouse_enabled = !state.mouse_enabled,
-        4 => state.timestamps = !state.timestamps,
+        3 => {
+            state.mouse_enabled = !state.mouse_enabled;
+            Setting::Mouse(state.mouse_enabled)
+        }
+        4 => {
+            state.timestamps = !state.timestamps;
+            Setting::Timestamps(state.timestamps)
+        }
         _ => {
             state.permission_mode = match state.permission_mode {
                 PermissionMode::Ask => PermissionMode::Build,
                 PermissionMode::Build => PermissionMode::Ask,
             };
+            Setting::Mode(state.permission_mode)
         }
-    }
-    save_settings(state);
+    };
+    save_setting(state, setting);
 }
 
-fn save_settings(state: &mut AppState) {
-    let save = state.save_config_action();
-    state.push_action(save);
+fn save_setting(state: &mut AppState, setting: Setting) {
+    state.push_action(UiAction::Save(vec![setting]));
     state.toast = Some(("settings saved".to_owned(), Some("config.jsonc".to_owned()), false));
 }
 

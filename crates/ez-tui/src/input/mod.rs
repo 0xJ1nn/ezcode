@@ -6,6 +6,7 @@ mod answers;
 pub use actions::osc52_sequence;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use ez_core::Setting;
 use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
@@ -323,8 +324,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
             && let Some(element) = crate::styles::ELEMENTS.get(element)
             && element.choose(&mut state.styles, style)
         {
-            let save = state.save_config_action();
-            state.push_action(save);
+            state.push_action(UiAction::Save(vec![Setting::Styles(state.styles.clone())]));
         }
         return;
     }

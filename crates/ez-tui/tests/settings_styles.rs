@@ -33,7 +33,7 @@ fn settings_style_choice_changes_state_and_queues_save() {
     assert_ne!(state.styles.tabs, before);
     assert!(state.pending_actions.iter().any(|action| matches!(
         action,
-        UiAction::SaveConfig { styles, .. } if styles.tabs == state.styles.tabs
+        UiAction::Save(settings) if settings == &[ez_core::Setting::Styles(StyleChoices { tabs: state.styles.tabs, ..state.styles.clone() })]
     )));
     state.styles.tabs = ez_core::TabsStyle::Underline;
     let mut buf = TestBackend::new(120, 40).buffer().clone();
@@ -58,6 +58,6 @@ fn settings_style_choice_changes_state_and_queues_save() {
     assert_eq!(state.styles.tabs, ez_core::TabsStyle::Boxes);
     assert!(state.pending_actions.iter().any(|action| matches!(
         action,
-        UiAction::SaveConfig { styles, .. } if styles.tabs == ez_core::TabsStyle::Boxes
+        UiAction::Save(settings) if settings == &[ez_core::Setting::Styles(StyleChoices { tabs: ez_core::TabsStyle::Boxes, ..state.styles.clone() })]
     )));
 }

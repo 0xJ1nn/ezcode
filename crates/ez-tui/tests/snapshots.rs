@@ -266,7 +266,7 @@ fn interactive_dialogs_emit_expected_actions() {
         state
             .pending_actions
             .iter()
-            .any(|a| matches!(a, UiAction::SaveConfig { .. }))
+            .any(|a| matches!(a, UiAction::Save(settings) if settings == &[ez_core::Setting::Look(Look::Paper)]))
     );
 
     state.screen = Screen::Loaders;

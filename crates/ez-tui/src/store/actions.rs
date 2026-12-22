@@ -1,6 +1,6 @@
 //! Actions emitted by `ez-tui` and updates sent back from the session runner.
 
-use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode, StyleChoices};
+use ez_core::{ApprovalReply, PermissionMode, Setting};
 use ez_models::Catalog;
 use ez_protocol::Event as CoreEvent;
 
@@ -28,29 +28,8 @@ pub enum UiAction {
     },
     /// Update active permission mode without rewriting user config.
     SetMode(PermissionMode),
-    /// Persist user preferences to `~/.config/ezcode/config.jsonc`.
-    SaveConfig {
-        /// Selected colour look.
-        look: Look,
-        /// Selected motion intensity.
-        motion: Motion,
-        /// Selected adaptive layout mode.
-        layout: LayoutMode,
-        /// Mouse reporting enabled.
-        mouse: bool,
-        /// Step timestamps enabled.
-        timestamps: bool,
-        /// Default permission mode.
-        permission_mode: PermissionMode,
-        /// Active provider identifier.
-        provider: String,
-        /// Active model identifier.
-        model: String,
-        /// Whether onboarding has been completed.
-        onboarded: bool,
-        /// Element style choices.
-        styles: StyleChoices,
-    },
+    /// Apply settings now and keep them in the user's config file.
+    Save(Vec<Setting>),
     /// Store a provider API key in the OS keychain.
     SaveKey {
         /// Provider identifier.

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use ez_core::clock::{new_session_id, unix_secs};
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
-use ez_core::{ApprovalGate, ApprovalReply, EventBus, Question, Session, SessionStore};
+use ez_core::{ApprovalGate, ApprovalReply, EventBus, Question, Session, SessionStore, Setting};
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::{Event, ModelId};
 use ez_tui::store::PendingApproval;
@@ -41,7 +41,10 @@ impl ApprovalGate for ChannelGate {
 
 struct WorkerState {
     cwd: PathBuf,
+    /// The config this run uses.
     cfg: Config,
+    /// The config as the files have it.
+    saved: Config,
     bus: EventBus,
     store: Option<SessionStore>,
     session: Option<Session>,
@@ -54,14 +57,14 @@ struct WorkerState {
 }
 
 /// Spawns the background session worker thread and returns a [`TuiBridge`] for `ez-tui`.
-pub fn spawn_worker(cfg: Config, cwd: PathBuf, resume_id: Option<String>) -> TuiBridge {
+pub fn spawn_worker(cfg: Config, saved: Config, cwd: PathBuf, resume_id: Option<String>) -> TuiBridge {
     let (action_tx, action_rx) = mpsc::unbounded_channel();
     let (update_tx, update_rx) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         let Ok(rt) = tokio::runtime::Runtime::new() else {
             return;
         };
-        rt.block_on(run_worker(cfg, cwd, resume_id, action_rx, update_tx));
+        rt.block_on(run_worker(cfg, saved, cwd, resume_id, action_rx, update_tx));
     });
     TuiBridge {
         actions: action_tx,
@@ -71,6 +74,7 @@ pub fn spawn_worker(cfg: Config, cwd: PathBuf, resume_id: Option<String>) -> Tui
 
 async fn run_worker(
     cfg: Config,
+    saved: Config,
     cwd: PathBuf,
     resume_id: Option<String>,
     mut actions: mpsc::UnboundedReceiver<UiAction>,
@@ -91,6 +95,7 @@ async fn run_worker(
     let mut state = WorkerState {
         cwd,
         cfg,
+        saved,
         bus,
         store,
         session: Some(session),
@@ -163,35 +168,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
                 session.controls().set_mode(mode);
             }
         }
-        UiAction::SaveConfig {
-            look,
-            motion,
-            layout,
-            mouse,
-            timestamps,
-            permission_mode,
-            provider,
-            model,
-            onboarded,
-            styles,
-        } => {
-            state.cfg.look = look;
-            state.cfg.motion = motion;
-            state.cfg.layout = layout;
-            state.cfg.mouse = mouse;
-            state.cfg.timestamps = timestamps;
-            state.cfg.permissions.mode = permission_mode;
-            state.cfg.provider = provider;
-            state.cfg.model = model;
-            state.cfg.onboarded = onboarded;
-            state.cfg.styles = styles;
-            if let Some(path) = Config::user_path() {
-                match state.cfg.save(&path) {
-                    Ok(()) => {}
-                    Err(err) => toast(state, "cannot save config", Some(err.to_string()), true),
-                }
-            }
-        }
+        UiAction::Save(settings) => save_settings(state, settings),
         UiAction::SaveKey { provider, key } => save_provider_key(state, &provider, &key),
         UiAction::ResumeSession(id) => load_session_into_state(state, &id),
         UiAction::ForkSession(id) => fork_session(state, &id),
@@ -213,6 +190,26 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
             let rows = collect_doctor_rows(&state.cwd);
             let _ = state.updates.send(UiUpdate::DoctorRows(rows));
         }
+    }
+}
+
+/// Applies settings now, and writes them against what the files say, not against what a flag or a
+/// switch made of it for this run.
+fn save_settings(state: &mut WorkerState, settings: Vec<Setting>) {
+    let mut next = state.saved.clone();
+    for setting in settings {
+        setting.clone().apply(&mut next);
+        setting.apply(&mut state.cfg);
+    }
+    if let Some(session) = state.session.as_ref() {
+        session.controls().set_mode(state.cfg.permissions.mode);
+    }
+    let Some(path) = Config::user_path() else {
+        return;
+    };
+    match state.saved.save_changes(&next, &path) {
+        Ok(()) => state.saved = next,
+        Err(error) => toast(state, "cannot save config", Some(error.to_string()), true),
     }
 }
 

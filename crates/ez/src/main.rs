@@ -12,7 +12,7 @@ mod tui_worker;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use ez_core::Config;
+use ez_core::{Config, Loaded};
 use ez_protocol::ModelId;
 use ez_tui::{AppState, Screen, render_offscreen, run_tui_with_bridge};
 
@@ -38,7 +38,14 @@ fn main() -> ExitCode {
 
 fn run(args: args::CliArgs) -> anyhow::Result<()> {
     let cwd = std::env::current_dir()?;
-    let mut cfg = Config::load(Config::user_path().as_deref(), &cwd)?;
+    let Loaded {
+        config: mut cfg,
+        ignored,
+    } = Config::load(Config::user_path().as_deref(), &cwd)?;
+    if !ignored.is_empty() {
+        eprintln!("ez: {}", ignored_note(&ignored));
+    }
+    let saved = cfg.clone();
     apply_overrides(&mut cfg, &args);
     match args.action {
         CliAction::Version => {
@@ -86,7 +93,15 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
                 args.yes,
             ))
         }
-        CliAction::Setup => launch_tui(Screen::Onboarding, &cfg, &cwd, !args.no_mouse, None),
+        CliAction::Setup => launch_tui(Launch {
+            start: Screen::Onboarding,
+            cfg,
+            saved,
+            cwd: &cwd,
+            mouse: !args.no_mouse,
+            resume_id: None,
+            ignored: &ignored,
+        }),
         CliAction::Tui => {
             let start = if args.resume.is_some() {
                 Screen::Session
@@ -95,9 +110,25 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
             } else {
                 Screen::Intro
             };
-            launch_tui(start, &cfg, &cwd, !args.no_mouse, args.resume)
+            launch_tui(Launch {
+                start,
+                cfg,
+                saved,
+                cwd: &cwd,
+                mouse: !args.no_mouse,
+                resume_id: args.resume,
+                ignored: &ignored,
+            })
         }
     }
+}
+
+/// Tells the user what a project asked for and did not get.
+fn ignored_note(keys: &[&str]) -> String {
+    format!(
+        "this project's config sets {}, which only your own config may; ignored",
+        keys.join(", ")
+    )
 }
 
 fn apply_overrides(cfg: &mut Config, args: &args::CliArgs) {
@@ -129,13 +160,27 @@ fn apply_overrides(cfg: &mut Config, args: &args::CliArgs) {
     }
 }
 
-fn launch_tui(
+/// What the screen opens with.
+struct Launch<'a> {
     start: Screen,
-    cfg: &Config,
-    cwd: &std::path::Path,
+    cfg: Config,
+    saved: Config,
+    cwd: &'a std::path::Path,
     mouse: bool,
     resume_id: Option<String>,
-) -> anyhow::Result<()> {
+    ignored: &'a [&'static str],
+}
+
+fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
+    let Launch {
+        start,
+        cfg,
+        saved,
+        cwd,
+        mouse,
+        resume_id,
+        ignored,
+    } = launch;
     let mut state = AppState::new(
         start,
         cwd.display().to_string(),
@@ -161,7 +206,10 @@ fn launch_tui(
     {
         state.sessions = saved_sessions::saved_sessions(&store);
     }
-    let bridge = tui_worker::spawn_worker(cfg.clone(), cwd.to_path_buf(), resume_id);
+    if !ignored.is_empty() {
+        state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
+    }
+    let bridge = tui_worker::spawn_worker(cfg, saved, cwd.to_path_buf(), resume_id);
     let recap = run_tui_with_bridge(&mut state, bridge, mouse)?;
     print!("{recap}");
     Ok(())

@@ -77,7 +77,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
 ## Storage
 
 - **Sessions:** a JSONL log per session is the record: readable, greppable and safe if `ez` is killed mid-write. A bundled SQLite index makes search, resume and the session list fast, and can always be rebuilt from the logs.
-- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ezcode/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it.
+- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ezcode/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it. A project's file comes with its code, so it may set how `ez` looks, suggest a model and add deny rules, but not set `base_url`, allow a command or loosen the permission mode. Saving a setting changes that key in the user's file and nothing else.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided
