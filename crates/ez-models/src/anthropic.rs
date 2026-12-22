@@ -53,8 +53,10 @@ impl AnthropicMessages {
     }
 
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
+        let base = self.base_url.trim_end_matches('/');
+        let root = base.strip_suffix("/v1").unwrap_or(base);
         self.client
-            .post(format!("{}/v1/messages", self.base_url.trim_end_matches('/')))
+            .post(format!("{root}/v1/messages"))
             .header("x-api-key", &self.api_key)
             .header("anthropic-version", ANTHROPIC_VERSION)
             .header(reqwest::header::CONTENT_TYPE, "application/json")

@@ -7,13 +7,14 @@ use std::sync::{Arc, Mutex};
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
 use ez_core::{ApprovalGate, ApprovalReply, EventBus, Session, SessionStore};
-use ez_protocol::ModelId;
+use ez_models::{Catalog, default_catalog_cache_path};
+use ez_protocol::{Event, MemberState, ModelId};
 use ez_tui::store::PendingApproval;
 use ez_tui::{TuiBridge, UiAction, UiUpdate};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::commands::{ProviderTarget, collect_doctor_rows, run_provider_turn};
+use crate::commands::{ProviderTarget, collect_doctor_rows, resolve_required_key, run_provider_turn};
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::{events_to_messages, make_session, new_session_id, now_secs};
 
@@ -46,7 +47,8 @@ struct WorkerState {
     cancel: CancellationToken,
     queued: VecDeque<String>,
     updates: mpsc::UnboundedSender<UiUpdate>,
-    turn_done_tx: mpsc::UnboundedSender<Session>,
+    turn_done_tx: mpsc::UnboundedSender<(u64, Session)>,
+    generation: u64,
 }
 
 /// Spawns the background session worker thread and returns a [`TuiBridge`] for `ez-tui`.
@@ -95,18 +97,22 @@ async fn run_worker(
         queued: VecDeque::new(),
         updates,
         turn_done_tx,
+        generation: 1,
     };
     if let Some(id) = resume_id {
         load_session_into_state(&mut state, &id);
     }
     push_sessions_list(&state);
+    spawn_catalog_refresh(state.updates.clone());
     loop {
         tokio::select! {
-            Some(finished) = turn_done_rx.recv() => {
-                state.session = Some(finished);
-                push_sessions_list(&state);
-                if let Some(next) = state.queued.pop_front() {
-                    start_turn(&mut state, next);
+            Some((turn_gen, finished)) = turn_done_rx.recv() => {
+                if turn_gen == state.generation {
+                    state.session = Some(finished);
+                    push_sessions_list(&state);
+                    if let Some(next) = state.queued.pop_front() {
+                        start_turn(&mut state, next);
+                    }
                 }
             }
             maybe_action = actions.recv() => {
@@ -139,6 +145,9 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
         UiAction::Cancel => state.cancel.cancel(),
         UiAction::RewindTo(turn) => rewind_session(state, turn),
         UiAction::SwitchModel { provider, id } => {
+            if state.cfg.provider != provider {
+                state.cfg.base_url = None;
+            }
             state.cfg.provider = provider.clone();
             state.cfg.model = id.clone();
             if let Some(session) = state.session.as_mut() {
@@ -184,6 +193,8 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
         UiAction::DeleteSession(id) => delete_session(state, &id),
         UiAction::NewSession => {
             state.cancel.cancel();
+            state.generation = state.generation.wrapping_add(1);
+            state.queued.clear();
             let id = new_session_id();
             state.session = Some(make_session(
                 &id,
@@ -202,6 +213,26 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
 }
 
 fn start_turn(state: &mut WorkerState, prompt: String) {
+    let key = match resolve_required_key(&state.cfg.provider, state.cfg.base_url.as_deref()) {
+        Ok(key) => key,
+        Err(err) => {
+            let session_id = state
+                .session
+                .as_ref()
+                .map_or_else(|| "session".to_owned(), |s| s.id.clone());
+            let _ = state.updates.send(UiUpdate::Event(Event::SessionError {
+                session_id: session_id.clone(),
+                message: err.to_string(),
+                retryable: false,
+            }));
+            let _ = state.updates.send(UiUpdate::Event(Event::Status {
+                session_id,
+                member: "solo".to_owned(),
+                state: MemberState::Idle,
+            }));
+            return;
+        }
+    };
     let Some(mut session) = state.session.take() else {
         return;
     };
@@ -209,12 +240,13 @@ fn start_turn(state: &mut WorkerState, prompt: String) {
     state.cancel = cancel.clone();
     let provider_name = state.cfg.provider.clone();
     let base_url = state.cfg.base_url.clone();
-    let key = KeychainStore.resolve_provider_key(&provider_name).unwrap_or_default();
     let gate = ChannelGate {
         updates: state.updates.clone(),
         pending: Arc::clone(&state.pending_approval),
     };
     let done_tx = state.turn_done_tx.clone();
+    let err_updates = state.updates.clone();
+    let turn_gen = state.generation;
     tokio::spawn(async move {
         let tools = BuiltinTools::default();
         let target = ProviderTarget {
@@ -222,8 +254,30 @@ fn start_turn(state: &mut WorkerState, prompt: String) {
             base_url: base_url.as_deref(),
             api_key: &key,
         };
-        let _ = run_provider_turn(target, &mut session, &prompt, &tools, &gate, cancel).await;
-        let _ = done_tx.send(session);
+        let session_id = session.id.clone();
+        if let Err(message) = run_provider_turn(target, &mut session, &prompt, &tools, &gate, cancel).await {
+            let _ = err_updates.send(UiUpdate::Event(Event::SessionError {
+                session_id: session_id.clone(),
+                message,
+                retryable: false,
+            }));
+            let _ = err_updates.send(UiUpdate::Event(Event::Status {
+                session_id,
+                member: "solo".to_owned(),
+                state: MemberState::Idle,
+            }));
+        }
+        let _ = done_tx.send((turn_gen, session));
+    });
+}
+
+fn spawn_catalog_refresh(updates: mpsc::UnboundedSender<UiUpdate>) {
+    tokio::spawn(async move {
+        let cache = default_catalog_cache_path();
+        let mut catalog = Catalog::load(cache.as_deref(), None);
+        if catalog.refresh(cache.as_deref()).await.is_ok() {
+            let _ = updates.send(UiUpdate::Catalog(catalog));
+        }
     });
 }
 

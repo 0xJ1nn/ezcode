@@ -1,6 +1,7 @@
 //! Actions emitted by `ez-tui` and updates sent back from the session runner.
 
 use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode};
+use ez_models::Catalog;
 use ez_protocol::Event as CoreEvent;
 
 use crate::store::PendingApproval;
@@ -78,6 +79,8 @@ pub enum UiUpdate {
     DoctorRows(Vec<(String, String, &'static str, String)>),
     /// Refreshed saved sessions list `(id, title, model, turns)`.
     Sessions(Vec<(String, String, String, u64)>),
+    /// Updated model catalog refreshed from cache or `models.dev`.
+    Catalog(Catalog),
     /// Replaces the visible transcript by replaying stored session events.
     ReplaceTranscript {
         /// Resumed or new session id.

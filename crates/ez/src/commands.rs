@@ -183,7 +183,7 @@ pub async fn run_headless(cfg: &Config, cwd: &Path, prompt: &str, json_mode: boo
         provider: cfg.provider.clone(),
         id: cfg.model.clone(),
     };
-    let key = KeychainStore.resolve_provider_key(&cfg.provider).unwrap_or_default();
+    let key = resolve_required_key(&cfg.provider, cfg.base_url.as_deref())?;
     let bus = EventBus::default();
     let mut rx = bus.subscribe();
     let printer = if json_mode {
@@ -198,13 +198,13 @@ pub async fn run_headless(cfg: &Config, cwd: &Path, prompt: &str, json_mode: boo
         None
     };
     let log = ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok());
-    let agents = ez_core::agents_md::combine_agents_md(&ez_core::agents_md::load_agents_md(None, cwd));
+    let system = crate::tui_session::build_system_prompt(cwd);
     let mut session = Session::start(
         format!("cli-{}", std::process::id()),
         cwd,
         model.clone(),
         cfg.permissions.clone(),
-        agents,
+        system,
         bus,
         log,
     );
@@ -229,6 +229,20 @@ pub async fn run_headless(cfg: &Config, cwd: &Path, prompt: &str, json_mode: boo
         println!("{text}");
     }
     Ok(())
+}
+
+/// Resolves a provider API key, failing early with guidance when a cloud provider lacks credentials.
+pub fn resolve_required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
+    if let Some(key) = KeychainStore.resolve_provider_key(provider) {
+        return Ok(key);
+    }
+    let is_local_provider = matches!(provider, "ollama" | "lmstudio");
+    let is_local_url = base_url.is_some_and(|u| u.contains("127.0.0.1") || u.contains("localhost"));
+    if is_local_provider || is_local_url {
+        return Ok(String::new());
+    }
+    let env_hint = KeychainStore::env_var_for(provider).unwrap_or("API key");
+    anyhow::bail!("No API key for `{provider}`. Open Login (alt+l) in `ez` or export {env_hint}.")
 }
 
 /// Target provider endpoint and credentials for one turn.
