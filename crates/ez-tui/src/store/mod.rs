@@ -170,6 +170,8 @@ pub struct AppState {
     pub catalog: Catalog,
     /// Saved sessions, the last used first.
     pub sessions: Vec<SavedSession>,
+    /// Whether the saved sessions have been read yet.
+    pub sessions_read: bool,
     /// Seconds since 1970, or 0 when the time is not known.
     pub now_unix: u64,
     /// Seconds the local time is ahead of UTC.
@@ -232,6 +234,7 @@ impl AppState {
             diff_hunks: Vec::new(),
             catalog: Catalog::builtin(),
             sessions: Vec::new(),
+            sessions_read: false,
             now_unix: 0,
             utc_offset: 0,
             start: (cwd.clone(), model.clone()),

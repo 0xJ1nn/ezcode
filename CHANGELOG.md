@@ -34,5 +34,7 @@ version and date, and its text becomes the GitHub release notes.
 - A long output opens with a click, a failed edit looks like one, reading further up is no longer disturbed by new lines, and copy, retry and fork under a turn work. (#95)
 - `^c` clears the prompt, then stops the turn, then quits when pressed again. Escape twice opens rewind. `@` finds a file of the project by a few letters. `!` runs a command of your own, which the model then sees. (#89)
 - `^f` finds text in the session, folded outputs included, lights every match and steps through them. (#109)
+- When a provider refuses a request, its own reason is shown, never with your key in it. An empty account is no longer retried as if the provider were busy. (#113)
+- `ez` opens without waiting for saved sessions or the health check to be read. (#113)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

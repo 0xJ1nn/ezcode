@@ -65,7 +65,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     prompt::draw(buf, mx, y + prompt_h - 1, mw, state, pal, true);
     y += prompt_h + 1;
     if sessions.is_empty() {
-        if show_sessions {
+        if show_sessions && state.sessions_read {
             put_center(
                 buf,
                 area.x,

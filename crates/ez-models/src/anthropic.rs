@@ -14,7 +14,8 @@ use tokio::sync::mpsc;
 pub use crate::anthropic_request::anthropic_body;
 use crate::call_input::call_input;
 use crate::provider::{Provider, Request};
-use crate::sse::{SseEvent, SseParser, is_retryable_status, status_error};
+use crate::refusal::refusal;
+use crate::sse::{SseEvent, SseParser};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_MAX_TOKENS: u64 = 8_192;
@@ -67,7 +68,7 @@ impl AnthropicMessages {
 
     async fn run(&self, request: Request, sender: mpsc::Sender<Event>) {
         let mut decoder = AnthropicDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        let response = match self.build_request(&request).send().await {
+        let mut response = match self.build_request(&request).send().await {
             Ok(response) => response,
             Err(error) => {
                 decoder.fail(format!("{} could not be read: {error}", self.provider), true);
@@ -75,7 +76,11 @@ impl AnthropicMessages {
                 return;
             }
         };
-        decoder.status(response.status().as_u16());
+        if let Some(refusal) = refusal(&self.provider, &self.api_key, &mut response).await {
+            decoder.fail(refusal.message, refusal.retryable);
+            send_all(&sender, &mut decoder).await;
+            return;
+        }
         let mut body = std::pin::pin!(response.bytes_stream());
         loop {
             if !decoder.finished {
@@ -163,13 +168,6 @@ impl AnthropicDecoder {
             truncated: false,
             queue: VecDeque::new(),
             finished: false,
-        }
-    }
-
-    /// Records the HTTP status code and ends the stream on non-2xx responses.
-    pub fn status(&mut self, status: u16) {
-        if !(200..300).contains(&status) {
-            self.fail(status_error(&self.provider, status), is_retryable_status(status));
         }
     }
 

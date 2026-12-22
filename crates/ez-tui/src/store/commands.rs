@@ -52,7 +52,10 @@ impl AppState {
                 self.screen = Screen::Keys;
                 self.tab = 0;
             }
-            CommandId::Doctor => self.screen = Screen::Doctor,
+            CommandId::Doctor => {
+                self.screen = Screen::Doctor;
+                self.push_action(UiAction::RerunDoctor);
+            }
             CommandId::Palette => self.screen = Screen::Palette,
             CommandId::Find => {
                 self.find = match self.find {

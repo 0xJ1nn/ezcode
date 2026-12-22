@@ -201,14 +201,8 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.onboarded = cfg.onboarded;
     state.styles = cfg.styles.clone();
     state.view.mode = cfg.permissions.mode;
-    state.doctor_rows = commands::collect_doctor_rows(cwd);
     if let Some(cache) = ez_models::default_catalog_cache_path() {
         state.catalog = ez_models::Catalog::load(Some(&cache), None);
-    }
-    if let Some(dir) = ez_core::session_log::default_sessions_dir()
-        && let Ok(store) = ez_core::SessionStore::open(dir)
-    {
-        state.sessions = saved_sessions::saved_sessions(&store);
     }
     state.now_unix = ez_core::clock::unix_secs();
     state.utc_offset = utc_offset();

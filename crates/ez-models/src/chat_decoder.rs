@@ -52,19 +52,6 @@ impl ChatDecoder {
         }
     }
 
-    /// Records the HTTP status: a failed one ends the turn with a `session.error`.
-    pub fn status(&mut self, status: u16) {
-        if (200..300).contains(&status) {
-            return;
-        }
-        let message = match status {
-            401 | 403 => format!("the {} key was refused (HTTP {status}); check the key", self.provider),
-            429 => format!("{} is rate limiting requests (HTTP 429)", self.provider),
-            _ => format!("{} failed or refused the request (HTTP {status})", self.provider),
-        };
-        self.fail(message, is_retryable(status.into()));
-    }
-
     /// Feeds the next piece of the response body.
     pub fn push(&mut self, bytes: &[u8]) {
         self.buffer.extend_from_slice(bytes);

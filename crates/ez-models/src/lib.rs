@@ -14,6 +14,7 @@ pub mod mistral;
 pub mod openai_chat;
 pub mod openai_responses;
 pub mod provider;
+mod refusal;
 mod responses_request;
 mod sse;
 

@@ -134,9 +134,17 @@ impl Host {
                 tokio::task::spawn_blocking(move || copy(&text));
             }
             UiAction::RerunDoctor => {
-                let _ = self.updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&self.cwd)));
+                self.check_up();
             }
         }
+    }
+
+    /// Looks the setup over. It runs a dozen programs, so nothing waits for it.
+    fn check_up(&self) {
+        let (cwd, updates) = (self.cwd.clone(), self.updates.clone());
+        tokio::task::spawn_blocking(move || {
+            let _ = updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&cwd)));
+        });
     }
 
     /// Passes an action to its session, starting the session when this is the first one.
@@ -233,7 +241,7 @@ impl Host {
                     Some("stored in OS keychain".to_owned()),
                     false,
                 );
-                let _ = self.updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&self.cwd)));
+                self.check_up();
             }
             Err(error) => self.toast("keychain error", Some(error.to_string()), true),
         }

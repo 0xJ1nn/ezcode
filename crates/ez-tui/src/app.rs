@@ -153,7 +153,10 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
                 }
             }
             UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
-            UiUpdate::Sessions(sessions) => state.sessions = sessions,
+            UiUpdate::Sessions(sessions) => {
+                state.sessions = sessions;
+                state.sessions_read = true;
+            }
             UiUpdate::Changes(id, files) => {
                 if let Some(view) = state.session_mut(&id) {
                     view.changes.update(files);

@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 pub use crate::chat_decoder::ChatDecoder;
 use crate::chat_request::{StreamUsage, request_body};
 use crate::provider::{Provider, Request};
+use crate::refusal::refusal;
 
 /// How long opening the connection to a provider may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -70,7 +71,7 @@ impl OpenAiChat {
     /// Sends the request and forwards the events its reply produces until the turn ends.
     async fn run(&self, request: Request, sender: mpsc::Sender<Event>) {
         let mut decoder = ChatDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        let response = match self.build_request(&request).send().await {
+        let mut response = match self.build_request(&request).send().await {
             Ok(response) => response,
             Err(error) => {
                 decoder.fail(format!("{} could not be read: {error}", self.provider), true);
@@ -78,7 +79,11 @@ impl OpenAiChat {
                 return;
             }
         };
-        decoder.status(response.status().as_u16());
+        if let Some(refusal) = refusal(&self.provider, &self.api_key, &mut response).await {
+            decoder.fail(refusal.message, refusal.retryable);
+            send_ready(&sender, &mut decoder).await;
+            return;
+        }
         let mut body = std::pin::pin!(response.bytes_stream());
         loop {
             if !decoder.finished {
