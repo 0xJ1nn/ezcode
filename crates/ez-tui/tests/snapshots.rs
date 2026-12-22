@@ -1,7 +1,7 @@
 //! `TestBackend` snapshot tests and invariant checks for `ez-tui`.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{ApprovalReply, LayoutMode, Look, PermissionMode};
+use ez_core::{LayoutMode, Look, PermissionMode, Question};
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
@@ -82,8 +82,8 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         },
     ];
     state.pending_approval = Some(PendingApproval {
-        summary: "shell cargo test".to_owned(),
-        untrusted: false,
+        question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
+        open: false,
     });
     state.doctor_rows = vec![
         (
@@ -242,25 +242,6 @@ fn writes_session_and_home_snapshots_when_requested() {
 #[test]
 fn interactive_dialogs_emit_expected_actions() {
     let mut state = sample_state(Screen::Session, Look::Void);
-    handle_key(&mut state, KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
-    assert!(state.pending_approval.is_none());
-    assert!(matches!(
-        state.pending_actions.pop(),
-        Some(UiAction::Approve(ApprovalReply::AllowAlways))
-    ));
-
-    state.pending_approval = Some(PendingApproval {
-        summary: "untrusted action".to_owned(),
-        untrusted: true,
-    });
-    handle_key(&mut state, KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
-    assert!(state.pending_approval.is_some());
-    handle_key(&mut state, KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
-    assert!(matches!(
-        state.pending_actions.pop(),
-        Some(UiAction::Approve(ApprovalReply::Deny))
-    ));
-
     state.screen = Screen::Models;
     state.tab = 0;
     state.selected = 1;

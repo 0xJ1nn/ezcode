@@ -169,7 +169,7 @@ pub fn draw(
 fn placeholder(state: &AppState, home: bool) -> &'static str {
     let needs = state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou;
     if needs {
-        "y to allow, or type to reply"
+        "y then enter to allow, or type to reply"
     } else if home && !state.sessions.is_empty() {
         "ask for anything, or press enter to resume the first session"
     } else if state.member_state == MemberState::Idle {

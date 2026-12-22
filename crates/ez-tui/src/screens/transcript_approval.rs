@@ -3,6 +3,8 @@
 use ratatui::style::Modifier;
 
 use crate::kit::{Block, FrameBlock, FrameRow, Segs};
+use crate::prompt::wrap::wrap;
+use crate::store::PendingApproval;
 use crate::theme::{Hue, Palette};
 
 pub(super) fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bool, pal: Palette) {
@@ -42,7 +44,11 @@ fn retry_chips(pal: Palette) -> Segs {
     ]
 }
 
-pub(super) fn render_approval(blocks: &mut Vec<Block>, summary: &str, untrusted: bool, pal: Palette) {
+/// Lines of a command or an edit shown before the question is opened.
+const PREVIEW: usize = 6;
+
+/// Draws the open question. Nothing it would do is cut off without saying so.
+pub(super) fn render_approval(blocks: &mut Vec<Block>, ask: &PendingApproval, cwd: &str, width: usize, pal: Palette) {
     let title = vec![
         ("● ".to_owned(), pal.acc()),
         ("solo".to_owned(), pal.ink_bold()),
@@ -50,55 +56,96 @@ pub(super) fn render_approval(blocks: &mut Vec<Block>, summary: &str, untrusted:
         (" builder ".to_owned(), pal.acc().bg(pal.tint(Hue::Acc))),
         ("  needs you".to_owned(), pal.acc_bold()),
     ];
-    let mut rows = vec![FrameRow {
-        segs: vec![
-            ("wants to run ".to_owned(), pal.soft()),
-            (format!(" {summary} "), pal.ink_bold().bg(pal.s3)),
-        ],
-        bg: None,
-    }];
-    if untrusted {
-        rows.push(FrameRow {
-            segs: vec![("untrusted content · always asks".to_owned(), pal.dim())],
-            bg: None,
-        });
+    let question = &ask.question;
+    let verb = format!("wants to {} ", question.verb);
+    let indent = verb.chars().count();
+    let room = width.saturating_sub(indent + 6).max(8);
+    let mut lines: Vec<Segs> = wrap(&question.target, 0, room)
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let lead = if index == 0 { verb.clone() } else { " ".repeat(indent) };
+            vec![
+                (lead, pal.soft()),
+                (format!(" {} ", line.trim_end()), pal.ink_bold().bg(pal.s3)),
+            ]
+        })
+        .collect();
+    for line in &question.detail {
+        let style = match line.as_bytes().first() {
+            Some(b'+') => pal.ok(),
+            Some(b'-') => pal.err(),
+            _ => pal.text(),
+        };
+        let wrapped = wrap(line, 0, width.saturating_sub(4).max(8));
+        lines.extend(wrapped.lines.into_iter().map(|part| vec![(part, style)]));
     }
-    rows.push(FrameRow {
-        segs: Vec::new(),
-        bg: None,
-    });
-    rows.push(FrameRow {
-        segs: approval_chips(untrusted, pal),
-        bg: None,
-    });
+    let hidden = if ask.open {
+        0
+    } else {
+        lines.len().saturating_sub(PREVIEW)
+    };
+    lines.truncate(lines.len() - hidden);
+    if hidden > 0 {
+        let word = if hidden == 1 { "line" } else { "lines" };
+        lines.push(vec![(format!("… {hidden} more {word}, d shows them"), pal.warn())]);
+    }
+    let place = if question.untrusted {
+        "untrusted content · always asks".to_owned()
+    } else {
+        format!("in {cwd}")
+    };
+    lines.push(vec![(place, pal.dim())]);
+    lines.push(Vec::new());
+    lines.push(approval_chips(question.untrusted, pal));
     blocks.push(Block::Frame(FrameBlock {
         edge: pal.acc,
         fill: Some(pal.tint(Hue::Acc)),
         title,
         right: Vec::new(),
-        rows,
+        rows: lines.into_iter().map(|segs| FrameRow { segs, bg: None }).collect(),
         sweep: None,
     }));
 }
 
+/// Where each answer sits in the row of buttons, as the cells it covers and its letter.
+pub(super) fn answer_spans(untrusted: bool) -> Vec<(u16, u16, &'static str)> {
+    let mut x = 0;
+    ANSWERS
+        .iter()
+        .filter(|(letter, ..)| !(untrusted && *letter == "a"))
+        .map(|(letter, word, gap)| {
+            let len = (letter.len() + word.len() + 3) as u16;
+            let span = (x, len, *letter);
+            x += len + gap;
+            span
+        })
+        .collect()
+}
+
+/// The answers: letter, word and the gap after it. The first is the filled button.
+const ANSWERS: [(&str, &str, u16); 4] = [
+    ("y", "allow once", 1),
+    ("a", "always", 1),
+    ("n", "no", 1),
+    ("d", "details", 1),
+];
+
 fn approval_chips(untrusted: bool, pal: Palette) -> Segs {
-    let mut out = vec![
-        (" y allow once ".to_owned(), pal.acc_rev().add_modifier(Modifier::BOLD)),
-        (" ".to_owned(), pal.text()),
-    ];
-    if !untrusted {
-        out.push((" a ".to_owned(), pal.ink().bg(pal.s3)));
-        out.push((" ".to_owned(), pal.text()));
-        out.push(("always".to_owned(), pal.dim()));
-        out.push((" ".to_owned(), pal.text()));
+    let mut out = Vec::new();
+    for (letter, word, gap) in ANSWERS {
+        if untrusted && letter == "a" {
+            continue;
+        }
+        if letter == "y" {
+            let filled = pal.acc_rev().add_modifier(Modifier::BOLD);
+            out.push((format!(" {letter} {word} "), filled));
+        } else {
+            out.push((format!(" {letter} "), pal.ink().bg(pal.s3)));
+            out.push((format!(" {word}"), pal.dim()));
+        }
+        out.push((" ".repeat(usize::from(gap)), pal.text()));
     }
-    out.push((" n ".to_owned(), pal.ink().bg(pal.s3)));
-    out.push((" ".to_owned(), pal.text()));
-    out.push(("no".to_owned(), pal.dim()));
-    out.push((" ".to_owned(), pal.text()));
-    out.push((" d ".to_owned(), pal.ink().bg(pal.s3)));
-    out.push((" ".to_owned(), pal.text()));
-    out.push(("details".to_owned(), pal.dim()));
-    out.push((" ".to_owned(), pal.text()));
     out
 }

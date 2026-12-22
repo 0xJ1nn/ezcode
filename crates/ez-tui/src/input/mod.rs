@@ -357,6 +357,12 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         return;
     }
+    if let Some(letter) = target.strip_prefix("answer:") {
+        if !answers::choose(state, letter) {
+            answers::answer(state, letter);
+        }
+        return;
+    }
     if target == "bar:mode" {
         state.permission_mode = match state.permission_mode {
             ez_core::PermissionMode::Ask => ez_core::PermissionMode::Build,

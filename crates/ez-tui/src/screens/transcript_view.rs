@@ -62,7 +62,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         if !blocks.is_empty() {
             blocks.push(plain(Vec::new()));
         }
-        super::transcript_approval::render_approval(&mut blocks, &ask.summary, ask.untrusted, pal);
+        super::transcript_approval::render_approval(&mut blocks, ask, &state.cwd, ctx.w, pal);
     }
     let total: usize = blocks.iter().map(Block::height).sum();
     let view = usize::from(area.height);
@@ -112,6 +112,16 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             }
         }
         row += height;
+    }
+    if let Some(ask) = &state.pending_approval {
+        // The answers are the last row inside the last frame.
+        let at = total.saturating_sub(2);
+        if at >= start && at < end {
+            let y = area.y + (at - start) as u16;
+            for (x, len, letter) in super::transcript_approval::answer_spans(ask.question.untrusted) {
+                state.add_hit(Rect::new(area.x + 2 + x, y, len, 1), format!("answer:{letter}"));
+            }
+        }
     }
     (total, view, start)
 }

@@ -12,5 +12,7 @@ version and date, and its text becomes the GitHub release notes.
 - The prompt grows and scrolls with its text, folds long pastes into clickable tags, lists slash commands above it, and help covers commands and common shortcuts with at most three hint keys on screen.
 - Stopping, a dropped connection, a malformed tool call or a resume no longer breaks a session: the next message always works. Dropped requests are sent again, `r` then Enter tries a failed turn again, and stopping works while a question is open. (#91)
 - A provider `ez` does not know needs a `base_url`; its key is never sent to another provider's address. (#91)
+- Questions are answered with a letter and Enter, or a click, so typing a reply never allows anything. A longer reply refuses the call and goes to the model. The question shows all of a command or edit. (#88)
+- `always` allows exactly the command shown. A rule such as `npm *` no longer covers a second command joined to it, and a deny rule reaches every command and every spelling of a path. (#93)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
