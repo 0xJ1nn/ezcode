@@ -2,8 +2,9 @@
 
 pub mod bar;
 pub mod tabs;
+pub mod tokens;
 
-use ez_core::{BarStyle, StyleChoices, TabsStyle};
+use ez_core::{BarStyle, StyleChoices, TabsStyle, TokensStyle};
 use ratatui::buffer::Buffer;
 
 use crate::theme::Palette;
@@ -46,6 +47,56 @@ pub fn tabs_style(choice: TabsStyle) -> &'static dyn tabs::TabStyle {
         TabsStyle::Boxes => &tabs::boxes::Boxes,
     }
 }
+
+/// Registry lookup for the token line element.
+pub fn tokens_style(choice: TokensStyle) -> &'static dyn tokens::TokenStyle {
+    match choice {
+        TokensStyle::Line => &tokens::line::Line,
+        TokensStyle::Chips => &tokens::chips::Chips,
+        TokensStyle::Bar => &tokens::bar::TokenBar,
+        TokensStyle::Trace => &tokens::trace::Trace,
+        TokensStyle::Ledger => &tokens::ledger::Ledger,
+    }
+}
+
+/// Style entries for token lines, in Settings order.
+pub const TOKENS_STYLES: &[StyleInfo] = &[
+    StyleInfo {
+        id: "line",
+        name: "One line",
+        note: "Plain and small",
+        is: |s| s.tokens == TokensStyle::Line,
+        set: |s| s.tokens = TokensStyle::Line,
+    },
+    StyleInfo {
+        id: "chips",
+        name: "Chips",
+        note: "Each number in its own colour",
+        is: |s| s.tokens == TokensStyle::Chips,
+        set: |s| s.tokens = TokensStyle::Chips,
+    },
+    StyleInfo {
+        id: "bar",
+        name: "Token bar",
+        note: "See what was cached, new and written",
+        is: |s| s.tokens == TokensStyle::Bar,
+        set: |s| s.tokens = TokensStyle::Bar,
+    },
+    StyleInfo {
+        id: "trace",
+        name: "Speed trace",
+        note: "The speed as a moving line",
+        is: |s| s.tokens == TokensStyle::Trace,
+        set: |s| s.tokens = TokensStyle::Trace,
+    },
+    StyleInfo {
+        id: "ledger",
+        name: "Ledger",
+        note: "Numbers over labels, easy to scan",
+        is: |s| s.tokens == TokensStyle::Ledger,
+        set: |s| s.tokens = TokensStyle::Ledger,
+    },
+];
 
 /// Registry lookup for the bottom bar element.
 pub fn bar_style(choice: BarStyle) -> &'static dyn bar::BarLook {

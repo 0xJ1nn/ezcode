@@ -1,6 +1,7 @@
 //! Application state, hit targets, transcript entries, and pure reducer for `ez-tui`.
 
 pub mod actions;
+mod commands;
 mod events;
 pub mod input_buf;
 
@@ -12,6 +13,7 @@ use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ratatui::layout::Rect;
 
 use crate::commands::CommandId;
+
 
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,6 +102,17 @@ pub enum TranscriptItem {
         message: String,
         /// Whether retry may succeed.
         retryable: bool,
+    },
+    /// Token line that closes a finished turn.
+    TurnEnd {
+        /// Timestamp string.
+        at: String,
+        /// Turn duration in milliseconds.
+        duration_ms: u64,
+        /// Token usage for the turn.
+        usage: TokenUsage,
+        /// Turn cost in micro-dollars.
+        cost_micros: u64,
     },
 }
 
@@ -220,6 +233,14 @@ pub struct AppState {
     pub open_sessions: Vec<OpenSession>,
     /// Index of the open session inside `open_sessions`.
     pub current_tab: usize,
+    /// Whether a turn is running from the UI's point of view.
+    pub turn_active: bool,
+    /// Clock reading when the active turn started.
+    pub turn_started_ms: Option<u64>,
+    /// Token usage before the active turn started.
+    pub turn_start_usage: TokenUsage,
+    /// Cost before the active turn started.
+    pub turn_start_cost: f64,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
     /// True while typing a provider key on the Login screen.
@@ -283,6 +304,14 @@ impl AppState {
                 title: "new session".to_owned(),
             }],
             current_tab: 0,
+            turn_active: false,
+            turn_started_ms: None,
+            turn_start_usage: TokenUsage {
+                input_tokens: 0,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+            },
+            turn_start_cost: 0.0,
             login_input: String::new(),
             login_editing: false,
             pending_actions: Vec::new(),
@@ -332,67 +361,4 @@ impl AppState {
             .map(|hit| hit.target.as_str())
     }
 
-    /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
-    pub fn run_command(&mut self, cmd: CommandId) {
-        self.last_command = Some(cmd);
-        self.query.clear();
-        self.selected = 0;
-        match cmd {
-            CommandId::Home => self.screen = Screen::Home,
-            CommandId::Sessions => self.screen = Screen::Sessions,
-            CommandId::NewSession => {
-                let fresh = self
-                    .open_sessions
-                    .get(self.current_tab)
-                    .is_some_and(|open| open.id.is_empty() && open.title == "new session")
-                    && self.transcript.is_empty();
-                if !fresh {
-                    self.open_sessions.push(OpenSession {
-                        id: String::new(),
-                        title: "new session".to_owned(),
-                    });
-                    self.current_tab = self.open_sessions.len().saturating_sub(1);
-                }
-                self.transcript.clear();
-                self.rewind_turns.clear();
-                self.pending_approval = None;
-                self.session_title = "new session".to_owned();
-                self.scroll = 0;
-                self.screen = Screen::Session;
-                self.push_action(UiAction::NewSession);
-            }
-            CommandId::Rewind => self.screen = Screen::Rewind,
-            CommandId::Models => self.screen = Screen::Models,
-            CommandId::Login => self.screen = Screen::Login,
-            CommandId::Usage => self.screen = Screen::Usage,
-            CommandId::Context => self.screen = Screen::Context,
-            CommandId::ToggleSidebar => self.show_sidebar = !self.show_sidebar,
-            CommandId::Loaders => self.screen = Screen::Loaders,
-            CommandId::Settings => self.screen = Screen::Settings,
-            CommandId::Keys => self.screen = Screen::Keys,
-            CommandId::Doctor => self.screen = Screen::Doctor,
-            CommandId::Palette => self.screen = Screen::Palette,
-            CommandId::Find => {
-                self.find_open = !self.find_open;
-                self.screen = Screen::Session;
-            }
-            CommandId::CycleMode => {
-                self.permission_mode = match self.permission_mode {
-                    PermissionMode::Ask => PermissionMode::Build,
-                    PermissionMode::Build => PermissionMode::Ask,
-                };
-                self.push_action(UiAction::SetMode(self.permission_mode));
-            }
-            CommandId::Compact => {
-                self.transcript.push(TranscriptItem::Notice {
-                    text: "context compaction requested".to_owned(),
-                });
-                self.push_action(UiAction::Compact);
-            }
-            CommandId::Quit => {
-                self.screen = Screen::ExitRecap;
-                self.should_quit = true;
-            }
-        }
-    }
 }

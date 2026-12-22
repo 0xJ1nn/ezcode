@@ -1,6 +1,6 @@
 //! Event folding reducer mapping `ez-protocol` events onto `AppState`.
 
-use ez_protocol::{Event, MemberState, ToolResult};
+use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
 
 use crate::store::{AppState, TranscriptItem};
 
@@ -13,6 +13,12 @@ impl AppState {
                 self.model = model;
             }
             Event::MessageUser { text, .. } => {
+                if !self.turn_active {
+                    self.turn_active = true;
+                    self.turn_started_ms = Some(self.tick_ms);
+                    self.turn_start_usage = self.usage;
+                    self.turn_start_cost = self.cost_usd;
+                }
                 if self.session_title == "new session" {
                     self.session_title = text.lines().next().unwrap_or("session").chars().take(36).collect();
                     if let Some(open) = self.open_sessions.get_mut(self.current_tab) {
@@ -60,7 +66,12 @@ impl AppState {
                     });
                 }
             }
-            Event::Status { state, .. } => self.member_state = state,
+            Event::Status { state, .. } => {
+                self.member_state = state;
+                if state == MemberState::Idle {
+                    self.finish_turn();
+                }
+            }
             Event::ToolCall {
                 call_id, name, input, ..
             } => {
@@ -99,11 +110,34 @@ impl AppState {
         }
     }
 
+    fn finish_turn(&mut self) {
+        if !self.turn_active {
+            return;
+        }
+        let duration_ms = self.tick_ms.saturating_sub(self.turn_started_ms.unwrap_or(self.tick_ms));
+        let usage = TokenUsage {
+            input_tokens: self.usage.input_tokens.saturating_sub(self.turn_start_usage.input_tokens),
+            output_tokens: self.usage.output_tokens.saturating_sub(self.turn_start_usage.output_tokens),
+            cache_read_tokens: self.usage.cache_read_tokens.saturating_sub(self.turn_start_usage.cache_read_tokens),
+        };
+        let cost_micros = ((self.cost_usd - self.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
+        self.transcript.push(TranscriptItem::TurnEnd {
+            at: short_time(self.tick_ms),
+            duration_ms,
+            usage,
+            cost_micros,
+        });
+        self.turn_active = false;
+        self.turn_started_ms = None;
+    }
+
     /// Clears transcript metrics and replays an ordered list of stored session events.
     pub fn replace_transcript(&mut self, session_id: String, events: Vec<Event>) {
         self.transcript.clear();
         self.rewind_turns.clear();
         self.pending_approval = None;
+        self.turn_active = false;
+        self.turn_started_ms = None;
         self.usage = ez_protocol::TokenUsage {
             input_tokens: 0,
             output_tokens: 0,

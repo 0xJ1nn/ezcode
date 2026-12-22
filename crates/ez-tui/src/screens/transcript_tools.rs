@@ -2,8 +2,8 @@
 
 use ratatui::style::Modifier;
 
-use super::transcript_view::{Block, FrameBlock, RenderCtx, plain};
-use crate::kit::FrameRow;
+use super::transcript_view::RenderCtx;
+use crate::kit::{Block, FrameBlock, FrameRow, plain};
 use crate::theme::{Hue, Palette};
 
 fn tool_hue(name: &str, failed: bool) -> Hue {
