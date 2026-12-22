@@ -90,6 +90,14 @@ pub const PREFERENCES: &[Preference] = &[
         },
     },
     Preference {
+        name: "thinking effort",
+        value: |state| state.effort.name(),
+        change: |state| {
+            state.change_effort();
+            Setting::Effort(state.effort)
+        },
+    },
+    Preference {
         name: "while it works",
         value: |state| match state.while_working {
             WhileWorking::Queue => "Enter queues your message",

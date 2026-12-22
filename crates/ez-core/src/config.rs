@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use ez_models::Effort;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -106,6 +107,8 @@ pub struct Config {
     pub provider: String,
     /// Active model identifier inside `provider`.
     pub model: String,
+    /// How hard the model thinks. One that does not know the level gets the nearest one it does.
+    pub effort: Effort,
     /// Optional base URL override for OpenAI-compatible or local servers.
     pub base_url: Option<String>,
     /// How many tokens `model` can hold, for a model the catalog does not know.
@@ -135,6 +138,7 @@ impl Default for Config {
             // Paying for a model or running one locally is the user's choice, so none is made here.
             provider: String::new(),
             model: String::new(),
+            effort: Effort::Medium,
             base_url: None,
             context_window: None,
             permissions: PermissionRules::default(),

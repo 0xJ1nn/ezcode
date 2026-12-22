@@ -1,6 +1,6 @@
 //! Compacting: the model sums up the conversation, and goes on from the summary.
 
-use ez_models::{Message, Provider, Request};
+use ez_models::{Limits, Message, Provider, Request};
 use ez_protocol::{Event, MemberState};
 use tokio_util::sync::CancellationToken;
 
@@ -54,6 +54,8 @@ impl Session {
             messages,
             // Some providers refuse a conversation with tool calls when the tools are left out.
             tools: tools.specs(),
+            effort: self.controls.effort(),
+            limits: Limits::default(),
         };
         let (reply, end) = read_reply(provider.stream(request), &cancel, |event| {
             // The summary is not a reply to the user, but it does cost.

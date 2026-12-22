@@ -14,7 +14,6 @@ use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
 use crate::reply_stream::reply_stream;
 use crate::sse::{SseEvent, SseParser};
 
-const DEFAULT_MAX_TOKENS: u64 = 8_192;
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 
 /// Anthropic Messages API provider supporting prompt caching and extended thinking streams.
@@ -23,7 +22,6 @@ pub struct AnthropicMessages {
     provider: String,
     base_url: String,
     api_key: String,
-    max_tokens: u64,
     client: reqwest::Client,
 }
 
@@ -39,15 +37,8 @@ impl AnthropicMessages {
             provider: provider.into(),
             base_url: base_url.into(),
             api_key: api_key.into(),
-            max_tokens: DEFAULT_MAX_TOKENS,
             client,
         })
-    }
-
-    /// Sets the `max_tokens` limit sent with every Messages request.
-    pub fn with_max_tokens(mut self, max_tokens: u64) -> Self {
-        self.max_tokens = max_tokens;
-        self
     }
 
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
@@ -59,7 +50,7 @@ impl AnthropicMessages {
             .header("anthropic-version", ANTHROPIC_VERSION)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "text/event-stream")
-            .body(anthropic_body(request, self.max_tokens).to_string())
+            .body(anthropic_body(request).to_string())
     }
 }
 

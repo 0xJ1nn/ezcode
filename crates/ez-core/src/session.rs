@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ez_models::Message;
+use ez_models::{Effort, Message};
 use ez_protocol::{Event, MemberState, ModelId, TokenUsage};
 
 use crate::bus::EventBus;
@@ -24,6 +24,8 @@ pub struct SessionSetup {
     pub model: ModelId,
     /// Permission rules from the config.
     pub rules: PermissionRules,
+    /// How hard the model is asked to think.
+    pub effort: Effort,
     /// Instructions the model reads before the conversation.
     pub system_prompt: String,
     /// Where its events go.
@@ -105,7 +107,7 @@ impl Session {
                 output_tokens: 0,
                 cache_read_tokens: 0,
             },
-            controls: Controls::new(setup.rules),
+            controls: Controls::new(setup.rules, setup.effort),
             bus: setup.bus,
             log: setup.log,
             last_message: 0,

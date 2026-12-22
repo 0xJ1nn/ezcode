@@ -3,6 +3,7 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
+use crate::effort::{Effort, Thinking};
 use crate::provider::{KeptReply, Message, Request};
 
 /// Builds an OpenAI Responses API JSON request body.
@@ -53,9 +54,17 @@ pub fn responses_body(request: &Request) -> Value {
         "stream": true,
         // The conversation stays on this computer; reasoning comes back encrypted instead.
         "store": false,
-        "include": ["reasoning.encrypted_content"],
         "input": input,
     });
+    let effort = match request.thinking() {
+        Thinking::Unsaid => None,
+        Thinking::Off => Some("none"),
+        Thinking::On { level, .. } => level.map(Effort::name),
+    };
+    if let Some(effort) = effort {
+        body["reasoning"] = json!({ "effort": effort, "summary": "auto" });
+        body["include"] = json!(["reasoning.encrypted_content"]);
+    }
     if !instructions.is_empty() {
         body["instructions"] = Value::String(instructions.join("\n\n"));
     }

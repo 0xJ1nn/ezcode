@@ -19,6 +19,6 @@
 ││ /build           edit, ask before commands                                 ││
 ╰│ /auto            never ask, run everything                                 │╯
 ╭│                                                                            │╮
-││ ↓ 12 more                                                                  ││
+││ ↓ 13 more                                                                  ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
   Build ▾   fake ▾                                          / commands   ? help 

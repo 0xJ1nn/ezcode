@@ -151,6 +151,9 @@ fn apply_overrides(cfg: &mut Config, args: &args::CliArgs) {
     if let Some(mode) = args.mode {
         cfg.permissions.mode = mode;
     }
+    if let Some(effort) = args.effort {
+        cfg.effort = effort;
+    }
     if let Some(layout) = args.layout {
         cfg.layout = layout;
     }
@@ -202,13 +205,11 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.onboarded = cfg.onboarded;
     state.styles = cfg.styles.clone();
     state.view.mode = cfg.permissions.mode;
-    if let Some(cache) = ez_models::default_catalog_cache_path() {
-        state.catalog = ez_models::Catalog::load(Some(&cache), None);
-    }
     state.now_unix = ez_core::clock::unix_secs();
     state.utc_offset = utc_offset();
     state.default_mode = cfg.permissions.mode;
     state.while_working = cfg.while_working;
+    state.effort = cfg.effort;
     state.panels.left = cfg.left_panel;
     state.panels.right = cfg.right_panel;
     if !cfg.model.is_empty() {
@@ -222,6 +223,8 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             cache_read_per_million: None,
             local: false,
             supports_tools: true,
+            max_output: None,
+            thinks: ez_models::Thinks::default(),
         });
     }
     state.view.branch = branch::branch(cwd);

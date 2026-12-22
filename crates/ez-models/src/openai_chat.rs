@@ -92,6 +92,8 @@ mod tests {
                 text: "hello".to_owned(),
             }],
             tools: Vec::new(),
+            effort: crate::effort::Effort::Medium,
+            limits: crate::provider::Limits::default(),
         }
     }
 

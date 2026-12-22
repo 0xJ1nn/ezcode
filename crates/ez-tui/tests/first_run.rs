@@ -59,6 +59,8 @@ fn entry(id: &str) -> ModelEntry {
         cache_read_per_million: None,
         local: false,
         supports_tools: true,
+        max_output: None,
+        thinks: ez_models::Thinks::default(),
     }
 }
 

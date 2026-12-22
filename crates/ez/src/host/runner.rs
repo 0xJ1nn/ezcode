@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
 use crate::host::answers::Answers;
-use crate::host::list_sessions;
+use crate::host::{SharedCatalog, list_sessions, lock};
 use crate::providers::{Connected, connect};
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
@@ -28,6 +28,7 @@ pub(super) struct Address {
 pub(super) struct Runner {
     session: Session,
     address: Address,
+    catalog: SharedCatalog,
     tools: BuiltinTools,
     answers: Answers,
     updates: mpsc::UnboundedSender<UiUpdate>,
@@ -47,6 +48,7 @@ impl Runner {
     pub(super) fn new(
         session: Session,
         address: Address,
+        catalog: SharedCatalog,
         updates: mpsc::UnboundedSender<UiUpdate>,
         store: Option<SessionStore>,
     ) -> Self {
@@ -54,6 +56,7 @@ impl Runner {
             answers: Answers::new(session.id.clone(), updates.clone()),
             session,
             address,
+            catalog,
             tools: BuiltinTools::default(),
             updates,
             store,
@@ -84,6 +87,7 @@ impl Runner {
                 SessionAction::Retry => self.work(Work::Again, &mut actions).await,
                 SessionAction::Compact => self.work(Work::Compact, &mut actions).await,
                 SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
+                SessionAction::SetEffort(effort) => self.session.controls().set_effort(effort),
                 SessionAction::SwitchModel(model) => self.session.switch_model(model),
                 SessionAction::ListChanges => self.files().send_changes(),
                 SessionAction::ListRewind => {
@@ -126,6 +130,7 @@ impl Runner {
                     Some(SessionAction::ListFiles) => files.send_files(),
                     Some(SessionAction::Steer(text)) => controls.steer(text),
                     Some(SessionAction::SteerNow(text)) => controls.steer_now(text),
+                    Some(SessionAction::SetEffort(effort)) => controls.set_effort(effort),
                     Some(SessionAction::SetMode(mode)) => {
                         controls.set_mode(mode);
                         if mode == PermissionMode::Auto {
@@ -193,7 +198,8 @@ impl Runner {
             .base_url
             .as_deref()
             .filter(|_| *provider == self.address.provider);
-        match connect(provider, base_url) {
+        let connected = connect(&self.session.model, base_url, &lock(&self.catalog));
+        match connected {
             Ok(connected) => Some(connected),
             Err(error) => {
                 let _ = self.updates.send(UiUpdate::Event(Event::SessionError {

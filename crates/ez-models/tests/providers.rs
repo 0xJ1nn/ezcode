@@ -45,6 +45,8 @@ fn sample_request() -> Request {
             description: "Read a file".to_owned(),
             input_schema: json!({ "type": "object" }),
         }],
+        effort: ez_models::Effort::Medium,
+        limits: ez_models::Limits::default(),
     }
 }
 
@@ -58,7 +60,7 @@ fn drain<F: FnMut() -> Option<Event>>(mut next: F) -> Vec<Event> {
 
 #[test]
 fn anthropic_decoder_streams_thinking_text_tools_and_cache_usage() {
-    let body = anthropic_body(&sample_request(), 4096);
+    let body = anthropic_body(&sample_request());
     assert_eq!(body["system"][0]["cache_control"]["type"], "ephemeral");
     assert_eq!(body["tools"][0]["cache_control"]["type"], "ephemeral");
 

@@ -5,13 +5,20 @@ use std::pin::Pin;
 use anyhow::{Result, anyhow, bail};
 use ez_core::secrets::KeychainStore;
 use ez_models::{
-    AnthropicMessages, BedrockConverse, GoogleGemini, MistralChat, OpenAiChat, OpenAiResponses, Provider, Request,
+    AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
+    Provider, Request,
 };
-use ez_protocol::Event;
+use ez_protocol::{Event, ModelId};
 use futures_core::Stream;
 
-/// A provider ready to answer, whichever format it speaks.
-pub(crate) enum Connected {
+/// A provider ready to answer, and what its model can do.
+pub(crate) struct Connected {
+    adapter: Adapter,
+    limits: Limits,
+}
+
+/// One adapter per format.
+enum Adapter {
     Anthropic(AnthropicMessages),
     Bedrock(BedrockConverse),
     Chat(OpenAiChat),
@@ -21,21 +28,29 @@ pub(crate) enum Connected {
 }
 
 impl Provider for Connected {
-    fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
-        let stream: Pin<Box<dyn Stream<Item = Event> + Send + '_>> = match self {
-            Self::Anthropic(provider) => Box::pin(provider.stream(request)),
-            Self::Bedrock(provider) => Box::pin(provider.stream(request)),
-            Self::Chat(provider) => Box::pin(provider.stream(request)),
-            Self::Gemini(provider) => Box::pin(provider.stream(request)),
-            Self::Mistral(provider) => Box::pin(provider.stream(request)),
-            Self::Responses(provider) => Box::pin(provider.stream(request)),
+    fn stream(&self, mut request: Request) -> impl Stream<Item = Event> + Send {
+        request.limits = self.limits.clone();
+        let stream: Pin<Box<dyn Stream<Item = Event> + Send + '_>> = match &self.adapter {
+            Adapter::Anthropic(provider) => Box::pin(provider.stream(request)),
+            Adapter::Bedrock(provider) => Box::pin(provider.stream(request)),
+            Adapter::Chat(provider) => Box::pin(provider.stream(request)),
+            Adapter::Gemini(provider) => Box::pin(provider.stream(request)),
+            Adapter::Mistral(provider) => Box::pin(provider.stream(request)),
+            Adapter::Responses(provider) => Box::pin(provider.stream(request)),
         };
         stream
     }
 }
 
-/// Connects `provider`, at `base_url` when one is set.
-pub(crate) fn connect(provider: &str, base_url: Option<&str>) -> Result<Connected> {
+/// Connects the provider of `model`, at `base_url` when one is set.
+pub(crate) fn connect(model: &ModelId, base_url: Option<&str>, catalog: &Catalog) -> Result<Connected> {
+    Ok(Connected {
+        adapter: adapter(&model.provider, base_url)?,
+        limits: catalog.limits(model),
+    })
+}
+
+fn adapter(provider: &str, base_url: Option<&str>) -> Result<Adapter> {
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");
     }
@@ -43,20 +58,21 @@ pub(crate) fn connect(provider: &str, base_url: Option<&str>) -> Result<Connecte
     let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
     let refused = |error: reqwest::Error| anyhow!("cannot reach {provider}: {error}");
     Ok(match provider {
-        "anthropic" => Connected::Anthropic(
+        "anthropic" => Adapter::Anthropic(
             AnthropicMessages::new("anthropic", at("https://api.anthropic.com"), key).map_err(refused)?,
         ),
-        "google" | "gemini" => Connected::Gemini(
+        "google" | "gemini" => Adapter::Gemini(
             GoogleGemini::new("google", at("https://generativelanguage.googleapis.com"), key).map_err(refused)?,
         ),
-        "openai-responses" => {
-            Connected::Responses(OpenAiResponses::new("openai", at("https://api.openai.com/v1"), key).map_err(refused)?)
+        // OpenAI's older chat format takes no tools from a model that thinks. Other servers speak only that one.
+        "openai" | "openai-responses" if provider == "openai-responses" || base_url.is_none() => {
+            Adapter::Responses(OpenAiResponses::new("openai", at("https://api.openai.com/v1"), key).map_err(refused)?)
         }
-        "mistral" => Connected::Mistral(MistralChat::new(at("https://api.mistral.ai/v1"), key).map_err(refused)?),
+        "mistral" => Adapter::Mistral(MistralChat::new(at("https://api.mistral.ai/v1"), key).map_err(refused)?),
         "bedrock" => {
             let region = std::env::var("AWS_REGION").unwrap_or_else(|_| "us-east-1".to_owned());
             let bedrock = BedrockConverse::new(region, key).map_err(refused)?;
-            Connected::Bedrock(match base_url {
+            Adapter::Bedrock(match base_url {
                 Some(base) => bedrock.with_base_url(base.to_owned()),
                 None => bedrock,
             })
@@ -65,7 +81,7 @@ pub(crate) fn connect(provider: &str, base_url: Option<&str>) -> Result<Connecte
             let Some(base) = base_url.or_else(|| chat_address(other)) else {
                 bail!("ez does not know where {other} is; set base_url in config.jsonc");
             };
-            Connected::Chat(OpenAiChat::new(other, base, key).map_err(refused)?)
+            Adapter::Chat(OpenAiChat::new(other, base, key).map_err(refused)?)
         }
     })
 }
@@ -73,7 +89,6 @@ pub(crate) fn connect(provider: &str, base_url: Option<&str>) -> Result<Connecte
 /// Where the known providers that speak the Chat Completions format answer.
 fn chat_address(provider: &str) -> Option<&'static str> {
     match provider {
-        "openai" => Some("https://api.openai.com/v1"),
         "ollama" => Some("http://localhost:11434/v1"),
         "lmstudio" => Some("http://localhost:1234/v1"),
         "openrouter" => Some("https://openrouter.ai/api/v1"),
@@ -97,13 +112,13 @@ fn required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::connect;
+    use super::adapter;
 
     #[test]
     fn an_unknown_provider_never_gets_another_ones_address() {
-        let missing = connect("nobody-knows-this", None).err().map(|error| error.to_string());
+        let missing = adapter("nobody-knows-this", None).err().map(|error| error.to_string());
         assert!(missing.is_some_and(|text| text.contains("nobody-knows-this")));
-        assert!(connect("nobody-knows-this", Some("http://127.0.0.1:9/v1")).is_ok());
-        assert!(connect("ollama", None).is_ok());
+        assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1")).is_ok());
+        assert!(adapter("ollama", None).is_ok());
     }
 }

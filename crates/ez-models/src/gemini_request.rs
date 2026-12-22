@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
+use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request, ToolCall};
 use crate::turns::add_turn;
 
@@ -56,6 +57,19 @@ pub fn gemini_body(request: &Request) -> Value {
         }
     }
     let mut body = json!({ "contents": contents });
+    let thinking = match request.thinking() {
+        Thinking::Unsaid => None,
+        Thinking::Off => Some(json!({ "thinkingBudget": 0 })),
+        Thinking::On { level: Some(level), .. } => {
+            Some(json!({ "thinkingLevel": level.name().to_uppercase(), "includeThoughts": true }))
+        }
+        Thinking::On { budget, .. } => {
+            budget.map(|budget| json!({ "thinkingBudget": budget, "includeThoughts": true }))
+        }
+    };
+    if let Some(thinking) = thinking {
+        body["generationConfig"] = json!({ "thinkingConfig": thinking });
+    }
     if !system_parts.is_empty() {
         body["systemInstruction"] = json!({ "parts": system_parts });
     }

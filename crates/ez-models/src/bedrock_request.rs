@@ -3,6 +3,7 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
+use crate::anthropic_request::add_thinking;
 use crate::provider::{Message, Request};
 use crate::turns::add_turn;
 
@@ -72,6 +73,13 @@ pub fn bedrock_body(request: &Request) -> Value {
             })
             .collect();
         body["toolConfig"] = json!({ "tools": tools });
+    }
+    if request.model.id.contains("claude") {
+        let mut fields = json!({});
+        add_thinking(&mut fields, request.thinking());
+        if fields["thinking"].is_object() {
+            body["additionalModelRequestFields"] = fields;
+        }
     }
     body
 }

@@ -44,17 +44,19 @@ fn request(to: &str, kept: Value) -> Request {
             answer("b"),
         ],
         tools: Vec::new(),
+        effort: ez_models::Effort::Medium,
+        limits: ez_models::Limits::default(),
     }
 }
 
 #[test]
 fn claude_gets_its_signed_thinking_and_all_results_in_one_turn() {
     let kept = json!([{ "type": "thinking", "thinking": "hm", "signature": "s" }, { "type": "tool_use", "id": "a" }]);
-    let body = anthropic_body(&request("one", kept.clone()), 100);
+    let body = anthropic_body(&request("one", kept.clone()));
     assert_eq!(body["messages"][1]["content"], kept);
     assert_eq!(body["messages"][2]["content"].as_array().map(Vec::len), Some(2));
     assert_eq!(body["messages"].as_array().map(Vec::len), Some(3));
-    let other = anthropic_body(&request("two", kept), 100);
+    let other = anthropic_body(&request("two", kept));
     assert_eq!(other["messages"][1]["content"][0]["text"], "Reading.");
 }
 

@@ -37,6 +37,8 @@ fn own(context_window: u64) -> ModelEntry {
         cache_read_per_million: None,
         local: false,
         supports_tools: true,
+        max_output: None,
+        thinks: ez_models::Thinks::default(),
     }
 }
 

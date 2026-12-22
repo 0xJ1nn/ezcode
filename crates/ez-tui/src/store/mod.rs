@@ -28,7 +28,7 @@ pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
 
 use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, WhileWorking};
-use ez_models::{Catalog, ModelEntry};
+use ez_models::{Catalog, Effort, ModelEntry};
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
 
@@ -189,6 +189,8 @@ pub struct AppState {
     pub doctor_rows: Vec<(String, String, &'static str, String)>,
     /// What Enter does with a message while a turn runs.
     pub while_working: WhileWorking,
+    /// How hard the model is asked to think.
+    pub effort: Effort,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
     /// Chosen style for each terminal element.
@@ -244,6 +246,7 @@ impl AppState {
             last_command: None,
             doctor_rows: Vec::new(),
             while_working: WhileWorking::Queue,
+            effort: Effort::Medium,
             onboarded: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
