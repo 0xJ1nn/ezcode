@@ -1,5 +1,5 @@
 :root{--font-display:"Funnel Display","Funnel Sans",system-ui,sans-serif;--font-text:"Funnel Sans",system-ui,sans-serif;--font-mono:"Geist Mono",ui-monospace,monospace;--ease-out:cubic-bezier(.2,.8,.2,1)}
-[data-look=void]{color-scheme:dark;--bg:#050505;--ink:#F4F4F4;--mut:#9A9A9A;--line:#232323;--card:#0E0E0E;--dim:#1C1C1E;--acc:#5B8CFF;--r:18px;--veil:rgba(5,5,5,.72)}
+[data-look=void]{color-scheme:dark;--bg:#050505;--ink:#F4F4F4;--mut:#9A9A9A;--line:#232323;--card:#0E0E0E;--dim:#1C1C1E;--acc:#5B8CFF;--r:18px;--veil:rgba(5,5,5,.78)}
 [data-look=paper]{color-scheme:light;--bg:#FFFFFF;--ink:#0A0A0A;--mut:#5E5E5E;--line:#D6D6D6;--card:#F4F4F4;--dim:#E6E6E6;--acc:#1F4FE6;--r:4px;--veil:rgba(255,255,255,.82)}
 *{box-sizing:border-box;min-width:0}
 html{background:var(--bg);scroll-behavior:smooth;scroll-padding-top:96px;-webkit-text-size-adjust:100%}

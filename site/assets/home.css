@@ -1,14 +1,15 @@
 #scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#scene.photo{background:url(/assets/space.jpg) center/cover;filter:brightness(.6)}
 h1{font-size:clamp(50px,min(9.2vw,15.4vh),158px);letter-spacing:-.05em;line-height:.88}
 h1 span{display:block}
 h2{font-size:clamp(40px,6.4vw,100px);letter-spacing:-.045em;line-height:.94}
-.lead{font-size:clamp(18px,1.5vw,22px);line-height:1.5;color:#C9C9CC;max-width:34em;text-wrap:pretty}
+.lead{font-size:clamp(18px,1.5vw,22px);line-height:1.5;color:#DADADD;max-width:34em;text-wrap:pretty}
 .more{display:inline-block;padding:10px 0;font-weight:500;text-underline-offset:5px;text-decoration-color:var(--acc);text-decoration-thickness:2px}
 .more:hover{color:var(--acc)}
 
 .hero{min-height:calc(100svh - 112px);display:flex;flex-direction:column;justify-content:center;gap:28px;padding-block:24px 40px}
 .hero .lead{max-width:27em}
-.state{color:var(--mut);font-size:16px}
+.state{color:#DADADD;font-size:16px}
 .show figure{max-width:1200px;margin:0 auto}
 figcaption{margin-top:18px;color:var(--mut);font-size:15px;max-width:44em}
 
@@ -20,7 +21,7 @@ section[id]{scroll-margin-top:0}
 .nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:10px}
 .nums dd{font:500 clamp(44px,6vw,92px)/.9 var(--font-display);letter-spacing:-.045em}
 .nums small{font-size:.42em;letter-spacing:-.02em;color:var(--mut)}
-.nums dt{color:#C9C9CC;max-width:15em;line-height:1.4}
+.nums dt{color:#DADADD;max-width:15em;line-height:1.4}
 .how{color:var(--mut);font-size:16px}
 .how summary{cursor:pointer;width:fit-content;padding:10px 0}
 .how summary:hover{color:var(--ink)}
@@ -32,33 +33,31 @@ section[id]{scroll-margin-top:0}
 .picks{display:grid}
 .picks button{display:grid;grid-template-rows:auto 0fr;text-align:left;padding:13px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--mut);cursor:pointer;transition:color .18s,grid-template-rows .4s var(--ease-out)}
 .picks b{font:500 clamp(20px,1.65vw,25px)/1.2 var(--font-display);letter-spacing:-.02em}
-.picks span{overflow:hidden;font-size:16px;line-height:1.5;color:#C9C9CC;opacity:0;transition:opacity .25s}
+.picks span{overflow:hidden;font-size:16px;line-height:1.5;color:#DADADD;opacity:0;transition:opacity .25s}
 .picks button:hover{color:var(--ink)}
 .picks [aria-selected=true]{grid-template-rows:auto 1fr;color:var(--ink)}
 .picks [aria-selected=true] span{opacity:1;padding:8px 0 4px}
 .also{display:grid;grid-template-columns:minmax(150px,.3fr) minmax(0,1fr);gap:28px 40px;margin-top:clamp(56px,10vh,110px)}
 .also h3{font-size:22px;letter-spacing:-.02em;line-height:1.5}
 .also ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 34px;font-size:18px}
-.also .soon{display:grid;gap:8px;color:#C9C9CC}
+.also .soon{display:grid;gap:8px;color:#DADADD}
 .soon b{display:inline-block;width:3.4em;font:500 16px var(--font-mono);color:var(--acc)}
 .also .more{grid-column:2;justify-self:start}
 
 .say{display:grid;gap:24px;align-content:center;justify-items:start}
 .sess{padding-block:16vh 8vh;display:grid;gap:clamp(40px,7vh,72px)}
-.sess .say{grid-template-columns:1.15fr 1fr;column-gap:clamp(32px,5vw,96px);align-items:end}
-.sess .say h2{grid-row:span 2}
-.sess .more{margin-top:-12px}
+.sess .say{min-height:78svh;max-width:min(620px,48%)}
 .sess .term{width:min(100%,1200px);margin:0 auto}
-.crew,.desk{min-height:120svh;display:grid;align-content:center}
-.crew .say,.desk .say{max-width:min(600px,48%)}
-.crew h2,.desk h2{font-size:clamp(40px,5.8vw,92px)}
+.crew,.desk,.server{min-height:120svh;display:grid;align-content:center}
+.crew .say,.desk .say,.server .say{max-width:min(600px,48%)}
+.crew h2,.desk h2,.server h2{font-size:clamp(40px,5.8vw,92px)}
 .desk .say{margin-left:auto}
 .plan{font:500 15px var(--font-mono);color:var(--acc)}
 .yours{min-height:120svh;display:grid;align-content:center;gap:clamp(48px,12vh,130px)}
 .yours h2{max-width:6.6em}
 .yours dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:32px clamp(24px,3vw,48px)}
 .yours dt{font:500 24px/1.2 var(--font-display);letter-spacing:-.02em;margin-bottom:10px}
-.yours dd{color:#C9C9CC}
+.yours dd{color:#DADADD}
 
 .faq{padding-block:16vh;display:grid;grid-template-columns:.5fr 1fr;gap:40px}
 .faq h2{font-size:clamp(40px,5vw,76px)}
@@ -67,14 +66,13 @@ section[id]{scroll-margin-top:0}
 .qa summary::-webkit-details-marker{display:none}
 .qa summary::after{content:"+";font:400 24px/1 var(--font-mono);color:var(--acc)}
 .qa [open] summary::after{content:"\2212"}
-.qa p{padding:0 48px 26px 0;color:#C9C9CC;font-size:18px;max-width:42em}
+.qa p{padding:0 48px 26px 0;color:#DADADD;font-size:18px;max-width:42em}
 .end{min-height:112svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}
 .end h2{font-size:clamp(52px,10.5vw,176px)}
 
 @media(max-width:1000px){
 .stage{grid-template-columns:1fr}
 .stage .term{order:-1;position:sticky;top:70px;z-index:2}
-.sess .say{grid-template-columns:1fr}
 .yours dl{grid-template-columns:1fr 1fr}
 .faq{grid-template-columns:1fr}
 }
@@ -83,8 +81,9 @@ h1{font-size:clamp(46px,15.4vw,84px)}
 .hero{justify-content:flex-end;min-height:calc(100svh - 62px);padding-bottom:92px;gap:20px}
 .hero .lead{font-size:17px}
 .nums{grid-template-columns:1fr;gap:28px}
-.crew,.desk{align-content:end;padding-bottom:14vh}
-.crew .say,.desk .say{max-width:none}
+.crew,.desk,.server{align-content:end;padding-bottom:14vh}
+.crew .say,.desk .say,.server .say,.sess .say{max-width:none}
+.sess .say{align-content:end}
 .yours dl{grid-template-columns:1fr;gap:22px}
 .also{grid-template-columns:1fr;gap:14px}
 .also .more{grid-column:1}

@@ -1,7 +1,7 @@
-// The docs pages: the list of pages, the list of headings, and the object on the cover.
+// The docs pages: the list of pages, the list of headings, and the view on the cover.
 import { DOCS } from "./docs-list.js";
 import { createMenu } from "./menu.js";
-import { createScene, FORM, MATERIAL } from "./scene.js";
+import { createSpace, MATERIALS } from "./space.js";
 
 const here = location.pathname.replace(/\.html$/, "").replace(/\/index$/, "/");
 const link = (href, text) => Object.assign(document.createElement("a"), { href, textContent: text });
@@ -39,5 +39,9 @@ if (next) {
 
 const canvas = document.querySelector("#scene");
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-createScene(canvas, [{ material: MATERIAL.halftone, form: FORM[canvas.dataset.form], size: 1.1 }], { paper: true, still });
+// Each page looks at its own planet: another place, another material, every second one in the cool colours.
+const view = (a) => [a > 1.05
+	? { planet: [a * 4.1, -3.4 + (index % 3) * 1.3, -9, 2.7 + (index % 4) * 0.3], ships: [[a * 1.15, 1.1, -5, 0.55]], cool: index % 2, shade: 0.7 }
+	: { planet: [2.6, 4.2, -9, 1.9 + (index % 4) * 0.2], ships: [[-0.2, 1.75, -5, 0.36]], cool: index % 2, shade: 0.8 }];
+if (!createSpace(canvas, view, { material: MATERIALS[(index + 4) % MATERIALS.length], still })) canvas.classList.add("photo");
 createMenu().classList.add("small");

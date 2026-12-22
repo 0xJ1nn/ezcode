@@ -9,6 +9,7 @@ const PLACES = [
 		["/features", "what the v0.1 build does, recorded", "/#features"],
 		["/sessions", "several at once, one per tab", "/#sessions"],
 		["/crew", "optional, planned for v0.2", "/#crew"],
+		["/server", "work that goes on after you close it, planned for v0.1", "/#server"],
 		["/privacy", "where your code goes", "/#yours"],
 		["/desktop", "comes after the terminal", "/#desktop"],
 		["/faq", "short answers", "/#faq"],

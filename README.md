@@ -24,7 +24,7 @@
 
 | | |
 |---|---|
-| **Speed** | Single native Rust binary with no Node or Bun runtime and no required background daemon. v0.1 targets: first frame under 50 ms, key-to-screen under 16 ms, idle RAM under 80 MB — measured side by side against Codex, Claude Code and opencode in `ez bench`. |
+| **Speed** | Single native Rust binary with no Node or Bun runtime. v0.1 targets: first frame under 50 ms, key-to-screen under 16 ms, idle RAM under 80 MB — measured side by side against Codex, Claude Code and opencode in `ez bench`. |
 | **Adaptive layout** | Narrow 80-column split shows transcript and prompt only. Widen the terminal and crew, tasks, diffs and context open beside your work. Adapts automatically and stays user-configurable. |
 | **Reliability** | Type checks, tests and a reviewer run before work is called done. One enforced spending limit covers the whole session and crew. Every turn is checkpointed and rewindable. |
 | **Ownership** | MIT licensed. No ezCODE proxy server in between. No default telemetry. Plain JSONL logs, JSONC config, Markdown roles and optional Markdown memory. |

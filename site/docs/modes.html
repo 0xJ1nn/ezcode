@@ -27,14 +27,14 @@
 <h1>Modes and approvals</h1>
 <p>You decide what ez may do without asking, and what it may never do.</p>
 <p class="state">For the v0.1 build. It is in development and not released yet.</p>
-</div><canvas id="scene" data-form="torus" aria-hidden="true"></canvas></div>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="modes">The three modes</h2>
 <div class="scroll"><table>
 <thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead>
 <tbody>
 <tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web</td></tr>
-<tr><td>Build</td><td>The same, plus edits and new files in the project</td><td>Shell commands, commits, web</td></tr>
+<tr><td>Build</td><td>The same, plus edits and new files in the project</td><td>Shell commands, commits, web, and files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
 <tr><td>Auto</td><td>Everything</td><td>Nothing</td></tr>
 </tbody></table></div>
 <p>New sessions start in Build. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code> or <code>/auto</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
@@ -67,6 +67,8 @@
 <li>Deny wins over allow, and it holds in every mode, Auto included.</li>
 <li>In a line with several commands, each one is checked. <code>cargo *</code> does not let <code>cargo test &amp;&amp; rm -r build</code> through.</li>
 <li>Deny rules also apply to commands you run with <code>!</code>.</li>
+<li>A path rule holds for the file a link leads to, not only for the link.</li>
+<li>Once a turn has read a web page, allow rules stop covering commands and pages until your next message. A page could be trying to steer the model.</li>
 </ul>
 
 <h2 id="project">What a project can change</h2>

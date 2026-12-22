@@ -7,7 +7,7 @@
 <meta name="description" content="ezCODE is an open-source coding agent for your terminal, written in Rust. Parallel sessions, diff review, rewind and your choice of model. v0.1 is in development.">
 <meta property="og:title" content="The whole coding tool. In one Rust binary.">
 <meta property="og:description" content="Parallel sessions, diff review, rewind and your choice of model, in one native program. Open source. v0.1 is in development.">
-<meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.png">
+<meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.jpg">
 <meta property="og:url" content="https://get-ezcode.pages.dev/">
 <link rel="canonical" href="https://get-ezcode.pages.dev/">
 <meta name="twitter:card" content="summary_large_image">
@@ -28,7 +28,7 @@
 </div></header>
 
 <main id="main">
-<section class="hero wrap" data-stop="1">
+<section class="hero wrap" data-stop="0">
 <h1><span>The whole</span> <span>coding tool.</span> <span>In one</span> <span>Rust binary.</span></h1>
 <p class="lead">ezCODE reads your project, edits the files, runs your tests and shows you every change. It lives in your terminal and starts in 31 milliseconds.</p>
 <div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="/docs/">Read the docs</a></div>
@@ -48,7 +48,7 @@
 <dl class="nums">
 <div><dt>on disk, everything included</dt><dd>14.1 <small>MB</small></dd></div>
 <div><dt>of memory while it waits for you</dt><dd>49 <small>MB</small></dd></div>
-<div><dt>of one CPU core at idle, with the cube turning</dt><dd>1.4 <small>%</small></dd></div>
+<div><dt>of one CPU core at idle, with its animation running</dt><dd>1.4 <small>%</small></dd></div>
 </dl>
 <details class="how"><summary>How this was measured</summary>
 <p>On 22 December 2026, with a release build of the v0.1 branch, on an Apple M3 with 8 GB of memory and macOS 27.4, in a terminal of 120 by 34. Startup is the time from launch to a fully drawn home screen: the median of 20 launches, which ranged from 25.5 to 61.1 ms. Memory is the footprint macOS reports for the process, the highest of five runs. Its resident size, which also counts pages shared with the system, was 106 to 111 MB. CPU is the highest of five 8-second samples. These numbers will change before the release.</p></details>
@@ -73,7 +73,7 @@
 <h3>Also in the build</h3>
 <ul><li>Web fetch and search</li><li>Git status, diff, log and commit</li><li>A to-do list for longer work</li><li>Compacting long conversations</li><li>AGENTS.md</li><li>Find in session</li><li>Token, cache and cost counts</li><li>Dark, light and mono looks</li></ul>
 <h3>Next, by release</h3>
-<ul class="soon"><li><b>v0.2</b> Crew, sandbox, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, skills, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
+<ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, sandbox, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, skills, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
 </div>
 </section>
@@ -81,7 +81,7 @@
 <section class="wrap sess" id="sessions" data-stop="4">
 <div class="say">
 <h2>One task per tab. Run them together.</h2>
-<p class="lead">Every session works on its own, with its own queue and draft. Its tab shows whether it is working, needs you or is done. Close the terminal and resume later, in the same project with the same model.</p>
+<p class="lead">Every session works on its own, with its own queue and draft. Its tab shows whether it is working, needs you or is done. Quit whenever you like and resume it later, in the same project with the same model.</p>
 <a class="more" href="/docs/sessions">How sessions work</a>
 </div>
 <div class="term" data-clip="sessions"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: three sessions in three tabs, each working on a different task at the same time." style="--cols:112;--rows:32;--lh:18"></pre></div>
@@ -96,10 +96,19 @@
 </div>
 </section>
 
-<section class="wrap yours" id="yours" data-stop="6">
+<section class="wrap server" id="server" data-stop="6">
 <div class="say">
-<h2>No ezCODE server in the middle.</h2>
-<p class="lead">Your prompts and code go straight to the provider you chose. With a local model they stay on your machine.</p>
+<p class="plan">Planned for v0.1</p>
+<h2>Close the terminal. The work goes on.</h2>
+<p class="lead">Today a session stops when you quit. A background server on your machine will hold your sessions instead, so they keep running and you step back in where they are. The desktop and mobile apps will connect to the same server.</p>
+<a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Follow it on the roadmap</a>
+</div>
+</section>
+
+<section class="wrap yours" id="yours" data-stop="7">
+<div class="say">
+<h2>Straight to your model.</h2>
+<p class="lead">Your prompts and code go from your machine to the provider you chose, with no ezCODE cloud in between. With a local model they stay on your machine.</p>
 </div>
 <dl>
 <div><dt>No account</dt><dd>Add a provider key and start. There is nothing to sign up for.</dd></div>
@@ -109,7 +118,7 @@
 </dl>
 </section>
 
-<section class="wrap desk" id="desktop" data-stop="7">
+<section class="wrap desk" id="desktop" data-stop="8">
 <div class="say">
 <p class="plan">Planned, after the terminal</p>
 <h2>Desktop is next.</h2>
@@ -117,7 +126,7 @@
 </div>
 </section>
 
-<section class="wrap faq" id="faq" data-stop="8">
+<section class="wrap faq" id="faq" data-stop="9">
 <h2>Questions</h2>
 <div class="qa">
 <details><summary>Can I use it today?</summary><p>Not as a release. v0.1 is in development and there is nothing to download yet. The code is public on GitHub, and starring the repository is the easiest way to keep it in sight.</p></details>
@@ -125,6 +134,7 @@
 <details><summary>Which models work with it?</summary><p>Models from Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, with your own key. Ollama and LM Studio work without one. Any other server that speaks the OpenAI chat format works through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
 <details><summary>Can I sign in with a chat subscription?</summary><p>No. The v0.1 build connects with an API key, or to a local model.</p></details>
 <details><summary>Is it safe to let it run commands?</summary><p>You choose. Ask and Build stop before a shell command and wait for your answer. Auto does not ask, and there is no sandbox yet, so use it only where you would run the commands yourself. Rules you write under <code>deny</code> are refused in every mode. <a href="/docs/modes">Modes and approvals</a></p></details>
+<details><summary>Does it keep working when I close it?</summary><p>Not yet. Today a running turn stops when you quit, and you resume the session later. A background server that keeps sessions running is planned for v0.1.</p></details>
 <details><summary>What can rewind undo?</summary><p>The file edits ezCODE made, and the messages after the point you pick. It cannot undo what a shell command changed or anything outside the project. A file you changed yourself since then is left alone. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
 <details><summary>Do I need a crew?</summary><p>No. A session is one conversation with one model, and that stays the default. Crew is optional and planned for v0.2.</p></details>
 <details><summary>Which systems will it run on?</summary><p>macOS and Linux for v0.1, with Windows on par by v1.0. The build shown here has been run on macOS so far.</p></details>
@@ -132,7 +142,7 @@
 </div>
 </section>
 
-<section class="wrap end" data-stop="9">
+<section class="wrap end" data-stop="10">
 <h2>Be there for v0.1.</h2>
 <div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="/docs/">Read the docs</a></div>
 </section>

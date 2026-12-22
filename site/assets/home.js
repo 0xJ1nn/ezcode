@@ -1,46 +1,47 @@
-// The landing page: the object follows the scroll, the feature list drives its recording.
+// The landing page: the flight follows the scroll, the feature list drives its recording.
+import { flight, LOOKS } from "./flight.js";
 import { createMenu } from "./menu.js";
-import { createScene, FORM, MATERIAL } from "./scene.js";
+import { createSpace, MATERIALS } from "./space.js";
 import { createTerm } from "./term.js";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** One place for wide screens, one for tall ones. */
-const place = (wide, tall) => (w, h) => (w / h > 1.05 ? wide : tall);
-const { particles, led, halftone, dust } = MATERIAL;
-const STOPS = [
-	{ material: dust },
-	place({ material: particles, form: FORM.cube, x: 0.42, y: -0.02, size: 1.5, clear: [-0.05, 0.22] }, { material: particles, form: FORM.cube, x: 0.08, y: 0.42, size: 0.72 }),
-	place({ material: led, form: FORM.cube, x: 0.44, y: 0.1, size: 1.45, clear: [0, 0.2] }, { material: led, form: FORM.cube, x: 0.1, y: 0.42, size: 0.68, alpha: 0.3 }),
-	{ material: dust },
-	{ material: dust },
-	place({ material: halftone, form: FORM.crew, x: 0.45, y: 0, size: 1.5, clear: [-0.1, 0.05] }, { material: halftone, form: FORM.crew, x: 0, y: 0.36, size: 0.72, alpha: 0.3 }),
-	place({ material: particles, form: FORM.globe, x: 0.46, y: 0.2, size: 1.35, clear: [-0.05, 0.2] }, { material: particles, form: FORM.globe, x: 0.1, y: 0.36, size: 0.66, alpha: 0.3 }),
-	place({ material: halftone, form: FORM.cube, x: -0.44, y: -0.04, size: 1.5, clear: [0.12, 0] }, { material: halftone, form: FORM.cube, x: 0, y: 0.36, size: 0.72, alpha: 0.3 }),
-	{ material: dust },
-	place({ material: particles, form: FORM.cube, x: 0, y: 0, size: 2.1, alpha: 0.5 }, { material: particles, form: FORM.cube, x: 0, y: 0.05, size: 0.95, alpha: 0.45 }),
-];
-
-const scene = createScene(document.querySelector("#scene"), STOPS, { still: calm.matches });
 const sections = [...document.querySelectorAll("[data-stop]")];
+const canvas = document.querySelector("#scene");
+const scene = createSpace(canvas, flight, { material: calm.matches ? "liquid" : "ascii", still: calm.matches });
+let own = null;
+let stop = 0;
+const look = () => scene?.material(own ?? LOOKS[Math.round(stop)]);
 
-/** The object travels while the edge between two sections crosses the middle of the screen. */
+/** The ship travels while the edge between two sections crosses the middle of the screen. */
 const follow = () => {
 	const middle = innerHeight * 0.5;
 	const reach = innerHeight * 0.32;
-	let to = +sections[0].dataset.stop;
+	stop = +sections[0].dataset.stop;
 	for (const section of sections.slice(1)) {
 		const edge = section.getBoundingClientRect().top;
 		const share = Math.min(1, Math.max(0, (middle + reach - edge) / (2 * reach)));
-		to += (+section.dataset.stop - to) * share;
+		stop += (+section.dataset.stop - stop) * share;
 	}
-	scene.go(to);
+	scene.go(stop);
+	look();
 };
 if (scene) {
-	addEventListener("scroll", follow, { passive: true });
-	addEventListener("resize", follow);
-	follow();
-}
+	const begin = () => {
+		addEventListener("scroll", follow, { passive: true });
+		addEventListener("resize", follow);
+		follow();
+	};
+	// The page opens in the terminal's own letters, then turns to metal.
+	if (scrollY > 10 || calm.matches) begin();
+	else setTimeout(begin, 1400);
+	// A click on open sky changes the material from that point.
+	addEventListener("click", (event) => {
+		if (event.target.closest("a,button,summary,details[open] p,.term,dialog,.top,.foot") || getSelection().toString()) return;
+		own = MATERIALS[(MATERIALS.indexOf(own ?? LOOKS[Math.round(stop)]) + 1) % MATERIALS.length];
+		scene.material(own, event.clientX, event.clientY);
+	});
+} else canvas.classList.add("photo");
 
 const RECORDINGS = {
 	diff: "The diff viewer with two changed files, stepping through the changes.",
@@ -93,10 +94,9 @@ for (const root of document.querySelectorAll(".term:not(#feature)")) terms.push(
 
 let moving = !calm.matches;
 const dock = createMenu(["Look", [
-	["/particles", "draw the object in particles", () => scene?.material(particles)],
-	["/led", "draw it as an LED cube", () => scene?.material(led)],
-	["/halftone", "draw it in halftone", () => scene?.material(halftone)],
-	["/mix", "all three, as you scroll", () => scene?.material(null)],
+	...[["ascii", "the terminal's own letters"], ["halftone", "dots, as in print"], ["particles", "grains of light"], ["led", "a wall of lights"], ["liquid", "smooth metal"]]
+		.map(([name, about]) => [`/${name}`, about, () => { own = name; look(); }]),
+	["/mix", "all five, as you scroll", () => { own = null; look(); }],
 	["/motion", "stop or start everything that moves", () => {
 		moving = !moving;
 		scene?.move(moving);
