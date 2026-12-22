@@ -13,7 +13,8 @@ version and date, and its text becomes the GitHub release notes.
 - Stopping, a dropped connection, a malformed tool call or a resume no longer breaks a session: the next message always works. Dropped requests are sent again, `r` then Enter tries a failed turn again, and stopping works while a question is open. (#91)
 - A provider `ez` does not know needs a `base_url`; its key is never sent to another provider's address. (#91)
 - Questions are answered with a letter and Enter, or a click, so typing a reply never allows anything. A longer reply refuses the call and goes to the model. The question shows all of a command or edit. (#88)
-- `always` allows exactly the command shown. A rule such as `npm *` no longer covers a second command joined to it, and a deny rule reaches every command and every spelling of a path. (#93)
+- `always` allows exactly the command shown, until the turn it was said in ends. (#93, #100)
+- A rule such as `npm *` no longer covers a second command joined to it, and a deny rule reaches every command and every spelling of a path. (#93)
 - Changing a setting writes only that setting to your config file and keeps your comments. (#85)
 - A project's own config can choose a look or a model and ask for more care. It can no longer set `base_url`, allow commands or loosen the permission mode; `ez` says when it left something out. (#85)
 - Rewind takes back files and conversation together, shows what each turn would undo, works after a restart, and never overwrites a file changed outside `ez`. (#92)
@@ -22,5 +23,6 @@ version and date, and its text becomes the GitHub release notes.
 - A saved session opens in the project it was made in, with its own model. (#94)
 - Messages carry the real time of day, lists show how long ago a session was used, and toasts go away. (#94)
 - Quitting ends the commands that are still running. (#94)
+- Auto mode never asks: pick it in the bar's new mode menu, with shift+tab, `/auto`, Settings or `--mode auto`. Deny rules still refuse, new sessions start in your default mode, and a project cannot turn it on. (#100)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -7,7 +7,7 @@ use crate::question::Question;
 pub enum ApprovalReply {
     /// Run this call once.
     AllowOnce,
-    /// Run this call, and allow exactly the same one for the rest of the session.
+    /// Run this call, and allow exactly the same one until the turn ends.
     AllowAlways,
     /// Refuse the call and tell the model why.
     Deny,

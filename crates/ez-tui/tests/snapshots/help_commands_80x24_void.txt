@@ -12,13 +12,13 @@
 ││ /sessions        pick a past session                                       ││
 ││ find in session  find in the transcript                                    ││
 ││ /compact         summarise to free context                                 ││
-││ cycle mode       switch between Ask and Build                              ││
+││ cycle mode       go to the next mode                                       ││
+││ /ask             ask before every change                                   ││
+││ /build           edit, ask before commands                                 ││
+││ /auto            never ask, run everything                                 ││
 ││ /login           providers and API keys                                    ││
-││ /usage           tokens, cache hits, cost, time                            ││
-││ home             go back to Home                                           ││
-││ /context         context contents and cost                                 ││
-╰│ toggle sidebar   show or hide the sidebar                                  │╯
+╰│ /usage           tokens, cache hits, cost, time                            │╯
 ╭│                                                                            │╮
-││ ↓ 5 more                                                                   ││
+││ ↓ 8 more                                                                   ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
   Build ▾   fake ▾                                                $0.00    /  ? 

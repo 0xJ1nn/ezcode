@@ -152,6 +152,7 @@ impl Session {
     }
 
     pub(crate) fn begin_turn(&mut self, text: &str) {
+        self.controls.forget_always();
         if !self.announced {
             self.announced = true;
             self.emit(Event::SessionStarted {

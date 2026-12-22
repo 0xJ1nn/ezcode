@@ -43,6 +43,9 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
             reason: format!("blocked by deny rule for `{} {target}`", call.name),
         };
     }
+    if rules.mode == PermissionMode::Auto {
+        return Decision::Allow;
+    }
     let ask = |target: String| Decision::Ask(Question::new(call.name, target, call.input, call.untrusted));
     if call.untrusted {
         return ask(target);

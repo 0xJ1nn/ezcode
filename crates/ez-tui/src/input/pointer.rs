@@ -7,6 +7,7 @@ use ez_protocol::MemberState;
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_rewind, advance_onboarding};
 use crate::input::{answers, handle_enter};
+use crate::modes::{self, MODES};
 use crate::store::{AppState, Screen, SessionAction, SessionView, TranscriptItem, UiAction};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
@@ -18,7 +19,12 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
         MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
         MouseEventKind::Down(_) => {
-            let Some(target) = state.hit_at(mouse.column, mouse.row).map(str::to_owned) else {
+            let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
+            let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
+            if !target.as_ref().is_some_and(in_menu) {
+                state.mode_menu = None;
+            }
+            let Some(target) = target else {
                 return;
             };
             if let Some(rest) = target.strip_prefix("slash:") {
@@ -107,12 +113,17 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     if target == "bar:mode" {
-        state.view.mode = match state.view.mode {
-            ez_core::PermissionMode::Ask => ez_core::PermissionMode::Build,
-            ez_core::PermissionMode::Build => ez_core::PermissionMode::Ask,
+        state.mode_menu = match state.mode_menu {
+            Some(_) => None,
+            None => Some(modes::index_of(state.view.mode)),
         };
-        let mode = state.view.mode;
-        state.tell(SessionAction::SetMode(mode));
+        return;
+    }
+    if let Some(entry) = target
+        .strip_prefix("mode:")
+        .and_then(|index| MODES.get(index.parse::<usize>().ok()?))
+    {
+        state.set_mode(entry.mode);
         return;
     }
     if target == "bar:model" {

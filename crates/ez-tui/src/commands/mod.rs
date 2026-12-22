@@ -1,5 +1,7 @@
 //! Single command registry: every action owns a key, a click target, a slash name, and a palette entry.
 
+use ez_core::PermissionMode;
+
 /// Logical screen groups matching the Command palette layout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandGroup {
@@ -63,6 +65,8 @@ pub enum CommandId {
     Find,
     /// Cycle permission mode (`shift+tab`).
     CycleMode,
+    /// Work in one permission mode.
+    SetMode(PermissionMode),
     /// Compact context transcript.
     Compact,
     /// Quit ezCODE (`^c ^c`).
@@ -160,7 +164,34 @@ pub const COMMANDS: &[CommandSpec] = &[
         key: "shift+tab",
         click_target: "header:mode",
         slash: "",
-        description: "switch between Ask and Build",
+        description: "go to the next mode",
+    },
+    CommandSpec {
+        id: CommandId::SetMode(PermissionMode::Ask),
+        group: CommandGroup::Session,
+        label: "ask mode",
+        key: "shift+tab",
+        click_target: "mode:0",
+        slash: "/ask",
+        description: "ask before every change",
+    },
+    CommandSpec {
+        id: CommandId::SetMode(PermissionMode::Build),
+        group: CommandGroup::Session,
+        label: "build mode",
+        key: "shift+tab",
+        click_target: "mode:1",
+        slash: "/build",
+        description: "edit, ask before commands",
+    },
+    CommandSpec {
+        id: CommandId::SetMode(PermissionMode::Auto),
+        group: CommandGroup::Session,
+        label: "auto mode",
+        key: "shift+tab",
+        click_target: "mode:2",
+        slash: "/auto",
+        description: "never ask, run everything",
     },
     CommandSpec {
         id: CommandId::Login,

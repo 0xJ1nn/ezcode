@@ -3,14 +3,16 @@
 pub mod chips;
 pub mod labels;
 pub mod mode;
+mod mode_menu;
 pub mod prompt;
 pub mod words;
 
-use ez_core::{BarStyle, PermissionMode};
+use ez_core::BarStyle;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{fill, meter_segs, put_segs, put_str, seg_len};
+use crate::modes;
 use crate::store::AppState;
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::{Hue, Palette};
@@ -81,15 +83,12 @@ pub static STYLES: Styles<BarStyle, dyn BarLook> = Styles {
 
 /// Dials the app really has: permission mode and model.
 pub fn dials(state: &AppState) -> Vec<Dial> {
-    let (mode, hue) = match state.view.mode {
-        PermissionMode::Ask => ("Ask", Hue::Cyan),
-        PermissionMode::Build => ("Build", Hue::Acc),
-    };
+    let mode = modes::spec(state.view.mode);
     vec![
         Dial {
             id: "mode",
-            label: mode.to_owned(),
-            hue: Some(hue),
+            label: mode.name.to_owned(),
+            hue: Some(mode.hue),
         },
         Dial {
             id: "model",
@@ -130,12 +129,14 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let _ = style.draw(ctx, x, y, &dials);
     let rects = style.dial_rects(x, y, &dials, area.width);
     let right_hits = draw_right(ctx, state, y);
+    let control_x = rects.iter().find(|(_, id)| *id == "mode").map_or(x, |(rect, _)| rect.x);
     for (rect, target) in rects {
         state.add_hit(rect, format!("bar:{target}"));
     }
     for (rect, target) in right_hits {
         state.add_hit(rect, target);
     }
+    mode_menu::draw(ctx, state, area, control_x, height);
 }
 
 fn draw_right(ctx: &mut DrawCtx, state: &AppState, y: u16) -> Vec<(Rect, &'static str)> {

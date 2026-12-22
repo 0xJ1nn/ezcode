@@ -118,6 +118,8 @@ pub struct AppState {
     pub view: SessionView,
     /// The other open sessions, and the order of their tabs.
     pub tabs: Tabs,
+    /// The picked row of the mode menu, while it is open.
+    pub mode_menu: Option<usize>,
     /// The mode new sessions start in.
     pub default_mode: PermissionMode,
     /// Active elapsed animation clock in milliseconds.
@@ -179,6 +181,7 @@ impl AppState {
         Self {
             view: SessionView::new(cwd.clone(), model.clone(), PermissionMode::Build),
             tabs: Tabs::default(),
+            mode_menu: None,
             default_mode: PermissionMode::Build,
             screen,
             look: Look::Void,
@@ -225,6 +228,17 @@ impl AppState {
             self.view.member_state = MemberState::Thinking;
         }
         self.push_action(UiAction::Session(self.view.id.clone(), action));
+    }
+
+    /// Changes what the session on screen may do without asking.
+    pub fn set_mode(&mut self, mode: PermissionMode) {
+        self.mode_menu = None;
+        self.view.mode = mode;
+        if mode == PermissionMode::Auto && self.view.pending_approval.is_some() {
+            // The host allows it: this mode asks nothing.
+            self.view.close_approval(self.tick_ms);
+        }
+        self.tell(SessionAction::SetMode(mode));
     }
 
     /// Queues a `UiAction` for the host worker to execute.

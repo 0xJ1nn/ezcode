@@ -221,7 +221,7 @@ fn keys_mouse_and_osc52_work() {
     assert_eq!(state.screen, Screen::Session);
 
     handle_key(&mut state, KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
-    assert_eq!(state.view.mode, PermissionMode::Ask);
+    assert_eq!(state.view.mode, PermissionMode::Auto);
 
     // Click the ›ez logo at (1, 0) to jump home.
     handle_mouse(

@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use ez_core::{CompactEnd, Session, SessionStore};
+use ez_core::{ApprovalReply, CompactEnd, PermissionMode, Session, SessionStore};
 use ez_protocol::Event;
 use ez_tui::{SessionAction, UiUpdate};
 use tokio::sync::mpsc;
@@ -104,7 +104,13 @@ impl Runner {
                 action = actions.recv(), if open => match action {
                     Some(SessionAction::Cancel) => cancel.cancel(),
                     Some(SessionAction::Approve(reply)) => answers.give(reply),
-                    Some(SessionAction::SetMode(mode)) => controls.set_mode(mode),
+                    Some(SessionAction::SetMode(mode)) => {
+                        controls.set_mode(mode);
+                        if mode == PermissionMode::Auto {
+                            // It never asks, so it does not leave a question open either.
+                            answers.give(ApprovalReply::AllowOnce);
+                        }
+                    }
                     Some(later) => self.later.push_back(later),
                     None => {
                         open = false;

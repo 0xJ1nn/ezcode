@@ -6,6 +6,7 @@ use ez_models::Catalog;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
+use crate::modes;
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
 
@@ -112,6 +113,7 @@ pub fn advance_onboarding(state: &mut AppState) {
             } else {
                 PermissionMode::Build
             };
+            state.default_mode = state.view.mode;
         }
         3 => {
             state.motion = match state.selected % 3 {
@@ -253,11 +255,9 @@ fn toggle_setting(state: &mut AppState) {
             Setting::Timestamps(state.timestamps)
         }
         _ => {
-            state.view.mode = match state.view.mode {
-                PermissionMode::Ask => PermissionMode::Build,
-                PermissionMode::Build => PermissionMode::Ask,
-            };
-            Setting::Mode(state.view.mode)
+            state.default_mode = modes::next(state.default_mode);
+            state.set_mode(state.default_mode);
+            Setting::Mode(state.default_mode)
         }
     };
     save_setting(state, setting);

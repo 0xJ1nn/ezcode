@@ -1,11 +1,12 @@
 //! Usage, Context, Settings, and Loader gallery screens.
 
-use ez_core::{LayoutMode, Motion, PermissionMode};
+use ez_core::{LayoutMode, Motion};
 use ez_motion::ALL;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{button, fill, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::modes;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{ELEMENTS, Element};
@@ -158,13 +159,7 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         ),
         ("mouse", if state.mouse_enabled { "on" } else { "off" }),
         ("timestamps", if state.timestamps { "on" } else { "off" }),
-        (
-            "permissions",
-            match state.view.mode {
-                PermissionMode::Ask => "Ask",
-                PermissionMode::Build => "Build",
-            },
-        ),
+        ("permissions", modes::spec(state.default_mode).name),
     ];
     for (idx, (k, v)) in rows.iter().enumerate() {
         let y = inner.y + 2 + idx as u16 * 2;

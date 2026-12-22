@@ -46,6 +46,21 @@ impl ApprovalGate for Silent {
     }
 }
 
+/// Says "always", and counts how often it was asked.
+#[derive(Default)]
+struct Always {
+    asked: Mutex<u32>,
+}
+
+impl ApprovalGate for Always {
+    async fn approve(&self, _question: &Question) -> ApprovalReply {
+        if let Ok(mut asked) = self.asked.lock() {
+            *asked += 1;
+        }
+        ApprovalReply::AllowAlways
+    }
+}
+
 fn setup(bus: EventBus, allow: &[&str]) -> SessionSetup {
     SessionSetup {
         id: "s-1".to_owned(),
@@ -285,4 +300,17 @@ fn an_unanswered_call_says_why() {
         last,
         Some(Message::Tool { result: ToolResult::Error { message }, .. }) if message == STOPPED
     ));
+}
+
+#[tokio::test]
+async fn always_ends_with_the_turn_it_was_said_in() {
+    let (mut session, _events, tools) = open(&[]);
+    let gate = Always::default();
+    for expected in [1, 2] {
+        let provider = FakeProvider::new(vec![tool("shell"), tool("shell"), tool("shell"), text("done")]);
+        session
+            .run_turn("go", &provider, &tools, &gate, CancellationToken::new())
+            .await;
+        assert!(gate.asked.lock().is_ok_and(|asked| *asked == expected));
+    }
 }
