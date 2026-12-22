@@ -12,48 +12,16 @@ use crate::kit::{
     scrollbar,
 };
 use crate::layout::SizeTier;
-use crate::screens::header::{draw_header, draw_keys, draw_prompt, spin_glyph};
-use crate::styles::{DrawCtx, tabs};
+use crate::screens::header::{draw_header, draw_prompt, spin_glyph};
+use crate::styles::{DrawCtx, bar, tabs};
 use crate::screens::transcript_view::draw_transcript;
 use crate::store::AppState;
 use crate::theme::{Hue, Palette};
 
-const SESSION_KEYS: &[(&str, &str, &str)] = &[
-    ("⏎", "send", "key:send"),
-    ("esc", "stop", "key:stop"),
-    ("⇧⇥", "mode", "header:mode"),
-    ("^s", "sessions", "header:folder"),
-    ("^p", "commands", "key:palette"),
-    ("^f", "find", "key:find"),
-    ("?", "keys", "key:keys"),
-];
-
-const APPROVAL_KEYS: &[(&str, &str, &str)] = &[
-    ("y", "allow once", "key:allow"),
-    ("a", "always", "key:always"),
-    ("n", "no", "key:deny"),
-    ("^s", "sessions", "header:folder"),
-    ("^p", "commands", "key:palette"),
-    ("?", "keys", "key:keys"),
-];
-
-const APPROVAL_KEYS_UNTRUSTED: &[(&str, &str, &str)] = &[
-    ("y", "allow once", "key:allow"),
-    ("n", "no", "key:deny"),
-    ("^s", "sessions", "header:folder"),
-    ("^p", "commands", "key:palette"),
-    ("?", "keys", "key:keys"),
-];
-
 /// Renders the adaptive Session workspace at narrow, medium, or wide width.
 pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
-    let keys = match &state.pending_approval {
-        Some(ask) if ask.untrusted => APPROVAL_KEYS_UNTRUSTED,
-        Some(_) => APPROVAL_KEYS,
-        None => SESSION_KEYS,
-    };
-    draw_keys(buf, area, keys, state, pal);
+    let bar_rows = bar::rows(state.styles.bar, area.width);
     let tier = SizeTier::resolve(area.width, state.layout_mode);
     let left_w = if tier == SizeTier::Wide { 36 } else { 0 };
     let right_w = if tier != SizeTier::Narrow && state.show_sidebar {
@@ -84,7 +52,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         (state.queued.len() as u16 + 2).min(5)
     };
     let prompt_h = (state.input.split('\n').count() as u16 + 2).min(7);
-    let trans_h = area.height.saturating_sub(top - area.y + 1 + prompt_h + dock_h);
+    let trans_h = area.height.saturating_sub(top - area.y + 1 + prompt_h + dock_h + bar_rows);
 
     let title_text = state.session_title.clone();
     let spin = spin_glyph(state);
@@ -193,7 +161,17 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
             pal,
         );
     }
-    draw_prompt(buf, mid_x, area.bottom() - 2, mid_w, state, pal);
+    draw_prompt(buf, mid_x, area.bottom() - 1 - bar_rows, mid_w, state, pal, false);
+    {
+        let mut ctx = DrawCtx {
+            buf,
+            pal,
+            width: area.width,
+            tick_ms: state.tick_ms,
+            motion: state.motion,
+        };
+        bar::draw(&mut ctx, state, area);
+    }
 }
 
 fn draw_sessions_rail(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {

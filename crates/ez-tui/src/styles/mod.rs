@@ -1,8 +1,9 @@
 //! Element styles: one trait and one registry match per terminal element.
 
+pub mod bar;
 pub mod tabs;
 
-use ez_core::{StyleChoices, TabsStyle};
+use ez_core::{BarStyle, StyleChoices, TabsStyle};
 use ratatui::buffer::Buffer;
 
 use crate::theme::Palette;
@@ -45,6 +46,56 @@ pub fn tabs_style(choice: TabsStyle) -> &'static dyn tabs::TabStyle {
         TabsStyle::Boxes => &tabs::boxes::Boxes,
     }
 }
+
+/// Registry lookup for the bottom bar element.
+pub fn bar_style(choice: BarStyle) -> &'static dyn bar::BarLook {
+    match choice {
+        BarStyle::Chips => &bar::chips::Chips,
+        BarStyle::Mode => &bar::mode::Mode,
+        BarStyle::Words => &bar::words::Words,
+        BarStyle::Labels => &bar::labels::Labels,
+        BarStyle::Prompt => &bar::prompt::Prompt,
+    }
+}
+
+/// Style entries for the bottom bar, in Settings order.
+pub const BAR_STYLES: &[StyleInfo] = &[
+    StyleInfo {
+        id: "chips",
+        name: "Chips",
+        note: "Each control is a small button",
+        is: |s| s.bar == BarStyle::Chips,
+        set: |s| s.bar = BarStyle::Chips,
+    },
+    StyleInfo {
+        id: "mode",
+        name: "Mode first",
+        note: "The mode comes first and in colour",
+        is: |s| s.bar == BarStyle::Mode,
+        set: |s| s.bar = BarStyle::Mode,
+    },
+    StyleInfo {
+        id: "words",
+        name: "Plain words",
+        note: "Quietest. Words and dots",
+        is: |s| s.bar == BarStyle::Words,
+        set: |s| s.bar = BarStyle::Words,
+    },
+    StyleInfo {
+        id: "labels",
+        name: "Labels",
+        note: "A small label over each value",
+        is: |s| s.bar == BarStyle::Labels,
+        set: |s| s.bar = BarStyle::Labels,
+    },
+    StyleInfo {
+        id: "prompt",
+        name: "In the prompt",
+        note: "Set into the edge of the prompt",
+        is: |s| s.bar == BarStyle::Prompt,
+        set: |s| s.bar = BarStyle::Prompt,
+    },
+];
 
 /// Style entries for session tabs, in Settings order.
 pub const TABS_STYLES: &[StyleInfo] = &[

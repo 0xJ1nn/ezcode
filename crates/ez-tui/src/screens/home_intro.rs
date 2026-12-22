@@ -6,6 +6,7 @@ use ratatui::layout::Rect;
 
 use crate::kit::{button, fill, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
 use crate::screens::header::{draw_header, draw_keys, draw_prompt};
+use crate::styles::{DrawCtx, bar};
 use crate::store::AppState;
 use crate::theme::{Palette, look_label};
 
@@ -74,7 +75,7 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         y += 1;
     }
     let prompt_bottom = (y + 4).min(area.y + area.height - 4);
-    draw_prompt(buf, mx, prompt_bottom, mw, state, pal);
+    draw_prompt(buf, mx, prompt_bottom, mw, state, pal, false);
     let mut bx = button(buf, mx + 2, prompt_bottom + 1, "⏎", "start", true, pal) + 2;
     bx = button(buf, bx, prompt_bottom + 1, "c", "customize", false, pal) + 2;
     button(buf, bx, prompt_bottom + 1, "i", "import", false, pal);
@@ -186,18 +187,6 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
 /// Renders the Home launcher screen with the raised cube, prompt, and sessions list.
 pub fn draw_home(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
-    draw_keys(
-        buf,
-        area,
-        &[
-            ("⏎", "start", "key:start"),
-            ("^s", "all sessions", "header:folder"),
-            ("^p", "commands", "key:palette"),
-            ("?", "keys", "key:keys"),
-        ],
-        state,
-        pal,
-    );
     let narrow = area.width < 100;
     let oh = if narrow { 5 } else { 8 };
     let ow = if narrow { 12 } else { 18 };
@@ -212,7 +201,7 @@ pub fn draw_home(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
     y += 2;
     let mw = area.width.saturating_sub(4).min(96);
     let mx = area.x + area.width.saturating_sub(mw) / 2;
-    let ph = draw_prompt(buf, mx, y + 2, mw, state, pal);
+    let ph = draw_prompt(buf, mx, y + 2, mw, state, pal, true);
     y += ph + 2;
     put_str(buf, mx, y, 16, "sessions", pal.ink_bold());
     put_right(buf, mx + mw, y, &[("^s", pal.ink_bold()), (" all sessions", pal.dim())]);
@@ -247,4 +236,15 @@ pub fn draw_home(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
         put_str(buf, mx, row_y, mw.saturating_sub(24), title, title_style);
         put_right(buf, mx + mw, row_y, &[(&info, info_style)]);
     }
+    {
+        let mut ctx = DrawCtx {
+            buf,
+            pal,
+            width: area.width,
+            tick_ms: state.tick_ms,
+            motion: state.motion,
+        };
+        bar::draw(&mut ctx, state, area);
+    }
+
 }

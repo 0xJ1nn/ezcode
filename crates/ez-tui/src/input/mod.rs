@@ -263,6 +263,23 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
                 }
                 return;
             }
+            if target == "bar:mode" {
+                state.permission_mode = match state.permission_mode {
+                    ez_core::PermissionMode::Ask => ez_core::PermissionMode::Build,
+                    ez_core::PermissionMode::Build => ez_core::PermissionMode::Ask,
+                };
+                let mode = state.permission_mode;
+                state.push_action(UiAction::SetMode(mode));
+                return;
+            }
+            if target == "bar:model" {
+                state.run_command(CommandId::Models);
+                return;
+            }
+            if target == "header:needs" {
+                state.screen = Screen::Session;
+                return;
+            }
             match target.as_str() {
                 "key:back" => state.screen = Screen::Session,
                 "key:stop" if state.member_state != MemberState::Idle => state.push_action(UiAction::Cancel),
