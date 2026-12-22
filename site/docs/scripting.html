@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scripting · ezCODE docs</title>
+<meta name="description" content="Run ezCODE without its screen: print a reply with ez -p or stream JSON events with ez --json.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/scripting">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Scripting</h1>
+<p>Run one turn without the screen, and use the result in a script.</p>
+<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+</div><canvas id="scene" data-form="torus" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="print">Print the reply</h2>
+<pre><code>ez -p "What decides the price of an order?"</code></pre>
+<p>ez runs one turn in the current folder, prints what the model said and exits.</p>
+
+<h2 id="yes">Allow actions</h2>
+<p>Nobody is there to answer questions, so anything ez would ask about is refused. In Build mode it can still edit files in the project, but it cannot run commands. Add <code>--yes</code> to allow what it would ask for:</p>
+<pre><code>ez --yes -p "Run the tests and fix what fails."</code></pre>
+<p>There is no sandbox yet, so use <code>--yes</code> only where any command may run. Your <a href="/docs/modes#rules">deny rules</a> still hold. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
+
+<h2 id="json">Stream events</h2>
+<pre><code>ez --json "What decides the price of an order?"</code></pre>
+<p>This prints one JSON object per line as things happen. Each has a <code>type</code>:</p>
+<pre><code>{"type":"session.started","session_id":"…","cwd":"…","model":{…},"at":"…"}
+{"type":"message.user","session_id":"…","message_id":"m-1","text":"…"}
+{"type":"status","session_id":"…","member":"solo","state":"thinking"}
+{"type":"message.delta","session_id":"…","message_id":"m-2","text":"Three"}</code></pre>
+<p>With <code>jq</code> you can pick what you need, such as the reply on its own:</p>
+<pre><code>ez --json "…" | jq -rj 'select(.type == "message.delta").text'</code></pre>
+
+<h2 id="exit">Exit codes</h2>
+<div class="scroll"><table>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>0</code></td><td>The turn finished</td></tr>
+<tr><td><code>1</code></td><td>It failed; the reason is on stderr</td></tr>
+<tr><td><code>2</code></td><td>ez did not understand the arguments</td></tr>
+</tbody></table></div>
+<p><code>0</code> means that the model finished its turn. It does not mean that your tests pass; check that in the script.</p>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>

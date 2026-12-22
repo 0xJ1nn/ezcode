@@ -49,8 +49,8 @@ Every row below is **planned** (not yet released). Each phase moves forward when
 |---|---|---|
 | 0 · Foundations | Cargo workspace, checks, protocol, landing page | **now** |
 | 1 · Terminal | v0.1 through v1.0 above | in progress (engine tools and protocol started) |
-| 2 · Desktop | `ez-server` + native desktop app sharing live sessions (macOS, Windows, Linux) | later |
-| 3 · Mobile | Native iPhone and Android approval and diff review | on hold |
+| 2 · Desktop | `ez-server` + native desktop app sharing live sessions (macOS, Windows, Linux) | next, after the terminal |
+| 3 · Mobile | Native iPhone and Android approval and diff review | later, after desktop |
 | 4 · Sync and teams | Optional encrypted vault sync and shared crews/policies (MIT, free) | later |
 
 Full exit criteria: [`docs/roadmap.md`](docs/roadmap.md).

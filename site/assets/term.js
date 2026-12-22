@@ -1,160 +1,160 @@
-/* A small terminal, drawn as text. A scene is a script that changes a state over time and a view
-   that turns the state into rows of [text, style]; the stage fits both to the width it has. */
-const SPINNER = [..."⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"];
-const TICK = 40;
+// Plays a recording of `ez`: rows of styled text that change over time. Recorded, not filmed, so it stays sharp.
 
-const escape = (text) =>
-	text
-		.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
-		// These can come from a fallback font, so each is pinned to one cell.
-		.replace(/[\u2800-\u28ff✓✗●○⏎⇧⇥]/g, "<i>$&</i>");
+const ANSI = ["#1C1C1E", "#FF6B6B", "#3DDC97", "#FFB547", "#5B8CFF", "#A98BFF", "#4FD8FF", "#BDBDC2", "#5E5E64", "#FF6B6B", "#3DDC97", "#FFB547", "#5B8CFF", "#FF8FC7", "#4FD8FF", "#F4F4F4"];
+const INK = "#F4F4F4";
+const PAPER = "#050505";
+const BIT = { bold: 2, dim: 4, italic: 8, underline: 16, strike: 32, reverse: 128 };
+const HOLD = 3200;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const files = new Map();
 
-export const width = (segs) => segs.reduce((n, [text]) => n + [...text].length, 0);
+const load = (name) => {
+	if (!files.has(name)) files.set(name, fetch(`/assets/clips/${name}.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${name}: ${r.status}`)))));
+	return files.get(name);
+};
+const paint = (color, fallback) => (color ? (color[0] === "c" ? ANSI[+color.slice(1)] || fallback : color) : fallback);
 
-/** Cuts or pads a row to exactly `w` cells. */
-export const fit = (segs, w) => {
-	const out = [];
-	let room = w;
-	for (const [text, style = ""] of segs) {
-		const chars = [...text];
-		if (chars.length > room) {
-			if (room > 0) out.push([`${chars.slice(0, room - 1).join("")}…`, style]);
-			return out;
+const css = ([fg, bg, bits]) => {
+	let [front, back] = [paint(fg, INK), paint(bg, "")];
+	if (bits & BIT.reverse) [front, back] = [back || PAPER, front];
+	const rules = [`color:${front}`];
+	if (back) rules.push(`background:${back}`);
+	if (bits & BIT.bold) rules.push("font-weight:600");
+	if (bits & BIT.dim) rules.push("opacity:.6");
+	if (bits & BIT.italic) rules.push("font-style:italic");
+	const lines = [bits & BIT.underline && "underline", bits & BIT.strike && "line-through"].filter(Boolean);
+	if (lines.length) rules.push(`text-decoration:${lines.join(" ")}`);
+	return rules.join(";");
+};
+
+/** Lines are drawn, not typed, so frames join from row to row in every browser. */
+const LINES = { "─": "h", "━": "h b", "│": "v", "┃": "v b", "╭": "tl", "╮": "tr", "╰": "bl", "╯": "br" };
+
+/** Anything a font may draw wider than a cell gets a cell of its own. */
+const cells = (span, text) => {
+	for (const part of text.match(/[\x20-\x7e]+|[^\x20-\x7e]/gu) || []) {
+		if (part.codePointAt(0) < 127) span.append(part);
+		else span.append(Object.assign(document.createElement("s"), { textContent: part, className: LINES[part] || "" }));
+	}
+};
+
+const drawRow = (row, runs, styles) => {
+	row.replaceChildren(...runs.map(([text, style]) => {
+		const span = document.createElement("span");
+		span.style.cssText = styles[style];
+		cells(span, text);
+		return span;
+	}));
+};
+
+/**
+ * Turns `<div class="term" data-clip="fix">` into a player. It runs while it is on screen, starts again after a
+ * pause, and calls `ended` each time it reaches the end.
+ */
+export const createTerm = (root, { ended } = {}) => {
+	const pre = root.querySelector("pre");
+	const button = root.querySelector("button");
+	const bar = root.querySelector(".run");
+	let clip;
+	let rows = [];
+	let next = 0;
+	let clock = 0;
+	let last = 0;
+	let queued = 0;
+	let seen = false;
+	let paused = calm.matches;
+	let token = 0;
+
+	const label = () => {
+		if (button) button.textContent = paused ? "play" : "pause";
+	};
+	const length = () => clip.frames.at(-1)[0];
+	const apply = (until) => {
+		const changed = new Map();
+		for (; next < clip.frames.length && clip.frames[next][0] <= until; next++) for (const [y, runs] of Object.entries(clip.frames[next][1])) changed.set(+y, runs);
+		for (const [y, runs] of changed) drawRow(rows[y], runs, clip.css);
+	};
+	const rewind = () => {
+		next = 0;
+		clock = 0;
+		apply(0);
+	};
+	const tick = (now) => {
+		queued = 0;
+		if (!clip || paused || !seen) return;
+		clock += Math.min(100, now - last);
+		last = now;
+		apply(clock);
+		bar.style.transform = `scaleX(${Math.min(1, clock / length())})`;
+		if (clock > length() + HOLD) {
+			if (ended?.()) return;
+			rewind();
 		}
-		out.push([text, style]);
-		room -= chars.length;
-	}
-	return room > 0 ? [...out, [" ".repeat(room), ""]] : out;
-};
+		run();
+	};
+	const run = () => {
+		if (!queued) queued = requestAnimationFrame(tick);
+	};
+	const wake = () => {
+		last = performance.now();
+		run();
+	};
 
-/** A row with one part on the left and one on the right. */
-export const split = (left, right, w) => [...fit(left, w - width(right)), ...right];
-
-export const wrap = (text, w) => {
-	const lines = [""];
-	for (const word of text.split(" ")) {
-		const line = lines.at(-1);
-		if (!line) lines[lines.length - 1] = word;
-		else if (line.length + 1 + word.length <= w) lines[lines.length - 1] = `${line} ${word}`;
-		else lines.push(word);
-	}
-	return lines;
-};
-
-const edge = (w, [from, to], style, left, right) => {
-	const start = [[`${from}─`, style], ...(left.length ? [[" ", style], ...left, [" ", style]] : [])];
-	const end = [...(right.length ? [[" ", style], ...right, [" ", style]] : []), [`─${to}`, style]];
-	return [...start, ["─".repeat(Math.max(0, w - width(start) - width(end))), style], ...end];
-};
-
-/** A bordered pane `w` cells wide around rows of w - 4. */
-export const pane = (w, { title = [], foot = [], keys = [], style = "line" }, rows) => [
-	edge(w, "╭╮", style, title, []),
-	...rows.map((row) => [["│ ", style], ...fit(row, w - 4), [" │", style]]),
-	edge(w, "╰╯", style, foot, keys),
-];
-
-export const promptPane = (w, text) =>
-	pane(w, { foot: [["Build", "ink"], [" ⇧⇥", "dim"]], keys: [["@ / !", "dim"]] }, [
-		[["ez › ", "acc"], ...(text ? [[text, "ink"], ["▌", "acc"]] : [["▌", "acc"], ["Ask, or type / for commands", "dim"]])],
-	]);
-
-const rowHtml = (row) =>
-	row
-		.map(([text, style = ""]) => {
-			const names = style.split(" ").filter(Boolean);
-			return names.length ? `<span class="${names.map((name) => `t-${name}`).join(" ")}">${escape(text)}</span>` : escape(text);
-		})
-		.join("");
-
-class Stopped extends Error {}
-
-/** Runs one scene in one <pre>. Time only passes while the stage is on screen and not paused. */
-export class Stage {
-	#screen;
-	#scene;
-	#state;
-	#run = 0;
-	#waiting;
-	#shown = [];
-	#rows = [];
-	#clock = 0;
-	#visible = false;
-
-	constructor(screen, scene) {
-		this.#screen = screen;
-		this.#scene = scene;
-		this.#state = scene.start({});
-		this.paused = false;
-		this.still = false;
-		this.#rows = Array.from({ length: scene.rows }, () => document.createElement("span"));
-		screen.style.setProperty("--rows", scene.rows);
-		screen.replaceChildren(...this.#rows.flatMap((row) => [row, "\n"]));
-		new ResizeObserver(() => this.#draw()).observe(screen);
-		new IntersectionObserver((entries) => {
-			this.#visible = entries.at(-1).isIntersecting;
-		}).observe(screen);
-		setInterval(() => this.#tick(), TICK);
-	}
-
-	/** Starts the scene from the top. With `still` set it jumps to the last state and stays there. */
-	async play(options = {}) {
-		const run = ++this.#run;
-		this.#waiting = undefined;
-		const check = () => {
-			if (run !== this.#run) throw new Stopped();
-		};
-		const io = {
-			set: (patch) => {
-				check();
-				Object.assign(this.#state, patch);
-				this.#draw();
-			},
-			wait: async (ms) => {
-				check();
-				if (!this.still) await new Promise((resolve) => (this.#waiting = { left: ms, resolve }));
-				check();
-			},
-			type: async (key, text) => {
-				for (let n = 1; n <= text.length; n++) {
-					io.set({ [key]: text.slice(0, n) });
-					await io.wait(text[n - 1] === " " ? 70 : 40);
-				}
-			},
-		};
+	const show = async (name) => {
+		const mine = ++token;
+		const size = root.clientWidth < 640 ? "slim" : "wide";
+		let loaded;
 		try {
-			do {
-				this.#state = this.#scene.start(options);
-				await this.#scene.script(this.#state, io, options);
-				await io.wait(this.#scene.rest ?? 4000);
-				options.onEnd?.();
-			} while (!this.still && this.#scene.loop !== false);
+			loaded = await load(`${name}-${size}`);
 		} catch (error) {
-			if (!(error instanceof Stopped)) throw error;
+			console.warn("recording:", error.message);
+			return;
 		}
-	}
+		if (mine !== token) return;
+		clip = loaded;
+		clip.css ||= clip.styles.map(css);
+		root.dataset.clip = name;
+		root.dataset.size = size;
+		pre.style.setProperty("--cols", clip.cols);
+		pre.style.setProperty("--rows", clip.rows);
+		fit();
+		rows = Array.from({ length: clip.rows }, () => document.createElement("div"));
+		pre.replaceChildren(...rows);
+		rewind();
+		if (calm.matches && paused) apply(Infinity);
+		wake();
+	};
 
-	#tick() {
-		if (!this.#visible || this.paused) return;
-		this.#clock += TICK;
-		if (this.#waiting && (this.#waiting.left -= TICK) <= 0) {
-			const { resolve } = this.#waiting;
-			this.#waiting = undefined;
-			resolve();
-		}
-		if (this.#clock % 80 === 0) this.#draw();
-	}
+	/** A whole number of pixels per line keeps the frames' vertical lines unbroken. */
+	const fit = () => pre.style.setProperty("--lh", Math.round(parseFloat(getComputedStyle(pre).fontSize) * 1.25));
+	new ResizeObserver(() => {
+		if (!clip) return;
+		const size = root.clientWidth < 640 ? "slim" : "wide";
+		if (size !== root.dataset.size) show(root.dataset.clip);
+		else fit();
+	}).observe(root);
+	new IntersectionObserver(([entry]) => {
+		seen = entry.isIntersecting;
+		if (seen && !clip) show(root.dataset.clip);
+		if (seen) wake();
+	}, { threshold: 0.15 }).observe(root);
+	button?.addEventListener("click", () => {
+		paused = !paused;
+		if (!paused && next >= clip.frames.length) rewind();
+		label();
+		wake();
+	});
+	label();
 
-	#draw() {
-		const style = getComputedStyle(this.#screen);
-		const cell = Number.parseFloat(style.fontSize) * 0.6;
-		const room = this.#screen.clientWidth - Number.parseFloat(style.paddingLeft) * 2;
-		const cols = Math.max(30, Math.floor(room / cell + 0.01));
-		const spin = SPINNER[Math.floor(this.#clock / 80) % SPINNER.length];
-		const view = this.#scene.view(this.#state, cols, spin);
-		for (const [i, row] of this.#rows.entries()) {
-			const html = rowHtml(view[i] ?? []);
-			if (html !== this.#shown[i]) row.innerHTML = this.#shown[i] = html;
-		}
-	}
-}
+	return {
+		show,
+		pause(on) {
+			paused = on;
+			label();
+			wake();
+		},
+		get paused() {
+			return paused;
+		},
+	};
+};

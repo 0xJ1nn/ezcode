@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Commands · ezCODE docs</title>
+<meta name="description" content="Every slash command and command-line flag in ezCODE.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/commands">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Commands</h1>
+<p>Type / in the prompt, or start ez with a flag.</p>
+<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+</div><canvas id="scene" data-form="cube" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="slash">In a session</h2>
+<div class="scroll"><table>
+<thead><tr><th>Command</th><th>What it does</th><th>Key</th></tr></thead>
+<tbody>
+<tr><td><code>/new</code></td><td>Start a session</td><td><kbd>ctrl+n</kbd></td></tr>
+<tr><td><code>/sessions</code></td><td>Pick an earlier session</td><td><kbd>ctrl+s</kbd></td></tr>
+<tr><td><code>/rewind</code></td><td>Take files and chat back to a message</td><td><kbd>esc esc</kbd></td></tr>
+<tr><td><code>/diff</code></td><td>Review all changes</td><td><kbd>alt+v</kbd></td></tr>
+<tr><td><code>/commit</code></td><td>Have the changes committed</td><td><kbd>alt+k</kbd></td></tr>
+<tr><td><code>/compact</code></td><td>Summarise the conversation to free space</td><td><kbd>alt+c</kbd></td></tr>
+<tr><td><code>/context</code></td><td>See what fills the context</td><td><kbd>alt+x</kbd></td></tr>
+<tr><td><code>/usage</code></td><td>Tokens, cache, cost and time</td><td><kbd>alt+u</kbd></td></tr>
+<tr><td><code>/models</code></td><td>Pick a model or a provider</td><td><kbd>alt+p</kbd></td></tr>
+<tr><td><code>/login</code></td><td>Add a provider key</td><td><kbd>alt+l</kbd></td></tr>
+<tr><td><code>/ask</code></td><td>Ask before every change</td><td><kbd>shift+tab</kbd></td></tr>
+<tr><td><code>/build</code></td><td>Edit freely, ask before commands</td><td><kbd>shift+tab</kbd></td></tr>
+<tr><td><code>/auto</code></td><td>Never ask</td><td><kbd>shift+tab</kbd></td></tr>
+<tr><td><code>/settings</code></td><td>Every setting</td><td><kbd>alt+,</kbd></td></tr>
+<tr><td><code>/loaders</code></td><td>See every loading animation</td><td><kbd>alt+g</kbd></td></tr>
+<tr><td><code>/keys</code></td><td>Help, commands and shortcuts</td><td><kbd>?</kbd></td></tr>
+<tr><td><code>/setup</code></td><td>Go through setup again</td><td><kbd>alt+o</kbd></td></tr>
+<tr><td><code>/doctor</code></td><td>Check the terminal and the setup</td><td><kbd>alt+d</kbd></td></tr>
+<tr><td><code>/quit</code></td><td>Leave; the session is kept</td><td><kbd>ctrl+c twice</kbd></td></tr>
+</tbody></table></div>
+<p><kbd>ctrl+p</kbd> opens a palette with all of these and a few that have no slash command, such as showing or hiding the side panels.</p>
+
+<h2 id="shell">From your shell</h2>
+<div class="scroll"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>ez</code></td><td>Opens ez in this folder</td></tr>
+<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply</td></tr>
+<tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event</td></tr>
+<tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain and tools</td></tr>
+<tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
+<tr><td><code>ez import</code></td><td>Shows what could be brought over from other coding tools. It changes nothing; the import itself is not built yet</td></tr>
+<tr><td><code>ez update</code></td><td>Prints the version and where to find releases</td></tr>
+<tr><td><code>ez schema</code></td><td>Prints the JSON Schema of the configuration</td></tr>
+</tbody></table></div>
+
+<h2 id="flags">Flags</h2>
+<div class="scroll"><table>
+<thead><tr><th>Flag</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>-m</code>, <code>--model &lt;provider/id&gt;</code></td><td>Use this model</td></tr>
+<tr><td><code>--mode &lt;ask|build|auto&gt;</code></td><td>Start in this mode</td></tr>
+<tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session</td></tr>
+<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, say yes to what ez would ask</td></tr>
+<tr><td><code>--layout &lt;auto|compact|wide&gt;</code></td><td>How the screen is arranged</td></tr>
+<tr><td><code>--look &lt;void|paper|term16&gt;</code></td><td>Dark, light, or your terminal's own 16 colours</td></tr>
+<tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>How much moves</td></tr>
+<tr><td><code>--no-mouse</code></td><td>Leave the mouse to your terminal</td></tr>
+<tr><td><code>-V</code>, <code>--version</code></td><td>Print the version</td></tr>
+<tr><td><code>-h</code>, <code>--help</code></td><td>Print help</td></tr>
+</tbody></table></div>
+<p>A flag counts for that run only. Settings that stay are in the <a href="/docs/config">configuration</a>.</p>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>

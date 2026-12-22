@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Models · ezCODE docs</title>
+<meta name="description" content="Connect ezCODE to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or your own server.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/models">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Models</h1>
+<p>Bring a key from any of these providers, or run a model on your own machine.</p>
+<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+</div><canvas id="scene" data-form="globe" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="pick">Pick a model</h2>
+<p>Press <kbd>alt+p</kbd> or type <code>/models</code>. <kbd>tab</kbd> moves between three lists:</p>
+<ul>
+<li><b>Sets</b> are ready-made choices: Best, Fast and cheap, and Local only.</li>
+<li><b>Models</b> searches all of them as you type, with prices where they are known.</li>
+<li><b>Providers</b> is where you add a key.</li>
+</ul>
+<p>You can change the model during a session. To choose one for a single run, name it:</p>
+<pre><code>ez --model anthropic/claude-sonnet-5-5</code></pre>
+
+<h2 id="keys">Add a key</h2>
+<p>Type <code>/login</code>, pick the provider and paste its key. ez keeps it in the macOS keychain, or through <code>secret-tool</code> on Linux, and does not show it again. If there is no key in the keychain, ez looks for an environment variable.</p>
+<div class="scroll"><table>
+<thead><tr><th>Provider</th><th>Name in ez</th><th>Environment variable</th></tr></thead>
+<tbody>
+<tr><td>Anthropic</td><td><code>anthropic</code></td><td><code>ANTHROPIC_API_KEY</code></td></tr>
+<tr><td>OpenAI</td><td><code>openai</code></td><td><code>OPENAI_API_KEY</code></td></tr>
+<tr><td>Google</td><td><code>google</code></td><td><code>GEMINI_API_KEY</code></td></tr>
+<tr><td>Mistral</td><td><code>mistral</code></td><td><code>MISTRAL_API_KEY</code></td></tr>
+<tr><td>DeepSeek</td><td><code>deepseek</code></td><td><code>DEEPSEEK_API_KEY</code></td></tr>
+<tr><td>OpenRouter</td><td><code>openrouter</code></td><td><code>OPENROUTER_API_KEY</code></td></tr>
+<tr><td>Amazon Bedrock</td><td><code>bedrock</code></td><td><code>AWS_BEARER_TOKEN_BEDROCK</code></td></tr>
+<tr><td>Ollama</td><td><code>ollama</code></td><td>No key</td></tr>
+<tr><td>LM Studio</td><td><code>lmstudio</code></td><td>No key</td></tr>
+</tbody></table></div>
+<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set. Chat subscriptions cannot be used to sign in.</p>
+
+<h2 id="local">Local models</h2>
+<p>Start Ollama or LM Studio, then pick one of its models. ez expects Ollama at <code>localhost:11434</code> and LM Studio at <code>localhost:1234</code>.</p>
+<pre><code>ez --model ollama/qwen2.5-coder:14b</code></pre>
+
+<h2 id="server">Any other server</h2>
+<p>A server that speaks the OpenAI chat format works through <code>base_url</code>. Pick any name for the provider.</p>
+<pre><code>{
+  "provider": "my-server",
+  "model": "my-model",
+  "base_url": "http://localhost:8080/v1",
+  "context_window": 128000
+}</code></pre>
+<p>A server on <code>localhost</code> needs no key. For any other address, add its key with <code>/login</code>; your provider is in that list once it is in the configuration.</p>
+<p><code>context_window</code> is how many tokens the model can hold. Set it when ez does not know the model, so that it can show how full the context is.</p>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>

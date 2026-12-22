@@ -1,6 +1,6 @@
 # Roadmap
 
-Terminal first. Then desktop.
+Terminal first. Then desktop. Mobile later.
 
 ezCODE ships in phases. Each phase moves forward when it passes its exit criteria, not on an arbitrary date.
 
@@ -24,7 +24,7 @@ ezCODE ships in phases. Each phase moves forward when it passes its exit criteri
 
 **Exit criteria:** outside users run `ez` daily and file real issues; the alpha group goes a week without a crash report; install takes under a minute.
 
-## Phase 2 · Desktop (later)
+## Phase 2 · Desktop (next, after the terminal)
 
 - `ez-server`: the same engine behind a local HTTP and WebSocket API with typed contracts.
 - Desktop app for macOS, Windows and Linux: many sessions at once, crew status, diff review and approve, vault side panel.
@@ -32,7 +32,7 @@ ezCODE ships in phases. Each phase moves forward when it passes its exit criteri
 
 **Exit criteria:** desktop covers every CLI workflow, opens in under a second, and continues live terminal sessions seamlessly.
 
-## Phase 3 · Mobile and remote (on hold)
+## Phase 3 · Mobile and remote (later, after desktop)
 
 - Pairing over LAN or Tailscale first, then a self-hostable relay.
 - Native SwiftUI (iPhone) and Compose (Android) apps to approve, review diffs and steer the crew.

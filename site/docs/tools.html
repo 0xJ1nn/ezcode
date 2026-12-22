@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tools · ezCODE docs</title>
+<meta name="description" content="The tools a model can use in ezCODE: read, write, edit, search, git, web, todo and shell.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/tools">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Tools</h1>
+<p>What the model can do in your project, and the limits on each tool.</p>
+<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+</div><canvas id="scene" data-form="cube" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="list">The list</h2>
+<div class="scroll"><table>
+<thead><tr><th>Tool</th><th>What it does</th><th>Limits</th></tr></thead>
+<tbody>
+<tr><td><code>read</code></td><td>Reads a text file with line numbers</td><td>2,000 lines at a time; files up to 10 MB</td></tr>
+<tr><td><code>search</code></td><td>Finds text or files, and respects <code>.gitignore</code></td><td>200 matches or 500 paths</td></tr>
+<tr><td><code>edit</code></td><td>Replaces exact pieces of a file and shows the diff</td><td>Files inside the project</td></tr>
+<tr><td><code>write</code></td><td>Creates or replaces a text file</td><td>Files inside the project</td></tr>
+<tr><td><code>shell</code></td><td>Runs one command in a real terminal</td><td>2 minutes unless the model asks for more, 10 at most</td></tr>
+<tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask and Build</td></tr>
+<tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Pages up to 2 MB; 30 seconds</td></tr>
+<tr><td><code>todo</code></td><td>Keeps a list of steps for longer work</td><td></td></tr>
+</tbody></table></div>
+<p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
+
+<h2 id="shell">Commands</h2>
+<p>A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
+
+<h2 id="web">Web search</h2>
+<p>Searches go to DuckDuckGo. In Ask and Build, ez asks before each search or fetch.</p>
+
+<h2 id="yours">Your own commands</h2>
+<p>Start a prompt with <code>!</code> to run a command yourself. The model sees the command and what it printed.</p>
+<pre><code>! npm run build</code></pre>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>
