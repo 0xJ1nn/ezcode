@@ -71,7 +71,9 @@ pub(crate) async fn read_reply(
             | Event::Status { .. }
             | Event::ToolResultEvent { .. }
             | Event::SessionRetrying { .. }
-            | Event::TurnStopped { .. } => {}
+            | Event::TurnStopped { .. }
+            | Event::SessionRewound { .. }
+            | Event::SessionCompacted { .. } => {}
         }
         pass_on(event);
     }

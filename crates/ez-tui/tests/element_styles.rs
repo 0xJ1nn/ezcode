@@ -192,6 +192,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
             state.open_sessions[0].title = "billing webhooks".to_owned();
             state.transcript = vec![
                 TranscriptItem::User {
+                    id: "m-1".to_owned(),
                     at: "14:02".to_owned(),
                     text: "Make retries safe.".to_owned(),
                 },

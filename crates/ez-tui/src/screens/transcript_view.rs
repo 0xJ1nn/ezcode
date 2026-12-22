@@ -11,7 +11,7 @@ use crate::kit::{
 };
 use crate::prompt::wrap::wrap;
 use crate::screens::transcript_markdown::{MdBlock, code_line, inline_segs, parse_markdown, wrap_segs};
-use crate::store::{AppState, TranscriptItem};
+use crate::store::{AppState, Mark, TranscriptItem};
 use crate::styles::DrawCtx;
 use crate::styles::{thinking, tokens};
 use crate::theme::{Hue, Palette};
@@ -171,7 +171,7 @@ fn render_item(
     draw_ctx: &DrawCtx,
 ) {
     match item {
-        TranscriptItem::User { at, text } => render_user(blocks, at, text, ctx, pal),
+        TranscriptItem::User { at, text, .. } => render_user(blocks, at, text, ctx, pal),
         TranscriptItem::Thinking { .. } => {
             if let Some(blocks_out) = thinking::blocks_for(state, item, draw_ctx.width, draw_ctx) {
                 blocks.extend(blocks_out);
@@ -181,8 +181,12 @@ fn render_item(
         TranscriptItem::Tool { .. } => {
             blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
         }
-        TranscriptItem::Notice { text } => {
-            let mut segs = vec![("· ".to_owned(), pal.line())];
+        TranscriptItem::Notice { mark, text } => {
+            let mut segs = vec![match mark {
+                Mark::Note => ("· ".to_owned(), pal.line()),
+                Mark::Back => ("↺ ".to_owned(), pal.warn()),
+                Mark::Switch => ("⇄ ".to_owned(), pal.vio()),
+            }];
             segs.extend(inline_segs(text, pal.soft(), pal));
             blocks.push(plain(segs));
         }

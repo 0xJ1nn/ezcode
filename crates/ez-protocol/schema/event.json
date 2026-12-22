@@ -334,6 +334,77 @@
         "type",
         "session_id"
       ]
+    },
+    {
+      "description": "The session went back to the end of an earlier turn. What came after stays in the log.",
+      "type": "object",
+      "properties": {
+        "kept": {
+          "description": "Files left alone because they changed outside the session.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message_id": {
+          "description": "The first message that no longer counts.",
+          "type": "string"
+        },
+        "restored": {
+          "description": "Files put back as they were.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "session_id": {
+          "description": "The session that went back.",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The last turn that still counts; 0 is the start of the session.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "type": {
+          "type": "string",
+          "const": "session.rewound"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "turn",
+        "message_id",
+        "restored",
+        "kept"
+      ]
+    },
+    {
+      "description": "The conversation so far was replaced by a summary of it.",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "description": "The session that was compacted.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "What the model now knows of the conversation.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.compacted"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "summary"
+      ]
     }
   ],
   "$defs": {

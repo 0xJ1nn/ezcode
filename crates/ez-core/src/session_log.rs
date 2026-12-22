@@ -74,6 +74,11 @@ impl SessionStore {
         self.dir.join(format!("{session_id}.jsonl"))
     }
 
+    /// Returns the directory that keeps the files `session_id` changed.
+    pub fn files_dir(&self, session_id: &str) -> PathBuf {
+        self.dir.join(format!("{session_id}.files"))
+    }
+
     /// Appends one event as a single flushed JSONL line.
     pub fn append(&self, session_id: &str, event: &Event) -> Result<(), LogError> {
         let path = self.log_path(session_id);
@@ -119,15 +124,28 @@ impl SessionStore {
 
     /// Copies the events of `source_id` into a new session `target_id`.
     pub fn fork(&self, source_id: &str, target_id: &str) -> Result<PathBuf, LogError> {
-        let events = self.load(source_id)?;
-        for event in &events {
-            self.append(target_id, event)?;
+        let io = |source: std::io::Error| LogError::Io {
+            path: self.log_path(target_id).display().to_string(),
+            source,
+        };
+        let mut file = fs::File::create(self.log_path(target_id)).map_err(io)?;
+        for event in self.load(source_id)? {
+            let mut value = serde_json::to_value(event).map_err(|error| LogError::Encode(error.to_string()))?;
+            value["session_id"] = target_id.into();
+            writeln!(file, "{value}").map_err(io)?;
+        }
+        if let Ok(kept) = fs::read_dir(self.files_dir(source_id)) {
+            fs::create_dir_all(self.files_dir(target_id)).map_err(io)?;
+            for entry in kept.flatten() {
+                fs::copy(entry.path(), self.files_dir(target_id).join(entry.file_name())).map_err(io)?;
+            }
         }
         Ok(self.log_path(target_id))
     }
 
-    /// Deletes a session's JSONL log file.
+    /// Deletes a session's log and the file contents kept for it.
     pub fn delete(&self, session_id: &str) -> Result<(), LogError> {
+        let _ = fs::remove_dir_all(self.files_dir(session_id));
         let path = self.log_path(session_id);
         if path.exists() {
             fs::remove_file(&path).map_err(|source| LogError::Io {
@@ -276,7 +294,9 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
             | Event::ToolResultEvent { .. }
             | Event::SessionError { .. }
             | Event::SessionRetrying { .. }
-            | Event::TurnStopped { .. } => {}
+            | Event::TurnStopped { .. }
+            | Event::SessionRewound { .. }
+            | Event::SessionCompacted { .. } => {}
         }
     }
     if title.is_empty() {

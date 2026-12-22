@@ -18,6 +18,8 @@ fn tag(event: &Event) -> &'static str {
         Event::SessionError { .. } => "session.error",
         Event::SessionRetrying { .. } => "session.retrying",
         Event::TurnStopped { .. } => "turn.stopped",
+        Event::SessionRewound { .. } => "session.rewound",
+        Event::SessionCompacted { .. } => "session.compacted",
     }
 }
 
@@ -71,6 +73,31 @@ fn session_events() -> Vec<Valid> {
             tag: "turn.stopped",
             event: Event::TurnStopped {
                 session_id: "s-1".to_owned(),
+            },
+        },
+    ]
+}
+
+/// The events that change what the conversation holds.
+fn history_events() -> Vec<Valid> {
+    vec![
+        Valid {
+            json: r#"{"type":"session.rewound","session_id":"s-1","turn":3,"message_id":"m-9","restored":["a.rs"],"kept":[]}"#,
+            tag: "session.rewound",
+            event: Event::SessionRewound {
+                session_id: "s-1".to_owned(),
+                turn: 3,
+                message_id: "m-9".to_owned(),
+                restored: vec!["a.rs".to_owned()],
+                kept: Vec::new(),
+            },
+        },
+        Valid {
+            json: r#"{"type":"session.compacted","session_id":"s-1","summary":"We added retries."}"#,
+            tag: "session.compacted",
+            event: Event::SessionCompacted {
+                session_id: "s-1".to_owned(),
+                summary: "We added retries.".to_owned(),
             },
         },
     ]
@@ -164,6 +191,7 @@ fn every_event_parses_and_writes_back() {
     let cases = session_events()
         .into_iter()
         .chain(message_events())
+        .chain(history_events())
         .chain(crew_events());
     for case in cases {
         assert_eq!(parse_event(case.json), Ok(case.event.clone()), "{}", case.json);

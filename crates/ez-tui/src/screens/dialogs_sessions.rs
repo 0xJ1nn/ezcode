@@ -1,13 +1,11 @@
-//! Sessions manager (`^s`) and Rewind dialog (`esc esc`) screens.
+//! Sessions manager (`^s`).
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::input::actions::filtered_sessions;
-use crate::kit::{button, put_center, put_right, put_segs, put_str, rounded_box, select_row};
-use crate::screens::dialogs::center_dialog;
+use crate::kit::{put_center, put_right, put_segs, put_str, rounded_box, select_row};
 use crate::screens::header::{draw_header, draw_keys};
-use crate::screens::session::draw_session;
 use crate::store::AppState;
 use crate::theme::Palette;
 
@@ -79,43 +77,4 @@ pub fn draw_sessions(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         put_str(buf, inner.x + 3, y, inner.width.saturating_sub(28), title, title_style);
         put_right(buf, inner.right().saturating_sub(2), y, &[(&meta, meta_style)]);
     }
-}
-
-/// Renders the Rewind dialog (`esc esc`) previewing turns to restore.
-pub fn draw_rewind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_session(buf, area, state, pal);
-    let inner = center_dialog(buf, area, 100, 24, "rewind", pal);
-    if state.rewind_turns.is_empty() {
-        put_center(
-            buf,
-            inner.x,
-            inner.width,
-            inner.y + inner.height / 2,
-            &[("Nothing to rewind yet.", pal.ink())],
-        );
-        return;
-    }
-    for (idx, (turn, label)) in state.rewind_turns.iter().rev().enumerate() {
-        let y = inner.y + 1 + idx as u16;
-        if y >= inner.bottom().saturating_sub(3) {
-            break;
-        }
-        let sel = idx == state.selected;
-        if sel {
-            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
-        }
-        let text = format!("{turn:>2}  {label}");
-        let style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
-        put_str(buf, inner.x + 3, y, inner.width.saturating_sub(5), &text, style);
-    }
-    let bx = button(
-        buf,
-        inner.x + 2,
-        inner.bottom().saturating_sub(1),
-        "⏎",
-        "rewind here",
-        true,
-        pal,
-    ) + 2;
-    button(buf, bx, inner.bottom().saturating_sub(1), "esc", "cancel", false, pal);
 }

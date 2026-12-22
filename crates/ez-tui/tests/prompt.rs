@@ -17,6 +17,7 @@ fn state() -> AppState {
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
     state.transcript = vec![TranscriptItem::User {
+        id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Make webhook retries safe.".to_owned(),
     }];
@@ -258,6 +259,7 @@ fn up_and_down_step_over_a_folded_paste_where_it_is_drawn() {
 fn a_sent_message_keeps_its_line_breaks() {
     let mut state = state();
     state.transcript = vec![TranscriptItem::User {
+        id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Rules:\n- verify first\n\n  indented".to_owned(),
     }];

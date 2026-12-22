@@ -1,90 +1,96 @@
-//! Context size estimation and deterministic compaction with a visible summary.
+//! Compacting: the model sums up the conversation, and goes on from the summary.
 
-use ez_models::Message;
+use ez_models::{Message, Provider, Request};
+use ez_protocol::{Event, MemberState};
+use tokio_util::sync::CancellationToken;
 
-/// Result of compacting older turns into a single visible summary block.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Compacted {
-    /// Updated message list retaining system messages, the summary, and recent turns.
-    pub messages: Vec<Message>,
-    /// Human-readable summary inserted into the transcript and context.
-    pub summary: String,
-    /// Approximate tokens reclaimed.
-    pub saved_tokens: u64,
+use crate::reply::{StreamEnd, read_reply};
+use crate::session::Session;
+use crate::turn::ToolExecutor;
+
+const ASK: &str = "Sum up this conversation so the work can go on from your summary alone. Do not call tools. \
+Write what the user asked for, in their words where they matter; what was decided and why; \
+which files were read, changed or created, and what is in them that matters now; commands that work; \
+errors met and how they were solved; and exactly what is left to do next.";
+
+/// What the model is told before a summary, so it reads it as the past and not as a request.
+const LEAD: &str = "This is a summary of the conversation so far. Go on from here.\n\n";
+
+/// How compacting ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactEnd {
+    /// The conversation is now the summary.
+    Done,
+    /// There is no conversation to sum up.
+    Nothing,
+    /// The user stopped it; the conversation is as it was.
+    Stopped,
+    /// The provider failed; the conversation is as it was.
+    Failed(String),
 }
 
-/// Estimates token count roughly as UTF-8 byte length divided by four.
-pub fn estimate_tokens(messages: &[Message]) -> u64 {
-    let bytes: usize = messages
-        .iter()
-        .map(|msg| match msg {
-            Message::System { text } | Message::User { text } => text.len() + 12,
-            Message::Model { text, calls } => {
-                let call_bytes: usize = calls.iter().map(|c| c.name.len() + c.input.to_string().len()).sum();
-                text.len() + call_bytes + 16
-            }
-            Message::Tool { call_id, result } => {
-                let body = match result {
-                    ez_protocol::ToolResult::Ok { output } => output.to_string().len(),
-                    ez_protocol::ToolResult::Error { message } => message.len(),
-                };
-                call_id.len() + body + 12
+impl Session {
+    /// Replaces the conversation with the model's own summary of it.
+    pub async fn compact<P: Provider, T: ToolExecutor>(
+        &mut self,
+        provider: &P,
+        tools: &T,
+        cancel: CancellationToken,
+    ) -> CompactEnd {
+        if !self
+            .messages
+            .iter()
+            .any(|message| matches!(message, Message::Model { .. }))
+        {
+            return CompactEnd::Nothing;
+        }
+        self.emit_status(MemberState::Thinking);
+        let mut messages = self.messages.clone();
+        messages.push(Message::User { text: ASK.to_owned() });
+        let request = Request {
+            session_id: self.id.clone(),
+            message_id: self.next_message_id(),
+            model: self.model.clone(),
+            messages,
+            // Some providers refuse a conversation with tool calls when the tools are left out.
+            tools: tools.specs(),
+        };
+        let (reply, end) = read_reply(provider.stream(request), &cancel, |event| {
+            // The summary is not a reply to the user, but it does cost.
+            if matches!(event, Event::MessageDone { .. }) {
+                self.emit(event);
             }
         })
-        .sum();
-    (bytes as u64).div_ceil(4)
+        .await;
+        if let Some(usage) = reply.usage {
+            self.count(usage);
+        }
+        let end = match end {
+            StreamEnd::Stopped => CompactEnd::Stopped,
+            StreamEnd::Failed { message, .. } => CompactEnd::Failed(message),
+            StreamEnd::Done if reply.text.trim().is_empty() => {
+                CompactEnd::Failed("the model wrote no summary; nothing changed".to_owned())
+            }
+            StreamEnd::Done => {
+                let summary = reply.text.trim().to_owned();
+                self.messages
+                    .retain(|message| matches!(message, Message::System { .. }));
+                self.messages.push(summary_message(&summary));
+                self.emit(Event::SessionCompacted {
+                    session_id: self.id.clone(),
+                    summary,
+                });
+                CompactEnd::Done
+            }
+        };
+        self.emit_status(MemberState::Idle);
+        end
+    }
 }
 
-/// Compacts older non-system messages into a concise summary while keeping the last `keep_recent`.
-pub fn compact_messages(messages: &[Message], keep_recent: usize) -> Option<Compacted> {
-    let before = estimate_tokens(messages);
-    let mut system = Vec::new();
-    let mut rest = Vec::new();
-    for message in messages {
-        if matches!(message, Message::System { .. }) {
-            system.push(message.clone());
-        } else {
-            rest.push(message.clone());
-        }
+/// The summary as the model reads it, live and after a resume.
+pub(crate) fn summary_message(summary: &str) -> Message {
+    Message::User {
+        text: format!("{LEAD}{summary}"),
     }
-    if rest.len() <= keep_recent {
-        return None;
-    }
-    let split = rest.len() - keep_recent;
-    let older = &rest[..split];
-    let recent = &rest[split..];
-    let mut bullet_lines = Vec::new();
-    for msg in older {
-        match msg {
-            Message::User { text } => {
-                let short: String = text.lines().next().unwrap_or("").chars().take(80).collect();
-                bullet_lines.push(format!("- user: {short}"));
-            }
-            Message::Model { text, calls } => {
-                if !calls.is_empty() {
-                    let names: Vec<&str> = calls.iter().map(|c| c.name.as_str()).collect();
-                    bullet_lines.push(format!("- tools called: {}", names.join(", ")));
-                }
-                if !text.trim().is_empty() {
-                    let short: String = text.lines().next().unwrap_or("").chars().take(80).collect();
-                    bullet_lines.push(format!("- reply: {short}"));
-                }
-            }
-            Message::Tool { .. } | Message::System { .. } => {}
-        }
-    }
-    let summary = format!(
-        "Summary of {} earlier messages:\n{}",
-        older.len(),
-        bullet_lines.join("\n")
-    );
-    let mut next = system;
-    next.push(Message::System { text: summary.clone() });
-    next.extend(recent.iter().cloned());
-    let after = estimate_tokens(&next);
-    Some(Compacted {
-        messages: next,
-        summary,
-        saved_tokens: before.saturating_sub(after),
-    })
 }

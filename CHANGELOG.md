@@ -16,5 +16,7 @@ version and date, and its text becomes the GitHub release notes.
 - `always` allows exactly the command shown. A rule such as `npm *` no longer covers a second command joined to it, and a deny rule reaches every command and every spelling of a path. (#93)
 - Changing a setting writes only that setting to your config file and keeps your comments. (#85)
 - A project's own config can choose a look or a model and ask for more care. It can no longer set `base_url`, allow commands or loosen the permission mode; `ez` says when it left something out. (#85)
+- Rewind takes back files and conversation together, shows what each turn would undo, works after a restart, and never overwrites a file changed outside `ez`. (#92)
+- Compacting asks the model for a full summary and is still there on resume. (#92)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

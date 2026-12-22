@@ -4,9 +4,13 @@ pub mod actions;
 mod commands;
 mod events;
 pub mod input_buf;
+mod item;
+mod rewind;
 mod tool_text;
 
 pub use actions::{UiAction, UiUpdate};
+pub use item::{Mark, TranscriptItem};
+pub use rewind::{FileEffect, RewindPoint};
 
 use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices};
 use ez_models::Catalog;
@@ -53,78 +57,6 @@ pub enum Screen {
     Doctor,
     /// Plain-text exit recap printed after leaving the alternate screen.
     ExitRecap,
-}
-
-/// One rendered transcript item in the active session.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TranscriptItem {
-    /// User prompt message.
-    User {
-        /// Timestamp string (`HH:MM:SS`).
-        at: String,
-        /// Prompt body.
-        text: String,
-    },
-    /// Streamed model reasoning text (collapsed or expanded).
-    Thinking {
-        /// Timestamp string.
-        at: String,
-        /// Accumulated reasoning text.
-        text: String,
-        /// Clock reading when thinking started.
-        started_ms: u64,
-        /// Clock reading when thinking ended.
-        ended_ms: Option<u64>,
-        /// Whether the folded line is opened.
-        open: bool,
-    },
-    /// Model assistant reply text.
-    Reply {
-        /// Timestamp string.
-        at: String,
-        /// Accumulated reply text.
-        text: String,
-    },
-    /// Tool call line with optional result or diff preview.
-    Tool {
-        /// Call identifier.
-        call_id: String,
-        /// Tool name (`read`, `edit`, `write`, `shell`, `search`, `git`, `web`).
-        name: String,
-        /// Short argument preview.
-        arg: String,
-        /// Completed result text when finished.
-        output: Option<String>,
-        /// Whether the call failed.
-        failed: bool,
-        /// Clock reading when the call started.
-        started_ms: u64,
-        /// Clock reading when the result arrived.
-        ended_ms: Option<u64>,
-    },
-    /// Inline status divider (model switch, rewind, compaction).
-    Notice {
-        /// Notice message.
-        text: String,
-    },
-    /// Recoverable or fatal error row.
-    Error {
-        /// Error explanation.
-        message: String,
-        /// Whether retry may succeed.
-        retryable: bool,
-    },
-    /// Token line that closes a finished turn.
-    TurnEnd {
-        /// Timestamp string.
-        at: String,
-        /// Turn duration in milliseconds.
-        duration_ms: u64,
-        /// Token usage for the turn.
-        usage: TokenUsage,
-        /// Turn cost in micro-dollars.
-        cost_micros: u64,
-    },
 }
 
 /// One session opened in this run, shown as a tab above the transcript.
@@ -232,8 +164,8 @@ pub struct AppState {
     pub catalog: Catalog,
     /// Saved session labels `(id, title, model, turns)`.
     pub sessions: Vec<(String, String, String, u64)>,
-    /// Recorded rewind points `(turn, label)`.
-    pub rewind_turns: Vec<(u64, String)>,
+    /// Turns the session can go back to, oldest first, starting with 0 for its start.
+    pub rewind_points: Vec<RewindPoint>,
     /// Click targets collected during the latest render pass.
     pub hits: Vec<HitTarget>,
     /// Set true when the user requests exit.
@@ -316,7 +248,7 @@ impl AppState {
             toast: None,
             catalog: Catalog::builtin(),
             sessions: Vec::new(),
-            rewind_turns: Vec::new(),
+            rewind_points: Vec::new(),
             hits: Vec::new(),
             should_quit: false,
             last_command: None,
@@ -342,6 +274,12 @@ impl AppState {
             login_editing: false,
             pending_actions: Vec::new(),
         }
+    }
+
+    /// How many messages the user has sent in this session.
+    pub fn turns(&self) -> usize {
+        let sent = |item: &&TranscriptItem| matches!(item, TranscriptItem::User { .. });
+        self.transcript.iter().filter(sent).count()
     }
 
     /// Queues a `UiAction` for the host worker to execute.

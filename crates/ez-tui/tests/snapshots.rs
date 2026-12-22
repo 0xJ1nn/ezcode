@@ -7,7 +7,7 @@ use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
 use ez_tui::layout::SizeTier;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, FileEffect, PendingApproval, RewindPoint, Screen, TranscriptItem, UiAction};
 use ez_tui::theme::Palette;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -61,9 +61,34 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             3,
         ),
     ];
-    state.rewind_turns = vec![(1, "add webhook handler".to_owned()), (2, "add replay test".to_owned())];
+    state.rewind_points = vec![
+        RewindPoint {
+            turn: 0,
+            label: String::new(),
+            files: vec![
+                (
+                    "billing/webhooks.ts".to_owned(),
+                    FileEffect::Undone { added: 18, removed: 4 },
+                ),
+                ("tests/replay.test.ts".to_owned(), FileEffect::Removed),
+            ],
+        },
+        RewindPoint {
+            turn: 1,
+            label: "add webhook handler".to_owned(),
+            files: vec![
+                ("tests/replay.test.ts".to_owned(), FileEffect::Removed),
+                ("billing/invoices.ts".to_owned(), FileEffect::Kept),
+            ],
+        },
+        RewindPoint {
+            turn: 2,
+            label: "add replay test".to_owned(),
+            files: Vec::new(),
+        },
+    ];
     state.transcript = vec![
-        TranscriptItem::User {
+        TranscriptItem::User { id: "m-1".to_owned(),
             at: "14:02".to_owned(),
             text: "Make webhook retries safe.".to_owned(),
         },
@@ -255,7 +280,7 @@ fn interactive_dialogs_emit_expected_actions() {
     );
     assert!(state.transcript.iter().any(|i| matches!(
         i,
-        TranscriptItem::Notice { text } if text.contains("cache resets")
+        TranscriptItem::Notice { text, .. } if text.contains("cache resets")
     )));
 
     state.screen = Screen::Settings;
@@ -277,11 +302,6 @@ fn interactive_dialogs_emit_expected_actions() {
         Screen::Loaders,
         "the gallery is a preview; enter picks nothing"
     );
-
-    state.screen = Screen::Rewind;
-    state.selected = 0;
-    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(state.pending_actions.iter().any(|a| matches!(a, UiAction::RewindTo(2))));
 
     state.screen = Screen::Login;
     state.selected = 0;

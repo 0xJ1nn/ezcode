@@ -6,6 +6,7 @@ pub mod header;
 pub mod help;
 pub mod home_column;
 pub mod home_intro;
+pub mod rewind;
 pub mod session;
 pub mod setup_doctor;
 pub mod tools;
@@ -37,7 +38,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Models => dialogs::draw_models(buf, area, state, pal),
         Screen::Login => dialogs::draw_login(buf, area, state, pal),
         Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
-        Screen::Rewind => dialogs_sessions::draw_rewind(buf, area, state, pal),
+        Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
         Screen::Usage => tools::draw_usage(buf, area, state, pal),
         Screen::Context => tools::draw_context(buf, area, state, pal),
         Screen::Settings => tools::draw_settings(buf, area, state, pal),

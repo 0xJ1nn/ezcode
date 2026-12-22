@@ -6,7 +6,7 @@ use ez_models::{Catalog, switch_model};
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
-use crate::store::{AppState, Screen, TranscriptItem, UiAction};
+use crate::store::{AppState, Mark, Screen, TranscriptItem, UiAction};
 use crate::styles::ELEMENTS;
 
 /// Providers displayed on the Login and Models screens in consistent order.
@@ -284,6 +284,7 @@ fn apply_model_switch(state: &mut AppState, next: ModelId) {
     let notice = switch_model(&state.model, &next, state.usage.cache_read_tokens);
     state.model = next.clone();
     state.transcript.push(TranscriptItem::Notice {
+        mark: Mark::Switch,
         text: notice.message.clone(),
     });
     state.toast = Some((
@@ -301,12 +302,15 @@ fn apply_model_switch(state: &mut AppState, next: ModelId) {
     });
 }
 
-fn activate_rewind(state: &mut AppState) {
-    let Some((turn, _)) = state.rewind_turns.iter().rev().nth(state.selected) else {
-        state.screen = Screen::Session;
+pub(super) fn activate_rewind(state: &mut AppState) {
+    // The newest turn is already where the session is.
+    if state.selected == 0 {
         return;
-    };
-    state.push_action(UiAction::RewindTo(*turn));
+    }
+    if let Some(point) = state.rewind_points.iter().rev().nth(state.selected) {
+        let turn = point.turn;
+        state.push_action(UiAction::RewindTo(turn));
+    }
     state.screen = Screen::Session;
 }
 

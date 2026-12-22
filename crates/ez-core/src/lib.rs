@@ -20,11 +20,13 @@ pub mod secrets;
 pub mod session;
 pub mod session_log;
 pub mod settings;
+mod snapshots;
 pub mod styles;
 pub mod turn;
 
 pub use bus::EventBus;
-pub use checkpoint::{Checkpoint, CheckpointStore, RewindOutcome, RewindPreview};
+pub use checkpoint::{Checkpoint, CheckpointStore, FileChange, RewindOutcome};
+pub use compact::CompactEnd;
 pub use config::{Config, ConfigError, LayoutMode, Loaded, Look, Motion, PermissionMode, PermissionRules};
 pub use controls::Controls;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};

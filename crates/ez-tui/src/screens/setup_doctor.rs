@@ -71,7 +71,7 @@ pub fn format_exit_recap(state: &AppState) -> String {
         total_tok,
         hit,
         state.cost_usd,
-        state.rewind_turns.len()
+        state.turns()
     )
 }
 

@@ -173,6 +173,28 @@ pub enum Event {
         /// The session whose turn stopped.
         session_id: String,
     },
+    /// The session went back to the end of an earlier turn. What came after stays in the log.
+    #[serde(rename = "session.rewound")]
+    SessionRewound {
+        /// The session that went back.
+        session_id: String,
+        /// The last turn that still counts; 0 is the start of the session.
+        turn: u64,
+        /// The first message that no longer counts.
+        message_id: String,
+        /// Files put back as they were.
+        restored: Vec<String>,
+        /// Files left alone because they changed outside the session.
+        kept: Vec<String>,
+    },
+    /// The conversation so far was replaced by a summary of it.
+    #[serde(rename = "session.compacted")]
+    SessionCompacted {
+        /// The session that was compacted.
+        session_id: String,
+        /// What the model now knows of the conversation.
+        summary: String,
+    },
 }
 
 #[cfg(test)]

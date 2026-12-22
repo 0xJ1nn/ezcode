@@ -104,6 +104,7 @@ fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
 fn user_card_row_has_s2_surface() {
     let mut state = state_with(
         vec![TranscriptItem::User {
+            id: "m-1".to_owned(),
             at: "14:02".to_owned(),
             text: "hello world".to_owned(),
         }],
@@ -127,6 +128,7 @@ fn session_frames_never_draw_a_left_bar() {
             let mut state = state_with(
                 vec![
                     TranscriptItem::User {
+                        id: "m-1".to_owned(),
                         at: "14:02".to_owned(),
                         text: "Make webhook retries safe.".to_owned(),
                     },

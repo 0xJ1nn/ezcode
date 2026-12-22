@@ -28,14 +28,20 @@ impl AppState {
                     self.current_tab = self.open_sessions.len().saturating_sub(1);
                 }
                 self.transcript.clear();
-                self.rewind_turns.clear();
+                self.rewind_points.clear();
                 self.close_approval();
                 self.session_title = "new session".to_owned();
                 self.scroll = 0;
                 self.screen = Screen::Session;
                 self.push_action(UiAction::NewSession);
             }
-            CommandId::Rewind => self.screen = Screen::Rewind,
+            CommandId::Rewind => {
+                self.screen = Screen::Rewind;
+                self.rewind_points.clear();
+                // The turn before the last: going back to the last one changes nothing.
+                self.selected = 1;
+                self.push_action(UiAction::ListRewind);
+            }
             CommandId::Models => self.screen = Screen::Models,
             CommandId::Login => self.screen = Screen::Login,
             CommandId::Usage => self.screen = Screen::Usage,
@@ -61,9 +67,8 @@ impl AppState {
                 self.push_action(UiAction::SetMode(self.permission_mode));
             }
             CommandId::Compact => {
-                self.transcript.push(TranscriptItem::Notice {
-                    text: "context compaction requested".to_owned(),
-                });
+                self.transcript
+                    .push(TranscriptItem::note("summing up the conversation"));
                 self.push_action(UiAction::Compact);
             }
             CommandId::Quit => {

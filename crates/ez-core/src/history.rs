@@ -3,6 +3,8 @@
 use ez_models::{Message, ToolCall};
 use ez_protocol::{Event, ToolResult};
 
+use crate::compact::summary_message;
+
 /// What a call that never ran, or never finished, reports to the model.
 pub const STOPPED: &str = "stopped by the user before it finished";
 
@@ -10,7 +12,7 @@ pub const STOPPED: &str = "stopped by the user before it finished";
 pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
     let mut out = Vec::new();
     let mut reply = Reply::default();
-    for event in events {
+    for (at, event) in events.iter().enumerate() {
         match event {
             Event::MessageUser { text, .. } => {
                 reply.close(&mut out);
@@ -34,6 +36,15 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
             }
             // The part that arrived was not kept: the next try asks for the whole reply again.
             Event::SessionError { .. } => reply = Reply::default(),
+            Event::SessionRewound { message_id, .. } => {
+                reply = Reply::default();
+                let kept = events[..at].iter().position(|event| starts(event, message_id));
+                out = messages_from_events(&events[..kept.unwrap_or(at)]);
+            }
+            Event::SessionCompacted { summary, .. } => {
+                reply = Reply::default();
+                out = vec![summary_message(summary)];
+            }
             Event::SessionStarted { .. }
             | Event::ThinkingDelta { .. }
             | Event::MessageDone { .. }
@@ -45,6 +56,10 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
     reply.close(&mut out);
     answer_open_calls(&mut out);
     out
+}
+
+fn starts(event: &Event, id: &str) -> bool {
+    matches!(event, Event::MessageUser { message_id, .. } if message_id == id)
 }
 
 /// Gives every call of the last reply that has no result one that says it was stopped, and returns
