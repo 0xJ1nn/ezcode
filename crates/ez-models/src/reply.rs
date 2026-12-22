@@ -29,7 +29,7 @@ pub struct ReplyEvents {
     /// Whether the reply hit the token limit.
     pub(crate) truncated: bool,
     /// The model that replies, once the request is sent.
-    pub(crate) model: Option<ModelId>,
+    model: Option<ModelId>,
     finished: bool,
 }
 
@@ -176,6 +176,10 @@ pub trait ReplyDecoder {
     fn finish(&mut self);
     /// Where the events of the reply gather.
     fn reply(&mut self) -> &mut ReplyEvents;
+    /// Names the model that replies, the only one the kept form of the reply goes back to.
+    fn for_model(&mut self, model: ModelId) {
+        self.reply().model = Some(model);
+    }
     /// Takes the next event the body has produced.
     fn next_event(&mut self) -> Option<Event> {
         self.reply().queue.pop_front()

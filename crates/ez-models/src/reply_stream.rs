@@ -25,7 +25,7 @@ pub(crate) fn reply_stream<D>(
 where
     D: ReplyDecoder + Send + 'static,
 {
-    decoder.reply().model = Some(model.clone());
+    decoder.for_model(model.clone());
     let (sender, receiver) = mpsc::channel(WAITING);
     tokio::spawn(run(provider.to_owned(), key.to_owned(), request, decoder, sender));
     Events { receiver }

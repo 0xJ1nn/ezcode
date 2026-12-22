@@ -87,7 +87,9 @@ fn the_responses_api_gets_its_reasoning_and_keeps_nothing() {
 
 #[test]
 fn bedrock_gets_one_turn_per_speaker() {
-    let body = bedrock_body(&request("one", json!([])));
+    let kept = json!([{ "reasoningContent": { "reasoningText": { "text": "hm", "signature": "s" } } }]);
+    let body = bedrock_body(&request("one", kept.clone()));
+    assert_eq!(body["messages"][1]["content"], kept);
     let turns = body["messages"].as_array().map(Vec::len);
     assert_eq!(turns, Some(3));
     assert_eq!(body["messages"][2]["content"].as_array().map(Vec::len), Some(2));

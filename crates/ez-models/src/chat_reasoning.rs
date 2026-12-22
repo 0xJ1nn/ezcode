@@ -12,11 +12,20 @@ const DETAILS: &str = "reasoning_details";
 pub(crate) struct ChatReasoning {
     text: String,
     details: Vec<Value>,
+    /// The reasoning and the text of a reply that comes as typed pieces, the way Mistral sends it.
+    pieces: [String; 2],
 }
 
 impl ChatReasoning {
     /// Reads the reasoning out of one piece of the reply.
     pub(crate) fn read(&mut self, delta: &Value) {
+        let content = &delta["content"];
+        self.pieces[1].push_str(content.as_str().unwrap_or_default());
+        for piece in content.as_array().into_iter().flatten() {
+            let text = |path: &str| piece.pointer(path).and_then(Value::as_str).unwrap_or_default();
+            self.pieces[0].push_str(text("/thinking/0/text"));
+            self.pieces[1].push_str(text("/text"));
+        }
         self.text
             .push_str(delta.get(TEXT).and_then(Value::as_str).unwrap_or_default());
         for piece in delta.get(DETAILS).and_then(Value::as_array).into_iter().flatten() {
@@ -54,6 +63,14 @@ impl ChatReasoning {
         }
         if !self.details.is_empty() {
             fields.insert(DETAILS.to_owned(), Value::Array(self.details));
+        }
+        let [thinking, text] = self.pieces;
+        if !thinking.is_empty() {
+            let mut content = vec![json!({ "type": "thinking", "thinking": [{ "type": "text", "text": thinking }] })];
+            if !text.is_empty() {
+                content.push(json!({ "type": "text", "text": text }));
+            }
+            fields.insert("content".to_owned(), Value::Array(content));
         }
         (!fields.is_empty()).then_some(Value::Object(fields))
     }
@@ -94,6 +111,25 @@ mod tests {
             message["reasoning_details"],
             json!([{ "type": "reasoning.text", "index": 0, "text": "ab", "signature": "s" }])
         );
+    }
+
+    #[test]
+    fn typed_pieces_go_back_as_the_content() {
+        let mut reasoning = ChatReasoning::default();
+        for delta in [
+            json!({ "content": [{ "type": "thinking", "thinking": [{ "type": "text", "text": "hm" }] }] }),
+            json!({ "content": [{ "type": "thinking", "thinking": [{ "type": "text", "text": "m" }] }] }),
+            json!({ "content": "yes" }),
+        ] {
+            reasoning.read(&delta);
+        }
+        let mut message = json!({ "role": "assistant", "content": "yes" });
+        give_back(&mut message, reasoning.kept().as_ref(), "mistral-large-latest");
+        let whole = json!([
+            { "type": "thinking", "thinking": [{ "type": "text", "text": "hmm" }] },
+            { "type": "text", "text": "yes" },
+        ]);
+        assert_eq!(message["content"], whole);
     }
 
     #[test]
