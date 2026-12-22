@@ -40,8 +40,9 @@ impl TokenStyle for Trace {
 
 fn row(view: &TokenView, width: u16, hue: Hue, k: f64, pal: Palette) -> Segs {
     let n = narrow(width);
-    let mut out = spark(if n { 12 } else { 24 }, k, hue, pal);
+    let mut out = Vec::new();
     if let Some(tps) = &view.tps {
+        out.extend(spark(if n { 12 } else { 24 }, k, hue, pal));
         out.push((format!("  {tps}"), pal.ink_bold()));
         out.push((" tok/s".to_owned(), pal.line()));
     }

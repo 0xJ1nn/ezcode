@@ -78,9 +78,7 @@ pub fn dial_words(dials: &[Dial], sep: &str, pal: Palette) -> Vec<(String, Style
             out.push((sep.to_owned(), pal.line()));
         }
         let style = match dial.hue {
-            Some(hue) => pal
-                .fg(pal.hue_color(hue))
-                .add_modifier(Modifier::BOLD),
+            Some(hue) => pal.fg(pal.hue_color(hue)).add_modifier(Modifier::BOLD),
             None => pal.text(),
         };
         out.push((dial.label.clone(), style));
@@ -136,11 +134,7 @@ fn draw_right(ctx: &mut DrawCtx, state: &AppState, y: u16) -> Vec<(Rect, &'stati
         Some("key:palette"),
     ));
     segs.push(("?".to_owned(), pal.ink_bold(), Some("key:keys")));
-    segs.push((
-        if wide { " help" } else { "" }.to_owned(),
-        pal.dim(),
-        Some("key:keys"),
-    ));
+    segs.push((if wide { " help" } else { "" }.to_owned(), pal.dim(), Some("key:keys")));
     let total = segs.iter().map(|(text, _, _)| text.chars().count()).sum::<usize>() as u16;
     let mut cx = (ctx.buf.area.right().saturating_sub(1))
         .saturating_sub(total)

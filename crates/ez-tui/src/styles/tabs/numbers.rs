@@ -34,13 +34,7 @@ impl TabStyle for Numbers {
         let mut mark = String::new();
         mark.push(tab.mark);
         mark.push(' ');
-        put(
-            ctx,
-            end,
-            tab.y,
-            &mark,
-            pal.fg(pal.hue_color(tab.mark_hue)).bg(pal.s1),
-        );
+        put(ctx, end, tab.y, &mark, pal.fg(pal.hue_color(tab.mark_hue)).bg(pal.s1));
     }
 }
 

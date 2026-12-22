@@ -19,7 +19,11 @@ impl TokenStyle for Chips {
             chips.push((d.clone(), String::new(), Hue::Acc));
         }
         if let Some(tok) = &view.tok {
-            chips.push((tok.clone(), if n { String::new() } else { "tokens".to_owned() }, Hue::Vio));
+            chips.push((
+                tok.clone(),
+                if n { String::new() } else { "tokens".to_owned() },
+                Hue::Vio,
+            ));
         }
         if !n && let Some(tps) = &view.tps {
             chips.push((tps.clone(), "tok/s".to_owned(), Hue::Warn));
@@ -36,7 +40,11 @@ impl TokenStyle for Chips {
             chips.push((d.clone(), String::new(), Hue::Acc));
         }
         if let Some(tok) = &view.tok {
-            chips.push((tok.clone(), if n { String::new() } else { "tokens".to_owned() }, Hue::Vio));
+            chips.push((
+                tok.clone(),
+                if n { String::new() } else { "tokens".to_owned() },
+                Hue::Vio,
+            ));
         }
         if let Some(cache) = &view.cache {
             chips.push((cache.clone(), "cached".to_owned(), Hue::Cyan));

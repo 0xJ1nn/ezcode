@@ -31,14 +31,7 @@ impl TabStyle for Boxes {
         let pal = ctx.pal;
         let edge = if tab.cur { pal.acc() } else { pal.rule() };
         let width = self.size(tab);
-        rounded_box(
-            ctx.buf,
-            Rect::new(tab.x, tab.y, width, 3),
-            edge,
-            pal.ink(),
-            &[],
-            &[],
-        );
+        rounded_box(ctx.buf, Rect::new(tab.x, tab.y, width, 3), edge, pal.ink(), &[], &[]);
         let mark_style = pal.fg(pal.hue_color(tab.mark_hue));
         let mut glyph = [0u8; 4];
         put(ctx, tab.x + 1, tab.y + 1, tab.mark.encode_utf8(&mut glyph), mark_style);

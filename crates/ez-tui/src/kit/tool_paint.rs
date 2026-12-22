@@ -66,6 +66,7 @@ pub(crate) fn frame_rows(view: &ToolView, pal: Palette) -> Vec<FrameRow> {
 pub(crate) fn mark_char(view: &ToolView, ctx: &DrawCtx, tree: bool) -> char {
     match view.mark {
         Mark::Run => spin_glyph(ctx.motion, ctx.tick_ms).chars().next().unwrap_or('·'),
+        Mark::Fail if tree => '●',
         Mark::Fail => '✗',
         Mark::Ok if tree => '●',
         Mark::Ok => '✓',
@@ -77,17 +78,11 @@ pub(crate) fn counts(view: &ToolView, pal: Palette) -> Segs {
     let Some(add) = view.add else {
         return Vec::new();
     };
-    let mut out = vec![(
-        format!("  +{add}"),
-        pal.add().add_modifier(Modifier::BOLD),
-    )];
+    let mut out = vec![(format!("  +{add}"), pal.add().add_modifier(Modifier::BOLD))];
     if let Some(del) = view.del
         && del > 0
     {
-        out.push((
-            format!(" −{del}"),
-            pal.del().add_modifier(Modifier::BOLD),
-        ));
+        out.push((format!(" −{del}"), pal.del().add_modifier(Modifier::BOLD)));
     }
     out
 }
@@ -96,11 +91,7 @@ pub(crate) fn counts(view: &ToolView, pal: Palette) -> Segs {
 pub(crate) fn result_segs(view: &ToolView, pal: Palette) -> Segs {
     let mut out = Vec::new();
     if let Some(result) = &view.result {
-        let style = if view.hue == Hue::Err {
-            pal.err()
-        } else {
-            pal.text()
-        };
+        let style = if view.hue == Hue::Err { pal.err() } else { pal.text() };
         out.push((format!("{result}  "), style));
     }
     if let Some(d) = &view.d {
@@ -116,4 +107,3 @@ pub(crate) fn link_segs(view: &ToolView, pal: Palette, style: Style) -> Segs {
         None => Vec::new(),
     }
 }
-

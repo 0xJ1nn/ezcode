@@ -2,9 +2,10 @@
 
 use ratatui::style::Modifier;
 
+use crate::kit::tool_paint::{counts, mark_char, result_segs, styled, surface_color};
 use crate::kit::{Block, Line, clip, lr};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{ToolStyle, ToolView, counts, mark_char, result_segs, styled, surface_color};
+use crate::styles::tools::{ToolStyle, ToolView};
 
 /// Cards tool style.
 pub struct Cards;

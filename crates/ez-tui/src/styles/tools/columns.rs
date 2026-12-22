@@ -2,9 +2,10 @@
 
 use ratatui::style::Modifier;
 
+use crate::kit::tool_paint::{counts, mark_char, result_segs, styled, surface_color};
 use crate::kit::{Block, Line, clip, pad, seg_len};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{ToolStyle, ToolView, counts, mark_char, result_segs, styled, surface_color};
+use crate::styles::tools::{ToolStyle, ToolView};
 use crate::theme::Palette;
 
 /// Columns tool style.
@@ -25,12 +26,7 @@ impl ToolStyle for Columns {
         let mut right = counts(view, pal);
         right.push(("  ".to_owned(), pal.text()));
         right.extend(result_segs(view, pal));
-        let arg_limit = usize::from(
-            width
-                .saturating_sub(seg_len(&lead) as u16)
-                .saturating_sub(24),
-        )
-        .max(8);
+        let arg_limit = usize::from(width.saturating_sub(seg_len(&lead) as u16).saturating_sub(24)).max(8);
         let arg = clip(&view.arg, arg_limit);
         let dots = usize::from(width)
             .saturating_sub(seg_len(&lead))

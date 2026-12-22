@@ -3,6 +3,7 @@
 pub mod frame;
 pub mod lines;
 pub mod text;
+pub mod tool_paint;
 
 pub use frame::{FrameCtx, FrameRow, FrameSpec, draw_frame};
 pub use lines::{Block, FrameBlock, Line, RuleLine, Segs, plain};

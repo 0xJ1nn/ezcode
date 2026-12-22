@@ -46,7 +46,10 @@ impl TokenStyle for Ledger {
         if let Some(cost) = &view.cost {
             cols.push((cost.clone(), "cost", Some(pal.ok().add_modifier(Modifier::BOLD))));
         }
-        let mut out = vec![Block::Rule(RuleLine { left: Vec::new(), right: Vec::new() })];
+        let mut out = vec![Block::Rule(RuleLine {
+            left: Vec::new(),
+            right: Vec::new(),
+        })];
         out.extend(grid(&cols, width, Vec::new(), Vec::new(), pal));
         out
     }
@@ -60,13 +63,7 @@ fn pad_segs(mut segs: Segs, pal: Palette) -> Segs {
     segs
 }
 
-fn grid(
-    cols: &[(String, &str, Option<Style>)],
-    width: u16,
-    over: Segs,
-    under: Segs,
-    pal: Palette,
-) -> Vec<Block> {
+fn grid(cols: &[(String, &str, Option<Style>)], width: u16, over: Segs, under: Segs, pal: Palette) -> Vec<Block> {
     if cols.is_empty() {
         return Vec::new();
     }

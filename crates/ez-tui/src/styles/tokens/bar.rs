@@ -14,11 +14,15 @@ impl TokenStyle for TokenBar {
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
         let n: usize = if narrow(width) { 16 } else { 28 };
-        let k = ((n as f64) * (0.3 + view.p.clamp(0.0, 1.0) * 0.7).min(1.0)).round().max(4.0) as usize;
+        let k = ((n as f64) * (0.3 + view.p.clamp(0.0, 1.0) * 0.7).min(1.0))
+            .round()
+            .max(4.0) as usize;
         let mut left = head(view, ctx, pal);
         left.push(("  ".to_owned(), pal.text()));
-        left.extend(bar_segs(view.split, k, pal));
-        left.push(("▆".repeat(n.saturating_sub(k)), pal.rule()));
+        if view.split.iter().sum::<u64>() > 0 {
+            left.extend(bar_segs(view.split, k, pal));
+            left.push(("▆".repeat(n.saturating_sub(k)), pal.rule()));
+        }
         if let Some(tok) = &view.tok {
             left.push((format!("  {tok}"), pal.ink_bold()));
         }
@@ -29,7 +33,10 @@ impl TokenStyle for TokenBar {
         let pal = ctx.pal;
         let n: usize = if narrow(width) { 16 } else { 28 };
         let mut left = done(view, pal);
-        left.extend(bar_segs(view.split, n, pal));
+        let has_split = view.split.iter().sum::<u64>() > 0;
+        if has_split {
+            left.extend(bar_segs(view.split, n, pal));
+        }
         if let Some(tok) = &view.tok {
             left.push((format!("  {tok}"), pal.ink_bold()));
         }
@@ -42,7 +49,11 @@ impl TokenStyle for TokenBar {
             parts.push((short(view.split[index]), pal.text()));
             parts.push((format!(" {name}   "), pal.line()));
         }
-        vec![line(left, Vec::new(), width, pal), plain(parts)]
+        let mut out = vec![line(left, Vec::new(), width, pal)];
+        if has_split {
+            out.push(plain(parts));
+        }
+        out
     }
 }
 

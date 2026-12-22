@@ -1,15 +1,10 @@
 //! Tool call styles: one plain view struct built from transcript items, one trait per style.
 
 pub mod badges;
-pub mod paint;
 pub mod cards;
 pub mod columns;
 pub mod framed;
 pub mod tree;
-
-pub(crate) use paint::{counts, frame_rows, link_segs, mark_char, result_segs, styled, surface_color, tone_style};
-
-
 
 use crate::kit::Block;
 use crate::store::{AppState, TranscriptItem};
@@ -219,14 +214,7 @@ fn view(item: &TranscriptItem, ctx: &DrawCtx) -> Option<ToolView> {
     })
 }
 
-fn edit_view(
-    name: &str,
-    arg: &str,
-    output: Option<&str>,
-    run: bool,
-    d: Option<String>,
-    t: Option<String>,
-) -> ToolView {
+fn edit_view(name: &str, arg: &str, output: Option<&str>, run: bool, d: Option<String>, t: Option<String>) -> ToolView {
     let raw: Vec<&str> = output.map(|s| s.lines().collect()).unwrap_or_default();
     let adds = raw.iter().filter(|l| split_diff(l).0 == '+').count() as u32;
     let dels = raw.iter().filter(|l| split_diff(l).0 == '-').count() as u32;
@@ -254,11 +242,7 @@ fn edit_view(
         .collect();
     ToolView {
         hue: Hue::Acc,
-        mark: if run {
-            Mark::Run
-        } else {
-            Mark::Ok
-        },
+        mark: if run { Mark::Run } else { Mark::Ok },
         verb: name.to_owned(),
         arg: arg.to_owned(),
         arg_hue: Some(Hue::Cyan),

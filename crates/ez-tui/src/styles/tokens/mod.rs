@@ -77,13 +77,7 @@ fn end_view(item: &TranscriptItem) -> Option<TokenView> {
     else {
         return None;
     };
-    Some(build_view(
-        "",
-        Hue::Line,
-        Some(*duration_ms),
-        *usage,
-        *cost_micros,
-    ))
+    Some(build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros))
 }
 
 fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage, cost_micros: u64) -> TokenView {
@@ -95,7 +89,12 @@ fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage,
         _ => None,
     };
     let denom = usage.input_tokens + usage.cache_read_tokens;
-    let cache = (denom > 0).then(|| format!("{}%", (usage.cache_read_tokens as f64 / denom as f64 * 100.0).round() as u64));
+    let cache = (denom > 0).then(|| {
+        format!(
+            "{}%",
+            (usage.cache_read_tokens as f64 / denom as f64 * 100.0).round() as u64
+        )
+    });
     let cost = (cost_micros > 0).then(|| format!("${:.2}", cost_micros as f64 / 1_000_000.0));
     TokenView {
         word: word.to_owned(),
@@ -166,10 +165,7 @@ pub(super) fn line(left: Segs, right: Segs, width: u16, pal: Palette) -> Block {
 
 /// Stop hint for running lines.
 pub(super) fn stop(pal: Palette) -> Segs {
-    vec![
-        ("esc".to_owned(), pal.key()),
-        (" to stop".to_owned(), pal.line()),
-    ]
+    vec![("esc".to_owned(), pal.key()), (" to stop".to_owned(), pal.line())]
 }
 
 /// Copy, retry and fork hints for finished lines.

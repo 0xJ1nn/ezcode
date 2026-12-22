@@ -1,8 +1,9 @@
 //! Tree tool style: dot and branch; least ink, easy to copy.
 
+use crate::kit::tool_paint::{counts, mark_char, styled, surface_color};
 use crate::kit::{Block, Line, clip, lr};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{ToolStyle, ToolView, counts, mark_char, styled, surface_color};
+use crate::styles::tools::{ToolStyle, ToolView};
 use crate::theme::Palette;
 
 /// Tree tool style.

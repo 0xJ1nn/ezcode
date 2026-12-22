@@ -4,10 +4,10 @@ use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{button, fill, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::kit::{button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
 use crate::screens::header::{draw_header, draw_keys, draw_prompt};
-use crate::styles::{DrawCtx, bar};
 use crate::store::AppState;
+use crate::styles::{DrawCtx, bar};
 use crate::theme::{Palette, look_label};
 
 const STEPS: [&str; 7] = ["Look", "Model", "Permissions", "Motion", "Folder", "Import", "Ready"];
@@ -187,64 +187,13 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
 /// Renders the Home launcher screen with the raised cube, prompt, and sessions list.
 pub fn draw_home(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
-    let narrow = area.width < 100;
-    let oh = if narrow { 5 } else { 8 };
-    let ow = if narrow { 12 } else { 18 };
-    let frame = raised::frame(state.tick_ms, ow, oh);
-    render_motion_frame(buf, area.x + area.width.saturating_sub(ow) / 2, area.y + 2, &frame, pal);
-    let mut y = area.y + 3 + oh;
-    let meta = format!(
-        "{} · {} · {}/{}",
-        state.cwd, state.branch, state.model.provider, state.model.id
-    );
-    put_center(buf, area.x, area.width, y, &[(&meta, pal.dim())]);
-    y += 2;
-    let mw = area.width.saturating_sub(4).min(96);
-    let mx = area.x + area.width.saturating_sub(mw) / 2;
-    let ph = draw_prompt(buf, mx, y + 2, mw, state, pal, true);
-    y += ph + 2;
-    put_str(buf, mx, y, 16, "sessions", pal.ink_bold());
-    put_right(buf, mx + mw, y, &[("^s", pal.ink_bold()), (" all sessions", pal.dim())]);
-    y += 1;
-    if state.sessions.is_empty() {
-        put_center(
-            buf,
-            area.x,
-            area.width,
-            y + 1,
-            &[("No sessions yet. Type what you want to build.", pal.dim())],
-        );
-        return;
-    }
-    for (idx, (_, title, model, turns)) in state.sessions.iter().take(6).enumerate() {
-        let sel = idx == state.selected;
-        let row_y = y + idx as u16;
-        if row_y >= area.y + area.height - 2 {
-            break;
-        }
-        if sel {
-            fill(
-                buf,
-                Rect::new(mx.saturating_sub(2), row_y, mw + 2, 1),
-                pal.text().bg(pal.s2),
-            );
-            put_str(buf, mx.saturating_sub(2), row_y, 1, "›", pal.acc_bold().bg(pal.s2));
-        }
-        let info = format!("{turns} turns · {model}");
-        let title_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
-        let info_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
-        put_str(buf, mx, row_y, mw.saturating_sub(24), title, title_style);
-        put_right(buf, mx + mw, row_y, &[(&info, info_style)]);
-    }
-    {
-        let mut ctx = DrawCtx {
-            buf,
-            pal,
-            width: area.width,
-            tick_ms: state.tick_ms,
-            motion: state.motion,
-        };
-        bar::draw(&mut ctx, state, area);
-    }
-
+    crate::screens::home_column::draw_home_column(buf, area, state, pal, true);
+    let mut ctx = DrawCtx {
+        buf,
+        pal,
+        width: area.width,
+        tick_ms: state.tick_ms,
+        motion: state.motion,
+    };
+    bar::draw(&mut ctx, state, area);
 }

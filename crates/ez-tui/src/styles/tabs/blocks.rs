@@ -27,7 +27,13 @@ impl TabStyle for Blocks {
         let pal = ctx.pal;
         let bg = if tab.cur { pal.s3 } else { pal.s1 };
         tint_rect(ctx.buf, Rect::new(tab.x, tab.y, self.size(tab), 1), bg);
-        put_char(ctx, tab.x + 1, tab.y, tab.mark, pal.fg(pal.hue_color(tab.mark_hue)).bg(bg));
+        put_char(
+            ctx,
+            tab.x + 1,
+            tab.y,
+            tab.mark,
+            pal.fg(pal.hue_color(tab.mark_hue)).bg(bg),
+        );
         let text_style = if tab.cur { pal.ink_bold() } else { pal.dim() }.bg(bg);
         let end = put(ctx, tab.x + 3, tab.y, &tab.text, text_style);
         if tab.cur {

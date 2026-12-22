@@ -123,6 +123,8 @@ impl AppState {
                 }
             }
             Event::SessionError { message, retryable, .. } => {
+                self.finish_thinking();
+                self.finish_turn();
                 self.transcript.push(TranscriptItem::Error { message, retryable });
                 self.member_state = MemberState::Idle;
             }
@@ -172,6 +174,10 @@ impl AppState {
 
     /// Clears transcript metrics and replays an ordered list of stored session events.
     pub fn replace_transcript(&mut self, session_id: String, events: Vec<Event>) {
+        let fresh_current = self.open_sessions.len() == 1
+            && self.open_sessions[0].id.is_empty()
+            && self.transcript.is_empty()
+            && self.session_title == "new session";
         self.transcript.clear();
         self.rewind_turns.clear();
         self.pending_approval = None;
@@ -190,7 +196,7 @@ impl AppState {
         }
         if let Some(index) = self.open_sessions.iter().position(|open| open.id == session_id) {
             self.current_tab = index;
-        } else if self.open_sessions.len() == 1 && self.open_sessions[0].id.is_empty() {
+        } else if fresh_current {
             self.current_tab = 0;
             self.open_sessions[0] = crate::store::OpenSession {
                 id: session_id,

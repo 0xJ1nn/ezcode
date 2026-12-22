@@ -121,7 +121,7 @@ fn mark(state: &AppState, cur: bool) -> (char, Hue) {
 /// Lays out and draws the open tabs in the available width at (x, y), registering click targets.
 pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16) {
     let style = tabs_style(state.styles.tabs);
-    let gap = u16::from(style.gap());
+    let gap = style.gap();
     let mut tabs = view(state);
     let room = width.saturating_sub(9);
     let mut max = 28usize;

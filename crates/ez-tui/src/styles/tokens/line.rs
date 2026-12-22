@@ -19,7 +19,9 @@ impl TokenStyle for Line {
             left.push((tok.clone(), pal.text()));
             left.push((" tokens".to_owned(), pal.line()));
         }
-        if !narrow(width) && let Some(tps) = &view.tps {
+        if !narrow(width)
+            && let Some(tps) = &view.tps
+        {
             left.push((" · ".to_owned(), pal.line()));
             left.push((tps.clone(), pal.text()));
             left.push((" tok/s".to_owned(), pal.line()));
@@ -35,7 +37,9 @@ impl TokenStyle for Line {
             left.push((tok.clone(), pal.ink()));
             left.push((" tokens · ".to_owned(), pal.line()));
         }
-        if !narrow(width) && let Some(cache) = &view.cache {
+        if !narrow(width)
+            && let Some(cache) = &view.cache
+        {
             left.push((cache.clone(), pal.ink()));
             left.push((" cached · ".to_owned(), pal.line()));
         }

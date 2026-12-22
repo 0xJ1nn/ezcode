@@ -1,10 +1,9 @@
 //! Framed tool style: a frame per step, in its colour.
 
+use crate::kit::tool_paint::{counts, frame_rows, link_segs, mark_char, result_segs, tone_style};
 use crate::kit::{Block, FrameBlock, Segs, lr};
 use crate::styles::DrawCtx;
-use crate::styles::tools::{
-    ToolStyle, ToolView, counts, frame_rows, link_segs, mark_char, result_segs, tone_style, Tone,
-};
+use crate::styles::tools::{Tone, ToolStyle, ToolView};
 use crate::theme::Palette;
 
 /// Framed tool style.

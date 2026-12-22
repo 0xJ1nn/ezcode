@@ -43,10 +43,7 @@ fn styles(dial: &Dial, pal: Palette) -> (Style, Style) {
         Some(hue) => {
             let color = pal.hue_color(hue);
             let bg = pal.tint(hue);
-            (
-                pal.fg(color).bg(bg).add_modifier(Modifier::BOLD),
-                pal.fg(color).bg(bg),
-            )
+            (pal.fg(color).bg(bg).add_modifier(Modifier::BOLD), pal.fg(color).bg(bg))
         }
         None => (pal.ink().bg(pal.s2), pal.dim().bg(pal.s2)),
     }

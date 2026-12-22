@@ -57,7 +57,10 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         } else {
             " ✗ provider error "
         };
-        right.push((text.to_owned(), pal.err().add_modifier(Modifier::BOLD).bg(pal.tint(Hue::Err))));
+        right.push((
+            text.to_owned(),
+            pal.err().add_modifier(Modifier::BOLD).bg(pal.tint(Hue::Err)),
+        ));
         right.push((" ".to_owned(), pal.text()));
     }
     let needs = usize::from(state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou);
@@ -69,7 +72,10 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     let right_len = right.iter().map(|(t, _)| t.chars().count()).sum::<usize>() as u16;
     put_right(buf, area.x + area.width, area.y, &right);
     if has_error {
-        state.add_hit(Rect::new(area.x + area.width - right_len, area.y, 18.min(right_len), 1), "models:login");
+        state.add_hit(
+            Rect::new(area.x + area.width - right_len, area.y, 18.min(right_len), 1),
+            "models:login",
+        );
     }
     if needs > 0 {
         let start = (area.x + area.width).saturating_sub(right_len);
@@ -193,6 +199,16 @@ pub fn draw_prompt(
         }
     }
     h
+}
+
+/// Height of the prompt box for the current input.
+pub fn prompt_height(state: &AppState) -> u16 {
+    let lines = if state.input.is_empty() {
+        1
+    } else {
+        state.input.split('\n').count() as u16
+    };
+    (lines + 2).min(7)
 }
 
 fn short_folder(cwd: &str) -> &str {
