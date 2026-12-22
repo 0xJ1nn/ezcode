@@ -16,7 +16,7 @@
 ││                                                   2 turns hidden, kept in history                                  │ 
 ││                                                                                                                    │ 
 ││                                                 stays                                                              │ 
-││                                                   what commands changed, anything outside ~/checkout               │ 
+││                                                   files git ignores, anything outside ~/checkout                   │ 
 ││                                                                                                                    │ 
 ││                                                  ⏎ rewind to turn 1     esc  cancel                                │ 
 ││                                                                                                                    │ 
