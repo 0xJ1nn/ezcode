@@ -1,0 +1,24 @@
+ ›ez  demo main                                                                 
+ ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
+╭│                                                                            │╮
+││  Commands   Shortcuts                                                      ││
+││                                                                            ││
+││   ▌search commands                                                         ││
+││                                                                            ││
+││ commands   open the command palette                                        ││
+││ /rewind    undo files and chat to a turn                                   ││
+││ /models    pick a model or provider                                        ││
+││ /new       start a fresh session                                           ││
+││ /sessions  pick a past session                                             ││
+││ find in session  find in the transcript                                    ││
+││ /compact   summarise to free context                                       ││
+││ cycle mode switch between Ask and Build                                    ││
+││ /login     providers and API keys                                          ││
+││ /usage     tokens, cache hits, cost, time                                  ││
+││ home       go back to Home                                                 ││
+││ /context   context contents and cost                                       ││
+╰│ toggle sidebar  show or hide the sidebar                                   │╯
+╭│                                                                            │╮
+││ ↓ 5 more                                                                   ││
+╰╰────────────────────────────────────────────────────────────────────────────╯╯
+  Build ▾   fake ▾                                                $0.00    /  ? 
