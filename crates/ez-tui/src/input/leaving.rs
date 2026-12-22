@@ -38,9 +38,7 @@ pub(super) fn handle_interrupt(state: &mut AppState) {
 
 /// Escape closes what is open, stops the turn, and twice in a row opens rewind.
 pub(super) fn handle_escape(state: &mut AppState) {
-    if state.find_open {
-        state.find_open = false;
-    } else if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
+    if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
         state.tell(SessionAction::Cancel);
         state.toast = Some(("stopping turn".to_owned(), None, false));
     } else if state.screen != Screen::Session && state.screen != Screen::Home {

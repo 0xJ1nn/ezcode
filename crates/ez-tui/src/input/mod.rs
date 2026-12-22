@@ -3,6 +3,7 @@
 pub mod actions;
 mod answers;
 mod diff;
+mod find;
 mod leaving;
 mod pointer;
 
@@ -13,6 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
+use crate::input::find::handle_find_key;
 use crate::input::leaving::{handle_escape, handle_interrupt};
 use crate::modes::MODES;
 use crate::prompt::{self, files, slash};
@@ -33,6 +35,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     }
     if key.modifiers.contains(KeyModifiers::ALT) {
         handle_alt_key(state, key);
+        return;
+    }
+    if state.screen == Screen::Session && handle_find_key(state, key) {
         return;
     }
     if state.screen == Screen::Diff && diff::handle_diff_key(state, key) {
@@ -61,7 +66,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
             state.run_command(CommandId::Keys);
         }
         KeyCode::Backspace => {
-            if is_text_filter_screen(state) || state.find_open {
+            if is_text_filter_screen(state) {
                 state.query.pop();
             } else {
                 state.backspace_input();
@@ -70,7 +75,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => state.insert_input("\n"),
         KeyCode::Enter => handle_enter(state, Send::by_choice(state.while_working)[0]),
         KeyCode::Char(ch) => {
-            if is_text_filter_screen(state) || state.find_open {
+            if is_text_filter_screen(state) {
                 state.query.push(ch);
             } else {
                 state.insert_input(&ch.to_string());
@@ -322,7 +327,12 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
         state.login_input.push_str(&single_line);
         return;
     }
-    if is_text_filter_screen(state) || state.find_open {
+    if state.find.is_some() && state.screen == Screen::Session {
+        let line = normalized.replace('\n', " ");
+        state.find_for(|query| query.push_str(&line));
+        return;
+    }
+    if is_text_filter_screen(state) {
         let single_line: String = normalized.chars().filter(|ch| *ch != '\n').collect();
         state.query.push_str(&single_line);
         return;

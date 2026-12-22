@@ -5,7 +5,7 @@ use ez_core::Setting;
 use crate::commands::CommandId;
 use crate::layout::{Side, SizeTier};
 use crate::modes;
-use crate::store::{AppState, Screen, Send, SessionAction, TranscriptItem, UiAction};
+use crate::store::{AppState, Find, Screen, Send, SessionAction, TranscriptItem, UiAction};
 
 impl AppState {
     fn toggle_panel(&mut self, side: Side) {
@@ -55,7 +55,10 @@ impl AppState {
             CommandId::Doctor => self.screen = Screen::Doctor,
             CommandId::Palette => self.screen = Screen::Palette,
             CommandId::Find => {
-                self.find_open = !self.find_open;
+                self.find = match self.find {
+                    Some(_) => None,
+                    None => Some(Find::default()),
+                };
                 self.screen = Screen::Session;
             }
             CommandId::CycleMode => self.set_mode(modes::next(self.view.mode)),

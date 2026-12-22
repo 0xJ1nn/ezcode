@@ -6,6 +6,7 @@ pub mod dialogs_sessions;
 pub mod diff;
 mod diff_rows_view;
 mod drawn;
+mod find;
 pub mod header;
 pub mod help;
 pub mod home_column;
@@ -19,6 +20,7 @@ pub mod settings;
 pub mod setup_doctor;
 pub mod tools;
 pub mod transcript_approval;
+mod transcript_items;
 pub mod transcript_view;
 
 pub use drawn::DrawnItems;
