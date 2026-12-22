@@ -3,6 +3,7 @@
 pub mod dialogs;
 pub mod dialogs_sessions;
 pub mod header;
+pub mod help;
 pub mod home_column;
 pub mod home_intro;
 pub mod session;
@@ -41,7 +42,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Context => tools::draw_context(buf, area, state, pal),
         Screen::Settings => tools::draw_settings(buf, area, state, pal),
         Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
-        Screen::Keys => setup_doctor::draw_keys_help(buf, area, state, pal),
+        Screen::Keys => help::draw_help(buf, area, state, pal),
         Screen::Doctor => setup_doctor::draw_doctor(buf, area, state, pal),
         Screen::ExitRecap => setup_doctor::draw_exit_recap(buf, area, state, pal),
     }

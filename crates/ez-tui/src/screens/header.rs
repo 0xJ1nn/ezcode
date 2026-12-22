@@ -1,11 +1,11 @@
-//! Shared header bar and footer key bar matching `brand/tui/src/parts.js`.
+//! Shared header bar and hint line matching `brand/tui/src/parts.js`.
 
 use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{fill, keycap, put_right, put_str};
+use crate::kit::{fill, put_right, put_segs, put_str};
 use crate::layout::SizeTier;
 use crate::store::{AppState, TranscriptItem};
 use crate::theme::{Hue, Palette};
@@ -81,47 +81,44 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     }
 }
 
-/// Renders the bottom key bar as keycaps, shortening labels then dropping trailing items on narrow widths.
+/// Renders at most three plain-word hint keys and a clickable `? help` on the right.
 pub fn draw_keys(buf: &mut Buffer, area: Rect, items: &[(&str, &str, &str)], state: &mut AppState, pal: Palette) {
+    const PLAIN: &[&str] = &["⏎", "esc", "↑↓", "space", "y", "n"];
     let y = area.y + area.height - 1;
     fill(buf, Rect::new(area.x, y, area.width, 1), pal.ink());
+    let keys_target = crate::commands::COMMANDS
+        .iter()
+        .find(|cmd| cmd.id == crate::commands::CommandId::Keys)
+        .map_or("key:keys", |cmd| cmd.click_target);
+    let right_end = area.x + area.width.saturating_sub(1);
+    let right_start = right_end.saturating_sub(6);
+    put_segs(buf, right_start, y, 6, &[("?", pal.ink_bold()), (" help", pal.dim())]);
+    state.add_hit(Rect::new(right_start, y, 6, 1), keys_target);
     let narrow = area.width < 100;
-    let gap = if narrow { 2 } else { 3 };
     let mut x = area.x + 1;
+    let mut shown = 0usize;
     for &(key, label, target) in items {
+        if shown >= 3 || !PLAIN.contains(&key) {
+            continue;
+        }
         let short = match label {
             "commands" if narrow => "cmds",
             "all sessions" if narrow => "all",
             other => other,
         };
-        let width = key.chars().count() + 2 + if short.is_empty() { 0 } else { 1 + short.chars().count() };
-        if x.saturating_add(width as u16) > area.x + area.width - 1 {
+        let width = key.chars().count() + 1 + short.chars().count();
+        if x.saturating_add(width as u16) >= right_start {
             break;
         }
         let start = x;
-        x = keycap(buf, x, y, key, pal);
-        if !short.is_empty() {
-            x = put_str(buf, x + 1, y, short.chars().count() as u16, short, pal.line());
-        }
-        state.add_hit(Rect::new(start, y, x.saturating_sub(start), 1), target);
-        x = x.saturating_add(gap);
+        let after_key = put_str(buf, x, y, key.chars().count() as u16, key, pal.text());
+        let end = put_str(buf, after_key + 1, y, short.chars().count() as u16, short, pal.line());
+        state.add_hit(Rect::new(start, y, end.saturating_sub(start), 1), target);
+        x = end.saturating_add(3);
+        shown += 1;
     }
 }
 
 fn short_folder(cwd: &str) -> &str {
     cwd.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(cwd)
-}
-
-fn cursor_line_col(text: &str, cursor_chars: usize) -> (usize, usize) {
-    let mut line = 0usize;
-    let mut col = 0usize;
-    for ch in text.chars().take(cursor_chars) {
-        if ch == '\n' {
-            line += 1;
-            col = 0;
-        } else {
-            col += 1;
-        }
-    }
-    (line, col)
 }

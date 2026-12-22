@@ -40,6 +40,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             true
         }
         (Screen::Keys, KeyCode::Char(_) | KeyCode::Backspace) if state.tab != 0 => true,
+        (Screen::Keys, KeyCode::Enter) => true,
         (Screen::Settings, KeyCode::Tab | KeyCode::Char(' ') | KeyCode::Enter) => {
             toggle_setting(state);
             true
