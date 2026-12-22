@@ -10,6 +10,7 @@ use ez_protocol::{Event, MemberState, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use crate::config::PermissionRules;
 use crate::gate::{ApprovalGate, ApprovalReply};
 use crate::history::{STOPPED, answer_open_calls};
 use crate::permissions::{CallCheck, Decision, check_permission};
@@ -18,6 +19,17 @@ use crate::session::Session;
 
 /// How long to wait before each new try when a provider drops a request before replying.
 const RETRY_WAITS: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(3), Duration::from_secs(8)];
+
+/// Where a tool call runs, and what it must keep to.
+#[derive(Debug, Clone)]
+pub struct CallPlace {
+    /// The project directory.
+    pub cwd: PathBuf,
+    /// Stops the call.
+    pub cancel: CancellationToken,
+    /// The rules of the session, for a tool that comes across files nobody named.
+    pub rules: PermissionRules,
+}
 
 /// Executes tool calls on behalf of the turn loop.
 pub trait ToolExecutor: Send + Sync {
@@ -28,8 +40,7 @@ pub trait ToolExecutor: Send + Sync {
         &self,
         name: &str,
         input: Value,
-        cwd: PathBuf,
-        cancel: CancellationToken,
+        place: CallPlace,
     ) -> impl std::future::Future<Output = ToolResult> + Send;
 }
 
@@ -220,9 +231,7 @@ impl Session {
         if let Some(path) = &tracked {
             self.checkpoints.record_before(path);
         }
-        let result = tools
-            .execute(&call.name, call.input, self.cwd.clone(), cancel.clone())
-            .await;
+        let result = tools.execute(&call.name, call.input, self.place(cancel)).await;
         if let Some(path) = &tracked {
             self.checkpoints.record_after(path);
             self.emit_files();
@@ -249,6 +258,15 @@ impl Session {
             result: result.clone(),
         });
         self.messages.push(Message::Tool { call_id, result });
+    }
+
+    /// Where this session's calls run.
+    pub(crate) fn place(&self, cancel: &CancellationToken) -> CallPlace {
+        CallPlace {
+            cwd: self.cwd.clone(),
+            cancel: cancel.clone(),
+            rules: self.controls.rules(),
+        }
     }
 
     /// Gives every call that did not run a result that says so.

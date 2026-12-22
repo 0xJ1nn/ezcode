@@ -1,11 +1,10 @@
 //! However a turn ends, the next message can be sent.
 
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 use ez_core::history::{STOPPED, messages_from_events};
 use ez_core::{
-    AllowTrustedGate, ApprovalGate, ApprovalReply, Controls, EventBus, PermissionRules, Question, Session,
+    AllowTrustedGate, ApprovalGate, ApprovalReply, CallPlace, Controls, EventBus, PermissionRules, Question, Session,
     SessionSetup, ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
@@ -28,7 +27,7 @@ impl ToolExecutor for Tools {
         Vec::new()
     }
 
-    async fn execute(&self, name: &str, _input: Value, _cwd: PathBuf, cancel: CancellationToken) -> ToolResult {
+    async fn execute(&self, name: &str, _input: Value, place: CallPlace) -> ToolResult {
         if let Ok(mut ran) = self.ran.lock() {
             ran.push(name.to_owned());
         }
@@ -38,7 +37,7 @@ impl ToolExecutor for Tools {
         let steer = self.steer.lock().ok().and_then(|mut steer| steer.take());
         if let Some(controls) = steer {
             controls.steer_now("use tabs");
-            cancel.cancelled().await;
+            place.cancel.cancelled().await;
         }
         ToolResult::Ok { output: json!("ran") }
     }

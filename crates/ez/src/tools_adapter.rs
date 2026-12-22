@@ -1,15 +1,12 @@
 //! Connects `ez-tools` implementations to `ez-core`'s `ToolExecutor` trait.
 
-use std::path::PathBuf;
-
-use ez_core::ToolExecutor;
+use ez_core::{CallPlace, ToolExecutor, is_closed};
 use ez_models::ToolSpec;
 use ez_protocol::ToolResult;
 #[cfg(unix)]
 use ez_tools::ShellTool;
-use ez_tools::{Context, EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
+use ez_tools::{ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
 use serde_json::Value;
-use tokio_util::sync::CancellationToken;
 
 /// Built-in tool suite exposed to every model turn.
 #[derive(Debug, Default, Clone)]
@@ -33,8 +30,10 @@ impl ToolExecutor for BuiltinTools {
         specs
     }
 
-    async fn execute(&self, name: &str, input: Value, cwd: PathBuf, cancel: CancellationToken) -> ToolResult {
-        let ctx = Context { cwd, cancel };
+    async fn execute(&self, name: &str, input: Value, place: CallPlace) -> ToolResult {
+        let CallPlace { cwd, cancel, rules } = place;
+        let closed = ClosedFiles::new(move |path| is_closed(&rules, path));
+        let ctx = Context { cwd, cancel, closed };
         match name {
             "read" => ReadTool.run(input, &ctx).await,
             "write" => WriteTool.run(input, &ctx).await,

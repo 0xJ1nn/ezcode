@@ -38,8 +38,8 @@ pub struct CallCheck<'a> {
 
 /// Evaluates whether a tool call should proceed, ask, or be refused.
 pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decision {
-    let target = extract_target(call);
-    if is_denied(rules, call.name, &target) {
+    let targets = targets(call);
+    if let Some(target) = targets.iter().find(|target| is_denied(rules, call.name, target)) {
         return Decision::Deny {
             reason: format!("blocked by deny rule for `{} {target}`", call.name),
         };
@@ -47,19 +47,34 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     if rules.mode == PermissionMode::Auto {
         return Decision::Allow;
     }
-    let ask = |target: String| Decision::Ask(Question::new(call.name, target, call.input, call.untrusted));
+    let ask = || {
+        Decision::Ask(Question::new(
+            call.name,
+            targets.join(" → "),
+            call.input,
+            call.untrusted,
+        ))
+    };
     if call.untrusted {
-        return ask(target);
+        return ask();
     }
-    if is_allowed(rules, call.name, &target) {
+    if targets.iter().all(|target| is_allowed(rules, call.name, target)) {
         return Decision::Allow;
     }
+    let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
     match call.name {
         "read" | "search" | "todo" => Decision::Allow,
-        "git" if matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch") => Decision::Allow,
-        "edit" | "write" if rules.mode == PermissionMode::Build => Decision::Allow,
-        _ => ask(target),
+        "git" if targets.iter().all(git_reads) => Decision::Allow,
+        "edit" | "write" if rules.mode == PermissionMode::Build && !targets.iter().any(|path| runs_later(path)) => {
+            Decision::Allow
+        }
+        _ => ask(),
     }
+}
+
+/// True when a deny rule keeps the model from reading this file, given from the project's root.
+pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
+    is_denied(rules, "read", path)
 }
 
 /// A command is refused when any command inside it is, however it is written.
@@ -91,16 +106,67 @@ fn matches_any(patterns: &[String], name: &str, target: &str) -> bool {
         .any(|pattern| wildcard_match(pattern, target) || wildcard_match(pattern, &key))
 }
 
-fn extract_target(call: CallCheck<'_>) -> String {
+/// What a rule is matched against: the command, address or path, and the file behind a path that is a link.
+fn targets(call: CallCheck<'_>) -> Vec<String> {
     let text = |key: &str| call.input.get(key).and_then(Value::as_str);
     match call.name {
-        "shell" => text("command").unwrap_or_default().trim().to_owned(),
-        "web" => text("url").or_else(|| text("query")).unwrap_or_default().to_owned(),
-        "git" => text("action").unwrap_or_default().to_owned(),
-        _ => text("path")
-            .map(|path| project_path(call.cwd, path))
-            .unwrap_or_default(),
+        "shell" => vec![text("command").unwrap_or_default().trim().to_owned()],
+        "web" => vec![text("url").or_else(|| text("query")).unwrap_or_default().to_owned()],
+        "git" => vec![text("action").unwrap_or_default().to_owned()],
+        _ => {
+            let Some(path) = text("path") else {
+                return vec![String::new()];
+            };
+            let mut found = vec![project_path(call.cwd, path)];
+            found.extend(real_path(call.cwd, path).filter(|real| *real != found[0]));
+            found
+        }
     }
+}
+
+/// Where a path leads once links are followed and names are spelled as they are on disk.
+fn real_path(cwd: &Path, path: &str) -> Option<String> {
+    let whole = cwd.join(path);
+    // The last parts of a path to write may not exist yet.
+    let known = whole
+        .ancestors()
+        .find_map(|part| Some((part, part.canonicalize().ok()?)));
+    let (part, real) = known?;
+    let real = real.join(whole.strip_prefix(part).ok()?);
+    let root = cwd.canonicalize().ok()?;
+    Some(project_path(&root, &real.display().to_string()))
+}
+
+/// Files that a later program runs or obeys, so changing one does more than an edit seems to.
+const RUNS_LATER: [&str; 22] = [
+    ".agents",
+    ".bash_profile",
+    ".bashrc",
+    ".claude",
+    ".codex",
+    ".config",
+    ".cursor",
+    ".envrc",
+    ".ez",
+    ".ezcode",
+    ".git",
+    ".gitconfig",
+    ".husky",
+    ".idea",
+    ".mcp.json",
+    ".profile",
+    ".ssh",
+    ".vscode",
+    ".zlogin",
+    ".zprofile",
+    ".zshenv",
+    ".zshrc",
+];
+
+/// True when any part of the path is one of those files or folders.
+fn runs_later(path: &str) -> bool {
+    path.split('/')
+        .any(|part| RUNS_LATER.contains(&part.to_ascii_lowercase().as_str()))
 }
 
 /// The path from the project's root, without `.` and `..`, so a rule cannot be dodged by spelling.

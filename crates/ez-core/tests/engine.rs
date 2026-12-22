@@ -10,7 +10,7 @@ use ez_core::jsonc::strip_jsonc;
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
 use ez_core::session_log::SessionStore;
-use ez_core::{AllowTrustedGate, Question, Session, SessionSetup, ToolExecutor, TurnEnd};
+use ez_core::{AllowTrustedGate, CallPlace, Question, Session, SessionSetup, ToolExecutor, TurnEnd};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_protocol::{ModelId, ToolResult};
@@ -38,14 +38,14 @@ impl ToolExecutor for StubTools {
         }]
     }
 
-    async fn execute(&self, name: &str, input: Value, cwd: PathBuf, _cancel: CancellationToken) -> ToolResult {
+    async fn execute(&self, name: &str, input: Value, place: CallPlace) -> ToolResult {
         if name == "write"
             && let (Some(rel), Some(content)) = (
                 input.get("path").and_then(Value::as_str),
                 input.get("content").and_then(Value::as_str),
             )
         {
-            let target = cwd.join(rel);
+            let target = place.cwd.join(rel);
             let _ = std::fs::write(&target, content);
             return ToolResult::Ok {
                 output: json!(format!("wrote {rel}")),

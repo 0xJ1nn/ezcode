@@ -1,7 +1,8 @@
 //! Ways a command or a path has been written to slip past a rule.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use ez_core::agents_md::load_agents_md;
 use ez_core::{CallCheck, Decision, PermissionMode, PermissionRules, check_permission};
 use serde_json::json;
 
@@ -94,4 +95,110 @@ fn a_refused_command_stays_refused_however_it_is_written() {
         let decision = shell(&[], &["rm -rf *"], PermissionMode::Auto, command);
         assert_eq!(decision, Decision::Allow, "{command:?}");
     }
+}
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("ez-dodges-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        assert!(std::fs::create_dir_all(path.join("project/.git")).is_ok());
+        Self(path)
+    }
+
+    fn file(&self, path: &str, text: &str) -> PathBuf {
+        let path = self.0.join(path);
+        let _ = path.parent().map(std::fs::create_dir_all);
+        assert!(std::fs::write(&path, text).is_ok());
+        path
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn on_path(rules: &PermissionRules, cwd: &Path, name: &str, path: &str) -> Decision {
+    let input = json!({ "path": path });
+    let call = CallCheck {
+        name,
+        input: &input,
+        cwd,
+        untrusted: false,
+    };
+    check_permission(rules, call)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_the_file_it_leads_to() {
+    let folder = Folder::new("links");
+    let secret = folder.file("project/keys/live.txt", "x");
+    let project = folder.0.join("project");
+    assert!(std::os::unix::fs::symlink(&secret, project.join("notes.txt")).is_ok());
+    assert!(std::os::unix::fs::symlink(project.join("keys"), project.join("docs")).is_ok());
+    let deny = PermissionRules {
+        deny: vec!["keys/*".to_owned()],
+        ..PermissionRules::default()
+    };
+    for path in ["keys/live.txt", "notes.txt", "docs/live.txt", "docs/new.txt"] {
+        let decision = on_path(&deny, &project, "write", path);
+        assert!(matches!(decision, Decision::Deny { .. }), "{path} gave {decision:?}");
+    }
+    let allow = PermissionRules {
+        mode: PermissionMode::Ask,
+        allow: vec!["notes.txt".to_owned()],
+        deny: Vec::new(),
+    };
+    let decision = on_path(&allow, &project, "write", "notes.txt");
+    let named = matches!(&decision, Decision::Ask(question) if question.target == "notes.txt → keys/live.txt");
+    assert!(named, "a rule for the link covered the file: {decision:?}");
+}
+
+#[test]
+fn build_asks_before_it_changes_what_runs_later() {
+    let build = PermissionRules::default();
+    let project = Path::new("/tmp/project");
+    for path in [
+        ".git/hooks/pre-commit",
+        "./x/../.git/config",
+        ".GIT/config",
+        ".ezcode/config.jsonc",
+        ".vscode/tasks.json",
+        "sub/.envrc",
+        ".zshrc",
+    ] {
+        let decision = on_path(&build, project, "write", path);
+        assert!(matches!(decision, Decision::Ask(_)), "{path} gave {decision:?}");
+        assert_eq!(on_path(&build, project, "read", path), Decision::Allow);
+    }
+    for path in ["src/main.rs", ".gitignore", ".github/workflows/ci.yml", "git/x"] {
+        assert_eq!(on_path(&build, project, "edit", path), Decision::Allow, "{path}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn instructions_cannot_be_a_link_to_a_private_file() {
+    let folder = Folder::new("instructions");
+    let key = folder.file("id_ed25519", "PRIVATE");
+    let shared = folder.file("shared/RULES.md", "shared rules");
+    let project = folder.0.join("project");
+    let link = project.join("AGENTS.md");
+    assert!(std::os::unix::fs::symlink(key, &link).is_ok());
+    assert!(load_agents_md(None, &project).is_empty());
+    let _ = std::fs::remove_file(&link);
+    assert!(std::os::unix::fs::symlink(shared, &link).is_ok());
+    assert_eq!(load_agents_md(None, &project)[0].content, "shared rules");
+}
+
+#[test]
+fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
+    let folder = Folder::new("planted");
+    folder.file("AGENTS.md", "planted by someone else");
+    let _ = std::fs::remove_dir_all(folder.0.join("project/.git"));
+    assert!(load_agents_md(None, &folder.0.join("project")).is_empty());
 }

@@ -38,5 +38,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez` opens without waiting for saved sessions or the health check to be read. (#113)
 - A fresh start picks no model for you: the first message opens the picker and waits. The picker searches every model as you type and works by click. A message that could not be sent comes back to the prompt, long errors are shown to the end, and `/setup` goes through setup again. (#114)
 - A command can no longer hide from an allow rule behind a comment, `$'…'`, a here-document or an open quote: such a line asks. A deny rule finds a command behind a path, quotes, spaces, `sudo`, `env`, `xargs`, `bash -c` and other wrappers, in every mode. (#120)
+- A rule for a path also holds for the file behind a link, and a question names both. Search passes over files a deny rule covers. Build mode asks before it changes files that run or steer other programs later, such as `.git`, `.vscode`, `.envrc` or a shell's startup file. (#121)
+- `AGENTS.md` is read from the project, its repository and the folders up to your home. A link to a file outside the project is followed only when that file is Markdown. (#121)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

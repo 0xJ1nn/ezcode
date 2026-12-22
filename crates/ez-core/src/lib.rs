@@ -36,11 +36,11 @@ pub use config::{
 };
 pub use controls::Controls;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};
-pub use permissions::{CallCheck, Decision, check_permission};
+pub use permissions::{CallCheck, Decision, check_permission, is_closed};
 pub use question::Question;
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session::{Session, SessionSetup};
 pub use session_log::{LogError, SessionStore, SessionSummary};
 pub use settings::Setting;
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
-pub use turn::{ToolExecutor, TurnEnd};
+pub use turn::{CallPlace, ToolExecutor, TurnEnd};
