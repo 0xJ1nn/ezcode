@@ -102,7 +102,7 @@ pub struct Config {
     pub mouse: bool,
     /// Show timestamps and durations on transcript steps.
     pub timestamps: bool,
-    /// Active provider name (e.g. `anthropic`, `openai`, `ollama`).
+    /// Active provider name (e.g. `anthropic`, `openai`, `ollama`). Empty until one is picked.
     pub provider: String,
     /// Active model identifier inside `provider`.
     pub model: String,
@@ -132,8 +132,9 @@ impl Default for Config {
             layout: LayoutMode::Auto,
             mouse: true,
             timestamps: true,
-            provider: "anthropic".to_owned(),
-            model: "claude-sonnet-5-5".to_owned(),
+            // Paying for a model or running one locally is the user's choice, so none is made here.
+            provider: String::new(),
+            model: String::new(),
             base_url: None,
             context_window: None,
             permissions: PermissionRules::default(),

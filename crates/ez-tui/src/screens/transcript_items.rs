@@ -50,7 +50,7 @@ pub(super) fn render_item(
             blocks.push(plain(segs));
         }
         TranscriptItem::Error { message, retryable } => {
-            super::transcript_approval::render_error(blocks, message, *retryable, pal);
+            super::transcript_approval::render_error(blocks, message, *retryable, ctx.w, pal);
         }
         TranscriptItem::TurnEnd { .. } => {
             if let Some(end) = tokens::end_blocks(state, item, draw_ctx.width, draw_ctx) {

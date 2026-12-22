@@ -103,6 +103,9 @@ impl Runner {
 
     async fn work(&mut self, work: Work, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
         let Some(provider) = self.connect() else {
+            if let Work::Prompt(text) = work {
+                let _ = self.updates.send(UiUpdate::GiveBack(self.session.id.clone(), text));
+            }
             return;
         };
         let cancel = CancellationToken::new();

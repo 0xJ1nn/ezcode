@@ -167,6 +167,7 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
                     view.project_files = files;
                 }
             }
+            UiUpdate::GiveBack(id, text) => state.give_back(&id, text),
             UiUpdate::Forked(id) => state.open_session(&id),
             UiUpdate::Branch(id, branch) => {
                 if let Some(view) = state.session_mut(&id) {
@@ -178,7 +179,10 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
                     view.rewind_points = points;
                 }
             }
-            UiUpdate::Catalog(catalog) => state.catalog = catalog,
+            UiUpdate::Catalog(catalog) => {
+                state.catalog = catalog;
+                state.keep_own_model();
+            }
             UiUpdate::Replay { session_id, events } => state.replay(&session_id, events),
             UiUpdate::Notice(id, text) => {
                 if let Some(view) = state.session_mut(&id) {

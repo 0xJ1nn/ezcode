@@ -28,6 +28,9 @@ impl Send {
 impl AppState {
     /// Sends a message to the session on screen. `how` matters only while a turn runs.
     pub fn send(&mut self, text: String, how: Send) {
+        if own_command(&text).is_none() && self.needs_model(&text) {
+            return;
+        }
         self.screen = Screen::Session;
         self.view.scroll = 0;
         if !self.view.is_busy() {

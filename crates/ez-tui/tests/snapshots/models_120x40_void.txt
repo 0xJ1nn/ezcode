@@ -5,15 +5,15 @@
 │   › Make webhook retries safe.                                                14:02   │                               
 │                                                                                       │                               
 │     ╭─ model › sets ─────────────────────────────────────────────────────────────────────────────── esc close ─╮      
-│ ● ed│  sets │ models │ providers                                                                               │      
+│ ● ed│  sets   models   providers                                                                               │      
 │   └ │                                                                                                          │      
-│     │   set                    primary                                                                   notes │      
-│     │ › Best                   anthropic/claude-sonnet-5-5                                             current │      
-│     │   Fast and cheap         deepseek/deepseek-chat                                                          │      
-│     │   Local only             ollama/qwen2.5-coder:14b                                                  local │      
+│     │ › Best                                         anthropic/claude-sonnet-5-5                       in use  │      
+│     │   Fast and cheap                               deepseek/deepseek-chat                                    │      
+│     │   Local only                                   ollama/qwen2.5-coder:14b                                  │      
+│     │                                                                                                          │      
 │ ● so│                                                                                                          │      
 │ Each│                                                                                                          │      
-│     │   Local only runs on your machine; nothing leaves it.                                                    │      
+│     │                                                                                                          │      
 │ ╭─ ●│                                                                                                          │      
 │ │ wa│                                                                                                          │      
 │ │ in│                                                                                                          │      

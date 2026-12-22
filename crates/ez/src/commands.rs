@@ -77,7 +77,14 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
             .output()
             .ok()
             .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+            // sqlite3 adds a date and a long hash to its version.
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .chars()
+                    .take(40)
+                    .collect::<String>()
+            });
         rows.push((
             "setup".to_owned(),
             label.to_owned(),

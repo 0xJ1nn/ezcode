@@ -36,6 +36,9 @@ impl Provider for Connected {
 
 /// Connects `provider`, at `base_url` when one is set.
 pub(crate) fn connect(provider: &str, base_url: Option<&str>) -> Result<Connected> {
+    if provider.is_empty() {
+        bail!("no model picked; use /models, or --model provider/model");
+    }
     let key = required_key(provider, base_url)?;
     let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
     let refused = |error: reqwest::Error| anyhow!("cannot reach {provider}: {error}");
@@ -89,7 +92,7 @@ fn required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
         return Ok(String::new());
     }
     let variable = KeychainStore::env_var_for(provider).unwrap_or("API key");
-    bail!("No API key for `{provider}`. Open Login (alt+l) in `ez` or export {variable}.")
+    bail!("No API key for `{provider}`. Add one with /login, or export {variable}.")
 }
 
 #[cfg(test)]

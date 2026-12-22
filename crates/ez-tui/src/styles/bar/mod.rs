@@ -93,7 +93,7 @@ pub fn dials(state: &AppState) -> Vec<Dial> {
         },
         Dial {
             id: "model",
-            label: state.view.model.id.clone(),
+            label: state.model_name().to_owned(),
             hue: None,
         },
     ]

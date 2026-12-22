@@ -2,6 +2,7 @@
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::Setting;
+use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId, TokenUsage};
 use ez_tui::input::handle_mouse;
 use ez_tui::screens::setup_doctor::format_exit_recap;
@@ -23,6 +24,20 @@ fn session(provider: &str, model: &str) -> AppState {
         text: "add billing webhooks".to_owned(),
     });
     state
+}
+
+fn own(context_window: u64) -> ModelEntry {
+    ModelEntry {
+        provider: "acme".to_owned(),
+        id: "secret-1".to_owned(),
+        label: "Secret".to_owned(),
+        context_window,
+        input_per_million: None,
+        output_per_million: None,
+        cache_read_per_million: None,
+        local: false,
+        supports_tools: true,
+    }
 }
 
 fn replied(state: &mut AppState, new: u64, cached: u64, written: u64) {
@@ -62,7 +77,8 @@ fn nothing_is_claimed_before_the_first_reply_or_about_an_unknown_model() {
     assert!(after.contains("4.2k   75% cache"), "{after}");
     assert!(!after.contains('$') && !after.contains("━"), "{after}");
 
-    state.known_window = Some((state.view.model.clone(), 42_000));
+    state.own_model = Some(own(42_000));
+    state.keep_own_model();
     let known = bar(&mut state, 120);
     assert!(known.contains("10% 4.2k   75% cache"), "{known}");
 }

@@ -5,12 +5,7 @@ use crate::store::{AppState, SessionView};
 impl AppState {
     /// How many tokens the model on screen can hold.
     pub fn context_window(&self) -> Option<u64> {
-        let model = &self.view.model;
-        let configured = self.known_window.as_ref().filter(|(known, _)| known == model);
-        let size = match configured {
-            Some((_, size)) => *size,
-            None => self.catalog.get(model)?.context_window,
-        };
+        let size = self.catalog.get(&self.view.model)?.context_window;
         (size > 0).then_some(size)
     }
 

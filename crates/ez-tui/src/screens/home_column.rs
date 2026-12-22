@@ -50,7 +50,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     render_motion_frame(buf, ox, y, &frame, pal);
     y += oh + 1;
     let mut meta = vec![(state.view.cwd.clone(), pal.dim())];
-    for part in [state.view.branch.clone(), Some(state.view.model.id.clone())]
+    for part in [state.view.branch.clone(), Some(state.model_name().to_owned())]
         .into_iter()
         .flatten()
     {
