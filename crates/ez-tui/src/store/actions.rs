@@ -68,6 +68,8 @@ pub enum UiUpdate {
     Ask(String, PendingApproval),
     /// A line for the transcript of the session with this id.
     Notice(String, String),
+    /// The branch the session with this id works on.
+    Branch(String, Option<String>),
     /// The turns the session with this id can go back to, oldest first.
     RewindPoints(String, Vec<RewindPoint>),
     /// A saved session was opened; these are its events so far.

@@ -9,7 +9,11 @@ impl AppState {
     /// Shows an empty session in a tab of its own.
     pub fn new_session(&mut self) {
         let (cwd, model) = self.start.clone();
-        self.open_tab(SessionView::new(cwd, model, self.default_mode));
+        let mut view = SessionView::new(cwd, model, self.default_mode);
+        if view.cwd == self.view.cwd {
+            view.branch.clone_from(&self.view.branch);
+        }
+        self.open_tab(view);
         self.screen = Screen::Session;
     }
 

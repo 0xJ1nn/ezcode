@@ -24,6 +24,10 @@ pub enum Setting {
     Model(ModelId),
     /// How each element is drawn.
     Styles(StyleChoices),
+    /// Whether the left panel shows.
+    LeftPanel(bool),
+    /// Whether the right panel shows.
+    RightPanel(bool),
     /// What Enter does with a message while a turn runs.
     WhileWorking(WhileWorking),
     /// Whether setup has been finished.
@@ -43,11 +47,14 @@ impl Setting {
             Self::Model(model) => {
                 if config.provider != model.provider {
                     config.base_url = None;
+                    config.context_window = None;
                 }
                 config.provider = model.provider;
                 config.model = model.id;
             }
             Self::Styles(styles) => config.styles = styles,
+            Self::LeftPanel(on) => config.left_panel = Some(on),
+            Self::RightPanel(on) => config.right_panel = Some(on),
             Self::WhileWorking(choice) => config.while_working = choice,
             Self::Onboarded(done) => config.onboarded = done,
         }

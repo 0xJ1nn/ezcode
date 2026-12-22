@@ -48,10 +48,10 @@ pub fn pad(text: &str, n: usize) -> String {
 
 /// Formats a token count with a `k` suffix from 1000 up.
 pub fn fmt_short(n: u64) -> String {
-    if n >= 1000 {
-        format!("{:.1}k", n as f64 / 1000.0)
-    } else {
-        format!("{n}")
+    match n {
+        0..1_000 => n.to_string(),
+        1_000..999_950 => format!("{:.1}k", n as f64 / 1_000.0).replace(".0k", "k"),
+        _ => format!("{:.1}M", n as f64 / 1_000_000.0).replace(".0M", "M"),
     }
 }
 
@@ -166,5 +166,13 @@ pub fn tilde(path: &str) -> String {
     match path.strip_prefix(&home) {
         Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
         _ => path.to_owned(),
+    }
+}
+
+/// A share in percent. Something is never "0%".
+pub fn fmt_percent(share: f64) -> String {
+    match (share * 100.0).round() as u64 {
+        0 => "<1%".to_owned(),
+        whole => format!("{whole}%"),
     }
 }

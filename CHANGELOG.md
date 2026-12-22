@@ -25,5 +25,8 @@ version and date, and its text becomes the GitHub release notes.
 - Quitting ends the commands that are still running. (#94)
 - Auto mode never asks: pick it in the bar's new mode menu, with shift+tab, `/auto`, Settings or `--mode auto`. Deny rules still refuse, new sessions start in your default mode, and a project cannot turn it on. (#100)
 - A message written while a turn runs can be queued, steered (read before the next step) or steered now (stops the step first), from the prompt or from the queue, where it can also be edited or removed. `while_working` in the config, or Settings, picks what Enter does. (#103)
+- Context, tokens, cache and cost sit in the bar under the prompt and are real: they come from the provider's own counts and the model's window. A number that is not known is left out. `context_window` in the config sets the window of a model the catalog does not know. (#106)
+- The header shows the real git branch. Buttons at its two ends, or alt+b and alt+s, turn the side panels on and off at any width, and the choice is kept. (#106)
+- The Context screen shows what fills the context, and the recap after quitting says how to resume. (#106)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

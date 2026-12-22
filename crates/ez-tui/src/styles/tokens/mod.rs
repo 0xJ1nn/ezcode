@@ -103,7 +103,7 @@ fn run_view(state: &AppState) -> TokenView {
         usage,
         cost_micros,
     );
-    view.p = f64::from(state.view.context_percent.min(100)) / 100.0;
+    view.p = state.context_share().unwrap_or(0.0);
     view
 }
 
@@ -125,7 +125,11 @@ fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage,
     let d = duration_ms.filter(|ms| *ms > 0).map(fmt_duration);
     let tok = (total > 0).then(|| fmt_short(total));
     let tps = match duration_ms {
-        Some(ms) if ms > 0 && total > 0 => Some(((total as f64) / (ms as f64 / 1000.0)).round().to_string()),
+        // Speed is what the model wrote; what it read says nothing about it.
+        Some(ms) if ms > 0 && usage.output_tokens > 0 => {
+            let speed = usage.output_tokens as f64 / (ms as f64 / 1000.0);
+            Some(speed.round().max(1.0).to_string())
+        }
         _ => None,
     };
     let denom = usage.input_tokens + usage.cache_read_tokens;

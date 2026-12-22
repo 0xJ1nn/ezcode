@@ -5,6 +5,7 @@ mod commands;
 mod events;
 pub mod input_buf;
 mod item;
+mod numbers;
 mod opening;
 mod rewind;
 mod sending;
@@ -25,6 +26,7 @@ use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
 
 use crate::commands::CommandId;
+use crate::layout::Panels;
 
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,8 +116,10 @@ pub struct AppState {
     pub mouse_enabled: bool,
     /// Whether step timestamps are shown.
     pub timestamps: bool,
-    /// Whether the right context sidebar is visible when space permits.
-    pub show_sidebar: bool,
+    /// Which side panels show.
+    pub panels: Panels,
+    /// The configured model and how many tokens it holds, when the config says so.
+    pub known_window: Option<(ModelId, u64)>,
     /// The session on screen.
     pub view: SessionView,
     /// The other open sessions, and the order of their tabs.
@@ -193,7 +197,8 @@ impl AppState {
             layout_mode: LayoutMode::Auto,
             mouse_enabled: true,
             timestamps: true,
-            show_sidebar: true,
+            panels: Panels::default(),
+            known_window: None,
             tick_ms: 0,
             viewport_width: 80,
             viewport_height: 24,

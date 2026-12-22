@@ -1,6 +1,7 @@
 //! The ezCODE command: its arguments, the full-screen terminal UI, print mode, and JSON mode.
 
 mod args;
+mod branch;
 mod commands;
 mod headless;
 mod host;
@@ -211,6 +212,10 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.utc_offset = utc_offset();
     state.default_mode = cfg.permissions.mode;
     state.while_working = cfg.while_working;
+    state.panels.left = cfg.left_panel;
+    state.panels.right = cfg.right_panel;
+    state.known_window = cfg.context_window.map(|window| (state.view.model.clone(), window));
+    state.view.branch = branch::branch(cwd);
     if let Some(id) = &resume_id {
         state.open_session(id);
     }

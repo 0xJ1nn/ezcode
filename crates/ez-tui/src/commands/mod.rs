@@ -49,8 +49,10 @@ pub enum CommandId {
     Usage,
     /// Open Context screen.
     Context,
-    /// Toggle right context sidebar.
-    ToggleSidebar,
+    /// Show or hide the left panel.
+    ToggleLeft,
+    /// Show or hide the right panel.
+    ToggleRight,
     /// Open Loader gallery.
     Loaders,
     /// Open Settings screen.
@@ -230,13 +232,22 @@ pub const COMMANDS: &[CommandSpec] = &[
         description: "context contents and cost",
     },
     CommandSpec {
-        id: CommandId::ToggleSidebar,
+        id: CommandId::ToggleLeft,
         group: CommandGroup::View,
-        label: "toggle sidebar",
-        key: "alt+s",
-        click_target: "side:toggle",
+        label: "left panel",
+        key: "alt+b",
+        click_target: "side:left",
         slash: "",
-        description: "show or hide the sidebar",
+        description: "show or hide the left panel",
+    },
+    CommandSpec {
+        id: CommandId::ToggleRight,
+        group: CommandGroup::View,
+        label: "right panel",
+        key: "alt+s",
+        click_target: "side:right",
+        slash: "",
+        description: "show or hide the right panel",
     },
     CommandSpec {
         id: CommandId::Loaders,

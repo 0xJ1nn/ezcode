@@ -222,7 +222,8 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                 cache_read_tokens: 600,
             };
             state.view.cost_usd = 0.01;
-            state.view.context_percent = 12;
+            state.view.context_tokens = 24_000;
+            state.view.branch = Some("main".to_owned());
             state.tick_ms = 0;
             let mut first = TestBackend::new(width, height).buffer().clone();
             render(&mut first, Rect::new(0, 0, width, height), &mut state);

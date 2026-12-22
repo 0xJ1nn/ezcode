@@ -1,4 +1,4 @@
- ›ez  demo main                                                                 
+ ◧  ›ez  demo                                                                 ◨ 
  ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
 ╭│                                                                            │╮
 ││  Commands   Shortcuts                                                      ││
@@ -19,6 +19,6 @@
 ││ /login           providers and API keys                                    ││
 ╰│ /usage           tokens, cache hits, cost, time                            │╯
 ╭│                                                                            │╮
-││ ↓ 8 more                                                                   ││
+││ ↓ 9 more                                                                   ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
-  Build ▾   fake ▾                                                $0.00    /  ? 
+  Build ▾   fake ▾                                          / commands   ? help 

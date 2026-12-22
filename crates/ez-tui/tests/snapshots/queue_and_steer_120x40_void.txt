@@ -1,12 +1,12 @@
- ›ez▌ ~/checkout main                                                                                                   
-  ⠋ add billing webhooks ×    +                                                          ╭─ now · working ───────── × ─╮
-╭─━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────── turn 1 ─╮│4% context           turn 1  │
-│                                                                                       ││                             │
-│   › add billing webhooks                                                              │╰─────────────────────────────╯
-│                                                                                       │╭─ context ───────── compact ─╮
-│                                                                                       ││▕━━━━━━━━━━━━ 4%             │
-│ ⠋ working                                                                 esc to stop ││fake/scripted                │
+ ◧  ›ez▌ ~/checkout                                                                                                   ◨ 
+  ⠋ add billing webhooks ×    +                                                          ╭─ now · working ─────────────╮
+╭─━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
 │                                                                                       │╰─────────────────────────────╯
+│   › add billing webhooks                                                              │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│ ⠋ working                                                                 esc to stop │                               
+│                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
@@ -37,4 +37,4 @@
 ╭───────────────────────────────────────────────────────────────────────────────────────╮                               
 │ ez › add a retry test for bad signatures▌                                             │                               
 ╰──────────────────────────────────────────────────────────  ⏎ queue   steer  steer now ╯                               
-  Build ▾   scripted ▾                                                       ━━━━━━━━ 4%   $0.00    / commands   ? help 
+  Build ▾   scripted ▾                                                                              / commands   ? help 

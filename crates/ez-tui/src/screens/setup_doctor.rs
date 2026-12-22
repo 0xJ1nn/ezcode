@@ -3,7 +3,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{put_str, rounded_box};
+use crate::kit::{fmt_short, put_str, rounded_box};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::theme::Palette;
@@ -56,22 +56,25 @@ pub fn draw_doctor(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
 
 /// Formats the plain-text exit recap printed into shell scrollback after quitting.
 pub fn format_exit_recap(state: &AppState) -> String {
-    let total_tok = state.view.usage.input_tokens + state.view.usage.output_tokens + state.view.usage.cache_read_tokens;
-    let denom = state.view.usage.input_tokens + state.view.usage.cache_read_tokens;
-    let hit = if denom == 0 {
-        0.0
-    } else {
-        (state.view.usage.cache_read_tokens as f64 / denom as f64) * 100.0
-    };
+    let view = &state.view;
+    if view.turns() == 0 {
+        return String::new();
+    }
+    let usage = view.usage;
+    let mut tokens = fmt_short(usage.input_tokens + usage.output_tokens + usage.cache_read_tokens);
+    if let Some(cached) = view.cache_percent() {
+        tokens.push_str(&format!(" · {cached}% from cache"));
+    }
+    if let Some(cost) = view.cost() {
+        tokens.push_str(&format!(" · ${cost:.4}"));
+    }
     format!(
-        "›ez session ended · {}\n  model     {}/{}\n  tokens    {} ({:.0}% cache hits) · ${:.4}\n  turns     {}\n",
-        state.view.title,
-        state.view.model.provider,
-        state.view.model.id,
-        total_tok,
-        hit,
-        state.view.cost_usd,
-        state.view.turns()
+        "›ez session ended · {}\n  model     {}/{}\n  tokens    {tokens}\n  turns     {}\n  go on     ez --resume {}\n",
+        view.title,
+        view.model.provider,
+        view.model.id,
+        view.turns(),
+        view.id
     )
 }
 

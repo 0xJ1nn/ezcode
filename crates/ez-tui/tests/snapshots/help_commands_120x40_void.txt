@@ -1,23 +1,23 @@
- ›ez  ~/demo main                                                                                                       
-  · new session ×    +                                                                   ╭─ now · ready ─────────── × ─╮
-╭─━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────── turn 1 ─╮│· your turn          turn 1  │
+ ◧  ›ez  ~/demo                                                                                                       ◨ 
+  · new session ×    +                                                                   ╭─ now · ready ───────────────╮
+╭─━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
 │         ╭─ help ─────────────────────────────────────────────────────────────────────────────── esc close ─╮─────────╯
-│   › Make│                                                                                                  │compact ─╮
-│         │  Commands   Shortcuts                                                                            │         │
-│         │                                                                                                  │         │
-│         │   ▌search commands                                                                               │─────────╯
+│   › Make│                                                                                                  │          
+│         │  Commands   Shortcuts                                                                            │          
+│         │                                                                                                  │          
+│         │   ▌search commands                                                                               │          
 │         │                                                                                                  │          
 │         │ commands         open the command palette        /login           providers and API keys         │          
 │         │ /rewind          undo files and chat to a turn   /usage           tokens, cache hits, cost, time │          
 │         │ /models          pick a model or provider        home             go back to Home                │          
 │         │ /new             start a fresh session           /context         context contents and cost      │          
-│         │ /sessions        pick a past session             toggle sidebar   show or hide the sidebar       │          
-│         │ find in session  find in the transcript          /loaders         preview every loader animation │          
-│         │ /compact         summarise to free context       /settings        every setting                  │          
-│         │ cycle mode       go to the next mode             /keys            help, commands and shortcuts   │          
-│         │ /ask             ask before every change         /doctor          check the terminal and setup   │          
-│         │ /build           edit, ask before commands       /quit            leave; the session is saved    │          
-│         │ /auto            never ask, run everything                                                       │          
+│         │ /sessions        pick a past session             left panel       show or hide the left panel    │          
+│         │ find in session  find in the transcript          right panel      show or hide the right panel   │          
+│         │ /compact         summarise to free context       /loaders         preview every loader animation │          
+│         │ cycle mode       go to the next mode             /settings        every setting                  │          
+│         │ /ask             ask before every change         /keys            help, commands and shortcuts   │          
+│         │ /build           edit, ask before commands       /doctor          check the terminal and setup   │          
+│         │ /auto            never ask, run everything       /quit            leave; the session is saved    │          
 │         │                                                                                                  │          
 │         │                                                                                                  │          
 │         │                                                                                                  │          
@@ -37,4 +37,4 @@
 ╭─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯          
 │ ez › ▌ask for anything                                                                │                               
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
-  Build ▾   fake ▾                                                           ━━━━━━━━ 4%   $0.00    / commands   ? help 
+  Build ▾   fake ▾                                                                                  / commands   ? help 

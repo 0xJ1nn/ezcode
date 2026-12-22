@@ -8,6 +8,7 @@ use ez_tui::{SessionAction, UiUpdate};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::branch::branch;
 use crate::host::answers::Answers;
 use crate::host::list_sessions;
 use crate::providers::{Connected, connect};
@@ -60,6 +61,9 @@ impl Runner {
     /// Works until the tab is closed.
     pub(super) async fn run(mut self, mut actions: mpsc::UnboundedReceiver<SessionAction>) {
         loop {
+            // A turn can change the branch, and so can the user between turns.
+            let branch = branch(&self.session.cwd);
+            let _ = self.updates.send(UiUpdate::Branch(self.session.id.clone(), branch));
             let action = match self.later.pop_front() {
                 Some(action) => action,
                 None => match actions.recv().await {

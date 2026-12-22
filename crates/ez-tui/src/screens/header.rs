@@ -15,6 +15,21 @@ pub fn spin_glyph(state: &AppState) -> String {
     crate::kit::spin_glyph(state.motion, state.tick_ms)
 }
 
+/// The header of a session: the same row, with a button for the side panel at each end.
+pub fn draw_session_header(buf: &mut Buffer, area: Rect, state: &mut AppState, shown: (bool, bool), pal: Palette) {
+    let inner = Rect::new(area.x + 3, area.y, area.width.saturating_sub(6), area.height);
+    draw_header(buf, inner, state, pal);
+    let look = |on: bool| if on { pal.ink() } else { pal.line() };
+    let right = area.right().saturating_sub(2);
+    fill(buf, Rect::new(area.x, area.y, 3, 1), pal.ink());
+    fill(buf, Rect::new(inner.right(), area.y, 3, 1), pal.ink());
+    put_str(buf, area.x + 1, area.y, 1, "◧", look(shown.0));
+    put_str(buf, right, area.y, 1, "◨", look(shown.1));
+    // Wider than the sign, so it is easy to hit.
+    state.add_hit(Rect::new(area.x, area.y, 3, 1), "side:left");
+    state.add_hit(Rect::new(inner.right(), area.y, 3, 1), "side:right");
+}
+
 /// Renders the single-row top header: brand, folder, branch, errors and needs you.
 pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     let tier = SizeTier::resolve(area.width, state.layout_mode);
@@ -39,14 +54,9 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     x = put_str(buf, x, area.y, folder.chars().count() as u16, &folder, pal.text());
     state.add_hit(Rect::new(fx, area.y, x.saturating_sub(fx), 1), "header:folder");
     x += 1;
-    put_str(
-        buf,
-        x,
-        area.y,
-        state.view.branch.chars().count() as u16,
-        &state.view.branch,
-        pal.vio(),
-    );
+    if let Some(branch) = &state.view.branch {
+        put_str(buf, x, area.y, branch.chars().count() as u16, branch, pal.vio());
+    }
     let mut right: Vec<(String, ratatui::style::Style)> = Vec::new();
     let has_error = matches!(state.view.transcript.last(), Some(TranscriptItem::Error { .. }));
     if has_error {

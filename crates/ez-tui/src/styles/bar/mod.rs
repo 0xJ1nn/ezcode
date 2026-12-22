@@ -4,6 +4,7 @@ pub mod chips;
 pub mod labels;
 pub mod mode;
 mod mode_menu;
+mod numbers;
 pub mod prompt;
 pub mod words;
 
@@ -11,7 +12,7 @@ use ez_core::BarStyle;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{fill, meter_segs, put_segs, put_str, seg_len};
+use crate::kit::{fill, put_segs, seg_len};
 use crate::modes;
 use crate::store::AppState;
 use crate::styles::{DrawCtx, StyleEntry, Styles};
@@ -126,9 +127,10 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     );
     let dials = dials(state);
     let x = area.x + 1;
-    let _ = style.draw(ctx, x, y, &dials);
+    let end = style.draw(ctx, x, y, &dials);
+    let from = if style.in_prompt() { x } else { end };
     let rects = style.dial_rects(x, y, &dials, area.width);
-    let right_hits = draw_right(ctx, state, y);
+    let right_hits = numbers::draw(ctx, state, y, from);
     let control_x = rects.iter().find(|(_, id)| *id == "mode").map_or(x, |(rect, _)| rect.x);
     for (rect, target) in rects {
         state.add_hit(rect, format!("bar:{target}"));
@@ -137,51 +139,6 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
         state.add_hit(rect, target);
     }
     mode_menu::draw(ctx, state, area, control_x, height);
-}
-
-fn draw_right(ctx: &mut DrawCtx, state: &AppState, y: u16) -> Vec<(Rect, &'static str)> {
-    let pal = ctx.pal;
-    let width = ctx.width;
-    let wide = width >= 100;
-    let mut segs: Vec<(String, Style, Option<&'static str>)> = Vec::new();
-    if wide {
-        let ratio = f64::from(state.view.context_percent.min(100)) / 100.0;
-        for (text, style) in meter_segs(ratio, 8, pal) {
-            segs.push((text, style, Some("header:ctx")));
-        }
-        segs.push((
-            format!(" {}%   ", state.view.context_percent),
-            pal.text(),
-            Some("header:ctx"),
-        ));
-    }
-    segs.push((format!("${:.2}", state.view.cost_usd), pal.ok(), Some("stage:cost")));
-    segs.push(("    ".to_owned(), pal.text(), None));
-    segs.push(("/".to_owned(), pal.ink_bold(), Some("key:palette")));
-    segs.push((
-        if wide { " commands   " } else { "  " }.to_owned(),
-        pal.dim(),
-        Some("key:palette"),
-    ));
-    segs.push(("?".to_owned(), pal.ink_bold(), Some("key:keys")));
-    segs.push((if wide { " help" } else { "" }.to_owned(), pal.dim(), Some("key:keys")));
-    let total = segs.iter().map(|(text, _, _)| text.chars().count()).sum::<usize>() as u16;
-    let mut cx = (ctx.buf.area.right().saturating_sub(1))
-        .saturating_sub(total)
-        .max(ctx.buf.area.left());
-    let mut hits = Vec::new();
-    for (text, style, target) in segs {
-        let len = text.chars().count() as u16;
-        if len == 0 {
-            continue;
-        }
-        put_str(ctx.buf, cx, y, len, &text, style);
-        if let Some(target) = target {
-            hits.push((Rect::new(cx, y, len, 1), target));
-        }
-        cx = cx.saturating_add(len);
-    }
-    hits
 }
 
 /// Draws dial words at a position and returns the next cell.

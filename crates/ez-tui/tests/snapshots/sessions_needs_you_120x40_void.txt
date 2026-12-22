@@ -1,11 +1,11 @@
- ›ez  ~/checkout main                                                                                     ● 1 needs you 
-  ● upgrade to node 22   · billing webhooks ×    +                                       ╭─ now · ready ─────────── × ─╮
-╭────────────────────────━━━━━━━━━━━━━━━━━━━━────────────────────────────────── turn 1 ─╮│· your turn          turn 1  │
+ ◧  ›ez  ~/checkout                                                                                    ● 1 needs you  ◨ 
+  ● upgrade to node 22   · billing webhooks ×    +                                       ╭─ now · ready ───────────────╮
+╭────────────────────────━━━━━━━━━━━━━━━━━━━━────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
 │                                                                                       │╰─────────────────────────────╯
-│   › billing webhooks                                                                  │╭─ context ───────── compact ─╮
-│                                                                                       ││▕━━━━━━━━━━━━ 4%             │
-│                                                                                       ││fake/scripted                │
-│ ⠋ ready                                                                   esc to stop │╰─────────────────────────────╯
+│   › billing webhooks                                                                  │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│ ⠋ ready                                                                   esc to stop │                               
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
@@ -37,4 +37,4 @@
 ╭───────────────────────────────────────────────────────────────────────────────────────╮                               
 │ ez › ▌ask for anything                                                                │                               
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
-  Build ▾   scripted ▾                                                       ━━━━━━━━ 4%   $0.00    / commands   ? help 
+  Build ▾   scripted ▾                                                                              / commands   ? help 
