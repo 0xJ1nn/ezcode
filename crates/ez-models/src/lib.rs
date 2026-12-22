@@ -10,6 +10,7 @@ mod chat_decoder;
 mod chat_request;
 mod chat_usage;
 pub mod gemini;
+mod http;
 pub mod mistral;
 pub mod openai_chat;
 pub mod openai_responses;

@@ -11,7 +11,7 @@ pub struct Question {
     pub target: String,
     /// The rest of what it would do, line by line: the message of a commit, the text of an edit.
     pub detail: Vec<String>,
-    /// True when it was suggested by content nobody vouches for, so "always" is not offered.
+    /// True when the model read a web page earlier in this turn, so "always" is not offered.
     pub untrusted: bool,
 }
 

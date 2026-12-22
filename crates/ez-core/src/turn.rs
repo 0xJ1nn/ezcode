@@ -202,7 +202,7 @@ impl Session {
                 name: &call.name,
                 input: &call.input,
                 cwd: &self.cwd,
-                untrusted: false,
+                untrusted: self.read_a_page,
             },
         );
         match decision {
@@ -231,7 +231,9 @@ impl Session {
         if let Some(path) = &tracked {
             self.checkpoints.record_before(path);
         }
-        let result = tools.execute(&call.name, call.input, self.place(cancel)).await;
+        let name = call.name;
+        let result = tools.execute(&name, call.input, self.place(cancel)).await;
+        self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
         if let Some(path) = &tracked {
             self.checkpoints.record_after(path);
             self.emit_files();

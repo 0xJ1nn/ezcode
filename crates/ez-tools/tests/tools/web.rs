@@ -88,3 +88,28 @@ fn the_schema_describes_the_action_variants() {
     let schema = WebTool::new().input_schema();
     assert!(matches!(schema.get("oneOf"), Some(Value::Array(_))), "{schema}");
 }
+
+#[tokio::test]
+async fn a_redirect_to_another_site_is_reported_not_followed() {
+    let dir = TempDir::new("web-redirect");
+    let inner = serve_once("text/plain", "200 OK", "internal page");
+    let moved: &'static str =
+        Box::leak(format!("302 Found\r\nLocation: {}/x", inner.replace("127.0.0.1", "localhost")).into_boxed_str());
+    let base = serve_once("text/plain", moved, "");
+    let result = WebTool::new()
+        .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
+        .await;
+    assert_error(&result, "moved to http://localhost");
+}
+
+#[tokio::test]
+async fn a_name_in_front_of_the_host_is_refused() {
+    let dir = TempDir::new("web-userinfo");
+    let result = WebTool::new()
+        .run(
+            json!({ "action": "fetch", "url": "https://docs.rs@127.0.0.1/x" }),
+            &context(&dir.path),
+        )
+        .await;
+    assert_error(&result, "a name in front of its host");
+}

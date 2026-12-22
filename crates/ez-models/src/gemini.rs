@@ -4,18 +4,16 @@ use std::collections::VecDeque;
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use ez_protocol::{Event, TokenUsage, ToolResult};
 use futures_core::Stream;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use crate::http;
 use crate::provider::{Message, Provider, Request};
 use crate::refusal::refusal;
 use crate::sse::SseParser;
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Google Gemini API provider using Server-Sent Events.
 #[derive(Clone)]
@@ -33,7 +31,7 @@ impl GoogleGemini {
         base_url: impl Into<String>,
         api_key: impl Into<String>,
     ) -> Result<Self, reqwest::Error> {
-        let client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT).build()?;
+        let client = http::client()?;
         Ok(Self {
             provider: provider.into(),
             base_url: base_url.into(),

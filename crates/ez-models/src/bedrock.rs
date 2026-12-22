@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use ez_protocol::{Event, TokenUsage, ToolResult};
 use futures_core::Stream;
@@ -12,10 +11,9 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use crate::call_input::call_input;
+use crate::http;
 use crate::provider::{Message, Provider, Request};
 use crate::refusal::refusal;
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// AWS Bedrock Converse Stream provider using `AWS_BEARER_TOKEN_BEDROCK` authentication.
 #[derive(Clone)]
@@ -29,7 +27,7 @@ pub struct BedrockConverse {
 impl BedrockConverse {
     /// Creates a provider for the given AWS region and Bedrock API bearer token.
     pub fn new(region: impl Into<String>, bearer_token: impl Into<String>) -> Result<Self, reqwest::Error> {
-        let client = reqwest::Client::builder().connect_timeout(CONNECT_TIMEOUT).build()?;
+        let client = http::client()?;
         Ok(Self {
             region: region.into(),
             base_url: None,

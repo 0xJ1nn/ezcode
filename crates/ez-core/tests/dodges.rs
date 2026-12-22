@@ -202,3 +202,38 @@ fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
     let _ = std::fs::remove_dir_all(folder.0.join("project/.git"));
     assert!(load_agents_md(None, &folder.0.join("project")).is_empty());
 }
+
+#[test]
+fn a_rule_for_a_site_covers_that_site_only() {
+    let rules = PermissionRules {
+        mode: PermissionMode::Build,
+        allow: vec!["https://docs.rs/*".to_owned(), "https://*.python.org/*".to_owned()],
+        deny: vec!["https://evil.test/*".to_owned()],
+    };
+    let open = |url: &str| {
+        let input = json!({ "action": "fetch", "url": url });
+        let call = CallCheck {
+            name: "web",
+            input: &input,
+            cwd: Path::new("/tmp/project"),
+            untrusted: false,
+        };
+        check_permission(&rules, call)
+    };
+    for url in [
+        "https://docs.rs/serde",
+        "https://DOCS.rs/serde",
+        "https://docs.python.org/3/",
+    ] {
+        assert_eq!(open(url), Decision::Allow, "{url}");
+    }
+    for url in [
+        "https://docs.rs@evil.example/",
+        "https://docs.rs.evil.example/",
+        "https://evil.example/?.python.org/",
+        "http://docs.rs/serde",
+    ] {
+        assert!(matches!(open(url), Decision::Ask(_)), "{url}");
+    }
+    assert!(matches!(open("HTTPS://EVIL.test/x"), Decision::Deny { .. }));
+}
