@@ -19,6 +19,11 @@ pub(crate) fn subject(name: &str, input: &Value) -> String {
             (Some(only), None) | (None, Some(only)) => only.to_owned(),
             (None, None) => String::new(),
         },
+        "skill" => [field("name"), field("arguments")]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" "),
         "git" => [field("action"), field("path")]
             .into_iter()
             .flatten()

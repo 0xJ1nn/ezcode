@@ -78,13 +78,34 @@ pub(crate) async fn read_text(ctx: &Context, path: &str) -> Result<(PathBuf, Vec
     Ok((file, bytes))
 }
 
-/// The text of a file to read: one of the project, or output a tool saved because it was too long.
+/// The text of a file to read: one of the project, of a folder the call may read too, or output a tool saved
+/// because it was too long.
 pub(crate) async fn read_only(ctx: &Context, path: &str) -> Result<Vec<u8>, String> {
     let file = match shell_output::saved(path).await {
         Some(file) => file,
-        None => existing(ctx, path).await?,
+        None => match elsewhere(ctx, path).await {
+            Some(file) => file,
+            None => existing(ctx, path).await?,
+        },
     };
     text_of(&file, path).await
+}
+
+/// The file behind an absolute path in one of the call's readable folders, links resolved.
+async fn elsewhere(ctx: &Context, path: &str) -> Option<PathBuf> {
+    if !Path::new(path).is_absolute() {
+        return None;
+    }
+    let file = tokio::fs::canonicalize(path).await.ok()?;
+    for folder in &ctx.readable {
+        if tokio::fs::canonicalize(folder)
+            .await
+            .is_ok_and(|folder| file.starts_with(folder))
+        {
+            return Some(file);
+        }
+    }
+    None
 }
 
 async fn text_of(file: &Path, path: &str) -> Result<Vec<u8>, String> {

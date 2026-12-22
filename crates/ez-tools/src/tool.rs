@@ -18,6 +18,8 @@ pub struct Context {
     pub cwd: PathBuf,
     /// Cancelled when the user stops the turn, so a long call can stop early.
     pub cancel: CancellationToken,
+    /// Folders outside the project the read tool opens files from, such as those of skills.
+    pub readable: Vec<PathBuf>,
     /// Files a tool passes over when it comes across them.
     pub closed: ClosedFiles,
     /// The sandbox a command runs in. Without one it has the rights of the user.

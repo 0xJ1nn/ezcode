@@ -225,3 +225,38 @@ fn every_key_in_the_registry_runs_its_command() {
         assert_eq!(state.last_command, Some(spec.id), "{} on {}", spec.label, spec.key);
     }
 }
+
+#[test]
+fn skills_join_the_list_after_commands_and_are_sent_as_a_message() {
+    let row = |name: &str, note: &str| (name.to_owned(), note.to_owned());
+    let mut state = new_state(Screen::Session);
+    state.skills = vec![
+        row("/release", "Ship a version."),
+        row("/models", "Hidden by the command."),
+    ];
+    type_text(&mut state, "/rel");
+    let text = render_text(&mut state, 120, 40);
+    assert!(text.contains("/release") && text.contains("Ship a version."), "{text}");
+    press(&mut state, KeyCode::Tab);
+    assert_eq!(state.view.input, "/release ", "there is room for a word more");
+    type_text(&mut state, "1.2");
+    press(&mut state, KeyCode::Enter);
+    let sent = |text: &str| {
+        let prompt = ez_tui::SessionAction::Prompt(text.to_owned());
+        ez_tui::UiAction::Session(String::new(), prompt)
+    };
+    let last = |state: &ez_tui::AppState| match state.pending_actions.last() {
+        Some(ez_tui::UiAction::Session(_, action)) => Some(ez_tui::UiAction::Session(String::new(), action.clone())),
+        _ => None,
+    };
+    assert_eq!(last(&state), Some(sent("/release 1.2")));
+    // The session's own skills count once it is there.
+    let mut state = new_state(Screen::Session);
+    state.skills = vec![row("/release", "Ship a version.")];
+    state.view.skills = Some(vec![row("/deploy", "Put it online.")]);
+    type_text(&mut state, "/dep");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(last(&state), Some(sent("/deploy")));
+    type_text(&mut state, "/rel");
+    assert!(!render_text(&mut state, 120, 40).contains("Ship a version."));
+}

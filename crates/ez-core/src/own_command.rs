@@ -1,8 +1,8 @@
-//! A command the user runs from the prompt. The model sees it and what it printed.
+//! What the user runs from the prompt: a command, or a skill. The model sees it and what it printed.
 
 use ez_models::{Message, ToolCall};
 use ez_protocol::{Event, MemberState, ToolResult};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::permissions::{CallCheck, Decision, check_permission};
@@ -17,12 +17,27 @@ impl Session {
     /// Runs a command the user typed. It is not asked about, since the user just wrote it, but a deny
     /// rule still holds.
     pub async fn run_command<T: ToolExecutor>(&mut self, command: &str, tools: &T, cancel: CancellationToken) {
-        self.begin_turn(&format!("! {command}"));
+        let input = json!({ "command": command, "timeout_seconds": TIMEOUT });
+        self.call_for_user(&format!("! {command}"), "shell", input, tools, cancel)
+            .await;
+        self.emit_status(MemberState::Idle);
+    }
+
+    /// Opens a turn with a call the user made, as if the model had made it. The model reads the result.
+    pub async fn call_for_user<T: ToolExecutor>(
+        &mut self,
+        text: &str,
+        name: &str,
+        input: Value,
+        tools: &T,
+        cancel: CancellationToken,
+    ) {
+        self.begin_turn(text);
         self.emit_status(MemberState::Tool);
         let call = ToolCall {
             call_id: format!("own-{}", self.next_message_id()),
-            name: "shell".to_owned(),
-            input: json!({ "command": command, "timeout_seconds": TIMEOUT }),
+            name: name.to_owned(),
+            input,
         };
         self.emit(Event::ToolCall {
             session_id: self.id.clone(),
@@ -45,7 +60,7 @@ impl Session {
         let result = match check_permission(&self.controls.rules(), check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
-                let before = self.look().await;
+                let before = if name == "shell" { self.look().await } else { None };
                 let place = self.place(&cancel, false, SiteDesk::closed());
                 let result = tools.execute(&call.name, call.input.clone(), place).await;
                 self.note_changes(before).await;
@@ -53,6 +68,5 @@ impl Session {
             }
         };
         self.answer(call.call_id, result);
-        self.emit_status(MemberState::Idle);
     }
 }

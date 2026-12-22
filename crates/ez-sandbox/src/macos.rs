@@ -70,6 +70,9 @@ fn profile(fence: &Fence) -> String {
     for place in keys(&fence.home) {
         rules.push(format!("(deny file-read* file-write* (subpath {}))", text(&place)));
     }
+    for place in fence.readable.iter().filter_map(|place| place.canonicalize().ok()) {
+        rules.push(format!("(allow file-read* (subpath {}))", text(&place)));
+    }
     for rule in &fence.closed {
         let rule = rule.replace(['"', '\n'], "*");
         let whole = pattern(&rule);

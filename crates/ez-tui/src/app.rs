@@ -179,6 +179,12 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
                     view.rewind_points = points;
                 }
             }
+            UiUpdate::Skills(None, skills) => state.skills = skills,
+            UiUpdate::Skills(Some(id), skills) => {
+                if let Some(view) = state.session_mut(&id) {
+                    view.skills = Some(skills);
+                }
+            }
             UiUpdate::Catalog(catalog) => {
                 state.catalog = catalog;
                 state.keep_own_model();

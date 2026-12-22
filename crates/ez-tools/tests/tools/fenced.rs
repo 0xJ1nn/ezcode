@@ -15,6 +15,7 @@ async fn a_fenced_command_waits_for_an_answer_without_losing_its_time() {
         ctx.fence = Some(ez_sandbox::Fence {
             root: dir.path.clone(),
             home: dir.path.join("home"),
+            readable: Vec::new(),
             temporary: Vec::new(),
             closed: Vec::new(),
             proxy: None,

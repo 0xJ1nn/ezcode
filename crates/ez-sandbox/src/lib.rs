@@ -41,6 +41,8 @@ pub struct Fence {
     pub root: PathBuf,
     /// The user's home folder. The places in it that hold keys cannot be read.
     pub home: PathBuf,
+    /// Folders that can be read although they lie in a place with keys, such as the user's skills.
+    pub readable: Vec<PathBuf>,
     /// Folders for temporary files, which commands may change too. See [`temporary_folders`].
     pub temporary: Vec<PathBuf>,
     /// Files of the project a rule keeps closed, as patterns from its root. `*` stands for anything.

@@ -540,6 +540,7 @@ dependencies = [
  "ez-models",
  "ez-protocol",
  "ez-sandbox",
+ "ez-skills",
  "ez-tools",
  "ez-tui",
  "futures-core",
@@ -602,6 +603,19 @@ name = "ez-sandbox"
 version = "0.1.0"
 dependencies = [
  "tokio",
+]
+
+[[package]]
+name = "ez-skills"
+version = "0.1.0"
+dependencies = [
+ "ez-protocol",
+ "ez-tools",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

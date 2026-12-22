@@ -182,7 +182,10 @@ fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
             let Some(cmd) = all.get(state.view.slash_pick.min(all.len().saturating_sub(1))) else {
                 return true;
             };
-            state.view.input = cmd.slash.to_owned();
+            // A skill may want a word more, so there is room for it.
+            let after = if cmd.command.is_some() { "" } else { " " };
+            let text = format!("{}{after}", cmd.name);
+            state.view.input = text;
             state.view.input_cursor = state.view.input.chars().count();
             state.view.pastes.clear();
             state.history_idx = None;
@@ -198,9 +201,8 @@ fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
             let Some(cmd) = all.get(state.view.slash_pick.min(all.len().saturating_sub(1))) else {
                 return true;
             };
-            let id = cmd.id;
-            state.clear_input();
-            state.run_command(id);
+            let (name, command) = (cmd.name.to_owned(), cmd.command);
+            state.choose(&name, command);
             true
         }
         _ => false,
@@ -291,9 +293,8 @@ fn handle_enter(state: &mut AppState, how: Send) {
     if prompt_screen(state.screen)
         && let Some(cmd) = slash::selected(state)
     {
-        let id = cmd.id;
-        state.clear_input();
-        state.run_command(id);
+        let (name, command) = (cmd.name.to_owned(), cmd.command);
+        state.choose(&name, command);
         return;
     }
     let trimmed = state.view.input.trim().to_owned();

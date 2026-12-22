@@ -7,6 +7,7 @@ use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_closed};
 use ez_models::ToolSpec;
 use ez_protocol::ToolResult;
 use ez_sandbox::{Fence, temporary_folders};
+use ez_skills::{Skill, SkillTool};
 #[cfg(unix)]
 use ez_tools::ShellTool;
 use ez_tools::{
@@ -18,6 +19,22 @@ use serde_json::Value;
 #[derive(Debug, Default, Clone)]
 pub struct BuiltinTools {
     web: WebTool,
+    skill: SkillTool,
+}
+
+impl BuiltinTools {
+    /// The tools of a session with these skills.
+    pub fn with_skills(skills: Vec<Skill>) -> Self {
+        Self {
+            web: WebTool::default(),
+            skill: SkillTool::new(skills),
+        }
+    }
+
+    /// The skills a session can open.
+    pub fn skills(&self) -> &[Skill] {
+        self.skill.skills()
+    }
 }
 
 impl ToolExecutor for BuiltinTools {
@@ -33,6 +50,10 @@ impl ToolExecutor for BuiltinTools {
         ];
         #[cfg(unix)]
         specs.push(spec_for(&ShellTool));
+        // A tool that opens nothing would only cost tokens.
+        if !self.skills().is_empty() {
+            specs.push(spec_for(&self.skill));
+        }
         specs
     }
 
@@ -44,9 +65,11 @@ impl ToolExecutor for BuiltinTools {
             fenced,
             sites,
         } = place;
+        let readable: Vec<PathBuf> = self.skills().iter().map(|skill| skill.folder.clone()).collect();
         let fence = fenced.then(|| Fence {
             root: cwd.clone(),
             home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+            readable: readable.clone(),
             temporary: temporary_folders(),
             closed: closed_patterns(&rules),
             proxy: None,
@@ -55,6 +78,7 @@ impl ToolExecutor for BuiltinTools {
         let ctx = Context {
             cwd,
             cancel,
+            readable,
             closed,
             fence,
             sites: Some(Sites::new(Arc::new(move |site| {
@@ -70,6 +94,7 @@ impl ToolExecutor for BuiltinTools {
             "git" => GitTool.run(input, &ctx).await,
             "web" => self.web.run(input, &ctx).await,
             "todo" => TodoTool.run(input, &ctx).await,
+            "skill" => self.skill.run(input, &ctx).await,
             #[cfg(unix)]
             "shell" => ShellTool.run(input, &ctx).await,
             other => ToolResult::Error {
