@@ -211,6 +211,7 @@ impl SessionView {
                 });
             }
             Event::FilesChanged { files, .. } => self.files = files,
+            Event::ReplyKept { .. } => {}
             Event::ModelSwitched { model, .. } => {
                 let notice = switch_model(&self.model, &model, self.usage.cache_read_tokens);
                 self.model = model;

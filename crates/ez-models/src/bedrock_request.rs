@@ -4,6 +4,7 @@ use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
 use crate::provider::{Message, Request};
+use crate::turns::add_turn;
 
 /// Builds a Bedrock Converse JSON request body.
 pub fn bedrock_body(request: &Request) -> Value {
@@ -12,11 +13,8 @@ pub fn bedrock_body(request: &Request) -> Value {
     for message in &request.messages {
         match message {
             Message::System { text } => system.push(json!({ "text": text })),
-            Message::User { text } => messages.push(json!({
-                "role": "user",
-                "content": [{ "text": text }],
-            })),
-            Message::Model { text, calls } => {
+            Message::User { text } => add_turn(&mut messages, "user", "content", vec![json!({ "text": text })]),
+            Message::Model { text, calls, .. } => {
                 let mut content = Vec::new();
                 if !text.is_empty() {
                     content.push(json!({ "text": text }));
@@ -30,7 +28,7 @@ pub fn bedrock_body(request: &Request) -> Value {
                         }
                     }));
                 }
-                messages.push(json!({ "role": "assistant", "content": content }));
+                add_turn(&mut messages, "assistant", "content", content);
             }
             Message::Tool { call_id, result } => {
                 let (text, status) = match result {
@@ -40,16 +38,18 @@ pub fn bedrock_body(request: &Request) -> Value {
                     },
                     ToolResult::Error { message } => (message.clone(), "error"),
                 };
-                messages.push(json!({
-                    "role": "user",
-                    "content": [{
+                add_turn(
+                    &mut messages,
+                    "user",
+                    "content",
+                    vec![json!({
                         "toolResult": {
                             "toolUseId": call_id,
                             "content": [{ "text": text }],
                             "status": status,
                         }
-                    }],
-                }));
+                    })],
+                );
             }
         }
     }

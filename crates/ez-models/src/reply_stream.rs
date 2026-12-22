@@ -4,7 +4,7 @@ use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use ez_protocol::Event;
+use ez_protocol::{Event, ModelId};
 use futures_core::Stream;
 use tokio::sync::mpsc;
 
@@ -18,12 +18,14 @@ const WAITING: usize = 64;
 pub(crate) fn reply_stream<D>(
     provider: &str,
     key: &str,
+    model: &ModelId,
     request: reqwest::RequestBuilder,
-    decoder: D,
+    mut decoder: D,
 ) -> impl Stream<Item = Event> + Send + use<D>
 where
     D: ReplyDecoder + Send + 'static,
 {
+    decoder.reply().model = Some(model.clone());
     let (sender, receiver) = mpsc::channel(WAITING);
     tokio::spawn(run(provider.to_owned(), key.to_owned(), request, decoder, sender));
     Events { receiver }

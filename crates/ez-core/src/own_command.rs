@@ -32,6 +32,7 @@ impl Session {
         self.messages.push(Message::Model {
             text: String::new(),
             calls: vec![call.clone()],
+            kept: None,
         });
         let check = CallCheck {
             name: &call.name,

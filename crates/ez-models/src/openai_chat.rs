@@ -64,7 +64,13 @@ impl OpenAiChat {
 impl Provider for OpenAiChat {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
         let decoder = ChatDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
+        reply_stream(
+            &self.provider,
+            &self.api_key,
+            &request.model,
+            self.build_request(&request),
+            decoder,
+        )
     }
 }
 

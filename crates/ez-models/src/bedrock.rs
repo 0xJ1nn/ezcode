@@ -59,7 +59,13 @@ impl BedrockConverse {
 impl Provider for BedrockConverse {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
         let decoder = BedrockDecoder::new(&request.session_id, &request.message_id);
-        reply_stream("bedrock", &self.bearer_token, self.build_request(&request), decoder)
+        reply_stream(
+            "bedrock",
+            &self.bearer_token,
+            &request.model,
+            self.build_request(&request),
+            decoder,
+        )
     }
 }
 
@@ -131,7 +137,7 @@ impl BedrockDecoder {
                 output_tokens: get("outputTokens"),
                 cache_read_tokens: get("cacheReadInputTokens"),
             };
-            self.reply.complete(std::mem::take(&mut self.calls).into_values());
+            self.reply.complete(std::mem::take(&mut self.calls).into_values(), None);
         }
     }
 }

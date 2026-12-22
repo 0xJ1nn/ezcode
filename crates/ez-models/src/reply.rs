@@ -2,9 +2,10 @@
 
 use std::collections::VecDeque;
 
-use ez_protocol::{Event, TokenUsage};
+use ez_protocol::{Event, ModelId, TokenUsage};
+use serde_json::Value;
 
-use crate::call_input::call_input;
+use crate::call_input::{UNREADABLE, call_input};
 
 /// A tool call whose arguments are still arriving.
 #[derive(Debug, Default)]
@@ -27,6 +28,8 @@ pub struct ReplyEvents {
     pub(crate) usage: TokenUsage,
     /// Whether the reply hit the token limit.
     pub(crate) truncated: bool,
+    /// The model that replies, once the request is sent.
+    pub(crate) model: Option<ModelId>,
     finished: bool,
 }
 
@@ -47,6 +50,7 @@ impl ReplyEvents {
                 cache_read_tokens: 0,
             },
             truncated: false,
+            model: None,
             finished: false,
         }
     }
@@ -78,12 +82,15 @@ impl ReplyEvents {
         }
     }
 
-    /// Ends the reply: its tool calls in the order the model made them, then what it cost.
-    pub(crate) fn complete(&mut self, calls: impl IntoIterator<Item = PendingCall>) {
+    /// Ends the reply: its tool calls in the order the model made them, then what it cost. `kept` is the
+    /// reply in the provider's own form, for one that wants it back.
+    pub(crate) fn complete(&mut self, calls: impl IntoIterator<Item = PendingCall>, kept: Option<Value>) {
         if self.finished {
             return;
         }
         let mut events = Vec::new();
+        // A provider refuses a reply back that is cut short or holds a call it cannot read.
+        let mut whole = !self.truncated;
         for (index, call) in calls.into_iter().enumerate() {
             // A call cut short can still read as a complete one, so none of them is safe to run.
             if self.truncated {
@@ -98,11 +105,21 @@ impl ReplyEvents {
             } else {
                 call.id
             };
+            let input = call_input(&call.arguments);
+            whole &= input.get(UNREADABLE).is_none();
             events.push(Event::ToolCall {
                 session_id: self.session_id.clone(),
                 call_id,
                 name: call.name,
-                input: call_input(&call.arguments),
+                input,
+            });
+        }
+        if let (true, Some(model), Some(reply)) = (whole, self.model.clone(), kept) {
+            events.push(Event::ReplyKept {
+                session_id: self.session_id.clone(),
+                message_id: self.message_id.clone(),
+                model,
+                reply,
             });
         }
         events.push(Event::MessageDone {

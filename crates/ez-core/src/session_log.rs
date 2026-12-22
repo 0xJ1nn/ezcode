@@ -308,6 +308,7 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
             Event::ThinkingDelta { .. }
             | Event::MessageDelta { .. }
             | Event::MessageDone { .. }
+            | Event::ReplyKept { .. }
             | Event::Status { .. }
             | Event::ToolCall { .. }
             | Event::ToolResultEvent { .. }

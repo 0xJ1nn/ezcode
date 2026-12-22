@@ -7,6 +7,7 @@ use futures_core::Stream;
 use serde_json::Value;
 
 pub use crate::anthropic_request::anthropic_body;
+use crate::call_input::call_input;
 use crate::http;
 use crate::provider::{Provider, Request};
 use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
@@ -65,7 +66,13 @@ impl AnthropicMessages {
 impl Provider for AnthropicMessages {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
         let decoder = AnthropicDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
+        reply_stream(
+            &self.provider,
+            &self.api_key,
+            &request.model,
+            self.build_request(&request),
+            decoder,
+        )
     }
 }
 
@@ -73,6 +80,8 @@ impl Provider for AnthropicMessages {
 pub struct AnthropicDecoder {
     parser: SseParser,
     calls: BTreeMap<u64, PendingCall>,
+    /// Every block of the reply as it came, for sending signed thinking back.
+    blocks: BTreeMap<u64, Value>,
     reply: ReplyEvents,
 }
 
@@ -82,6 +91,7 @@ impl AnthropicDecoder {
         Self {
             parser: SseParser::new(),
             calls: BTreeMap::new(),
+            blocks: BTreeMap::new(),
             reply: ReplyEvents::new(provider, session_id, message_id),
         }
     }
@@ -114,7 +124,7 @@ impl AnthropicDecoder {
                 let stop = value.pointer("/delta/stop_reason").and_then(Value::as_str);
                 self.reply.truncated |= stop == Some("max_tokens");
             }
-            "message_stop" => self.reply.complete(std::mem::take(&mut self.calls).into_values()),
+            "message_stop" => self.complete(),
             "error" => {
                 let reason = value.pointer("/error/message").and_then(Value::as_str);
                 self.reply
@@ -135,6 +145,7 @@ impl AnthropicDecoder {
             call.id = text("id");
             call.name = text("name");
         }
+        self.blocks.insert(index, block.clone());
     }
 
     fn delta_block(&mut self, value: &Value) {
@@ -144,14 +155,48 @@ impl AnthropicDecoder {
         };
         let text = |key: &str| delta.get(key).and_then(Value::as_str).unwrap_or_default();
         match text("type") {
-            "text_delta" => self.reply.text(text("text")),
-            "thinking_delta" => self.reply.thinking(text("thinking")),
+            "text_delta" => {
+                self.grow(index, "text", text("text"));
+                self.reply.text(text("text"));
+            }
+            "thinking_delta" => {
+                self.grow(index, "thinking", text("thinking"));
+                self.reply.thinking(text("thinking"));
+            }
+            "signature_delta" => self.grow(index, "signature", text("signature")),
             "input_json_delta" => {
                 let call = self.calls.entry(index).or_default();
                 call.arguments.push_str(text("partial_json"));
             }
             _ => {}
         }
+    }
+
+    /// Adds a piece to one text of a block.
+    fn grow(&mut self, index: u64, key: &str, piece: &str) {
+        let Some(block) = self.blocks.get_mut(&index).and_then(Value::as_object_mut) else {
+            return;
+        };
+        if let Value::String(text) = block.entry(key).or_insert_with(|| Value::String(String::new())) {
+            text.push_str(piece);
+        }
+    }
+
+    fn complete(&mut self) {
+        let mut blocks = std::mem::take(&mut self.blocks);
+        for (index, call) in &self.calls {
+            if let Some(block) = blocks.get_mut(index) {
+                block["input"] = call_input(&call.arguments);
+            }
+        }
+        // A text block with nothing in it is refused.
+        blocks.retain(|_, block| block["type"] != "text" || block["text"] != "");
+        let thinks = |block: &Value| matches!(block["type"].as_str(), Some("thinking" | "redacted_thinking"));
+        let kept = blocks
+            .values()
+            .any(thinks)
+            .then(|| Value::Array(blocks.into_values().collect()));
+        self.reply.complete(std::mem::take(&mut self.calls).into_values(), kept);
     }
 
     fn merge_usage(&mut self, usage: &Value) {

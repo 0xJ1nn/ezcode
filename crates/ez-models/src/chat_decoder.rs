@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+use crate::chat_reasoning::ChatReasoning;
 use crate::chat_usage::read_usage;
 use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
 use crate::sse::SseParser;
@@ -16,6 +17,7 @@ pub struct ChatDecoder {
     calls: BTreeMap<u64, PendingCall>,
     /// Whether the model said it was done; some servers then leave out the `[DONE]` marker.
     done: bool,
+    reasoning: ChatReasoning,
     reply: ReplyEvents,
 }
 
@@ -26,6 +28,7 @@ impl ChatDecoder {
             parser: SseParser::new(),
             calls: BTreeMap::new(),
             done: false,
+            reasoning: ChatReasoning::default(),
             reply: ReplyEvents::new(provider, session_id, message_id),
         }
     }
@@ -47,7 +50,8 @@ impl ChatDecoder {
     }
 
     fn complete(&mut self) {
-        self.reply.complete(std::mem::take(&mut self.calls).into_values());
+        let kept = std::mem::take(&mut self.reasoning).kept();
+        self.reply.complete(std::mem::take(&mut self.calls).into_values(), kept);
     }
 
     fn chunk(&mut self, chunk: &Value) {
@@ -68,11 +72,18 @@ impl ChatDecoder {
         let Some(delta) = choice.and_then(|choice| choice.get("delta")) else {
             return;
         };
+        self.reasoning.read(delta);
         let text = |field: &str| delta.get(field).and_then(Value::as_str).filter(|text| !text.is_empty());
         // Some servers send the same thinking under both names, so only the first is read.
         let thinking = text("reasoning_content").or_else(|| text("reasoning"));
         self.reply.thinking(thinking.unwrap_or_default());
         self.reply.text(text("content").unwrap_or_default());
+        // Mistral sends a list of typed pieces once the model thinks.
+        for piece in delta.get("content").and_then(Value::as_array).into_iter().flatten() {
+            let text = |path: &str| piece.pointer(path).and_then(Value::as_str).unwrap_or_default();
+            self.reply.thinking(text("/thinking/0/text"));
+            self.reply.text(text("/text"));
+        }
         let calls = delta.get("tool_calls").and_then(Value::as_array);
         for (position, call) in calls.into_iter().flatten().enumerate() {
             self.call(position as u64, call);

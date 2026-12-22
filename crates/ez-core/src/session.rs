@@ -238,6 +238,7 @@ fn shapes_conversation(event: &Event) -> bool {
         Event::MessageUser { .. }
             | Event::MessageDelta { .. }
             | Event::ToolCall { .. }
+            | Event::ReplyKept { .. }
             | Event::ToolResultEvent { .. }
             | Event::SessionError { .. }
             | Event::SessionRewound { .. }

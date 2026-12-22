@@ -8,6 +8,7 @@ mod call_input;
 pub mod catalog;
 pub mod catalog_refresh;
 mod chat_decoder;
+mod chat_reasoning;
 mod chat_request;
 mod chat_usage;
 pub mod gemini;
@@ -22,6 +23,7 @@ mod reply;
 mod reply_stream;
 mod responses_request;
 mod sse;
+mod turns;
 
 #[cfg(feature = "fake")]
 pub mod fake;
@@ -35,5 +37,5 @@ pub use gemini::GoogleGemini;
 pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
 pub use openai_responses::OpenAiResponses;
-pub use provider::{Message, Provider, Request, ToolCall, ToolSpec};
+pub use provider::{KeptReply, Message, Provider, Request, ToolCall, ToolSpec};
 pub use reply::{ReplyDecoder, ReplyEvents};

@@ -249,6 +249,7 @@ impl Session {
         self.messages.push(Message::Model {
             text: reply.text,
             calls: reply.calls.clone(),
+            kept: reply.kept,
         });
         reply.calls
     }

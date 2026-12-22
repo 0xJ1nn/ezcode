@@ -12,6 +12,7 @@ fn tag(event: &Event) -> &'static str {
         Event::ThinkingDelta { .. } => "thinking.delta",
         Event::MessageDelta { .. } => "message.delta",
         Event::MessageDone { .. } => "message.done",
+        Event::ReplyKept { .. } => "reply.kept",
         Event::Status { .. } => "status",
         Event::ToolCall { .. } => "tool.call",
         Event::ToolResultEvent { .. } => "tool.result",
@@ -132,6 +133,19 @@ fn history_events() -> Vec<Valid> {
 /// The events that carry a user message, its streamed reply and the end of that reply.
 fn message_events() -> Vec<Valid> {
     vec![
+        Valid {
+            json: r#"{"type":"reply.kept","session_id":"s-1","message_id":"m-2","model":{"provider":"google","id":"g"},"reply":[1]}"#,
+            tag: "reply.kept",
+            event: Event::ReplyKept {
+                session_id: "s-1".to_owned(),
+                message_id: "m-2".to_owned(),
+                model: ModelId {
+                    provider: "google".to_owned(),
+                    id: "g".to_owned(),
+                },
+                reply: json!([1]),
+            },
+        },
         Valid {
             json: r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":"Add the event types"}"#,
             tag: "message.user",

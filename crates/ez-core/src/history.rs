@@ -1,6 +1,6 @@
 //! The conversation sent to a provider, rebuilt from events and kept valid.
 
-use ez_models::{Message, ToolCall};
+use ez_models::{KeptReply, Message, ToolCall};
 use ez_protocol::{Event, ToolResult};
 
 use crate::compact::summary_message;
@@ -27,6 +27,14 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
                 name: name.clone(),
                 input: input.clone(),
             }),
+            Event::ReplyKept {
+                model, reply: whole, ..
+            } => {
+                reply.kept = Some(KeptReply {
+                    model: model.clone(),
+                    reply: whole.clone(),
+                });
+            }
             Event::ToolResultEvent { call_id, result, .. } => {
                 reply.close(&mut out);
                 out.push(Message::Tool {
@@ -96,13 +104,14 @@ pub fn answer_open_calls(messages: &mut Vec<Message>) -> Vec<String> {
 struct Reply {
     text: String,
     calls: Vec<ToolCall>,
+    kept: Option<KeptReply>,
 }
 
 impl Reply {
     fn close(&mut self, out: &mut Vec<Message>) {
-        let Reply { text, calls } = std::mem::take(self);
+        let Reply { text, calls, kept } = std::mem::take(self);
         if !text.is_empty() || !calls.is_empty() {
-            out.push(Message::Model { text, calls });
+            out.push(Message::Model { text, calls, kept });
         }
     }
 }
@@ -155,6 +164,7 @@ mod tests {
             Message::Model {
                 text: String::new(),
                 calls: vec![model_call("a"), model_call("b")],
+                kept: None,
             }
         );
         assert_eq!(messages.len(), 4);
