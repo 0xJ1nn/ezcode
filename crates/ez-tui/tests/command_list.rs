@@ -16,7 +16,7 @@ fn new_state(screen: Screen) -> AppState {
         id: "fake".to_owned(),
     };
     let mut state = AppState::new(screen, "~/demo", model);
-    state.transcript = vec![TranscriptItem::User {
+    state.view.transcript = vec![TranscriptItem::User {
         id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Make webhook retries safe.".to_owned(),
@@ -83,7 +83,7 @@ fn every_slash_command_appears_in_the_list_and_help_and_runs() {
         );
         press(&mut list_state, KeyCode::Enter);
         assert_eq!(list_state.last_command, Some(spec.id), "running {}", spec.slash);
-        assert!(list_state.input.is_empty());
+        assert!(list_state.view.input.is_empty());
 
         let mut help_state = new_state(Screen::Keys);
         let help = render_text(&mut help_state, 120, 40);
@@ -120,16 +120,16 @@ fn enter_runs_tab_completes_and_esc_closes_keeping_text() {
     let mut state = new_state(Screen::Session);
     type_text(&mut state, "/mod");
     press(&mut state, KeyCode::Tab);
-    assert_eq!(state.input, "/models");
-    assert_eq!(state.input_cursor, "/models".chars().count());
+    assert_eq!(state.view.input, "/models");
+    assert_eq!(state.view.input_cursor, "/models".chars().count());
     press(&mut state, KeyCode::Esc);
-    assert!(state.slash_closed);
-    assert_eq!(state.input, "/models");
+    assert!(state.view.slash_closed);
+    assert_eq!(state.view.input, "/models");
     let text = render_text(&mut state, 120, 40);
     assert!(!text.contains("1 of 1"));
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.last_command, Some(ez_tui::commands::CommandId::Models));
-    assert!(state.input.is_empty());
+    assert!(state.view.input.is_empty());
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn clicking_a_command_row_runs_it() {
     click(&mut state, "slash:/settings");
     assert_eq!(state.last_command, Some(ez_tui::commands::CommandId::Settings));
     assert_eq!(state.screen, Screen::Settings);
-    assert!(state.input.is_empty());
+    assert!(state.view.input.is_empty());
 }
 
 #[test]

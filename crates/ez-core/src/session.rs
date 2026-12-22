@@ -49,26 +49,22 @@ pub struct Session {
     bus: EventBus,
     log: Option<SessionStore>,
     last_message: u64,
+    announced: bool,
     /// The events the conversation can be rebuilt from.
     record: Vec<Event>,
 }
 
 impl Session {
-    /// Opens a new session and publishes `session.started`.
+    /// Opens a new session. It is announced, and gets a log, with its first message, so a session
+    /// nobody writes in leaves nothing behind.
     pub fn start(setup: SessionSetup) -> Self {
-        let mut session = Self::new(setup);
-        session.emit(Event::SessionStarted {
-            session_id: session.id.clone(),
-            cwd: session.cwd.display().to_string(),
-            model: session.model.clone(),
-            at: rfc3339_now(),
-        });
-        session
+        Self::new(setup)
     }
 
-    /// Opens a session again from its log, ready for the next message.
+    /// Opens a session again from its log, with the model it last talked to, ready for the next message.
     pub fn resume(setup: SessionSetup, events: &[Event]) -> Self {
         let mut session = Self::new(setup);
+        session.announced = true;
         session.messages.extend(messages_from_events(events));
         session.record = events
             .iter()
@@ -77,6 +73,9 @@ impl Session {
             .collect();
         if session.checkpoints.list().is_empty() {
             session.checkpoints.adopt(events);
+        }
+        if let Some(model) = events.iter().rev().find_map(model_of) {
+            session.model = model;
         }
         session.last_message = events.iter().filter_map(message_number).max().unwrap_or(0);
         session
@@ -107,8 +106,18 @@ impl Session {
             bus: setup.bus,
             log: setup.log,
             last_message: 0,
+            announced: false,
             record: Vec::new(),
         }
+    }
+
+    /// Talks to another model from the next request on.
+    pub fn switch_model(&mut self, model: ModelId) {
+        self.model = model.clone();
+        self.emit(Event::ModelSwitched {
+            session_id: self.id.clone(),
+            model,
+        });
     }
 
     /// A handle that changes rules and leaves notes while a turn runs.
@@ -143,6 +152,15 @@ impl Session {
     }
 
     pub(crate) fn begin_turn(&mut self, text: &str) {
+        if !self.announced {
+            self.announced = true;
+            self.emit(Event::SessionStarted {
+                session_id: self.id.clone(),
+                cwd: self.cwd.display().to_string(),
+                model: self.model.clone(),
+                at: rfc3339_now(),
+            });
+        }
         let message_id = self.say(text);
         self.checkpoints.begin_turn(message_id, label(text));
     }
@@ -166,7 +184,9 @@ impl Session {
     }
 
     pub(crate) fn emit(&mut self, event: Event) {
-        if let Some(store) = &self.log {
+        if self.announced
+            && let Some(store) = &self.log
+        {
             let _ = store.append(&self.id, &event);
         }
         self.bus.publish(&event);
@@ -186,6 +206,13 @@ impl Session {
     pub(crate) fn next_message_id(&mut self) -> String {
         self.last_message += 1;
         format!("m-{}", self.last_message)
+    }
+}
+
+fn model_of(event: &Event) -> Option<ModelId> {
+    match event {
+        Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
+        _ => None,
     }
 }
 

@@ -1,0 +1,271 @@
+//! Runs the sessions behind the screen: one runner each, so they work side by side.
+//!
+//! The screen sends [`UiAction`]s and draws [`UiUpdate`]s. Nothing here waits for a turn.
+
+mod answers;
+mod runner;
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
+
+use ez_core::clock::new_session_id;
+use ez_core::config::Config;
+use ez_core::secrets::{KeychainStore, SecretStore};
+use ez_core::{EventBus, Session, SessionStore, Setting};
+use ez_models::{Catalog, default_catalog_cache_path};
+use ez_protocol::Event;
+use ez_tui::{SessionAction, TuiBridge, UiAction, UiUpdate};
+use tokio::sync::mpsc;
+use tokio::task::JoinSet;
+
+use crate::commands::collect_doctor_rows;
+use crate::host::runner::{Address, Runner};
+use crate::tui_session::session_setup;
+
+/// What the host starts from.
+pub(crate) struct Start {
+    /// The config this run uses, flags included.
+    pub cfg: Config,
+    /// The config as the files have it.
+    pub saved: Config,
+    /// The folder new sessions work in.
+    pub cwd: PathBuf,
+}
+
+struct Host {
+    cfg: Config,
+    saved: Config,
+    cwd: PathBuf,
+    /// Where the configured provider answers. It never applies to another provider.
+    address: Address,
+    store: Option<SessionStore>,
+    bus: EventBus,
+    updates: mpsc::UnboundedSender<UiUpdate>,
+    running: HashMap<String, mpsc::UnboundedSender<SessionAction>>,
+    tasks: JoinSet<()>,
+}
+
+/// Starts the host on its own thread. It ends, with every command it runs, once the bridge is dropped.
+pub(crate) fn start(start: Start) -> (TuiBridge, JoinHandle<()>) {
+    let (action_tx, action_rx) = mpsc::unbounded_channel();
+    let (update_tx, update_rx) = mpsc::unbounded_channel();
+    let thread = std::thread::spawn(move || {
+        if let Ok(runtime) = tokio::runtime::Runtime::new() {
+            runtime.block_on(run(start, action_rx, update_tx));
+        }
+    });
+    let bridge = TuiBridge {
+        actions: action_tx,
+        updates: update_rx,
+    };
+    (bridge, thread)
+}
+
+async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updates: mpsc::UnboundedSender<UiUpdate>) {
+    let bus = EventBus::default();
+    forward(&bus, &updates);
+    let mut host = Host {
+        address: Address {
+            provider: start.cfg.provider.clone(),
+            base_url: start.cfg.base_url.clone(),
+        },
+        cfg: start.cfg,
+        saved: start.saved,
+        cwd: start.cwd,
+        store: ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok()),
+        bus,
+        updates,
+        running: HashMap::new(),
+        tasks: JoinSet::new(),
+    };
+    host.list_sessions();
+    refresh_catalog(host.updates.clone());
+    while let Some(action) = actions.recv().await {
+        host.handle(action);
+    }
+    // Closing their channels stops the runners; waiting lets them end the commands they started.
+    host.running.clear();
+    while host.tasks.join_next().await.is_some() {}
+}
+
+/// Passes every event to the screen.
+fn forward(bus: &EventBus, updates: &mpsc::UnboundedSender<UiUpdate>) {
+    let mut events = bus.subscribe();
+    let updates = updates.clone();
+    tokio::spawn(async move {
+        while let Some(event) = events.recv().await {
+            let _ = updates.send(UiUpdate::Event(event));
+        }
+    });
+}
+
+fn refresh_catalog(updates: mpsc::UnboundedSender<UiUpdate>) {
+    tokio::spawn(async move {
+        let cache = default_catalog_cache_path();
+        let mut catalog = Catalog::load(cache.as_deref(), None);
+        if catalog.refresh(cache.as_deref()).await.is_ok() {
+            let _ = updates.send(UiUpdate::Catalog(catalog));
+        }
+    });
+}
+
+/// Reads the saved sessions and sends them to the screen. Reading them all can take a moment.
+fn list_sessions(store: SessionStore, updates: mpsc::UnboundedSender<UiUpdate>) {
+    tokio::task::spawn_blocking(move || {
+        let _ = updates.send(UiUpdate::Sessions(crate::saved_sessions::saved_sessions(&store)));
+    });
+}
+
+impl Host {
+    fn handle(&mut self, action: UiAction) {
+        match action {
+            UiAction::Session(id, action) => self.tell(id, action),
+            UiAction::Open(id) => self.open(&id),
+            UiAction::Close(id) => {
+                self.running.remove(&id);
+            }
+            UiAction::Save(settings) => self.save(settings),
+            UiAction::SaveKey { provider, key } => self.save_key(&provider, &key),
+            UiAction::ForkSession(id) => {
+                let result = self.store.as_ref().map(|store| store.fork(&id, &new_session_id()));
+                self.report(result, "session forked", "cannot fork session");
+            }
+            UiAction::DeleteSession(id) => {
+                let result = self.store.as_ref().map(|store| store.delete(&id));
+                self.report(result, "session deleted", "cannot delete session");
+            }
+            UiAction::RerunDoctor => {
+                let _ = self.updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&self.cwd)));
+            }
+        }
+    }
+
+    /// Passes an action to its session, starting the session when this is the first one.
+    fn tell(&mut self, id: String, action: SessionAction) {
+        match &action {
+            // What the user picks in one session is what the next one starts with.
+            SessionAction::SetMode(mode) => self.cfg.permissions.mode = *mode,
+            SessionAction::SwitchModel(model) => {
+                self.cfg.provider = model.provider.clone();
+                self.cfg.model = model.id.clone();
+            }
+            _ => {}
+        }
+        if let Some(runner) = self.running.get(&id) {
+            let _ = runner.send(action);
+            return;
+        }
+        let setup = session_setup(id, &self.cwd, &self.cfg, self.bus.clone(), self.store.clone());
+        let runner = self.run(Session::start(setup));
+        let _ = runner.send(action);
+    }
+
+    /// Opens a saved session in the folder it worked in, not in this one.
+    fn open(&mut self, id: &str) {
+        if self.running.contains_key(id) {
+            return;
+        }
+        let events = match self.store.as_ref().map(|store| store.load(id)) {
+            Some(Ok(events)) => events,
+            Some(Err(error)) => return self.toast("cannot open session", Some(error.to_string()), true),
+            None => return,
+        };
+        let folder = events.iter().find_map(|event| match event {
+            Event::SessionStarted { cwd, .. } => Some(PathBuf::from(cwd)),
+            _ => None,
+        });
+        let folder = folder.unwrap_or_else(|| self.cwd.clone());
+        if !folder.is_dir() {
+            return self.toast(
+                "cannot open session",
+                Some(format!("{} is gone", folder.display())),
+                true,
+            );
+        }
+        let cfg = self.config_for(&folder);
+        let setup = session_setup(id.to_owned(), &folder, &cfg, self.bus.clone(), self.store.clone());
+        self.run(Session::resume(setup, &events));
+        let _ = self.updates.send(UiUpdate::Replay {
+            session_id: id.to_owned(),
+            events,
+        });
+    }
+
+    /// Another project's own rules apply to a session that works there.
+    fn config_for(&self, folder: &Path) -> Config {
+        if folder == self.cwd {
+            return self.cfg.clone();
+        }
+        let theirs = Config::load(Config::user_path().as_deref(), folder).map(|loaded| loaded.config);
+        let mut cfg = self.cfg.clone();
+        if let Ok(theirs) = theirs {
+            cfg.permissions = theirs.permissions;
+        }
+        cfg
+    }
+
+    fn run(&mut self, session: Session) -> mpsc::UnboundedSender<SessionAction> {
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.running.insert(session.id.clone(), sender.clone());
+        let runner = Runner::new(session, self.address.clone(), self.updates.clone(), self.store.clone());
+        self.tasks.spawn(runner.run(receiver));
+        sender
+    }
+
+    /// Applies settings now, and writes them against what the files say, not against what a flag or a
+    /// switch made of it for this run.
+    fn save(&mut self, settings: Vec<Setting>) {
+        let mut next = self.saved.clone();
+        for setting in settings {
+            setting.clone().apply(&mut next);
+            setting.apply(&mut self.cfg);
+        }
+        let Some(path) = Config::user_path() else {
+            return;
+        };
+        match self.saved.save_changes(&next, &path) {
+            Ok(()) => self.saved = next,
+            Err(error) => self.toast("cannot save config", Some(error.to_string()), true),
+        }
+    }
+
+    fn save_key(&self, provider: &str, key: &str) {
+        match KeychainStore.set(provider, key) {
+            Ok(()) => {
+                self.toast(
+                    &format!("saved {provider} key"),
+                    Some("stored in OS keychain".to_owned()),
+                    false,
+                );
+                let _ = self.updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&self.cwd)));
+            }
+            Err(error) => self.toast("keychain error", Some(error.to_string()), true),
+        }
+    }
+
+    fn list_sessions(&self) {
+        if let Some(store) = &self.store {
+            list_sessions(store.clone(), self.updates.clone());
+        }
+    }
+
+    fn report<T>(&self, result: Option<Result<T, ez_core::LogError>>, done: &str, failed: &str) {
+        match result {
+            Some(Ok(_)) => {
+                self.toast(done, None, false);
+                self.list_sessions();
+            }
+            Some(Err(error)) => self.toast(failed, Some(error.to_string()), true),
+            None => {}
+        }
+    }
+
+    fn toast(&self, text: &str, sub: Option<String>, error: bool) {
+        let _ = self.updates.send(UiUpdate::Toast {
+            text: text.to_owned(),
+            sub,
+            error,
+        });
+    }
+}

@@ -56,22 +56,22 @@ pub fn draw_doctor(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
 
 /// Formats the plain-text exit recap printed into shell scrollback after quitting.
 pub fn format_exit_recap(state: &AppState) -> String {
-    let total_tok = state.usage.input_tokens + state.usage.output_tokens + state.usage.cache_read_tokens;
-    let denom = state.usage.input_tokens + state.usage.cache_read_tokens;
+    let total_tok = state.view.usage.input_tokens + state.view.usage.output_tokens + state.view.usage.cache_read_tokens;
+    let denom = state.view.usage.input_tokens + state.view.usage.cache_read_tokens;
     let hit = if denom == 0 {
         0.0
     } else {
-        (state.usage.cache_read_tokens as f64 / denom as f64) * 100.0
+        (state.view.usage.cache_read_tokens as f64 / denom as f64) * 100.0
     };
     format!(
         "›ez session ended · {}\n  model     {}/{}\n  tokens    {} ({:.0}% cache hits) · ${:.4}\n  turns     {}\n",
-        state.session_title,
-        state.model.provider,
-        state.model.id,
+        state.view.title,
+        state.view.model.provider,
+        state.view.model.id,
         total_tok,
         hit,
-        state.cost_usd,
-        state.turns()
+        state.view.cost_usd,
+        state.view.turns()
     )
 }
 

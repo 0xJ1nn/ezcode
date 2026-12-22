@@ -5,7 +5,7 @@ use ez_core::Question;
 use ez_protocol::{Event, ModelId, ToolResult};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, UiAction};
+use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, UiAction};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -54,6 +54,7 @@ fn steps_read_like_sentences_not_like_json() {
         id: "fake".to_owned(),
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
+    state.view.id = "s-1".to_owned();
     run_tool(&mut state, "1", "read", r#"{"path":"math.js"}"#, "1\tfn\n2\tend");
     run_tool(
         &mut state,
@@ -86,13 +87,14 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
         id: "fake".to_owned(),
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
+    state.view.id = "s-1".to_owned();
     state.apply_event(Event::ToolCall {
         session_id: "s-1".to_owned(),
         call_id: "1".to_owned(),
         name: "shell".to_owned(),
         input: serde_json::json!({"command": "ls"}),
     });
-    state.pending_approval = Some(PendingApproval {
+    state.view.pending_approval = Some(PendingApproval {
         question: Question::new("shell", "ls", &serde_json::Value::Null, false),
         open: false,
     });
@@ -101,7 +103,8 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
     assert!(asking.iter().any(|line| line.contains("waiting for your answer")));
     assert!(asking.iter().all(|line| !line.contains("30s")));
 
-    state.close_approval();
+    let now = state.tick_ms;
+    state.view.close_approval(now);
     state.tick_ms += 2_000;
     let (_, running) = draw(&mut state);
     let step = running.iter().find(|line| line.contains("run  ls")).cloned();
@@ -111,6 +114,7 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
 #[test]
 fn r_and_enter_tries_a_failed_turn_again_but_a_sentence_never_does() {
     let mut state = AppState::new(Screen::Session, "/work", model());
+    state.view.id = "s".to_owned();
     state.apply_event(Event::SessionError {
         session_id: "s".to_owned(),
         message: "busy".to_owned(),
@@ -119,11 +123,14 @@ fn r_and_enter_tries_a_failed_turn_again_but_a_sentence_never_does() {
     for ch in "run it".chars() {
         handle_key(&mut state, KeyEvent::from(KeyCode::Char(ch)));
     }
-    assert_eq!(state.input, "run it");
+    assert_eq!(state.view.input, "run it");
     assert!(state.pending_actions.is_empty());
     state.clear_input();
     handle_key(&mut state, KeyEvent::from(KeyCode::Char('r')));
     assert!(state.pending_actions.is_empty());
     handle_key(&mut state, KeyEvent::from(KeyCode::Enter));
-    assert_eq!(state.pending_actions, [UiAction::Retry]);
+    assert_eq!(
+        state.pending_actions,
+        [UiAction::Session("s".to_owned(), SessionAction::Retry)]
+    );
 }

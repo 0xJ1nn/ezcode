@@ -23,6 +23,10 @@ impl TabLook for Folder {
         tab.len + if tab.cur { 8 } else { 4 }
     }
 
+    fn close(&self, tab: &Tab) -> Option<u16> {
+        tab.cur.then_some(tab.len + 5)
+    }
+
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
         if !tab.cur {

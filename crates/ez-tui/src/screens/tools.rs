@@ -23,9 +23,9 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         &[("usage", pal.ink_bold())],
         &[("session", pal.ink_bold())],
     );
-    let total_in = state.usage.input_tokens;
-    let total_out = state.usage.output_tokens;
-    let cache = state.usage.cache_read_tokens;
+    let total_in = state.view.usage.input_tokens;
+    let total_out = state.view.usage.output_tokens;
+    let cache = state.view.usage.cache_read_tokens;
     let denom = total_in.saturating_add(cache);
     let hit_pct = if denom == 0 {
         0.0
@@ -46,8 +46,11 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         ("input tokens", format!("{total_in}")),
         ("output tokens", format!("{total_out}")),
         ("cache read", format!("{cache} ({hit_pct:.1}%)")),
-        ("estimated cost", format!("${:.4}", state.cost_usd)),
-        ("model", format!("{}/{}", state.model.provider, state.model.id)),
+        ("estimated cost", format!("${:.4}", state.view.cost_usd)),
+        (
+            "model",
+            format!("{}/{}", state.view.model.provider, state.view.model.id),
+        ),
     ];
     for (idx, (k, v)) in rows.iter().enumerate() {
         let y = inner.y + 2 + idx as u16 * 2;
@@ -66,7 +69,7 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         state,
         pal,
     );
-    let pct = format!("{}%", state.context_percent);
+    let pct = format!("{}%", state.view.context_percent);
     let inner = rounded_box(
         buf,
         Rect::new(area.x, area.y + 1, area.width, area.height - 2),
@@ -81,7 +84,7 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         buf,
         cx,
         inner.y + 2,
-        f64::from(state.context_percent) / 100.0,
+        f64::from(state.view.context_percent) / 100.0,
         bar_w,
         pal,
     );
@@ -93,7 +96,7 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         &[("▏ ".to_owned(), pal.line()), (pct.clone(), pal.ink_bold())],
     );
     let parts = [
-        ("transcript", format!("{} items", state.transcript.len())),
+        ("transcript", format!("{} items", state.view.transcript.len())),
         ("tools", "read, edit, write, search, shell, git, web".to_owned()),
         ("rules", "AGENTS.md".to_owned()),
     ];
@@ -157,7 +160,7 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         ("timestamps", if state.timestamps { "on" } else { "off" }),
         (
             "permissions",
-            match state.permission_mode {
+            match state.view.mode {
                 PermissionMode::Ask => "Ask",
                 PermissionMode::Build => "Build",
             },

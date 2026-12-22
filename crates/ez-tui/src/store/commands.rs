@@ -3,7 +3,7 @@
 use ez_core::PermissionMode;
 
 use crate::commands::CommandId;
-use crate::store::{AppState, OpenSession, Screen, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, SessionAction, TranscriptItem};
 
 impl AppState {
     /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
@@ -14,33 +14,18 @@ impl AppState {
         match cmd {
             CommandId::Home => self.screen = Screen::Home,
             CommandId::Sessions => self.screen = Screen::Sessions,
-            CommandId::NewSession => {
-                let fresh = self
-                    .open_sessions
-                    .get(self.current_tab)
-                    .is_some_and(|open| open.id.is_empty() && open.title == "new session")
-                    && self.transcript.is_empty();
-                if !fresh {
-                    self.open_sessions.push(OpenSession {
-                        id: String::new(),
-                        title: "new session".to_owned(),
-                    });
-                    self.current_tab = self.open_sessions.len().saturating_sub(1);
-                }
-                self.transcript.clear();
-                self.rewind_points.clear();
-                self.close_approval();
-                self.session_title = "new session".to_owned();
-                self.scroll = 0;
-                self.screen = Screen::Session;
-                self.push_action(UiAction::NewSession);
-            }
+            CommandId::NewSession => self.new_session(),
             CommandId::Rewind => {
+                if self.view.is_busy() {
+                    let hint = Some("wait for it, or stop it with esc".to_owned());
+                    self.toast = Some(("still working".to_owned(), hint, true));
+                    return;
+                }
                 self.screen = Screen::Rewind;
-                self.rewind_points.clear();
+                self.view.rewind_points.clear();
                 // The turn before the last: going back to the last one changes nothing.
                 self.selected = 1;
-                self.push_action(UiAction::ListRewind);
+                self.tell(SessionAction::ListRewind);
             }
             CommandId::Models => self.screen = Screen::Models,
             CommandId::Login => self.screen = Screen::Login,
@@ -60,16 +45,17 @@ impl AppState {
                 self.screen = Screen::Session;
             }
             CommandId::CycleMode => {
-                self.permission_mode = match self.permission_mode {
+                self.view.mode = match self.view.mode {
                     PermissionMode::Ask => PermissionMode::Build,
                     PermissionMode::Build => PermissionMode::Ask,
                 };
-                self.push_action(UiAction::SetMode(self.permission_mode));
+                self.tell(SessionAction::SetMode(self.view.mode));
             }
             CommandId::Compact => {
-                self.transcript
+                self.view
+                    .transcript
                     .push(TranscriptItem::note("summing up the conversation"));
-                self.push_action(UiAction::Compact);
+                self.tell(SessionAction::Compact);
             }
             CommandId::Quit => {
                 self.screen = Screen::ExitRecap;

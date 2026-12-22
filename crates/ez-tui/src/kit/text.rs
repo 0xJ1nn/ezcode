@@ -159,3 +159,12 @@ pub fn fmt_duration(ms: u64) -> String {
         format!("{}s", (ms as f64 / 1000.0).round() as u64)
     }
 }
+
+/// A path with the user's home folder written as `~`.
+pub fn tilde(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    match path.strip_prefix(&home) {
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+        _ => path.to_owned(),
+    }
+}

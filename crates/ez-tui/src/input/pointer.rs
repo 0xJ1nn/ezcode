@@ -7,7 +7,7 @@ use ez_protocol::MemberState;
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_rewind, advance_onboarding};
 use crate::input::{answers, handle_enter};
-use crate::store::{AppState, Screen, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, SessionAction, SessionView, TranscriptItem, UiAction};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
@@ -15,8 +15,8 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         return;
     }
     match mouse.kind {
-        MouseEventKind::ScrollUp => state.scroll = state.scroll.saturating_add(3),
-        MouseEventKind::ScrollDown => state.scroll = state.scroll.saturating_sub(3),
+        MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
+        MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
         MouseEventKind::Down(_) => {
             let Some(target) = state.hit_at(mouse.column, mouse.row).map(str::to_owned) else {
                 return;
@@ -66,13 +66,12 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     if let Some(id) = target.strip_prefix("home:session:") {
-        state.push_action(UiAction::ResumeSession(id.to_owned()));
-        state.screen = Screen::Session;
+        state.open_session(id);
         return;
     }
     if let Some(rest) = target.strip_prefix("think:") {
         if let Ok(index) = rest.parse::<usize>()
-            && let Some(TranscriptItem::Thinking { open, .. }) = state.transcript.get_mut(index)
+            && let Some(TranscriptItem::Thinking { open, .. }) = state.view.transcript.get_mut(index)
         {
             *open = !*open;
         }
@@ -82,14 +81,13 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         state.run_command(CommandId::Sessions);
         return;
     }
+    if target == "tab:close" {
+        state.close_session();
+        return;
+    }
     if let Some(rest) = target.strip_prefix("tab:") {
-        if let Ok(index) = rest.parse::<usize>()
-            && index != state.current_tab
-            && let Some(open) = state.open_sessions.get(index)
-            && !open.id.is_empty()
-        {
-            let id = open.id.clone();
-            state.push_action(UiAction::ResumeSession(id));
+        if let Ok(index) = rest.parse::<usize>() {
+            state.show_tab(index);
             state.screen = Screen::Session;
         }
         return;
@@ -109,12 +107,12 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     if target == "bar:mode" {
-        state.permission_mode = match state.permission_mode {
+        state.view.mode = match state.view.mode {
             ez_core::PermissionMode::Ask => ez_core::PermissionMode::Build,
             ez_core::PermissionMode::Build => ez_core::PermissionMode::Ask,
         };
-        let mode = state.permission_mode;
-        state.push_action(UiAction::SetMode(mode));
+        let mode = state.view.mode;
+        state.tell(SessionAction::SetMode(mode));
         return;
     }
     if target == "bar:model" {
@@ -122,12 +120,16 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     if target == "header:needs" {
+        let waiting = state.sessions_open().position(SessionView::needs_you);
+        if let Some(index) = waiting {
+            state.show_tab(index);
+        }
         state.screen = Screen::Session;
         return;
     }
     match target {
         "key:back" => state.screen = Screen::Session,
-        "key:stop" if state.member_state != MemberState::Idle => state.push_action(UiAction::Cancel),
+        "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state),
         "key:setup" => state.screen = Screen::Onboarding,
         "key:next" => advance_onboarding(state),

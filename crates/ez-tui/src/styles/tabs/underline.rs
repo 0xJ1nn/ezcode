@@ -26,6 +26,10 @@ impl TabLook for Underline {
         tab.len + if tab.cur { 4 } else { 2 }
     }
 
+    fn close(&self, tab: &Tab) -> Option<u16> {
+        tab.cur.then_some(tab.len + 3)
+    }
+
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
         put_char(ctx, tab.x, tab.y, tab.mark, pal.fg(pal.hue_color(tab.mark_hue)));

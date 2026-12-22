@@ -13,14 +13,14 @@ use crate::theme::Palette;
 pub fn draw_rewind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_behind(buf, area, state, pal);
     let dialog = center_dialog(buf, area, 118, 30, "rewind", pal);
-    if state.rewind_points.len() < 2 {
+    if state.view.rewind_points.len() < 2 {
         let y = dialog.y + dialog.height / 3;
         put_center(buf, dialog.x, dialog.width, y, &[("Nothing to rewind yet.", pal.ink())]);
         let hint = "Each turn becomes a point you can go back to.";
         put_center(buf, dialog.x, dialog.width, y + 2, &[(hint, pal.dim())]);
         return;
     }
-    state.selected = state.selected.min(state.rewind_points.len() - 1);
+    state.selected = state.selected.min(state.view.rewind_points.len() - 1);
     let narrow = dialog.width < 90;
     let list_w = if narrow {
         dialog.width
@@ -51,7 +51,7 @@ pub fn draw_rewind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
             dialog.height.saturating_sub(1),
         )
     };
-    let picked = state.rewind_points.iter().rev().nth(state.selected);
+    let picked = state.view.rewind_points.iter().rev().nth(state.selected);
     let buttons = picked.map(|point| draw_effect(buf, side, state, point, pal));
     for (rect, target) in buttons.unwrap_or_default() {
         state.add_hit(rect, target);
@@ -63,6 +63,7 @@ fn draw_turns(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
     let view = usize::from(area.height.saturating_sub(1)).max(1);
     let first = state.selected.saturating_sub(view - 1);
     let rows: Vec<(usize, String, String)> = state
+        .view
         .rewind_points
         .iter()
         .rev()
@@ -152,7 +153,7 @@ fn draw_effect(
     line(&[]);
     line(&[("stays".to_owned(), pal.dim())]);
     line(&[(
-        format!("  what commands changed, anything outside {}", state.cwd),
+        format!("  what commands changed, anything outside {}", state.view.cwd),
         pal.ink(),
     )]);
     line(&[]);

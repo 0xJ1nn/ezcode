@@ -72,6 +72,8 @@ The screens are designed first, cell by cell. A port copies the design's charact
 5. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
 6. If memory is on, `ez-memory` reads those events and writes what was learned to the vault at the end.
 
+The `ez` binary's host runs one task per open session, so sessions work side by side. The screen names the session in every action, and every event names the session it came from.
+
 Because surfaces only consume `ez-protocol` events, the terminal, the desktop app and a phone can all show the same session.
 
 ## Storage

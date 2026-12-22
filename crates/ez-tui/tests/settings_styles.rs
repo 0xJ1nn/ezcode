@@ -19,7 +19,7 @@ fn sample_state(screen: Screen) -> AppState {
         },
     );
     state.look = Look::Void;
-    state.member_state = MemberState::Thinking;
+    state.view.member_state = MemberState::Thinking;
     state.styles = StyleChoices::default();
     state
 }

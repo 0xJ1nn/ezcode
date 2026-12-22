@@ -41,7 +41,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             tick_ms: state.tick_ms,
             motion: state.motion,
         };
-        for (idx, item) in state.transcript.iter().enumerate() {
+        for (idx, item) in state.view.transcript.iter().enumerate() {
             if idx > 0 {
                 blocks.push(plain(Vec::new()));
             }
@@ -51,23 +51,23 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                 block_hits.push((start_block, format!("think:{idx}")));
             }
         }
-        if state.turn_active && state.pending_approval.is_none() {
+        if state.view.turn_active && state.view.pending_approval.is_none() {
             if !blocks.is_empty() {
                 blocks.push(plain(Vec::new()));
             }
             blocks.extend(tokens::run_blocks(state, area.width, &draw_ctx));
         }
     }
-    if let Some(ask) = &state.pending_approval {
+    if let Some(ask) = &state.view.pending_approval {
         if !blocks.is_empty() {
             blocks.push(plain(Vec::new()));
         }
-        super::transcript_approval::render_approval(&mut blocks, ask, &state.cwd, ctx.w, pal);
+        super::transcript_approval::render_approval(&mut blocks, ask, &state.view.cwd, ctx.w, pal);
     }
     let total: usize = blocks.iter().map(Block::height).sum();
     let view = usize::from(area.height);
     let max_off = total.saturating_sub(view);
-    let off = state.scroll.min(max_off);
+    let off = state.view.scroll.min(max_off);
     let start = max_off.saturating_sub(off);
     let end = start.saturating_add(view);
     let mut row = 0usize;
@@ -113,7 +113,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         }
         row += height;
     }
-    if let Some(ask) = &state.pending_approval {
+    if let Some(ask) = &state.view.pending_approval {
         // The answers are the last row inside the last frame.
         let at = total.saturating_sub(2);
         if at >= start && at < end {

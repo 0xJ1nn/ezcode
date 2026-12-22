@@ -23,6 +23,10 @@ impl TabLook for Blocks {
         tab.len + if tab.cur { 6 } else { 4 }
     }
 
+    fn close(&self, tab: &Tab) -> Option<u16> {
+        tab.cur.then_some(tab.len + 4)
+    }
+
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
         let bg = if tab.cur { pal.s3 } else { pal.s1 };

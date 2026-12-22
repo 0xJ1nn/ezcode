@@ -5,11 +5,11 @@
 use ez_core::ApprovalReply;
 
 use crate::commands::CommandId;
-use crate::store::{AppState, TranscriptItem, UiAction};
+use crate::store::{AppState, SessionAction, TranscriptItem};
 
 /// Takes `text` as an answer when the session is waiting for one, and says whether it did.
 pub(super) fn answer(state: &mut AppState, text: &str) -> bool {
-    if state.pending_approval.is_some() {
+    if state.view.pending_approval.is_some() {
         // Anything longer than a letter is what the user wants instead, and goes to the model.
         if !choose(state, text) {
             reply(state, ApprovalReply::Reply(text.to_owned()));
@@ -18,7 +18,7 @@ pub(super) fn answer(state: &mut AppState, text: &str) -> bool {
     }
     let failed = matches!(last_event(state), Some(TranscriptItem::Error { retryable: true, .. }));
     match text {
-        "r" if failed => state.push_action(UiAction::Retry),
+        "r" if failed => state.tell(SessionAction::Retry),
         "m" if failed => state.run_command(CommandId::Models),
         _ => return false,
     }
@@ -27,7 +27,7 @@ pub(super) fn answer(state: &mut AppState, text: &str) -> bool {
 
 /// Applies one of the letters on the open question, typed or clicked.
 pub(super) fn choose(state: &mut AppState, letter: &str) -> bool {
-    let Some(ask) = &mut state.pending_approval else {
+    let Some(ask) = &mut state.view.pending_approval else {
         return false;
     };
     match letter {
@@ -48,13 +48,15 @@ pub(super) fn choose(state: &mut AppState, letter: &str) -> bool {
 }
 
 fn reply(state: &mut AppState, reply: ApprovalReply) {
-    state.close_approval();
-    state.push_action(UiAction::Approve(reply));
+    let now = state.tick_ms;
+    state.view.close_approval(now);
+    state.tell(SessionAction::Approve(reply));
 }
 
 /// The last thing that happened, past the token line that closes a turn.
 fn last_event(state: &AppState) -> Option<&TranscriptItem> {
     state
+        .view
         .transcript
         .iter()
         .rev()

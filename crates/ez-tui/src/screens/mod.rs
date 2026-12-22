@@ -8,6 +8,7 @@ pub mod home_column;
 pub mod home_intro;
 pub mod rewind;
 pub mod session;
+mod session_rows;
 pub mod setup_doctor;
 pub mod tools;
 pub mod transcript_approval;

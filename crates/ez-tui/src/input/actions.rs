@@ -2,11 +2,11 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_core::{LayoutMode, Look, Motion, PermissionMode, Setting};
-use ez_models::{Catalog, switch_model};
+use ez_models::Catalog;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
-use crate::store::{AppState, Mark, Screen, TranscriptItem, UiAction};
+use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
 
 /// Providers displayed on the Login and Models screens in consistent order.
@@ -81,7 +81,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             state.run_command(CommandId::Compact);
             true
         }
-        (Screen::Home, KeyCode::Enter) if state.input.is_empty() && !state.sessions.is_empty() => {
+        (Screen::Home, KeyCode::Enter) if state.view.input.is_empty() && !state.sessions.is_empty() => {
             activate_session_resume(state);
             true
         }
@@ -107,7 +107,7 @@ pub fn advance_onboarding(state: &mut AppState) {
             }
         }
         2 => {
-            state.permission_mode = if state.selected.is_multiple_of(2) {
+            state.view.mode = if state.selected.is_multiple_of(2) {
                 PermissionMode::Ask
             } else {
                 PermissionMode::Build
@@ -127,8 +127,8 @@ pub fn advance_onboarding(state: &mut AppState) {
         state.onboarded = true;
         state.push_action(UiAction::Save(vec![
             Setting::Look(state.look),
-            Setting::Model(state.model.clone()),
-            Setting::Mode(state.permission_mode),
+            Setting::Model(state.view.model.clone()),
+            Setting::Mode(state.view.mode),
             Setting::Motion(state.motion),
             Setting::Onboarded(true),
         ]));
@@ -139,7 +139,7 @@ pub fn advance_onboarding(state: &mut AppState) {
 }
 
 /// Returns sessions matching `state.query` case-insensitively.
-pub fn filtered_sessions(state: &AppState) -> Vec<(String, String, String, u64)> {
+pub fn filtered_sessions(state: &AppState) -> Vec<SavedSession> {
     let needle = state.query.trim().to_ascii_lowercase();
     if needle.is_empty() {
         return state.sessions.clone();
@@ -147,10 +147,10 @@ pub fn filtered_sessions(state: &AppState) -> Vec<(String, String, String, u64)>
     state
         .sessions
         .iter()
-        .filter(|(id, title, model, _)| {
-            id.to_ascii_lowercase().contains(&needle)
-                || title.to_ascii_lowercase().contains(&needle)
-                || model.to_ascii_lowercase().contains(&needle)
+        .filter(|saved| {
+            [&saved.id, &saved.title, &saved.model, &saved.folder]
+                .iter()
+                .any(|text| text.to_ascii_lowercase().contains(&needle))
         })
         .cloned()
         .collect()
@@ -186,16 +186,24 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
 
 fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
     let list = filtered_sessions(state);
-    let Some((id, _, _, _)) = list.get(state.selected.min(list.len().saturating_sub(1))) else {
+    let Some(id) = list
+        .get(state.selected.min(list.len().saturating_sub(1)))
+        .map(|saved| saved.id.clone())
+    else {
         return false;
     };
     match key.code {
         KeyCode::Char('f') => {
-            state.push_action(UiAction::ForkSession(id.clone()));
+            state.push_action(UiAction::ForkSession(id));
             true
         }
         KeyCode::Char('x') => {
-            state.push_action(UiAction::DeleteSession(id.clone()));
+            if state.sessions_open().any(|view| view.id == id) {
+                let hint = Some("close its tab first".to_owned());
+                state.toast = Some(("this session is open".to_owned(), hint, true));
+            } else {
+                state.push_action(UiAction::DeleteSession(id));
+            }
             true
         }
         _ => false,
@@ -245,11 +253,11 @@ fn toggle_setting(state: &mut AppState) {
             Setting::Timestamps(state.timestamps)
         }
         _ => {
-            state.permission_mode = match state.permission_mode {
+            state.view.mode = match state.view.mode {
                 PermissionMode::Ask => PermissionMode::Build,
                 PermissionMode::Build => PermissionMode::Ask,
             };
-            Setting::Mode(state.permission_mode)
+            Setting::Mode(state.view.mode)
         }
     };
     save_setting(state, setting);
@@ -281,25 +289,12 @@ fn activate_model_selection(state: &mut AppState) {
 }
 
 fn apply_model_switch(state: &mut AppState, next: ModelId) {
-    let notice = switch_model(&state.model, &next, state.usage.cache_read_tokens);
-    state.model = next.clone();
-    state.transcript.push(TranscriptItem::Notice {
-        mark: Mark::Switch,
-        text: notice.message.clone(),
-    });
-    state.toast = Some((
-        format!("model: {}/{}", next.provider, next.id),
-        if notice.cache_reset {
-            Some("prompt cache resets on next turn".to_owned())
-        } else {
-            Some("context kept".to_owned())
-        },
-        false,
-    ));
-    state.push_action(UiAction::SwitchModel {
-        provider: next.provider,
-        id: next.id,
-    });
+    if next == state.view.model {
+        return;
+    }
+    state.start.1 = next.clone();
+    state.view.model = next.clone();
+    state.tell(SessionAction::SwitchModel(next));
 }
 
 pub(super) fn activate_rewind(state: &mut AppState) {
@@ -307,20 +302,18 @@ pub(super) fn activate_rewind(state: &mut AppState) {
     if state.selected == 0 {
         return;
     }
-    if let Some(point) = state.rewind_points.iter().rev().nth(state.selected) {
+    if let Some(point) = state.view.rewind_points.iter().rev().nth(state.selected) {
         let turn = point.turn;
-        state.push_action(UiAction::RewindTo(turn));
+        state.tell(SessionAction::RewindTo(turn));
     }
     state.screen = Screen::Session;
 }
 
 fn activate_session_resume(state: &mut AppState) {
     let list = filtered_sessions(state);
-    let Some((id, _, _, _)) = list.get(state.selected.min(list.len().saturating_sub(1))) else {
-        return;
-    };
-    state.push_action(UiAction::ResumeSession(id.clone()));
-    state.screen = Screen::Session;
+    if let Some(saved) = list.get(state.selected.min(list.len().saturating_sub(1))) {
+        state.open_session(&saved.id);
+    }
 }
 
 /// Encodes `text` as an OSC 52 terminal clipboard escape sequence.

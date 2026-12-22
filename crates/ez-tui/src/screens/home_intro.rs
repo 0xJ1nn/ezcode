@@ -61,10 +61,10 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         render_motion_frame(buf, area.x + area.width.saturating_sub(26) / 2, y, &frame, pal);
         y += 9;
     }
-    let ready = format!("ez is ready in {}", state.cwd);
+    let ready = format!("ez is ready in {}", state.view.cwd);
     put_center(buf, area.x, area.width, y, &[(&ready, pal.ink_bold())]);
     y += 2;
-    let model_text = format!("{}/{}", state.model.provider, state.model.id);
+    let model_text = format!("{}/{}", state.view.model.provider, state.view.model.id);
     for (k, v) in [
         ("model", model_text.as_str()),
         ("permissions", "ask before commands"),

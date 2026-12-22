@@ -1,0 +1,171 @@
+//! One session at work: it takes one action after another, and hears the user while a turn runs.
+
+use std::collections::VecDeque;
+
+use ez_core::{CompactEnd, Session, SessionStore};
+use ez_protocol::Event;
+use ez_tui::{SessionAction, UiUpdate};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use crate::host::answers::Answers;
+use crate::host::list_sessions;
+use crate::providers::{Connected, connect};
+use crate::rewind_view::rewind_points;
+use crate::tools_adapter::BuiltinTools;
+
+/// Where a provider answers, when the config says so.
+#[derive(Debug, Clone)]
+pub(super) struct Address {
+    pub(super) provider: String,
+    pub(super) base_url: Option<String>,
+}
+
+pub(super) struct Runner {
+    session: Session,
+    address: Address,
+    tools: BuiltinTools,
+    answers: Answers,
+    updates: mpsc::UnboundedSender<UiUpdate>,
+    store: Option<SessionStore>,
+    /// Actions that came during a turn and have to wait for its end.
+    later: VecDeque<SessionAction>,
+}
+
+/// What keeps a session busy.
+enum Work {
+    Prompt(String),
+    Again,
+    Compact,
+}
+
+impl Runner {
+    pub(super) fn new(
+        session: Session,
+        address: Address,
+        updates: mpsc::UnboundedSender<UiUpdate>,
+        store: Option<SessionStore>,
+    ) -> Self {
+        Self {
+            answers: Answers::new(session.id.clone(), updates.clone()),
+            session,
+            address,
+            tools: BuiltinTools::default(),
+            updates,
+            store,
+            later: VecDeque::new(),
+        }
+    }
+
+    /// Works until the tab is closed.
+    pub(super) async fn run(mut self, mut actions: mpsc::UnboundedReceiver<SessionAction>) {
+        loop {
+            let action = match self.later.pop_front() {
+                Some(action) => action,
+                None => match actions.recv().await {
+                    Some(action) => action,
+                    None => return,
+                },
+            };
+            match action {
+                SessionAction::Prompt(text) => self.work(Work::Prompt(text), &mut actions).await,
+                SessionAction::Retry => self.work(Work::Again, &mut actions).await,
+                SessionAction::Compact => self.work(Work::Compact, &mut actions).await,
+                SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
+                SessionAction::SwitchModel(model) => self.session.switch_model(model),
+                SessionAction::ListRewind => {
+                    let points = rewind_points(&self.session);
+                    let _ = self
+                        .updates
+                        .send(UiUpdate::RewindPoints(self.session.id.clone(), points));
+                }
+                SessionAction::RewindTo(turn) => {
+                    self.session.rewind(turn);
+                }
+                // The turn they were meant for has ended.
+                SessionAction::Approve(_) | SessionAction::Cancel => {}
+            }
+        }
+    }
+
+    async fn work(&mut self, work: Work, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
+        let Some(provider) = self.connect() else {
+            return;
+        };
+        let cancel = CancellationToken::new();
+        let controls = self.session.controls();
+        let answers = &self.answers;
+        let turn = do_work(&mut self.session, work, &provider, &self.tools, answers, cancel.clone());
+        let mut turn = Box::pin(turn);
+        let mut open = true;
+        let note = loop {
+            tokio::select! {
+                note = &mut turn => break note,
+                action = actions.recv(), if open => match action {
+                    Some(SessionAction::Cancel) => cancel.cancel(),
+                    Some(SessionAction::Approve(reply)) => answers.give(reply),
+                    Some(SessionAction::SetMode(mode)) => controls.set_mode(mode),
+                    Some(later) => self.later.push_back(later),
+                    None => {
+                        open = false;
+                        cancel.cancel();
+                    }
+                },
+            }
+        };
+        drop(turn);
+        if let Some(note) = note {
+            let _ = self.updates.send(UiUpdate::Notice(self.session.id.clone(), note));
+        }
+        if let Some(store) = &self.store {
+            list_sessions(store.clone(), self.updates.clone());
+        }
+    }
+
+    fn connect(&self) -> Option<Connected> {
+        let provider = &self.session.model.provider;
+        let base_url = self
+            .address
+            .base_url
+            .as_deref()
+            .filter(|_| *provider == self.address.provider);
+        match connect(provider, base_url) {
+            Ok(connected) => Some(connected),
+            Err(error) => {
+                let _ = self.updates.send(UiUpdate::Event(Event::SessionError {
+                    session_id: self.session.id.clone(),
+                    message: error.to_string(),
+                    retryable: false,
+                }));
+                None
+            }
+        }
+    }
+}
+
+/// Does the work, and returns what the user should know about it that no event says.
+async fn do_work(
+    session: &mut Session,
+    work: Work,
+    provider: &Connected,
+    tools: &BuiltinTools,
+    answers: &Answers,
+    cancel: CancellationToken,
+) -> Option<String> {
+    match work {
+        Work::Prompt(text) => {
+            session.run_turn(&text, provider, tools, answers, cancel).await;
+            None
+        }
+        Work::Again => {
+            session.continue_turn(provider, tools, answers, cancel).await;
+            None
+        }
+        Work::Compact => match session.compact(provider, tools, cancel).await {
+            CompactEnd::Done => None,
+            CompactEnd::Nothing => Some("there is nothing to sum up yet".to_owned()),
+            CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),
+            CompactEnd::Failed(message) => Some(format!("could not sum up: {message}")),
+        },
+    }
+}

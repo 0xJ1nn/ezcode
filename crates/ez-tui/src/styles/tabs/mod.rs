@@ -7,11 +7,10 @@ pub mod numbers;
 pub mod underline;
 
 use ez_core::TabsStyle;
-use ez_protocol::MemberState;
 use ratatui::layout::Rect;
 
 use crate::kit::{clip, fill, put_str, spin_glyph};
-use crate::store::AppState;
+use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
 
@@ -61,6 +60,10 @@ pub trait TabLook: Sync {
     }
     /// Cells one tab occupies.
     fn size(&self, tab: &Tab) -> u16;
+    /// Where the closing sign sits, counted from the tab's left cell, when the style draws one.
+    fn close(&self, _tab: &Tab) -> Option<u16> {
+        None
+    }
     /// Draws one tab at its position.
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab);
 }
@@ -105,24 +108,18 @@ pub static STYLES: Styles<TabsStyle, dyn TabLook> = Styles {
 };
 
 fn view(state: &AppState) -> Vec<Tab> {
+    let current = state.tabs.current();
     state
-        .open_sessions
-        .iter()
+        .sessions_open()
         .enumerate()
         .map(|(index, open)| {
-            let cur = index == state.current_tab;
-            let (mark, mark_hue) = mark(state, cur);
-            let text = if cur {
-                state.session_title.clone()
-            } else {
-                open.title.clone()
-            };
+            let (mark, mark_hue) = mark(state, open);
             Tab {
                 index,
                 id: open.id.clone(),
-                len: text.chars().count() as u16,
-                text,
-                cur,
+                len: open.title.chars().count() as u16,
+                text: open.title.clone(),
+                cur: index == current,
                 n: index + 1,
                 mark,
                 mark_hue,
@@ -133,18 +130,19 @@ fn view(state: &AppState) -> Vec<Tab> {
         .collect()
 }
 
-fn mark(state: &AppState, cur: bool) -> (char, Hue) {
-    if !cur {
-        return ('·', Hue::Line);
+/// The sign that says what a session is doing: working, waiting for you, done while you were away.
+pub(crate) fn mark(state: &AppState, open: &SessionView) -> (char, Hue) {
+    if open.needs_you() {
+        return ('●', Hue::Acc);
     }
-    match state.member_state {
-        MemberState::Thinking | MemberState::Tool => (
-            spin_glyph(state.motion, state.tick_ms).chars().next().unwrap_or('·'),
-            Hue::Acc,
-        ),
-        MemberState::NeedsYou => ('●', Hue::Acc),
-        MemberState::Idle => ('·', Hue::Line),
+    if open.is_busy() {
+        let spin = spin_glyph(state.motion, state.tick_ms).chars().next();
+        return (spin.unwrap_or('·'), Hue::Acc);
     }
+    if open.done_unseen {
+        return ('✓', Hue::Ok);
+    }
+    ('·', Hue::Line)
 }
 
 /// Lays out and draws the open tabs in the available width at (x, y), registering click targets.
@@ -175,6 +173,9 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         tab.y = y;
         style.draw(ctx, tab);
         state.add_hit(Rect::new(cx, y, size, style.rows()), format!("tab:{}", tab.index));
+        if let Some(at) = style.close(tab) {
+            state.add_hit(Rect::new(cx + at, y + style.rows() / 2, 1, 1), "tab:close");
+        }
         cx = cx.saturating_add(size).saturating_add(gap);
     }
     let line = y + style.rows() / 2;

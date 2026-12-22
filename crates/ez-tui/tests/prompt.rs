@@ -5,7 +5,7 @@ use ez_protocol::ModelId;
 use ez_tui::input::{handle_key, handle_mouse, handle_paste};
 use ez_tui::prompt;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -16,7 +16,7 @@ fn state() -> AppState {
         id: "fake".to_owned(),
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
-    state.transcript = vec![TranscriptItem::User {
+    state.view.transcript = vec![TranscriptItem::User {
         id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Make webhook retries safe.".to_owned(),
@@ -129,8 +129,8 @@ fn caret_is_always_inside_the_visible_prompt() {
         } else {
             w
         };
-        for cursor in 0..=state.input.chars().count() {
-            state.input_cursor = cursor;
+        for cursor in 0..=state.view.input.chars().count() {
+            state.view.input_cursor = cursor;
             render_text(&mut state, w, h);
             let lay = prompt::layout(&state, box_width, h);
             assert!(lay.wrapped.row >= lay.off, "caret above view at {cursor}");
@@ -153,23 +153,23 @@ fn up_and_down_move_between_wrapped_rows_then_history() {
     type_text(&mut state, &"word ".repeat(30));
     render_text(&mut state, 80, 24);
     press(&mut state, KeyCode::Home);
-    assert_eq!(state.input_cursor, 0);
+    assert_eq!(state.view.input_cursor, 0);
     press(&mut state, KeyCode::Down);
-    assert!(state.input_cursor > 0, "down moves to the next wrapped row");
+    assert!(state.view.input_cursor > 0, "down moves to the next wrapped row");
     press(&mut state, KeyCode::Up);
-    assert_eq!(state.input_cursor, 0);
+    assert_eq!(state.view.input_cursor, 0);
     press(&mut state, KeyCode::Enter);
     type_text(&mut state, "second");
     press(&mut state, KeyCode::Enter);
     render_text(&mut state, 80, 24);
     press(&mut state, KeyCode::Up);
-    assert_eq!(state.input, "second");
+    assert_eq!(state.view.input, "second");
     press(&mut state, KeyCode::Up);
-    assert_eq!(state.input, "word ".repeat(30).trim_end());
+    assert_eq!(state.view.input, "word ".repeat(30).trim_end());
     press(&mut state, KeyCode::Down);
-    assert_eq!(state.input, "second");
+    assert_eq!(state.view.input, "second");
     press(&mut state, KeyCode::Down);
-    assert!(state.input.is_empty());
+    assert!(state.view.input.is_empty());
 }
 
 #[test]
@@ -179,12 +179,11 @@ fn a_48_line_paste_shows_a_tag_and_submits_every_line() {
     handle_paste(&mut state, &full);
     let text = render_text(&mut state, 120, 40);
     assert!(text.contains("[pasted 48 lines]"), "{text}");
-    assert_eq!(state.pastes.len(), 1);
+    assert_eq!(state.view.pastes.len(), 1);
     press(&mut state, KeyCode::Enter);
-    assert_eq!(state.submitted_prompt.as_deref(), Some(full.as_str()));
     assert!(matches!(
         state.pending_actions.last(),
-        Some(UiAction::SubmitPrompt(prompt)) if prompt == &full
+        Some(UiAction::Session(_, SessionAction::Prompt(prompt))) if prompt == &full
     ));
 }
 
@@ -211,8 +210,8 @@ fn clicking_a_tag_opens_the_full_text_in_the_prompt() {
             },
         );
     }
-    assert_eq!(state.input, full);
-    assert!(state.pastes.is_empty());
+    assert_eq!(state.view.input, full);
+    assert!(state.view.pastes.is_empty());
 }
 
 fn snapshot(name: &str, state: &mut AppState, w: u16, h: u16) {
@@ -247,18 +246,18 @@ fn up_and_down_step_over_a_folded_paste_where_it_is_drawn() {
     handle_paste(&mut state, &log);
     type_text(&mut state, " after\ntwenty columns along");
     render_text(&mut state, 100, 30);
-    let end = state.input_cursor;
+    let end = state.view.input_cursor;
     press(&mut state, KeyCode::Up);
     // Column 20 of `[pasted 48 lines] after` is the `t`: the tag counts as one, then ` af`.
-    assert_eq!(state.input_cursor, 4);
+    assert_eq!(state.view.input_cursor, 4);
     press(&mut state, KeyCode::Down);
-    assert_eq!(state.input_cursor, end);
+    assert_eq!(state.view.input_cursor, end);
 }
 
 #[test]
 fn a_sent_message_keeps_its_line_breaks() {
     let mut state = state();
-    state.transcript = vec![TranscriptItem::User {
+    state.view.transcript = vec![TranscriptItem::User {
         id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Rules:\n- verify first\n\n  indented".to_owned(),

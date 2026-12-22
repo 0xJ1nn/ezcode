@@ -1,5 +1,5 @@
  ›ez▌ checkout main                                               ● 1 needs you 
-  ⠴ billing webhooks ×    +                                                     
+  ● billing webhooks ×    +                                                     
 ╭─━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────── turn 1 ─╮
 │                                                                              │
 │ ● edit  billing/webhooks.rs  +2 −1                           full diff  1.0s │

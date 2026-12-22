@@ -118,7 +118,7 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
             if sel {
                 select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
             }
-            let is_cur = set.primary == state.model;
+            let is_cur = set.primary == state.view.model;
             let primary = format!("{}/{}", set.primary.provider, set.primary.id);
             let label_style = if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() };
             let dim_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };

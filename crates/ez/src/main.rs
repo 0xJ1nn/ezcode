@@ -3,12 +3,12 @@
 mod args;
 mod commands;
 mod headless;
+mod host;
 mod providers;
 mod rewind_view;
 mod saved_sessions;
 mod tools_adapter;
 mod tui_session;
-mod tui_worker;
 
 use std::process::ExitCode;
 use std::time::Instant;
@@ -184,7 +184,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     } = launch;
     let mut state = AppState::new(
         start,
-        cwd.display().to_string(),
+        ez_tui::kit::tilde(&cwd.display().to_string()),
         ModelId {
             provider: cfg.provider.clone(),
             id: cfg.model.clone(),
@@ -197,7 +197,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.timestamps = cfg.timestamps;
     state.onboarded = cfg.onboarded;
     state.styles = cfg.styles.clone();
-    state.permission_mode = cfg.permissions.mode;
+    state.view.mode = cfg.permissions.mode;
     state.doctor_rows = commands::collect_doctor_rows(cwd);
     if let Some(cache) = ez_models::default_catalog_cache_path() {
         state.catalog = ez_models::Catalog::load(Some(&cache), None);
@@ -207,20 +207,40 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     {
         state.sessions = saved_sessions::saved_sessions(&store);
     }
+    state.now_unix = ez_core::clock::unix_secs();
+    state.utc_offset = utc_offset();
+    state.default_mode = cfg.permissions.mode;
+    if let Some(id) = &resume_id {
+        state.open_session(id);
+    }
     if !ignored.is_empty() {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
     }
-    let bridge = tui_worker::spawn_worker(cfg, saved, cwd.to_path_buf(), resume_id);
+    let (bridge, host) = host::start(host::Start {
+        cfg,
+        saved,
+        cwd: cwd.to_path_buf(),
+    });
     let recap = run_tui_with_bridge(&mut state, bridge, mouse)?;
     print!("{recap}");
+    // The screen is gone; commands still running end before the shell comes back.
+    let _ = host.join();
     Ok(())
+}
+
+/// Seconds the local time is ahead of UTC, as the system's own `date` knows it.
+fn utc_offset() -> i64 {
+    let output = std::process::Command::new("date").arg("+%z").output();
+    let zone = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+    let hours_minutes = zone.ok().and_then(|zone| zone.parse::<i64>().ok()).unwrap_or(0);
+    (hours_minutes / 100 * 60 + hours_minutes % 100) * 60
 }
 
 fn run_bench_smoke(cfg: &Config, cwd: &std::path::Path) {
     let t0 = Instant::now();
     let mut state = AppState::new(
         Screen::Session,
-        cwd.display().to_string(),
+        ez_tui::kit::tilde(&cwd.display().to_string()),
         ModelId {
             provider: cfg.provider.clone(),
             id: cfg.model.clone(),

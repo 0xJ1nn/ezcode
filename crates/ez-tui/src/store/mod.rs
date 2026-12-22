@@ -5,20 +5,24 @@ mod commands;
 mod events;
 pub mod input_buf;
 mod item;
+mod opening;
 mod rewind;
+mod tabs;
 mod tool_text;
+mod view;
 
-pub use actions::{UiAction, UiUpdate};
+pub use actions::{SessionAction, UiAction, UiUpdate};
 pub use item::{Mark, TranscriptItem};
 pub use rewind::{FileEffect, RewindPoint};
+pub use tabs::Tabs;
+pub use view::SessionView;
 
 use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices};
 use ez_models::Catalog;
-use ez_protocol::{MemberState, ModelId, TokenUsage};
+use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
 
 use crate::commands::CommandId;
-use crate::prompt::paste::PasteTag;
 
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,13 +63,21 @@ pub enum Screen {
     ExitRecap,
 }
 
-/// One session opened in this run, shown as a tab above the transcript.
+/// A session on disk, as a list shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenSession {
-    /// Session identifier, empty until the session reports one.
+pub struct SavedSession {
+    /// Session identifier.
     pub id: String,
-    /// Session title.
+    /// The start of its first message.
     pub title: String,
+    /// The folder it works in.
+    pub folder: String,
+    /// The model it last talked to, as `provider/model`.
+    pub model: String,
+    /// How many messages the user sent.
+    pub turns: u64,
+    /// When it was last used, in seconds since 1970.
+    pub active_at: u64,
 }
 
 /// A pending permission confirmation shown inline in the session.
@@ -102,52 +114,24 @@ pub struct AppState {
     pub timestamps: bool,
     /// Whether the right context sidebar is visible when space permits.
     pub show_sidebar: bool,
-    /// Current working directory display label.
-    pub cwd: String,
-    /// Active git branch label.
-    pub branch: String,
-    /// Active session title.
-    pub session_title: String,
-    /// Active model identifier.
-    pub model: ModelId,
-    /// Active permission mode (`Ask` or `Build`).
-    pub permission_mode: PermissionMode,
-    /// Current status of the solo session runner.
-    pub member_state: MemberState,
+    /// The session on screen.
+    pub view: SessionView,
+    /// The other open sessions, and the order of their tabs.
+    pub tabs: Tabs,
+    /// The mode new sessions start in.
+    pub default_mode: PermissionMode,
     /// Active elapsed animation clock in milliseconds.
     pub tick_ms: u64,
-    /// Current context usage estimate (0..=100).
-    pub context_percent: u8,
-    /// Accumulated token totals for the session.
-    pub usage: TokenUsage,
-    /// Accumulated USD cost estimate.
-    pub cost_usd: f64,
-    /// Transcript entries shown in order.
-    pub transcript: Vec<TranscriptItem>,
-    /// Scroll offset measured in lines up from bottom.
-    pub scroll: usize,
-    /// Current prompt editor buffer.
-    pub input: String,
-    /// Folded long pastes keyed by their single-character token.
-    pub pastes: Vec<PasteTag>,
-    /// Selected row in the slash command list.
-    pub slash_pick: usize,
-    /// True after Esc dismissed the slash list for the current text.
-    pub slash_closed: bool,
     /// Last rendered terminal width.
     pub viewport_width: u16,
     /// Last rendered terminal height.
     pub viewport_height: u16,
     /// Width in cells available for prompt text on the last frame.
     pub prompt_wrap_width: u16,
-    /// Character cursor offset inside `input`.
-    pub input_cursor: usize,
     /// Previously submitted prompts for `↑`/`↓` recall.
     pub input_history: Vec<String>,
     /// Active recall index inside `input_history` (`None` when typing fresh text).
     pub history_idx: Option<usize>,
-    /// Prompts queued while a turn is running.
-    pub queued: Vec<String>,
     /// Command palette / search query string.
     pub query: String,
     /// Selected row index inside lists and dialogs.
@@ -156,44 +140,30 @@ pub struct AppState {
     pub tab: usize,
     /// Active inline find query (`^f`), when open.
     pub find_open: bool,
-    /// Active permission prompt awaiting a reply.
-    pub pending_approval: Option<PendingApproval>,
     /// Optional status toast `(label, sub, is_error)`.
     pub toast: Option<(String, Option<String>, bool)>,
     /// Loaded model catalog for picker and cost calculations.
     pub catalog: Catalog,
-    /// Saved session labels `(id, title, model, turns)`.
-    pub sessions: Vec<(String, String, String, u64)>,
-    /// Turns the session can go back to, oldest first, starting with 0 for its start.
-    pub rewind_points: Vec<RewindPoint>,
+    /// Saved sessions, the last used first.
+    pub sessions: Vec<SavedSession>,
+    /// Seconds since 1970, or 0 when the time is not known.
+    pub now_unix: u64,
+    /// Seconds the local time is ahead of UTC.
+    pub utc_offset: i64,
+    /// The folder and model new sessions start with.
+    pub start: (String, ModelId),
     /// Click targets collected during the latest render pass.
     pub hits: Vec<HitTarget>,
     /// Set true when the user requests exit.
     pub should_quit: bool,
     /// Last command invoked via key/palette/click (useful for tests).
     pub last_command: Option<CommandId>,
-    /// Set to true when a prompt should be submitted to the engine.
-    pub submitted_prompt: Option<String>,
-    /// Tracked `/btw` ephemeral side question note.
-    pub btw_note: Option<String>,
     /// Doctor check rows `(group, name, status, detail)`.
     pub doctor_rows: Vec<(String, String, &'static str, String)>,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
     /// Chosen style for each terminal element.
     pub styles: StyleChoices,
-    /// Sessions opened in this run, in tab order.
-    pub open_sessions: Vec<OpenSession>,
-    /// Index of the open session inside `open_sessions`.
-    pub current_tab: usize,
-    /// Whether a turn is running from the UI's point of view.
-    pub turn_active: bool,
-    /// Clock reading when the active turn started.
-    pub turn_started_ms: Option<u64>,
-    /// Token usage before the active turn started.
-    pub turn_start_usage: TokenUsage,
-    /// Cost before the active turn started.
-    pub turn_start_cost: f64,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
     /// True while typing a provider key on the Login screen.
@@ -205,7 +175,11 @@ pub struct AppState {
 impl AppState {
     /// Creates an initial state ready to render on the chosen starting screen.
     pub fn new(screen: Screen, cwd: impl Into<String>, model: ModelId) -> Self {
+        let cwd = cwd.into();
         Self {
+            view: SessionView::new(cwd.clone(), model.clone(), PermissionMode::Build),
+            tabs: Tabs::default(),
+            default_mode: PermissionMode::Build,
             screen,
             look: Look::Void,
             motion: Motion::Full,
@@ -213,73 +187,44 @@ impl AppState {
             mouse_enabled: true,
             timestamps: true,
             show_sidebar: true,
-            cwd: cwd.into(),
-            branch: "main".to_owned(),
-            session_title: "new session".to_owned(),
-            model,
-            permission_mode: PermissionMode::Build,
-            member_state: MemberState::Idle,
             tick_ms: 0,
-            context_percent: 4,
-            usage: TokenUsage {
-                input_tokens: 0,
-                output_tokens: 0,
-                cache_read_tokens: 0,
-            },
-            cost_usd: 0.0,
-            transcript: Vec::new(),
-            scroll: 0,
-            input: String::new(),
-            pastes: Vec::new(),
-            slash_pick: 0,
-            slash_closed: false,
             viewport_width: 80,
             viewport_height: 24,
             prompt_wrap_width: 68,
-            input_cursor: 0,
             input_history: Vec::new(),
             history_idx: None,
-            queued: Vec::new(),
             query: String::new(),
             selected: 0,
             tab: 0,
             find_open: false,
-            pending_approval: None,
             toast: None,
             catalog: Catalog::builtin(),
             sessions: Vec::new(),
-            rewind_points: Vec::new(),
+            now_unix: 0,
+            utc_offset: 0,
+            start: (cwd.clone(), model.clone()),
             hits: Vec::new(),
             should_quit: false,
             last_command: None,
-            submitted_prompt: None,
-            btw_note: None,
             doctor_rows: Vec::new(),
             onboarded: false,
             styles: StyleChoices::default(),
-            open_sessions: vec![OpenSession {
-                id: String::new(),
-                title: "new session".to_owned(),
-            }],
-            current_tab: 0,
-            turn_active: false,
-            turn_started_ms: None,
-            turn_start_usage: TokenUsage {
-                input_tokens: 0,
-                output_tokens: 0,
-                cache_read_tokens: 0,
-            },
-            turn_start_cost: 0.0,
             login_input: String::new(),
             login_editing: false,
             pending_actions: Vec::new(),
         }
     }
 
-    /// How many messages the user has sent in this session.
-    pub fn turns(&self) -> usize {
-        let sent = |item: &&TranscriptItem| matches!(item, TranscriptItem::User { .. });
-        self.transcript.iter().filter(sent).count()
+    /// Asks the session on screen to do something.
+    pub fn tell(&mut self, action: SessionAction) {
+        if matches!(
+            action,
+            SessionAction::Prompt(_) | SessionAction::Retry | SessionAction::Compact
+        ) {
+            // Busy from now on, so what is typed before the first event arrives is queued and not lost.
+            self.view.member_state = MemberState::Thinking;
+        }
+        self.push_action(UiAction::Session(self.view.id.clone(), action));
     }
 
     /// Queues a `UiAction` for the host worker to execute.

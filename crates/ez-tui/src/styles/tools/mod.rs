@@ -170,7 +170,7 @@ pub static STYLES: Styles<ToolsStyle, dyn ToolLook> = Styles {
 
 /// Builds a tool view and draws it with the chosen style.
 pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Vec<Block> {
-    let Some(view) = view(item, state.pending_approval.is_some(), ctx) else {
+    let Some(view) = view(item, state.view.pending_approval.is_some(), ctx) else {
         return Vec::new();
     };
     STYLES.look(&state.styles).draw(&view, width, ctx)

@@ -195,6 +195,36 @@ pub enum Event {
         /// What the model now knows of the conversation.
         summary: String,
     },
+    /// The session talks to another model from its next request on.
+    #[serde(rename = "model.switched")]
+    ModelSwitched {
+        /// The session that switched.
+        session_id: String,
+        /// The model it talks to now.
+        model: ModelId,
+    },
+}
+
+impl Event {
+    /// The session the event belongs to.
+    pub fn session_id(&self) -> &str {
+        match self {
+            Self::SessionStarted { session_id, .. }
+            | Self::MessageUser { session_id, .. }
+            | Self::ThinkingDelta { session_id, .. }
+            | Self::MessageDelta { session_id, .. }
+            | Self::MessageDone { session_id, .. }
+            | Self::Status { session_id, .. }
+            | Self::ToolCall { session_id, .. }
+            | Self::ToolResultEvent { session_id, .. }
+            | Self::SessionError { session_id, .. }
+            | Self::SessionRetrying { session_id, .. }
+            | Self::TurnStopped { session_id, .. }
+            | Self::SessionRewound { session_id, .. }
+            | Self::SessionCompacted { session_id, .. }
+            | Self::ModelSwitched { session_id, .. } => session_id,
+        }
+    }
 }
 
 #[cfg(test)]

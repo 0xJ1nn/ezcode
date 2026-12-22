@@ -20,6 +20,7 @@ fn tag(event: &Event) -> &'static str {
         Event::TurnStopped { .. } => "turn.stopped",
         Event::SessionRewound { .. } => "session.rewound",
         Event::SessionCompacted { .. } => "session.compacted",
+        Event::ModelSwitched { .. } => "model.switched",
     }
 }
 
@@ -98,6 +99,17 @@ fn history_events() -> Vec<Valid> {
             event: Event::SessionCompacted {
                 session_id: "s-1".to_owned(),
                 summary: "We added retries.".to_owned(),
+            },
+        },
+        Valid {
+            json: r#"{"type":"model.switched","session_id":"s-1","model":{"provider":"openai","id":"gpt-5"}}"#,
+            tag: "model.switched",
+            event: Event::ModelSwitched {
+                session_id: "s-1".to_owned(),
+                model: ModelId {
+                    provider: "openai".to_owned(),
+                    id: "gpt-5".to_owned(),
+                },
             },
         },
     ]
@@ -196,6 +208,7 @@ fn every_event_parses_and_writes_back() {
     for case in cases {
         assert_eq!(parse_event(case.json), Ok(case.event.clone()), "{}", case.json);
         assert_eq!(tag(&case.event), case.tag);
+        assert_eq!(case.event.session_id(), "s-1");
         assert_eq!(
             serde_json::to_value(&case.event).ok(),
             serde_json::from_str::<serde_json::Value>(case.json).ok(),

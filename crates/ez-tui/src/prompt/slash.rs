@@ -20,10 +20,10 @@ pub fn query(input: &str) -> Option<&str> {
 
 /// Returns matching commands when the slash list should be open for `state`.
 pub fn candidates(state: &AppState) -> Vec<&'static CommandSpec> {
-    if state.slash_closed {
+    if state.view.slash_closed {
         return Vec::new();
     }
-    let Some(q) = query(&state.input) else {
+    let Some(q) = query(&state.view.input) else {
         return Vec::new();
     };
     slash_matches(q)
@@ -43,7 +43,7 @@ pub fn draw(buf: &mut Buffer, x: u16, prompt_top: u16, width: u16, state: &mut A
     if bw < 12 {
         return;
     }
-    let k = state.slash_pick.min(all.len().saturating_sub(1));
+    let k = state.view.slash_pick.min(all.len().saturating_sub(1));
     let max_off = all.len().saturating_sub(rows);
     let off = if k + 1 > rows { (k + 1 - rows).min(max_off) } else { 0 };
     let bx = x + 1;
@@ -106,6 +106,6 @@ pub fn selected(state: &AppState) -> Option<&'static CommandSpec> {
     if all.is_empty() {
         return None;
     }
-    let k = state.slash_pick.min(all.len().saturating_sub(1));
+    let k = state.view.slash_pick.min(all.len().saturating_sub(1));
     all.get(k).copied()
 }

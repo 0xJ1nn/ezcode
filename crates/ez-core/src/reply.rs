@@ -73,7 +73,8 @@ pub(crate) async fn read_reply(
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::SessionRewound { .. }
-            | Event::SessionCompacted { .. } => {}
+            | Event::SessionCompacted { .. }
+            | Event::ModelSwitched { .. } => {}
         }
         pass_on(event);
     }

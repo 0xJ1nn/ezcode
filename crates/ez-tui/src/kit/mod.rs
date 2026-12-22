@@ -3,10 +3,12 @@
 pub mod frame;
 pub mod lines;
 pub mod text;
+mod time;
 
 pub use frame::{FrameCtx, FrameRow, FrameSpec, draw_frame};
 pub use lines::{Block, FrameBlock, Line, RuleLine, Segs, plain};
-pub use text::{clip, fmt_duration, fmt_short, lr, pad, seg_len, shim, spin_glyph, wrap_segs};
+pub use text::{clip, fmt_duration, fmt_short, lr, pad, seg_len, shim, spin_glyph, tilde, wrap_segs};
+pub use time::{age, time_of_day};
 
 use ez_motion::Frame;
 use ratatui::buffer::Buffer;
