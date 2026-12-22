@@ -46,15 +46,16 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 ```
 ez-tui/src/
   app.rs        the loop: input, core events, ticks
-  store/        state per screen, and the reducer
+  store/        one view per session, the tabs, and what each event changes
   commands/     the registry of every action
-  input/        keymap and pointer
+  input/        keys and clicks, one file per concern
+  prompt/       wrapping, folded pastes, the lists for / and @, the ways to send
+  markdown/     parsing and drawing replies
+  styles/       tabs, bar, tokens, tools and thinking, one file per style
+  screens/      one file per screen, dialog or panel
+  layout/       breakpoints, and which side panels show
+  kit/          panes, buttons, diffs, text, scrollbars
   theme/        the ez dark, ez light, ez mono and 16-colour looks
-  kit/          pane, button, tabs, list, toast, key bar, stage, scrollbar
-  session/      message, markdown, highlight, diff, tool call, permission, todo
-  dialogs/      palette, model picker, sessions, loader gallery, keys
-  screens/      intro, onboarding, home, session, settings
-  layout/       breakpoints and the frame
 ```
 
 The screens are designed first, cell by cell. A port copies the design's characters, colours, spacing and timing exactly.
