@@ -205,3 +205,28 @@ fn without_a_proxy_there_is_no_network() {
         "the way out is closed at once, not tried: {text}"
     );
 }
+
+/// Asks the system for a service by name, as a program that wants to use it does. Prints 0 when it may.
+const LOOK_UP: &str = "import ctypes,sys
+system=ctypes.CDLL(None); found=ctypes.c_uint(0); start=ctypes.c_uint.in_dll(system,'bootstrap_port')
+print(system.bootstrap_look_up(start,sys.argv[1].encode(),ctypes.byref(found)))";
+
+#[test]
+fn certificates_can_be_checked_and_the_keychain_stays_closed() {
+    if !is_available() {
+        return;
+    }
+    let place = Place::new("services");
+    let look_up = |name: &str| {
+        place
+            .run(&format!("/usr/bin/python3 -c \"{LOOK_UP}\" {name} 2> /dev/null"))
+            .1
+    };
+    // Without the second one, curl and Python refuse some good sites.
+    for name in ["com.apple.trustd.agent", "com.apple.TrustEvaluationAgent"] {
+        assert_eq!(look_up(name).trim(), "0", "{name}");
+    }
+    for name in ["com.apple.SecurityServer", "com.apple.coreservices.launchservicesd"] {
+        assert_ne!(look_up(name).trim(), "0", "{name}");
+    }
+}

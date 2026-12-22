@@ -24,7 +24,9 @@
   (global-name "com.apple.bsd.dirhelper")
   (global-name "com.apple.PowerManagement.control")
   (global-name "com.apple.FSEvents")
-  (global-name "com.apple.trustd.agent"))
+  (global-name "com.apple.trustd.agent")
+  ; How /usr/bin/curl and Python check a certificate whose authority is not in /etc/ssl.
+  (global-name "com.apple.TrustEvaluationAgent"))
 
 (allow file-read*)
 (allow pseudo-tty)
