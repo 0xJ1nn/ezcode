@@ -35,7 +35,7 @@ fn main() -> ExitCode {
     match run(parsed) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("ez: {error}");
+            eprintln!("ez: {}", ez_core::visible_text(&error.to_string()));
             ExitCode::FAILURE
         }
     }

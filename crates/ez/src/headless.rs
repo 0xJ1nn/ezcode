@@ -1,10 +1,11 @@
 //! Print and JSON mode: one turn without a screen.
 
+use std::io::IsTerminal;
 use std::path::Path;
 
 use anyhow::{Result, bail};
 use ez_core::config::Config;
-use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, SessionStore, TurnEnd};
+use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, SessionStore, TurnEnd, visible_text};
 use tokio_util::sync::CancellationToken;
 
 use crate::providers::connect;
@@ -58,7 +59,12 @@ pub(crate) async fn run_headless(
     match end {
         TurnEnd::Done(text) => {
             if output == Output::Text {
-                println!("{text}");
+                // Into a file or a pipe goes exactly what the model wrote.
+                if std::io::stdout().is_terminal() {
+                    println!("{}", visible_text(&text));
+                } else {
+                    println!("{text}");
+                }
             }
             Ok(())
         }

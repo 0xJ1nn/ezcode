@@ -43,5 +43,7 @@ version and date, and its text becomes the GitHub release notes.
 - Your key stays with the provider: a redirect to another address is never followed, and saving a key no longer shows it in the list of running programs. Saved sessions are closed to other users of the computer. (#123)
 - Opening a page follows a redirect only inside the same site; another site is asked for by itself. A rule for a site such as `https://docs.rs/*` covers that site only. (#123)
 - Once a turn has read a web page, allow rules stop covering commands and pages until your next message, because a page can try to steer the model. With `--yes`, such a call is refused. Auto is unchanged. (#123)
+- Looking at a repository (status, diff, log, show, branch) never starts a program its config or hooks name. (#124)
+- A question writes out characters that hide or reorder text, and `ez -p` in a terminal writes out control codes instead of sending them. A pipe or file still gets exactly what the model wrote. (#124)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

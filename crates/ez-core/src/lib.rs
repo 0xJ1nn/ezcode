@@ -26,6 +26,7 @@ pub mod settings;
 mod snapshots;
 pub mod styles;
 pub mod turn;
+mod visible_text;
 
 pub use bus::EventBus;
 pub use changed_files::summary;
@@ -44,3 +45,4 @@ pub use session_log::{LogError, SessionStore, SessionSummary};
 pub use settings::Setting;
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use turn::{CallPlace, ToolExecutor, TurnEnd};
+pub use visible_text::visible_text;
