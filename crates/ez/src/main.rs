@@ -88,6 +88,9 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
 fn apply_overrides(cfg: &mut Config, args: &args::CliArgs) {
     if let Some(model_str) = &args.model {
         if let Some((provider, id)) = model_str.split_once('/') {
+            if cfg.provider != provider {
+                cfg.base_url = None;
+            }
             cfg.provider = provider.to_owned();
             cfg.model = id.to_owned();
         } else {
@@ -134,6 +137,9 @@ fn launch_tui(
     state.onboarded = cfg.onboarded;
     state.permission_mode = cfg.permissions.mode;
     state.doctor_rows = commands::collect_doctor_rows(cwd);
+    if let Some(cache) = ez_models::default_catalog_cache_path() {
+        state.catalog = ez_models::Catalog::load(Some(&cache), None);
+    }
     if let Some(dir) = ez_core::session_log::default_sessions_dir()
         && let Ok(store) = ez_core::SessionStore::open(dir)
     {

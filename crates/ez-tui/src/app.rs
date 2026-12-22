@@ -3,7 +3,9 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event as TermEvent};
+use crossterm::event::{
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent,
+};
 use crossterm::execute;
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode};
 use ez_protocol::{Event as CoreEvent, MemberState};
@@ -52,7 +54,7 @@ fn run_tui_inner(
 ) -> io::Result<String> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
-    execute!(stdout, EnterAlternateScreen)?;
+    execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
     let mouse_on = enable_mouse && state.mouse_enabled;
     if mouse_on {
         execute!(stdout, EnableMouseCapture)?;
@@ -64,6 +66,7 @@ fn run_tui_inner(
     if mouse_on {
         let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
     }
+    let _ = execute!(terminal.backend_mut(), DisableBracketedPaste);
     let _ = disable_raw_mode();
     let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
     let _ = terminal.show_cursor();
@@ -101,7 +104,8 @@ fn event_loop(
             match event::read()? {
                 TermEvent::Key(key) => handle_key(state, key),
                 TermEvent::Mouse(mouse) => handle_mouse(state, mouse),
-                TermEvent::Resize(_, _) | TermEvent::FocusGained | TermEvent::FocusLost | TermEvent::Paste(_) => {}
+                TermEvent::Paste(text) => crate::input::handle_paste(state, &text),
+                TermEvent::Resize(_, _) | TermEvent::FocusGained | TermEvent::FocusLost => {}
             }
             if let Some(conn) = bridge.as_mut() {
                 flush_actions(state, &conn.actions);
@@ -117,6 +121,7 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
             UiUpdate::ApprovalRequest(ask) => state.pending_approval = Some(ask),
             UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
             UiUpdate::Sessions(sessions) => state.sessions = sessions,
+            UiUpdate::Catalog(catalog) => state.catalog = catalog,
             UiUpdate::ReplaceTranscript { session_id, events } => state.replace_transcript(session_id, events),
             UiUpdate::Notice(text) => state.transcript.push(TranscriptItem::Notice { text }),
             UiUpdate::Toast { text, sub, error } => state.toast = Some((text, sub, error)),

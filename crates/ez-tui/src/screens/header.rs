@@ -182,9 +182,10 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
     let accent = pal.acc().bg(surface);
     let ink = pal.ink().bg(surface);
     put_str(buf, inner.x + 1, inner.y, 4, "ez ›", accent);
+    let (cur_line, cur_col) = cursor_line_col(&state.input, state.input_cursor);
     for (idx, line) in lines.iter().take(usize::from(inner.height)).enumerate() {
         let cy = inner.y + idx as u16;
-        if line.is_empty() && idx == 0 {
+        if state.input.is_empty() && idx == 0 {
             put_str(buf, inner.x + 6, cy, 1, "▌", accent);
             let ph = if needs {
                 "y to allow, or type to reply"
@@ -201,11 +202,21 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
                 ph,
                 pal.line().bg(surface),
             );
+        } else if idx == cur_line {
+            let (before, rest) = line.split_at(crate::store::input_buf::char_to_byte(line, cur_col));
+            let room = inner.width.saturating_sub(8);
+            let mut cx = put_str(buf, inner.x + 6, cy, room, before, ink);
+            cx = put_str(buf, cx, cy, 1, "▌", accent);
+            put_str(
+                buf,
+                cx,
+                cy,
+                room.saturating_sub(cx.saturating_sub(inner.x + 6)),
+                rest,
+                ink,
+            );
         } else {
-            let after = put_str(buf, inner.x + 6, cy, inner.width.saturating_sub(8), line, ink);
-            if idx + 1 == lines.len() {
-                put_str(buf, after, cy, 1, "▌", accent);
-            }
+            put_str(buf, inner.x + 6, cy, inner.width.saturating_sub(8), line, ink);
         }
     }
     let foot_y = y + h - 1;
@@ -244,4 +255,18 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
 
 fn short_folder(cwd: &str) -> &str {
     cwd.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(cwd)
+}
+
+fn cursor_line_col(text: &str, cursor_chars: usize) -> (usize, usize) {
+    let mut line = 0usize;
+    let mut col = 0usize;
+    for ch in text.chars().take(cursor_chars) {
+        if ch == '\n' {
+            line += 1;
+            col = 0;
+        } else {
+            col += 1;
+        }
+    }
+    (line, col)
 }

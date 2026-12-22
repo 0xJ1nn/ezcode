@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod events;
+pub mod input_buf;
 
 pub use actions::{UiAction, UiUpdate};
 
@@ -162,6 +163,12 @@ pub struct AppState {
     pub scroll: usize,
     /// Current prompt editor buffer.
     pub input: String,
+    /// Character cursor offset inside `input`.
+    pub input_cursor: usize,
+    /// Previously submitted prompts for `↑`/`↓` recall.
+    pub input_history: Vec<String>,
+    /// Active recall index inside `input_history` (`None` when typing fresh text).
+    pub history_idx: Option<usize>,
     /// Prompts queued while a turn is running.
     pub queued: Vec<String>,
     /// Command palette / search query string.
@@ -234,6 +241,9 @@ impl AppState {
             transcript: Vec::new(),
             scroll: 0,
             input: String::new(),
+            input_cursor: 0,
+            input_history: Vec::new(),
+            history_idx: None,
             queued: Vec::new(),
             query: String::new(),
             selected: 0,

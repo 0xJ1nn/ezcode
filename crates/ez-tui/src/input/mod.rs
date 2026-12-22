@@ -38,7 +38,23 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
                 return;
             }
             KeyCode::Char('j') => {
-                state.input.push('\n');
+                state.insert_input("\n");
+                return;
+            }
+            KeyCode::Char('a') => {
+                state.input_cursor = 0;
+                return;
+            }
+            KeyCode::Char('e') => {
+                state.input_cursor = state.input.chars().count();
+                return;
+            }
+            KeyCode::Char('w') => {
+                state.delete_word_back();
+                return;
+            }
+            KeyCode::Char('u') => {
+                state.clear_input();
                 return;
             }
             _ => {}
@@ -99,8 +115,25 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
                 state.screen = Screen::Session;
             }
         }
-        KeyCode::Up => state.selected = state.selected.saturating_sub(1),
-        KeyCode::Down => state.selected = state.selected.saturating_add(1),
+        KeyCode::Up => {
+            if state.screen == Screen::Session && (state.input.is_empty() || state.history_idx.is_some()) {
+                state.history_prev();
+            } else {
+                state.selected = state.selected.saturating_sub(1);
+            }
+        }
+        KeyCode::Down => {
+            if state.screen == Screen::Session && state.history_idx.is_some() {
+                state.history_next();
+            } else {
+                state.selected = state.selected.saturating_add(1);
+            }
+        }
+        KeyCode::Left => state.cursor_left(),
+        KeyCode::Right => state.cursor_right(),
+        KeyCode::Home => state.input_cursor = 0,
+        KeyCode::End => state.input_cursor = state.input.chars().count(),
+        KeyCode::Delete => state.delete_input(),
         KeyCode::PageUp => state.scroll = state.scroll.saturating_add(8),
         KeyCode::PageDown => state.scroll = state.scroll.saturating_sub(8),
         _ if handle_screen_key(state, key) => {}
@@ -112,15 +145,16 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
             if is_text_filter_screen(state.screen) || state.find_open {
                 state.query.pop();
             } else {
-                state.input.pop();
+                state.backspace_input();
             }
         }
+        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => state.insert_input("\n"),
         KeyCode::Enter => handle_enter(state),
         KeyCode::Char(ch) => {
             if is_text_filter_screen(state.screen) || state.find_open {
                 state.query.push(ch);
             } else {
-                state.input.push(ch);
+                state.insert_input(&ch.to_string());
             }
         }
         _ => {}
@@ -146,7 +180,8 @@ fn handle_enter(state: &mut AppState) {
     if text.is_empty() {
         return;
     }
-    state.input.clear();
+    state.input_history.push(text.clone());
+    state.clear_input();
     if let Some(rest) = text.strip_prefix("/btw ") {
         state.btw_note = Some(rest.to_owned());
         return;
@@ -177,6 +212,22 @@ fn handle_enter(state: &mut AppState) {
 
 fn is_text_filter_screen(screen: Screen) -> bool {
     matches!(screen, Screen::Palette | Screen::Sessions | Screen::Keys)
+}
+
+/// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
+pub fn handle_paste(state: &mut AppState, text: &str) {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    if state.screen == Screen::Login && state.login_editing {
+        let single_line: String = normalized.chars().filter(|ch| *ch != '\n').collect();
+        state.login_input.push_str(&single_line);
+        return;
+    }
+    if is_text_filter_screen(state.screen) || state.find_open {
+        let single_line: String = normalized.chars().filter(|ch| *ch != '\n').collect();
+        state.query.push_str(&single_line);
+        return;
+    }
+    state.insert_input(&normalized);
 }
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
