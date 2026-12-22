@@ -242,7 +242,7 @@ impl Session {
         reply.calls
     }
 
-    fn answer(&mut self, call_id: String, result: ToolResult) {
+    pub(crate) fn answer(&mut self, call_id: String, result: ToolResult) {
         self.emit(Event::ToolResultEvent {
             session_id: self.id.clone(),
             call_id: call_id.clone(),

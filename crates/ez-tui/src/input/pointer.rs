@@ -10,6 +10,7 @@ use crate::input::diff::{handle_diff_click, scroll};
 use crate::input::{answers, handle_enter};
 use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
+use crate::prompt::files;
 use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
@@ -125,6 +126,10 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     }
     if let Some(rest) = target.strip_prefix("queue:") {
         handle_queue(state, rest);
+        return;
+    }
+    if let Some(index) = target.strip_prefix("at:").and_then(|index| index.parse().ok()) {
+        files::accept(state, index);
         return;
     }
     if target == "tab:close" {

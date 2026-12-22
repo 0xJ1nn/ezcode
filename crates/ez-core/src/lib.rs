@@ -13,6 +13,7 @@ pub mod gate;
 pub mod history;
 pub mod jsonc;
 mod jsonc_edit;
+mod own_command;
 pub mod permissions;
 mod project_config;
 pub mod question;

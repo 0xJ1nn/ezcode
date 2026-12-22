@@ -5,6 +5,7 @@ pub mod edit;
 pub mod git;
 mod html_md;
 mod project;
+pub mod project_files;
 pub mod read;
 pub mod search;
 #[cfg(unix)]

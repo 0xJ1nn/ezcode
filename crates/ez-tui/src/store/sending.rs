@@ -31,9 +31,11 @@ impl AppState {
         self.screen = Screen::Session;
         self.view.scroll = 0;
         if !self.view.is_busy() {
-            self.tell(SessionAction::Prompt(text));
+            self.tell(start_with(text));
             return;
         }
+        // A command cannot go into a running turn; it waits for its end.
+        let how = if own_command(&text).is_some() { Send::Queue } else { how };
         match how {
             Send::Queue => self.view.queued.push(text),
             Send::Steer => {
@@ -84,4 +86,17 @@ impl AppState {
         self.while_working = choice;
         self.push_action(UiAction::Save(vec![Setting::WhileWorking(choice)]));
     }
+}
+
+/// What a message starts when nothing runs: a turn, or a command when it begins with `!`.
+pub(super) fn start_with(text: String) -> SessionAction {
+    match own_command(&text) {
+        Some(command) => SessionAction::Run(command.to_owned()),
+        None => SessionAction::Prompt(text),
+    }
+}
+
+fn own_command(text: &str) -> Option<&str> {
+    let command = text.strip_prefix('!')?.trim();
+    (!command.is_empty()).then_some(command)
 }

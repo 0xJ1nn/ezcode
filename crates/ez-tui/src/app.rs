@@ -159,6 +159,11 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
                     view.changes.update(files);
                 }
             }
+            UiUpdate::ProjectFiles(id, files) => {
+                if let Some(view) = state.session_mut(&id) {
+                    view.project_files = files;
+                }
+            }
             UiUpdate::Forked(id) => state.open_session(&id),
             UiUpdate::Branch(id, branch) => {
                 if let Some(view) = state.session_mut(&id) {

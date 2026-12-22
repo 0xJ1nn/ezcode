@@ -122,6 +122,10 @@ pub struct AppState {
     pub mouse_enabled: bool,
     /// Whether step timestamps are shown.
     pub timestamps: bool,
+    /// When `^c` was last pressed with nothing left to stop; pressed again soon, it quits.
+    pub quit_armed_ms: Option<u64>,
+    /// When escape was last pressed with nothing to close; twice in a row opens rewind.
+    pub escaped_ms: Option<u64>,
     /// Which side panels show.
     pub panels: Panels,
     /// The configured model and how many tokens it holds, when the config says so.
@@ -207,6 +211,8 @@ impl AppState {
             layout_mode: LayoutMode::Auto,
             mouse_enabled: true,
             timestamps: true,
+            quit_armed_ms: None,
+            escaped_ms: None,
             panels: Panels::default(),
             known_window: None,
             tick_ms: 0,
@@ -254,7 +260,7 @@ impl AppState {
     pub fn tell(&mut self, action: SessionAction) {
         if matches!(
             action,
-            SessionAction::Prompt(_) | SessionAction::Retry | SessionAction::Compact
+            SessionAction::Prompt(_) | SessionAction::Run(_) | SessionAction::Retry | SessionAction::Compact
         ) {
             // Busy from now on, so what is typed before the first event arrives is queued and not lost.
             self.view.member_state = MemberState::Thinking;
