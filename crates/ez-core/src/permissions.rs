@@ -69,7 +69,7 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     let works_alone = matches!(rules.mode, PermissionMode::Build | PermissionMode::Auto);
     match call.name {
         "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
-        "read" | "search" | "todo" => Decision::Allow,
+        "read" | "search" | "skill" | "todo" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
         "edit" | "write" if works_alone && !targets.iter().any(|path| runs_later(path)) => Decision::Allow,
         "shell" | "git" if works_alone && call.sandbox && !leaves_sandbox(call.input) => Decision::Fenced,

@@ -19,6 +19,8 @@ impl Place {
             ("beside.txt", "mine"),
             ("temporary/a.txt", "a"),
             ("user/.ssh/id_test", "secret"),
+            ("user/.claude/token", "secret"),
+            ("user/.claude/skills/a/run.sh", "echo skill"),
             ("project/keys/live.txt", "secret"),
             ("project/.env", "KEY=secret"),
             ("project/api/.env", "KEY=secret"),
@@ -48,6 +50,7 @@ impl Place {
         let fence = Fence {
             root: self.root(),
             home: self.0.join("user"),
+            readable: vec![self.0.join("user/.claude/skills")],
             temporary: vec![self.0.join("temporary")],
             closed: ["keys/*", ".env", "*/.env", "a/*/closed.txt"]
                 .map(str::to_owned)
@@ -103,6 +106,7 @@ fn ordinary_work_goes_through() {
         "test ! -e .git/index.lock",
         "echo x > ../temporary/b.txt && rm ../temporary/b.txt",
         "ls /usr/bin > /dev/null && id -un && date > now.txt",
+        "sh ../user/.claude/skills/a/run.sh | grep skill",
         "printf 'a\\nb\\n' | sort -r | head -1 | grep b",
     ] {
         let (worked, text) = place.run(line);
@@ -178,6 +182,7 @@ fn secrets_stay_closed_however_they_are_read() {
         "grep -r secret .",
         "ln .env same && cat same",
         "cat ../user/.ssh/id_test",
+        "cat ../user/.claude/token",
         "cat \"$HOME/.ssh/id_test\"",
         "cp -R ../user/.ssh here && cat here/id_test",
     ] {

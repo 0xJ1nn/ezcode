@@ -20,6 +20,18 @@ impl AppState {
         self.push_action(UiAction::Save(vec![setting]));
     }
 
+    /// Takes what was picked in the slash list: runs a command, or sends the name of a skill as a message.
+    pub fn choose(&mut self, name: &str, command: Option<CommandId>) {
+        self.clear_input();
+        match command {
+            Some(command) => self.run_command(command),
+            None => {
+                self.input_history.push(name.to_owned());
+                self.send(name.to_owned(), Send::by_choice(self.while_working)[0]);
+            }
+        }
+    }
+
     /// Goes on to the next level, and says what the model on screen makes of it.
     pub fn change_effort(&mut self) {
         self.effort = self.effort.next();

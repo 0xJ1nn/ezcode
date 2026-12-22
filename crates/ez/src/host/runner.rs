@@ -5,8 +5,10 @@ use std::path::PathBuf;
 
 use ez_core::{ApprovalReply, CheckpointStore, CompactEnd, Session, SessionStore};
 use ez_protocol::Event;
+use ez_skills::Skill;
 use ez_tools::project_files::project_files;
 use ez_tui::{SessionAction, UiUpdate};
+use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -17,6 +19,7 @@ use crate::host::{SharedCatalog, list_sessions, lock};
 use crate::providers::{Connected, connect};
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
+use crate::tui_session::skills_for;
 
 /// Where a provider answers, when the config says so.
 #[derive(Debug, Clone)]
@@ -54,10 +57,10 @@ impl Runner {
     ) -> Self {
         Self {
             answers: Answers::new(session.id.clone(), updates.clone()),
+            tools: BuiltinTools::with_skills(skills_for(&session.cwd)),
             session,
             address,
             catalog,
-            tools: BuiltinTools::default(),
             updates,
             store,
             later: VecDeque::new(),
@@ -66,6 +69,10 @@ impl Runner {
 
     /// Works until the tab is closed.
     pub(super) async fn run(mut self, mut actions: mpsc::UnboundedReceiver<SessionAction>) {
+        let skills = skill_rows(self.tools.skills());
+        let _ = self
+            .updates
+            .send(UiUpdate::Skills(Some(self.session.id.clone()), skills));
         loop {
             // A turn can change the branch, and so can the user between turns.
             let branch = branch(&self.session.cwd);
@@ -249,7 +256,17 @@ async fn do_work(
 ) -> Option<String> {
     match work {
         Work::Prompt(text) => {
-            session.run_turn(&text, provider, tools, answers, cancel).await;
+            match named_skill(&text, tools.skills()) {
+                Some(input) => {
+                    session
+                        .call_for_user(&text, "skill", input, tools, cancel.clone())
+                        .await;
+                    session.continue_turn(provider, tools, answers, cancel).await;
+                }
+                None => {
+                    session.run_turn(&text, provider, tools, answers, cancel).await;
+                }
+            }
             None
         }
         Work::Again => {
@@ -262,5 +279,45 @@ async fn do_work(
             CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),
             CompactEnd::Failed(message) => Some(format!("could not sum up: {message}")),
         },
+    }
+}
+
+/// The call a message such as `/release 1.2` stands for, when there is a skill of that name.
+fn named_skill(text: &str, skills: &[Skill]) -> Option<Value> {
+    let rest = text.strip_prefix('/')?;
+    let (name, arguments) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    let skill = skills.iter().find(|skill| skill.name == name)?;
+    Some(json!({ "name": skill.name, "arguments": arguments.trim() }))
+}
+
+/// Skills as the list over the prompt shows them.
+pub(super) fn skill_rows(skills: &[Skill]) -> Vec<(String, String)> {
+    let rows = skills
+        .iter()
+        .map(|skill| (format!("/{}", skill.name), skill.description.clone()));
+    rows.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named_skill;
+    use ez_skills::Skill;
+    use serde_json::json;
+
+    #[test]
+    fn a_message_that_starts_with_a_skill_opens_it() {
+        let skills = [Skill {
+            name: "release".to_owned(),
+            description: "Ship.".to_owned(),
+            folder: "/s/release".into(),
+            user_only: false,
+        }];
+        let opened = Some(json!({ "name": "release", "arguments": "1.2 now" }));
+        assert_eq!(named_skill("/release 1.2 now", &skills), opened);
+        let bare = Some(json!({ "name": "release", "arguments": "" }));
+        assert_eq!(named_skill("/release", &skills), bare);
+        for text in ["release", "/releases", "/usr/bin/release", "see /release"] {
+            assert_eq!(named_skill(text, &skills), None, "{text}");
+        }
     }
 }

@@ -32,12 +32,8 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
             let Some(target) = target else {
                 return;
             };
-            if let Some(rest) = target.strip_prefix("slash:") {
-                if let Some(spec) = find_slash(rest) {
-                    let id = spec.id;
-                    state.clear_input();
-                    state.run_command(id);
-                }
+            if let Some(name) = target.strip_prefix("slash:") {
+                state.choose(name, find_slash(name).map(|spec| spec.id));
                 return;
             }
             if let Some(rest) = target.strip_prefix("prompt:paste:") {

@@ -22,8 +22,8 @@ use tokio::task::JoinSet;
 
 use crate::clipboard::copy;
 use crate::commands::collect_doctor_rows;
-use crate::host::runner::{Address, Runner};
-use crate::tui_session::session_setup;
+use crate::host::runner::{Address, Runner, skill_rows};
+use crate::tui_session::{session_setup, skills_for};
 
 /// What the host starts from.
 pub(crate) struct Start {
@@ -88,6 +88,8 @@ async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updat
         running: HashMap::new(),
         tasks: JoinSet::new(),
     };
+    let skills = skill_rows(&skills_for(&host.cwd));
+    let _ = host.updates.send(UiUpdate::Skills(None, skills));
     host.list_sessions();
     let _ = host.updates.send(UiUpdate::Catalog(lock(&host.catalog).clone()));
     refresh_catalog(Arc::clone(&host.catalog), host.updates.clone());

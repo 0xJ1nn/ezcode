@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::providers::connect;
 use crate::tools_adapter::BuiltinTools;
-use crate::tui_session::session_setup;
+use crate::tui_session::{session_setup, skills_for};
 
 /// What a headless turn writes to stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,7 +57,7 @@ pub(crate) async fn run_headless(
     });
     let log = ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok());
     let mut session = ez_core::Session::start(session_setup(ez_core::clock::new_session_id(), cwd, cfg, bus, log));
-    let tools = BuiltinTools::default();
+    let tools = BuiltinTools::with_skills(skills_for(cwd));
     let cancel = CancellationToken::new();
     let end = if allow_trusted {
         session

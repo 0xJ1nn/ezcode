@@ -84,6 +84,9 @@ pub enum UiUpdate {
     Changes(String, Vec<FileDiff>),
     /// The files of the project the session with this id works in.
     ProjectFiles(String, Vec<String>),
+    /// The skills the user can name, as `/name` and what each is for: those of the session with this id, or
+    /// those of the folder new sessions start in.
+    Skills(Option<String>, Vec<(String, String)>),
     /// A message the session with this id could not send.
     GiveBack(String, String),
     /// A copy of a session was made, with this id.

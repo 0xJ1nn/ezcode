@@ -88,6 +88,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - **Auto** never asks. What Build would ask about, the model checks in a request of its own that holds only the user's words and the step. Anything but a clear yes refuses it.
   - **Bypass** never asks, uses no sandbox and checks nothing.
 - **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS only for now; elsewhere Build asks before commands, and Auto has them checked.
+- **Skills:** folders with a `SKILL.md`, in `.ez/skills`, `.agents/skills` or `.claude/skills` of the project, and in `~/.config/ezcode/skills`, `~/.agents/skills` or `~/.claude/skills`. The nearest one of a name counts. The system prompt lists names and descriptions, in at most 8,000 characters; the `skill` tool opens one.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided

@@ -62,6 +62,8 @@ pub struct SessionView {
     pub changes: Changes,
     /// The project's files, once `@` was typed.
     pub project_files: Vec<String>,
+    /// The skills this session can open, once it runs.
+    pub skills: Option<Vec<(String, String)>>,
     /// Messages on their way into the running turn.
     pub steering: Vec<String>,
     /// Active permission prompt awaiting a reply.
@@ -123,6 +125,7 @@ impl SessionView {
             files: Vec::new(),
             changes: Changes::default(),
             project_files: Vec::new(),
+            skills: None,
             steering: Vec::new(),
             pending_approval: None,
             rewind_points: Vec::new(),

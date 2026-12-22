@@ -167,6 +167,8 @@ pub struct AppState {
     pub split_diff: bool,
     /// Rows at which a hunk starts in the file the viewer shows, from the last frame.
     pub diff_hunks: Vec<usize>,
+    /// The skills of the folder new sessions start in, as `/name` and what each is for.
+    pub skills: Vec<(String, String)>,
     /// Loaded model catalog for picker and cost calculations.
     pub catalog: Catalog,
     /// Saved sessions, the last used first.
@@ -237,6 +239,7 @@ impl AppState {
             toast: None,
             split_diff: false,
             diff_hunks: Vec::new(),
+            skills: Vec::new(),
             catalog: Catalog::builtin(),
             sessions: Vec::new(),
             sessions_read: false,

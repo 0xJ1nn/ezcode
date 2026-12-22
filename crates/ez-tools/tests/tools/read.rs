@@ -260,3 +260,20 @@ async fn output_too_long_to_show_can_be_read_from_where_it_was_saved() {
     let refused = ReadTool.run(json!({ "path": outside }), &context(&dir.path)).await;
     assert!(matches!(refused, ez_protocol::ToolResult::Error { .. }));
 }
+
+#[tokio::test]
+async fn a_readable_folder_opens_and_what_is_beside_it_does_not() {
+    let root = TempDir::new("read-elsewhere");
+    let project = root.dir("project");
+    root.file("skills/a/notes.md", "how to");
+    root.file("skills-private.md", "no");
+    let mut ctx = context(&project);
+    ctx.readable = vec![root.path.join("skills")];
+    let open = |file: &str| json!({ "path": root.path.join(file).display().to_string() });
+    let inside = ReadTool.run(open("skills/a/notes.md"), &ctx).await;
+    assert!(output(&inside).contains("how to"));
+    for file in ["skills-private.md", "skills/../skills-private.md"] {
+        let beside = ReadTool.run(open(file), &ctx).await;
+        assert!(matches!(beside, ez_protocol::ToolResult::Error { .. }), "{file}");
+    }
+}
