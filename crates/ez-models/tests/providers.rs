@@ -1,5 +1,6 @@
 //! Tests for Anthropic, Gemini, Responses, Bedrock, Mistral, and the model catalog.
 
+use ez_models::ReplyDecoder;
 use ez_models::anthropic::{AnthropicDecoder, anthropic_body};
 use ez_models::bedrock::BedrockDecoder;
 use ez_models::catalog::{Catalog, CostLedger, ModelSetKind, switch_model};
@@ -185,7 +186,7 @@ fn bedrock_decoder_reads_event_stream_frames() {
     frame.extend_from_slice(&0_u32.to_be_bytes());
 
     let mut dec = BedrockDecoder::new("s-1", "m-1");
-    dec.push_event_stream(&frame);
+    dec.push(&frame);
     dec.push_json_event(&json!({
         "metadata": { "usage": { "inputTokens": 40, "outputTokens": 6, "cacheReadInputTokens": 10 } }
     }));

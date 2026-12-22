@@ -1,20 +1,16 @@
 //! Streaming adapter for the Anthropic Messages API with prompt caching breakpoints.
 
-use std::collections::{BTreeMap, VecDeque};
-use std::future::poll_fn;
-use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::collections::BTreeMap;
 
-use ez_protocol::{Event, TokenUsage};
+use ez_protocol::Event;
 use futures_core::Stream;
 use serde_json::Value;
-use tokio::sync::mpsc;
 
 pub use crate::anthropic_request::anthropic_body;
-use crate::call_input::call_input;
 use crate::http;
 use crate::provider::{Provider, Request};
-use crate::refusal::refusal;
+use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
+use crate::reply_stream::reply_stream;
 use crate::sse::{SseEvent, SseParser};
 
 const DEFAULT_MAX_TOKENS: u64 = 8_192;
@@ -64,142 +60,38 @@ impl AnthropicMessages {
             .header(reqwest::header::ACCEPT, "text/event-stream")
             .body(anthropic_body(request, self.max_tokens).to_string())
     }
-
-    async fn run(&self, request: Request, sender: mpsc::Sender<Event>) {
-        let mut decoder = AnthropicDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        let mut response = match self.build_request(&request).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                decoder.fail(format!("{} could not be read: {error}", self.provider), true);
-                send_all(&sender, &mut decoder).await;
-                return;
-            }
-        };
-        if let Some(refusal) = refusal(&self.provider, &self.api_key, &mut response).await {
-            decoder.fail(refusal.message, refusal.retryable);
-            send_all(&sender, &mut decoder).await;
-            return;
-        }
-        let mut body = std::pin::pin!(response.bytes_stream());
-        loop {
-            if !decoder.finished {
-                match poll_fn(|cx| body.as_mut().poll_next(cx)).await {
-                    Some(Ok(bytes)) => decoder.push(&bytes),
-                    Some(Err(error)) => {
-                        decoder.fail(format!("{} could not be read: {error}", self.provider), true);
-                    }
-                    None => decoder.finish(),
-                }
-            }
-            if !send_all(&sender, &mut decoder).await || decoder.finished {
-                return;
-            }
-        }
-    }
 }
 
 impl Provider for AnthropicMessages {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
-        let (sender, receiver) = mpsc::channel(64);
-        let provider = self.clone();
-        tokio::spawn(async move {
-            provider.run(request, sender).await;
-        });
-        Events { receiver }
+        let decoder = AnthropicDecoder::new(&self.provider, &request.session_id, &request.message_id);
+        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
     }
-}
-
-struct Events {
-    receiver: mpsc::Receiver<Event>,
-}
-
-impl Stream for Events {
-    type Item = Event;
-
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Event>> {
-        self.get_mut().receiver.poll_recv(cx)
-    }
-}
-
-async fn send_all(sender: &mpsc::Sender<Event>, decoder: &mut AnthropicDecoder) -> bool {
-    while let Some(event) = decoder.next_event() {
-        if sender.send(event).await.is_err() {
-            return false;
-        }
-    }
-    true
-}
-
-#[derive(Default)]
-struct PendingTool {
-    id: String,
-    name: String,
-    arguments: String,
 }
 
 /// Decodes Anthropic Messages SSE events into `ez-protocol` events.
 pub struct AnthropicDecoder {
-    provider: String,
-    session_id: String,
-    message_id: String,
     parser: SseParser,
-    tools: BTreeMap<u64, PendingTool>,
-    usage: TokenUsage,
-    truncated: bool,
-    queue: VecDeque<Event>,
-    pub(crate) finished: bool,
+    calls: BTreeMap<u64, PendingCall>,
+    reply: ReplyEvents,
 }
 
 impl AnthropicDecoder {
     /// Creates a decoder for one turn of `session_id` and `message_id`.
     pub fn new(provider: impl Into<String>, session_id: impl Into<String>, message_id: impl Into<String>) -> Self {
         Self {
-            provider: provider.into(),
-            session_id: session_id.into(),
-            message_id: message_id.into(),
             parser: SseParser::new(),
-            tools: BTreeMap::new(),
-            usage: TokenUsage {
-                input_tokens: 0,
-                output_tokens: 0,
-                cache_read_tokens: 0,
-            },
-            truncated: false,
-            queue: VecDeque::new(),
-            finished: false,
+            calls: BTreeMap::new(),
+            reply: ReplyEvents::new(provider, session_id, message_id),
         }
-    }
-
-    /// Feeds the next body chunk into the SSE decoder.
-    pub fn push(&mut self, bytes: &[u8]) {
-        for event in self.parser.push(bytes) {
-            if self.finished {
-                return;
-            }
-            self.handle_event(event);
-        }
-    }
-
-    /// Marks end of body, reporting an error if `message_stop` was never received.
-    pub fn finish(&mut self) {
-        if let Some(event) = self.parser.flush()
-            && !self.finished
-        {
-            self.handle_event(event);
-        }
-        if !self.finished {
-            self.fail(format!("{} ended the stream before message_stop", self.provider), true);
-        }
-    }
-
-    /// Pops the next emitted session event if ready.
-    pub fn next_event(&mut self) -> Option<Event> {
-        self.queue.pop_front()
     }
 
     fn handle_event(&mut self, sse: SseEvent) {
+        if self.reply.finished() {
+            return;
+        }
         let Ok(value) = serde_json::from_str::<Value>(&sse.data) else {
-            self.fail(format!("{} sent non-JSON stream data", self.provider), true);
+            self.reply.unreadable();
             return;
         };
         let kind = sse
@@ -219,20 +111,14 @@ impl AnthropicDecoder {
                 if let Some(usage) = value.get("usage") {
                     self.merge_usage(usage);
                 }
-                let stop = value
-                    .get("delta")
-                    .and_then(|d| d.get("stop_reason"))
-                    .and_then(Value::as_str);
-                self.truncated |= stop == Some("max_tokens");
+                let stop = value.pointer("/delta/stop_reason").and_then(Value::as_str);
+                self.reply.truncated |= stop == Some("max_tokens");
             }
-            "message_stop" => self.complete(),
+            "message_stop" => self.reply.complete(std::mem::take(&mut self.calls).into_values()),
             "error" => {
-                let msg = value
-                    .get("error")
-                    .and_then(|e| e.get("message"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("unknown stream error");
-                self.fail(format!("{} failed during the reply: {msg}", self.provider), true);
+                let reason = value.pointer("/error/message").and_then(Value::as_str);
+                self.reply
+                    .fail_mid_reply(reason.unwrap_or("unknown stream error"), true);
             }
             _ => {}
         }
@@ -243,14 +129,11 @@ impl AnthropicDecoder {
         let Some(block) = value.get("content_block") else {
             return;
         };
-        if block.get("type").and_then(Value::as_str) == Some("tool_use") {
-            let pending = self.tools.entry(index).or_default();
-            if let Some(id) = block.get("id").and_then(Value::as_str) {
-                pending.id = id.to_owned();
-            }
-            if let Some(name) = block.get("name").and_then(Value::as_str) {
-                pending.name = name.to_owned();
-            }
+        let text = |key: &str| block.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+        if text("type") == "tool_use" {
+            let call = self.calls.entry(index).or_default();
+            call.id = text("id");
+            call.name = text("name");
         }
     }
 
@@ -259,29 +142,13 @@ impl AnthropicDecoder {
         let Some(delta) = value.get("delta") else {
             return;
         };
-        match delta.get("type").and_then(Value::as_str) {
-            Some("text_delta") => {
-                if let Some(text) = delta.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-                    self.queue.push_back(Event::MessageDelta {
-                        session_id: self.session_id.clone(),
-                        message_id: self.message_id.clone(),
-                        text: text.to_owned(),
-                    });
-                }
-            }
-            Some("thinking_delta") => {
-                if let Some(text) = delta.get("thinking").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-                    self.queue.push_back(Event::ThinkingDelta {
-                        session_id: self.session_id.clone(),
-                        message_id: self.message_id.clone(),
-                        text: text.to_owned(),
-                    });
-                }
-            }
-            Some("input_json_delta") => {
-                if let Some(part) = delta.get("partial_json").and_then(Value::as_str) {
-                    self.tools.entry(index).or_default().arguments.push_str(part);
-                }
+        let text = |key: &str| delta.get(key).and_then(Value::as_str).unwrap_or_default();
+        match text("type") {
+            "text_delta" => self.reply.text(text("text")),
+            "thinking_delta" => self.reply.thinking(text("thinking")),
+            "input_json_delta" => {
+                let call = self.calls.entry(index).or_default();
+                call.arguments.push_str(text("partial_json"));
             }
             _ => {}
         }
@@ -289,58 +156,28 @@ impl AnthropicDecoder {
 
     fn merge_usage(&mut self, usage: &Value) {
         let get = |key: &str| usage.get(key).and_then(Value::as_u64);
-        if let Some(v) = get("input_tokens") {
-            self.usage.input_tokens = v;
-        }
-        if let Some(v) = get("output_tokens") {
-            self.usage.output_tokens = v;
-        }
-        if let Some(v) = get("cache_read_input_tokens") {
-            self.usage.cache_read_tokens = v;
+        let known = &mut self.reply.usage;
+        known.input_tokens = get("input_tokens").unwrap_or(known.input_tokens);
+        known.output_tokens = get("output_tokens").unwrap_or(known.output_tokens);
+        known.cache_read_tokens = get("cache_read_input_tokens").unwrap_or(known.cache_read_tokens);
+    }
+}
+
+impl ReplyDecoder for AnthropicDecoder {
+    fn push(&mut self, bytes: &[u8]) {
+        for event in self.parser.push(bytes) {
+            self.handle_event(event);
         }
     }
 
-    fn complete(&mut self) {
-        let mut tools = std::mem::take(&mut self.tools);
-        if self.truncated {
-            tools.clear();
+    fn finish(&mut self) {
+        if let Some(event) = self.parser.flush() {
+            self.handle_event(event);
         }
-        for (index, tool) in tools {
-            if tool.name.is_empty() {
-                self.fail(format!("{} sent a tool call without a name", self.provider), false);
-                return;
-            }
-            let input = call_input(&tool.arguments);
-            let call_id = if tool.id.is_empty() {
-                format!("call-{}-{index}", self.message_id)
-            } else {
-                tool.id
-            };
-            self.queue.push_back(Event::ToolCall {
-                session_id: self.session_id.clone(),
-                call_id,
-                name: tool.name,
-                input,
-            });
-        }
-        self.queue.push_back(Event::MessageDone {
-            session_id: self.session_id.clone(),
-            message_id: self.message_id.clone(),
-            usage: self.usage,
-            truncated: self.truncated,
-        });
-        self.finished = true;
+        self.reply.cut_off();
     }
 
-    pub(crate) fn fail(&mut self, message: String, retryable: bool) {
-        if self.finished {
-            return;
-        }
-        self.queue.push_back(Event::SessionError {
-            session_id: self.session_id.clone(),
-            message,
-            retryable,
-        });
-        self.finished = true;
+    fn reply(&mut self) -> &mut ReplyEvents {
+        &mut self.reply
     }
 }

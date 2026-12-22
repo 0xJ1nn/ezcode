@@ -1,19 +1,16 @@
 //! AWS Bedrock Converse Stream adapter supporting Bedrock bearer tokens and event frames.
 
-use std::collections::{BTreeMap, VecDeque};
-use std::future::poll_fn;
-use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::collections::BTreeMap;
 
-use ez_protocol::{Event, TokenUsage, ToolResult};
+use ez_protocol::{Event, TokenUsage};
 use futures_core::Stream;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 
-use crate::call_input::call_input;
+pub use crate::bedrock_request::bedrock_body;
 use crate::http;
-use crate::provider::{Message, Provider, Request};
-use crate::refusal::refusal;
+use crate::provider::{Provider, Request};
+use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
+use crate::reply_stream::reply_stream;
 
 /// AWS Bedrock Converse Stream provider using `AWS_BEARER_TOKEN_BEDROCK` authentication.
 #[derive(Clone)]
@@ -57,318 +54,143 @@ impl BedrockConverse {
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(bedrock_body(request).to_string())
     }
-
-    async fn run(&self, request: Request, sender: mpsc::Sender<Event>) {
-        let mut decoder = BedrockDecoder::new(&request.session_id, &request.message_id);
-        let mut response = match self.build_request(&request).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                decoder.fail(format!("bedrock could not be read: {error}"), true);
-                send_all(&sender, &mut decoder).await;
-                return;
-            }
-        };
-        if let Some(refusal) = refusal("bedrock", &self.bearer_token, &mut response).await {
-            decoder.fail(refusal.message, refusal.retryable);
-            send_all(&sender, &mut decoder).await;
-            return;
-        }
-        let mut body = std::pin::pin!(response.bytes_stream());
-        loop {
-            if !decoder.finished {
-                match poll_fn(|cx| body.as_mut().poll_next(cx)).await {
-                    Some(Ok(bytes)) => decoder.push_event_stream(&bytes),
-                    Some(Err(error)) => {
-                        decoder.fail(format!("bedrock could not be read: {error}"), true);
-                    }
-                    None => decoder.finish(),
-                }
-            }
-            if !send_all(&sender, &mut decoder).await || decoder.finished {
-                return;
-            }
-        }
-    }
 }
 
 impl Provider for BedrockConverse {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
-        let (sender, receiver) = mpsc::channel(64);
-        let provider = self.clone();
-        tokio::spawn(async move {
-            provider.run(request, sender).await;
-        });
-        Events { receiver }
+        let decoder = BedrockDecoder::new(&request.session_id, &request.message_id);
+        reply_stream("bedrock", &self.bearer_token, self.build_request(&request), decoder)
     }
-}
-
-struct Events {
-    receiver: mpsc::Receiver<Event>,
-}
-
-impl Stream for Events {
-    type Item = Event;
-
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Event>> {
-        self.get_mut().receiver.poll_recv(cx)
-    }
-}
-
-async fn send_all(sender: &mpsc::Sender<Event>, decoder: &mut BedrockDecoder) -> bool {
-    while let Some(event) = decoder.next_event() {
-        if sender.send(event).await.is_err() {
-            return false;
-        }
-    }
-    true
-}
-
-/// Builds a Bedrock Converse JSON request body.
-pub fn bedrock_body(request: &Request) -> Value {
-    let mut system = Vec::new();
-    let mut messages = Vec::new();
-    for message in &request.messages {
-        match message {
-            Message::System { text } => system.push(json!({ "text": text })),
-            Message::User { text } => messages.push(json!({
-                "role": "user",
-                "content": [{ "text": text }],
-            })),
-            Message::Model { text, calls } => {
-                let mut content = Vec::new();
-                if !text.is_empty() {
-                    content.push(json!({ "text": text }));
-                }
-                for call in calls {
-                    content.push(json!({
-                        "toolUse": {
-                            "toolUseId": call.call_id,
-                            "name": call.name,
-                            "input": call.input,
-                        }
-                    }));
-                }
-                messages.push(json!({ "role": "assistant", "content": content }));
-            }
-            Message::Tool { call_id, result } => {
-                let (text, status) = match result {
-                    ToolResult::Ok { output } => match output {
-                        Value::String(s) => (s.clone(), "success"),
-                        other => (other.to_string(), "success"),
-                    },
-                    ToolResult::Error { message } => (message.clone(), "error"),
-                };
-                messages.push(json!({
-                    "role": "user",
-                    "content": [{
-                        "toolResult": {
-                            "toolUseId": call_id,
-                            "content": [{ "text": text }],
-                            "status": status,
-                        }
-                    }],
-                }));
-            }
-        }
-    }
-    let mut body = json!({ "messages": messages });
-    if !system.is_empty() {
-        body["system"] = Value::Array(system);
-    }
-    if !request.tools.is_empty() {
-        let tools: Vec<Value> = request
-            .tools
-            .iter()
-            .map(|spec| {
-                json!({
-                    "toolSpec": {
-                        "name": spec.name,
-                        "description": spec.description,
-                        "inputSchema": { "json": spec.input_schema },
-                    }
-                })
-            })
-            .collect();
-        body["toolConfig"] = json!({ "tools": tools });
-    }
-    body
-}
-
-#[derive(Default)]
-struct PendingTool {
-    id: String,
-    name: String,
-    input: String,
 }
 
 /// Decodes AWS binary event-stream messages or plain JSON Converse events.
 pub struct BedrockDecoder {
-    session_id: String,
-    message_id: String,
     buffer: Vec<u8>,
-    tools: BTreeMap<u64, PendingTool>,
-    usage: TokenUsage,
-    truncated: bool,
-    queue: VecDeque<Event>,
-    pub(crate) finished: bool,
+    calls: BTreeMap<u64, PendingCall>,
+    reply: ReplyEvents,
 }
 
 impl BedrockDecoder {
     /// Creates a decoder for one turn of `session_id` and `message_id`.
     pub fn new(session_id: impl Into<String>, message_id: impl Into<String>) -> Self {
         Self {
-            session_id: session_id.into(),
-            message_id: message_id.into(),
             buffer: Vec::new(),
-            tools: BTreeMap::new(),
-            usage: TokenUsage {
-                input_tokens: 0,
-                output_tokens: 0,
-                cache_read_tokens: 0,
-            },
-            truncated: false,
-            queue: VecDeque::new(),
-            finished: false,
+            calls: BTreeMap::new(),
+            reply: ReplyEvents::new("bedrock", session_id, message_id),
         }
     }
 
-    /// Feeds bytes from the AWS EventStream binary framing.
-    pub fn push_event_stream(&mut self, bytes: &[u8]) {
+    /// Reads one frame of the AWS event stream: two lengths and their checksum, headers, payload, checksum.
+    fn frame(&mut self, frame: &[u8], headers_len: usize) {
+        let headers = &frame[12..12 + headers_len];
+        let payload = &frame[12 + headers_len..frame.len() - 4];
+        let Ok(value) = serde_json::from_slice::<Value>(payload) else {
+            return;
+        };
+        if let Some(kind) = ERRORS.iter().find(|kind| contains(headers, kind.0.as_bytes())) {
+            let reason = value.get("message").and_then(Value::as_str).unwrap_or(kind.0);
+            self.reply.fail_mid_reply(reason, kind.1);
+            return;
+        }
+        match EVENTS.iter().find(|kind| contains(headers, kind.as_bytes())) {
+            // A frame names its event in the headers and holds only what is inside it.
+            Some(kind) if value.get(*kind).is_none() => self.push_json_event(&json!({ *kind: value })),
+            _ => self.push_json_event(&value),
+        }
+    }
+
+    /// Processes a single decoded Converse Stream JSON event object.
+    pub fn push_json_event(&mut self, value: &Value) {
+        let index = |of: &str| {
+            let index = value.get(of).and_then(|event| event.get("contentBlockIndex"));
+            index.and_then(Value::as_u64).unwrap_or(0)
+        };
+        if let Some(tool) = value.pointer("/contentBlockStart/start/toolUse") {
+            let text = |key: &str| tool.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+            let call = self.calls.entry(index("contentBlockStart")).or_default();
+            call.id = text("toolUseId");
+            call.name = text("name");
+        }
+        if let Some(delta) = value.pointer("/contentBlockDelta/delta") {
+            let text = |path: &str| delta.pointer(path).and_then(Value::as_str).unwrap_or_default();
+            self.reply.text(text("/text"));
+            self.reply.thinking(text("/reasoningContent/text"));
+            if let Some(input) = delta.pointer("/toolUse/input").and_then(Value::as_str) {
+                let call = self.calls.entry(index("contentBlockDelta")).or_default();
+                call.arguments.push_str(input);
+            }
+        }
+        if let Some(stop) = value.pointer("/messageStop/stopReason").and_then(Value::as_str) {
+            self.reply.truncated |= stop == "max_tokens";
+        }
+        // The last event of a reply.
+        if let Some(usage) = value.pointer("/metadata/usage") {
+            let get = |k: &str| usage.get(k).and_then(Value::as_u64).unwrap_or(0);
+            self.reply.usage = TokenUsage {
+                input_tokens: get("inputTokens"),
+                output_tokens: get("outputTokens"),
+                cache_read_tokens: get("cacheReadInputTokens"),
+            };
+            self.reply.complete(std::mem::take(&mut self.calls).into_values());
+        }
+    }
+}
+
+/// The events a frame can hold.
+const EVENTS: [&str; 6] = [
+    "messageStart",
+    "contentBlockStart",
+    "contentBlockDelta",
+    "contentBlockStop",
+    "messageStop",
+    "metadata",
+];
+
+/// The errors a frame can hold, and whether asking again may help.
+const ERRORS: [(&str, bool); 5] = [
+    ("internalServerException", true),
+    ("modelStreamErrorException", true),
+    ("serviceUnavailableException", true),
+    ("throttlingException", true),
+    ("validationException", false),
+];
+
+fn contains(bytes: &[u8], word: &[u8]) -> bool {
+    bytes.windows(word.len()).any(|part| part == word)
+}
+
+impl ReplyDecoder for BedrockDecoder {
+    fn push(&mut self, bytes: &[u8]) {
         self.buffer.extend_from_slice(bytes);
-        while !self.finished && self.buffer.len() >= 16 {
-            let total_len =
-                u32::from_be_bytes([self.buffer[0], self.buffer[1], self.buffer[2], self.buffer[3]]) as usize;
-            let headers_len =
-                u32::from_be_bytes([self.buffer[4], self.buffer[5], self.buffer[6], self.buffer[7]]) as usize;
-            if total_len < 16 || headers_len > total_len.saturating_sub(16) {
-                self.fail("bedrock sent a malformed event-stream frame".to_owned(), true);
+        while !self.reply.finished() && self.buffer.len() >= 16 {
+            let length = |at: usize| {
+                let bytes = [
+                    self.buffer[at],
+                    self.buffer[at + 1],
+                    self.buffer[at + 2],
+                    self.buffer[at + 3],
+                ];
+                u32::from_be_bytes(bytes) as usize
+            };
+            let (total_len, headers_len) = (length(0), length(4));
+            if total_len < 16 || headers_len > total_len - 16 {
+                self.reply
+                    .fail("bedrock sent a malformed event-stream frame".to_owned(), true);
                 return;
             }
             if self.buffer.len() < total_len {
                 return;
             }
             let frame: Vec<u8> = self.buffer.drain(..total_len).collect();
-            let payload_start = 12 + headers_len;
-            let payload_end = total_len - 4;
-            if payload_start <= payload_end {
-                let payload = &frame[payload_start..payload_end];
-                if let Ok(text) = std::str::from_utf8(payload)
-                    && let Ok(value) = serde_json::from_str::<Value>(text)
-                {
-                    self.push_json_event(&value);
-                }
-            }
+            self.frame(&frame, headers_len);
         }
     }
 
-    /// Processes a single decoded Converse Stream JSON event object.
-    pub fn push_json_event(&mut self, value: &Value) {
-        if let Some(start) = value.get("contentBlockStart").and_then(|s| s.get("start"))
-            && let Some(tool) = start.get("toolUse")
-        {
-            let idx = value
-                .get("contentBlockStart")
-                .and_then(|s| s.get("contentBlockIndex"))
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
-            let entry = self.tools.entry(idx).or_default();
-            entry.id = tool
-                .get("toolUseId")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            entry.name = tool.get("name").and_then(Value::as_str).unwrap_or_default().to_owned();
-        }
-        if let Some(delta_wrap) = value.get("contentBlockDelta")
-            && let Some(delta) = delta_wrap.get("delta")
-        {
-            let idx = delta_wrap.get("contentBlockIndex").and_then(Value::as_u64).unwrap_or(0);
-            if let Some(text) = delta.get("text").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-                self.queue.push_back(Event::MessageDelta {
-                    session_id: self.session_id.clone(),
-                    message_id: self.message_id.clone(),
-                    text: text.to_owned(),
-                });
-            }
-            if let Some(tool_input) = delta
-                .get("toolUse")
-                .and_then(|t| t.get("input"))
-                .and_then(Value::as_str)
-            {
-                self.tools.entry(idx).or_default().input.push_str(tool_input);
-            }
-        }
-        if let Some(stop) = value
-            .get("messageStop")
-            .and_then(|s| s.get("stopReason"))
-            .and_then(Value::as_str)
-        {
-            self.truncated |= stop == "max_tokens";
-        }
-        if let Some(usage) = value.get("metadata").and_then(|m| m.get("usage")) {
-            let get = |k: &str| usage.get(k).and_then(Value::as_u64).unwrap_or(0);
-            self.usage = TokenUsage {
-                input_tokens: get("inputTokens"),
-                output_tokens: get("outputTokens"),
-                cache_read_tokens: get("cacheReadInputTokens"),
-            };
-            self.complete();
-        }
+    fn finish(&mut self) {
+        self.reply.cut_off();
     }
 
-    /// Finalizes the stream after EOF.
-    pub fn finish(&mut self) {
-        if !self.finished {
-            self.complete();
-        }
-    }
-
-    /// Pops the next ready event.
-    pub fn next_event(&mut self) -> Option<Event> {
-        self.queue.pop_front()
-    }
-
-    fn complete(&mut self) {
-        let mut tools = std::mem::take(&mut self.tools);
-        if self.truncated {
-            tools.clear();
-        }
-        for (idx, tool) in tools {
-            if tool.name.is_empty() {
-                self.fail("bedrock sent a tool call without a name".to_owned(), false);
-                return;
-            }
-            let input = call_input(&tool.input);
-            let call_id = if tool.id.is_empty() {
-                format!("call-{}-{idx}", self.message_id)
-            } else {
-                tool.id
-            };
-            self.queue.push_back(Event::ToolCall {
-                session_id: self.session_id.clone(),
-                call_id,
-                name: tool.name,
-                input,
-            });
-        }
-        self.queue.push_back(Event::MessageDone {
-            session_id: self.session_id.clone(),
-            message_id: self.message_id.clone(),
-            usage: self.usage,
-            truncated: self.truncated,
-        });
-        self.finished = true;
-    }
-
-    pub(crate) fn fail(&mut self, message: String, retryable: bool) {
-        if self.finished {
-            return;
-        }
-        self.queue.push_back(Event::SessionError {
-            session_id: self.session_id.clone(),
-            message,
-            retryable,
-        });
-        self.finished = true;
+    fn reply(&mut self) -> &mut ReplyEvents {
+        &mut self.reply
     }
 }

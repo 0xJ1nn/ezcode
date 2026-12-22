@@ -3,6 +3,7 @@
 pub mod anthropic;
 mod anthropic_request;
 pub mod bedrock;
+mod bedrock_request;
 mod call_input;
 pub mod catalog;
 pub mod catalog_refresh;
@@ -10,12 +11,15 @@ mod chat_decoder;
 mod chat_request;
 mod chat_usage;
 pub mod gemini;
+mod gemini_request;
 mod http;
 pub mod mistral;
 pub mod openai_chat;
 pub mod openai_responses;
 pub mod provider;
 mod refusal;
+mod reply;
+mod reply_stream;
 mod responses_request;
 mod sse;
 
@@ -32,3 +36,4 @@ pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
 pub use openai_responses::OpenAiResponses;
 pub use provider::{Message, Provider, Request, ToolCall, ToolSpec};
+pub use reply::{ReplyDecoder, ReplyEvents};
