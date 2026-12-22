@@ -2,19 +2,14 @@
 //!
 //! Ported from pi's `packages/ai/src/api/openai-completions.ts` (commit 14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c), MIT, Copyright (c) Earendil Inc. See `docs/third-party.md`.
 
-use std::future::poll_fn;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-
 use ez_protocol::Event;
 use futures_core::Stream;
-use tokio::sync::mpsc;
 
 pub use crate::chat_decoder::ChatDecoder;
 use crate::chat_request::{StreamUsage, request_body};
 use crate::http;
 use crate::provider::{Provider, Request};
-use crate::refusal::refusal;
+use crate::reply_stream::reply_stream;
 
 /// An OpenAI Chat Completions provider, pointed at the base URL the caller names.
 #[derive(Clone)]
@@ -64,69 +59,13 @@ impl OpenAiChat {
         }
         builder
     }
-
-    /// Sends the request and forwards the events its reply produces until the turn ends.
-    async fn run(&self, request: Request, sender: mpsc::Sender<Event>) {
-        let mut decoder = ChatDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        let mut response = match self.build_request(&request).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                decoder.fail(format!("{} could not be read: {error}", self.provider), true);
-                send_ready(&sender, &mut decoder).await;
-                return;
-            }
-        };
-        if let Some(refusal) = refusal(&self.provider, &self.api_key, &mut response).await {
-            decoder.fail(refusal.message, refusal.retryable);
-            send_ready(&sender, &mut decoder).await;
-            return;
-        }
-        let mut body = std::pin::pin!(response.bytes_stream());
-        loop {
-            if !decoder.finished {
-                match poll_fn(|context| body.as_mut().poll_next(context)).await {
-                    Some(Ok(bytes)) => decoder.push(&bytes),
-                    Some(Err(error)) => decoder.fail(format!("{} could not be read: {error}", self.provider), true),
-                    None => decoder.finish(),
-                }
-            }
-            if !send_ready(&sender, &mut decoder).await || decoder.finished {
-                return;
-            }
-        }
-    }
 }
 
 impl Provider for OpenAiChat {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
-        let (sender, receiver) = mpsc::channel(64);
-        let provider = self.clone();
-        tokio::spawn(async move {
-            provider.run(request, sender).await;
-        });
-        Events { receiver }
+        let decoder = ChatDecoder::new(&self.provider, &request.session_id, &request.message_id);
+        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
     }
-}
-
-struct Events {
-    receiver: mpsc::Receiver<Event>,
-}
-
-impl Stream for Events {
-    type Item = Event;
-
-    fn poll_next(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Event>> {
-        self.get_mut().receiver.poll_recv(context)
-    }
-}
-
-async fn send_ready(sender: &mpsc::Sender<Event>, decoder: &mut ChatDecoder) -> bool {
-    while let Some(event) = decoder.next_event() {
-        if sender.send(event).await.is_err() {
-            return false;
-        }
-    }
-    true
 }
 
 #[cfg(test)]

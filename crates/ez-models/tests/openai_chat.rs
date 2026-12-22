@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use ez_models::ReplyDecoder;
 use ez_models::openai_chat::ChatDecoder;
 use ez_protocol::{Event, TokenUsage};
 use serde_json::json;
@@ -122,7 +123,7 @@ fn a_stream_without_done_is_retryable() {
             delta(" is"),
             Event::SessionError {
                 session_id: "s-1".to_owned(),
-                message: "openai ended the stream before [DONE]".to_owned(),
+                message: "openai ended the stream before the reply was done".to_owned(),
                 retryable: true,
             },
         ]

@@ -1,19 +1,13 @@
 //! Streaming adapter for the OpenAI Responses API (`/responses`).
 
-use std::collections::{BTreeMap, VecDeque};
-use std::future::poll_fn;
-use std::pin::Pin;
-use std::task::{Context, Poll};
-
 use ez_protocol::{Event, TokenUsage};
 use futures_core::Stream;
 use serde_json::Value;
-use tokio::sync::mpsc;
 
-use crate::call_input::call_input;
 use crate::http;
 use crate::provider::{Provider, Request};
-use crate::refusal::refusal;
+use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
+use crate::reply_stream::reply_stream;
 pub use crate::responses_request::responses_body;
 use crate::sse::{SseEvent, SseParser};
 
@@ -54,145 +48,39 @@ impl OpenAiResponses {
         }
         builder
     }
-
-    async fn run(&self, request: Request, sender: mpsc::Sender<Event>) {
-        let mut decoder = ResponsesDecoder::new(&self.provider, &request.session_id, &request.message_id);
-        let mut response = match self.build_request(&request).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                decoder.fail(format!("{} could not be read: {error}", self.provider), true);
-                send_all(&sender, &mut decoder).await;
-                return;
-            }
-        };
-        if let Some(refusal) = refusal(&self.provider, &self.api_key, &mut response).await {
-            decoder.fail(refusal.message, refusal.retryable);
-            send_all(&sender, &mut decoder).await;
-            return;
-        }
-        let mut body = std::pin::pin!(response.bytes_stream());
-        loop {
-            if !decoder.finished {
-                match poll_fn(|cx| body.as_mut().poll_next(cx)).await {
-                    Some(Ok(bytes)) => decoder.push(&bytes),
-                    Some(Err(error)) => {
-                        decoder.fail(format!("{} could not be read: {error}", self.provider), true);
-                    }
-                    None => decoder.finish(),
-                }
-            }
-            if !send_all(&sender, &mut decoder).await || decoder.finished {
-                return;
-            }
-        }
-    }
 }
 
 impl Provider for OpenAiResponses {
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send {
-        let (sender, receiver) = mpsc::channel(64);
-        let provider = self.clone();
-        tokio::spawn(async move {
-            provider.run(request, sender).await;
-        });
-        Events { receiver }
+        let decoder = ResponsesDecoder::new(&self.provider, &request.session_id, &request.message_id);
+        reply_stream(&self.provider, &self.api_key, self.build_request(&request), decoder)
     }
-}
-
-struct Events {
-    receiver: mpsc::Receiver<Event>,
-}
-
-impl Stream for Events {
-    type Item = Event;
-
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Event>> {
-        self.get_mut().receiver.poll_recv(cx)
-    }
-}
-
-async fn send_all(sender: &mpsc::Sender<Event>, decoder: &mut ResponsesDecoder) -> bool {
-    while let Some(event) = decoder.next_event() {
-        if sender.send(event).await.is_err() {
-            return false;
-        }
-    }
-    true
-}
-
-#[derive(Default)]
-struct PendingCall {
-    call_id: String,
-    name: String,
-    arguments: String,
 }
 
 /// Decodes OpenAI Responses SSE events into `ez-protocol` events.
 pub struct ResponsesDecoder {
-    provider: String,
-    session_id: String,
-    message_id: String,
     parser: SseParser,
-    calls: BTreeMap<String, PendingCall>,
-    usage: TokenUsage,
-    truncated: bool,
-    queue: VecDeque<Event>,
-    pub(crate) finished: bool,
+    /// The calls in the order the model made them, each with the id its pieces carry.
+    calls: Vec<(String, PendingCall)>,
+    reply: ReplyEvents,
 }
 
 impl ResponsesDecoder {
     /// Creates a decoder for one turn of `session_id` and `message_id`.
     pub fn new(provider: impl Into<String>, session_id: impl Into<String>, message_id: impl Into<String>) -> Self {
         Self {
-            provider: provider.into(),
-            session_id: session_id.into(),
-            message_id: message_id.into(),
             parser: SseParser::new(),
-            calls: BTreeMap::new(),
-            usage: TokenUsage {
-                input_tokens: 0,
-                output_tokens: 0,
-                cache_read_tokens: 0,
-            },
-            truncated: false,
-            queue: VecDeque::new(),
-            finished: false,
+            calls: Vec::new(),
+            reply: ReplyEvents::new(provider, session_id, message_id),
         }
-    }
-
-    /// Feeds the next body chunk into the SSE decoder.
-    pub fn push(&mut self, bytes: &[u8]) {
-        for event in self.parser.push(bytes) {
-            if self.finished {
-                return;
-            }
-            self.handle_event(event);
-        }
-    }
-
-    /// Ends the stream after EOF, failing if no terminal response event arrived.
-    pub fn finish(&mut self) {
-        if let Some(event) = self.parser.flush()
-            && !self.finished
-        {
-            self.handle_event(event);
-        }
-        if !self.finished {
-            self.fail(
-                format!("{} ended the stream before response.completed", self.provider),
-                true,
-            );
-        }
-    }
-
-    /// Pops the next emitted session event.
-    pub fn next_event(&mut self) -> Option<Event> {
-        self.queue.pop_front()
     }
 
     fn handle_event(&mut self, sse: SseEvent) {
+        if self.reply.finished() {
+            return;
+        }
         let Ok(value) = serde_json::from_str::<Value>(&sse.data) else {
-            self.fail(format!("{} sent non-JSON stream data", self.provider), true);
+            self.reply.unreadable();
             return;
         };
         let kind = sse
@@ -200,136 +88,80 @@ impl ResponsesDecoder {
             .as_deref()
             .or_else(|| value.get("type").and_then(Value::as_str))
             .unwrap_or_default();
+        let delta = value.get("delta").and_then(Value::as_str).unwrap_or_default();
         match kind {
-            "response.output_text.delta" => {
-                if let Some(text) = value.get("delta").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-                    self.queue.push_back(Event::MessageDelta {
-                        session_id: self.session_id.clone(),
-                        message_id: self.message_id.clone(),
-                        text: text.to_owned(),
-                    });
-                }
-            }
-            "response.reasoning_summary_text.delta" => {
-                if let Some(text) = value.get("delta").and_then(Value::as_str).filter(|t| !t.is_empty()) {
-                    self.queue.push_back(Event::ThinkingDelta {
-                        session_id: self.session_id.clone(),
-                        message_id: self.message_id.clone(),
-                        text: text.to_owned(),
-                    });
-                }
-            }
+            "response.output_text.delta" => self.reply.text(delta),
+            "response.reasoning_summary_text.delta" => self.reply.thinking(delta),
             "response.output_item.added" => self.item_added(&value),
-            "response.function_call_arguments.delta" => self.call_delta(&value),
-            "response.completed" => {
-                self.read_response_usage(&value);
-                self.complete();
+            "response.function_call_arguments.delta" => {
+                let item = value.get("item_id").and_then(Value::as_str).unwrap_or_default();
+                self.call(item).arguments.push_str(delta);
             }
+            "response.completed" => self.complete(&value),
             "response.incomplete" => {
-                self.truncated = true;
-                self.read_response_usage(&value);
-                self.complete();
+                self.reply.truncated = true;
+                self.complete(&value);
             }
             "response.failed" => {
-                let msg = value
-                    .get("response")
-                    .and_then(|r| r.get("error"))
-                    .and_then(|e| e.get("message"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("response failed");
-                self.fail(format!("{} failed during the reply: {msg}", self.provider), true);
+                let reason = value.pointer("/response/error/message").and_then(Value::as_str);
+                self.reply.fail_mid_reply(reason.unwrap_or("response failed"), true);
             }
             _ => {}
         }
+    }
+
+    /// The call an item id stands for, added when it is new.
+    fn call(&mut self, item: &str) -> &mut PendingCall {
+        let at = self.calls.iter().position(|(id, _)| id == item).unwrap_or_else(|| {
+            self.calls.push((item.to_owned(), PendingCall::default()));
+            self.calls.len() - 1
+        });
+        &mut self.calls[at].1
     }
 
     fn item_added(&mut self, value: &Value) {
         let Some(item) = value.get("item") else {
             return;
         };
-        if item.get("type").and_then(Value::as_str) != Some("function_call") {
+        let text = |key: &str| item.get(key).and_then(Value::as_str);
+        if text("type") != Some("function_call") {
             return;
         }
-        let key = item
-            .get("id")
-            .or_else(|| item.get("call_id"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let entry = self.calls.entry(key).or_default();
-        if let Some(id) = item.get("call_id").and_then(Value::as_str) {
-            entry.call_id = id.to_owned();
-        }
-        if let Some(name) = item.get("name").and_then(Value::as_str) {
-            entry.name = name.to_owned();
-        }
+        let call = self.call(text("id").or_else(|| text("call_id")).unwrap_or_default());
+        call.id = text("call_id").unwrap_or_default().to_owned();
+        call.name = text("name").unwrap_or_default().to_owned();
     }
 
-    fn call_delta(&mut self, value: &Value) {
-        let key = value.get("item_id").and_then(Value::as_str).unwrap_or_default();
-        if let Some(delta) = value.get("delta").and_then(Value::as_str) {
-            self.calls.entry(key.to_owned()).or_default().arguments.push_str(delta);
-        }
-    }
-
-    fn read_response_usage(&mut self, value: &Value) {
-        let Some(usage) = value.get("response").and_then(|r| r.get("usage")) else {
-            return;
-        };
-        let get = |k: &str| usage.get(k).and_then(Value::as_u64).unwrap_or(0);
-        let cached = usage
-            .get("input_tokens_details")
-            .and_then(|d| d.get("cached_tokens"))
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        self.usage = TokenUsage {
-            input_tokens: get("input_tokens").saturating_sub(cached),
-            output_tokens: get("output_tokens"),
-            cache_read_tokens: cached,
-        };
-    }
-
-    fn complete(&mut self) {
-        let mut calls = std::mem::take(&mut self.calls);
-        if self.truncated {
-            calls.clear();
-        }
-        for (idx, (_, call)) in calls.into_iter().enumerate() {
-            if call.name.is_empty() {
-                self.fail(format!("{} sent a tool call without a name", self.provider), false);
-                return;
-            }
-            let input = call_input(&call.arguments);
-            let call_id = if call.call_id.is_empty() {
-                format!("call-{}-{idx}", self.message_id)
-            } else {
-                call.call_id
+    fn complete(&mut self, value: &Value) {
+        if let Some(usage) = value.pointer("/response/usage") {
+            let get = |path: &str| usage.pointer(path).and_then(Value::as_u64).unwrap_or(0);
+            let cached = get("/input_tokens_details/cached_tokens");
+            self.reply.usage = TokenUsage {
+                input_tokens: get("/input_tokens").saturating_sub(cached),
+                output_tokens: get("/output_tokens"),
+                cache_read_tokens: cached,
             };
-            self.queue.push_back(Event::ToolCall {
-                session_id: self.session_id.clone(),
-                call_id,
-                name: call.name,
-                input,
-            });
         }
-        self.queue.push_back(Event::MessageDone {
-            session_id: self.session_id.clone(),
-            message_id: self.message_id.clone(),
-            usage: self.usage,
-            truncated: self.truncated,
-        });
-        self.finished = true;
+        let calls = std::mem::take(&mut self.calls);
+        self.reply.complete(calls.into_iter().map(|(_, call)| call));
+    }
+}
+
+impl ReplyDecoder for ResponsesDecoder {
+    fn push(&mut self, bytes: &[u8]) {
+        for event in self.parser.push(bytes) {
+            self.handle_event(event);
+        }
     }
 
-    pub(crate) fn fail(&mut self, message: String, retryable: bool) {
-        if self.finished {
-            return;
+    fn finish(&mut self) {
+        if let Some(event) = self.parser.flush() {
+            self.handle_event(event);
         }
-        self.queue.push_back(Event::SessionError {
-            session_id: self.session_id.clone(),
-            message,
-            retryable,
-        });
-        self.finished = true;
+        self.reply.cut_off();
+    }
+
+    fn reply(&mut self) -> &mut ReplyEvents {
+        &mut self.reply
     }
 }
