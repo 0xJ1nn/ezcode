@@ -12,7 +12,7 @@ use crate::clock::rfc3339_now;
 use crate::config::PermissionRules;
 use crate::controls::Controls;
 use crate::history::messages_from_events;
-use crate::session_log::SessionStore;
+use crate::session_log::{LogError, SessionLog, SessionStore};
 
 /// Everything a session needs to open.
 pub struct SessionSetup {
@@ -48,7 +48,10 @@ pub struct Session {
     pub checkpoints: CheckpointStore,
     pub(crate) controls: Controls,
     bus: EventBus,
-    log: Option<SessionStore>,
+    store: Option<SessionStore>,
+    /// The session's file, from its first event on.
+    log: Option<SessionLog>,
+    save_error: Option<String>,
     last_message: u64,
     announced: bool,
     /// True once this turn read a web page, whose text may try to steer the model.
@@ -102,7 +105,9 @@ impl Session {
             checkpoints,
             controls: Controls::new(setup.rules, setup.effort),
             bus: setup.bus,
-            log: setup.log,
+            store: setup.log,
+            log: None,
+            save_error: None,
             last_message: 0,
             announced: false,
             read_a_page: false,
@@ -181,14 +186,32 @@ impl Session {
 
     pub(crate) fn emit(&mut self, event: Event) {
         if self.announced
-            && let Some(store) = &self.log
+            && let Err(error) = self.save(&event)
         {
-            let _ = store.append(&self.id, &event);
+            // Said once, by whoever runs the session; the turn itself goes on.
+            self.store = None;
+            self.save_error = Some(error.to_string());
         }
         self.bus.publish(&event);
         if shapes_conversation(&event) {
             self.record.push(event);
         }
+    }
+
+    fn save(&mut self, event: &Event) -> Result<(), LogError> {
+        let Some(store) = &self.store else {
+            return Ok(());
+        };
+        let log = match &mut self.log {
+            Some(log) => log,
+            None => self.log.insert(store.open_log(&self.id)?),
+        };
+        log.append(event)
+    }
+
+    /// Why the session stopped being saved, the first time it is asked.
+    pub fn take_save_error(&mut self) -> Option<String> {
+        self.save_error.take()
     }
 
     /// Tells what the session changed so far.

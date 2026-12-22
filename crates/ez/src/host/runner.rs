@@ -151,7 +151,9 @@ impl Runner {
         if !late.is_empty() {
             self.later.push_front(SessionAction::Prompt(late.join("\n\n")));
         }
-        if let Some(note) = note {
+        let unsaved = self.session.take_save_error();
+        let unsaved = unsaved.map(|error| format!("this session is no longer saved: {error}"));
+        for note in note.into_iter().chain(unsaved) {
             let _ = self.updates.send(UiUpdate::Notice(self.session.id.clone(), note));
         }
         if let Some(store) = &self.store {

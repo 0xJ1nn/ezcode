@@ -1,9 +1,11 @@
-//! Append-only JSONL session logs and a rebuildable SQLite search index.
+//! Append-only JSONL session logs, and the list of saved sessions read from them.
 
-use std::fs::{self, OpenOptions};
+use std::collections::HashMap;
+use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use ez_protocol::{Event, parse_event};
 use serde::{Deserialize, Serialize};
@@ -46,7 +48,7 @@ pub enum LogError {
     Encode(String),
 }
 
-/// Returns the default directory storing session JSONL logs and the SQLite index.
+/// Returns the default directory storing session JSONL logs.
 pub fn default_sessions_dir() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
@@ -58,6 +60,30 @@ pub fn default_sessions_dir() -> Option<PathBuf> {
 #[derive(Debug, Clone)]
 pub struct SessionStore {
     dir: PathBuf,
+    /// What each log said when it was last read, and the size and time it had then.
+    known: Arc<Mutex<HashMap<PathBuf, (Stamp, SessionSummary)>>>,
+}
+
+/// Tells whether a log was written to since: its time and its length.
+type Stamp = (SystemTime, u64);
+
+/// The log of one session, open for writing.
+#[derive(Debug)]
+pub struct SessionLog {
+    path: PathBuf,
+    file: File,
+}
+
+impl SessionLog {
+    /// Adds one event as a line of its own, in one write, so a crash never leaves half of two.
+    pub fn append(&mut self, event: &Event) -> Result<(), LogError> {
+        let mut line = serde_json::to_string(event).map_err(|error| LogError::Encode(error.to_string()))?;
+        line.push('\n');
+        self.file.write_all(line.as_bytes()).map_err(|source| LogError::Io {
+            path: self.path.display().to_string(),
+            source,
+        })
+    }
 }
 
 impl SessionStore {
@@ -69,7 +95,10 @@ impl SessionStore {
             source,
         })?;
         keep_private(&dir);
-        Ok(Self { dir })
+        Ok(Self {
+            dir,
+            known: Arc::default(),
+        })
     }
 
     /// Returns the JSONL file path for `session_id`.
@@ -82,23 +111,15 @@ impl SessionStore {
         self.dir.join(format!("{session_id}.files"))
     }
 
-    /// Appends one event as a single flushed JSONL line.
-    pub fn append(&self, session_id: &str, event: &Event) -> Result<(), LogError> {
+    /// Opens the log of a session for writing, at its end.
+    pub fn open_log(&self, session_id: &str) -> Result<SessionLog, LogError> {
         let path = self.log_path(session_id);
-        let line = serde_json::to_string(event).map_err(|e| LogError::Encode(e.to_string()))?;
-        let mut file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .map_err(|source| LogError::Io {
-                path: path.display().to_string(),
-                source,
-            })?;
-        writeln!(file, "{line}").map_err(|source| LogError::Io {
+        let file = OpenOptions::new().create(true).append(true).open(&path);
+        let file = file.map_err(|source| LogError::Io {
             path: path.display().to_string(),
             source,
         })?;
-        Ok(())
+        Ok(SessionLog { path, file })
     }
 
     /// Loads every valid event from `session_id`'s log in order.
@@ -159,108 +180,32 @@ impl SessionStore {
         Ok(())
     }
 
-    /// Scans all JSONL logs in the directory and returns summaries newest-first.
+    /// Lists the saved sessions, the last used first. Only logs written to since the last call are read.
     pub fn list(&self) -> Vec<SessionSummary> {
         let Ok(entries) = fs::read_dir(&self.dir) else {
             return Vec::new();
         };
-        let mut items = Vec::new();
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut now = HashMap::new();
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("jsonl") {
+            if path.extension().is_none_or(|kind| kind != "jsonl") {
                 continue;
             }
-            if let Some(summary) = summarize_log(&path) {
-                items.push(summary);
+            let Ok(stamp) = entry.metadata().and_then(|meta| Ok((meta.modified()?, meta.len()))) else {
+                continue;
+            };
+            let same = known.remove(&path).filter(|(seen, _)| *seen == stamp);
+            let summary = same.map(|(_, summary)| summary).or_else(|| summarize_log(&path));
+            if let Some(summary) = summary {
+                now.insert(path, (stamp, summary));
             }
         }
+        *known = now;
+        let mut items: Vec<SessionSummary> = known.values().map(|(_, summary)| summary.clone()).collect();
         items.sort_by(|a, b| b.active_at.cmp(&a.active_at).then_with(|| b.id.cmp(&a.id)));
         items
     }
-
-    /// Searches sessions by title, folder, or message text, using the SQLite index when available.
-    pub fn search(&self, query: &str) -> Vec<SessionSummary> {
-        let needle = query.trim().to_ascii_lowercase();
-        let all = self.list();
-        if needle.is_empty() {
-            return all;
-        }
-        if let Ok(ids) = self.query_sqlite_index(&needle)
-            && !ids.is_empty()
-        {
-            return all.into_iter().filter(|s| ids.contains(&s.id)).collect();
-        }
-        all.into_iter()
-            .filter(|s| {
-                s.title.to_ascii_lowercase().contains(&needle)
-                    || s.cwd.to_ascii_lowercase().contains(&needle)
-                    || s.model.to_ascii_lowercase().contains(&needle)
-                    || fs::read_to_string(&s.path).is_ok_and(|raw| raw.to_ascii_lowercase().contains(&needle))
-            })
-            .collect()
-    }
-
-    /// Rebuilds `index.sqlite` from every JSONL log using the system `sqlite3` CLI when present.
-    pub fn rebuild_index(&self) -> Result<bool, LogError> {
-        let db = self.dir.join("index.sqlite");
-        if db.exists() {
-            let _ = fs::remove_file(&db);
-        }
-        let mut sql = String::from(
-            "CREATE TABLE sessions (id TEXT PRIMARY KEY, title TEXT, cwd TEXT, model TEXT, started_at TEXT, turns INTEGER, body TEXT);\n",
-        );
-        for summary in self.list() {
-            let body = fs::read_to_string(&summary.path).unwrap_or_default();
-            sql.push_str(&format!(
-                "INSERT INTO sessions VALUES ({}, {}, {}, {}, {}, {}, {});\n",
-                sql_quote(&summary.id),
-                sql_quote(&summary.title),
-                sql_quote(&summary.cwd),
-                sql_quote(&summary.model),
-                sql_quote(&summary.started_at),
-                summary.turns,
-                sql_quote(&body),
-            ));
-        }
-        let Ok(mut child) = Command::new("sqlite3")
-            .arg(&db)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-        else {
-            return Ok(false);
-        };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(sql.as_bytes());
-        }
-        Ok(child.wait().is_ok_and(|status| status.success()))
-    }
-
-    fn query_sqlite_index(&self, needle: &str) -> Result<Vec<String>, ()> {
-        let db = self.dir.join("index.sqlite");
-        if !db.exists() {
-            return Err(());
-        }
-        let pattern = format!("%{}%", needle.replace('\'', "''"));
-        let sql = format!(
-            "SELECT id FROM sessions WHERE lower(title) LIKE '{pattern}' OR lower(cwd) LIKE '{pattern}' OR lower(body) LIKE '{pattern}';"
-        );
-        let output = Command::new("sqlite3").arg(&db).arg(sql).output().map_err(|_| ())?;
-        if !output.status.success() {
-            return Err(());
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        Ok(text
-            .lines()
-            .map(|l| l.trim().to_owned())
-            .filter(|l| !l.is_empty())
-            .collect())
-    }
-}
-
-fn sql_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "''").replace('\0', ""))
 }
 
 /// What only the lines a summary needs hold. Reading just those is what keeps a long list fast. Inside a

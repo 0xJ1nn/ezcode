@@ -66,6 +66,9 @@ pub(crate) async fn run_headless(
     } else {
         session.run_turn(prompt, &provider, &tools, &DenyAllGate, cancel).await
     };
+    if let Some(error) = session.take_save_error() {
+        eprintln!("ez: this session is no longer saved: {error}");
+    }
     drop(session);
     if let Some(printer) = printer {
         let _ = printer.await;

@@ -71,27 +71,15 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         }
         .to_owned(),
     ));
-    for (bin, label) in [("git", "git"), ("sqlite3", "sqlite3")] {
-        let ver = Command::new(bin)
-            .arg("--version")
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            // sqlite3 adds a date and a long hash to its version.
-            .map(|o| {
-                String::from_utf8_lossy(&o.stdout)
-                    .trim()
-                    .chars()
-                    .take(40)
-                    .collect::<String>()
-            });
-        rows.push((
-            "setup".to_owned(),
-            label.to_owned(),
-            if ver.is_some() { "pass" } else { "warn" },
-            ver.unwrap_or_else(|| "not found".to_owned()),
-        ));
-    }
+    let git = Command::new("git").arg("--version").output().ok();
+    let git = git.filter(|output| output.status.success());
+    let git = git.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+    rows.push((
+        "setup".to_owned(),
+        "git".to_owned(),
+        if git.is_some() { "pass" } else { "warn" },
+        git.unwrap_or_else(|| "not found".to_owned()),
+    ));
     for provider in [
         "anthropic",
         "openai",
