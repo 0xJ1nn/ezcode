@@ -26,16 +26,16 @@
 <div class="cover"><div>
 <h1>Start</h1>
 <p>Open a project, pick a model and make your first change.</p>
-<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="need">What you need</h2>
 <ul>
-<li>macOS or Linux. The build has been run on macOS so far.</li>
+<li>macOS or Linux.</li>
 <li>An API key from a <a href="/docs/models">provider</a>, or a local model in Ollama or LM Studio.</li>
 <li><code>git</code>, for branch names, diffs and commits.</li>
 </ul>
-<p>There is no download yet. <a href="https://github.com/0xJ1nn/ezcode">Star the repository</a> to hear about v0.1. The install command will be on this page the day it is out.</p>
+<p>The install command lands on this page with v0.1. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p>
 
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
@@ -60,7 +60,8 @@ ez</code></pre>
 <p>Type <code>/diff</code> to read every change. Press <kbd>esc</kbd> twice to open <a href="/docs/sessions#rewind">rewind</a> and take a turn back. When you are happy, <code>/commit</code> has the changes committed.</p>
 
 <h2 id="rules">Give it your house rules</h2>
-<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in.</p>
+<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads <code>CLAUDE.md</code>.</p>
+<p>Rules for all your projects go in <code>~/.config/ezcode/AGENTS.md</code>. ez reads <code>~/.claude/CLAUDE.md</code> if you have that instead.</p>
 
 <h2 id="pages">All pages</h2>
 <ul class="pages">

@@ -35,14 +35,14 @@
 <p class="pitch">The Rust coding CLI that opens in 37 ms and runs a task in every tab.</p>
 <p class="lead">Use your own API keys, review every diff and rewind the edits you don’t want. Next come a background server in v0.1 and a crew for bigger jobs in v0.2.</p>
 <div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="#fix">See it work</a></div>
-<p class="state">Open source, MIT. v0.1 is in development; there is no release yet.</p>
+<p class="state">Open source, MIT. First release: v0.1, in development.</p>
 </section>
 
 <section class="wrap" id="fix" data-stop="1">
 <div class="shell split">
 <div class="intro"><h2>Watch it fix a bug.</h2>
 <p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and it asks before it runs a command.</p>
-<p class="note">Recorded in the v0.1 build, in Build mode. The model's replies are scripted so the recordings can be repeated. The screens, the edits and the test run are real.</p></div>
+<p class="note">Recorded in the v0.1 build with scripted model replies.</p></div>
 <div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test, asks before running npm test, and reports that all three tests pass." style="--cols:112;--rows:32;--lh:20"></pre></div>
 </div>
 </section>
@@ -65,9 +65,9 @@
 <div><dt>of one CPU core at idle, with its animation running</dt><dd>0.9 <small>%</small></dd></div>
 </dl>
 <details class="how"><summary>How this was measured</summary>
-<p>On 22 December 2026, on an Apple M3 with 8 GB of memory and macOS 27.4, in a terminal of 120 by 34. Each tool was started 25 times in random order, in an empty folder with a clean profile and its setup finished. A script typed a letter every 10 ms from the moment of launch and stopped the clock when the letters were on the screen. The numbers are medians; ezCODE ranged from 28.7 to 57.5 ms.</p>
+<p>On 22 December 2026, on an Apple M3 with 8 GB of memory and macOS 27.4, in a terminal of 120 by 34. Each tool was started 25 times in random order, in an empty folder with a clean profile and its setup finished. A script typed a letter every 10 ms from the moment of launch and stopped the clock when the letters were on the screen. The numbers are medians of startup time; ezCODE ranged from 28.7 to 57.5 ms.</p>
 <p>Versions: ezCODE, a release build of the v0.1 branch; opencode 2.4.1; omp 18.18.6; Claude Code 2.1.325; Codex CLI 0.177.3; pi 0.73.1. Newer versions of opencode, omp and pi exist. Each tool was tried with and without a provider key, and the better result counts. opencode had its background server already running; without it, it took 306 ms.</p>
-<p>This measures starting up. How long a task takes depends mostly on the model. Memory is the footprint macOS reports for ezCODE and CPU an 8-second sample, each the highest of five runs. All of these numbers will change before the release.</p></details>
+<p>Memory is the footprint macOS reports for ezCODE and CPU an 8-second sample, each the highest of five runs.</p></details>
 </div>
 </section>
 
@@ -89,7 +89,7 @@
 </div>
 <div class="also">
 <h3>Also in the build</h3>
-<ul><li>Web fetch and search</li><li>Git status, diff, log and commit</li><li>A to-do list for longer work</li><li>Compacting long conversations</li><li>AGENTS.md</li><li>Find in session</li><li>Token, cache and cost counts</li><li>Dark, light and mono looks</li></ul>
+<ul><li>Web fetch and search</li><li>Git status, diff, log and commit</li><li>A to-do list for longer work</li><li>Compacting long conversations</li><li>AGENTS.md and CLAUDE.md</li><li>Thinking effort, from off to max</li><li>Find in session</li><li>Token, cache and cost counts</li><li>Dark, light and mono looks</li></ul>
 <h3>Next, by release</h3>
 <ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, sandbox, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, skills, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
@@ -111,7 +111,7 @@
 <div class="shell">
 <p class="plan">Planned for v0.1</p>
 <h2>Background sessions server.</h2>
-<p class="lead">Close the terminal and your sessions will keep working. Open it again and you step back in where they are. The server will run on your own machine, and the desktop and mobile apps will connect to it. In the build today, a session stops when you quit.</p>
+<p class="lead">Close the terminal and your sessions will keep working. Open it again and you step back in where they are. The server will run on your own machine, and the desktop and mobile apps will connect to it.</p>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Follow it on the roadmap</a>
 </div>
 </section>
@@ -136,7 +136,7 @@
 <div class="shell">
 <p class="plan">Planned for v0.2</p>
 <h2>A crew, for bigger jobs.</h2>
-<p class="lead">A lead and named members, each with their own model, tools and rules, talking in one channel. It is optional: a normal session stays just you and ez.</p>
+<p class="lead">A lead and named members, each with their own model, tools and rules, talking in one channel. Call one in when a job is too big for one session.</p>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">See what v0.2 brings</a>
 </div>
 </section>
@@ -153,16 +153,14 @@
 <div class="shell">
 <h2>Questions</h2>
 <div class="qa">
-<details><summary>Can I use it today?</summary><p>Not as a release. v0.1 is in development and there is nothing to download yet. The code is public on GitHub, and starring the repository is the easiest way to keep it in sight.</p></details>
-<details><summary>What will it cost?</summary><p>ezCODE is free and MIT licensed. You pay your model provider for what you use, or nothing if you run a local model.</p></details>
-<details><summary>Which models work with it?</summary><p>Models from Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, with your own key. Ollama and LM Studio work without one. Any other server that speaks the OpenAI chat format works through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
-<details><summary>Can I sign in with a chat subscription?</summary><p>No. The v0.1 build connects with an API key, or to a local model.</p></details>
-<details><summary>Is it safe to let it run commands?</summary><p>You choose. Ask and Build stop before a shell command and wait for your answer. Auto does not ask, and there is no sandbox yet, so use it only where you would run the commands yourself. Rules you write under <code>deny</code> are refused in every mode. <a href="/docs/modes">Modes and approvals</a></p></details>
-<details><summary>Does it keep working when I close it?</summary><p>Not yet. Today a running turn stops when you quit, and you resume the session later. A background server that keeps sessions running is planned for v0.1.</p></details>
-<details><summary>What can rewind undo?</summary><p>The file edits ezCODE made, and the messages after the point you pick. It cannot undo what a shell command changed or anything outside the project. A file you changed yourself since then is left alone. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
-<details><summary>Do I need a crew?</summary><p>No. A session is one conversation with one model, and that stays the default. Crew is optional and planned for v0.2.</p></details>
-<details><summary>Which systems will it run on?</summary><p>macOS and Linux for v0.1, with Windows on par by v1.0. The build shown here has been run on macOS so far.</p></details>
-<details><summary>When do the desktop and mobile apps arrive?</summary><p>Desktop comes after the terminal, and mobile after desktop. Neither has a date.</p></details>
+<details><summary>How do I get it?</summary><p>v0.1 is the first release, and its install command lands right here. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p></details>
+<details><summary>What does it cost?</summary><p>ezCODE is free and MIT licensed. You pay your provider for the tokens you use, and a local model costs nothing to run.</p></details>
+<details><summary>Which models can I use?</summary><p>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, each with your API key. Ollama and LM Studio run on your own machine. Any other server that speaks the OpenAI chat format connects through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
+<details><summary>Who decides what it may run?</summary><p>You do. Ask and Build show you each shell command and wait for your yes, and the same goes for reading a file with secrets, such as <code>.env</code>. Auto runs everything without asking, for work you would let run by itself. Your <code>deny</code> rules hold in all three. <a href="/docs/modes">Modes and approvals</a></p></details>
+<details><summary>What does rewind take back?</summary><p>The file edits ezCODE made and every message after the point you pick. Files you changed yourself since then stay exactly as you left them. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
+<details><summary>What is a crew?</summary><p>A lead and named members who split a bigger job between them, each with their own model, tools and rules. Planned for v0.2, for when a job needs one.</p></details>
+<details><summary>Where does it run?</summary><p>macOS and Linux with v0.1, and Windows on par by v1.0.</p></details>
+<details><summary>What comes after the terminal?</summary><p>The desktop app, on macOS, Windows and Linux. Mobile follows.</p></details>
 </div>
 </div>
 </section>

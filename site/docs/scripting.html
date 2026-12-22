@@ -26,7 +26,7 @@
 <div class="cover"><div>
 <h1>Scripting</h1>
 <p>Run one turn without the screen, and use the result in a script.</p>
-<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="print">Print the reply</h2>
@@ -36,7 +36,7 @@
 <h2 id="yes">Allow actions</h2>
 <p>Nobody is there to answer questions, so anything ez would ask about is refused. In Build mode it can still edit files in the project, but it cannot run commands. Add <code>--yes</code> to allow what it would ask for:</p>
 <pre><code>ez --yes -p "Run the tests and fix what fails."</code></pre>
-<p>There is no sandbox yet, so use <code>--yes</code> only where any command may run. Your <a href="/docs/modes#rules">deny rules</a> still hold. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
+<p><code>--yes</code> lets any command run with your own rights and without a sandbox, so use it where that is fine. Your <a href="/docs/modes#rules">deny rules</a> still hold. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
 
 <h2 id="json">Stream events</h2>
 <pre><code>ez --json "What decides the price of an order?"</code></pre>

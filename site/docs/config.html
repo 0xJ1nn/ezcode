@@ -26,7 +26,7 @@
 <div class="cover"><div>
 <h1>Configuration</h1>
 <p>Two small files: one for you, one for a project.</p>
-<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="files">The files</h2>
@@ -34,7 +34,7 @@
 <thead><tr><th>File</th><th>For</th></tr></thead>
 <tbody>
 <tr><td><code>~/.config/ezcode/config.jsonc</code></td><td>You, in every project</td></tr>
-<tr><td><code>.ezcode/config.jsonc</code></td><td>One project</td></tr>
+<tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
 <p>Both are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments.</p>
 <p>A project cannot set <code>base_url</code>, allow commands or loosen the mode. ez says so when it ignores something.</p>
@@ -58,6 +58,7 @@
 <tr><td><code>model</code></td><td>The model's id at that provider</td><td>None</td></tr>
 <tr><td><code>base_url</code></td><td>Address of the server</td><td>The provider's own</td></tr>
 <tr><td><code>context_window</code></td><td>Tokens the model can hold</td><td>From the model list</td></tr>
+<tr><td><code>effort</code></td><td><code>off</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td><td><code>medium</code></td></tr>
 <tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code></td><td><code>build</code></td></tr>
 <tr><td><code>permissions.allow</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
 <tr><td><code>permissions.deny</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>

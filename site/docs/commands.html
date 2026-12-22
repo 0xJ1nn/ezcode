@@ -26,7 +26,7 @@
 <div class="cover"><div>
 <h1>Commands</h1>
 <p>Type / in the prompt, or start ez with a flag.</p>
-<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="slash">In a session</h2>
@@ -42,6 +42,7 @@
 <tr><td><code>/context</code></td><td>See what fills the context</td><td><kbd>alt+x</kbd></td></tr>
 <tr><td><code>/usage</code></td><td>Tokens, cache, cost and time</td><td><kbd>alt+u</kbd></td></tr>
 <tr><td><code>/models</code></td><td>Pick a model or a provider</td><td><kbd>alt+p</kbd></td></tr>
+<tr><td><code>/effort</code></td><td>How hard the model thinks</td><td><kbd>alt+t</kbd></td></tr>
 <tr><td><code>/login</code></td><td>Add a provider key</td><td><kbd>alt+l</kbd></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/build</code></td><td>Edit freely, ask before commands</td><td><kbd>shift+tab</kbd></td></tr>
@@ -64,7 +65,7 @@
 <tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event</td></tr>
 <tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain and tools</td></tr>
 <tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
-<tr><td><code>ez import</code></td><td>Shows what could be brought over from other coding tools. It changes nothing; the import itself is not built yet</td></tr>
+<tr><td><code>ez import</code></td><td>Shows what could be brought over from other coding tools, and changes nothing</td></tr>
 <tr><td><code>ez update</code></td><td>Prints the version and where to find releases</td></tr>
 <tr><td><code>ez schema</code></td><td>Prints the JSON Schema of the configuration</td></tr>
 </tbody></table></div>
@@ -74,11 +75,12 @@
 <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>-m</code>, <code>--model &lt;provider/id&gt;</code></td><td>Use this model</td></tr>
+<tr><td><code>--effort &lt;off|low|medium|high|xhigh|max&gt;</code></td><td>How hard the model thinks</td></tr>
 <tr><td><code>--mode &lt;ask|build|auto&gt;</code></td><td>Start in this mode</td></tr>
 <tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session</td></tr>
 <tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, say yes to what ez would ask</td></tr>
 <tr><td><code>--layout &lt;auto|compact|wide&gt;</code></td><td>How the screen is arranged</td></tr>
-<tr><td><code>--look &lt;void|paper|term16&gt;</code></td><td>Dark, light, or your terminal's own 16 colours</td></tr>
+<tr><td><code>--look &lt;void|paper|mono|term16&gt;</code></td><td>Dark, light, mono, or your terminal's own 16 colours</td></tr>
 <tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>How much moves</td></tr>
 <tr><td><code>--no-mouse</code></td><td>Leave the mouse to your terminal</td></tr>
 <tr><td><code>-V</code>, <code>--version</code></td><td>Print the version</td></tr>

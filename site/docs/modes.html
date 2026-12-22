@@ -26,15 +26,15 @@
 <div class="cover"><div>
 <h1>Modes and approvals</h1>
 <p>You decide what ez may do without asking, and what it may never do.</p>
-<p class="state">For the v0.1 build. It is in development and not released yet.</p>
+<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="modes">The three modes</h2>
 <div class="scroll"><table>
 <thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead>
 <tbody>
-<tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web</td></tr>
-<tr><td>Build</td><td>The same, plus edits and new files in the project</td><td>Shell commands, commits, web, and files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
+<tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
+<tr><td>Build</td><td>The same, plus edits and new files in the project</td><td>Shell commands, commits, web, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
 <tr><td>Auto</td><td>Everything</td><td>Nothing</td></tr>
 </tbody></table></div>
 <p>New sessions start in Build. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code> or <code>/auto</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
