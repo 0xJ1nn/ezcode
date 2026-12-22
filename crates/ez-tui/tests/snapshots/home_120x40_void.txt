@@ -1,40 +1,40 @@
- ›ez▌  ~/checkout main   ⠴ Solo ▾   Build ▾                                             — tok/s   $0.25   ● 1 needs you 
+ ›ez▌ ~/checkout main                                                                                     ● 1 needs you 
                                                                                                                         
                                                                                                                         
                                                                                                                         
-                                                     ####%****   ##*-                                                   
-                                                     #######:::: +#:                                                    
-                                                    #######=:::                                                         
-                                                   =#######::::                                                         
-                                                       ###::::                                                          
                                                                                                                         
                                                                                                                         
-                                    ~/checkout · main · anthropic/claude-sonnet-5-5                                     
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                  ******                                                                
+                                                 ####%******        ##**                                                
+                                                %#########******   ####:::                                              
+                                                ############::::::  ###::                                               
+                                               ############.::::::                                                      
+                                              ############=::::::                                                       
+                                              ############::::::                                                        
+                                               :#########::::::                                                         
+                                                   *####-::::::                                                         
+                                                       *::::::                                                          
+                                                                                                                        
+                                                                                                                        
+                                         ~/checkout · main · claude-sonnet-5-5                                          
                                                                                                                         
             ╭──────────────────────────────────────────────────────────────────────────────────────────────╮            
             │ ez › ▌ y to allow, or type to reply                                                          │            
-            ╰─ Solo · Build · claude-sonnet-5-5 ───────────────────────────────────────────────── y allow ─╯            
+            ╰──────────────────────────────────────────────────────────────────────────────────────────────╯            
+                                                                                                                        
+              sessions                                                                        all sessions              
+             ›· billing webhooks                                               7 turns · claude-sonnet-5-5              
+              · fix flaky test                                                     3 turns · deepseek-chat              
                                                                                                                         
                                                                                                                         
-            sessions                                                                         ^s all sessions            
-          › billing webhooks                                                     7 turns · claude-sonnet-5-5            
-            fix flaky test                                                           3 turns · deepseek-chat            
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-  ⏎  start    ^s  all sessions    ^p  commands    ?  keys                                                               
+  Build ▾   claude-sonnet-5-5 ▾                                             ━━━━━━━━ 42%   $0.25    / commands   ? help 

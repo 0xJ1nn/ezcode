@@ -112,7 +112,7 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     );
 }
 
-/// Renders live Settings editing for look, motion, layout, mouse, timestamps, and permissions.
+/// Renders live Settings editing for look, motion, layout, mouse, timestamps, permissions and element styles.
 pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
     draw_keys(
@@ -190,6 +190,47 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
             v,
             if sel { pal.acc().bg(pal.s2) } else { pal.acc() },
         );
+    }
+    let mut y = inner.y + 14;
+    put_str(buf, inner.x + 2, y, 16, "styles", pal.ink_bold());
+    y += 1;
+    for (element, name) in crate::styles::ELEMENTS.iter().enumerate() {
+        if y >= inner.bottom() {
+            break;
+        }
+        let sel = state.selected == 6 + element;
+        if sel {
+            fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
+            put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold().bg(pal.s2));
+        }
+        put_str(
+            buf,
+            inner.x + 3,
+            y,
+            10,
+            name,
+            if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink() },
+        );
+        let mut sx = inner.x + 14;
+        let items = crate::styles::list(element);
+        for info in items {
+            let chosen = (info.is)(&state.styles);
+            let text = format!(" {} ", info.name);
+            let style = if chosen {
+                pal.ink_rev().add_modifier(ratatui::style::Modifier::BOLD)
+            } else if sel {
+                pal.dim().bg(pal.s2)
+            } else {
+                pal.dim()
+            };
+            let len = text.chars().count() as u16;
+            if sx + len >= inner.right() {
+                break;
+            }
+            sx = put_str(buf, sx, y, len, &text, style);
+            state.add_hit(Rect::new(sx - len, y, len, 1), format!("style:{element}:{}", info.id));
+        }
+        y += 1;
     }
 }
 

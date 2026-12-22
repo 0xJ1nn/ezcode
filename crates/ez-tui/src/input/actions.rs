@@ -222,7 +222,12 @@ fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
 }
 
 fn toggle_setting(state: &mut AppState) {
-    match state.selected % 6 {
+    if state.selected >= 6 {
+        crate::styles::cycle(&mut state.styles, state.selected - 6);
+        save_settings(state);
+        return;
+    }
+    match state.selected {
         0 => {
             state.look = match state.look {
                 Look::Void => Look::Paper,
@@ -254,6 +259,10 @@ fn toggle_setting(state: &mut AppState) {
             };
         }
     }
+    save_settings(state);
+}
+
+fn save_settings(state: &mut AppState) {
     let save = state.save_config_action();
     state.push_action(save);
     state.toast = Some(("settings saved".to_owned(), Some("config.jsonc".to_owned()), false));

@@ -25,6 +25,9 @@ pub struct DrawCtx<'a> {
     pub motion: ez_core::Motion,
 }
 
+/// Elements Settings lists, in order.
+pub const ELEMENTS: [&str; 5] = ["tabs", "bar", "tokens", "tools", "thinking"];
+
 /// One style as Settings lists it.
 pub struct StyleInfo {
     /// Value written to the config.
@@ -280,3 +283,37 @@ pub const TABS_STYLES: &[StyleInfo] = &[
         set: |s| s.tabs = TabsStyle::Boxes,
     },
 ];
+
+/// Style entries for one element index.
+pub fn list(element: usize) -> &'static [StyleInfo] {
+    match element {
+        0 => TABS_STYLES,
+        1 => BAR_STYLES,
+        2 => TOKENS_STYLES,
+        3 => TOOLS_STYLES,
+        _ => THINKING_STYLES,
+    }
+}
+
+/// The chosen entry for one element index.
+pub fn current(styles: &StyleChoices, element: usize) -> &'static StyleInfo {
+    let items = list(element);
+    items.iter().find(|info| (info.is)(styles)).unwrap_or(&items[0])
+}
+
+/// Selects one style by id for an element index.
+pub fn choose(styles: &mut StyleChoices, element: usize, id: &str) -> bool {
+    if let Some(info) = list(element).iter().find(|info| info.id == id) {
+        (info.set)(styles);
+        true
+    } else {
+        false
+    }
+}
+
+/// Moves one element to its next style.
+pub fn cycle(styles: &mut StyleChoices, element: usize) {
+    let items = list(element);
+    let index = items.iter().position(|info| (info.is)(styles)).unwrap_or(0);
+    (items[(index + 1) % items.len()].set)(styles);
+}

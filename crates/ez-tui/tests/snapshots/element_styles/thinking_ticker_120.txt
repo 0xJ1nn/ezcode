@@ -1,0 +1,12 @@
+⠴ Thinking  …der resending the same event. If the handler records each event id before doing any work, a resen      4.2s
+                                                                                                                        
+▸ thought  Retries come from the provider resending the same event. If the handler records each event id bef…       4.2s
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        

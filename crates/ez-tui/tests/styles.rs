@@ -61,7 +61,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
             call_id: "c-1".to_owned(),
             name: "read".to_owned(),
             arg: "billing/webhooks.ts".to_owned(),
-            output: None,
+            output: Some("ok".to_owned()),
             failed: false,
             started_ms: 0,
             ended_ms: Some(1000),

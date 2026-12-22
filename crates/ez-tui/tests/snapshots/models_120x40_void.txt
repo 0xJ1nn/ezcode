@@ -1,40 +1,40 @@
- ›ez▌  ~/checkout main   ⠴ Solo ▾   Build ▾                                             — tok/s   $0.25   ● 1 needs you 
- billing webhooks  +                                                                                             ^s all 
-╭─ billing webhooks ──────────────────────────────────────────────────── ⠴ thinking ─╮╭─ crew · thinking ──────────────╮
-│                                                                                    ││                                │
-│   › Make webhook retries safe.                                             14:02   ││           ##***    *           │
-│                                                                                    ││           #####::: #:          │
-│     ╭─ model › sets ─────────────────────────────────────────────────────────────────────────────── esc close ─╮     │
-│ ╭─ ✓│  sets │ models │ providers                                                                               │     │
-│ │   │                                                                                                          │     │
-│ │   │   set                    primary                                                                   notes │     │
-│ │   │ › Best                   anthropic/claude-sonnet-5-5                                             current │─────╯
-│ │   │   Fast and cheap         deepseek/deepseek-chat                                                          │ide ─╮
-│ ╰───│   Local only             ollama/qwen2.5-coder:14b                                                  local │     │
-│     │                                                                                                          │     │
-│ ● so│                                                                                                          │     │
-│ Each│   Local only runs on your machine; nothing leaves it.                                                    │     │
-│     │                                                                                                          │     │
-│ ╭─ ●│                                                                                                          │5    │
-│ │ wa│                                                                                                          │     │
-│ │   │                                                                                                          │     │
-│ │  y│                                                                                                          │     │
-│ ╰───│                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │                                                                                                          │     │
-│     │  ⏎ use   ↑↓ move  tab sets · models · providers                                                          │     │
-│     │                                                                                                          │     │
-│     ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯     │
-│                                                                                    ││                                │
-╰────────────────────────────────────────────────────────────────────────────────────╯│                                │
-╭────────────────────────────────────────────────────────────────────────────────────╮│                                │
-│ ez › ▌ y to allow, or type to reply                                                ││                                │
-╰─ Solo · Build · claude-sonnet-5-5 ─────────────────────────────────────── y allow ─╯╰────────────────────────────────╯
-  y  allow once    a  always    n  no    ^s  sessions    ^p  commands    ?  keys                                        
+ ›ez▌ ~/checkout main                                                                                     ● 1 needs you 
+  ⠴ billing webhooks ×    +                                                              ╭─ now · thinking ──────── × ─╮
+╭─━━━━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────────── turn 2 ─╮│124.0k tok           turn 2  │
+│                                                                                       ││42% context           $0.25  │
+│   › Make webhook retries safe.                                                14:02   │╰─────────────────────────────╯
+│                                                                                       │╭─ context ───────── compact ─╮
+│     ╭─ model › sets ─────────────────────────────────────────────────────────────────────────────── esc close ─╮k    │
+│ ● ed│  sets │ models │ providers                                                                               │     │
+│   └ │                                                                                                          │─────╯
+│     │   set                    primary                                                                   notes │      
+│     │ › Best                   anthropic/claude-sonnet-5-5                                             current │      
+│     │   Fast and cheap         deepseek/deepseek-chat                                                          │      
+│     │   Local only             ollama/qwen2.5-coder:14b                                                  local │      
+│ ● so│                                                                                                          │      
+│ Each│                                                                                                          │      
+│     │   Local only runs on your machine; nothing leaves it.                                                    │      
+│ ╭─ ●│                                                                                                          │      
+│ │ wa│                                                                                                          │      
+│ │   │                                                                                                          │      
+│ │  y│                                                                                                          │      
+│ ╰───│                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │                                                                                                          │      
+│     │  ⏎ use   ↑↓ move  tab sets · models · providers                                                          │      
+│     │                                                                                                          │      
+│     ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯      
+│                                                                                       │                               
+╰───────────────────────────────────────────────────────────────────────────────────────╯                               
+╭───────────────────────────────────────────────────────────────────────────────────────╮                               
+│ ez › ▌ y to allow, or type to reply                                                   │                               
+╰───────────────────────────────────────────────────────────────────────────────────────╯                               
+  Build ▾   claude-sonnet-5-5 ▾                                             ━━━━━━━━ 42%   $0.25    / commands   ? help 

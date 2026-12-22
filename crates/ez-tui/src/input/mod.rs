@@ -246,6 +246,21 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
                 state.run_command(spec.id);
                 return;
             }
+            if let Some(rest) = target.strip_prefix("style:") {
+                if let Some((element, id)) = rest.split_once(':')
+                    && let Ok(index) = element.parse::<usize>()
+                    && crate::styles::choose(&mut state.styles, index, id)
+                {
+                    let save = state.save_config_action();
+                    state.push_action(save);
+                }
+                return;
+            }
+            if let Some(id) = target.strip_prefix("home:session:") {
+                state.push_action(UiAction::ResumeSession(id.to_owned()));
+                state.screen = Screen::Session;
+                return;
+            }
             if let Some(rest) = target.strip_prefix("think:") {
                 if let Ok(index) = rest.parse::<usize>()
                     && let Some(TranscriptItem::Thinking { open, .. }) = state.transcript.get_mut(index)
