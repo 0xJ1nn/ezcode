@@ -6,13 +6,14 @@ Layer 2, the fence around a command: what it can write, what it can read and wha
 
 - `Fence`, which turns a command into the same command inside the sandbox.
 - The profile and the arguments for each system.
+- `Proxy`, the only way from a fenced command to the network. It asks its caller about each site.
 - The list of folders that hold keys, and of files other programs run later.
 
 ## Does not belong here
 
 - Deciding whether a command runs in the sandbox or outside it: `ez-core`.
 - Starting the command and reading its output: `ez-tools`.
-- Asking about a website: `ez-core`. The fence only lets a command reach the port it is given.
+- Answering about a site: `ez-core` asks the user or the model.
 
 ## Rules
 

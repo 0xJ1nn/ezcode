@@ -1,7 +1,9 @@
 //! What every tool shares: its name, its schema and the context one call runs in.
 
+use crate::sites::Sites;
 use ez_protocol::ToolResult;
 use ez_sandbox::Fence;
+
 use serde_json::Value;
 use std::fmt;
 use std::future::Future;
@@ -20,6 +22,8 @@ pub struct Context {
     pub closed: ClosedFiles,
     /// The sandbox a command runs in. Without one it has the rights of the user.
     pub fence: Option<Fence>,
+    /// Who to ask about the sites a command in the sandbox wants to reach. Without it there is no network.
+    pub sites: Option<Sites>,
 }
 
 /// Says which files, given from the project's root, a rule keeps from the model.

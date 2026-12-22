@@ -109,6 +109,13 @@ impl ApprovalGate for Nobody {
 }
 
 fn session(mode: PermissionMode) -> Session {
+    with_rules(PermissionRules {
+        mode,
+        ..PermissionRules::default()
+    })
+}
+
+fn with_rules(rules: PermissionRules) -> Session {
     Session::start(SessionSetup {
         id: "s-1".to_owned(),
         cwd: std::env::temp_dir(),
@@ -116,10 +123,7 @@ fn session(mode: PermissionMode) -> Session {
             provider: "fake".to_owned(),
             id: "scripted".to_owned(),
         },
-        rules: PermissionRules {
-            mode,
-            ..PermissionRules::default()
-        },
+        rules,
         effort: Effort::Medium,
         system_prompt: String::new(),
         bus: EventBus::default(),
@@ -181,4 +185,98 @@ async fn an_open_question_follows_a_change_of_mode() {
         .run_turn("add left-pad", &provider, &tools, &gate, CancellationToken::new())
         .await;
     assert_eq!(tools.0.into_inner().unwrap_or_default(), [false]);
+}
+
+/// A command that wants to reach a site, twice.
+struct Reaches(Mutex<Vec<bool>>);
+
+impl ToolExecutor for Reaches {
+    fn specs(&self) -> Vec<ToolSpec> {
+        Vec::new()
+    }
+
+    async fn execute(&self, _name: &str, _input: Value, place: CallPlace) -> ToolResult {
+        for _ in 0..2 {
+            let allowed = place.sites.ask("registry.npmjs.org".to_owned()).await;
+            if let Ok(mut answers) = self.0.lock() {
+                answers.push(allowed);
+            }
+        }
+        ToolResult::Ok { output: json!("ran") }
+    }
+}
+
+/// Says "always", and keeps what it was asked.
+#[derive(Default)]
+struct Always(Mutex<Vec<String>>);
+
+impl ApprovalGate for Always {
+    async fn approve(&self, question: &Question) -> ApprovalReply {
+        if let Ok(mut asked) = self.0.lock() {
+            asked.push(format!(
+                "{} {} {}",
+                question.verb,
+                question.target,
+                question.detail.join(" ")
+            ));
+        }
+        ApprovalReply::AllowAlways
+    }
+}
+
+fn installing() -> FakeTurn {
+    FakeTurn::Tool {
+        name: "shell".to_owned(),
+        input: json!({ "command": "npm install" }),
+    }
+}
+
+#[tokio::test]
+async fn a_running_command_asks_about_a_site_and_the_answer_reaches_it() {
+    if !ez_sandbox::is_available() {
+        return;
+    }
+    let mut session = session(PermissionMode::Build);
+    let (tools, gate) = (Reaches(Mutex::default()), Always::default());
+    let provider = FakeProvider::new(vec![installing(), says("done")]);
+    session
+        .run_turn("install", &provider, &tools, &gate, CancellationToken::new())
+        .await;
+    assert_eq!(tools.0.into_inner().unwrap_or_default(), [true, true]);
+    let asked = gate.0.into_inner().unwrap_or_default();
+    assert_eq!(
+        asked,
+        ["reach registry.npmjs.org from: npm install"],
+        "always holds for the turn"
+    );
+}
+
+#[tokio::test]
+async fn rules_answer_for_a_site_and_auto_has_it_checked() {
+    if !ez_sandbox::is_available() {
+        return;
+    }
+    for (allow, deny, answer, reached) in [
+        (vec!["https://registry.npmjs.org/*"], vec![], None, true),
+        (vec!["https://registry.npmjs.org/react"], vec![], Some("NO"), false),
+        (vec![], vec!["https://*.npmjs.org/*"], None, false),
+        (vec![], vec![], Some("YES"), true),
+    ] {
+        let list = |rules: Vec<&str>| rules.into_iter().map(str::to_owned).collect();
+        let mut session = with_rules(PermissionRules {
+            mode: PermissionMode::Auto,
+            allow: list(allow),
+            deny: list(deny),
+            ..PermissionRules::default()
+        });
+        let mut script = vec![installing()];
+        script.extend(answer.into_iter().flat_map(|answer| [says(answer), says(answer)]));
+        script.push(says("done"));
+        let tools = Reaches(Mutex::default());
+        let provider = FakeProvider::new(script);
+        session
+            .run_turn("install", &provider, &tools, &Nobody, CancellationToken::new())
+            .await;
+        assert_eq!(tools.0.into_inner().unwrap_or_default(), [reached; 2], "{answer:?}");
+    }
 }

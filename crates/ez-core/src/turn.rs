@@ -15,6 +15,7 @@ use crate::gate::ApprovalGate;
 use crate::history::{STOPPED, answer_open_calls};
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
+use crate::site_desk::SiteDesk;
 
 /// How long to wait before each new try when a provider drops a request before replying.
 const RETRY_WAITS: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(3), Duration::from_secs(8)];
@@ -30,6 +31,8 @@ pub struct CallPlace {
     pub rules: PermissionRules,
     /// Whether a command runs in the sandbox.
     pub fenced: bool,
+    /// Where a command in the sandbox asks for a site.
+    pub sites: SiteDesk,
 }
 
 /// Executes tool calls on behalf of the turn loop.
@@ -206,12 +209,13 @@ impl Session {
     }
 
     /// Where this session's calls run.
-    pub(crate) fn place(&self, cancel: &CancellationToken, fenced: bool) -> CallPlace {
+    pub(crate) fn place(&self, cancel: &CancellationToken, fenced: bool, sites: SiteDesk) -> CallPlace {
         CallPlace {
             cwd: self.cwd.clone(),
             cancel: cancel.clone(),
             rules: self.controls.rules(),
             fenced,
+            sites,
         }
     }
 
