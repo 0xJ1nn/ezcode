@@ -42,8 +42,8 @@ impl Session {
         let result = match check_permission(&self.controls.rules(), check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Ask(_) => {
-                let cwd = self.cwd.clone();
-                tools.execute(&call.name, call.input.clone(), cwd, cancel).await
+                let place = self.place(&cancel);
+                tools.execute(&call.name, call.input.clone(), place).await
             }
         };
         self.answer(call.call_id, result);

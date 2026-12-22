@@ -1,9 +1,7 @@
 //! A command the user runs is part of the conversation, and a deny rule still holds.
 
-use std::path::PathBuf;
-
 use ez_core::history::messages_from_events;
-use ez_core::{EventBus, PermissionRules, Session, SessionSetup, ToolExecutor};
+use ez_core::{CallPlace, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor};
 use ez_models::{Message, ToolSpec};
 use ez_protocol::{Event, ModelId, ToolResult};
 use serde_json::{Value, json};
@@ -17,7 +15,7 @@ impl ToolExecutor for Echo {
         Vec::new()
     }
 
-    async fn execute(&self, _name: &str, input: Value, _cwd: PathBuf, _cancel: CancellationToken) -> ToolResult {
+    async fn execute(&self, _name: &str, input: Value, _place: CallPlace) -> ToolResult {
         ToolResult::Ok {
             output: input.get("command").cloned().unwrap_or_default(),
         }

@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use ez_core::{
-    AllowTrustedGate, CompactEnd, EventBus, PermissionRules, Session, SessionSetup, SessionStore, ToolExecutor, TurnEnd,
+    AllowTrustedGate, CallPlace, CompactEnd, EventBus, PermissionRules, Session, SessionSetup, SessionStore,
+    ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
@@ -18,9 +19,9 @@ impl ToolExecutor for Write {
         Vec::new()
     }
 
-    async fn execute(&self, _name: &str, input: Value, cwd: PathBuf, _cancel: CancellationToken) -> ToolResult {
+    async fn execute(&self, _name: &str, input: Value, place: CallPlace) -> ToolResult {
         let text = |key: &str| input.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
-        let _ = std::fs::write(cwd.join(text("path")), text("content"));
+        let _ = std::fs::write(place.cwd.join(text("path")), text("content"));
         ToolResult::Ok { output: json!("ok") }
     }
 }

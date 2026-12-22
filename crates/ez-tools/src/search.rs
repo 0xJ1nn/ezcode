@@ -1,7 +1,7 @@
 //! The search tool: ripgrep's walker, ignore rules and line matcher over the project.
 
 use crate::project;
-use crate::tool::{Context, Tool, text_result};
+use crate::tool::{ClosedFiles, Context, Tool, text_result};
 use ez_protocol::ToolResult;
 use grep_regex::RegexMatcher;
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
@@ -90,6 +90,7 @@ async fn search(input: Value, ctx: &Context) -> Result<String, String> {
         base,
         wanted,
         globs,
+        closed: ctx.closed.clone(),
     };
     let cancel = ctx.cancel.clone();
     let text = tokio::task::spawn_blocking(move || call.run(&cancel))
@@ -111,6 +112,8 @@ struct Search {
     base: PathBuf,
     wanted: Wanted,
     globs: Override,
+    /// Files a rule keeps from the model, which are passed over.
+    closed: ClosedFiles,
 }
 
 impl Search {
@@ -168,6 +171,7 @@ impl Search {
         });
         let root = &self.root;
         let wanted = &self.wanted;
+        let closed = &self.closed;
         builder.build_parallel().run(|| {
             let mut searcher = SearcherBuilder::new()
                 .binary_detection(BinaryDetection::quit(0))
@@ -191,6 +195,9 @@ impl Search {
                     return WalkState::Continue;
                 };
                 let relative = relative.to_string_lossy().into_owned();
+                if closed.contains(&relative) {
+                    return WalkState::Continue;
+                }
                 match wanted {
                     Wanted::Paths => {
                         if let Ok(mut held) = collector.lock() {

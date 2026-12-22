@@ -25,6 +25,6 @@ pub use search::SearchTool;
 #[cfg(unix)]
 pub use shell::ShellTool;
 pub use todo_tool::TodoTool;
-pub use tool::{Context, Tool};
+pub use tool::{ClosedFiles, Context, Tool};
 pub use web::WebTool;
 pub use write::WriteTool;
