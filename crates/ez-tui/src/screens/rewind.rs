@@ -153,7 +153,7 @@ fn draw_effect(
     line(&[]);
     line(&[("stays".to_owned(), pal.dim())]);
     line(&[(
-        format!("  what commands changed, anything outside {}", state.view.cwd),
+        format!("  files git ignores, anything outside {}", state.view.cwd),
         pal.ink(),
     )]);
     line(&[]);

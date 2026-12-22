@@ -159,6 +159,7 @@ impl Session {
             kept: names(outcome.kept),
         };
         self.emit(event);
+        self.emit_files();
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.extend(messages_from_events(&self.record));

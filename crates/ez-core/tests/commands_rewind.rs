@@ -108,20 +108,25 @@ async fn deleting_changing_and_creating_are_taken_back() {
     )
     .await;
     assert_eq!(read(&root, "src/a.txt"), None);
-    let mut files = Vec::new();
-    while let Ok(event) = events.try_recv() {
-        if let Event::FilesChanged { files: now, .. } = event {
-            files = now.into_iter().map(|file| (file.path, file.kind)).collect();
+    let mut last_files = || {
+        let mut files = None;
+        while let Ok(event) = events.try_recv() {
+            if let Event::FilesChanged { files: now, .. } = event {
+                files = Some(now.into_iter().map(|file| (file.path, file.kind)).collect::<Vec<_>>());
+            }
         }
-    }
+        files
+    };
     let expected = [
         ("keep.txt", FileKind::Modified),
         ("new.txt", FileKind::Added),
         ("src/a.txt", FileKind::Deleted),
         ("src/b.txt", FileKind::Deleted),
     ];
-    assert_eq!(files, expected.map(|(path, kind)| (path.to_owned(), kind)));
+    let expected = expected.map(|(path, kind)| (path.to_owned(), kind)).to_vec();
+    assert_eq!(last_files(), Some(expected));
     assert!(session.rewind(0));
+    assert_eq!(last_files(), Some(Vec::new()), "nothing is listed as changed any more");
     assert_eq!(read(&root, "src/a.txt").as_deref(), Some("one\ntwo\n"));
     assert_eq!(read(&root, "src/b.txt").as_deref(), Some("bee"));
     assert_eq!(read(&root, "keep.txt").as_deref(), Some("keep"));
