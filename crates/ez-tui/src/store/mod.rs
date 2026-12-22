@@ -6,7 +6,7 @@ pub mod input_buf;
 
 pub use actions::{UiAction, UiUpdate};
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{LayoutMode, Look, Motion, PermissionMode, StyleChoices};
 use ez_models::Catalog;
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ratatui::layout::Rect;
@@ -205,6 +205,8 @@ pub struct AppState {
     pub stage_loader: usize,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
+    /// Chosen style for each terminal element.
+    pub styles: StyleChoices,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
     /// True while typing a provider key on the Login screen.
@@ -262,6 +264,7 @@ impl AppState {
             doctor_rows: Vec::new(),
             stage_loader: 1,
             onboarded: false,
+            styles: StyleChoices::default(),
             login_input: String::new(),
             login_editing: false,
             pending_actions: Vec::new(),
@@ -285,6 +288,7 @@ impl AppState {
             provider: self.model.provider.clone(),
             model: self.model.id.clone(),
             onboarded: self.onboarded,
+            styles: self.styles.clone(),
         }
     }
 

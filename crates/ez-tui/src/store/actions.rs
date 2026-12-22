@@ -1,6 +1,6 @@
 //! Actions emitted by `ez-tui` and updates sent back from the session runner.
 
-use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode, StyleChoices};
 use ez_models::Catalog;
 use ez_protocol::Event as CoreEvent;
 
@@ -46,6 +46,8 @@ pub enum UiAction {
         model: String,
         /// Whether onboarding has been completed.
         onboarded: bool,
+        /// Element style choices.
+        styles: StyleChoices,
     },
     /// Store a provider API key in the OS keychain.
     SaveKey {

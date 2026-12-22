@@ -135,6 +135,7 @@ fn launch_tui(
     state.mouse_enabled = mouse && cfg.mouse;
     state.timestamps = cfg.timestamps;
     state.onboarded = cfg.onboarded;
+    state.styles = cfg.styles.clone();
     state.permission_mode = cfg.permissions.mode;
     state.doctor_rows = commands::collect_doctor_rows(cwd);
     if let Some(cache) = ez_models::default_catalog_cache_path() {

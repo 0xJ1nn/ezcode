@@ -6,6 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::styles::StyleChoices;
+
 /// Visual theme selection for the terminal UI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +96,8 @@ pub struct Config {
     pub permissions: PermissionRules,
     /// Whether the first-run onboarding/intro screen has been completed.
     pub onboarded: bool,
+    /// Element styles for tabs, the bottom bar, tokens, tools and thinking.
+    pub styles: StyleChoices,
 }
 
 impl Default for Config {
@@ -109,6 +113,7 @@ impl Default for Config {
             base_url: None,
             permissions: PermissionRules::default(),
             onboarded: false,
+            styles: StyleChoices::default(),
         }
     }
 }

@@ -8,6 +8,7 @@ pub mod config;
 pub mod permissions;
 pub mod secrets;
 pub mod session_log;
+pub mod styles;
 pub mod turn;
 
 pub use bus::EventBus;
@@ -16,4 +17,5 @@ pub use config::{Config, ConfigError, LayoutMode, Look, Motion, PermissionMode, 
 pub use permissions::{CallCheck, Decision, check_permission};
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session_log::{LogError, SessionStore, SessionSummary};
+pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use turn::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate, Session, ToolExecutor};

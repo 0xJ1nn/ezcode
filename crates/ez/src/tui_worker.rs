@@ -170,6 +170,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
             provider,
             model,
             onboarded,
+            styles,
         } => {
             state.cfg.look = look;
             state.cfg.motion = motion;
@@ -180,6 +181,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
             state.cfg.provider = provider;
             state.cfg.model = model;
             state.cfg.onboarded = onboarded;
+            state.cfg.styles = styles;
             if let Some(path) = Config::user_path() {
                 match state.cfg.save(&path) {
                     Ok(()) => {}
