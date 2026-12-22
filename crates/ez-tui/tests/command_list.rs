@@ -17,6 +17,7 @@ fn new_state(screen: Screen) -> AppState {
     };
     let mut state = AppState::new(screen, "~/demo", model);
     state.transcript = vec![TranscriptItem::User {
+        id: "m-1".to_owned(),
         at: "14:02".to_owned(),
         text: "Make webhook retries safe.".to_owned(),
     }];

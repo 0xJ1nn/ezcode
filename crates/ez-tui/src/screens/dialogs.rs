@@ -8,7 +8,7 @@ use crate::commands::filter_commands;
 use crate::input::actions::PROVIDERS;
 use crate::kit::{button, dim_backdrop, put_center, put_right, put_segs, put_str, rounded_box, select_row};
 use crate::screens::header::{draw_header, draw_keys};
-use crate::screens::session::draw_session;
+use crate::screens::session::draw_behind;
 use crate::store::AppState;
 use crate::theme::Palette;
 
@@ -30,7 +30,7 @@ pub(crate) fn center_dialog(buf: &mut Buffer, area: Rect, w: u16, h: u16, title:
 
 /// Renders the searchable Command palette overlay (`^p`).
 pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_session(buf, area, state, pal);
+    draw_behind(buf, area, state, pal);
     let inner = center_dialog(buf, area, 76, 28, "commands", pal);
     let ph = if state.query.is_empty() {
         "type a command"
@@ -93,7 +93,7 @@ pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
 
 /// Renders the Model picker dialog (`alt+p` / `F2`) with sets, models, and providers tabs.
 pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_session(buf, area, state, pal);
+    draw_behind(buf, area, state, pal);
     let tab = state.tab % 3;
     let tabs = ["sets", "models", "providers"];
     let title = format!("model › {}", tabs[tab]);

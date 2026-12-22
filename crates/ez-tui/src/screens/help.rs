@@ -6,7 +6,7 @@ use ratatui::style::Modifier;
 
 use crate::commands::{CommandSpec, filter_commands};
 use crate::kit::{dim_backdrop, fill, pad, put_center, put_segs, put_str, rounded_box};
-use crate::screens::session::draw_session;
+use crate::screens::session::draw_behind;
 use crate::store::AppState;
 use crate::theme::Palette;
 
@@ -27,7 +27,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
 
 /// Renders the Help dialog with Commands and Shortcuts tabs.
 pub fn draw_help(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_session(buf, area, state, pal);
+    draw_behind(buf, area, state, pal);
     dim_backdrop(buf, pal);
     let bw = 100_u16.min(area.width.saturating_sub(2)).max(24);
     let bh = 34_u16.min(area.height.saturating_sub(2)).max(10);

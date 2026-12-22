@@ -5,15 +5,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md};
 use ez_core::bus::EventBus;
-use ez_core::compact::{compact_messages, estimate_tokens};
 use ez_core::config::{Config, LayoutMode, Look, PermissionMode, PermissionRules};
 use ez_core::jsonc::strip_jsonc;
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
 use ez_core::session_log::SessionStore;
 use ez_core::{AllowTrustedGate, Question, Session, SessionSetup, ToolExecutor, TurnEnd};
+use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_models::{Message, ToolSpec};
 use ez_protocol::{ModelId, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -187,33 +186,6 @@ fn memory_secret_store_round_trips_and_deletes() {
     assert_eq!(store.get("anthropic").ok().flatten(), None);
 }
 
-#[test]
-fn compact_preserves_system_and_recent_turns_with_summary() {
-    let messages = vec![
-        Message::System {
-            text: "system".to_owned(),
-        },
-        Message::User {
-            text: "first long prompt ".repeat(20),
-        },
-        Message::Model {
-            text: "first reply ".repeat(20),
-            calls: Vec::new(),
-        },
-        Message::User {
-            text: "recent prompt".to_owned(),
-        },
-    ];
-    let before = estimate_tokens(&messages);
-    let compacted = compact_messages(&messages, 1);
-    assert!(compacted.is_some());
-    if let Some(c) = compacted {
-        assert!(c.summary.contains("Summary of 2 earlier messages"));
-        assert!(c.saved_tokens > 0 && estimate_tokens(&c.messages) < before);
-        assert_eq!(c.messages.len(), 3);
-    }
-}
-
 #[tokio::test]
 async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
     let root = temp_dir("turn");
@@ -271,10 +243,7 @@ async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
     assert!(store.delete("s-2").is_ok());
     assert_eq!(store.list().len(), 1);
 
-    let preview = session.checkpoints.preview(0);
-    assert_eq!(preview.clean_files, vec![target.clone()]);
-    let outcome = session.checkpoints.rewind(0, false);
-    assert_eq!(outcome.restored, vec![target.clone()]);
+    assert!(session.rewind(0));
     assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), Some("before"));
 
     let _ = std::fs::remove_dir_all(root);

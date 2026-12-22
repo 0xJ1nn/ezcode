@@ -1,17 +1,15 @@
 //! The edit tool: exact replacements in a text file, handed back as a unified diff.
 
+use crate::diff::unified_diff;
 use crate::project;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
-use similar::TextDiff;
 
 /// How many places an error lists before it stops.
 const MAX_LISTED: usize = 5;
-/// The unchanged lines a hunk shows around each change.
-const CONTEXT_LINES: usize = 3;
 /// The mark some files start with, which an edit leaves in place.
 const BOM: &str = "\u{feff}";
 
@@ -110,7 +108,7 @@ fn rewrite(path: &str, bytes: &[u8], edits: &[Edit]) -> Result<Change, String> {
         LineEndings::AsIs => body.to_owned(),
     };
     let edited = apply(&working, endings, edits)?;
-    let diff = describe(&working, &edited);
+    let diff = unified_diff(&working, &edited);
     let stored = match endings {
         LineEndings::Crlf => edited.replace('\n', "\r\n"),
         LineEndings::AsIs => edited,
@@ -228,12 +226,4 @@ fn elsewhere(index: usize, working: &str, found: &[(usize, usize, String)]) -> S
         found.len(),
         lines.join(", ")
     )
-}
-
-/// The hunks of a unified diff, with three lines of context and no file header.
-fn describe(before: &str, after: &str) -> String {
-    let changes = TextDiff::from_lines(before, after);
-    let mut unified = changes.unified_diff();
-    unified.context_radius(CONTEXT_LINES);
-    unified.to_string().trim_end_matches('\n').to_owned()
 }

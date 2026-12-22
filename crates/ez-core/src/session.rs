@@ -6,7 +6,7 @@ use ez_models::Message;
 use ez_protocol::{Event, MemberState, ModelId, TokenUsage};
 
 use crate::bus::EventBus;
-use crate::checkpoint::CheckpointStore;
+use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
 use crate::config::PermissionRules;
 use crate::controls::Controls;
@@ -49,13 +49,14 @@ pub struct Session {
     bus: EventBus,
     log: Option<SessionStore>,
     last_message: u64,
-    turn_number: u64,
+    /// The events the conversation can be rebuilt from.
+    record: Vec<Event>,
 }
 
 impl Session {
     /// Opens a new session and publishes `session.started`.
     pub fn start(setup: SessionSetup) -> Self {
-        let session = Self::new(setup);
+        let mut session = Self::new(setup);
         session.emit(Event::SessionStarted {
             session_id: session.id.clone(),
             cwd: session.cwd.display().to_string(),
@@ -69,6 +70,14 @@ impl Session {
     pub fn resume(setup: SessionSetup, events: &[Event]) -> Self {
         let mut session = Self::new(setup);
         session.messages.extend(messages_from_events(events));
+        session.record = events
+            .iter()
+            .filter(|event| shapes_conversation(event))
+            .cloned()
+            .collect();
+        if session.checkpoints.list().is_empty() {
+            session.checkpoints.adopt(events);
+        }
         session.last_message = events.iter().filter_map(message_number).max().unwrap_or(0);
         session
     }
@@ -80,12 +89,15 @@ impl Session {
                 text: setup.system_prompt,
             });
         }
+        let checkpoints = setup.log.as_ref().map_or_else(CheckpointStore::default, |log| {
+            CheckpointStore::open(log.files_dir(&setup.id))
+        });
         Self {
             id: setup.id,
             cwd: setup.cwd,
             model: setup.model,
             messages,
-            checkpoints: CheckpointStore::default(),
+            checkpoints,
             total_usage: TokenUsage {
                 input_tokens: 0,
                 output_tokens: 0,
@@ -95,7 +107,7 @@ impl Session {
             bus: setup.bus,
             log: setup.log,
             last_message: 0,
-            turn_number: 0,
+            record: Vec::new(),
         }
     }
 
@@ -104,22 +116,47 @@ impl Session {
         self.controls.clone()
     }
 
-    pub(crate) fn begin_turn(&mut self, text: &str) {
-        self.turn_number += 1;
-        let label: String = text.lines().next().unwrap_or("turn").chars().take(40).collect();
-        self.checkpoints.begin_turn(self.turn_number, label);
-        self.say(text);
+    /// Goes back to the end of `turn`: files, conversation and all. 0 is the start of the session.
+    /// Returns false, having changed nothing, when there is no later turn.
+    pub fn rewind(&mut self, turn: u64) -> bool {
+        let later = self.checkpoints.list().iter().find(|point| point.turn > turn);
+        let Some(message_id) = later.map(|point| point.message_id.clone()) else {
+            return false;
+        };
+        let outcome = self.checkpoints.rewind(turn);
+        let names = |paths: Vec<PathBuf>| -> Vec<String> {
+            let short = |path: &PathBuf| path.strip_prefix(&self.cwd).unwrap_or(path).display().to_string();
+            paths.iter().map(short).collect()
+        };
+        let event = Event::SessionRewound {
+            session_id: self.id.clone(),
+            turn,
+            message_id,
+            restored: names(outcome.restored),
+            kept: names(outcome.kept),
+        };
+        self.emit(event);
+        self.messages
+            .retain(|message| matches!(message, Message::System { .. }));
+        self.messages.extend(messages_from_events(&self.record));
+        true
     }
 
-    /// Adds a message from the user to the conversation.
-    pub(crate) fn say(&mut self, text: &str) {
+    pub(crate) fn begin_turn(&mut self, text: &str) {
+        let message_id = self.say(text);
+        self.checkpoints.begin_turn(message_id, label(text));
+    }
+
+    /// Adds a message from the user to the conversation and returns its id.
+    pub(crate) fn say(&mut self, text: &str) -> String {
         let message_id = self.next_message_id();
         self.messages.push(Message::User { text: text.to_owned() });
         self.emit(Event::MessageUser {
             session_id: self.id.clone(),
-            message_id,
+            message_id: message_id.clone(),
             text: text.to_owned(),
         });
+        message_id
     }
 
     pub(crate) fn count(&mut self, usage: TokenUsage) {
@@ -128,14 +165,17 @@ impl Session {
         self.total_usage.cache_read_tokens += usage.cache_read_tokens;
     }
 
-    pub(crate) fn emit(&self, event: Event) {
+    pub(crate) fn emit(&mut self, event: Event) {
         if let Some(store) = &self.log {
             let _ = store.append(&self.id, &event);
         }
         self.bus.publish(&event);
+        if shapes_conversation(&event) {
+            self.record.push(event);
+        }
     }
 
-    pub(crate) fn emit_status(&self, state: MemberState) {
+    pub(crate) fn emit_status(&mut self, state: MemberState) {
         self.emit(Event::Status {
             session_id: self.id.clone(),
             member: "solo".to_owned(),
@@ -147,6 +187,19 @@ impl Session {
         self.last_message += 1;
         format!("m-{}", self.last_message)
     }
+}
+
+fn shapes_conversation(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::MessageUser { .. }
+            | Event::MessageDelta { .. }
+            | Event::ToolCall { .. }
+            | Event::ToolResultEvent { .. }
+            | Event::SessionError { .. }
+            | Event::SessionRewound { .. }
+            | Event::SessionCompacted { .. }
+    )
 }
 
 fn message_number(event: &Event) -> Option<u64> {

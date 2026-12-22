@@ -87,9 +87,13 @@ fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiU
             UiUpdate::ApprovalRequest(ask) => state.pending_approval = Some(ask),
             UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
             UiUpdate::Sessions(sessions) => state.sessions = sessions,
+            UiUpdate::RewindPoints(points) => {
+                state.selected = state.selected.min(points.len().saturating_sub(1));
+                state.rewind_points = points;
+            }
             UiUpdate::Catalog(catalog) => state.catalog = catalog,
             UiUpdate::ReplaceTranscript { session_id, events } => state.replace_transcript(session_id, events),
-            UiUpdate::Notice(text) => state.transcript.push(TranscriptItem::Notice { text }),
+            UiUpdate::Notice(text) => state.transcript.push(TranscriptItem::note(text)),
             UiUpdate::Toast { text, sub, error } => state.toast = Some((text, sub, error)),
         }
     }

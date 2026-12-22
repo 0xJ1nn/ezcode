@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use ez_core::clock::{new_session_id, unix_secs};
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
-use ez_core::{ApprovalGate, ApprovalReply, EventBus, Question, Session, SessionStore, Setting};
+use ez_core::{ApprovalGate, ApprovalReply, CompactEnd, EventBus, Question, Session, SessionStore, Setting};
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::{Event, ModelId};
 use ez_tui::store::PendingApproval;
@@ -17,6 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::commands::collect_doctor_rows;
 use crate::providers::connect;
+use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::session_setup;
 
@@ -151,6 +152,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
         }
         UiAction::Retry => start_turn(state, Start::Again),
         UiAction::Cancel => state.cancel.cancel(),
+        UiAction::ListRewind => list_rewind(state),
         UiAction::RewindTo(turn) => rewind_session(state, turn),
         UiAction::SwitchModel { provider, id } => {
             if state.cfg.provider != provider {
@@ -185,7 +187,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
                 state.store.clone(),
             )));
         }
-        UiAction::Compact => compact_session(state),
+        UiAction::Compact => start_turn(state, Start::Compact),
         UiAction::RerunDoctor => {
             let rows = collect_doctor_rows(&state.cwd);
             let _ = state.updates.send(UiUpdate::DoctorRows(rows));
@@ -217,6 +219,7 @@ fn save_settings(state: &mut WorkerState, settings: Vec<Setting>) {
 enum Start {
     Prompt(String),
     Again,
+    Compact,
 }
 
 fn start_turn(state: &mut WorkerState, start: Start) {
@@ -246,9 +249,24 @@ fn start_turn(state: &mut WorkerState, start: Start) {
     tokio::spawn(async move {
         let tools = BuiltinTools::default();
         match start {
-            Start::Prompt(text) => session.run_turn(&text, &provider, &tools, &gate, cancel).await,
-            Start::Again => session.continue_turn(&provider, &tools, &gate, cancel).await,
-        };
+            Start::Prompt(text) => {
+                session.run_turn(&text, &provider, &tools, &gate, cancel).await;
+            }
+            Start::Again => {
+                session.continue_turn(&provider, &tools, &gate, cancel).await;
+            }
+            Start::Compact => {
+                let note = match session.compact(&provider, &tools, cancel).await {
+                    CompactEnd::Done => None,
+                    CompactEnd::Nothing => Some("there is nothing to sum up yet".to_owned()),
+                    CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),
+                    CompactEnd::Failed(message) => Some(format!("could not sum up: {message}")),
+                };
+                if let Some(note) = note {
+                    let _ = gate.updates.send(UiUpdate::Notice(note));
+                }
+            }
+        }
         let _ = done.send((turn_gen, session));
     });
 }
@@ -265,37 +283,30 @@ fn spawn_catalog_refresh(updates: mpsc::UnboundedSender<UiUpdate>) {
 
 fn rewind_session(state: &mut WorkerState, turn: u64) {
     let Some(session) = state.session.as_mut() else {
-        toast(state, "wait for the active turn to finish", None, true);
+        toast(
+            state,
+            "wait for the turn to finish",
+            Some("or stop it with esc".to_owned()),
+            true,
+        );
         return;
     };
-    let outcome = session.checkpoints.rewind(turn, false);
-    let msg = if outcome.skipped_conflicts.is_empty() {
-        format!("rewound to turn {turn} · {} file(s) restored", outcome.restored.len())
-    } else {
-        format!(
-            "rewound to turn {turn} · {} restored, {} conflicted and kept",
-            outcome.restored.len(),
-            outcome.skipped_conflicts.len()
-        )
-    };
-    let _ = state.updates.send(UiUpdate::Notice(msg));
+    if session.rewind(turn) {
+        push_sessions_list(state);
+    }
 }
 
-fn compact_session(state: &mut WorkerState) {
-    let Some(session) = state.session.as_mut() else {
+fn list_rewind(state: &WorkerState) {
+    let Some(session) = state.session.as_ref() else {
+        toast(
+            state,
+            "wait for the turn to finish",
+            Some("or stop it with esc".to_owned()),
+            true,
+        );
         return;
     };
-    if let Some(compacted) = ez_core::compact::compact_messages(&session.messages, 4) {
-        session.messages = compacted.messages;
-        let _ = state.updates.send(UiUpdate::Notice(format!(
-            "compacted older turns (~{} tokens reclaimed)",
-            compacted.saved_tokens
-        )));
-    } else {
-        let _ = state
-            .updates
-            .send(UiUpdate::Notice("transcript is short; nothing to compact".to_owned()));
-    }
+    let _ = state.updates.send(UiUpdate::RewindPoints(rewind_points(session)));
 }
 
 fn save_provider_key(state: &WorkerState, provider: &str, key: &str) {

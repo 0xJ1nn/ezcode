@@ -1,165 +1,200 @@
-//! Per-turn file checkpoints supporting safe rewind with external-edit conflict detection.
+//! A checkpoint per turn: which files it changed, and what they held before and after.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Snapshot of a single file immediately before the turn modified it.
-#[derive(Debug, Clone)]
+use ez_protocol::Event;
+
+use crate::snapshots::Snapshots;
+
+/// One file as a turn found it and as the turn left it. `None` means there was no file.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileSnapshot {
-    /// Original content before the turn (`None` when the file did not exist yet).
+    /// Content before the turn.
     pub before: Option<Vec<u8>>,
-    /// Content written by the turn (`None` until recorded after the write).
+    /// Content after the turn's last change to it.
     pub after: Option<Vec<u8>>,
 }
 
-/// One rewindable turn checkpoint recording every file touched during that turn.
-#[derive(Debug, Clone)]
+/// One turn and the files it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checkpoint {
-    /// Monotonic 1-based turn number.
+    /// Turn number, counting from 1.
     pub turn: u64,
-    /// Short summary label shown in the Rewind screen.
+    /// The message that started the turn.
+    pub message_id: String,
+    /// The start of that message, for a list.
     pub label: String,
-    /// Map of absolute file paths to their pre/post snapshots.
+    /// The files it changed, by absolute path.
     pub files: BTreeMap<PathBuf, FileSnapshot>,
 }
 
-/// Preview of what rewinding to a turn would restore or conflict with.
+/// A file a session changed, across a range of turns.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RewindPreview {
-    /// Target turn number to restore back to (turns strictly after this are undone).
-    pub target_turn: u64,
-    /// Files that would be restored or removed cleanly.
-    pub clean_files: Vec<PathBuf>,
-    /// Files modified outside ezCODE after the checkpointed turn.
-    pub conflicted_files: Vec<PathBuf>,
-    /// Number of later turns rolled back.
-    pub undone_turns: usize,
+pub struct FileChange {
+    /// Absolute path.
+    pub path: PathBuf,
+    /// Content before the first of those turns.
+    pub before: Option<Vec<u8>>,
+    /// Content after the last of them.
+    pub after: Option<Vec<u8>>,
+    /// True when something other than the session changed it since.
+    pub changed_outside: bool,
 }
 
-/// Result of executing a rewind.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a rewind did to the files.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RewindOutcome {
-    /// Files successfully restored to their pre-change bytes or removed.
+    /// Files put back as they were.
     pub restored: Vec<PathBuf>,
-    /// Files skipped because they changed externally and `force` was false.
-    pub skipped_conflicts: Vec<PathBuf>,
+    /// Files left alone because they changed outside the session, or could not be written.
+    pub kept: Vec<PathBuf>,
 }
 
-/// In-memory checkpoint history for one session.
+/// The checkpoints of one session, oldest first.
 #[derive(Debug, Default, Clone)]
 pub struct CheckpointStore {
-    checkpoints: Vec<Checkpoint>,
+    points: Vec<Checkpoint>,
+    disk: Option<Snapshots>,
 }
 
 impl CheckpointStore {
-    /// Starts a new checkpoint entry for `turn`.
-    pub fn begin_turn(&mut self, turn: u64, label: impl Into<String>) {
-        self.checkpoints.push(Checkpoint {
+    /// Opens the checkpoints kept in `dir`, and keeps new ones there.
+    pub fn open(dir: PathBuf) -> Self {
+        let disk = Snapshots::new(dir);
+        Self {
+            points: disk.load(),
+            disk: Some(disk),
+        }
+    }
+
+    /// Starts the next turn and returns its number.
+    pub fn begin_turn(&mut self, message_id: impl Into<String>, label: impl Into<String>) -> u64 {
+        let turn = self.points.last().map_or(1, |point| point.turn + 1);
+        self.points.push(Checkpoint {
             turn,
+            message_id: message_id.into(),
             label: label.into(),
             files: BTreeMap::new(),
         });
+        self.save();
+        turn
     }
 
-    /// Records a file's original bytes before the current turn edits or creates it.
-    pub fn record_before(&mut self, path: &Path) {
-        let Some(current) = self.checkpoints.last_mut() else {
-            return;
-        };
-        current.files.entry(path.to_path_buf()).or_insert_with(|| FileSnapshot {
-            before: std::fs::read(path).ok(),
-            after: None,
-        });
-    }
-
-    /// Records a file's resulting bytes after the current turn modifies it.
-    pub fn record_after(&mut self, path: &Path) {
-        let Some(current) = self.checkpoints.last_mut() else {
-            return;
-        };
-        if let Some(entry) = current.files.get_mut(path) {
-            entry.after = std::fs::read(path).ok();
-        }
-    }
-
-    /// Returns all recorded checkpoints, oldest first.
-    pub fn list(&self) -> &[Checkpoint] {
-        &self.checkpoints
-    }
-
-    /// Builds a dry-run preview of rewinding to `target_turn` (undoing turns `> target_turn`).
-    pub fn preview(&self, target_turn: u64) -> RewindPreview {
-        let mut first_before: BTreeMap<PathBuf, Option<Vec<u8>>> = BTreeMap::new();
-        let mut last_after: BTreeMap<PathBuf, Option<Vec<u8>>> = BTreeMap::new();
-        let mut undone_turns = 0usize;
-        for cp in &self.checkpoints {
-            if cp.turn <= target_turn {
-                continue;
-            }
-            undone_turns += 1;
-            for (path, snap) in &cp.files {
-                first_before.entry(path.clone()).or_insert_with(|| snap.before.clone());
-                last_after.insert(path.clone(), snap.after.clone());
-            }
-        }
-        let mut clean_files = Vec::new();
-        let mut conflicted_files = Vec::new();
-        for path in first_before.keys() {
-            let current = std::fs::read(path).ok();
-            let expected = last_after.get(path).cloned().flatten();
-            if expected.is_some() && current != expected {
-                conflicted_files.push(path.clone());
-            } else {
-                clean_files.push(path.clone());
-            }
-        }
-        RewindPreview {
-            target_turn,
-            clean_files,
-            conflicted_files,
-            undone_turns,
-        }
-    }
-
-    /// Restores files modified after `target_turn`, skipping conflicts unless `overwrite_conflicts` is true.
-    pub fn rewind(&mut self, target_turn: u64, overwrite_conflicts: bool) -> RewindOutcome {
-        let mut first_before: BTreeMap<PathBuf, Option<Vec<u8>>> = BTreeMap::new();
-        let mut last_after: BTreeMap<PathBuf, Option<Vec<u8>>> = BTreeMap::new();
-        for cp in &self.checkpoints {
-            if cp.turn <= target_turn {
-                continue;
-            }
-            for (path, snap) in &cp.files {
-                first_before.entry(path.clone()).or_insert_with(|| snap.before.clone());
-                last_after.insert(path.clone(), snap.after.clone());
-            }
-        }
-        let mut restored = Vec::new();
-        let mut skipped_conflicts = Vec::new();
-        for (path, before) in first_before {
-            let current = std::fs::read(&path).ok();
-            let expected = last_after.get(&path).cloned().flatten();
-            if expected.is_some() && current != expected && !overwrite_conflicts {
-                skipped_conflicts.push(path);
-                continue;
-            }
-            let ok = match before {
-                Some(bytes) => {
-                    if let Some(parent) = path.parent() {
-                        let _ = std::fs::create_dir_all(parent);
-                    }
-                    std::fs::write(&path, bytes).is_ok()
+    /// Makes a checkpoint without files for each message of a session that has none on disk.
+    pub(crate) fn adopt(&mut self, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::MessageUser { message_id, text, .. } => {
+                    self.begin_turn(message_id.clone(), label(text));
                 }
-                None => !path.exists() || std::fs::remove_file(&path).is_ok(),
-            };
-            if ok {
-                restored.push(path);
+                Event::SessionRewound { turn, .. } => {
+                    self.rewind(*turn);
+                }
+                _ => {}
             }
         }
-        self.checkpoints.retain(|cp| cp.turn <= target_turn);
-        RewindOutcome {
-            restored,
-            skipped_conflicts,
+    }
+
+    /// Notes what a file holds just before the current turn changes it.
+    pub fn record_before(&mut self, path: &Path) {
+        let Some(point) = self.points.last_mut() else {
+            return;
+        };
+        point.files.entry(path.to_path_buf()).or_insert_with(|| {
+            let content = std::fs::read(path).ok();
+            FileSnapshot {
+                before: content.clone(),
+                after: content,
+            }
+        });
+        // On disk before the change is made, so a crash in between can still be undone.
+        self.save();
+    }
+
+    /// Notes what the file holds now that the turn changed it.
+    pub fn record_after(&mut self, path: &Path) {
+        if let Some(file) = self.points.last_mut().and_then(|point| point.files.get_mut(path)) {
+            file.after = std::fs::read(path).ok();
+            self.save();
         }
+    }
+
+    /// Every checkpoint, oldest first.
+    pub fn list(&self) -> &[Checkpoint] {
+        &self.points
+    }
+
+    /// The files that differ because of the turns after `turn`, compared with what is on disk now.
+    pub fn changes_since(&self, turn: u64) -> Vec<FileChange> {
+        let mut found: BTreeMap<&PathBuf, FileChange> = BTreeMap::new();
+        for point in self.points.iter().filter(|point| point.turn > turn) {
+            for (path, file) in &point.files {
+                let change = found.entry(path).or_insert_with(|| FileChange {
+                    path: path.clone(),
+                    before: file.before.clone(),
+                    after: file.before.clone(),
+                    changed_outside: false,
+                });
+                change.changed_outside |= change.after != file.before;
+                change.after.clone_from(&file.after);
+            }
+        }
+        found
+            .into_values()
+            .map(|change| FileChange {
+                changed_outside: change.changed_outside || std::fs::read(&change.path).ok() != change.after,
+                ..change
+            })
+            .filter(|change| change.before != change.after || change.changed_outside)
+            .collect()
+    }
+
+    /// Puts files back as they were at the end of `turn` and forgets the turns after it.
+    pub fn rewind(&mut self, turn: u64) -> RewindOutcome {
+        let mut outcome = RewindOutcome::default();
+        for change in self.changes_since(turn) {
+            if !change.changed_outside && put_back(&change).is_ok() {
+                outcome.restored.push(change.path);
+            } else {
+                outcome.kept.push(change.path);
+            }
+        }
+        if let Some(disk) = &self.disk {
+            for point in self.points.iter().filter(|point| point.turn > turn) {
+                disk.forget(point.turn);
+            }
+        }
+        self.points.retain(|point| point.turn <= turn);
+        outcome
+    }
+
+    fn save(&self) {
+        if let (Some(disk), Some(point)) = (&self.disk, self.points.last()) {
+            let _ = disk.save(point);
+        }
+    }
+}
+
+/// The start of a message, short enough for a list.
+pub(crate) fn label(text: &str) -> String {
+    text.trim()
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .take(60)
+        .collect()
+}
+
+fn put_back(change: &FileChange) -> std::io::Result<()> {
+    match &change.before {
+        Some(content) => {
+            if let Some(parent) = change.path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(&change.path, content)
+        }
+        None => std::fs::remove_file(&change.path),
     }
 }

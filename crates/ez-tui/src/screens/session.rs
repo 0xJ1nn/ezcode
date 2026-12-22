@@ -68,7 +68,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         tabs::TabEdge::Line => pal.line(),
         tabs::TabEdge::Rule => pal.rule(),
     };
-    let turns = state.rewind_turns.len().max(1);
+    let turns = state.turns().max(1);
     let turn_label = format!("turn {turns}");
     let inner = rounded_box(buf, tbox, tab_edge, pal.ink(), &[], &[(&turn_label, pal.dim())]);
     {
@@ -134,6 +134,12 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     }
     prompt::draw(buf, mid_x, prompt_bottom, mid_w, state, pal, false);
     draw_bar(buf, area, state, pal);
+}
+
+/// Draws the session under a dialog, where nothing of it can be clicked.
+pub(crate) fn draw_behind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    draw_session(buf, area, state, pal);
+    state.hits.clear();
 }
 
 fn draw_bar(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -271,7 +277,7 @@ fn draw_inspector(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
 
 fn now_rows(state: &AppState, pal: Palette, active: bool, _word: &str) -> Vec<Vec<(String, ratatui::style::Style)>> {
     let total = state.usage.input_tokens + state.usage.output_tokens + state.usage.cache_read_tokens;
-    let turns = state.rewind_turns.len();
+    let turns = state.turns();
     let mut rows = Vec::new();
     if active {
         let mut left = Vec::new();

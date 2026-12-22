@@ -4,6 +4,7 @@ mod args;
 mod commands;
 mod headless;
 mod providers;
+mod rewind_view;
 mod saved_sessions;
 mod tools_adapter;
 mod tui_session;

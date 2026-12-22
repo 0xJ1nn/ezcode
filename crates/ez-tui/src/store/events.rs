@@ -2,7 +2,7 @@
 
 use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
 
-use crate::store::{AppState, TranscriptItem, tool_text};
+use crate::store::{AppState, Mark, TranscriptItem, tool_text};
 
 impl AppState {
     /// Folds one incoming `ez-protocol` event into the transcript and header state.
@@ -12,7 +12,7 @@ impl AppState {
                 self.cwd = cwd;
                 self.model = model;
             }
-            Event::MessageUser { text, .. } => {
+            Event::MessageUser { message_id, text, .. } => {
                 if !self.turn_active {
                     self.turn_active = true;
                     self.turn_started_ms = Some(self.tick_ms);
@@ -25,10 +25,8 @@ impl AppState {
                         open.title = self.session_title.clone();
                     }
                 }
-                let turn = self.rewind_turns.len() as u64 + 1;
-                let label: String = text.lines().next().unwrap_or("turn").chars().take(40).collect();
-                self.rewind_turns.push((turn, label));
                 self.transcript.push(TranscriptItem::User {
+                    id: message_id,
                     at: short_time(self.tick_ms),
                     text,
                 });
@@ -71,9 +69,9 @@ impl AppState {
                     self.cost_usd += cost;
                 }
                 if truncated {
-                    self.transcript.push(TranscriptItem::Notice {
-                        text: "reply reached token limit; partial tool calls dropped".to_owned(),
-                    });
+                    self.transcript.push(TranscriptItem::note(
+                        "reply reached token limit; partial tool calls dropped".to_owned(),
+                    ));
                 }
             }
             Event::Status { state, .. } => {
@@ -130,15 +128,36 @@ impl AppState {
                 ..
             } => {
                 self.finish_thinking();
-                self.transcript.push(TranscriptItem::Notice {
-                    text: format!("{message} · try {} in {}s", attempt + 1, wait_ms / 1000),
-                });
+                self.transcript.push(TranscriptItem::note(format!(
+                    "{message} · try {} in {}s",
+                    attempt + 1,
+                    wait_ms / 1000
+                )));
             }
             Event::TurnStopped { .. } => {
                 self.pending_approval = None;
+                self.transcript.push(TranscriptItem::note("stopped".to_owned()));
+            }
+            Event::SessionRewound {
+                turn,
+                message_id,
+                restored,
+                kept,
+                ..
+            } => {
+                let hidden =
+                    |item: &TranscriptItem| matches!(item, TranscriptItem::User { id, .. } if *id == message_id);
+                if let Some(at) = self.transcript.iter().position(hidden) {
+                    self.transcript.truncate(at);
+                }
                 self.transcript.push(TranscriptItem::Notice {
-                    text: "stopped".to_owned(),
+                    mark: Mark::Back,
+                    text: rewound(turn, restored.len(), &kept),
                 });
+            }
+            Event::SessionCompacted { .. } => {
+                self.transcript
+                    .push(TranscriptItem::note("compacted: the model goes on from a summary"));
             }
             Event::SessionError { message, retryable, .. } => {
                 self.finish_thinking();
@@ -214,7 +233,7 @@ impl AppState {
             && self.transcript.is_empty()
             && self.session_title == "new session";
         self.transcript.clear();
-        self.rewind_turns.clear();
+        self.rewind_points.clear();
         self.pending_approval = None;
         self.turn_active = false;
         self.turn_started_ms = None;
@@ -248,6 +267,24 @@ impl AppState {
             open.title = self.session_title.clone();
         }
     }
+}
+
+fn rewound(turn: u64, restored: usize, kept: &[String]) -> String {
+    let place = if turn == 0 {
+        "the start".to_owned()
+    } else {
+        format!("turn {turn}")
+    };
+    let mut text = format!("rewound to {place}");
+    match restored {
+        0 => {}
+        1 => text.push_str(" · 1 file restored"),
+        many => text.push_str(&format!(" · {many} files restored")),
+    }
+    if !kept.is_empty() {
+        text.push_str(&format!(" · kept {}, changed outside ez", kept.join(", ")));
+    }
+    text
 }
 
 fn short_time(tick_ms: u64) -> String {

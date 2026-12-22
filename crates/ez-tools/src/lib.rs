@@ -1,5 +1,6 @@
 //! The tools a model can call: read, edit, write, shell, search, web and git, one module each.
 
+pub mod diff;
 pub mod edit;
 pub mod git;
 mod html_md;
