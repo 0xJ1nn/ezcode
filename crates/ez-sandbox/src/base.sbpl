@@ -1,0 +1,43 @@
+; What every fenced command starts from: closed, then opened for what development tools need.
+; Follows the base policy of Codex CLI, commit df2b8094829c2417ceefeff4a79f193d9be1d5d0, Apache-2.0,
+; Copyright OpenAI, itself inspired by Chromium's. See docs/third-party.md.
+(version 1)
+(deny default)
+
+(allow process-exec)
+(allow process-fork)
+(allow signal (target same-sandbox))
+(allow process-info* (target same-sandbox))
+(allow sysctl-read)
+(allow iokit-open (iokit-registry-entry-class "RootDomainUserClient"))
+; Python's multiprocessing.
+(allow ipc-posix-sem)
+
+; User names, notifications, logs, file watching, certificates. Not the keychain, which holds keys, and not
+; the services that start apps, which would start them outside.
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.logd")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.PowerManagement.control")
+  (global-name "com.apple.FSEvents")
+  (global-name "com.apple.trustd.agent"))
+
+(allow file-read*)
+(allow pseudo-tty)
+(allow file-ioctl (literal "/dev/ptmx") (regex #"^/dev/tty"))
+(allow file-write*
+  (literal "/dev/null")
+  (literal "/dev/zero")
+  (literal "/dev/ptmx")
+  (literal "/dev/dtracehelper")
+  (regex #"^/dev/tty"))
+
+; Servers and tests on this computer. Everything else on the network goes through the proxy, if there is one.
+(allow system-socket)
+(allow network-bind (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))

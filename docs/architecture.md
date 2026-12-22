@@ -29,7 +29,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: transcript, stage, crew list, dialogs, mouse and keys | M1 (skeleton) |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode (`--version` only today) | M1 (skeleton) |
 | `ez-bench` | 3 | Real tasks in real repos, scored on pass rate, tokens, cost and time; a release cannot ship if it gets worse | M1 |
-| `ez-sandbox` | 2 | Seatbelt on macOS, Landlock and seccomp on Linux, a restricted token on Windows | M2 |
+| `ez-sandbox` | 2 | Seatbelt on macOS; bubblewrap on Linux and Windows later | M2 |
 | `ez-crew` | 3 | Roles, the crew channel, helpers, hand off, missions, plan mode, worktrees and merges | M2 |
 | `ez-lsp` | 3 | Language-server diagnostics after each edit | M2 |
 | `ez-ext` | 3 | MCP client, hooks, user commands; later Rune scripts and WebAssembly plugins | M2 |

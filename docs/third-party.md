@@ -30,3 +30,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Codex CLI
+
+`crates/ez-sandbox/src/base.sbpl` follows the base policy
+[`codex-rs/sandboxing/src/seatbelt_base_policy.sbpl`](https://github.com/openai/codex/blob/df2b8094829c2417ceefeff4a79f193d9be1d5d0/codex-rs/sandboxing/src/seatbelt_base_policy.sbpl)
+of [Codex CLI](https://github.com/openai/codex), commit `df2b8094829c2417ceefeff4a79f193d9be1d5d0`. It was changed: what
+may be read, written and reached is decided in `macos.rs`.
+
+Apache License, Version 2.0. Copyright 2025 OpenAI. The full text is at
+<https://www.apache.org/licenses/LICENSE-2.0>.
