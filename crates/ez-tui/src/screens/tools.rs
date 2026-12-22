@@ -1,16 +1,13 @@
-//! Usage, Context, Settings, and Loader gallery screens.
+//! Usage, Context, and Loader gallery screens.
 
-use ez_core::{LayoutMode, Motion};
 use ez_motion::ALL;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{button, fill, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box};
-use crate::modes;
+use crate::kit::{button, put_center, put_meter, put_right, put_segs, put_str, render_motion_frame, rounded_box};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
-use crate::styles::{ELEMENTS, Element};
-use crate::theme::{Palette, look_label};
+use crate::theme::Palette;
 
 /// Renders token, cache-hit, and cost usage metrics.
 pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -115,143 +112,6 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         true,
         pal,
     );
-}
-
-/// Renders live Settings editing for look, motion, layout, mouse, timestamps, permissions and element styles.
-pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_header(buf, area, state, pal);
-    draw_keys(
-        buf,
-        area,
-        &[
-            ("↑↓", "move", "key:move"),
-            ("tab", "change", "key:change"),
-            ("esc", "back", "key:back"),
-        ],
-        state,
-        pal,
-    );
-    let inner = rounded_box(
-        buf,
-        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("settings", pal.ink_bold())],
-        &[("~/.config/ezcode/config.jsonc", pal.dim())],
-    );
-    let rows = [
-        ("look", look_label(state.look)),
-        (
-            "motion",
-            match state.motion {
-                Motion::Full => "Full",
-                Motion::Calm => "Calm",
-                Motion::Off => "Off",
-            },
-        ),
-        (
-            "layout",
-            match state.layout_mode {
-                LayoutMode::Auto => "Auto (compact to wide)",
-                LayoutMode::Compact => "Compact",
-                LayoutMode::Wide => "Wide",
-            },
-        ),
-        ("mouse", if state.mouse_enabled { "on" } else { "off" }),
-        ("timestamps", if state.timestamps { "on" } else { "off" }),
-        ("permissions", modes::spec(state.default_mode).name),
-    ];
-    for (idx, (k, v)) in rows.iter().enumerate() {
-        let y = inner.y + 2 + idx as u16 * 2;
-        let sel = idx == state.selected;
-        if sel {
-            fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold().bg(pal.s2));
-        }
-        let base = if sel { pal.ink().bg(pal.s2) } else { pal.ink() };
-        put_str(
-            buf,
-            inner.x + 3,
-            y,
-            16,
-            k,
-            if sel {
-                base.add_modifier(ratatui::style::Modifier::BOLD)
-            } else {
-                base
-            },
-        );
-        put_str(
-            buf,
-            inner.x + 22,
-            y,
-            inner.width.saturating_sub(24),
-            v,
-            if sel { pal.acc().bg(pal.s2) } else { pal.acc() },
-        );
-    }
-    let mut y = inner.y + 14;
-    put_str(buf, inner.x + 2, y, 16, "styles", pal.ink_bold());
-    y += 1;
-    for (index, element) in ELEMENTS.iter().enumerate() {
-        if y >= inner.bottom() {
-            break;
-        }
-        y = draw_element_choice(buf, inner, y, (index, *element), state, pal) + 1;
-    }
-}
-
-/// One element's row in Settings: its name and its styles, wrapped to the pane. The selected element also says
-/// what its chosen style is good for. Returns the last row used.
-fn draw_element_choice(
-    buf: &mut Buffer,
-    inner: Rect,
-    top: u16,
-    (index, element): (usize, &dyn Element),
-    state: &mut AppState,
-    pal: Palette,
-) -> u16 {
-    let selected = state.selected == 6 + index;
-    let options = element.options();
-    let chosen = element.chosen(&state.styles);
-    let left = inner.x + 18;
-    let (mut x, mut y) = (left, top);
-    if selected {
-        put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold());
-    }
-    let name = if selected { pal.ink_bold() } else { pal.ink() };
-    put_str(buf, inner.x + 3, y, 14, element.name(), name);
-    for (position, (label, _)) in options.iter().enumerate() {
-        let text = format!(" {label} ");
-        let width = text.chars().count() as u16;
-        if x + width >= inner.right() && y + 1 < inner.bottom() {
-            x = left;
-            y += 1;
-        }
-        let style = if position == chosen {
-            pal.ink_rev().add_modifier(ratatui::style::Modifier::BOLD)
-        } else {
-            pal.dim()
-        };
-        put_str(buf, x, y, width, &text, style);
-        state.add_hit(Rect::new(x, y, width, 1), format!("style:{index}:{position}"));
-        x += width;
-    }
-    if selected
-        && y + 1 < inner.bottom()
-        && let Some((_, note)) = options.get(chosen)
-    {
-        y += 1;
-        put_str(
-            buf,
-            left + 1,
-            y,
-            inner.right().saturating_sub(left + 1),
-            note,
-            pal.dim(),
-        );
-    }
-    y
 }
 
 /// Renders the Loader gallery previewing registered `ez-motion` animations.

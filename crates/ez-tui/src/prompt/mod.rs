@@ -1,11 +1,13 @@
 //! The prompt box: wrapping, growth, folding, drawing and its slash command list.
 
 pub mod paste;
+mod send;
 pub mod slash;
 mod text;
 pub mod wrap;
 
 use ez_core::Look;
+use ez_core::WhileWorking;
 use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -162,6 +164,9 @@ pub fn draw(
         },
         pal,
     );
+    if state.view.is_busy() && !state.view.needs_you() && !home && !lay.wrapped.lines.concat().trim().is_empty() {
+        send::draw(buf, Rect::new(x, y + h - 1, width, 1), state, pal);
+    }
     slash::draw(buf, x, y, width, state, pal);
     h
 }
@@ -174,6 +179,8 @@ fn placeholder(state: &AppState, home: bool) -> &'static str {
         "ask for anything, or press enter to resume the first session"
     } else if state.view.member_state == MemberState::Idle {
         "ask for anything"
+    } else if state.while_working == WhileWorking::Steer {
+        "type to steer the running turn"
     } else {
         "type to add to the queue"
     }

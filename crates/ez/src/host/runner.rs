@@ -68,7 +68,10 @@ impl Runner {
                 },
             };
             match action {
-                SessionAction::Prompt(text) => self.work(Work::Prompt(text), &mut actions).await,
+                // Steering without a turn to steer is just a message.
+                SessionAction::Prompt(text) | SessionAction::Steer(text) | SessionAction::SteerNow(text) => {
+                    self.work(Work::Prompt(text), &mut actions).await;
+                }
                 SessionAction::Retry => self.work(Work::Again, &mut actions).await,
                 SessionAction::Compact => self.work(Work::Compact, &mut actions).await,
                 SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
@@ -104,6 +107,8 @@ impl Runner {
                 action = actions.recv(), if open => match action {
                     Some(SessionAction::Cancel) => cancel.cancel(),
                     Some(SessionAction::Approve(reply)) => answers.give(reply),
+                    Some(SessionAction::Steer(text)) => controls.steer(text),
+                    Some(SessionAction::SteerNow(text)) => controls.steer_now(text),
                     Some(SessionAction::SetMode(mode)) => {
                         controls.set_mode(mode);
                         if mode == PermissionMode::Auto {
@@ -120,6 +125,10 @@ impl Runner {
             }
         };
         drop(turn);
+        let late = controls.take_notes();
+        if !late.is_empty() {
+            self.later.push_front(SessionAction::Prompt(late.join("\n\n")));
+        }
         if let Some(note) = note {
             let _ = self.updates.send(UiUpdate::Notice(self.session.id.clone(), note));
         }

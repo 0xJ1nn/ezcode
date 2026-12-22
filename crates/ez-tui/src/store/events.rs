@@ -49,6 +49,10 @@ impl SessionView {
                 self.model = model;
             }
             Event::MessageUser { message_id, text, .. } => {
+                let steer = self.turn_active;
+                if let Some(sent) = self.steering.iter().position(|note| *note == text) {
+                    self.steering.remove(sent);
+                }
                 if !self.turn_active {
                     self.turn_active = true;
                     self.turn_started_ms = Some(now.tick_ms);
@@ -62,6 +66,7 @@ impl SessionView {
                     id: message_id,
                     at: now.at.to_owned(),
                     text,
+                    steer,
                 });
             }
             Event::ThinkingDelta { text, .. } => {
@@ -113,6 +118,8 @@ impl SessionView {
                     self.finish_thinking(now.tick_ms);
                 }
                 if state == MemberState::Idle {
+                    // What the turn did not read comes back as a message of its own.
+                    self.steering.clear();
                     self.pending_approval = None;
                     self.finish_turn(now);
                 }

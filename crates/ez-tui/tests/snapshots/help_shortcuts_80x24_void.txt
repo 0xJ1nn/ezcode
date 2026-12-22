@@ -11,14 +11,14 @@
 ││                                                                            ││
 ││ working                                                                    ││
 ││ esc       stop                                                             ││
-││ ⇧⇥        next mode: Ask, Build                                            ││
+││ ⇧⇥        next mode: Ask, Build, Auto                                      ││
+││ alt+⏎     steer the turn, or queue                                         ││
+││ ^g        steer it now                                                     ││
 ││                                                                            ││
 ││ starting a prompt with                                                     ││
 ││ /         commands                                                         ││
-││                                                                            ││
-││ leaving                                                                    ││
-╰│ ^c        quit                                                             │╯
-╭│                                                                            │╮
+╰│                                                                            │╯
+╭│ leaving                                                                    │╮
 ││                                                                            ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
   Build ▾   fake ▾                                                $0.00    /  ? 

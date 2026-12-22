@@ -49,12 +49,12 @@ pub struct SessionView {
     pub input_cursor: usize,
     /// Prompts queued while a turn is running.
     pub queued: Vec<String>,
+    /// Messages on their way into the running turn.
+    pub steering: Vec<String>,
     /// Active permission prompt awaiting a reply.
     pub pending_approval: Option<PendingApproval>,
     /// Turns the session can go back to, oldest first, starting with 0 for its start.
     pub rewind_points: Vec<RewindPoint>,
-    /// Tracked `/btw` ephemeral side question note.
-    pub btw_note: Option<String>,
     /// Whether a turn is running from the UI's point of view.
     pub turn_active: bool,
     /// Clock reading when the active turn started.
@@ -99,9 +99,9 @@ impl SessionView {
             slash_closed: false,
             input_cursor: 0,
             queued: Vec::new(),
+            steering: Vec::new(),
             pending_approval: None,
             rewind_points: Vec::new(),
-            btw_note: None,
             turn_active: false,
             turn_started_ms: None,
             turn_start_usage: none,
@@ -125,9 +125,9 @@ impl SessionView {
         self.transcript.is_empty() && !self.is_busy()
     }
 
-    /// How many messages the user has sent.
+    /// How many turns the user has started.
     pub fn turns(&self) -> usize {
-        let sent = |item: &&TranscriptItem| matches!(item, TranscriptItem::User { .. });
+        let sent = |item: &&TranscriptItem| matches!(item, TranscriptItem::User { steer: false, .. });
         self.transcript.iter().filter(sent).count()
     }
 }

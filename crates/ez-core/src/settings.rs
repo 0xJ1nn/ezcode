@@ -2,7 +2,7 @@
 
 use ez_protocol::ModelId;
 
-use crate::config::{Config, LayoutMode, Look, Motion, PermissionMode};
+use crate::config::{Config, LayoutMode, Look, Motion, PermissionMode, WhileWorking};
 use crate::styles::StyleChoices;
 
 /// A setting and its new value.
@@ -24,6 +24,8 @@ pub enum Setting {
     Model(ModelId),
     /// How each element is drawn.
     Styles(StyleChoices),
+    /// What Enter does with a message while a turn runs.
+    WhileWorking(WhileWorking),
     /// Whether setup has been finished.
     Onboarded(bool),
 }
@@ -46,6 +48,7 @@ impl Setting {
                 config.model = model.id;
             }
             Self::Styles(styles) => config.styles = styles,
+            Self::WhileWorking(choice) => config.while_working = choice,
             Self::Onboarded(done) => config.onboarded = done,
         }
     }

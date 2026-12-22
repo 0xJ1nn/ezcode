@@ -37,6 +37,10 @@ pub enum UiAction {
 pub enum SessionAction {
     /// Send a message.
     Prompt(String),
+    /// Have the running turn read this before its next step.
+    Steer(String),
+    /// Stop the step the turn is in and have it read this at once.
+    SteerNow(String),
     /// Answer the open question.
     Approve(ApprovalReply),
     /// Try the failed turn again, without sending anything new.

@@ -107,6 +107,7 @@ fn user_card_row_has_s2_surface() {
             id: "m-1".to_owned(),
             at: "14:02".to_owned(),
             text: "hello world".to_owned(),
+            steer: false,
         }],
         Look::Void,
     );
@@ -131,6 +132,7 @@ fn session_frames_never_draw_a_left_bar() {
                         id: "m-1".to_owned(),
                         at: "14:02".to_owned(),
                         text: "Make webhook retries safe.".to_owned(),
+                        steer: false,
                     },
                     TranscriptItem::Thinking {
                         at: "14:02".to_owned(),

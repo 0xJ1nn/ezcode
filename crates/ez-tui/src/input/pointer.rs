@@ -1,14 +1,14 @@
 //! Clicks and the wheel.
 
 use crossterm::event::{MouseEvent, MouseEventKind};
-use ez_core::Setting;
+use ez_core::{Setting, WhileWorking};
 use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_rewind, advance_onboarding};
 use crate::input::{answers, handle_enter};
 use crate::modes::{self, MODES};
-use crate::store::{AppState, Screen, SessionAction, SessionView, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
@@ -87,6 +87,10 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         state.run_command(CommandId::Sessions);
         return;
     }
+    if let Some(rest) = target.strip_prefix("queue:") {
+        handle_queue(state, rest);
+        return;
+    }
     if target == "tab:close" {
         state.close_session();
         return;
@@ -141,12 +145,37 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     match target {
         "key:back" => state.screen = Screen::Session,
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
-        "key:send" | "key:start" => handle_enter(state),
+        "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
         "key:setup" => state.screen = Screen::Onboarding,
         "key:next" => advance_onboarding(state),
         "key:rerun" => state.push_action(UiAction::RerunDoctor),
         "ctx:compact" => state.run_command(CommandId::Compact),
         "key:quit" => state.run_command(CommandId::Quit),
+        _ => {}
+    }
+}
+
+/// A click on the queue: what Enter does, or something for one message, as `steer:0`.
+fn handle_queue(state: &mut AppState, target: &str) {
+    match target {
+        "choose:queue" => return state.choose_while_working(WhileWorking::Queue),
+        "choose:steer" => return state.choose_while_working(WhileWorking::Steer),
+        "send" => return handle_enter(state, Send::Queue),
+        "send:steer" => return handle_enter(state, Send::Steer),
+        "send:now" => return handle_enter(state, Send::SteerNow),
+        _ => {}
+    }
+    let Some((action, index)) = target.split_once(':') else {
+        return;
+    };
+    let Ok(index) = index.parse::<usize>() else {
+        return;
+    };
+    match action {
+        "steer" => state.push_queued(index, Send::Steer),
+        "now" => state.push_queued(index, Send::SteerNow),
+        "edit" => state.edit_queued(index),
+        "drop" => state.drop_queued(index),
         _ => {}
     }
 }

@@ -27,7 +27,7 @@ fn sample_state(screen: Screen) -> AppState {
 #[test]
 fn settings_style_choice_changes_state_and_queues_save() {
     let mut state = sample_state(Screen::Settings);
-    state.selected = 6;
+    state.selected = ez_tui::preferences::PREFERENCES.len();
     let before = state.styles.tabs;
     handle_key(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
     assert_ne!(state.styles.tabs, before);

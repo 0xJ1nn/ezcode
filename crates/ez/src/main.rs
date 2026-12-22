@@ -210,6 +210,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.now_unix = ez_core::clock::unix_secs();
     state.utc_offset = utc_offset();
     state.default_mode = cfg.permissions.mode;
+    state.while_working = cfg.while_working;
     if let Some(id) = &resume_id {
         state.open_session(id);
     }

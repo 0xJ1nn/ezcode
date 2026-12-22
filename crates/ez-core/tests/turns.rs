@@ -5,8 +5,8 @@ use std::sync::Mutex;
 
 use ez_core::history::{STOPPED, messages_from_events};
 use ez_core::{
-    AllowTrustedGate, ApprovalGate, ApprovalReply, EventBus, PermissionRules, Question, Session, SessionSetup,
-    ToolExecutor, TurnEnd,
+    AllowTrustedGate, ApprovalGate, ApprovalReply, Controls, EventBus, PermissionRules, Question, Session,
+    SessionSetup, ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec, UNREADABLE};
@@ -19,6 +19,8 @@ use tokio_util::sync::CancellationToken;
 struct Tools {
     ran: Mutex<Vec<String>>,
     stop: CancellationToken,
+    /// Steers with this while a `long` tool runs.
+    steer: Mutex<Option<Controls>>,
 }
 
 impl ToolExecutor for Tools {
@@ -26,12 +28,17 @@ impl ToolExecutor for Tools {
         Vec::new()
     }
 
-    async fn execute(&self, name: &str, _input: Value, _cwd: PathBuf, _cancel: CancellationToken) -> ToolResult {
+    async fn execute(&self, name: &str, _input: Value, _cwd: PathBuf, cancel: CancellationToken) -> ToolResult {
         if let Ok(mut ran) = self.ran.lock() {
             ran.push(name.to_owned());
         }
         if name == "stop" {
             self.stop.cancel();
+        }
+        let steer = self.steer.lock().ok().and_then(|mut steer| steer.take());
+        if let Some(controls) = steer {
+            controls.steer_now("use tabs");
+            cancel.cancelled().await;
         }
         ToolResult::Ok { output: json!("ran") }
     }
@@ -85,6 +92,7 @@ fn open(allow: &[&str]) -> (Session, UnboundedReceiver<Event>, Tools) {
     let tools = Tools {
         ran: Mutex::default(),
         stop: CancellationToken::new(),
+        steer: Mutex::default(),
     };
     (Session::start(setup(bus, allow)), events, tools)
 }
@@ -313,4 +321,69 @@ async fn always_ends_with_the_turn_it_was_said_in() {
             .await;
         assert!(gate.asked.lock().is_ok_and(|asked| *asked == expected));
     }
+}
+
+#[tokio::test]
+async fn steering_now_stops_the_step_and_not_the_turn() {
+    let (mut session, mut events, tools) = open(&["*"]);
+    if let Ok(mut steer) = tools.steer.lock() {
+        *steer = Some(session.controls());
+    }
+    let provider = FakeProvider::new(vec![tool("long"), text("with tabs then")]);
+    let end = session
+        .run_turn("go", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("with tabs then".to_owned()));
+    let note = Message::User {
+        text: "use tabs".to_owned(),
+    };
+    let asked = provider.requests();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        asked[1].messages.last(),
+        Some(&note),
+        "the next request ends with the note"
+    );
+    assert_answered(&session.messages);
+    assert_eq!(messages_from_events(&drain(&mut events)), session.messages);
+}
+
+#[tokio::test]
+async fn steering_now_takes_an_open_question_away() {
+    let (mut session, mut events, tools) = open(&[]);
+    let provider = FakeProvider::new(vec![tool("shell"), text("no shell then")]);
+    let controls = session.controls();
+    let watch = async {
+        while let Some(event) = events.recv().await {
+            if matches!(
+                event,
+                Event::Status {
+                    state: MemberState::NeedsYou,
+                    ..
+                }
+            ) {
+                controls.steer_now("without the shell");
+                return;
+            }
+        }
+    };
+    let turn = session.run_turn("go", &provider, &tools, &Silent, CancellationToken::new());
+    let (end, ()) = tokio::join!(turn, watch);
+    assert_eq!(end, TurnEnd::Done("no shell then".to_owned()));
+    assert!(tools.ran.lock().is_ok_and(|ran| ran.is_empty()));
+}
+
+#[tokio::test]
+async fn a_note_left_when_the_turn_is_stopped_is_not_lost() {
+    let (mut session, _events, tools) = open(&["*"]);
+    let controls = session.controls();
+    let provider = FakeProvider::new(vec![tool("stop")]);
+    controls.steer("first note");
+    let turn = session.run_turn("go", &provider, &tools, &AllowTrustedGate, tools.stop.clone());
+    assert_eq!(turn.await, TurnEnd::Stopped);
+    controls.steer("too late");
+    assert_eq!(controls.take_notes(), ["too late"]);
+    assert!(session.messages.contains(&Message::User {
+        text: "first note".to_owned()
+    }));
 }

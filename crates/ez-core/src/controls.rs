@@ -3,6 +3,8 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use tokio_util::sync::CancellationToken;
+
 use crate::config::{PermissionMode, PermissionRules};
 use crate::question::Question;
 
@@ -12,6 +14,7 @@ pub struct Controls {
     rules: Arc<Mutex<PermissionRules>>,
     always: Arc<Mutex<HashSet<(&'static str, String)>>>,
     notes: Arc<Mutex<VecDeque<String>>>,
+    step: Arc<Mutex<CancellationToken>>,
 }
 
 impl Controls {
@@ -21,6 +24,7 @@ impl Controls {
             rules: Arc::new(Mutex::new(rules)),
             always: Arc::default(),
             notes: Arc::default(),
+            step: Arc::default(),
         }
     }
 
@@ -50,13 +54,28 @@ impl Controls {
         !question.untrusted && lock(&self.always).contains(&(question.verb, question.target.clone()))
     }
 
-    /// Leaves a note the model reads before its next reply in this turn.
+    /// Leaves a note the model reads before its next step in this turn.
     pub fn steer(&self, text: impl Into<String>) {
         lock(&self.notes).push_back(text.into());
     }
 
-    pub(crate) fn take_notes(&self) -> Vec<String> {
+    /// Leaves a note and stops the step the turn is in, so the model reads it at once. What the
+    /// step had done so far stays in the conversation.
+    pub fn steer_now(&self, text: impl Into<String>) {
+        self.steer(text);
+        lock(&self.step).cancel();
+    }
+
+    /// Takes the notes no step has read. After a turn, these came too late for it.
+    pub fn take_notes(&self) -> Vec<String> {
         lock(&self.notes).drain(..).collect()
+    }
+
+    /// Starts a step, which ends with the turn or when a note cannot wait.
+    pub(crate) fn begin_step(&self, turn: &CancellationToken) -> CancellationToken {
+        let step = turn.child_token();
+        *lock(&self.step) = step.clone();
+        step
     }
 }
 

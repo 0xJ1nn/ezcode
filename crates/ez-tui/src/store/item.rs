@@ -13,6 +13,8 @@ pub enum TranscriptItem {
         at: String,
         /// Prompt body.
         text: String,
+        /// Whether it was sent into a turn that was already running.
+        steer: bool,
     },
     /// Streamed model reasoning text (collapsed or expanded).
     Thinking {

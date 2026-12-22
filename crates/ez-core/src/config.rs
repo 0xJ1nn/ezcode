@@ -65,6 +65,17 @@ pub enum PermissionMode {
     Auto,
 }
 
+/// What Enter does with a message while a turn runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WhileWorking {
+    /// It waits for the turn to end.
+    #[default]
+    Queue,
+    /// The running turn reads it before its next step.
+    Steer,
+}
+
 /// Permission rule lists configured by the user or project.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -99,6 +110,8 @@ pub struct Config {
     pub base_url: Option<String>,
     /// Active permission mode and allow/deny rule patterns.
     pub permissions: PermissionRules,
+    /// What Enter does with a message while a turn runs.
+    pub while_working: WhileWorking,
     /// Whether the first-run onboarding/intro screen has been completed.
     pub onboarded: bool,
     /// Element styles for tabs, the bottom bar, tokens, tools and thinking.
@@ -117,6 +130,7 @@ impl Default for Config {
             model: "claude-sonnet-5-5".to_owned(),
             base_url: None,
             permissions: PermissionRules::default(),
+            while_working: WhileWorking::Queue,
             onboarded: false,
             styles: StyleChoices::default(),
         }

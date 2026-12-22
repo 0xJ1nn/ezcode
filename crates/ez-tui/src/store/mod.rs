@@ -7,6 +7,7 @@ pub mod input_buf;
 mod item;
 mod opening;
 mod rewind;
+mod sending;
 mod tabs;
 mod tool_text;
 mod view;
@@ -14,10 +15,11 @@ mod view;
 pub use actions::{SessionAction, UiAction, UiUpdate};
 pub use item::{Mark, TranscriptItem};
 pub use rewind::{FileEffect, RewindPoint};
+pub use sending::Send;
 pub use tabs::Tabs;
 pub use view::SessionView;
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices};
+use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, WhileWorking};
 use ez_models::Catalog;
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
@@ -162,6 +164,8 @@ pub struct AppState {
     pub last_command: Option<CommandId>,
     /// Doctor check rows `(group, name, status, detail)`.
     pub doctor_rows: Vec<(String, String, &'static str, String)>,
+    /// What Enter does with a message while a turn runs.
+    pub while_working: WhileWorking,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
     /// Chosen style for each terminal element.
@@ -210,6 +214,7 @@ impl AppState {
             should_quit: false,
             last_command: None,
             doctor_rows: Vec::new(),
+            while_working: WhileWorking::Queue,
             onboarded: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
