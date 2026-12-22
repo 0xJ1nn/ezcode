@@ -4,6 +4,7 @@ pub mod actions;
 mod changes;
 mod commands;
 mod events;
+mod find;
 pub mod input_buf;
 mod item;
 mod numbers;
@@ -17,6 +18,7 @@ mod view;
 
 pub use actions::{SessionAction, UiAction, UiUpdate};
 pub use changes::{Changes, FileDiff};
+pub use find::Find;
 pub use item::{Mark, TranscriptItem};
 pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
@@ -156,8 +158,8 @@ pub struct AppState {
     pub selected: usize,
     /// Sub-tab index (Model picker tabs, Onboarding step, Settings section).
     pub tab: usize,
-    /// Active inline find query (`^f`), when open.
-    pub find_open: bool,
+    /// The open search in the session.
+    pub find: Option<Find>,
     /// Optional status toast `(label, sub, is_error)`.
     pub toast: Option<(String, Option<String>, bool)>,
     /// Whether the diff viewer shows two columns.
@@ -224,7 +226,7 @@ impl AppState {
             query: String::new(),
             selected: 0,
             tab: 0,
-            find_open: false,
+            find: None,
             toast: None,
             split_diff: false,
             diff_hunks: Vec::new(),

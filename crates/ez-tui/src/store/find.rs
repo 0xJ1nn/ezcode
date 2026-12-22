@@ -1,0 +1,57 @@
+//! Looking for text in the session.
+
+use crate::store::{AppState, TranscriptItem};
+
+/// The open search.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Find {
+    /// What is looked for.
+    pub query: String,
+    /// The match gone to, in the order of the transcript. `None` until one is picked by drawing.
+    pub at: Option<usize>,
+    /// How many there are, from the last frame.
+    pub count: usize,
+    /// Whether the next frame brings the match into sight.
+    pub follow: bool,
+}
+
+impl AppState {
+    /// Changes what is looked for, and opens every folded text that holds it.
+    pub fn find_for(&mut self, change: impl FnOnce(&mut String)) {
+        let Some(find) = &mut self.find else {
+            return;
+        };
+        change(&mut find.query);
+        find.at = None;
+        find.follow = true;
+        let query = find.query.to_lowercase();
+        // One letter is in every text; opening them all would only be noise.
+        if query.chars().count() < 2 {
+            return;
+        }
+        for item in &mut self.view.transcript {
+            if let TranscriptItem::Tool {
+                output: Some(text),
+                open,
+                ..
+            }
+            | TranscriptItem::Thinking { text, open, .. } = item
+                && !*open
+                && text.to_lowercase().contains(&query)
+            {
+                *open = true;
+            }
+        }
+    }
+
+    /// Goes to the next match, or the one before, and round at the ends.
+    pub fn find_step(&mut self, forward: bool) {
+        let Some(find) = self.find.as_mut().filter(|find| find.count > 0) else {
+            return;
+        };
+        let at = find.at.unwrap_or(0).min(find.count - 1);
+        let step = if forward { 1 } else { find.count - 1 };
+        find.at = Some((at + step) % find.count);
+        find.follow = true;
+    }
+}

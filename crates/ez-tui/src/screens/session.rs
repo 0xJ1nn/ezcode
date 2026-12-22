@@ -3,14 +3,14 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{ScrollMetrics, put_segs, put_str, rounded_box, scrollbar};
+use crate::kit::{ScrollMetrics, put_str, rounded_box, scrollbar};
 use crate::layout::{LEFT_WIDTH, RIGHT_WIDTH, SizeTier};
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_session_header};
 use crate::screens::home_column::draw_home_column;
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::screens::transcript_view::draw_transcript;
-use crate::screens::{inspector, queue_dock};
+use crate::screens::{find, inspector, queue_dock};
 use crate::store::{AppState, SavedSession};
 use crate::styles::{DrawCtx, bar, tabs};
 use crate::theme::Palette;
@@ -72,20 +72,8 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         tabs::draw(&mut ctx, state, mid_x, area.y + 1, mid_w);
     }
     let mut ty = inner.y;
-    if state.find_open {
-        put_segs(
-            buf,
-            inner.x + 1,
-            ty,
-            inner.width.saturating_sub(2),
-            &[
-                ("find ", pal.dim()),
-                ("▕ ", pal.line()),
-                (&state.query, pal.ink_bold()),
-                ("▌", pal.acc()),
-                (" ▏", pal.line()),
-            ],
-        );
+    let find_row = Rect::new(inner.x + 1, inner.y, inner.width.saturating_sub(2), 1);
+    if state.find.is_some() {
         ty += 1;
     }
     let body_area = Rect::new(
@@ -95,6 +83,10 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         inner.bottom().saturating_sub(ty),
     );
     let (total, view, off) = draw_transcript(buf, body_area, state, pal);
+    if let Some(find) = &state.find {
+        // Drawn after the transcript, which counts the matches.
+        find::draw_box(buf, find_row, find, pal);
+    }
     scrollbar(
         buf,
         tbox.right() - 1,
