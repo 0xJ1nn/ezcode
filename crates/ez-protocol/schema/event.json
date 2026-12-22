@@ -405,6 +405,30 @@
         "session_id",
         "summary"
       ]
+    },
+    {
+      "description": "The session talks to another model from its next request on.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model it talks to now.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "session_id": {
+          "description": "The session that switched.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "model.switched"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "model"
+      ]
     }
   ],
   "$defs": {

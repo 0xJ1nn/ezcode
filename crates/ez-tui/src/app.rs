@@ -8,7 +8,6 @@ use crossterm::event::{
 };
 use crossterm::execute;
 use crossterm::terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode};
-use ez_protocol::MemberState;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use tokio::sync::mpsc;
@@ -57,10 +56,13 @@ fn event_loop(
     started: Instant,
 ) -> io::Result<()> {
     let tick_rate = Duration::from_millis(62);
+    let mut shown = ShownToast::default();
     loop {
         state.tick_ms = started.elapsed().as_millis() as u64;
+        state.now_unix = ez_core::clock::unix_secs();
         drain_updates(state, &mut bridge.updates);
         flush_actions(state, &bridge.actions);
+        shown.expire(state);
         terminal.draw(|frame| {
             let area = frame.area();
             render(frame.buffer_mut(), area, state);
@@ -80,31 +82,55 @@ fn event_loop(
     }
 }
 
+/// A toast is news, not a state: it goes away by itself. An error stays twice as long.
+#[derive(Default)]
+struct ShownToast {
+    toast: Option<(String, Option<String>, bool)>,
+    since_ms: u64,
+}
+
+impl ShownToast {
+    fn expire(&mut self, state: &mut AppState) {
+        if state.toast != self.toast {
+            self.toast.clone_from(&state.toast);
+            self.since_ms = state.tick_ms;
+            return;
+        }
+        let failed = state.toast.as_ref().is_some_and(|(_, _, failed)| *failed);
+        let stays = if failed { 10_000 } else { 5_000 };
+        if state.tick_ms.saturating_sub(self.since_ms) >= stays {
+            state.toast = None;
+        }
+    }
+}
+
 fn drain_updates(state: &mut AppState, updates: &mut mpsc::UnboundedReceiver<UiUpdate>) {
     while let Ok(update) = updates.try_recv() {
         match update {
             UiUpdate::Event(event) => state.apply_event(event),
-            UiUpdate::ApprovalRequest(ask) => state.pending_approval = Some(ask),
+            UiUpdate::Ask(id, ask) => {
+                if let Some(view) = state.session_mut(&id) {
+                    view.pending_approval = Some(ask);
+                }
+            }
             UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
             UiUpdate::Sessions(sessions) => state.sessions = sessions,
-            UiUpdate::RewindPoints(points) => {
-                state.selected = state.selected.min(points.len().saturating_sub(1));
-                state.rewind_points = points;
+            UiUpdate::RewindPoints(id, points) => {
+                if let Some(view) = state.session_mut(&id) {
+                    view.rewind_points = points;
+                }
             }
             UiUpdate::Catalog(catalog) => state.catalog = catalog,
-            UiUpdate::ReplaceTranscript { session_id, events } => state.replace_transcript(session_id, events),
-            UiUpdate::Notice(text) => state.transcript.push(TranscriptItem::note(text)),
+            UiUpdate::Replay { session_id, events } => state.replay(&session_id, events),
+            UiUpdate::Notice(id, text) => {
+                if let Some(view) = state.session_mut(&id) {
+                    view.transcript.push(TranscriptItem::note(text));
+                }
+            }
             UiUpdate::Toast { text, sub, error } => state.toast = Some((text, sub, error)),
         }
     }
-    if state.member_state == MemberState::Idle
-        && !state.queued.is_empty()
-        && state.pending_actions.is_empty()
-        && state.pending_approval.is_none()
-    {
-        let next = state.queued.remove(0);
-        state.push_action(UiAction::SubmitPrompt(next));
-    }
+    state.send_queued();
 }
 
 fn flush_actions(state: &mut AppState, tx: &mpsc::UnboundedSender<UiAction>) {

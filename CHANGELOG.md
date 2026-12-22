@@ -18,5 +18,9 @@ version and date, and its text becomes the GitHub release notes.
 - A project's own config can choose a look or a model and ask for more care. It can no longer set `base_url`, allow commands or loosen the permission mode; `ez` says when it left something out. (#85)
 - Rewind takes back files and conversation together, shows what each turn would undo, works after a restart, and never overwrites a file changed outside `ez`. (#92)
 - Compacting asks the model for a full summary and is still there on resume. (#92)
+- Several sessions work at once, one per tab. A tab shows whether its session is working, needs you or is done, and keeps its own queue and draft. (#94)
+- A saved session opens in the project it was made in, with its own model. (#94)
+- Messages carry the real time of day, lists show how long ago a session was used, and toasts go away. (#94)
+- Quitting ends the commands that are still running. (#94)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

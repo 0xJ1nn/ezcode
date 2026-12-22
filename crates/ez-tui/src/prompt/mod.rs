@@ -39,7 +39,7 @@ pub struct PromptLayout {
 /// Computes wrapped lines, viewport height and scroll offset for the prompt.
 pub fn layout(state: &AppState, width: u16, screen_height: u16) -> PromptLayout {
     let wrap_width = width.saturating_sub(TEXT_INSET).max(1);
-    let (display, tokens, cursor) = paste::display(&state.input, state.input_cursor, &state.pastes);
+    let (display, tokens, cursor) = paste::display(&state.view.input, state.view.input_cursor, &state.view.pastes);
     let wrapped = wrap(&display, cursor, usize::from(wrap_width));
     let cap = MIN_CAP.max(usize::from(screen_height / 3));
     let total = wrapped.lines.len();
@@ -67,12 +67,12 @@ pub fn height(state: &AppState, width: u16, screen_height: u16) -> u16 {
 
 /// Moves the caret one wrapped row up or down. False when it is already on the first or last row.
 pub fn move_caret(state: &mut AppState, down: bool) -> bool {
-    let (shown, _, cursor) = paste::display(&state.input, state.input_cursor, &state.pastes);
+    let (shown, _, cursor) = paste::display(&state.view.input, state.view.input_cursor, &state.view.pastes);
     let width = usize::from(state.prompt_wrap_width.max(1));
     let Some(target) = move_vertical(&shown, cursor, width, down) else {
         return false;
     };
-    state.input_cursor = paste::stored_cursor(&state.input, &state.pastes, target);
+    state.view.input_cursor = paste::stored_cursor(&state.view.input, &state.view.pastes, target);
     true
 }
 
@@ -91,7 +91,7 @@ pub fn draw(
     state.prompt_wrap_width = lay.wrap_width;
     let h = lay.view as u16 + 2;
     let y = bottom_y.saturating_sub(h.saturating_sub(1));
-    let needs = state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou;
+    let needs = state.view.pending_approval.is_some() || state.view.member_state == MemberState::NeedsYou;
     let fill_color = if needs { pal.tint(Hue::Acc) } else { pal.s1 };
     let flat = pal.look == Look::Term16;
     let surface = if flat { pal.bg } else { fill_color };
@@ -124,7 +124,7 @@ pub fn draw(
         put_str(buf, inner.x + 1, inner.y, 4, "ez ›", accent);
     }
     let tx = x + 7;
-    if state.input.is_empty() {
+    if state.view.input.is_empty() {
         if inner.width > 0 {
             put_str(buf, tx, y + 1, 1, "▌", accent);
             let ph = placeholder(state, home);
@@ -167,12 +167,12 @@ pub fn draw(
 }
 
 fn placeholder(state: &AppState, home: bool) -> &'static str {
-    let needs = state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou;
+    let needs = state.view.pending_approval.is_some() || state.view.member_state == MemberState::NeedsYou;
     if needs {
         "y then enter to allow, or type to reply"
     } else if home && !state.sessions.is_empty() {
         "ask for anything, or press enter to resume the first session"
-    } else if state.member_state == MemberState::Idle {
+    } else if state.view.member_state == MemberState::Idle {
         "ask for anything"
     } else {
         "type to add to the queue"

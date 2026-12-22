@@ -13,7 +13,7 @@ use ez_protocol::MemberState;
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
 use crate::prompt::{self, slash};
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen, SessionAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -41,14 +41,14 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Down => handle_down(state),
         KeyCode::Left => state.cursor_left(),
         KeyCode::Right => state.cursor_right(),
-        KeyCode::Home => state.input_cursor = 0,
-        KeyCode::End => state.input_cursor = state.input.chars().count(),
+        KeyCode::Home => state.view.input_cursor = 0,
+        KeyCode::End => state.view.input_cursor = state.view.input.chars().count(),
         KeyCode::Delete => state.delete_input(),
-        KeyCode::PageUp => state.scroll = state.scroll.saturating_add(8),
-        KeyCode::PageDown => state.scroll = state.scroll.saturating_sub(8),
+        KeyCode::PageUp => state.view.scroll = state.view.scroll.saturating_add(8),
+        KeyCode::PageDown => state.view.scroll = state.view.scroll.saturating_sub(8),
         _ if handle_screen_key(state, key) => {}
         KeyCode::Tab => state.tab = state.tab.wrapping_add(1),
-        KeyCode::Char('?') if state.input.is_empty() && !is_text_filter_screen(state) => {
+        KeyCode::Char('?') if state.view.input.is_empty() && !is_text_filter_screen(state) => {
             state.run_command(CommandId::Keys);
         }
         KeyCode::Backspace => {
@@ -79,8 +79,8 @@ fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
         KeyCode::Char('f') => state.run_command(CommandId::Find),
         KeyCode::Char('j') => state.insert_input("\n"),
-        KeyCode::Char('a') => state.input_cursor = 0,
-        KeyCode::Char('e') => state.input_cursor = state.input.chars().count(),
+        KeyCode::Char('a') => state.view.input_cursor = 0,
+        KeyCode::Char('e') => state.view.input_cursor = state.view.input.chars().count(),
         KeyCode::Char('w') => state.delete_word_back(),
         KeyCode::Char('u') => state.clear_input(),
         _ => {}
@@ -113,31 +113,31 @@ fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
     }
     match key.code {
         KeyCode::Up => {
-            state.slash_pick = state.slash_pick.saturating_sub(1);
+            state.view.slash_pick = state.view.slash_pick.saturating_sub(1);
             true
         }
         KeyCode::Down => {
-            state.slash_pick = (state.slash_pick + 1).min(all.len().saturating_sub(1));
+            state.view.slash_pick = (state.view.slash_pick + 1).min(all.len().saturating_sub(1));
             true
         }
         KeyCode::Tab => {
-            let Some(cmd) = all.get(state.slash_pick.min(all.len().saturating_sub(1))) else {
+            let Some(cmd) = all.get(state.view.slash_pick.min(all.len().saturating_sub(1))) else {
                 return true;
             };
-            state.input = cmd.slash.to_owned();
-            state.input_cursor = state.input.chars().count();
-            state.pastes.clear();
+            state.view.input = cmd.slash.to_owned();
+            state.view.input_cursor = state.view.input.chars().count();
+            state.view.pastes.clear();
             state.history_idx = None;
-            state.slash_pick = 0;
-            state.slash_closed = false;
+            state.view.slash_pick = 0;
+            state.view.slash_closed = false;
             true
         }
         KeyCode::Esc => {
-            state.slash_closed = true;
+            state.view.slash_closed = true;
             true
         }
         KeyCode::Enter if !key.modifiers.contains(KeyModifiers::SHIFT) => {
-            let Some(cmd) = all.get(state.slash_pick.min(all.len().saturating_sub(1))) else {
+            let Some(cmd) = all.get(state.view.slash_pick.min(all.len().saturating_sub(1))) else {
                 return true;
             };
             let id = cmd.id;
@@ -161,8 +161,8 @@ fn run_backtab(state: &mut AppState) {
 fn handle_escape(state: &mut AppState) {
     if state.find_open {
         state.find_open = false;
-    } else if state.screen == Screen::Session && state.member_state != MemberState::Idle {
-        state.push_action(UiAction::Cancel);
+    } else if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
+        state.tell(SessionAction::Cancel);
         state.toast = Some(("stopping turn".to_owned(), None, false));
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
         state.screen = Screen::Session;
@@ -171,10 +171,10 @@ fn handle_escape(state: &mut AppState) {
 
 fn handle_up(state: &mut AppState) {
     if prompt_screen(state.screen) {
-        if !state.input.is_empty() && prompt::move_caret(state, false) {
+        if !state.view.input.is_empty() && prompt::move_caret(state, false) {
             return;
         }
-        if state.screen == Screen::Session || !state.input.is_empty() {
+        if state.screen == Screen::Session || !state.view.input.is_empty() {
             state.history_prev();
             return;
         }
@@ -184,10 +184,10 @@ fn handle_up(state: &mut AppState) {
 
 fn handle_down(state: &mut AppState) {
     if prompt_screen(state.screen) {
-        if !state.input.is_empty() && prompt::move_caret(state, true) {
+        if !state.view.input.is_empty() && prompt::move_caret(state, true) {
             return;
         }
-        if state.screen == Screen::Session || !state.input.is_empty() {
+        if state.screen == Screen::Session || !state.view.input.is_empty() {
             state.history_next();
             return;
         }
@@ -222,7 +222,7 @@ fn handle_enter(state: &mut AppState) {
         state.run_command(id);
         return;
     }
-    let trimmed = state.input.trim().to_owned();
+    let trimmed = state.view.input.trim().to_owned();
     if trimmed.is_empty() {
         return;
     }
@@ -230,22 +230,21 @@ fn handle_enter(state: &mut AppState) {
         state.clear_input();
         return;
     }
-    let text = crate::prompt::paste::open(&trimmed, &state.pastes);
+    let text = crate::prompt::paste::open(&trimmed, &state.view.pastes);
     state.input_history.push(text.clone());
     state.clear_input();
     if let Some(rest) = text.strip_prefix("/btw ") {
-        state.btw_note = Some(rest.to_owned());
+        state.view.btw_note = Some(rest.to_owned());
         return;
     }
     if let Some(cmd) = find_slash(&text) {
         state.run_command(cmd.id);
         return;
     }
-    if state.member_state != MemberState::Idle {
-        state.queued.push(text);
+    if state.view.member_state != MemberState::Idle {
+        state.view.queued.push(text);
     } else {
-        state.submitted_prompt = Some(text.clone());
-        state.push_action(UiAction::SubmitPrompt(text));
+        state.tell(SessionAction::Prompt(text));
         state.screen = Screen::Session;
     }
 }

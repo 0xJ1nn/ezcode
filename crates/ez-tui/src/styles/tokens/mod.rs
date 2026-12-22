@@ -86,24 +86,24 @@ pub static STYLES: Styles<TokensStyle, dyn TokenLook> = Styles {
 };
 
 fn run_view(state: &AppState) -> TokenView {
-    let (word, hue) = match state.member_state {
+    let (word, hue) = match state.view.member_state {
         MemberState::Thinking => ("thinking", Hue::Vio),
         MemberState::Tool => ("working", Hue::Ok),
         MemberState::NeedsYou => ("needs you", Hue::Acc),
         MemberState::Idle => ("ready", Hue::Line),
     };
-    let start = state.turn_started_ms.unwrap_or(state.tick_ms);
+    let start = state.view.turn_started_ms.unwrap_or(state.tick_ms);
     let duration_ms = state.tick_ms.saturating_sub(start);
-    let usage = diff_usage(state.usage, state.turn_start_usage);
-    let cost_micros = ((state.cost_usd - state.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
+    let usage = diff_usage(state.view.usage, state.view.turn_start_usage);
+    let cost_micros = ((state.view.cost_usd - state.view.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
     let mut view = build_view(
         word,
         hue,
-        state.turn_started_ms.map(|_| duration_ms),
+        state.view.turn_started_ms.map(|_| duration_ms),
         usage,
         cost_micros,
     );
-    view.p = f64::from(state.context_percent.min(100)) / 100.0;
+    view.p = f64::from(state.view.context_percent.min(100)) / 100.0;
     view
 }
 

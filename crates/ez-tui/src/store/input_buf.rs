@@ -6,9 +6,9 @@ use crate::store::AppState;
 impl AppState {
     /// Inserts text at `input_cursor` and advances the cursor.
     pub fn insert_input(&mut self, text: &str) {
-        let byte_idx = char_to_byte(&self.input, self.input_cursor);
-        self.input.insert_str(byte_idx, text);
-        self.input_cursor += text.chars().count();
+        let byte_idx = char_to_byte(&self.view.input, self.view.input_cursor);
+        self.view.input.insert_str(byte_idx, text);
+        self.view.input_cursor += text.chars().count();
         self.history_idx = None;
         self.reset_slash_ui();
     }
@@ -19,11 +19,11 @@ impl AppState {
             self.insert_input(text);
             return;
         }
-        let Some(token) = paste::allocate(&self.pastes) else {
+        let Some(token) = paste::allocate(&self.view.pastes) else {
             self.insert_input(text);
             return;
         };
-        self.pastes.push(PasteTag {
+        self.view.pastes.push(PasteTag {
             token,
             text: text.to_owned(),
         });
@@ -32,74 +32,74 @@ impl AppState {
 
     /// Expands folded paste tags back into their full text.
     pub fn expand_input(&self) -> String {
-        paste::open(&self.input, &self.pastes)
+        paste::open(&self.view.input, &self.view.pastes)
     }
 
     /// Removes the character immediately before `input_cursor`.
     pub fn backspace_input(&mut self) {
-        if self.input_cursor == 0 {
+        if self.view.input_cursor == 0 {
             return;
         }
-        let end = char_to_byte(&self.input, self.input_cursor);
-        let start = char_to_byte(&self.input, self.input_cursor - 1);
-        let removed = self.input[start..end].to_owned();
-        self.input.replace_range(start..end, "");
-        self.input_cursor -= 1;
+        let end = char_to_byte(&self.view.input, self.view.input_cursor);
+        let start = char_to_byte(&self.view.input, self.view.input_cursor - 1);
+        let removed = self.view.input[start..end].to_owned();
+        self.view.input.replace_range(start..end, "");
+        self.view.input_cursor -= 1;
         self.forget_pastes(&removed);
         self.reset_slash_ui();
     }
 
     /// Removes the character at `input_cursor`.
     pub fn delete_input(&mut self) {
-        let len = self.input.chars().count();
-        if self.input_cursor >= len {
+        let len = self.view.input.chars().count();
+        if self.view.input_cursor >= len {
             return;
         }
-        let start = char_to_byte(&self.input, self.input_cursor);
-        let end = char_to_byte(&self.input, self.input_cursor + 1);
-        let removed = self.input[start..end].to_owned();
-        self.input.replace_range(start..end, "");
+        let start = char_to_byte(&self.view.input, self.view.input_cursor);
+        let end = char_to_byte(&self.view.input, self.view.input_cursor + 1);
+        let removed = self.view.input[start..end].to_owned();
+        self.view.input.replace_range(start..end, "");
         self.forget_pastes(&removed);
         self.reset_slash_ui();
     }
 
     /// Deletes the word immediately before `input_cursor`.
     pub fn delete_word_back(&mut self) {
-        let chars: Vec<char> = self.input.chars().collect();
-        let mut cur = self.input_cursor.min(chars.len());
+        let chars: Vec<char> = self.view.input.chars().collect();
+        let mut cur = self.view.input_cursor.min(chars.len());
         while cur > 0 && chars[cur - 1].is_whitespace() {
             cur -= 1;
         }
         while cur > 0 && !chars[cur - 1].is_whitespace() {
             cur -= 1;
         }
-        let start = char_to_byte(&self.input, cur);
-        let end = char_to_byte(&self.input, self.input_cursor);
-        let removed = self.input[start..end].to_owned();
-        self.input.replace_range(start..end, "");
-        self.input_cursor = cur;
+        let start = char_to_byte(&self.view.input, cur);
+        let end = char_to_byte(&self.view.input, self.view.input_cursor);
+        let removed = self.view.input[start..end].to_owned();
+        self.view.input.replace_range(start..end, "");
+        self.view.input_cursor = cur;
         self.forget_pastes(&removed);
         self.reset_slash_ui();
     }
 
     /// Clears `input`, paste tags and resets `input_cursor` to zero.
     pub fn clear_input(&mut self) {
-        self.input.clear();
-        self.input_cursor = 0;
-        self.pastes.clear();
+        self.view.input.clear();
+        self.view.input_cursor = 0;
+        self.view.pastes.clear();
         self.history_idx = None;
         self.reset_slash_ui();
     }
 
     /// Moves `input_cursor` to the previous character boundary.
     pub fn cursor_left(&mut self) {
-        self.input_cursor = self.input_cursor.saturating_sub(1);
+        self.view.input_cursor = self.view.input_cursor.saturating_sub(1);
     }
 
     /// Moves `input_cursor` to the next character boundary.
     pub fn cursor_right(&mut self) {
-        let len = self.input.chars().count();
-        self.input_cursor = (self.input_cursor + 1).min(len);
+        let len = self.view.input.chars().count();
+        self.view.input_cursor = (self.view.input_cursor + 1).min(len);
     }
 
     /// Recalls the previous entry in `input_history` on `Up`.
@@ -131,13 +131,13 @@ impl AppState {
 
     /// Opens a folded paste token in place and drops its tag.
     pub fn open_paste(&mut self, token: char) {
-        let (next, caret) = paste::unfold(&self.input, self.input_cursor, &self.pastes, token);
-        if next == self.input {
+        let (next, caret) = paste::unfold(&self.view.input, self.view.input_cursor, &self.view.pastes, token);
+        if next == self.view.input {
             return;
         }
-        self.input = next;
-        self.input_cursor = caret;
-        self.pastes.retain(|tag| tag.token != token);
+        self.view.input = next;
+        self.view.input_cursor = caret;
+        self.view.pastes.retain(|tag| tag.token != token);
         self.reset_slash_ui();
     }
 
@@ -145,19 +145,21 @@ impl AppState {
         let Some(text) = self.input_history.get(idx).cloned() else {
             return;
         };
-        self.input = text;
-        self.input_cursor = self.input.chars().count();
-        self.pastes.clear();
+        self.view.input = text;
+        self.view.input_cursor = self.view.input.chars().count();
+        self.view.pastes.clear();
         self.reset_slash_ui();
     }
 
     fn forget_pastes(&mut self, removed: &str) {
-        self.pastes.retain(|tag| !removed.chars().any(|ch| ch == tag.token));
+        self.view
+            .pastes
+            .retain(|tag| !removed.chars().any(|ch| ch == tag.token));
     }
 
     fn reset_slash_ui(&mut self) {
-        self.slash_pick = 0;
-        self.slash_closed = false;
+        self.view.slash_pick = 0;
+        self.view.slash_closed = false;
     }
 }
 

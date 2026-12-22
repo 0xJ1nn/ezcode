@@ -2,7 +2,7 @@
   · add billing webhooks ×    +                                                          ╭─ now · ready ─────────── × ─╮
 ╭─━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────── turn 3 ─╮│· your turn          turn 3  │
 │                                                                                       │╰─────────────────────────────╯
-│   › add billing webhooks                                                      00:00   │╭─ context ───────── compact ─╮
+│   › add billing webhooks                                                              │╭─ context ───────── compact ─╮
 │╭─ rewind ─────────────────────────────────────────────────────────────────────────────────────────────── esc close ─╮│
 ││                                                                                                                    ││
 ││ turns                                           back to turn 1                                                     │╯

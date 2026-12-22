@@ -24,6 +24,8 @@ pub struct SessionSummary {
     pub started_at: String,
     /// Total user messages recorded.
     pub turns: u64,
+    /// When it was last written to, in seconds since 1970.
+    pub active_at: u64,
     /// Absolute path to the `.jsonl` log file.
     pub path: PathBuf,
 }
@@ -171,7 +173,7 @@ impl SessionStore {
                 items.push(summary);
             }
         }
-        items.sort_by(|a, b| b.started_at.cmp(&a.started_at).then_with(|| b.id.cmp(&a.id)));
+        items.sort_by(|a, b| b.active_at.cmp(&a.active_at).then_with(|| b.id.cmp(&a.id)));
         items
     }
 
@@ -263,6 +265,10 @@ fn sql_quote(value: &str) -> String {
 fn summarize_log(path: &Path) -> Option<SessionSummary> {
     let id = path.file_stem()?.to_string_lossy().into_owned();
     let file = fs::File::open(path).ok()?;
+    let written = file.metadata().and_then(|meta| meta.modified()).ok()?;
+    let active_at = written
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |age| age.as_secs());
     let mut cwd = String::new();
     let mut model = String::new();
     let mut started_at = String::new();
@@ -280,6 +286,7 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
                 model = format!("{}/{}", m.provider, m.id);
                 started_at = at;
             }
+            Event::ModelSwitched { model: m, .. } => model = format!("{}/{}", m.provider, m.id),
             Event::MessageUser { text, .. } => {
                 turns += 1;
                 if title.is_empty() {
@@ -309,6 +316,7 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
         model,
         started_at,
         turns,
+        active_at,
         path: path.to_path_buf(),
     })
 }

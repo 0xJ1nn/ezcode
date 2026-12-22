@@ -186,11 +186,9 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
             );
             state.look = Look::Void;
             state.motion = Motion::Full;
-            state.member_state = phase;
-            state.session_title = "billing webhooks".to_owned();
-            state.open_sessions[0].id = "s-1".to_owned();
-            state.open_sessions[0].title = "billing webhooks".to_owned();
-            state.transcript = vec![
+            state.view.member_state = phase;
+            state.view.title = "billing webhooks".to_owned();
+            state.view.transcript = vec![
                 TranscriptItem::User {
                     id: "m-1".to_owned(),
                     at: "14:02".to_owned(),
@@ -217,13 +215,13 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                     text: "Each webhook stores its event id first.".to_owned(),
                 },
             ];
-            state.usage = TokenUsage {
+            state.view.usage = TokenUsage {
                 input_tokens: 1200,
                 output_tokens: 300,
                 cache_read_tokens: 600,
             };
-            state.cost_usd = 0.01;
-            state.context_percent = 12;
+            state.view.cost_usd = 0.01;
+            state.view.context_percent = 12;
             state.tick_ms = 0;
             let mut first = TestBackend::new(width, height).buffer().clone();
             render(&mut first, Rect::new(0, 0, width, height), &mut state);

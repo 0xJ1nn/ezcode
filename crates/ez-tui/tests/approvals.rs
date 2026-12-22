@@ -5,7 +5,7 @@ use ez_core::{ApprovalReply, Question};
 use ez_protocol::{MemberState, ModelId};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, UiAction};
+use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, UiAction};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
@@ -16,8 +16,8 @@ fn asking(name: &str, target: &str, input: &Value, untrusted: bool) -> AppState 
         id: "scripted".to_owned(),
     };
     let mut state = AppState::new(Screen::Session, "/work", model);
-    state.member_state = MemberState::NeedsYou;
-    state.pending_approval = Some(PendingApproval {
+    state.view.member_state = MemberState::NeedsYou;
+    state.view.pending_approval = Some(PendingApproval {
         question: Question::new(name, target, input, untrusted),
         open: false,
     });
@@ -54,9 +54,13 @@ fn a_letter_and_enter_answers() {
         ("n", ApprovalReply::Deny),
     ] {
         let mut state = shell("ls");
+        let id = state.view.id.clone();
         send(&mut state, letter);
-        assert_eq!(state.pending_actions, [UiAction::Approve(reply)]);
-        assert!(state.pending_approval.is_none() && state.input.is_empty());
+        assert_eq!(
+            state.pending_actions,
+            [UiAction::Session(id, SessionAction::Approve(reply))]
+        );
+        assert!(state.view.pending_approval.is_none() && state.view.input.is_empty());
     }
 }
 
@@ -64,10 +68,14 @@ fn a_letter_and_enter_answers() {
 fn a_sentence_refuses_and_tells_the_model_what_to_do_instead() {
     for text in ["actually, don't", "yes but use tabs", "no, use the helper"] {
         let mut state = shell("ls");
+        let id = state.view.id.clone();
         send(&mut state, text);
         assert_eq!(
             state.pending_actions,
-            [UiAction::Approve(ApprovalReply::Reply(text.to_owned()))]
+            [UiAction::Session(
+                id,
+                SessionAction::Approve(ApprovalReply::Reply(text.to_owned()))
+            )]
         );
     }
 }
@@ -76,14 +84,14 @@ fn a_sentence_refuses_and_tells_the_model_what_to_do_instead() {
 fn enter_on_an_empty_prompt_answers_nothing() {
     let mut state = shell("ls");
     send(&mut state, "");
-    assert!(state.pending_actions.is_empty() && state.pending_approval.is_some());
+    assert!(state.pending_actions.is_empty() && state.view.pending_approval.is_some());
 }
 
 #[test]
 fn always_is_off_for_untrusted_content() {
     let mut state = asking("shell", "ls", &Value::Null, true);
     send(&mut state, "a");
-    assert!(state.pending_actions.is_empty() && state.pending_approval.is_some());
+    assert!(state.pending_actions.is_empty() && state.view.pending_approval.is_some());
     assert!(!draw(&mut state).iter().any(|row| row.contains(" a  always")));
 }
 
@@ -116,6 +124,7 @@ fn the_buttons_can_be_clicked_where_they_are_drawn() {
         (" no ", ApprovalReply::Deny),
     ] {
         let mut state = shell("ls");
+        let id = state.view.id.clone();
         let rows = draw(&mut state);
         let row = rows
             .iter()
@@ -130,6 +139,10 @@ fn the_buttons_can_be_clicked_where_they_are_drawn() {
             modifiers: KeyModifiers::NONE,
         };
         handle_mouse(&mut state, click);
-        assert_eq!(state.pending_actions, [UiAction::Approve(reply)], "{word}");
+        assert_eq!(
+            state.pending_actions,
+            [UiAction::Session(id, SessionAction::Approve(reply))],
+            "{word}"
+        );
     }
 }

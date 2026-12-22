@@ -27,6 +27,10 @@ impl TabLook for Boxes {
         tab.len + if tab.cur { 7 } else { 5 }
     }
 
+    fn close(&self, tab: &Tab) -> Option<u16> {
+        tab.cur.then_some(tab.len + 4)
+    }
+
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
         let edge = if tab.cur { pal.acc() } else { pal.rule() };

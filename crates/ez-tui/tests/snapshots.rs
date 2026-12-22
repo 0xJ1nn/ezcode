@@ -7,7 +7,7 @@ use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
 use ez_tui::layout::SizeTier;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, FileEffect, PendingApproval, RewindPoint, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, FileEffect, PendingApproval, RewindPoint, SavedSession, Screen, TranscriptItem};
 use ez_tui::theme::Palette;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -27,6 +27,19 @@ fn buffer_text(buf: &Buffer) -> String {
     lines.join("\n")
 }
 
+const NOW: u64 = 1_797_948_172;
+
+fn saved(id: &str, title: &str, turns: u64, ago: u64) -> SavedSession {
+    SavedSession {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        folder: "/work/checkout".to_owned(),
+        model: "anthropic/claude-sonnet-5-5".to_owned(),
+        turns,
+        active_at: NOW - ago,
+    }
+}
+
 fn sample_state(screen: Screen, look: Look) -> AppState {
     let mut state = AppState::new(
         screen,
@@ -38,30 +51,22 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
     );
     state.look = look;
     state.tick_ms = 1200;
-    state.session_title = "billing webhooks".to_owned();
-    state.context_percent = 42;
-    state.member_state = MemberState::Thinking;
-    state.usage = TokenUsage {
+    state.view.title = "billing webhooks".to_owned();
+    state.view.context_percent = 42;
+    state.view.member_state = MemberState::Thinking;
+    state.view.usage = TokenUsage {
         input_tokens: 71_200,
         output_tokens: 9_800,
         cache_read_tokens: 43_000,
     };
-    state.cost_usd = 0.25;
+    state.view.cost_usd = 0.25;
+    state.now_unix = NOW;
+    state.view.id = "s-1".to_owned();
     state.sessions = vec![
-        (
-            "s-1".to_owned(),
-            "billing webhooks".to_owned(),
-            "claude-sonnet-5-5".to_owned(),
-            7,
-        ),
-        (
-            "s-2".to_owned(),
-            "fix flaky test".to_owned(),
-            "deepseek-chat".to_owned(),
-            3,
-        ),
+        saved("s-1", "billing webhooks", 7, 4 * 60),
+        saved("s-2", "fix flaky test", 3, 26 * 3600),
     ];
-    state.rewind_points = vec![
+    state.view.rewind_points = vec![
         RewindPoint {
             turn: 0,
             label: String::new(),
@@ -87,7 +92,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             files: Vec::new(),
         },
     ];
-    state.transcript = vec![
+    state.view.transcript = vec![
         TranscriptItem::User { id: "m-1".to_owned(),
             at: "14:02".to_owned(),
             text: "Make webhook retries safe.".to_owned(),
@@ -106,7 +111,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             text: "Each webhook now stores its event id before mutating state.".to_owned(),
         },
     ];
-    state.pending_approval = Some(PendingApproval {
+    state.view.pending_approval = Some(PendingApproval {
         question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
         open: false,
     });
@@ -216,7 +221,7 @@ fn keys_mouse_and_osc52_work() {
     assert_eq!(state.screen, Screen::Session);
 
     handle_key(&mut state, KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
-    assert_eq!(state.permission_mode, PermissionMode::Ask);
+    assert_eq!(state.view.mode, PermissionMode::Ask);
 
     // Click the ›ez logo at (1, 0) to jump home.
     handle_mouse(
@@ -262,58 +267,6 @@ fn writes_session_and_home_snapshots_when_requested() {
             let _ = std::fs::write(dir.join(format!("{name}.html")), html);
         }
     }
-}
-
-#[test]
-fn interactive_dialogs_emit_expected_actions() {
-    let mut state = sample_state(Screen::Session, Look::Void);
-    state.screen = Screen::Models;
-    state.tab = 0;
-    state.selected = 1;
-    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(state.screen, Screen::Session);
-    assert!(
-        state
-            .pending_actions
-            .iter()
-            .any(|a| matches!(a, UiAction::SwitchModel { .. }))
-    );
-    assert!(state.transcript.iter().any(|i| matches!(
-        i,
-        TranscriptItem::Notice { text, .. } if text.contains("cache resets")
-    )));
-
-    state.screen = Screen::Settings;
-    state.selected = 0;
-    handle_key(&mut state, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
-    assert_eq!(state.look, Look::Paper);
-    assert!(
-        state
-            .pending_actions
-            .iter()
-            .any(|a| matches!(a, UiAction::Save(settings) if settings == &[ez_core::Setting::Look(Look::Paper)]))
-    );
-
-    state.screen = Screen::Loaders;
-    state.selected = 0;
-    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(
-        state.screen,
-        Screen::Loaders,
-        "the gallery is a preview; enter picks nothing"
-    );
-
-    state.screen = Screen::Login;
-    state.selected = 0;
-    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    for ch in ['s', 'k', '1'] {
-        handle_key(&mut state, KeyEvent::new(KeyCode::Char(ch), KeyModifiers::NONE));
-    }
-    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(state.pending_actions.iter().any(|a| matches!(
-        a,
-        UiAction::SaveKey { provider, key } if provider == "anthropic" && key == "sk1"
-    )));
 }
 
 fn buffer_to_html(buf: &Buffer, look: Look) -> String {

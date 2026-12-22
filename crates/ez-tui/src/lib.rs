@@ -12,7 +12,7 @@ pub mod styles;
 pub mod theme;
 
 pub use app::{TuiBridge, run_tui_with_bridge};
-pub use store::{AppState, Screen, TranscriptItem, UiAction, UiUpdate};
+pub use store::{AppState, Screen, SessionAction, TranscriptItem, UiAction, UiUpdate};
 
 /// Renders one frame of `state` into an offscreen buffer (used by benchmarks and tests).
 pub fn render_offscreen(state: &mut AppState, width: u16, height: u16) -> usize {

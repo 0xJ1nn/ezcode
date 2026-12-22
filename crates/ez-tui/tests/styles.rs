@@ -20,9 +20,9 @@ fn state_with(items: Vec<TranscriptItem>, look: Look) -> AppState {
         },
     );
     state.look = look;
-    state.member_state = MemberState::Tool;
+    state.view.member_state = MemberState::Tool;
     state.tick_ms = 0;
-    state.transcript = items;
+    state.view.transcript = items;
     state
 }
 
@@ -155,7 +155,7 @@ fn session_frames_never_draw_a_left_bar() {
                 ],
                 look,
             );
-            state.pending_approval = Some(PendingApproval {
+            state.view.pending_approval = Some(PendingApproval {
                 question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
                 open: false,
             });

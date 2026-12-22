@@ -81,7 +81,7 @@ pub static STYLES: Styles<BarStyle, dyn BarLook> = Styles {
 
 /// Dials the app really has: permission mode and model.
 pub fn dials(state: &AppState) -> Vec<Dial> {
-    let (mode, hue) = match state.permission_mode {
+    let (mode, hue) = match state.view.mode {
         PermissionMode::Ask => ("Ask", Hue::Cyan),
         PermissionMode::Build => ("Build", Hue::Acc),
     };
@@ -93,7 +93,7 @@ pub fn dials(state: &AppState) -> Vec<Dial> {
         },
         Dial {
             id: "model",
-            label: state.model.id.clone(),
+            label: state.view.model.id.clone(),
             hue: None,
         },
     ]
@@ -144,17 +144,17 @@ fn draw_right(ctx: &mut DrawCtx, state: &AppState, y: u16) -> Vec<(Rect, &'stati
     let wide = width >= 100;
     let mut segs: Vec<(String, Style, Option<&'static str>)> = Vec::new();
     if wide {
-        let ratio = f64::from(state.context_percent.min(100)) / 100.0;
+        let ratio = f64::from(state.view.context_percent.min(100)) / 100.0;
         for (text, style) in meter_segs(ratio, 8, pal) {
             segs.push((text, style, Some("header:ctx")));
         }
         segs.push((
-            format!(" {}%   ", state.context_percent),
+            format!(" {}%   ", state.view.context_percent),
             pal.text(),
             Some("header:ctx"),
         ));
     }
-    segs.push((format!("${:.2}", state.cost_usd), pal.ok(), Some("stage:cost")));
+    segs.push((format!("${:.2}", state.view.cost_usd), pal.ok(), Some("stage:cost")));
     segs.push(("    ".to_owned(), pal.text(), None));
     segs.push(("/".to_owned(), pal.ink_bold(), Some("key:palette")));
     segs.push((

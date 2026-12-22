@@ -19,7 +19,7 @@ pub fn spin_glyph(state: &AppState) -> String {
 pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     let tier = SizeTier::resolve(area.width, state.layout_mode);
     fill(buf, Rect::new(area.x, area.y, area.width, 1), pal.ink());
-    let running = matches!(state.member_state, MemberState::Thinking | MemberState::Tool);
+    let running = matches!(state.view.member_state, MemberState::Thinking | MemberState::Tool);
     let mut x = area.x + 1;
     let logo_start = x;
     x = put_str(buf, x, area.y, 2, "›", pal.acc_bold());
@@ -31,9 +31,9 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     );
     x += 1;
     let folder = if tier == SizeTier::Narrow {
-        short_folder(&state.cwd).to_owned()
+        short_folder(&state.view.cwd).to_owned()
     } else {
-        state.cwd.clone()
+        state.view.cwd.clone()
     };
     let fx = x;
     x = put_str(buf, x, area.y, folder.chars().count() as u16, &folder, pal.text());
@@ -43,12 +43,12 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         buf,
         x,
         area.y,
-        state.branch.chars().count() as u16,
-        &state.branch,
+        state.view.branch.chars().count() as u16,
+        &state.view.branch,
         pal.vio(),
     );
     let mut right: Vec<(String, ratatui::style::Style)> = Vec::new();
-    let has_error = matches!(state.transcript.last(), Some(TranscriptItem::Error { .. }));
+    let has_error = matches!(state.view.transcript.last(), Some(TranscriptItem::Error { .. }));
     if has_error {
         let text = if tier == SizeTier::Narrow {
             " ✗ error "
@@ -61,7 +61,7 @@ pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         ));
         right.push((" ".to_owned(), pal.text()));
     }
-    let needs = usize::from(state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou);
+    let needs = state.sessions_open().filter(|open| open.needs_you()).count();
     if needs > 0 {
         let word = if needs > 1 { "need you" } else { "needs you" };
         let label = format!(" ● {needs} {word} ");

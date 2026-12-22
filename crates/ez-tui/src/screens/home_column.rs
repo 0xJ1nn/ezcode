@@ -5,9 +5,10 @@ use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{fill, put_center, put_right, put_segs, put_str, render_motion_frame};
+use crate::kit::{put_center, put_right, put_segs, put_str, render_motion_frame};
 use crate::prompt;
-use crate::store::AppState;
+use crate::screens::session_rows::{Detail, draw_row};
+use crate::store::{AppState, SavedSession};
 use crate::styles::bar;
 use crate::theme::Palette;
 
@@ -20,7 +21,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     let mx = area.x + (width.saturating_sub(mw)) / 2;
     let bar_rows = bar::STYLES.look(&state.styles).rows(width);
     let bottom = area.bottom().saturating_sub(1 + bar_rows);
-    let sessions: Vec<(String, String, String, u64)> = if show_sessions {
+    let sessions: Vec<SavedSession> = if show_sessions {
         state.sessions.iter().take(6).cloned().collect()
     } else {
         Vec::new()
@@ -49,11 +50,11 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     render_motion_frame(buf, ox, y, &frame, pal);
     y += oh + 1;
     let meta = [
-        (state.cwd.clone(), pal.dim()),
+        (state.view.cwd.clone(), pal.dim()),
         (" · ".to_owned(), pal.line()),
-        (state.branch.clone(), pal.dim()),
+        (state.view.branch.clone(), pal.dim()),
         (" · ".to_owned(), pal.line()),
-        (state.model.id.clone(), pal.dim()),
+        (state.view.model.id.clone(), pal.dim()),
     ];
     let meta_len: u16 = meta.iter().map(|(t, _)| t.chars().count() as u16).sum();
     let meta_x = area.x + (width.saturating_sub(meta_len)) / 2;
@@ -84,30 +85,13 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
             pal.dim().add_modifier(ratatui::style::Modifier::UNDERLINED),
         )],
     );
+    state.add_hit(Rect::new((mx + mw).saturating_sub(14), y, 12, 1), "header:folder");
     y += 1;
     let room = bottom.saturating_sub(y) as usize;
-    for (idx, (id, title, model, turns)) in sessions.iter().take(room).enumerate() {
-        let row_y = y + idx as u16;
-        let sel = idx == state.selected;
-        if sel {
-            fill(buf, Rect::new(mx, row_y, mw, 1), pal.text().bg(pal.s2));
-            put_str(buf, mx + 1, row_y, 1, "›", pal.acc_bold().bg(pal.s2));
-        } else {
-            put_str(buf, mx + 1, row_y, 1, " ", pal.text());
-        }
-        let mark_style = if sel { pal.acc().bg(pal.s2) } else { pal.line() };
-        put_str(buf, mx + 2, row_y, 2, "· ", mark_style);
-        let title_style = if idx == 0 {
-            if sel { pal.ink_bold().bg(pal.s2) } else { pal.ink_bold() }
-        } else if sel {
-            pal.text().bg(pal.s2)
-        } else {
-            pal.text()
-        };
-        put_str(buf, mx + 4, row_y, mw.saturating_sub(30), title, title_style);
-        let meta = format!("{turns} turns · {model}");
-        let meta_style = if sel { pal.dim().bg(pal.s2) } else { pal.dim() };
-        put_right(buf, mx + mw - 2, row_y, &[(&meta, meta_style)]);
-        state.add_hit(Rect::new(mx, row_y, mw, 1), format!("home:session:{id}"));
+    let detail = if narrow { Detail::Age } else { Detail::Folder };
+    for (idx, saved) in sessions.iter().take(room).enumerate() {
+        let row = Rect::new(mx + 1, y + idx as u16, mw.saturating_sub(2), 1);
+        draw_row(buf, row, state, saved, detail, idx == state.selected, pal);
+        state.add_hit(row, format!("home:session:{}", saved.id));
     }
 }

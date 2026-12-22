@@ -5,13 +5,14 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{ScrollMetrics, fill, fmt_short, put_meter, put_segs, put_str, rounded_box, scrollbar};
+use crate::kit::{ScrollMetrics, fmt_short, put_meter, put_segs, put_str, rounded_box, scrollbar};
 use crate::layout::SizeTier;
 use crate::prompt;
 use crate::screens::header::draw_header;
 use crate::screens::home_column::draw_home_column;
+use crate::screens::session_rows::{Detail, draw_row};
 use crate::screens::transcript_view::draw_transcript;
-use crate::store::{AppState, TranscriptItem};
+use crate::store::{AppState, SavedSession, TranscriptItem};
 use crate::styles::{DrawCtx, bar, tabs};
 use crate::theme::{Hue, Palette};
 
@@ -19,7 +20,7 @@ use crate::theme::{Hue, Palette};
 pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
     let bar_rows = bar::STYLES.look(&state.styles).rows(area.width);
-    if state.transcript.is_empty() && state.pending_approval.is_none() {
+    if state.view.transcript.is_empty() && state.view.pending_approval.is_none() {
         draw_home_column(buf, area, state, pal, false);
         draw_bar(buf, area, state, pal);
         return;
@@ -41,7 +42,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     let top = area.y + 1 + tab_rows;
     let side_h = bottom_row.saturating_sub(area.y + 1).saturating_add(1);
     if left_w > 0 {
-        draw_sessions_rail(buf, Rect::new(area.x, area.y + 1, left_w, side_h), state, pal);
+        draw_earlier(buf, Rect::new(area.x, area.y + 1, left_w, side_h), state, pal);
     }
     let mid_x = area.x + left_w;
     let mid_w = area.width.saturating_sub(left_w + right_w);
@@ -54,10 +55,10 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         );
     }
     let prompt_h = prompt::height(state, mid_w, area.height);
-    let dock_h = if state.queued.is_empty() {
+    let dock_h = if state.view.queued.is_empty() {
         0
     } else {
-        (state.queued.len() as u16 + 2).min(5)
+        (state.view.queued.len() as u16 + 2).min(5)
     };
     let prompt_bottom = bottom_row;
     let prompt_top = prompt_bottom.saturating_sub(prompt_h.saturating_sub(1));
@@ -68,7 +69,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         tabs::TabEdge::Line => pal.line(),
         tabs::TabEdge::Rule => pal.rule(),
     };
-    let turns = state.turns().max(1);
+    let turns = state.view.turns().max(1);
     let turn_label = format!("turn {turns}");
     let inner = rounded_box(buf, tbox, tab_edge, pal.ink(), &[], &[(&turn_label, pal.dim())]);
     {
@@ -113,7 +114,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         ScrollMetrics { total, view, off },
         pal,
     );
-    if let Some(note) = &state.btw_note {
+    if let Some(note) = &state.view.btw_note {
         let msg = format!("/btw: {note}");
         put_str(
             buf,
@@ -153,53 +154,39 @@ fn draw_bar(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     bar::draw(&mut ctx, state, area);
 }
 
-fn draw_sessions_rail(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    let inner = rounded_box(
-        buf,
-        area,
-        pal.line(),
-        pal.ink(),
-        &[("sessions", pal.ink_bold())],
-        &[("^s", pal.ink_bold()), (" all", pal.dim())],
-    );
-    let mut y = inner.y;
-    fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
-    put_segs(
-        buf,
-        inner.x,
-        y,
-        inner.width.saturating_sub(1),
-        &[
-            ("›".to_owned(), pal.acc_bold().bg(pal.s2)),
-            ("● ".to_owned(), pal.acc().bg(pal.s2)),
-            (state.session_title.clone(), pal.ink_bold().bg(pal.s2)),
-        ],
-    );
-    y += 2;
-    for (_, title, _, _) in state
+/// The sessions that are not open in a tab, the last used first.
+fn draw_earlier(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    let earlier: Vec<SavedSession> = state
         .sessions
         .iter()
-        .filter(|(_, title, _, _)| title != &state.session_title)
-        .take(inner.height.saturating_sub(4) as usize)
-    {
-        put_str(buf, inner.x + 2, y, inner.width.saturating_sub(3), title, pal.dim());
-        y += 1;
-    }
-    let ny = inner.bottom().saturating_sub(1);
-    put_segs(
+        .filter(|saved| !state.sessions_open().any(|view| view.id == saved.id))
+        .take(usize::from(area.height.saturating_sub(2)))
+        .cloned()
+        .collect();
+    let rows = earlier.len().max(1) as u16;
+    let inner = rounded_box(
         buf,
-        inner.x + 1,
-        ny,
-        inner.width.saturating_sub(2),
-        &[("+", pal.ink_bold()), (" new session  ^n", pal.dim())],
+        Rect::new(area.x, area.y, area.width, rows + 2),
+        pal.line(),
+        pal.ink(),
+        &[("earlier", pal.ink_bold())],
+        &[("all", pal.dim())],
     );
-    state.add_hit(Rect::new(inner.x + 1, ny, inner.width.saturating_sub(2), 1), "rail:new");
+    state.add_hit(Rect::new(area.right().saturating_sub(6), area.y, 5, 1), "header:folder");
+    if earlier.is_empty() {
+        put_str(buf, inner.x + 1, inner.y, inner.width, "none yet", pal.dim());
+    }
+    for (y, saved) in (inner.y..).zip(&earlier) {
+        let row = Rect::new(inner.x, y, inner.width, 1);
+        draw_row(buf, row, state, saved, Detail::Age, false, pal);
+        state.add_hit(row, format!("home:session:{}", saved.id));
+    }
 }
 
 fn draw_inspector(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     let mut y = area.y;
     let end = area.bottom();
-    let (word, hue, active) = match state.member_state {
+    let (word, hue, active) = match state.view.member_state {
         MemberState::Idle => ("ready", Hue::Line, false),
         MemberState::Thinking => ("thinking", Hue::Vio, true),
         MemberState::Tool => ("working", Hue::Ok, true),
@@ -246,13 +233,13 @@ fn draw_inspector(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         buf,
         cx,
         inner.y,
-        f64::from(state.context_percent.min(100)) / 100.0,
+        f64::from(state.view.context_percent.min(100)) / 100.0,
         bar_w,
         pal,
     );
-    let pct = format!(" {}%", state.context_percent);
+    let pct = format!(" {}%", state.view.context_percent);
     cx = put_str(buf, cx, inner.y, inner.right().saturating_sub(cx), &pct, pal.ink_bold());
-    let total = state.usage.input_tokens + state.usage.output_tokens + state.usage.cache_read_tokens;
+    let total = state.view.usage.input_tokens + state.view.usage.output_tokens + state.view.usage.cache_read_tokens;
     if total > 0 {
         put_str(
             buf,
@@ -263,28 +250,28 @@ fn draw_inspector(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
             pal.dim(),
         );
     }
-    let denom = state.usage.input_tokens + state.usage.cache_read_tokens;
+    let denom = state.view.usage.input_tokens + state.view.usage.cache_read_tokens;
     if inner.height > 1 {
         let detail = if denom > 0 {
-            let pct = (state.usage.cache_read_tokens as f64 / denom as f64 * 100.0).round() as u64;
+            let pct = (state.view.usage.cache_read_tokens as f64 / denom as f64 * 100.0).round() as u64;
             format!("{pct}% cache")
         } else {
-            format!("{}/{}", state.model.provider, state.model.id)
+            format!("{}/{}", state.view.model.provider, state.view.model.id)
         };
         put_str(buf, inner.x, inner.y + 1, inner.width, &detail, pal.dim());
     }
 }
 
 fn now_rows(state: &AppState, pal: Palette, active: bool, _word: &str) -> Vec<Vec<(String, ratatui::style::Style)>> {
-    let total = state.usage.input_tokens + state.usage.output_tokens + state.usage.cache_read_tokens;
-    let turns = state.turns();
+    let total = state.view.usage.input_tokens + state.view.usage.output_tokens + state.view.usage.cache_read_tokens;
+    let turns = state.view.turns();
     let mut rows = Vec::new();
     if active {
         let mut left = Vec::new();
         if total > 0 {
             left.push((format!("{} tok", fmt_short(total)), pal.ink_bold()));
         } else {
-            left.push((format!("{}% context", state.context_percent), pal.ink_bold()));
+            left.push((format!("{}% context", state.view.context_percent), pal.ink_bold()));
         }
         let mut right = Vec::new();
         if turns > 0 {
@@ -293,21 +280,21 @@ fn now_rows(state: &AppState, pal: Palette, active: bool, _word: &str) -> Vec<Ve
         rows.push(crate::kit::lr(left, right, 27, pal));
         let mut left2 = Vec::new();
         if total > 0 {
-            left2.push((format!("{}% context", state.context_percent), pal.text()));
+            left2.push((format!("{}% context", state.view.context_percent), pal.text()));
         }
         let mut right2 = Vec::new();
-        if state.cost_usd > 0.0 {
-            right2.push((format!("${:.2}", state.cost_usd), pal.ok()));
+        if state.view.cost_usd > 0.0 {
+            right2.push((format!("${:.2}", state.view.cost_usd), pal.ok()));
         }
         rows.push(crate::kit::lr(left2, right2, 27, pal));
     } else {
-        let has_error = matches!(state.transcript.last(), Some(TranscriptItem::Error { .. }));
+        let has_error = matches!(state.view.transcript.last(), Some(TranscriptItem::Error { .. }));
         let label = if has_error { "provider error" } else { "your turn" };
         let style = if has_error { pal.err() } else { pal.dim() };
         let left = vec![("· ".to_owned(), pal.line()), (label.to_owned(), style)];
         let mut right = Vec::new();
-        if state.cost_usd > 0.0 {
-            right.push((format!("${:.2}", state.cost_usd), pal.ok()));
+        if state.view.cost_usd > 0.0 {
+            right.push((format!("${:.2}", state.view.cost_usd), pal.ok()));
         }
         if turns > 0 {
             right.push((format!(" turn {turns}"), pal.dim()));
@@ -315,7 +302,7 @@ fn now_rows(state: &AppState, pal: Palette, active: bool, _word: &str) -> Vec<Ve
         rows.push(crate::kit::lr(left, right, 27, pal));
         if total > 0 {
             rows.push(vec![(
-                format!("{} tok · {}% context", fmt_short(total), state.context_percent),
+                format!("{} tok · {}% context", fmt_short(total), state.view.context_percent),
                 pal.dim(),
             )]);
         }
@@ -325,7 +312,7 @@ fn now_rows(state: &AppState, pal: Palette, active: bool, _word: &str) -> Vec<Ve
 
 fn draw_queue_dock(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
     let inner = rounded_box(buf, area, pal.line(), pal.ink(), &[("queued", pal.ink_bold())], &[]);
-    for (idx, item) in state.queued.iter().take(usize::from(inner.height)).enumerate() {
+    for (idx, item) in state.view.queued.iter().take(usize::from(inner.height)).enumerate() {
         let label = format!("{}  {item}", idx + 1);
         put_str(
             buf,
