@@ -32,5 +32,6 @@ version and date, and its text becomes the GitHub release notes.
 - A long session draws as fast as a short one, and a waiting session uses next to no CPU. (#104)
 - The model keeps a to-do list for longer work, shown on the right with the files the session changed. `/diff`, or a click on a file, opens a viewer with one or two columns, marks for files you are happy with, and a way to send one back. `/commit` has the changes committed. (#95)
 - A long output opens with a click, a failed edit looks like one, reading further up is no longer disturbed by new lines, and copy, retry and fork under a turn work. (#95)
+- `^c` clears the prompt, then stops the turn, then quits when pressed again. Escape twice opens rewind. `@` finds a file of the project by a few letters. `!` runs a command of your own, which the model then sees. (#89)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

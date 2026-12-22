@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use ez_core::{ApprovalReply, CheckpointStore, CompactEnd, PermissionMode, Session, SessionStore};
 use ez_protocol::Event;
+use ez_tools::project_files::project_files;
 use ez_tui::{SessionAction, UiUpdate};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -78,11 +79,13 @@ impl Runner {
                 SessionAction::Prompt(text) | SessionAction::Steer(text) | SessionAction::SteerNow(text) => {
                     self.work(Work::Prompt(text), &mut actions).await;
                 }
+                SessionAction::Run(command) => self.run_own(&command, &mut actions).await,
+                SessionAction::ListFiles => self.files().send_files(),
                 SessionAction::Retry => self.work(Work::Again, &mut actions).await,
                 SessionAction::Compact => self.work(Work::Compact, &mut actions).await,
                 SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
                 SessionAction::SwitchModel(model) => self.session.switch_model(model),
-                SessionAction::ListChanges => self.changes().send(),
+                SessionAction::ListChanges => self.files().send_changes(),
                 SessionAction::ListRewind => {
                     let points = rewind_points(&self.session);
                     let _ = self
@@ -104,7 +107,7 @@ impl Runner {
         };
         let cancel = CancellationToken::new();
         let controls = self.session.controls();
-        let changes = self.changes();
+        let files = self.files();
         let answers = &self.answers;
         let turn = do_work(&mut self.session, work, &provider, &self.tools, answers, cancel.clone());
         let mut turn = Box::pin(turn);
@@ -116,7 +119,8 @@ impl Runner {
                     Some(SessionAction::Cancel) => cancel.cancel(),
                     Some(SessionAction::Approve(reply)) => answers.give(reply),
                     // Asked while a turn runs, this shows the changes as they are made.
-                    Some(SessionAction::ListChanges) => changes.send(),
+                    Some(SessionAction::ListChanges) => files.send_changes(),
+                    Some(SessionAction::ListFiles) => files.send_files(),
                     Some(SessionAction::Steer(text)) => controls.steer(text),
                     Some(SessionAction::SteerNow(text)) => controls.steer_now(text),
                     Some(SessionAction::SetMode(mode)) => {
@@ -147,8 +151,31 @@ impl Runner {
         }
     }
 
-    fn changes(&self) -> Changes {
-        Changes {
+    /// Runs the user's own command. It needs no provider, and can be stopped like a turn.
+    async fn run_own(&mut self, command: &str, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
+        let cancel = CancellationToken::new();
+        let files = self.files();
+        let mut run = Box::pin(self.session.run_command(command, &self.tools, cancel.clone()));
+        let mut open = true;
+        loop {
+            tokio::select! {
+                () = &mut run => break,
+                action = actions.recv(), if open => match action {
+                    Some(SessionAction::Cancel) => cancel.cancel(),
+                    Some(SessionAction::ListChanges) => files.send_changes(),
+                    Some(SessionAction::ListFiles) => files.send_files(),
+                    Some(later) => self.later.push_back(later),
+                    None => {
+                        open = false;
+                        cancel.cancel();
+                    }
+                },
+            }
+        }
+    }
+
+    fn files(&self) -> Files {
+        Files {
             id: self.session.id.clone(),
             cwd: self.session.cwd.clone(),
             checkpoints: self.session.checkpoints.clone(),
@@ -177,16 +204,24 @@ impl Runner {
     }
 }
 
-/// Tells the screen what the session changed, also while a turn holds the session.
-struct Changes {
+/// Tells the screen about the project's files, also while a turn holds the session.
+struct Files {
     id: String,
     cwd: PathBuf,
     checkpoints: CheckpointStore,
     updates: mpsc::UnboundedSender<UiUpdate>,
 }
 
-impl Changes {
-    fn send(&self) {
+impl Files {
+    /// Lists the project's files, which can take a moment in a large one.
+    fn send_files(&self) {
+        let (id, cwd, updates) = (self.id.clone(), self.cwd.clone(), self.updates.clone());
+        tokio::task::spawn_blocking(move || {
+            let _ = updates.send(UiUpdate::ProjectFiles(id, project_files(&cwd)));
+        });
+    }
+
+    fn send_changes(&self) {
         let files = file_diffs(&self.checkpoints, &self.cwd);
         let _ = self.updates.send(UiUpdate::Changes(self.id.clone(), files));
     }

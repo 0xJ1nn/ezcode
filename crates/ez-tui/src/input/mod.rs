@@ -3,18 +3,19 @@
 pub mod actions;
 mod answers;
 mod diff;
+mod leaving;
 mod pointer;
 
 pub use actions::osc52_sequence;
 pub use pointer::handle_mouse;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::MemberState;
 
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
+use crate::input::leaving::{handle_escape, handle_interrupt};
 use crate::modes::MODES;
-use crate::prompt::{self, slash};
+use crate::prompt::{self, files, slash};
 use crate::store::{AppState, Screen, Send, SessionAction};
 
 /// Handles one crossterm key event and updates `state`.
@@ -37,7 +38,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if state.screen == Screen::Diff && diff::handle_diff_key(state, key) {
         return;
     }
-    if handle_slash_key(state, key) {
+    if handle_slash_key(state, key) || handle_file_key(state, key) {
         return;
     }
     match key.code {
@@ -73,6 +74,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
                 state.query.push(ch);
             } else {
                 state.insert_input(&ch.to_string());
+                ask_for_files(state);
             }
         }
         _ => {}
@@ -100,7 +102,7 @@ fn handle_mode_menu(state: &mut AppState, key: KeyEvent) -> bool {
 
 fn handle_control_key(state: &mut AppState, key: KeyEvent) {
     match key.code {
-        KeyCode::Char('c') => state.run_command(CommandId::Quit),
+        KeyCode::Char('c') => handle_interrupt(state),
         KeyCode::Char('p') => state.run_command(CommandId::Palette),
         KeyCode::Char('s') => state.run_command(CommandId::Sessions),
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
@@ -198,6 +200,33 @@ fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
     }
 }
 
+/// Asks for the project's files when a file starts to be named, so the list is never an old one.
+fn ask_for_files(state: &mut AppState) {
+    let written = files::query(&state.view.input, state.view.input_cursor);
+    if prompt_screen(state.screen) && written.is_some_and(|(_, query)| query.is_empty()) {
+        state.tell(SessionAction::ListFiles);
+    }
+}
+
+fn handle_file_key(state: &mut AppState, key: KeyEvent) -> bool {
+    if !prompt_screen(state.screen) {
+        return false;
+    }
+    let count = files::candidates(state).len();
+    if count == 0 {
+        return false;
+    }
+    let picked = state.view.slash_pick.min(count - 1);
+    match key.code {
+        KeyCode::Up => state.view.slash_pick = picked.saturating_sub(1),
+        KeyCode::Down => state.view.slash_pick = (picked + 1).min(count - 1),
+        KeyCode::Tab | KeyCode::Enter if key.modifiers.is_empty() => files::accept(state, picked),
+        KeyCode::Esc => state.view.slash_closed = true,
+        _ => return false,
+    }
+    true
+}
+
 fn run_backtab(state: &mut AppState) {
     if state.screen == Screen::Keys {
         state.tab = (state.tab + 1) % 2;
@@ -205,17 +234,6 @@ fn run_backtab(state: &mut AppState) {
         return;
     }
     state.run_command(CommandId::CycleMode);
-}
-
-fn handle_escape(state: &mut AppState) {
-    if state.find_open {
-        state.find_open = false;
-    } else if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
-        state.tell(SessionAction::Cancel);
-        state.toast = Some(("stopping turn".to_owned(), None, false));
-    } else if state.screen != Screen::Session && state.screen != Screen::Home {
-        state.screen = Screen::Session;
-    }
 }
 
 fn handle_up(state: &mut AppState) {

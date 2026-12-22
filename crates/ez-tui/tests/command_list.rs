@@ -163,8 +163,8 @@ fn help_opens_from_question_mark_and_the_bar_and_tabs_switch() {
     assert!(shortcuts.contains("complete"));
     assert!(shortcuts.contains("stop"));
     assert!(shortcuts.contains("next mode: Ask, Build"));
-    assert!(!shortcuts.contains("esc esc"));
-    assert!(!shortcuts.contains("shell command"));
+    assert!(shortcuts.contains("esc esc"));
+    assert!(shortcuts.contains("shell command"));
     click(&mut state, "help:tab:0");
     assert_eq!(state.tab % 2, 0);
     type_text(&mut state, "xyzzy");

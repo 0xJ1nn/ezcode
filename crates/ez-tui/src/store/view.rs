@@ -60,6 +60,8 @@ pub struct SessionView {
     pub files: Vec<ChangedFile>,
     /// The diff viewer.
     pub changes: Changes,
+    /// The project's files, once `@` was typed.
+    pub project_files: Vec<String>,
     /// Messages on their way into the running turn.
     pub steering: Vec<String>,
     /// Active permission prompt awaiting a reply.
@@ -119,6 +121,7 @@ impl SessionView {
             todo: Vec::new(),
             files: Vec::new(),
             changes: Changes::default(),
+            project_files: Vec::new(),
             steering: Vec::new(),
             pending_approval: None,
             rewind_points: Vec::new(),

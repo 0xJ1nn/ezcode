@@ -3,7 +3,8 @@
 use ez_protocol::{Event, MemberState};
 
 use crate::store::events::Now;
-use crate::store::{AppState, Screen, SessionAction, SessionView, TranscriptItem, UiAction};
+use crate::store::sending::start_with;
+use crate::store::{AppState, Screen, SessionView, TranscriptItem, UiAction};
 
 impl AppState {
     /// Shows an empty session in a tab of its own.
@@ -56,7 +57,7 @@ impl AppState {
             }
         }
         for (id, text) in next {
-            self.push_action(UiAction::Session(id, SessionAction::Prompt(text)));
+            self.push_action(UiAction::Session(id, start_with(text)));
         }
     }
 

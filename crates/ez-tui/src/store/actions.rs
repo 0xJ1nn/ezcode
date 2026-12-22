@@ -43,6 +43,10 @@ pub enum SessionAction {
     Steer(String),
     /// Stop the step the turn is in and have it read this at once.
     SteerNow(String),
+    /// Run a command the user typed, for the model to see.
+    Run(String),
+    /// List the project's files.
+    ListFiles,
     /// Answer the open question.
     Approve(ApprovalReply),
     /// Try the failed turn again, without sending anything new.
@@ -74,6 +78,8 @@ pub enum UiUpdate {
     Notice(String, String),
     /// What the session with this id changed.
     Changes(String, Vec<FileDiff>),
+    /// The files of the project the session with this id works in.
+    ProjectFiles(String, Vec<String>),
     /// A copy of a session was made, with this id.
     Forked(String),
     /// The branch the session with this id works on.

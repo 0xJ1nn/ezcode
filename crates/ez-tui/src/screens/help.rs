@@ -24,13 +24,17 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "working",
         &[
             ("esc", "stop"),
+            ("esc esc", "rewind to a turn"),
             ("⇧⇥", "next mode: Ask, Build, Auto"),
             ("alt+⏎", "steer the turn, or queue"),
             ("^g", "steer it now"),
         ],
     ),
-    ("starting a prompt with", &[("/", "commands")]),
-    ("leaving", &[("^c", "quit")]),
+    (
+        "starting a prompt with",
+        &[("/", "commands"), ("@", "a file"), ("!", "a shell command of yours")],
+    ),
+    ("leaving", &[("^c", "clear, then stop, then quit")]),
 ];
 
 /// Renders the Help dialog with Commands and Shortcuts tabs.
