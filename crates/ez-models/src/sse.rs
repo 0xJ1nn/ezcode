@@ -85,17 +85,3 @@ impl SseParser {
         })
     }
 }
-
-/// Maps HTTP failure status codes to retryability consistent across providers.
-pub(crate) fn is_retryable_status(status: u16) -> bool {
-    matches!(status, 429 | 500..=599)
-}
-
-/// Builds a concise user-facing error message for a non-2xx HTTP status.
-pub(crate) fn status_error(provider: &str, status: u16) -> String {
-    match status {
-        401 | 403 => format!("the {provider} key was refused (HTTP {status}); check the key"),
-        429 => format!("{provider} is rate limiting requests (HTTP 429)"),
-        _ => format!("{provider} failed or refused the request (HTTP {status})"),
-    }
-}

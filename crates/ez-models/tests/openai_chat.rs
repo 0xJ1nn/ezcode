@@ -114,56 +114,6 @@ fn parallel_tool_calls_keep_their_index_order() {
 }
 
 #[test]
-fn a_rate_limited_reply_is_retryable() {
-    let mut decoder = decoder();
-    decoder.status(429);
-    decoder.push(&recorded("rate_limited.json"));
-    decoder.finish();
-
-    assert_eq!(
-        collect(&mut decoder),
-        vec![Event::SessionError {
-            session_id: "s-1".to_owned(),
-            message: "openai is rate limiting requests (HTTP 429)".to_owned(),
-            retryable: true,
-        }]
-    );
-}
-
-#[test]
-fn a_refused_key_is_not_retryable_and_names_the_provider() {
-    let mut decoder = decoder();
-    decoder.status(401);
-    decoder.push(&recorded("unauthorized.json"));
-    decoder.finish();
-
-    assert_eq!(
-        collect(&mut decoder),
-        vec![Event::SessionError {
-            session_id: "s-1".to_owned(),
-            message: "the openai key was refused (HTTP 401); check the key".to_owned(),
-            retryable: false,
-        }]
-    );
-}
-
-#[test]
-fn a_server_failure_is_retryable() {
-    let mut decoder = decoder();
-    decoder.status(503);
-    decoder.finish();
-
-    assert_eq!(
-        collect(&mut decoder),
-        vec![Event::SessionError {
-            session_id: "s-1".to_owned(),
-            message: "openai failed or refused the request (HTTP 503)".to_owned(),
-            retryable: true,
-        }]
-    );
-}
-
-#[test]
 fn a_stream_without_done_is_retryable() {
     assert_eq!(
         replay("cut_off.sse"),

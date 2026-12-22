@@ -238,6 +238,9 @@ async fn a_fork_is_a_session_of_its_own() {
     drop(session);
     let store = place.store();
     assert!(store.as_ref().is_some_and(|store| store.fork("s-1", "s-2").is_ok()));
+    let listed = store.as_ref().map(SessionStore::list).unwrap_or_default();
+    let told: Vec<(&str, u64)> = listed.iter().map(|saved| (saved.title.as_str(), saved.turns)).collect();
+    assert_eq!(told, [("one", 3), ("one", 3)], "a list tells the same of both");
     let events = store.and_then(|store| store.load("s-2").ok()).unwrap_or_default();
     assert!(!events.is_empty());
     assert!(events.iter().all(|event| match event {

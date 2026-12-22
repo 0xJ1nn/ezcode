@@ -262,6 +262,14 @@ fn sql_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''").replace('\0', ""))
 }
 
+/// What only the lines a summary needs hold. Reading just those is what keeps a long list fast. Inside a
+/// text the quotes would be escaped, so no message can pass for one.
+const TOLD: [&str; 3] = [
+    r#""type":"session.started""#,
+    r#""type":"message.user""#,
+    r#""type":"model.switched""#,
+];
+
 fn summarize_log(path: &Path) -> Option<SessionSummary> {
     let id = path.file_stem()?.to_string_lossy().into_owned();
     let file = fs::File::open(path).ok()?;
@@ -275,6 +283,9 @@ fn summarize_log(path: &Path) -> Option<SessionSummary> {
     let mut title = String::new();
     let mut turns = 0_u64;
     for line in BufReader::new(file).lines().map_while(Result::ok) {
+        if !TOLD.iter().any(|kind| line.contains(kind)) {
+            continue;
+        }
         let Ok(event) = parse_event(line.trim()) else {
             continue;
         };
