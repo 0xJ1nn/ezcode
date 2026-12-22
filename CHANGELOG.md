@@ -54,5 +54,6 @@ version and date, and its text becomes the GitHub release notes.
 - `ez doctor`, `--version` and `--help` work with a mistake in the config file, and doctor shows the mistake. `ez update` says that nothing is released yet. (#128)
 - `ez` stays as fast with thousands of saved sessions as with a few, and says so when a session can no longer be saved. (#137)
 - The model can read the part of a long output it was not shown. `--look mono` works. (#140)
+- Claude on Bedrock and Mistral's models get their reasoning back as well. (#144)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

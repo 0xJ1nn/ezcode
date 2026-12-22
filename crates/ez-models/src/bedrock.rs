@@ -7,6 +7,7 @@ use futures_core::Stream;
 use serde_json::{Value, json};
 
 pub use crate::bedrock_request::bedrock_body;
+use crate::call_input::call_input;
 use crate::http;
 use crate::provider::{Provider, Request};
 use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
@@ -73,6 +74,8 @@ impl Provider for BedrockConverse {
 pub struct BedrockDecoder {
     buffer: Vec<u8>,
     calls: BTreeMap<u64, PendingCall>,
+    /// The text and reasoning blocks as they came, for sending signed reasoning back.
+    blocks: BTreeMap<u64, Value>,
     reply: ReplyEvents,
 }
 
@@ -82,6 +85,7 @@ impl BedrockDecoder {
         Self {
             buffer: Vec::new(),
             calls: BTreeMap::new(),
+            blocks: BTreeMap::new(),
             reply: ReplyEvents::new("bedrock", session_id, message_id),
         }
     }
@@ -121,6 +125,7 @@ impl BedrockDecoder {
             let text = |path: &str| delta.pointer(path).and_then(Value::as_str).unwrap_or_default();
             self.reply.text(text("/text"));
             self.reply.thinking(text("/reasoningContent/text"));
+            self.grow(index("contentBlockDelta"), delta);
             if let Some(input) = delta.pointer("/toolUse/input").and_then(Value::as_str) {
                 let call = self.calls.entry(index("contentBlockDelta")).or_default();
                 call.arguments.push_str(input);
@@ -138,8 +143,45 @@ impl BedrockDecoder {
                 cache_read_tokens: get("cacheReadInputTokens"),
                 cache_write_tokens: get("cacheWriteInputTokens"),
             };
-            self.reply.complete(std::mem::take(&mut self.calls).into_values(), None);
+            self.complete();
         }
+    }
+
+    /// Adds a piece to the block it belongs to.
+    fn grow(&mut self, index: u64, delta: &Value) {
+        let pieces = [
+            ("/text", "/text"),
+            ("/reasoningContent/text", "/reasoningContent/reasoningText/text"),
+            (
+                "/reasoningContent/signature",
+                "/reasoningContent/reasoningText/signature",
+            ),
+            ("/reasoningContent/redactedContent", "/reasoningContent/redactedContent"),
+        ];
+        for (from, to) in pieces {
+            let Some(piece) = delta.pointer(from).and_then(Value::as_str) else {
+                continue;
+            };
+            let mut place = self.blocks.entry(index).or_insert_with(|| json!({}));
+            for key in to.split('/').skip(1) {
+                place = &mut place[key];
+            }
+            let whole = format!("{}{piece}", place.as_str().unwrap_or_default());
+            *place = Value::String(whole);
+        }
+    }
+
+    fn complete(&mut self) {
+        let mut blocks = std::mem::take(&mut self.blocks);
+        let thinks = blocks.values().any(|block| block.get("reasoningContent").is_some());
+        for (index, call) in &self.calls {
+            let input = call_input(&call.arguments);
+            let call = json!({ "toolUseId": call.id, "name": call.name, "input": input });
+            blocks.insert(*index, json!({ "toolUse": call }));
+        }
+        blocks.retain(|_, block| block["text"] != "");
+        let kept = thinks.then(|| Value::Array(blocks.into_values().collect()));
+        self.reply.complete(std::mem::take(&mut self.calls).into_values(), kept);
     }
 }
 

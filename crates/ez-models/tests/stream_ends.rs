@@ -107,6 +107,47 @@ fn a_bedrock_frame_is_known_by_its_header() {
 }
 
 #[test]
+fn bedrock_blocks_are_kept_with_their_signature() {
+    let event = |name: &str, payload: Value| frame(":event-type", name, &payload);
+    let delta = |index: u64, delta: Value| {
+        event(
+            "contentBlockDelta",
+            json!({ "contentBlockIndex": index, "delta": delta }),
+        )
+    };
+    let body = [
+        delta(0, json!({ "reasoningContent": { "text": "h" } })),
+        delta(0, json!({ "reasoningContent": { "text": "m" } })),
+        delta(0, json!({ "reasoningContent": { "signature": "s" } })),
+        delta(1, json!({ "text": "Reading." })),
+        event(
+            "contentBlockStart",
+            json!({ "contentBlockIndex": 2, "start": { "toolUse": { "toolUseId": "t", "name": "read" } } }),
+        ),
+        delta(2, json!({ "toolUse": { "input": "{}" } })),
+        event("messageStop", json!({ "stopReason": "tool_use" })),
+        event("metadata", json!({ "usage": {} })),
+    ]
+    .concat();
+    let mut decoder = BedrockDecoder::new("s", "m");
+    decoder.for_model(ModelId {
+        provider: "bedrock".to_owned(),
+        id: "claude".to_owned(),
+    });
+    let all = events(&mut decoder, &body);
+    let kept = all.iter().find_map(|event| match event {
+        Event::ReplyKept { reply, .. } => Some(reply.clone()),
+        _ => None,
+    });
+    let whole = json!([
+        { "reasoningContent": { "reasoningText": { "text": "hm", "signature": "s" } } },
+        { "text": "Reading." },
+        { "toolUse": { "toolUseId": "t", "name": "read", "input": {} } },
+    ]);
+    assert_eq!(kept, Some(whole));
+}
+
+#[test]
 fn an_error_inside_a_bedrock_stream_is_told() {
     for (name, again) in [("throttlingException", true), ("validationException", false)] {
         let body = frame(":exception-type", name, &json!({ "message": "why" }));
