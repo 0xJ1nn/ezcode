@@ -1,138 +1,86 @@
 //! Shared header bar, footer key bar, and prompt box matching `brand/tui/src/parts.js`.
 
-use ez_core::{Look, Motion, PermissionMode};
-use ez_motion::loaders::braille;
+use ez_core::Look;
 use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::Modifier;
 
-use crate::kit::{fill, keycap, put_right, put_segs, put_str, rounded_box};
+use crate::kit::{fill, keycap, put_right, put_str, rounded_box};
 use crate::layout::SizeTier;
-use crate::store::AppState;
+use crate::store::{AppState, TranscriptItem};
+use crate::styles::bar;
 use crate::theme::{Hue, Palette};
 
 /// Returns the active braille spinner glyph or a quiet dot when motion is off.
 pub fn spin_glyph(state: &AppState) -> String {
-    if state.motion == Motion::Off {
-        "·".to_owned()
-    } else {
-        braille::glyph(state.tick_ms).to_string()
-    }
+    crate::kit::spin_glyph(state.motion, state.tick_ms)
 }
 
-/// Renders the single-row top header as chips and registers its click hit targets.
+/// Renders the single-row top header: brand, folder, branch, errors and needs you.
 pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     let tier = SizeTier::resolve(area.width, state.layout_mode);
     fill(buf, Rect::new(area.x, area.y, area.width, 1), pal.ink());
     let running = matches!(state.member_state, MemberState::Thinking | MemberState::Tool);
-    let tint_acc = pal.tint(Hue::Acc);
-    let mut x = area.x;
+    let mut x = area.x + 1;
     let logo_start = x;
-    x = put_str(buf, x, area.y, 2, " ›", pal.acc_bold().bg(tint_acc));
-    x = put_str(buf, x, area.y, 2, "ez", pal.ink_bold().bg(tint_acc));
-    if running {
-        x = put_str(buf, x, area.y, 1, "▌", pal.acc().bg(tint_acc));
-    } else {
-        x = put_str(buf, x, area.y, 1, " ", pal.text().bg(tint_acc));
-    }
+    x = put_str(buf, x, area.y, 2, "›", pal.acc_bold());
+    x = put_str(buf, x, area.y, 2, "ez", pal.ink_bold());
+    x = put_str(buf, x, area.y, 1, if running { "▌" } else { " " }, pal.acc());
     state.add_hit(
         Rect::new(logo_start, area.y, x.saturating_sub(logo_start), 1),
         "header:logo",
     );
     x += 1;
-    x = draw_folder_chip(buf, x, area.y, state, tier, pal);
-    x += 1;
-    x = draw_crew_dial(buf, x, area.y, state, running, pal);
-    draw_mode_dial(buf, x, area.y, state, pal);
-    let right = right_chips(state, tier, running, pal);
-    put_right(buf, area.x + area.width, area.y, &right);
-    let rw = right.iter().map(|(t, _)| t.chars().count()).sum::<usize>() as u16;
-    let rx = (area.x + area.width).saturating_sub(rw);
-    state.add_hit(Rect::new(rx, area.y, rw, 1), "header:ctx");
-}
-
-fn draw_folder_chip(buf: &mut Buffer, x: u16, y: u16, state: &mut AppState, tier: SizeTier, pal: Palette) -> u16 {
     let folder = if tier == SizeTier::Narrow {
         short_folder(&state.cwd).to_owned()
     } else {
         state.cwd.clone()
     };
-    let text = format!(" {folder} ");
-    let mut cx = put_str(buf, x, y, text.chars().count() as u16, &text, pal.text().bg(pal.s2));
-    let branch = format!("{} ", state.branch);
-    cx = put_str(buf, cx, y, branch.chars().count() as u16, &branch, pal.vio().bg(pal.s2));
-    state.add_hit(Rect::new(x, y, cx.saturating_sub(x), 1), "header:folder");
-    cx
-}
-
-fn draw_crew_dial(buf: &mut Buffer, x: u16, y: u16, state: &mut AppState, running: bool, pal: Palette) -> u16 {
-    let s1 = pal.s1;
-    let start = x;
-    let mut cx = put_str(buf, x, y, 1, " ", pal.text().bg(s1));
-    if running {
-        let spin = spin_glyph(state);
-        let text = format!("{spin} ");
-        cx = put_str(buf, cx, y, 3, &text, pal.acc().bg(s1));
-    } else {
-        cx = put_str(buf, cx, y, 2, "● ", pal.acc().bg(s1));
-    }
-    cx = put_str(buf, cx, y, 4, "Solo", pal.ink().bg(s1));
-    cx = put_str(buf, cx, y, 3, " ▾ ", pal.line().bg(s1));
-    state.add_hit(Rect::new(start, y, cx.saturating_sub(start), 1), "header:crew");
-    cx + 1
-}
-
-fn draw_mode_dial(buf: &mut Buffer, x: u16, y: u16, state: &mut AppState, pal: Palette) -> u16 {
-    let s1 = pal.s1;
-    let mode = match state.permission_mode {
-        PermissionMode::Ask => "Ask",
-        PermissionMode::Build => "Build",
-    };
-    let start = x;
-    let mut cx = put_str(buf, x, y, 1, " ", pal.text().bg(s1));
-    cx = put_str(buf, cx, y, mode.chars().count() as u16, mode, pal.ink().bg(s1));
-    cx = put_str(buf, cx, y, 3, " ▾ ", pal.line().bg(s1));
-    state.add_hit(Rect::new(start, y, cx.saturating_sub(start), 1), "header:mode");
-    cx + 1
-}
-
-fn right_chips(state: &AppState, tier: SizeTier, running: bool, pal: Palette) -> Vec<(String, Style)> {
-    let s1 = pal.s1;
-    let mut right: Vec<(String, Style)> = Vec::new();
-    let gap = (" ".to_owned(), pal.text());
-    if tier == SizeTier::Narrow && running {
-        let word = match state.member_state {
-            MemberState::Thinking => "thinking",
-            MemberState::Tool => "running tool",
-            _ => "ready",
-        };
-        let spin = spin_glyph(state);
-        let hue = match state.member_state {
-            MemberState::Thinking => Hue::Vio,
-            MemberState::Tool => Hue::Ok,
-            MemberState::NeedsYou => Hue::Acc,
-            MemberState::Idle => Hue::Line,
-        };
-        right.push((format!(" {spin} {word} "), pal.fg(pal.hue_color(hue)).bg(s1)));
-        right.push(gap.clone());
-    }
-    if tier != SizeTier::Narrow {
-        right.push((" — tok/s ".to_owned(), pal.warn().bg(s1)));
-        right.push(gap.clone());
-    }
-    right.push((format!(" ${:.2} ", state.cost_usd), pal.ok().bg(s1)));
-    let needs = state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou;
-    if needs {
-        right.push(gap);
-        let label = if tier == SizeTier::Narrow {
-            " ● 1 ".to_owned()
+    let fx = x;
+    x = put_str(buf, x, area.y, folder.chars().count() as u16, &folder, pal.text());
+    state.add_hit(Rect::new(fx, area.y, x.saturating_sub(fx), 1), "header:folder");
+    x += 1;
+    put_str(
+        buf,
+        x,
+        area.y,
+        state.branch.chars().count() as u16,
+        &state.branch,
+        pal.vio(),
+    );
+    let mut right: Vec<(String, ratatui::style::Style)> = Vec::new();
+    let has_error = matches!(state.transcript.last(), Some(TranscriptItem::Error { .. }));
+    if has_error {
+        let text = if tier == SizeTier::Narrow {
+            " ✗ error "
         } else {
-            " ● 1 needs you ".to_owned()
+            " ✗ provider error "
         };
+        right.push((
+            text.to_owned(),
+            pal.err().add_modifier(Modifier::BOLD).bg(pal.tint(Hue::Err)),
+        ));
+        right.push((" ".to_owned(), pal.text()));
+    }
+    let needs = usize::from(state.pending_approval.is_some() || state.member_state == MemberState::NeedsYou);
+    if needs > 0 {
+        let word = if needs > 1 { "need you" } else { "needs you" };
+        let label = format!(" ● {needs} {word} ");
         right.push((label, pal.acc_rev().add_modifier(Modifier::BOLD)));
     }
-    right
+    let right_len = right.iter().map(|(t, _)| t.chars().count()).sum::<usize>() as u16;
+    put_right(buf, area.x + area.width, area.y, &right);
+    if has_error {
+        state.add_hit(
+            Rect::new(area.x + area.width - right_len, area.y, 18.min(right_len), 1),
+            "models:login",
+        );
+    }
+    if needs > 0 {
+        let start = (area.x + area.width).saturating_sub(right_len);
+        state.add_hit(Rect::new(start, area.y, right_len, 1), "header:needs");
+    }
 }
 
 /// Renders the bottom key bar as keycaps, shortening labels then dropping trailing items on narrow widths.
@@ -162,8 +110,16 @@ pub fn draw_keys(buf: &mut Buffer, area: Rect, items: &[(&str, &str, &str)], sta
     }
 }
 
-/// Renders the bottom prompt box (`ez ›`) with mode/model footer hints.
-pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &AppState, pal: Palette) -> u16 {
+/// Renders the bottom prompt box (`ez ›`) with the dials in its edge when the bar style asks for it.
+pub fn draw_prompt(
+    buf: &mut Buffer,
+    x: u16,
+    bottom_y: u16,
+    width: u16,
+    state: &mut AppState,
+    pal: Palette,
+    home: bool,
+) -> u16 {
     let lines: Vec<&str> = if state.input.is_empty() {
         vec![""]
     } else {
@@ -189,10 +145,12 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
             put_str(buf, inner.x + 6, cy, 1, "▌", accent);
             let ph = if needs {
                 "y to allow, or type to reply"
+            } else if home && !state.sessions.is_empty() {
+                "ask for anything, or press enter to resume the first session"
             } else if state.member_state == MemberState::Idle {
-                "ask, or / for commands"
+                "ask for anything"
             } else {
-                "type to queue the next prompt"
+                "type to add to the queue"
             };
             put_str(
                 buf,
@@ -220,37 +178,37 @@ pub fn draw_prompt(buf: &mut Buffer, x: u16, bottom_y: u16, width: u16, state: &
         }
     }
     let foot_y = y + h - 1;
-    let mode = match state.permission_mode {
-        PermissionMode::Ask => "Ask",
-        PermissionMode::Build => "Build",
-    };
-    let mut left: Vec<(String, Style)> = vec![
-        (" ".to_owned(), pal.text()),
-        ("Solo".to_owned(), pal.dim()),
-        (" · ".to_owned(), pal.line()),
-        (mode.to_owned(), pal.dim()),
-    ];
-    if width >= 70 {
-        left.push((" · ".to_owned(), pal.line()));
-        left.push((state.model.id.clone(), pal.dim()));
+    if bar::STYLES.look(&state.styles).in_prompt() && !home {
+        let dials = bar::dials(state);
+        let segs = bar::dial_words(&dials, " · ", pal);
+        let mut cx = x + 2;
+        let mut dial_idx = 0usize;
+        for (text, style) in segs {
+            let len = text.chars().count() as u16;
+            if dial_idx > 0 && text == " · " {
+                put_str(buf, cx, foot_y, len, &text, style);
+                cx += len;
+                continue;
+            }
+            put_str(buf, cx, foot_y, len, &text, style);
+            if let Some(dial) = dials.get(dial_idx) {
+                state.add_hit(Rect::new(cx, foot_y, len, 1), format!("bar:{}", dial.id));
+            }
+            cx += len;
+            dial_idx += 1;
+        }
     }
-    left.push((" ".to_owned(), pal.text()));
-    put_segs(buf, x + 2, foot_y, width.saturating_sub(4), &left);
-    let hint = if needs {
-        ("y", " allow")
-    } else if state.member_state == MemberState::Idle {
-        ("⏎", " send")
-    } else {
-        ("⏎", " queue")
-    };
-    let hint_segs = [
-        (" ".to_owned(), pal.text()),
-        (hint.0.to_owned(), pal.key()),
-        (hint.1.to_owned(), pal.line()),
-        (" ".to_owned(), pal.text()),
-    ];
-    put_right(buf, x + width - 2, foot_y, &hint_segs);
     h
+}
+
+/// Height of the prompt box for the current input.
+pub fn prompt_height(state: &AppState) -> u16 {
+    let lines = if state.input.is_empty() {
+        1
+    } else {
+        state.input.split('\n').count() as u16
+    };
+    (lines + 2).min(7)
 }
 
 fn short_folder(cwd: &str) -> &str {

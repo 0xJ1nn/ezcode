@@ -1,6 +1,6 @@
 //! Style assertions for framed items, diff tints, user cards and session bars.
 
-use ez_core::Look;
+use ez_core::{Look, ToolsStyle};
 use ez_protocol::{MemberState, ModelId};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem};
@@ -59,16 +59,19 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
     let mut state = state_with(
         vec![TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
-            name: "read".to_owned(),
+            name: "search".to_owned(),
             arg: "billing/webhooks.ts".to_owned(),
-            output: None,
+            output: Some("ok".to_owned()),
             failed: false,
+            started_ms: 0,
+            ended_ms: Some(1000),
         }],
         Look::Void,
     );
+    state.styles.tools = ToolsStyle::Framed;
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
-    let y = find_row(&buf, "read").unwrap_or_default();
+    let y = find_row(&buf, "search").unwrap_or_default();
     let x0 = find_x(&buf, y, "╭").unwrap_or_default();
     assert_eq!(symbol(&buf, x0, y), "╭");
     assert_eq!(style(&buf, x0, y).fg, Some(pal.edge(Hue::Cyan)));
@@ -76,7 +79,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
 }
 
 #[test]
-fn diff_add_row_has_tint_across_the_width() {
+fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
     let mut state = state_with(
         vec![TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
@@ -84,18 +87,17 @@ fn diff_add_row_has_tint_across_the_width() {
             arg: "billing/webhooks.ts".to_owned(),
             output: Some("- old line\n+ new line\n same line".to_owned()),
             failed: false,
+            started_ms: 0,
+            ended_ms: Some(1000),
         }],
         Look::Void,
     );
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
-    let top = find_row(&buf, "full diff").unwrap_or_default();
-    let x0 = find_x(&buf, top, "╭").unwrap_or_default();
-    let x1 = find_x(&buf, top, "╮").unwrap_or_default();
     let y = find_row(&buf, "new line").unwrap_or_default();
-    for x in (x0 + 1)..x1 {
-        assert_eq!(style(&buf, x, y).bg, Some(pal.tint(Hue::Add)), "x={x}");
-    }
+    let text_x = find_x(&buf, y, "n").unwrap_or_default();
+    assert_eq!(style(&buf, text_x, y).bg, Some(pal.tint(Hue::Add)));
+    assert_ne!(style(&buf, 0, y).bg, Some(pal.tint(Hue::Add)));
 }
 
 #[test]
@@ -131,6 +133,9 @@ fn session_frames_never_draw_a_left_bar() {
                     TranscriptItem::Thinking {
                         at: "14:02".to_owned(),
                         text: "retries come from the provider".to_owned(),
+                        started_ms: 0,
+                        ended_ms: Some(1000),
+                        open: false,
                     },
                     TranscriptItem::Tool {
                         call_id: "c-1".to_owned(),
@@ -138,6 +143,8 @@ fn session_frames_never_draw_a_left_bar() {
                         arg: "npm test".to_owned(),
                         output: Some("ok".to_owned()),
                         failed: false,
+                        started_ms: 0,
+                        ended_ms: Some(1000),
                     },
                     TranscriptItem::Reply {
                         at: "14:02".to_owned(),

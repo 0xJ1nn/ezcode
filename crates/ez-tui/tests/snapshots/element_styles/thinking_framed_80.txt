@@ -1,0 +1,12 @@
+╭─ ⠴ Thinking ────────────────────────────────────────────────────────── 4.2s ─╮
+│ Retries come from the provider resending the same event. If the handler      │
+│ records each event id before doing any work, a resend can return early. The  │
+│ signature is checked before parse, and event ids live in webhook_events,     │
+│ unique per provider.                                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+                                                                                
+▸ thought                                                                   4.2s
+                                                                                
+                                                                                
+                                                                                
+                                                                                

@@ -7,6 +7,7 @@ pub mod kit;
 pub mod layout;
 pub mod screens;
 pub mod store;
+pub mod styles;
 pub mod theme;
 
 pub use app::{TuiBridge, run_tui, run_tui_with_bridge};

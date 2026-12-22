@@ -1,0 +1,12 @@
+⠴ Thinking  …der resending the same event. If the handler records each      4.2s
+                                                                                
+▸ thought  Retries come from the provider resending the same event. …       4.2s
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                

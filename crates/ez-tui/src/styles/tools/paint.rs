@@ -1,0 +1,116 @@
+//! Palette mapping and shared drawing helpers for tool styles.
+
+use ratatui::style::{Color, Modifier, Style};
+
+use crate::kit::{FrameRow, Segs, seg_len, spin_glyph};
+use crate::styles::DrawCtx;
+use crate::styles::tools::{Mark, Surface, Tone, ToolLine, ToolView};
+use crate::theme::{Hue, Palette};
+
+/// Maps a semantic tone to a palette style.
+pub(crate) fn tone_style(tone: Tone, hue: Hue, pal: Palette) -> Style {
+    match tone {
+        Tone::Text => pal.text(),
+        Tone::Ink => pal.ink(),
+        Tone::InkBold => pal.ink_bold(),
+        Tone::Dim => pal.dim(),
+        Tone::Soft => pal.soft(),
+        Tone::Line => pal.line(),
+        Tone::Acc => pal.acc(),
+        Tone::Ok => pal.ok(),
+        Tone::Warn => pal.warn(),
+        Tone::Err => pal.err(),
+        Tone::Vio => pal.vio(),
+        Tone::Rose => pal.rose(),
+        Tone::Cyan => pal.cyan(),
+        Tone::Add => pal.add(),
+        Tone::Del => pal.del(),
+        Tone::Hue => pal.fg(pal.hue_color(hue)),
+        Tone::DimItalic => pal.dim().add_modifier(Modifier::ITALIC),
+        Tone::DimUnderline => pal.dim().add_modifier(Modifier::UNDERLINED),
+        Tone::AccUnderline => pal.acc().add_modifier(Modifier::UNDERLINED),
+        Tone::Key => pal.key(),
+    }
+}
+
+/// Styles a tool line's runs with the palette.
+pub(crate) fn styled(line: &ToolLine, hue: Hue, pal: Palette) -> Segs {
+    line.segs
+        .iter()
+        .map(|(text, tone)| (text.clone(), tone_style(*tone, hue, pal)))
+        .collect()
+}
+
+/// Resolves a line surface to a palette colour.
+pub(crate) fn surface_color(surface: Option<Surface>, pal: Palette) -> Option<Color> {
+    match surface {
+        Some(Surface::S1) => Some(pal.s1),
+        Some(Surface::Tint(hue)) => Some(pal.tint(hue)),
+        Some(Surface::Faint(hue)) => Some(pal.faint(hue)),
+        None => None,
+    }
+}
+
+/// Converts view lines into framed rows.
+pub(crate) fn frame_rows(view: &ToolView, pal: Palette) -> Vec<FrameRow> {
+    view.lines
+        .iter()
+        .map(|line| FrameRow {
+            segs: styled(line, view.hue, pal),
+            bg: surface_color(line.bg, pal),
+        })
+        .collect()
+}
+
+/// State mark character for a style.
+pub(crate) fn mark_char(view: &ToolView, ctx: &DrawCtx, tree: bool) -> char {
+    match view.mark {
+        Mark::Run => spin_glyph(ctx.motion, ctx.tick_ms).chars().next().unwrap_or('·'),
+        Mark::Fail if tree => '●',
+        Mark::Fail => '✗',
+        Mark::Ok if tree => '●',
+        Mark::Ok => '✓',
+    }
+}
+
+/// Added and deleted counts as styled runs.
+pub(crate) fn counts(view: &ToolView, pal: Palette) -> Segs {
+    let Some(add) = view.add else {
+        return Vec::new();
+    };
+    let mut out = vec![(format!("  +{add}"), pal.add().add_modifier(Modifier::BOLD))];
+    if let Some(del) = view.del
+        && del > 0
+    {
+        out.push((format!(" −{del}"), pal.del().add_modifier(Modifier::BOLD)));
+    }
+    out
+}
+
+/// Result summary and duration as styled runs.
+pub(crate) fn result_segs(view: &ToolView, pal: Palette) -> Segs {
+    let mut out = Vec::new();
+    if let Some(result) = &view.result {
+        let style = if view.hue == Hue::Err { pal.err() } else { pal.text() };
+        out.push((format!("{result}  "), style));
+    }
+    if let Some(d) = &view.d {
+        out.push((d.clone(), pal.line()));
+    }
+    out
+}
+
+/// Link label and target as styled runs.
+pub(crate) fn link_segs(view: &ToolView, pal: Palette, style: Style) -> Segs {
+    match view.link {
+        Some((label, _)) => vec![(label.to_owned(), style), ("  ".to_owned(), pal.text())],
+        None => Vec::new(),
+    }
+}
+
+/// Cells left for the argument once everything else on the line has its place.
+pub(crate) fn arg_room(view: &ToolView, width: u16, pal: Palette, lead: usize) -> usize {
+    let link = view.link.map_or(0, |(label, _)| label.chars().count() + 2);
+    let taken = lead + seg_len(&counts(view, pal)) + seg_len(&result_segs(view, pal)) + link + 4;
+    usize::from(width).saturating_sub(taken).max(8)
+}

@@ -273,3 +273,93 @@ async fn turn_loop_runs_tool_logs_jsonl_indexes_sqlite_and_rewinds() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn element_styles_config_defaults_partial_unknown_and_schema() {
+    let defaults = Config::default().styles;
+    assert_eq!(defaults.tabs, ez_core::TabsStyle::Underline);
+    assert_eq!(defaults.bar, ez_core::BarStyle::Chips);
+    assert_eq!(defaults.tokens, ez_core::TokensStyle::Bar);
+    assert_eq!(defaults.tools, ez_core::ToolsStyle::Tree);
+    assert_eq!(defaults.thinking, ez_core::ThinkingStyle::Fading);
+
+    let root = temp_dir("styles-config");
+    let user_cfg = root.join("user.jsonc");
+    let proj_dir = root.join("proj");
+    let _ = std::fs::create_dir_all(proj_dir.join(".ezcode"));
+    let _ = std::fs::write(
+        &user_cfg,
+        "{\n  \"look\": \"paper\",\n  \"styles\": { \"bar\": \"labels\" },\n}\n",
+    );
+    let _ = std::fs::write(
+        proj_dir.join(".ezcode/config.jsonc"),
+        "{\n  \"styles\": { \"tabs\": \"boxes\" },\n}\n",
+    );
+    let cfg = Config::load(Some(&user_cfg), &proj_dir);
+    assert!(cfg.is_ok(), "{cfg:?}");
+    if let Ok(cfg) = cfg {
+        assert_eq!(cfg.look, Look::Paper);
+        assert_eq!(cfg.styles.tabs, ez_core::TabsStyle::Boxes);
+        assert_eq!(cfg.styles.bar, ez_core::BarStyle::Labels);
+        assert_eq!(cfg.styles.tokens, ez_core::TokensStyle::Bar);
+        assert_eq!(cfg.styles.tools, ez_core::ToolsStyle::Tree);
+        assert_eq!(cfg.styles.thinking, ez_core::ThinkingStyle::Fading);
+        let saved = serde_json::to_value(&cfg);
+        assert!(saved.is_ok(), "styles config serializes");
+        if let Ok(saved) = saved {
+            let back = serde_json::from_value::<Config>(saved);
+            assert!(back.is_ok(), "styles config round trips");
+            if let Ok(back) = back {
+                assert_eq!(back, cfg);
+            }
+        }
+    }
+
+    let bad = root.join("bad.jsonc");
+    let empty_proj = root.join("empty-proj");
+    let _ = std::fs::create_dir_all(&empty_proj);
+    let _ = std::fs::write(&bad, "{\"styles\": {\"tabs\": \"sparkle\"}}");
+    let err = Config::load(Some(&bad), &empty_proj);
+    assert!(matches!(err, Err(ez_core::ConfigError::Parse { .. })), "{err:?}");
+
+    let schema = Config::json_schema();
+    assert_eq!(schema["properties"]["styles"]["$ref"], "#/$defs/StyleChoices");
+    let defs = &schema["$defs"];
+    let styles = &defs["StyleChoices"]["properties"];
+    for (element, def_name, values) in [
+        (
+            "tabs",
+            "TabsStyle",
+            ["folder", "blocks", "underline", "numbers", "boxes"].as_slice(),
+        ),
+        (
+            "bar",
+            "BarStyle",
+            ["chips", "mode", "words", "labels", "prompt"].as_slice(),
+        ),
+        (
+            "tokens",
+            "TokensStyle",
+            ["line", "chips", "bar", "trace", "ledger"].as_slice(),
+        ),
+        (
+            "tools",
+            "ToolsStyle",
+            ["framed", "tree", "cards", "columns", "badges"].as_slice(),
+        ),
+        (
+            "thinking",
+            "ThinkingStyle",
+            ["full", "ticker", "framed", "fading"].as_slice(),
+        ),
+    ] {
+        assert_eq!(styles[element]["$ref"], format!("#/$defs/{def_name}"));
+        let list = defs[def_name]["oneOf"].as_array();
+        assert!(list.is_some(), "{def_name} has no oneOf values");
+        if let Some(list) = list {
+            let names: Vec<&str> = list.iter().filter_map(|v| v["const"].as_str()).collect();
+            assert_eq!(names, values, "{element}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(root);
+}

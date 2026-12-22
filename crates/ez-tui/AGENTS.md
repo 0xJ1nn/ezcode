@@ -19,3 +19,15 @@ Layer 4, the full-screen terminal UI on ratatui and crossterm: the transcript, t
 - Screens are ported from the design, cell by cell, in the ez dark, ez light, ez mono and 16-colour looks.
 - Every action is a command in the registry, with a key, a click target and a palette entry.
 - A screen test renders into ratatui's `TestBackend` and compares the frame, as text, with a checked-in snapshot.
+
+## Adding an element style
+
+Tabs, the bottom bar, tokens, tools and thinking each own a module under `src/styles/`. A style is one unit struct in its own file implementing the element's trait. The element's `mod.rs` builds the plain view struct from app state and keeps `STYLES`, the table that ties each config value to its name in Settings and its drawing code.
+
+Adding a style takes three edits:
+
+1. One variant in the element's enum in `crates/ez-core/src/styles.rs`.
+2. One new file under `crates/ez-tui/src/styles/<element>/`.
+3. One row in that element's `STYLES` table.
+
+No other code names a style: screens call `STYLES.look(..)`, Settings walks `ELEMENTS`, and facts another part needs are trait methods.

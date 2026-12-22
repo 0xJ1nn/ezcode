@@ -71,8 +71,10 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             call_id: "c-1".to_owned(),
             name: "edit".to_owned(),
             arg: "billing/webhooks.rs".to_owned(),
-            output: Some("  const evt = parse(body)\n- if (!evt) return\n+ if (await seen(evt.id)) return ok()\n+ await remember(evt.id)".to_owned()),
+            output: Some("@@ -38,2 +38,3 @@\n   const evt = parse(body)\n- if (!evt) return\n+ if (await seen(evt.id)) return ok()\n+ await remember(evt.id)".to_owned()),
             failed: false,
+            started_ms: 0,
+            ended_ms: Some(1000),
         },
         TranscriptItem::Reply {
             at: "14:02".to_owned(),
@@ -289,7 +291,11 @@ fn interactive_dialogs_emit_expected_actions() {
     state.screen = Screen::Loaders;
     state.selected = 0;
     handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert_eq!(state.stage_loader, 0);
+    assert_eq!(
+        state.screen,
+        Screen::Loaders,
+        "the gallery is a preview; enter picks nothing"
+    );
 
     state.screen = Screen::Rewind;
     state.selected = 0;

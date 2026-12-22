@@ -170,6 +170,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
             provider,
             model,
             onboarded,
+            styles,
         } => {
             state.cfg.look = look;
             state.cfg.motion = motion;
@@ -180,6 +181,7 @@ fn handle_action(state: &mut WorkerState, action: UiAction) {
             state.cfg.provider = provider;
             state.cfg.model = model;
             state.cfg.onboarded = onboarded;
+            state.cfg.styles = styles;
             if let Some(path) = Config::user_path() {
                 match state.cfg.save(&path) {
                     Ok(()) => {}
@@ -379,12 +381,9 @@ fn delete_session(state: &WorkerState, id: &str) {
 
 fn push_sessions_list(state: &WorkerState) {
     if let Some(store) = &state.store {
-        let list = store
-            .list()
-            .into_iter()
-            .map(|s| (s.id, s.title, s.model, s.turns))
-            .collect();
-        let _ = state.updates.send(UiUpdate::Sessions(list));
+        let _ = state
+            .updates
+            .send(UiUpdate::Sessions(crate::saved_sessions::saved_sessions(store)));
     }
 }
 

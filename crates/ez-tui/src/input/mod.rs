@@ -7,7 +7,7 @@ use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId};
 use crate::input::actions::{advance_onboarding, handle_screen_key};
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen, TranscriptItem, UiAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -244,6 +244,64 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
             };
             if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
                 state.run_command(spec.id);
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("style:") {
+                if let Some((element, style)) = rest.split_once(':')
+                    && let (Ok(element), Ok(style)) = (element.parse::<usize>(), style.parse::<usize>())
+                    && let Some(element) = crate::styles::ELEMENTS.get(element)
+                    && element.choose(&mut state.styles, style)
+                {
+                    let save = state.save_config_action();
+                    state.push_action(save);
+                }
+                return;
+            }
+            if let Some(id) = target.strip_prefix("home:session:") {
+                state.push_action(UiAction::ResumeSession(id.to_owned()));
+                state.screen = Screen::Session;
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("think:") {
+                if let Ok(index) = rest.parse::<usize>()
+                    && let Some(TranscriptItem::Thinking { open, .. }) = state.transcript.get_mut(index)
+                {
+                    *open = !*open;
+                }
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("tab:hidden:") {
+                let _ = rest;
+                state.run_command(CommandId::Sessions);
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("tab:") {
+                if let Ok(index) = rest.parse::<usize>()
+                    && index != state.current_tab
+                    && let Some(open) = state.open_sessions.get(index)
+                    && !open.id.is_empty()
+                {
+                    let id = open.id.clone();
+                    state.push_action(UiAction::ResumeSession(id));
+                    state.screen = Screen::Session;
+                }
+                return;
+            }
+            if target == "bar:mode" {
+                state.permission_mode = match state.permission_mode {
+                    ez_core::PermissionMode::Ask => ez_core::PermissionMode::Build,
+                    ez_core::PermissionMode::Build => ez_core::PermissionMode::Ask,
+                };
+                let mode = state.permission_mode;
+                state.push_action(UiAction::SetMode(mode));
+                return;
+            }
+            if target == "bar:model" {
+                state.run_command(CommandId::Models);
+                return;
+            }
+            if target == "header:needs" {
+                state.screen = Screen::Session;
                 return;
             }
             match target.as_str() {

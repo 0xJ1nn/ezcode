@@ -620,6 +620,7 @@ dependencies = [
  "ez-motion",
  "ez-protocol",
  "ratatui",
+ "serde_json",
  "tokio",
 ]
 

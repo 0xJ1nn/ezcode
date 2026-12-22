@@ -3,11 +3,11 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_core::{ApprovalReply, LayoutMode, Look, Motion, PermissionMode};
 use ez_models::{Catalog, switch_model};
-use ez_motion::ALL;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
 use crate::store::{AppState, Screen, TranscriptItem, UiAction};
+use crate::styles::ELEMENTS;
 
 /// Providers displayed on the Login and Models screens in consistent order.
 pub const PROVIDERS: &[(&str, &str)] = &[
@@ -67,13 +67,6 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         }
         (Screen::Rewind, KeyCode::Enter) => {
             activate_rewind(state);
-            true
-        }
-        (Screen::Loaders, KeyCode::Enter) => {
-            let idx = state.selected % ALL.len();
-            state.stage_loader = idx;
-            state.toast = Some((format!("stage loader: {}", ALL[idx].label), None, false));
-            state.screen = Screen::Session;
             true
         }
         (Screen::Sessions, KeyCode::Enter) => {
@@ -198,7 +191,7 @@ fn handle_approval_key(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Char('n') => ApprovalReply::Deny,
         _ => return false,
     };
-    state.pending_approval = None;
+    state.close_approval();
     state.push_action(UiAction::Approve(reply));
     true
 }
@@ -222,7 +215,14 @@ fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
 }
 
 fn toggle_setting(state: &mut AppState) {
-    match state.selected % 6 {
+    if state.selected >= 6 {
+        if let Some(element) = ELEMENTS.get(state.selected - 6) {
+            element.cycle(&mut state.styles);
+        }
+        save_settings(state);
+        return;
+    }
+    match state.selected {
         0 => {
             state.look = match state.look {
                 Look::Void => Look::Paper,
@@ -254,6 +254,10 @@ fn toggle_setting(state: &mut AppState) {
             };
         }
     }
+    save_settings(state);
+}
+
+fn save_settings(state: &mut AppState) {
     let save = state.save_config_action();
     state.push_action(save);
     state.toast = Some(("settings saved".to_owned(), Some("config.jsonc".to_owned()), false));

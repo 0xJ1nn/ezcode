@@ -3,75 +3,65 @@
 use ez_core::{Look, Motion};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 
-use crate::kit::{FrameCtx, FrameRow, FrameSpec, draw_frame, fill, put_segs_on};
-use crate::screens::header::spin_glyph;
+use crate::kit::{
+    Block, FrameBlock, FrameCtx, FrameRow, FrameSpec, Line, RuleLine, Segs, draw_frame, plain, put_segs, put_segs_on,
+    put_str, tint_rect,
+};
 use crate::screens::transcript_markdown::{MdBlock, code_line, inline_segs, parse_markdown, wrap_segs};
 use crate::store::{AppState, TranscriptItem};
+use crate::styles::DrawCtx;
+use crate::styles::{thinking, tokens};
 use crate::theme::{Hue, Palette};
 
-pub(super) type Segs = Vec<(String, Style)>;
-
-pub(super) struct Line {
-    segs: Segs,
-    bg: Option<Color>,
-    pad: u16,
-}
-
-pub(super) struct FrameBlock {
-    pub(super) edge: Color,
-    pub(super) fill: Option<Color>,
-    pub(super) title: Segs,
-    pub(super) right: Segs,
-    pub(super) rows: Vec<FrameRow>,
-    pub(super) sweep: Option<Color>,
-}
-
-pub(super) enum Block {
-    Line(Line),
-    Frame(FrameBlock),
-}
-
-impl Block {
-    fn height(&self) -> usize {
-        match self {
-            Block::Line(_) => 1,
-            Block::Frame(frame) => frame.rows.len() + 2,
-        }
-    }
-}
-
-pub(super) struct RenderCtx<'a> {
+pub(super) struct RenderCtx {
     pub(super) w: usize,
     pub(super) timestamps: bool,
-    pub(super) spin: &'a str,
     pub(super) tick_ms: u64,
     pub(super) motion: Motion,
 }
 
 /// Renders transcript items bottom-up inside `area`, returning `(total_lines, view_rows, start_offset)`.
-pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) -> (usize, usize, usize) {
-    let spin = spin_glyph(state);
+pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) -> (usize, usize, usize) {
     let ctx = RenderCtx {
         w: usize::from(area.width).max(1),
         timestamps: state.timestamps,
-        spin: &spin,
         tick_ms: state.tick_ms,
         motion: state.motion,
     };
     let mut blocks: Vec<Block> = Vec::new();
-    for (idx, item) in state.transcript.iter().enumerate() {
-        if idx > 0 {
-            blocks.push(plain(Vec::new()));
+    let mut block_hits: Vec<(usize, String)> = Vec::new();
+    {
+        let draw_ctx = DrawCtx {
+            buf: &mut *buf,
+            pal,
+            width: area.width,
+            tick_ms: state.tick_ms,
+            motion: state.motion,
+        };
+        for (idx, item) in state.transcript.iter().enumerate() {
+            if idx > 0 {
+                blocks.push(plain(Vec::new()));
+            }
+            let start_block = blocks.len();
+            render_item(&mut blocks, item, state, &ctx, pal, &draw_ctx);
+            if matches!(item, TranscriptItem::Thinking { .. }) && blocks.len() > start_block {
+                block_hits.push((start_block, format!("think:{idx}")));
+            }
         }
-        render_item(&mut blocks, item, &ctx, pal);
+        if state.turn_active && state.pending_approval.is_none() {
+            if !blocks.is_empty() {
+                blocks.push(plain(Vec::new()));
+            }
+            blocks.extend(tokens::run_blocks(state, area.width, &draw_ctx));
+        }
     }
     if let Some(ask) = &state.pending_approval {
         if !blocks.is_empty() {
             blocks.push(plain(Vec::new()));
         }
-        render_approval(&mut blocks, &ask.summary, ask.untrusted, pal);
+        super::transcript_approval::render_approval(&mut blocks, &ask.summary, ask.untrusted, pal);
     }
     let total: usize = blocks.iter().map(Block::height).sum();
     let view = usize::from(area.height);
@@ -80,13 +70,26 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &AppState, pal: Pale
     let start = max_off.saturating_sub(off);
     let end = start.saturating_add(view);
     let mut row = 0usize;
-    for block in &blocks {
+    for (block_index, block) in blocks.iter().enumerate() {
         let height = block.height();
+        if row >= start
+            && row < end
+            && let Some((_, target)) = block_hits.iter().find(|(index, _)| *index == block_index)
+        {
+            state.add_hit(
+                Rect::new(area.x, area.y + (row - start) as u16, area.width, 1),
+                target.clone(),
+            );
+        }
         match block {
             Block::Line(line) if row >= start && row < end => {
                 draw_plain_line(buf, area, area.y + (row - start) as u16, line, pal);
             }
             Block::Line(_) => {}
+            Block::Rule(rule) if row >= start && row < end => {
+                draw_rule(buf, area, area.y + (row - start) as u16, rule, pal);
+            }
+            Block::Rule(_) => {}
             Block::Frame(frame) => {
                 let y = i32::from(area.y) + (row as i32 - start as i32);
                 let spec = FrameSpec {
@@ -112,42 +115,73 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &AppState, pal: Pale
     (total, view, start)
 }
 
+fn draw_rule(buf: &mut Buffer, area: Rect, y: u16, rule: &RuleLine, pal: Palette) {
+    let left_len = rule.left.iter().map(|(t, _)| t.chars().count()).sum::<usize>();
+    let right_len = rule.right.iter().map(|(t, _)| t.chars().count()).sum::<usize>();
+    let reserved =
+        if rule.left.is_empty() { 0 } else { left_len + 4 } + if rule.right.is_empty() { 0 } else { right_len + 4 };
+    let n = usize::from(area.width).saturating_sub(reserved);
+    let mut cx = area.x;
+    if !rule.left.is_empty() {
+        cx = put_str(buf, cx, y, area.width, "── ", pal.rule());
+        cx = put_segs(buf, cx, y, area.width, &rule.left);
+        cx = put_str(buf, cx, y, area.width, " ", pal.rule());
+    }
+    let rule_style = pal.rule();
+    cx = put_str(buf, cx, y, area.width, &"─".repeat(n), rule_style);
+    if !rule.right.is_empty() {
+        cx = put_str(buf, cx, y, area.width, " ", rule_style);
+        cx = put_segs(buf, cx, y, area.width, &rule.right);
+        let _ = put_str(buf, cx, y, area.width, " ──", rule_style);
+    }
+}
+
 fn draw_plain_line(buf: &mut Buffer, area: Rect, y: u16, line: &Line, pal: Palette) {
     let tinted = line.bg.filter(|_| pal.look != Look::Term16);
-    if let Some(color) = tinted {
-        fill(buf, Rect::new(area.x, y, area.width, 1), pal.text().bg(color));
-    }
-    if line.segs.is_empty() {
-        return;
-    }
     let pad = line.pad.min(area.width / 2);
     let width = area.width.saturating_sub(pad * 2);
-    put_segs_on(buf, area.x + pad, y, width, &line.segs, tinted, pal.bg);
+    put_segs_on(buf, area.x + pad, y, width, &line.segs, None, pal.bg);
+    if let Some(color) = tinted {
+        let from = line.from.min(area.width);
+        tint_rect(
+            buf,
+            Rect::new(area.x + from, y, area.width.saturating_sub(from), 1),
+            color,
+        );
+    }
 }
 
-pub(super) fn plain(segs: Segs) -> Block {
-    Block::Line(Line { segs, bg: None, pad: 0 })
-}
-
-fn render_item(blocks: &mut Vec<Block>, item: &TranscriptItem, ctx: &RenderCtx, pal: Palette) {
+fn render_item(
+    blocks: &mut Vec<Block>,
+    item: &TranscriptItem,
+    state: &AppState,
+    ctx: &RenderCtx,
+    pal: Palette,
+    draw_ctx: &DrawCtx,
+) {
     match item {
         TranscriptItem::User { at, text } => render_user(blocks, at, text, ctx, pal),
-        TranscriptItem::Thinking { at, text } => render_thinking(blocks, at, text, ctx, pal),
+        TranscriptItem::Thinking { .. } => {
+            if let Some(blocks_out) = thinking::blocks_for(state, item, draw_ctx.width, draw_ctx) {
+                blocks.extend(blocks_out);
+            }
+        }
         TranscriptItem::Reply { at, text } => render_reply(blocks, at, text, ctx, pal),
-        TranscriptItem::Tool {
-            name,
-            arg,
-            output,
-            failed,
-            ..
-        } => super::transcript_tools::render_tool(blocks, name, arg, output.as_deref(), *failed, ctx, pal),
+        TranscriptItem::Tool { .. } => {
+            blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
+        }
         TranscriptItem::Notice { text } => {
             let mut segs = vec![("· ".to_owned(), pal.line())];
             segs.extend(inline_segs(text, pal.soft(), pal));
             blocks.push(plain(segs));
         }
         TranscriptItem::Error { message, retryable } => {
-            render_error(blocks, message, *retryable, pal);
+            super::transcript_approval::render_error(blocks, message, *retryable, pal);
+        }
+        TranscriptItem::TurnEnd { .. } => {
+            if let Some(end) = tokens::end_blocks(state, item, draw_ctx.width, draw_ctx) {
+                blocks.extend(end);
+            }
         }
     }
 }
@@ -187,6 +221,7 @@ fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, p
             segs,
             bg: Some(pal.s2),
             pad: 2,
+            from: 0,
         })
     };
     blocks.push(card(Vec::new()));
@@ -194,21 +229,6 @@ fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, p
         blocks.push(card(segs));
     }
     blocks.push(card(Vec::new()));
-}
-
-fn render_thinking(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
-    let italic = pal.vio().add_modifier(Modifier::ITALIC);
-    let head = lr(
-        vec![("Thinking".to_owned(), italic)],
-        right_time(at, ctx.timestamps),
-        pal.line(),
-        ctx.w,
-        pal,
-    );
-    blocks.push(plain(head));
-    for line in wrap_segs(&[(text.to_owned(), italic)], ctx.w.saturating_sub(2), 2, pal) {
-        blocks.push(plain(line));
-    }
 }
 
 fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
@@ -280,103 +300,4 @@ fn render_md_block(blocks: &mut Vec<Block>, block: &MdBlock, ctx: &RenderCtx, pa
             }));
         }
     }
-}
-
-fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bool, pal: Palette) {
-    let title = vec![("✗ ".to_owned(), pal.err()), ("error".to_owned(), pal.ink_bold())];
-    let mut rows = vec![FrameRow {
-        segs: vec![(message.to_owned(), pal.soft())],
-        bg: None,
-    }];
-    if retryable {
-        rows.push(FrameRow {
-            segs: Vec::new(),
-            bg: None,
-        });
-        rows.push(FrameRow {
-            segs: retry_chips(pal),
-            bg: None,
-        });
-    }
-    blocks.push(Block::Frame(FrameBlock {
-        edge: pal.err,
-        fill: Some(pal.faint(Hue::Err)),
-        title,
-        right: Vec::new(),
-        rows,
-        sweep: None,
-    }));
-}
-
-fn retry_chips(pal: Palette) -> Segs {
-    vec![
-        (" r retry now ".to_owned(), pal.acc_rev().add_modifier(Modifier::BOLD)),
-        (" ".to_owned(), pal.text()),
-        (" m ".to_owned(), pal.ink().bg(pal.s3)),
-        (" ".to_owned(), pal.text()),
-        ("switch model".to_owned(), pal.dim()),
-        (" ".to_owned(), pal.text()),
-    ]
-}
-
-fn render_approval(blocks: &mut Vec<Block>, summary: &str, untrusted: bool, pal: Palette) {
-    let title = vec![
-        ("● ".to_owned(), pal.acc()),
-        ("solo".to_owned(), pal.ink_bold()),
-        ("  ".to_owned(), pal.text()),
-        (" builder ".to_owned(), pal.acc().bg(pal.tint(Hue::Acc))),
-        ("  needs you".to_owned(), pal.acc_bold()),
-    ];
-    let right = vec![("waiting 0:00".to_owned(), pal.acc())];
-    let mut rows = vec![FrameRow {
-        segs: vec![
-            ("wants to run ".to_owned(), pal.soft()),
-            (format!(" {summary} "), pal.ink_bold().bg(pal.s3)),
-        ],
-        bg: None,
-    }];
-    if untrusted {
-        rows.push(FrameRow {
-            segs: vec![("untrusted content · always asks".to_owned(), pal.dim())],
-            bg: None,
-        });
-    }
-    rows.push(FrameRow {
-        segs: Vec::new(),
-        bg: None,
-    });
-    rows.push(FrameRow {
-        segs: approval_chips(untrusted, pal),
-        bg: None,
-    });
-    blocks.push(Block::Frame(FrameBlock {
-        edge: pal.acc,
-        fill: Some(pal.tint(Hue::Acc)),
-        title,
-        right,
-        rows,
-        sweep: None,
-    }));
-}
-
-fn approval_chips(untrusted: bool, pal: Palette) -> Segs {
-    let mut out = vec![
-        (" y allow once ".to_owned(), pal.acc_rev().add_modifier(Modifier::BOLD)),
-        (" ".to_owned(), pal.text()),
-    ];
-    if !untrusted {
-        out.push((" a ".to_owned(), pal.ink().bg(pal.s3)));
-        out.push((" ".to_owned(), pal.text()));
-        out.push(("always".to_owned(), pal.dim()));
-        out.push((" ".to_owned(), pal.text()));
-    }
-    out.push((" n ".to_owned(), pal.ink().bg(pal.s3)));
-    out.push((" ".to_owned(), pal.text()));
-    out.push(("no".to_owned(), pal.dim()));
-    out.push((" ".to_owned(), pal.text()));
-    out.push((" d ".to_owned(), pal.ink().bg(pal.s3)));
-    out.push((" ".to_owned(), pal.text()));
-    out.push(("details".to_owned(), pal.dim()));
-    out.push((" ".to_owned(), pal.text()));
-    out
 }
