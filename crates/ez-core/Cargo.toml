@@ -13,6 +13,7 @@ futures-core = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+similar = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { workspace = true }

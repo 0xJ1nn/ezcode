@@ -54,7 +54,7 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         return Decision::Allow;
     }
     match call.name {
-        "read" | "search" => Decision::Allow,
+        "read" | "search" | "todo" => Decision::Allow,
         "git" if matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch") => Decision::Allow,
         "edit" | "write" if rules.mode == PermissionMode::Build => Decision::Allow,
         _ => ask(target),

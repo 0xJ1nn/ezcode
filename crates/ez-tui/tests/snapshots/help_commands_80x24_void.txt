@@ -12,13 +12,13 @@
 ││ /sessions        pick a past session                                       ││
 ││ find in session  find in the transcript                                    ││
 ││ /compact         summarise to free context                                 ││
+││ /diff            review all changes                                        ││
+││ /commit          commit with a good message                                ││
 ││ cycle mode       go to the next mode                                       ││
 ││ /ask             ask before every change                                   ││
 ││ /build           edit, ask before commands                                 ││
-││ /auto            never ask, run everything                                 ││
-││ /login           providers and API keys                                    ││
-╰│ /usage           tokens, cache hits, cost, time                            │╯
+╰│ /auto            never ask, run everything                                 │╯
 ╭│                                                                            │╮
-││ ↓ 9 more                                                                   ││
+││ ↓ 11 more                                                                  ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
   Build ▾   fake ▾                                          / commands   ? help 

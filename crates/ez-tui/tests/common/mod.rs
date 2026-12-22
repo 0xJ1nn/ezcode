@@ -145,6 +145,7 @@ pub fn sample_dials() -> Vec<Dial> {
 
 pub fn sample_token_view() -> TokenView {
     TokenView {
+        acts: true,
         word: "thinking".to_owned(),
         hue: Hue::Vio,
         d: Some("4.2s".to_owned()),

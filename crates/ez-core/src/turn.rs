@@ -225,6 +225,7 @@ impl Session {
             .await;
         if let Some(path) = &tracked {
             self.checkpoints.record_after(path);
+            self.emit_files();
         }
         result
     }

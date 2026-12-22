@@ -119,7 +119,11 @@ impl Host {
             UiAction::Save(settings) => self.save(settings),
             UiAction::SaveKey { provider, key } => self.save_key(&provider, &key),
             UiAction::ForkSession(id) => {
-                let result = self.store.as_ref().map(|store| store.fork(&id, &new_session_id()));
+                let fork = new_session_id();
+                let result = self.store.as_ref().map(|store| store.fork(&id, &fork));
+                if matches!(result, Some(Ok(_))) {
+                    let _ = self.updates.send(UiUpdate::Forked(fork));
+                }
                 self.report(result, "session forked", "cannot fork session");
             }
             UiAction::DeleteSession(id) => {

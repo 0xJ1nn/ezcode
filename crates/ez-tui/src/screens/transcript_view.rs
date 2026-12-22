@@ -37,6 +37,8 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     // Each section is an item with the gap under it; only the ones in sight are drawn below.
     let mut sections: Vec<(Rc<Vec<Block>>, usize)> = Vec::new();
     let mut section_hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut whole_hits: Vec<(usize, String)> = Vec::new();
+    let mut acts = None;
     let mut drawn = std::mem::take(&mut state.view.drawn);
     {
         let draw_ctx = DrawCtx {
@@ -53,12 +55,19 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             styles: state.styles.clone(),
         };
         drawn.begin(frame, state.view.transcript.len());
+        let is_end = |item: &TranscriptItem| matches!(item, TranscriptItem::TurnEnd { .. });
+        let last_end = state
+            .view
+            .transcript
+            .iter()
+            .rposition(is_end)
+            .filter(|_| !state.view.is_busy());
         for (idx, item) in state.view.transcript.iter().enumerate() {
             if idx > 0 {
                 sections.push((Rc::new(vec![plain(Vec::new())]), 1));
             }
             let section = sections.len();
-            let item_drawn = drawn.get(idx, item, || {
+            let item_drawn = drawn.get(idx, item, last_end == Some(idx), || {
                 let mut blocks = Vec::new();
                 render_item(&mut blocks, item, state, &ctx, pal, &draw_ctx);
                 blocks
@@ -75,6 +84,16 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                         .map(|((at, _), code)| (section, at, format!("copy:{idx}:{code}")));
                     section_hits.extend(hits);
                 }
+                TranscriptItem::Tool {
+                    name,
+                    arg,
+                    failed: false,
+                    ..
+                } if matches!(name.as_str(), "edit" | "write") => {
+                    whole_hits.push((section, format!("files:open:{arg}")));
+                }
+                TranscriptItem::Tool { output: Some(_), .. } => whole_hits.push((section, format!("tool:{idx}"))),
+                TranscriptItem::TurnEnd { .. } if last_end == Some(idx) => acts = Some(section),
                 _ => {}
             }
             sections.push((item_drawn.blocks, item_drawn.height));
@@ -98,7 +117,13 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     let total: usize = sections.iter().map(|(_, height)| height).sum();
     let view = usize::from(area.height);
     let max_off = total.saturating_sub(view);
-    let off = state.view.scroll.min(max_off);
+    if state.view.scroll > 0 {
+        // Someone reading further up keeps their place while new lines arrive below.
+        state.view.scroll += total.saturating_sub(state.view.lines_drawn);
+    }
+    state.view.lines_drawn = total;
+    state.view.scroll = state.view.scroll.min(max_off);
+    let off = state.view.scroll;
     let start = max_off.saturating_sub(off);
     let end = start.saturating_add(view);
     let mut row = 0usize;
@@ -106,6 +131,12 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         if row + height <= start || row >= end {
             row += height;
             continue;
+        }
+        let first = row.max(start);
+        let shown = (row + height).min(end) - first;
+        let place = Rect::new(area.x, area.y + (first - start) as u16, area.width, shown as u16);
+        for (_, target) in whole_hits.iter().filter(|(section, _)| *section == index) {
+            state.add_hit(place, target.clone());
         }
         for (block_index, block) in blocks.iter().enumerate() {
             let hit = section_hits
@@ -118,9 +149,15 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                 let y = area.y + (row - start) as u16;
                 state.add_hit(Rect::new(area.x, y, area.width, 1), target.clone());
             }
-            let place = Place { area, row, start, end };
-            draw_block(buf, block, place, &ctx, pal);
+            draw_block(buf, block, Place { area, row, start, end }, &ctx, pal);
             row += block.height();
+        }
+        if acts == Some(index) {
+            for word in ["copy", "retry", "fork"] {
+                if let Some(spot) = find_word(buf, place, word) {
+                    state.add_hit(spot, format!("turn:{word}"));
+                }
+            }
         }
     }
     if let Some(ask) = &state.view.pending_approval {
@@ -134,6 +171,22 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         }
     }
     (total, view, start)
+}
+
+/// Where a word was drawn. The styles put the same words in different places.
+fn find_word(buf: &Buffer, area: Rect, word: &str) -> Option<Rect> {
+    let letters: Vec<char> = word.chars().collect();
+    let shows = |x: u16, y: u16| {
+        letters.iter().zip(x..).all(|(letter, x)| {
+            let cell = buf.cell((x, y)).and_then(|cell| cell.symbol().chars().next());
+            cell == Some(*letter)
+        })
+    };
+    let last = area.right().saturating_sub(letters.len() as u16);
+    (area.y..area.bottom())
+        .flat_map(|y| (area.x..=last).rev().map(move |x| (x, y)))
+        .find(|(x, y)| shows(*x, *y))
+        .map(|(x, y)| Rect::new(x, y, letters.len() as u16, 1))
 }
 
 /// Where a block goes: its row in the whole transcript, and the rows in sight.

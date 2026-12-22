@@ -22,6 +22,8 @@ pub struct TokenView {
     pub word: String,
     /// Colour of the phase word.
     pub hue: Hue,
+    /// Whether the line offers to copy, retry and fork. Only the last turn's does.
+    pub acts: bool,
     /// Elapsed time, when known.
     pub d: Option<String>,
     /// Tokens this turn, when known.
@@ -107,7 +109,7 @@ fn run_view(state: &AppState) -> TokenView {
     view
 }
 
-fn end_view(item: &TranscriptItem) -> Option<TokenView> {
+fn end_view(item: &TranscriptItem, acts: bool) -> Option<TokenView> {
     let TranscriptItem::TurnEnd {
         duration_ms,
         usage,
@@ -117,7 +119,10 @@ fn end_view(item: &TranscriptItem) -> Option<TokenView> {
     else {
         return None;
     };
-    Some(build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros))
+    Some(TokenView {
+        acts,
+        ..build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros)
+    })
 }
 
 fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage, cost_micros: u64) -> TokenView {
@@ -143,6 +148,7 @@ fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage,
     TokenView {
         word: word.to_owned(),
         hue,
+        acts: false,
         d,
         tok,
         tps,
@@ -169,7 +175,14 @@ pub fn run_blocks(state: &AppState, width: u16, ctx: &DrawCtx) -> Vec<Block> {
 
 /// Renders the finished turn line from a transcript item.
 pub fn end_blocks(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Option<Vec<Block>> {
-    let view = end_view(item)?;
+    let last = state
+        .view
+        .transcript
+        .iter()
+        .rev()
+        .find(|item| matches!(item, TranscriptItem::TurnEnd { .. }));
+    let acts = !state.view.is_busy() && last.is_some_and(|last| std::ptr::eq(last, item));
+    let view = end_view(item, acts)?;
     Some(STYLES.look(&state.styles).end(&view, width, ctx))
 }
 

@@ -36,7 +36,7 @@ pub struct DrawnItems {
 struct ItemState {
     kind: u8,
     length: usize,
-    flag: bool,
+    flags: u8,
 }
 
 impl DrawnItems {
@@ -55,8 +55,14 @@ impl DrawnItems {
     }
 
     /// The item as drawn before, or as `draw` makes it now.
-    pub(super) fn get(&mut self, index: usize, item: &TranscriptItem, draw: impl FnOnce() -> Vec<Block>) -> Drawn {
-        let state = settled(item);
+    pub(super) fn get(
+        &mut self,
+        index: usize,
+        item: &TranscriptItem,
+        last: bool,
+        draw: impl FnOnce() -> Vec<Block>,
+    ) -> Drawn {
+        let state = settled(item, last);
         if let (Some(state), Some(Some(drawn))) = (state, self.items.get(index))
             && drawn.state == state
         {
@@ -67,7 +73,7 @@ impl DrawnItems {
             state: state.unwrap_or(ItemState {
                 kind: 0,
                 length: 0,
-                flag: false,
+                flags: 0,
             }),
             height: blocks.iter().map(Block::height).sum(),
             blocks: Rc::new(blocks),
@@ -80,25 +86,31 @@ impl DrawnItems {
 }
 
 /// The state of an item that holds still. `None` for one that moves, such as a running command.
-fn settled(item: &TranscriptItem) -> Option<ItemState> {
-    let state = |kind, length, flag| Some(ItemState { kind, length, flag });
+///
+/// `last` marks the end of the last turn, which offers more than the ones before it.
+fn settled(item: &TranscriptItem, last: bool) -> Option<ItemState> {
+    let state = |kind, length, one: bool, two: bool| {
+        let flags = u8::from(one) | u8::from(two) << 1;
+        Some(ItemState { kind, length, flags })
+    };
     match item {
-        TranscriptItem::User { text, steer, .. } => state(1, text.len(), *steer),
+        TranscriptItem::User { text, steer, .. } => state(1, text.len(), *steer, false),
         TranscriptItem::Thinking {
             text,
             ended_ms: Some(_),
             open,
             ..
-        } => state(2, text.len(), *open),
-        TranscriptItem::Reply { text, .. } => state(3, text.len(), false),
+        } => state(2, text.len(), *open, false),
+        TranscriptItem::Reply { text, .. } => state(3, text.len(), false, false),
         TranscriptItem::Tool {
             output: Some(output),
             failed,
+            open,
             ..
-        } => state(4, output.len(), *failed),
-        TranscriptItem::Notice { text, .. } => state(5, text.len(), false),
-        TranscriptItem::Error { message, retryable } => state(6, message.len(), *retryable),
-        TranscriptItem::TurnEnd { .. } => state(7, 0, false),
+        } => state(4, output.len(), *failed, *open),
+        TranscriptItem::Notice { text, .. } => state(5, text.len(), false, false),
+        TranscriptItem::TurnEnd { .. } => state(7, 0, last, false),
+        TranscriptItem::Error { message, retryable } => state(6, message.len(), *retryable, false),
         TranscriptItem::Thinking { ended_ms: None, .. } | TranscriptItem::Tool { output: None, .. } => None,
     }
 }

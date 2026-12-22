@@ -16,7 +16,7 @@ pub(crate) fn rewind_points(session: &Session) -> Vec<RewindPoint> {
             .map(|change| (name(session, change), effect(change)))
             .collect(),
     };
-    let turns = session.checkpoints.list();
+    let turns = session.checkpoints.turns();
     if turns.is_empty() {
         return Vec::new();
     }

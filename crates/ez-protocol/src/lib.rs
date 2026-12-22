@@ -5,7 +5,7 @@
 pub mod event;
 pub mod parse;
 
-pub use event::{Event, MemberState, ModelId, TokenUsage, ToolResult};
+pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 pub use parse::{ParseError, parse_event};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.

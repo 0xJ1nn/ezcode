@@ -65,6 +65,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
             failed: false,
             started_ms: 0,
             ended_ms: Some(1000),
+            open: false,
         }],
         Look::Void,
     );
@@ -89,6 +90,7 @@ fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
             failed: false,
             started_ms: 0,
             ended_ms: Some(1000),
+            open: false,
         }],
         Look::Void,
     );
@@ -149,6 +151,7 @@ fn session_frames_never_draw_a_left_bar() {
                         failed: false,
                         started_ms: 0,
                         ended_ms: Some(1000),
+                        open: false,
                     },
                     TranscriptItem::Reply {
                         at: "14:02".to_owned(),

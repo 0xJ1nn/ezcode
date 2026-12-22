@@ -1,6 +1,6 @@
 //! Every event read, written back and refused.
 
-use super::{Event, MemberState, ModelId, TokenUsage, ToolResult};
+use super::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 use crate::parse::{ParseError, parse_event};
 use serde_json::json;
 
@@ -21,6 +21,7 @@ fn tag(event: &Event) -> &'static str {
         Event::SessionRewound { .. } => "session.rewound",
         Event::SessionCompacted { .. } => "session.compacted",
         Event::ModelSwitched { .. } => "model.switched",
+        Event::FilesChanged { .. } => "files.changed",
     }
 }
 
@@ -99,6 +100,19 @@ fn history_events() -> Vec<Valid> {
             event: Event::SessionCompacted {
                 session_id: "s-1".to_owned(),
                 summary: "We added retries.".to_owned(),
+            },
+        },
+        Valid {
+            json: r#"{"type":"files.changed","session_id":"s-1","files":[{"path":"a.rs","kind":"added","added":3,"removed":0}]}"#,
+            tag: "files.changed",
+            event: Event::FilesChanged {
+                session_id: "s-1".to_owned(),
+                files: vec![ChangedFile {
+                    path: "a.rs".to_owned(),
+                    kind: FileKind::Added,
+                    added: 3,
+                    removed: 0,
+                }],
             },
         },
         Valid {

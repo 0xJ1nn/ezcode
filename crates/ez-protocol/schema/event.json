@@ -429,9 +429,89 @@
         "session_id",
         "model"
       ]
+    },
+    {
+      "description": "The files the session changed, all of them, each time one changes.",
+      "type": "object",
+      "properties": {
+        "files": {
+          "description": "Every file that differs from how the session found it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangedFile"
+          }
+        },
+        "session_id": {
+          "description": "The session that changed them.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "files.changed"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "files"
+      ]
     }
   ],
   "$defs": {
+    "ChangedFile": {
+      "description": "A file that differs from how the session found it.",
+      "type": "object",
+      "properties": {
+        "added": {
+          "description": "How many lines were added.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "kind": {
+          "description": "What happened to it.",
+          "$ref": "#/$defs/FileKind"
+        },
+        "path": {
+          "description": "Its path from the project's folder.",
+          "type": "string"
+        },
+        "removed": {
+          "description": "How many lines were removed.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind",
+        "added",
+        "removed"
+      ]
+    },
+    "FileKind": {
+      "description": "What a session did to a file.",
+      "oneOf": [
+        {
+          "description": "It was not there before.",
+          "type": "string",
+          "const": "added"
+        },
+        {
+          "description": "Its content changed.",
+          "type": "string",
+          "const": "modified"
+        },
+        {
+          "description": "It is gone.",
+          "type": "string",
+          "const": "deleted"
+        }
+      ]
+    },
     "MemberState": {
       "description": "What a crew member is doing, as the crew list shows it.",
       "oneOf": [

@@ -2,12 +2,17 @@
 
 use serde_json::Value;
 
+use crate::store::todo_steps::{TodoItem, TodoStatus, read_todo};
+
 /// Input fields that say what a call is about, the most telling first.
 const SUBJECT: [&str; 6] = ["command", "path", "url", "query", "pattern", "action"];
 
 /// What a call works on, in a few words: the file, the command, the address or the search.
 pub(crate) fn subject(name: &str, input: &Value) -> String {
     let field = |key: &str| input.get(key).and_then(Value::as_str).filter(|text| !text.is_empty());
+    if let Some(todo) = (name == "todo").then(|| read_todo(input)).flatten() {
+        return todo_subject(&todo);
+    }
     let text = match name {
         "search" => match (field("pattern").or_else(|| field("glob")), field("path")) {
             (Some(what), Some(place)) => format!("{what} in {place}"),
@@ -25,6 +30,16 @@ pub(crate) fn subject(name: &str, input: &Value) -> String {
         return input.as_str().map_or_else(|| input.to_string(), str::to_owned);
     }
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// How far the list is, and the step it is at.
+fn todo_subject(todo: &[TodoItem]) -> String {
+    let done = todo.iter().filter(|step| step.status == TodoStatus::Done).count();
+    let count = format!("{done} of {}", todo.len());
+    match todo.iter().find(|step| step.status == TodoStatus::InProgress) {
+        Some(step) => format!("{count} · {}", step.text),
+        None => count,
+    }
 }
 
 /// A result as the tool printed it. Tabs become spaces, since a terminal cell cannot hold one.

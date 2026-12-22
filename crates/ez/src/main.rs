@@ -2,6 +2,7 @@
 
 mod args;
 mod branch;
+mod changes_view;
 mod clipboard;
 mod commands;
 mod headless;

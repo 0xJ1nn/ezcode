@@ -4,7 +4,7 @@ use ez_core::{ApprovalReply, PermissionMode, Setting};
 use ez_models::Catalog;
 use ez_protocol::{Event as CoreEvent, ModelId};
 
-use crate::store::{PendingApproval, RewindPoint, SavedSession};
+use crate::store::{FileDiff, PendingApproval, RewindPoint, SavedSession};
 
 /// Something the user wants done outside the screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +49,8 @@ pub enum SessionAction {
     Retry,
     /// Stop the running turn.
     Cancel,
+    /// Work out what the session changed, file by file.
+    ListChanges,
     /// Work out what going back to each turn would do.
     ListRewind,
     /// Go back to the end of a turn, files and conversation.
@@ -70,6 +72,10 @@ pub enum UiUpdate {
     Ask(String, PendingApproval),
     /// A line for the transcript of the session with this id.
     Notice(String, String),
+    /// What the session with this id changed.
+    Changes(String, Vec<FileDiff>),
+    /// A copy of a session was made, with this id.
+    Forked(String),
     /// The branch the session with this id works on.
     Branch(String, Option<String>),
     /// The turns the session with this id can go back to, oldest first.

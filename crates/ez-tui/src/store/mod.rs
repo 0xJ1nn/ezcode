@@ -1,6 +1,7 @@
 //! Application state, hit targets, transcript entries, and pure reducer for `ez-tui`.
 
 pub mod actions;
+mod changes;
 mod commands;
 mod events;
 pub mod input_buf;
@@ -10,14 +11,17 @@ mod opening;
 mod rewind;
 mod sending;
 mod tabs;
+mod todo_steps;
 mod tool_text;
 mod view;
 
 pub use actions::{SessionAction, UiAction, UiUpdate};
+pub use changes::{Changes, FileDiff};
 pub use item::{Mark, TranscriptItem};
 pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
 pub use tabs::Tabs;
+pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
 
 use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, WhileWorking};
@@ -51,6 +55,8 @@ pub enum Screen {
     Sessions,
     /// Turn rewind preview dialog (`esc esc`).
     Rewind,
+    /// What the session changed, file by file.
+    Diff,
     /// Token, cache-hit, and cost breakdown screen.
     Usage,
     /// Context window breakdown and compaction screen.
@@ -150,6 +156,10 @@ pub struct AppState {
     pub find_open: bool,
     /// Optional status toast `(label, sub, is_error)`.
     pub toast: Option<(String, Option<String>, bool)>,
+    /// Whether the diff viewer shows two columns.
+    pub split_diff: bool,
+    /// Rows at which a hunk starts in the file the viewer shows, from the last frame.
+    pub diff_hunks: Vec<usize>,
     /// Loaded model catalog for picker and cost calculations.
     pub catalog: Catalog,
     /// Saved sessions, the last used first.
@@ -210,6 +220,8 @@ impl AppState {
             tab: 0,
             find_open: false,
             toast: None,
+            split_diff: false,
+            diff_hunks: Vec::new(),
             catalog: Catalog::builtin(),
             sessions: Vec::new(),
             now_unix: 0,

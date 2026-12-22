@@ -7,7 +7,7 @@ use ez_core::{
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Event, FileKind, ModelId, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -132,7 +132,7 @@ async fn going_back_takes_files_and_conversation_with_it() {
 
     turn(&mut session, "other", vec![write("a.txt", "4")]).await;
     assert_eq!(asked(&session), ["one", "other"]);
-    assert_eq!(session.checkpoints.list().last().map(|point| point.turn), Some(2));
+    assert_eq!(session.checkpoints.turns().last().map(|point| point.turn), Some(2));
     assert!(session.rewind(0));
     assert_eq!((place.file("a.txt"), asked(&session).len()), (None, 0));
 }
@@ -142,14 +142,14 @@ async fn going_back_works_after_a_restart_and_stays_after_the_next() {
     let place = Place::new("restart");
     let session = three_turns(&place).await;
     let mut session = place.restart(session);
-    assert_eq!(session.checkpoints.list().len(), 3);
+    assert_eq!(session.checkpoints.turns().len(), 3);
     assert!(session.rewind(2));
     assert_eq!(place.file("a.txt").as_deref(), Some("2"));
     let live = session.messages.clone();
     let session = place.restart(session);
     assert_eq!(session.messages, live);
     assert_eq!(asked(&session), ["one", "two"]);
-    assert_eq!(session.checkpoints.list().len(), 2);
+    assert_eq!(session.checkpoints.turns().len(), 2);
 }
 
 #[tokio::test]
@@ -245,4 +245,42 @@ async fn a_fork_is_a_session_of_its_own() {
         _ => true,
     }));
     assert!(Path::new(&place.0.join("logs/s-2.files/turn-3.json")).exists());
+}
+
+#[tokio::test]
+async fn every_change_tells_what_differs_from_the_start() {
+    let place = Place::new("files");
+    let _ = std::fs::write(place.path("old.txt"), "a\nb\n");
+    let bus = EventBus::default();
+    let mut events = bus.subscribe();
+    let mut session = Session::start(place.setup(bus));
+    turn(
+        &mut session,
+        "one",
+        vec![write("old.txt", "a\nB\nc\n"), write("new.txt", "x\n")],
+    )
+    .await;
+    let mut last = || {
+        let mut files = Vec::new();
+        while let Ok(event) = events.try_recv() {
+            if let Event::FilesChanged { files: now, .. } = event {
+                files = now;
+            }
+        }
+        files
+            .into_iter()
+            .map(|file| (file.path, file.kind, file.added, file.removed))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        last(),
+        [
+            ("new.txt".to_owned(), FileKind::Added, 1, 0),
+            ("old.txt".to_owned(), FileKind::Modified, 2, 1),
+        ]
+    );
+    turn(&mut session, "two", vec![write("old.txt", "a\nb\n")]).await;
+    assert_eq!(last().len(), 1, "a file that is as it was is not a change");
+    assert!(session.rewind(0));
+    assert!(last().is_empty());
 }
