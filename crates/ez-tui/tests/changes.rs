@@ -213,6 +213,7 @@ fn the_last_turn_can_be_copied_retried_and_forked() {
             input_tokens: 10,
             output_tokens: 5,
             cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
         truncated: false,
     });

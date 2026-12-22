@@ -156,9 +156,6 @@ impl Session {
             };
             let stream = provider.stream(request);
             let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;
-            if let Some(usage) = reply.usage {
-                self.count(usage);
-            }
             let StreamEnd::Failed {
                 message,
                 retryable: true,

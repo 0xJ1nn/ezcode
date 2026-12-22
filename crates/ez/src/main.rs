@@ -221,6 +221,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             input_per_million: None,
             output_per_million: None,
             cache_read_per_million: None,
+            cache_write_per_million: None,
             local: false,
             supports_tools: true,
             max_output: None,

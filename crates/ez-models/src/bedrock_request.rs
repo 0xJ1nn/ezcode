@@ -3,7 +3,7 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
-use crate::anthropic_request::add_thinking;
+use crate::anthropic_request::{CACHED_TURNS, add_thinking};
 use crate::provider::{Message, Request};
 use crate::turns::add_turn;
 
@@ -75,6 +75,7 @@ pub fn bedrock_body(request: &Request) -> Value {
         body["toolConfig"] = json!({ "tools": tools });
     }
     if request.model.id.contains("claude") {
+        mark_cached(&mut body);
         let mut fields = json!({});
         add_thinking(&mut fields, request.thinking());
         if fields["thinking"].is_object() {
@@ -82,4 +83,20 @@ pub fn bedrock_body(request: &Request) -> Value {
         }
     }
     body
+}
+
+/// Marks what the next request will say again: tools, system prompt and the last two turns of the user.
+fn mark_cached(body: &mut Value) {
+    let point = || json!({ "cachePoint": { "type": "default" } });
+    for path in ["/system", "/toolConfig/tools"] {
+        if let Some(list) = body.pointer_mut(path).and_then(Value::as_array_mut) {
+            list.push(point());
+        }
+    }
+    let turns = body["messages"].as_array_mut().into_iter().flatten().rev();
+    for turn in turns.filter(|turn| turn["role"] == "user").take(CACHED_TURNS) {
+        if let Some(content) = turn["content"].as_array_mut() {
+            content.push(point());
+        }
+    }
 }

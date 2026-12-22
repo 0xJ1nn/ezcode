@@ -108,6 +108,7 @@ impl SessionView {
                 self.usage.input_tokens = self.usage.input_tokens.saturating_add(usage.input_tokens);
                 self.usage.output_tokens = self.usage.output_tokens.saturating_add(usage.output_tokens);
                 self.usage.cache_read_tokens = self.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens);
+                self.usage.cache_write_tokens = self.usage.cache_write_tokens.saturating_add(usage.cache_write_tokens);
                 self.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
                 match now.catalog.get(&self.model).and_then(|entry| entry.cost_usd(usage)) {
                     Some(cost) => self.cost_usd += cost,
@@ -277,6 +278,10 @@ impl SessionView {
                 .usage
                 .cache_read_tokens
                 .saturating_sub(self.turn_start_usage.cache_read_tokens),
+            cache_write_tokens: self
+                .usage
+                .cache_write_tokens
+                .saturating_sub(self.turn_start_usage.cache_write_tokens),
         };
         let cost_micros = ((self.cost_usd - self.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
         self.transcript.push(TranscriptItem::TurnEnd {

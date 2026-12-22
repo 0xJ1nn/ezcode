@@ -133,9 +133,10 @@ impl BedrockDecoder {
         if let Some(usage) = value.pointer("/metadata/usage") {
             let get = |k: &str| usage.get(k).and_then(Value::as_u64).unwrap_or(0);
             self.reply.usage = TokenUsage {
-                input_tokens: get("inputTokens"),
+                input_tokens: get("inputTokens") + get("cacheWriteInputTokens"),
                 output_tokens: get("outputTokens"),
                 cache_read_tokens: get("cacheReadInputTokens"),
+                cache_write_tokens: get("cacheWriteInputTokens"),
             };
             self.reply.complete(std::mem::take(&mut self.calls).into_values(), None);
         }

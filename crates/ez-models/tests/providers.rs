@@ -3,7 +3,7 @@
 use ez_models::ReplyDecoder;
 use ez_models::anthropic::{AnthropicDecoder, anthropic_body};
 use ez_models::bedrock::BedrockDecoder;
-use ez_models::catalog::{Catalog, CostLedger, ModelSetKind, switch_model};
+use ez_models::catalog::{Catalog, ModelSetKind, switch_model};
 use ez_models::gemini::GeminiDecoder;
 use ez_models::mistral::normalize_request;
 use ez_models::openai_responses::ResponsesDecoder;
@@ -93,6 +93,7 @@ fn anthropic_decoder_streams_thinking_text_tools_and_cache_usage() {
                 input_tokens: 100,
                 output_tokens: 22,
                 cache_read_tokens: 40,
+                cache_write_tokens: 0,
             },
             truncated: false,
             ..
@@ -136,6 +137,7 @@ fn gemini_decoder_handles_thought_text_tool_and_cache_usage() {
                 input_tokens: 30,
                 output_tokens: 10,
                 cache_read_tokens: 20,
+                cache_write_tokens: 0,
             },
             truncated: false,
             ..
@@ -170,6 +172,7 @@ fn responses_decoder_handles_deltas_tools_and_incomplete() {
                 input_tokens: 50,
                 output_tokens: 12,
                 cache_read_tokens: 30,
+                cache_write_tokens: 0,
             },
             truncated: false,
             ..
@@ -202,6 +205,7 @@ fn bedrock_decoder_reads_event_stream_frames() {
                 input_tokens: 40,
                 output_tokens: 6,
                 cache_read_tokens: 10,
+                cache_write_tokens: 0,
             },
             ..
         }
@@ -224,7 +228,7 @@ fn mistral_normalizes_matching_model_and_tool_ids() {
 }
 
 #[test]
-fn catalog_model_sets_switch_notice_and_cost_ledger_match_rules() {
+fn catalog_model_sets_switch_notice_and_cost_match_rules() {
     let catalog = Catalog::builtin();
     let sonnet = ModelId {
         provider: "anthropic".to_owned(),
@@ -251,16 +255,75 @@ fn catalog_model_sets_switch_notice_and_cost_ledger_match_rules() {
     assert!(notice.cache_reset);
     assert!(notice.message.contains("50000"));
 
-    let mut ledger = CostLedger::default();
-    ledger.record(
-        &sonnet,
-        TokenUsage {
+    let cost = entry.and_then(|entry| {
+        entry.cost_usd(TokenUsage {
             input_tokens: 1_000_000,
             output_tokens: 100_000,
             cache_read_tokens: 500_000,
-        },
-        &catalog,
+            cache_write_tokens: 0,
+        })
+    });
+    assert!(cost.is_some_and(|cost| (cost - 3.10).abs() < 1e-6));
+}
+
+#[test]
+fn what_is_written_to_the_cache_is_counted_and_priced() {
+    let mut dec = AnthropicDecoder::new("anthropic", "s-1", "m-1");
+    let sse = concat!(
+        "event: message_start\n",
+        "data: {\"message\":{\"usage\":{\"input_tokens\":100,\"cache_creation_input_tokens\":900,\"cache_read_input_tokens\":5,\"output_tokens\":0}}}\n\n",
+        "event: message_delta\n",
+        "data: {\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":10}}\n\n",
+        "event: message_stop\n",
+        "data: {}\n\n",
     );
-    assert!((ledger.total_usd - 3.10).abs() < 1e-6);
-    assert!((ledger.cache_hit_percent() - (500_000.0 / 1_500_000.0) * 100.0).abs() < 1e-3);
+    dec.push(sse.as_bytes());
+    let events = drain(|| dec.next_event());
+    let usage = TokenUsage {
+        input_tokens: 1_000,
+        output_tokens: 10,
+        cache_read_tokens: 5,
+        cache_write_tokens: 900,
+    };
+    assert!(matches!(&events[..], [Event::MessageDone { usage: counted, .. }] if *counted == usage));
+    let priced = r#"{"a":{"models":{"m":{"cost":{"input":4,"output":20,"cache_read":0.2,"cache_write":5}}}}}"#;
+    let entries = ez_models::parse_models_dev_json(priced).unwrap_or_default();
+    let cost = entries.first().and_then(|entry| entry.cost_usd(usage));
+    let expected = (100.0 * 4.0 + 900.0 * 5.0 + 5.0 * 0.2 + 10.0 * 20.0) / 1_000_000.0;
+    assert!(cost.is_some_and(|cost| (cost - expected).abs() < 1e-12), "{cost:?}");
+}
+
+#[test]
+fn a_long_conversation_is_marked_for_the_cache_near_its_end() {
+    let mut request = sample_request();
+    for at in 0..3 {
+        request.messages.push(Message::User {
+            text: format!("note {at}"),
+        });
+        request.messages.push(Message::Model {
+            text: "ok".to_owned(),
+            calls: Vec::new(),
+            kept: None,
+        });
+    }
+    let body = anthropic_body(&request);
+    let marks = body.to_string().matches("cache_control").count();
+    assert_eq!(marks, 4, "tools, system and two turns: the most Claude allows");
+    let turns = body["messages"].as_array().cloned().unwrap_or_default();
+    let marked: Vec<&str> = turns
+        .iter()
+        .flat_map(|turn| turn["content"].as_array().into_iter().flatten())
+        .filter(|block| block.get("cache_control").is_some())
+        .filter_map(|block| block["text"].as_str())
+        .collect();
+    assert_eq!(marked, ["note 1", "note 2"]);
+    request.model.id = "anthropic.claude-x".to_owned();
+    let bedrock = ez_models::bedrock::bedrock_body(&request).to_string();
+    assert_eq!(bedrock.matches("cachePoint").count(), 4);
+    request.model.id = "amazon.nova".to_owned();
+    assert!(
+        !ez_models::bedrock::bedrock_body(&request)
+            .to_string()
+            .contains("cachePoint")
+    );
 }

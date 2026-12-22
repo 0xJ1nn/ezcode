@@ -221,6 +221,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                 input_tokens: 1200,
                 output_tokens: 300,
                 cache_read_tokens: 600,
+                cache_write_tokens: 0,
             };
             state.view.cost_usd = 0.01;
             state.view.context_tokens = 24_000;
