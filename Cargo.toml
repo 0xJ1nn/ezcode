@@ -8,11 +8,14 @@ license = "MIT"
 repository = "https://github.com/0xJ1nn/ezcode"
 
 [workspace.dependencies]
+anyhow = "=1.0.105"
+crossterm = "=0.29.0"
 futures-core = "=0.3.34"
 grep-regex = "=0.1.15"
 grep-searcher = "=0.1.18"
 ignore = "=0.4.35"
 portable-pty = "=0.9.0"
+ratatui = "=0.30.2"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "stream"] }
 rustix = { version = "=1.1.6", features = ["process"] }
 schemars = { version = "=1.2.3", features = ["derive"] }
@@ -32,3 +35,8 @@ expect_used = "deny"
 panic = "deny"
 todo = "deny"
 dbg_macro = "deny"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+strip = "symbols"

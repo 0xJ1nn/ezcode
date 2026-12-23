@@ -1,0 +1,40 @@
+ ◧   ›ez   ~/demo                                                                                                     ◨ 
+  · new session ×    +                                                                   ╭─ now  ready ────────────────╮
+╭━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
+│         ╭─ help ─────────────────────────────────────────────────────────────────────────────── esc close ─╮─────────╯
+│   › Make│                                                                                                  │          
+│         │  Commands   Shortcuts                                                                            │          
+│         │                                                                                                  │          
+│         │ typing                                                                                           │          
+│         │ ⏎         send                                                                                   │          
+│         │ ⇧⏎        new line                                                                               │          
+│         │ ↑ ↓       earlier prompts                                                                        │          
+│         │ tab       complete a command                                                                     │          
+│         │                                                                                                  │          
+│         │ working                                                                                          │          
+│         │ esc       stop                                                                                   │          
+│         │ esc esc   rewind to a turn                                                                       │          
+│         │ ⇧⇥        next mode: Ask, Build, Auto, Bypass                                                    │          
+│         │ alt+⏎     steer the turn, or queue                                                               │          
+│         │ ^g        steer it now                                                                           │          
+│         │                                                                                                  │          
+│         │ starting a prompt with                                                                           │          
+│         │ /         commands                                                                               │          
+│         │ @         a file                                                                                 │          
+│         │ !         a shell command of yours                                                               │          
+│         │                                                                                                  │          
+│         │ leaving                                                                                          │          
+│         │ ^c        clear, then stop, then quit                                                            │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+╰─────────│                                                                                                  │          
+╭─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯          
+│ ez › ▌ask for anything                                                                │                               
+╰─ Build · fake ────────────────────────────────────────────────────────────────────────╯                               
+                                                                                                    / commands   ? help 

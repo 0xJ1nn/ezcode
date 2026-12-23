@@ -1,0 +1,24 @@
+ ◧   ›ez   demo                                                               ◨ 
+  · new session ×    +                                                          
+╭━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────── turn 1 ─╮
+│                                                                              │
+│   › Make webhook retries safe.                                       14:02   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ ↑ 2 more ──────────────────────────────────────────────────────── 10 lines ─╮
+│ ez › Rules:                                                                  │
+│      - verify the signature before you parse the body                        │
+│      - store the event id before any work                                    ┃
+│      - mark the invoice paid only once                                       ┃
+│                                                                              ┃
+│      Tests I want:                                                           ┃
+│      - a replayed event charges once                                         ┃
+│      - a bad signature gets a 400▌                                           ┃
+╰─ Build · fake ───────────────────────────────────────────────────────────────╯
+                                                            / commands   ? help 

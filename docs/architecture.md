@@ -29,7 +29,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: transcript, stage, crew list, dialogs, mouse and keys | M1 (skeleton) |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode (`--version` only today) | M1 (skeleton) |
 | `ez-bench` | 3 | Real tasks in real repos, scored on pass rate, tokens, cost and time; a release cannot ship if it gets worse | M1 |
-| `ez-sandbox` | 2 | Seatbelt on macOS, Landlock and seccomp on Linux, a restricted token on Windows | M2 |
+| `ez-sandbox` | 2 | Seatbelt on macOS; bubblewrap on Linux and Windows later | M2 |
 | `ez-crew` | 3 | Roles, the crew channel, helpers, hand off, missions, plan mode, worktrees and merges | M2 |
 | `ez-lsp` | 3 | Language-server diagnostics after each edit | M2 |
 | `ez-ext` | 3 | MCP client, hooks, user commands; later Rune scripts and WebAssembly plugins | M2 |
@@ -45,16 +45,17 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 
 ```
 ez-tui/src/
-  app.rs        the loop: input, core events, ticks
-  store/        state per screen, and the reducer
+  app/          the loop: input, core events, and when a frame is due
+  store/        one view per session, the tabs, and what each event changes
   commands/     the registry of every action
-  input/        keymap and pointer
-  theme/        the Void, Paper and 16-colour looks
-  kit/          pane, button, tabs, list, toast, key bar, stage, scrollbar
-  session/      message, markdown, highlight, diff, tool call, permission, todo
-  dialogs/      palette, model picker, sessions, loader gallery, keys
-  screens/      intro, onboarding, home, session, settings
-  layout/       breakpoints and the frame
+  input/        keys and clicks, one file per concern
+  prompt/       wrapping, folded pastes, the lists for / and @, the ways to send
+  markdown/     parsing and drawing replies
+  styles/       tabs, bar, tokens, tools and thinking, one file per style
+  screens/      one file per screen, dialog or panel
+  layout/       breakpoints, and which side panels show
+  kit/          panes, light, gauges and graphs, buttons, diffs, text, scrollbars
+  theme/        the ez dark, ez light, ez mono and 16-colour looks, and how light mixes into them
 ```
 
 The screens are designed first, cell by cell. A port copies the design's characters, colours, spacing and timing exactly.
@@ -72,12 +73,22 @@ The screens are designed first, cell by cell. A port copies the design's charact
 5. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
 6. If memory is on, `ez-memory` reads those events and writes what was learned to the vault at the end.
 
+The `ez` binary's host runs one task per open session, so sessions work side by side. The screen names the session in every action, and every event names the session it came from.
+
 Because surfaces only consume `ez-protocol` events, the terminal, the desktop app and a phone can all show the same session.
 
 ## Storage
 
-- **Sessions:** a JSONL log per session is the record: readable, greppable and safe if `ez` is killed mid-write. A bundled SQLite index makes search, resume and the session list fast, and can always be rebuilt from the logs.
-- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ezcode/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it.
+- **Sessions:** a JSONL log per session is the record: readable, greppable and safe if `ez` is killed mid-write. The list of sessions is read from the logs, and only the ones written to since are read again.
+- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ez/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it. A project's file comes with its code, so it may set how `ez` looks, suggest a model and add deny rules, but not set `base_url`, allow a command or loosen the permission mode. Saving a setting changes that key in the user's file and nothing else.
+- **Rewind:** a turn keeps what its files held before and after. For an edit the tool names the file. For a command, `ez-core` compares the project before and after it, with a git repository of its own beside the sessions; the project's repository is not touched. Ignored files and files over 10 MB are left out.
+- **Permissions:** rules are matched against the command, address or path a tool call names, and against the file behind a link. Deny wins, in every mode. A line whose commands cannot all be read is not covered by an allow rule. Once a turn has read a web page, allow rules stop counting until the user's next message.
+  - **Ask** asks before every change and command.
+  - **Build** edits files in the project and runs commands in the sandbox. It asks before a command leaves the sandbox, before a file with secrets such as `.env` is read, and before a file other programs run or obey later is changed (`.git`, `.vscode`, shell startup files).
+  - **Auto** never asks. What Build would ask about, the model checks in a request of its own that holds only the user's words and the step. Anything but a clear yes refuses it.
+  - **Bypass** never asks, uses no sandbox and checks nothing.
+- **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS only for now; elsewhere Build asks before commands, and Auto has them checked.
+- **Skills:** folders with a `SKILL.md`, in `.ez/skills`, `.agents/skills` or `.claude/skills` of the project, and in `~/.config/ezcode/skills`, `~/.agents/skills` or `~/.claude/skills`. The nearest one of a name counts. The system prompt lists names and descriptions, in at most 8,000 characters; the `skill` tool opens one.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided

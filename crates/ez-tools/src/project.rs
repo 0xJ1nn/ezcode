@@ -1,5 +1,6 @@
 //! Where a tool may reach: paths inside the project, and the text files there.
 
+use crate::shell_output;
 use crate::tool::Context;
 use std::io::{ErrorKind, Write};
 use std::path::{Component, Path, PathBuf};
@@ -73,7 +74,42 @@ pub(crate) async fn writable(ctx: &Context, path: &str) -> Result<PathBuf, Strin
 /// Opens a text file of the project, refusing directories, large files and binary ones.
 pub(crate) async fn read_text(ctx: &Context, path: &str) -> Result<(PathBuf, Vec<u8>), String> {
     let file = existing(ctx, path).await?;
-    let metadata = tokio::fs::metadata(&file)
+    let bytes = text_of(&file, path).await?;
+    Ok((file, bytes))
+}
+
+/// The text of a file to read: one of the project, of a folder the call may read too, or output a tool saved
+/// because it was too long.
+pub(crate) async fn read_only(ctx: &Context, path: &str) -> Result<Vec<u8>, String> {
+    let file = match shell_output::saved(path).await {
+        Some(file) => file,
+        None => match elsewhere(ctx, path).await {
+            Some(file) => file,
+            None => existing(ctx, path).await?,
+        },
+    };
+    text_of(&file, path).await
+}
+
+/// The file behind an absolute path in one of the call's readable folders, links resolved.
+async fn elsewhere(ctx: &Context, path: &str) -> Option<PathBuf> {
+    if !Path::new(path).is_absolute() {
+        return None;
+    }
+    let file = tokio::fs::canonicalize(path).await.ok()?;
+    for folder in &ctx.readable {
+        if tokio::fs::canonicalize(folder)
+            .await
+            .is_ok_and(|folder| file.starts_with(folder))
+        {
+            return Some(file);
+        }
+    }
+    None
+}
+
+async fn text_of(file: &Path, path: &str) -> Result<Vec<u8>, String> {
+    let metadata = tokio::fs::metadata(file)
         .await
         .map_err(|error| format!("cannot read {path}: {error}"))?;
     if metadata.is_dir() {
@@ -82,37 +118,24 @@ pub(crate) async fn read_text(ctx: &Context, path: &str) -> Result<(PathBuf, Vec
     if metadata.len() > MAX_BYTES {
         return Err(format!("{path} is {} bytes; ez stops at 10 MB", metadata.len()));
     }
-    let bytes = tokio::fs::read(&file)
+    let bytes = tokio::fs::read(file)
         .await
         .map_err(|error| format!("cannot read {path}: {error}"))?;
     if bytes[..bytes.len().min(BINARY_SNIFF)].contains(&0) {
         return Err(format!("{path} is a binary file"));
     }
-    Ok((file, bytes))
+    Ok(bytes)
 }
 
 /// Writes `bytes` to a sibling temp file, syncs it, preserves mode, and renames it into place.
-/// When `path` is a symlink, writes to the canonical target so the symlink itself stays intact.
+/// `path` comes from [`existing`] or [`writable`]. A link put there since then is replaced, not followed.
 pub(crate) async fn atomic_write(path: &Path, bytes: &[u8], display: &str) -> Result<(), String> {
     let target = path.to_path_buf();
     let data = bytes.to_vec();
-    tokio::task::spawn_blocking(move || {
-        let final_target = resolve_atomic_target(&target);
-        let temp = temp_sibling(&final_target);
-        atomic_write_sync(&final_target, &temp, &data)
-    })
-    .await
-    .map_err(|error| format!("cannot write {display}: {error}"))?
-    .map_err(|error| format!("cannot write {display}: {error}"))
-}
-
-fn resolve_atomic_target(path: &Path) -> PathBuf {
-    let is_symlink = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
-    if is_symlink {
-        std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-    } else {
-        path.to_path_buf()
-    }
+    tokio::task::spawn_blocking(move || atomic_write_sync(&target, &temp_sibling(&target), &data))
+        .await
+        .map_err(|error| format!("cannot write {display}: {error}"))?
+        .map_err(|error| format!("cannot write {display}: {error}"))
 }
 
 fn atomic_write_sync(path: &Path, temp: &Path, bytes: &[u8]) -> std::io::Result<()> {

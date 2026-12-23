@@ -1,0 +1,24 @@
+ ◧   ›ez ▌ checkout main                                       ● 1 needs you  ◨ 
+  ● billing webhooks ×    +                                                     
+╭━━━━━━━━━━━━━━━━━━━━━━─────────────────────────────────────────────── turn 1 ─╮
+│                                                                              │
+│ ●  edit  billing/webhooks.rs  +2 −1  ■■■■■                   full diff  1.0s │
+│   └  38      const evt = parse(body)                                         │
+│      39  −  if (!evt) return                                                 │
+│      39  +  if (await seen(evt.id)) return ok()                              │
+│      40  +  await remember(evt.id)                                           │
+│                                                                              │
+│ ● solo   builder                                                       14:02 │
+│ Each webhook now stores its event id before mutating state.                  │
+│                                                                              │
+│ ╭─ ● solo   builder   needs you ───────────────────────────────────────────╮ │
+│ │ wants to run  cargo test                                                 │ │
+│ │ in ~/checkout                                                            │ │
+│ │                                                                          │ │
+│ │  y allow once   a  always  n  no  d  details                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ez › ▌y then enter to allow, or type to reply                                │
+╰─ Build · claude-sonnet-5-5 ──────────────────────────────────────────────────╯
+                     ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 

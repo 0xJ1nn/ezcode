@@ -41,7 +41,7 @@
 <section class="wrap" id="fix" data-stop="1">
 <div class="shell split">
 <div class="intro"><h2>Watch it fix a bug.</h2>
-<p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and it asks before it runs a command.</p>
+<p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and you decide what it may run.</p>
 <p class="note">Recorded in the v0.1 build with scripted model replies.</p></div>
 <div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test, asks before running npm test, and reports that all three tests pass." style="--cols:112;--rows:32;--lh:20"></pre></div>
 </div>
@@ -80,7 +80,7 @@
 <button type="button" role="tab" data-pick="diff"><b>Diff review</b><span>One or two columns, file by file. Approve a file, or send it back with a note.</span></button>
 <button type="button" role="tab" data-pick="rewind"><b>Rewind</b><span>Rewind the files and the conversation together. You see what will be undone before you confirm.</span></button>
 <button type="button" role="tab" data-pick="steer"><b>Steering, mid-turn</b><span>Queue your next message, slip it in before the next step, or stop the step and say it now.</span></button>
-<button type="button" role="tab" data-pick="modes"><b>Ask, Build and Auto modes</b><span>Ask checks with you before each change. Build edits freely and asks before commands. Auto never asks.</span></button>
+<button type="button" role="tab" data-pick="modes"><b>Four modes, from Ask to Bypass</b><span>Ask checks with you before each change. Build edits freely and runs commands in a sandbox. Auto never asks and has the model check what Build would ask. Bypass checks nothing.</span></button>
 <button type="button" role="tab" data-pick="models"><b>Model picker</b><span>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Bedrock, Ollama, LM Studio, or any OpenAI-compatible server.</span></button>
 <button type="button" role="tab" data-pick="slash"><b>Commands, @files and !shell</b><span>Type / for commands, @ to name a file, and ! to run a shell command the model can see.</span></button>
 <button type="button" role="tab" data-pick="script"><b>Print and JSON modes</b><span>ez -p prints the answer. ez --json streams every event, one per line.</span></button>
@@ -91,7 +91,7 @@
 <h3>Also in the build</h3>
 <ul><li>Web fetch and search</li><li>Git status, diff, log and commit</li><li>A to-do list for longer work</li><li>Compacting long conversations</li><li>AGENTS.md and CLAUDE.md</li><li>Thinking effort, from off to max</li><li>Find in session</li><li>Token, cache and cost counts</li><li>Dark, light and mono looks</li></ul>
 <h3>Next, by release</h3>
-<ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, sandbox, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, skills, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
+<ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, the sandbox on Linux, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
 </div>
 </div>
@@ -156,7 +156,7 @@
 <details><summary>How do I get it?</summary><p>v0.1 is the first release, and its install command lands right here. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p></details>
 <details><summary>What does it cost?</summary><p>ezCODE is free and MIT licensed. You pay your provider for the tokens you use, and a local model costs nothing to run.</p></details>
 <details><summary>Which models can I use?</summary><p>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, each with your API key. Ollama and LM Studio run on your own machine. Any other server that speaks the OpenAI chat format connects through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
-<details><summary>Who decides what it may run?</summary><p>You do. Ask and Build show you each shell command and wait for your yes, and the same goes for reading a file with secrets, such as <code>.env</code>. Auto runs everything without asking, for work you would let run by itself. Your <code>deny</code> rules hold in all three. <a href="/docs/modes">Modes and approvals</a></p></details>
+<details><summary>Who decides what it may run?</summary><p>You do. Ask shows you each shell command and waits for your yes. Build runs commands in a sandbox and asks before one leaves it or reads a file with secrets, such as <code>.env</code>. Auto keeps the sandbox and has the model check instead of asking. Bypass runs everything, for work you would let run by itself. The sandbox is on macOS first. Your <code>deny</code> rules hold in all four. <a href="/docs/modes">Modes and approvals</a></p></details>
 <details><summary>What does rewind take back?</summary><p>The file edits ezCODE made and every message after the point you pick. Files you changed yourself since then stay exactly as you left them. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
 <details><summary>What is a crew?</summary><p>A lead and named members who split a bigger job between them, each with their own model, tools and rules. Planned for v0.2, for when a job needs one.</p></details>
 <details><summary>Where does it run?</summary><p>macOS and Linux with v0.1, and Windows on par by v1.0.</p></details>

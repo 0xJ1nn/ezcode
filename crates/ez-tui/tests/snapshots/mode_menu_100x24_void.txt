@@ -1,0 +1,24 @@
+ ◧   ›ez   checkout                                                                               ◨ 
+  · new session ×    +                                               ╭─ now  ready ────────────────╮
+╭━━━━━━━━━━━━━━━━━───────────────────────────────────────── turn 1 ─╮│ · your turn                 │
+│ · ready                                                           │╰─────────────────────────────╯
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│                                                                   │                               
+│  ╭─ what it may do ─────────────────────────────────────────────╮ │                               
+│  │ ○ Ask            asks before every change and command        │ │                               
+│  │ ● Build          edits freely, asks to leave the sandbox     │ │                               
+╰──│ ○ Auto           no questions, sandboxed and checked         │─╯                               
+╭──│ ○ Bypass         no questions, no sandbox, no checks         │─╮                               
+│ e╰──────────────────────────────────────────────────────────────╯ │                               
+╰─ Build · scripted ────────────────────────────────────────────────╯                               
+                                                                                / commands   ? help 

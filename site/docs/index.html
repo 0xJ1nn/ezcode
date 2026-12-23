@@ -49,7 +49,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>A new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own and asks before it runs a command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>A new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox, and asks before one leaves it. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>
@@ -66,7 +66,7 @@ ez</code></pre>
 <h2 id="pages">All pages</h2>
 <ul class="pages">
 <li><a href="/docs/sessions"><b>Sessions</b><span>Tabs, queue, steer, rewind, compact</span></a></li>
-<li><a href="/docs/modes"><b>Modes and approvals</b><span>Ask, Build, Auto and rules</span></a></li>
+<li><a href="/docs/modes"><b>Modes and approvals</b><span>Ask, Build, Auto, Bypass and the sandbox</span></a></li>
 <li><a href="/docs/models"><b>Models</b><span>Providers, keys and local models</span></a></li>
 <li><a href="/docs/tools"><b>Tools</b><span>What the model can do</span></a></li>
 <li><a href="/docs/commands"><b>Commands</b><span>Every slash command and flag</span></a></li>

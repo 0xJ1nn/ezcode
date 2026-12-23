@@ -121,6 +121,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
                     input_tokens: 0,
                     output_tokens,
                     cache_read_tokens: 0,
+                    cache_write_tokens: 0,
                 },
                 truncated: false,
             });
@@ -140,6 +141,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
                     input_tokens: 0,
                     output_tokens: 0,
                     cache_read_tokens: 0,
+                    cache_write_tokens: 0,
                 },
                 truncated: false,
             },
@@ -175,6 +177,8 @@ mod tests {
                 text: "read the file".to_owned(),
             }],
             tools: Vec::new(),
+            effort: crate::effort::Effort::Medium,
+            limits: crate::provider::Limits::default(),
         }
     }
 
@@ -218,6 +222,7 @@ mod tests {
                         input_tokens: 0,
                         output_tokens: 2,
                         cache_read_tokens: 0,
+                        cache_write_tokens: 0,
                     },
                     truncated: false,
                 },
@@ -250,6 +255,7 @@ mod tests {
                         input_tokens: 0,
                         output_tokens: 0,
                         cache_read_tokens: 0,
+                        cache_write_tokens: 0,
                     },
                     truncated: false,
                 },

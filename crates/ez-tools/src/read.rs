@@ -49,7 +49,7 @@ async fn read(input: Value, ctx: &Context) -> Result<String, String> {
     let ReadInput { path, offset, limit } =
         serde_json::from_value(input).map_err(|error| format!("read takes {{ path, offset?, limit? }}: {error}"))?;
     project::check_cancelled(ctx)?;
-    let (_, bytes) = project::read_text(ctx, &path).await?;
+    let bytes = project::read_only(ctx, &path).await?;
     project::check_cancelled(ctx)?;
     Ok(number_lines(&String::from_utf8_lossy(&bytes), offset, limit))
 }

@@ -1,0 +1,60 @@
+ ◧   ›ez   checkout                                       ◨ 
+  · new session ×    +                                      
+╭━━━━━━━━━━━━━━━━━──────────────────────────────── turn 1 ─╮
+│ ● solo   builder                                         │
+│ Fixes                                                    │
+│                                                          │
+│ Two bugs, both in cart.py:                               │
+│                                                          │
+│   1. subtotal ignored quantities                         │
+│     • now price * qty                                    │
+│     • see the docs (https://example.com/a)               │
+│   2. Discounts were flat                                 │
+│                                                          │
+│ one per line                                             │
+│ two per line                                             │
+│                                                          │
+│     Nothing else was touched.                            │
+│                                                          │
+│ test            before                after              │
+│ ────────────────────────────────────────────             │
+│ test_quantity   failed: 7 is not 17   passed             │
+│ test_discount   failed                passed             │
+│                                                          │
+│ ──────────────────────────────────────────────────────── │
+│                                                          │
+│ ╭─  python  ──────────────────────────────────── copy ─╮ │
+│ │   1  def total(items):                               │ │
+│ │   2      return 1  # one                             │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────╮
+│ ez › ▌ask for anything                                   │
+╰─ Build · scripted ───────────────────────────────────────╯
+                                        / commands   ? help 

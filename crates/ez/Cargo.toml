@@ -6,5 +6,20 @@ license.workspace = true
 repository.workspace = true
 description = "The binary: arguments, the terminal UI, print mode and JSON mode"
 
+[dependencies]
+anyhow = { workspace = true }
+ez-core = { path = "../ez-core" }
+ez-models = { path = "../ez-models" }
+ez-protocol = { path = "../ez-protocol" }
+ez-sandbox = { path = "../ez-sandbox" }
+ez-skills = { path = "../ez-skills" }
+ez-tools = { path = "../ez-tools" }
+ez-tui = { path = "../ez-tui" }
+futures-core = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+tokio-util = { workspace = true }
+
 [lints]
 workspace = true

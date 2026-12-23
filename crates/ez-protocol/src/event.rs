@@ -17,12 +17,15 @@ pub struct ModelId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TokenUsage {
-    /// Tokens the model read this turn.
+    /// Tokens the model read this turn, without those from the cache.
     pub input_tokens: u64,
     /// Tokens the model wrote this turn.
     pub output_tokens: u64,
     /// Input tokens the provider served from its prompt cache.
     pub cache_read_tokens: u64,
+    /// How many of the input tokens the provider wrote to its cache, which some charge more for.
+    #[serde(default)]
+    pub cache_write_tokens: u64,
 }
 
 /// How a tool call ended.
@@ -39,6 +42,32 @@ pub enum ToolResult {
         /// Why the call produced no result.
         message: String,
     },
+}
+
+/// What a session did to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FileKind {
+    /// It was not there before.
+    Added,
+    /// Its content changed.
+    Modified,
+    /// It is gone.
+    Deleted,
+}
+
+/// A file that differs from how the session found it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangedFile {
+    /// Its path from the project's folder.
+    pub path: String,
+    /// What happened to it.
+    pub kind: FileKind,
+    /// How many lines were added.
+    pub added: u64,
+    /// How many lines were removed.
+    pub removed: u64,
 }
 
 /// What a crew member is doing, as the crew list shows it.
@@ -113,6 +142,18 @@ pub enum Event {
         /// Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.
         truncated: bool,
     },
+    /// The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.
+    #[serde(rename = "reply.kept")]
+    ReplyKept {
+        /// The session the reply belongs to.
+        session_id: String,
+        /// The identifier the reply's chunks carried.
+        message_id: String,
+        /// The model that wrote it, the only one it means anything to.
+        model: ModelId,
+        /// What to send back, in the shape of that provider's API.
+        reply: serde_json::Value,
+    },
     /// A crew member changed what it is doing.
     #[serde(rename = "status")]
     Status {
@@ -155,238 +196,87 @@ pub enum Event {
         /// Whether asking again may succeed.
         retryable: bool,
     },
+    /// The provider dropped the request before replying, and it will be sent again.
+    #[serde(rename = "session.retrying")]
+    SessionRetrying {
+        /// The session waiting to try again.
+        session_id: String,
+        /// What went wrong, in words the user can act on.
+        message: String,
+        /// Which try comes next, counting the first retry as 1.
+        attempt: u32,
+        /// How long the session waits before it, in milliseconds.
+        wait_ms: u64,
+    },
+    /// The user stopped the turn. Every tool call it had made has a result before this.
+    #[serde(rename = "turn.stopped")]
+    TurnStopped {
+        /// The session whose turn stopped.
+        session_id: String,
+    },
+    /// The session went back to the end of an earlier turn. What came after stays in the log.
+    #[serde(rename = "session.rewound")]
+    SessionRewound {
+        /// The session that went back.
+        session_id: String,
+        /// The last turn that still counts; 0 is the start of the session.
+        turn: u64,
+        /// The first message that no longer counts.
+        message_id: String,
+        /// Files put back as they were.
+        restored: Vec<String>,
+        /// Files left alone because they changed outside the session.
+        kept: Vec<String>,
+    },
+    /// The conversation so far was replaced by a summary of it.
+    #[serde(rename = "session.compacted")]
+    SessionCompacted {
+        /// The session that was compacted.
+        session_id: String,
+        /// What the model now knows of the conversation.
+        summary: String,
+    },
+    /// The session talks to another model from its next request on.
+    #[serde(rename = "model.switched")]
+    ModelSwitched {
+        /// The session that switched.
+        session_id: String,
+        /// The model it talks to now.
+        model: ModelId,
+    },
+    /// The files the session changed, all of them, each time one changes.
+    #[serde(rename = "files.changed")]
+    FilesChanged {
+        /// The session that changed them.
+        session_id: String,
+        /// Every file that differs from how the session found it.
+        files: Vec<ChangedFile>,
+    },
+}
+
+impl Event {
+    /// The session the event belongs to.
+    pub fn session_id(&self) -> &str {
+        match self {
+            Self::SessionStarted { session_id, .. }
+            | Self::MessageUser { session_id, .. }
+            | Self::ThinkingDelta { session_id, .. }
+            | Self::MessageDelta { session_id, .. }
+            | Self::MessageDone { session_id, .. }
+            | Self::ReplyKept { session_id, .. }
+            | Self::Status { session_id, .. }
+            | Self::ToolCall { session_id, .. }
+            | Self::ToolResultEvent { session_id, .. }
+            | Self::SessionError { session_id, .. }
+            | Self::SessionRetrying { session_id, .. }
+            | Self::TurnStopped { session_id, .. }
+            | Self::SessionRewound { session_id, .. }
+            | Self::SessionCompacted { session_id, .. }
+            | Self::ModelSwitched { session_id, .. }
+            | Self::FilesChanged { session_id, .. } => session_id,
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Event, MemberState, ModelId, TokenUsage, ToolResult};
-    use crate::parse::{ParseError, parse_event};
-    use serde_json::json;
-
-    /// One wire tag, and where removing a variant's arm is a compile error.
-    fn tag(event: &Event) -> &'static str {
-        match event {
-            Event::SessionStarted { .. } => "session.started",
-            Event::MessageUser { .. } => "message.user",
-            Event::ThinkingDelta { .. } => "thinking.delta",
-            Event::MessageDelta { .. } => "message.delta",
-            Event::MessageDone { .. } => "message.done",
-            Event::Status { .. } => "status",
-            Event::ToolCall { .. } => "tool.call",
-            Event::ToolResultEvent { .. } => "tool.result",
-            Event::SessionError { .. } => "session.error",
-        }
-    }
-
-    /// One valid event: its JSON, its wire tag and the value it parses to.
-    struct Valid {
-        /// The JSON a surface or a log holds.
-        json: &'static str,
-        /// The tag in that JSON.
-        tag: &'static str,
-        /// What the JSON means.
-        event: Event,
-    }
-
-    /// The events that open and end a session.
-    fn session_events() -> Vec<Valid> {
-        vec![
-            Valid {
-                json: r#"{"type":"session.started","session_id":"s-1","cwd":"/work","model":{"provider":"openai","id":"gpt-5"},"at":"2026-12-19T10:00:00Z"}"#,
-                tag: "session.started",
-                event: Event::SessionStarted {
-                    session_id: "s-1".to_owned(),
-                    cwd: "/work".to_owned(),
-                    model: ModelId {
-                        provider: "openai".to_owned(),
-                        id: "gpt-5".to_owned(),
-                    },
-                    at: "2026-12-19T10:00:00Z".to_owned(),
-                },
-            },
-            Valid {
-                json: r#"{"type":"session.error","session_id":"s-1","message":"the provider dropped the stream","retryable":true}"#,
-                tag: "session.error",
-                event: Event::SessionError {
-                    session_id: "s-1".to_owned(),
-                    message: "the provider dropped the stream".to_owned(),
-                    retryable: true,
-                },
-            },
-        ]
-    }
-
-    /// The events that carry a user message, its streamed reply and the end of that reply.
-    fn message_events() -> Vec<Valid> {
-        vec![
-            Valid {
-                json: r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":"Add the event types"}"#,
-                tag: "message.user",
-                event: Event::MessageUser {
-                    session_id: "s-1".to_owned(),
-                    message_id: "m-1".to_owned(),
-                    text: "Add the event types".to_owned(),
-                },
-            },
-            Valid {
-                json: r#"{"type":"thinking.delta","session_id":"s-1","message_id":"m-1","text":"The types come first"}"#,
-                tag: "thinking.delta",
-                event: Event::ThinkingDelta {
-                    session_id: "s-1".to_owned(),
-                    message_id: "m-1".to_owned(),
-                    text: "The types come first".to_owned(),
-                },
-            },
-            Valid {
-                json: r#"{"type":"message.delta","session_id":"s-1","message_id":"m-1","text":"Add the"}"#,
-                tag: "message.delta",
-                event: Event::MessageDelta {
-                    session_id: "s-1".to_owned(),
-                    message_id: "m-1".to_owned(),
-                    text: "Add the".to_owned(),
-                },
-            },
-            Valid {
-                json: r#"{"type":"message.done","session_id":"s-1","message_id":"m-1","usage":{"input_tokens":120,"output_tokens":48,"cache_read_tokens":64},"truncated":false}"#,
-                tag: "message.done",
-                event: Event::MessageDone {
-                    session_id: "s-1".to_owned(),
-                    message_id: "m-1".to_owned(),
-                    usage: TokenUsage {
-                        input_tokens: 120,
-                        output_tokens: 48,
-                        cache_read_tokens: 64,
-                    },
-                    truncated: false,
-                },
-            },
-        ]
-    }
-
-    /// The events that show a crew member at work and the tools it runs.
-    fn crew_events() -> Vec<Valid> {
-        vec![
-            Valid {
-                json: r#"{"type":"status","session_id":"s-1","member":"builder","state":"needs_you"}"#,
-                tag: "status",
-                event: Event::Status {
-                    session_id: "s-1".to_owned(),
-                    member: "builder".to_owned(),
-                    state: MemberState::NeedsYou,
-                },
-            },
-            Valid {
-                json: r#"{"type":"tool.call","session_id":"s-1","call_id":"c-1","name":"read","input":{"path":"crates/ez-protocol/src/event.rs"}}"#,
-                tag: "tool.call",
-                event: Event::ToolCall {
-                    session_id: "s-1".to_owned(),
-                    call_id: "c-1".to_owned(),
-                    name: "read".to_owned(),
-                    input: json!({ "path": "crates/ez-protocol/src/event.rs" }),
-                },
-            },
-            Valid {
-                json: r#"{"type":"tool.result","session_id":"s-1","call_id":"c-1","result":{"type":"ok","output":"the file"}}"#,
-                tag: "tool.result",
-                event: Event::ToolResultEvent {
-                    session_id: "s-1".to_owned(),
-                    call_id: "c-1".to_owned(),
-                    result: ToolResult::Ok {
-                        output: json!("the file"),
-                    },
-                },
-            },
-        ]
-    }
-
-    #[test]
-    fn every_event_parses_and_writes_back() {
-        let cases = session_events()
-            .into_iter()
-            .chain(message_events())
-            .chain(crew_events());
-        for case in cases {
-            assert_eq!(parse_event(case.json), Ok(case.event.clone()), "{}", case.json);
-            assert_eq!(tag(&case.event), case.tag);
-            assert_eq!(
-                serde_json::to_value(&case.event).ok(),
-                serde_json::from_str::<serde_json::Value>(case.json).ok(),
-                "{}",
-                case.json
-            );
-        }
-    }
-
-    /// The path and message a fixture failed with, or a stand-in that names what went wrong.
-    fn failure(json: &str) -> (String, String) {
-        match parse_event(json) {
-            Err(ParseError::Event { path, message }) => (path, message),
-            Err(ParseError::Syntax { message, .. }) => ("syntax".to_owned(), message),
-            Ok(event) => ("parsed".to_owned(), format!("{event:?}")),
-        }
-    }
-
-    #[test]
-    fn every_event_refuses_an_invalid_value() {
-        let cases = [
-            (
-                r#"{"type":"session.started","session_id":"s-1","model":{"provider":"openai","id":"gpt-5"},"at":"2026-12-19T10:00:00Z"}"#,
-                "session.started",
-                "missing field `cwd`",
-            ),
-            (
-                r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":7}"#,
-                "message.user",
-                "invalid type",
-            ),
-            (
-                r#"{"type":"thinking.delta","session_id":"s-1","message_id":"m-1"}"#,
-                "thinking.delta",
-                "missing field `text`",
-            ),
-            (
-                r#"{"type":"message.delta","session_id":"s-1","text":"Add the"}"#,
-                "message.delta",
-                "missing field `message_id`",
-            ),
-            (
-                r#"{"type":"message.done","session_id":"s-1","message_id":"m-1","usage":{"input_tokens":120,"output_tokens":48},"truncated":false}"#,
-                "message.done",
-                "missing field `cache_read_tokens`",
-            ),
-            (
-                r#"{"type":"status","session_id":"s-1","member":"builder","state":"busy"}"#,
-                "status",
-                "unknown variant `busy`",
-            ),
-            (
-                r#"{"type":"tool.call","session_id":"s-1","call_id":"c-1","name":"read"}"#,
-                "tool.call",
-                "missing field `input`",
-            ),
-            (
-                r#"{"type":"tool.result","session_id":"s-1","call_id":"c-1","result":{"type":"unsupported"}}"#,
-                "tool.result",
-                "unknown variant `unsupported`",
-            ),
-            (
-                r#"{"type":"session.error","session_id":"s-1","message":"the provider dropped the stream","retryable":"yes"}"#,
-                "session.error",
-                "invalid type",
-            ),
-        ];
-        for (json, path, message) in cases {
-            let (found_path, found_message) = failure(json);
-            assert_eq!(found_path, path, "{json}");
-            assert!(found_message.contains(message), "{json}: {found_message}");
-        }
-    }
-
-    #[test]
-    fn invalid_json_reports_where_it_stopped() {
-        let (path, message) = failure(r#"{"type": "#);
-        assert_eq!(path, "syntax");
-        assert!(message.contains("line 1"), "{message}");
-        assert!(message.contains("column"), "{message}");
-    }
-}
+mod tests;

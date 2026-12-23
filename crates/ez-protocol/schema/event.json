@@ -159,6 +159,39 @@
       ]
     },
     {
+      "description": "The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.",
+      "type": "object",
+      "properties": {
+        "message_id": {
+          "description": "The identifier the reply's chunks carried.",
+          "type": "string"
+        },
+        "model": {
+          "description": "The model that wrote it, the only one it means anything to.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "reply": {
+          "description": "What to send back, in the shape of that provider's API."
+        },
+        "session_id": {
+          "description": "The session the reply belongs to.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "reply.kept"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message_id",
+        "model",
+        "reply"
+      ]
+    },
+    {
       "description": "A crew member changed what it is doing.",
       "type": "object",
       "properties": {
@@ -277,9 +310,241 @@
         "message",
         "retryable"
       ]
+    },
+    {
+      "description": "The provider dropped the request before replying, and it will be sent again.",
+      "type": "object",
+      "properties": {
+        "attempt": {
+          "description": "Which try comes next, counting the first retry as 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "message": {
+          "description": "What went wrong, in words the user can act on.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session waiting to try again.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.retrying"
+        },
+        "wait_ms": {
+          "description": "How long the session waits before it, in milliseconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "message",
+        "attempt",
+        "wait_ms"
+      ]
+    },
+    {
+      "description": "The user stopped the turn. Every tool call it had made has a result before this.",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "description": "The session whose turn stopped.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "turn.stopped"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id"
+      ]
+    },
+    {
+      "description": "The session went back to the end of an earlier turn. What came after stays in the log.",
+      "type": "object",
+      "properties": {
+        "kept": {
+          "description": "Files left alone because they changed outside the session.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "message_id": {
+          "description": "The first message that no longer counts.",
+          "type": "string"
+        },
+        "restored": {
+          "description": "Files put back as they were.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "session_id": {
+          "description": "The session that went back.",
+          "type": "string"
+        },
+        "turn": {
+          "description": "The last turn that still counts; 0 is the start of the session.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "type": {
+          "type": "string",
+          "const": "session.rewound"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "turn",
+        "message_id",
+        "restored",
+        "kept"
+      ]
+    },
+    {
+      "description": "The conversation so far was replaced by a summary of it.",
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "description": "The session that was compacted.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "What the model now knows of the conversation.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.compacted"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "summary"
+      ]
+    },
+    {
+      "description": "The session talks to another model from its next request on.",
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model it talks to now.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "session_id": {
+          "description": "The session that switched.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "model.switched"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "model"
+      ]
+    },
+    {
+      "description": "The files the session changed, all of them, each time one changes.",
+      "type": "object",
+      "properties": {
+        "files": {
+          "description": "Every file that differs from how the session found it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChangedFile"
+          }
+        },
+        "session_id": {
+          "description": "The session that changed them.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "files.changed"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "files"
+      ]
     }
   ],
   "$defs": {
+    "ChangedFile": {
+      "description": "A file that differs from how the session found it.",
+      "type": "object",
+      "properties": {
+        "added": {
+          "description": "How many lines were added.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "kind": {
+          "description": "What happened to it.",
+          "$ref": "#/$defs/FileKind"
+        },
+        "path": {
+          "description": "Its path from the project's folder.",
+          "type": "string"
+        },
+        "removed": {
+          "description": "How many lines were removed.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind",
+        "added",
+        "removed"
+      ]
+    },
+    "FileKind": {
+      "description": "What a session did to a file.",
+      "oneOf": [
+        {
+          "description": "It was not there before.",
+          "type": "string",
+          "const": "added"
+        },
+        {
+          "description": "Its content changed.",
+          "type": "string",
+          "const": "modified"
+        },
+        {
+          "description": "It is gone.",
+          "type": "string",
+          "const": "deleted"
+        }
+      ]
+    },
     "MemberState": {
       "description": "What a crew member is doing, as the crew list shows it.",
       "oneOf": [
@@ -334,8 +599,15 @@
           "format": "uint64",
           "minimum": 0
         },
+        "cache_write_tokens": {
+          "description": "How many of the input tokens the provider wrote to its cache, which some charge more for.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
         "input_tokens": {
-          "description": "Tokens the model read this turn.",
+          "description": "Tokens the model read this turn, without those from the cache.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0

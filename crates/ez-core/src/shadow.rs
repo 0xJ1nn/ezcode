@@ -1,0 +1,201 @@
+//! What a command changed in the project, found by comparing the files before and after it.
+//!
+//! Git does the comparing, with a repository of `ez`'s own beside the sessions. The project's repository, if it has
+//! one, is not touched, and a project without one works the same.
+
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::Duration;
+
+use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
+
+use crate::checkpoint::FileSnapshot;
+
+/// Larger files are left out, as the tools leave them out.
+const MAX_BYTES: u64 = 10 * 1024 * 1024;
+/// Folders that are made by tools and can be made again, for projects that do not say so themselves.
+const MADE: &str = "node_modules/\ntarget/\n.venv/\nvenv/\n__pycache__/\n.next/\n.gradle/\n.ez-tmp-*\n";
+/// How long a shadow nobody uses is kept.
+const KEEP: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+/// The id git gives to a file that is not there.
+const NONE: &str = "0000000000000000000000000000000000000000";
+
+/// The project's files as they were at one moment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Tree(String);
+
+/// Takes and compares moments of one project for one session.
+#[derive(Debug, Clone)]
+pub(crate) struct Shadow {
+    /// The project, links resolved.
+    root: PathBuf,
+    /// The repository beside the sessions, one per project.
+    store: PathBuf,
+    /// This session's list of what is in it.
+    index: PathBuf,
+}
+
+impl Shadow {
+    /// Opens the shadow of `cwd` below `dir`. `None` when git is not there or the folder cannot be used.
+    pub(crate) async fn open(dir: &Path, cwd: &Path, session_id: &str) -> Option<Self> {
+        let root = cwd.canonicalize().ok()?;
+        let mut hasher = DefaultHasher::new();
+        root.hash(&mut hasher);
+        let store = dir.join(format!("{:016x}.git", hasher.finish()));
+        let shadow = Self {
+            index: store.join(format!("index-{session_id}")),
+            root,
+            store,
+        };
+        if shadow.is_old() {
+            // What it held was copied to the sessions that changed it, so it can be made anew.
+            let _ = std::fs::remove_dir_all(&shadow.store);
+        }
+        if !shadow.store.join("HEAD").exists() {
+            std::fs::create_dir_all(dir).ok()?;
+            let made = Command::new("git")
+                .args(["init", "-q", "--bare"])
+                .arg(&shadow.store)
+                .output()
+                .await;
+            if !made.is_ok_and(|output| output.status.success()) {
+                return None;
+            }
+            std::fs::create_dir_all(shadow.store.join("info")).ok()?;
+            std::fs::write(shadow.store.join("info/exclude"), MADE).ok()?;
+        }
+        if !shadow.index.exists() {
+            // The list of an earlier session saves reading every file again.
+            let _ = std::fs::copy(shadow.store.join("index-last"), &shadow.index);
+        }
+        Some(shadow)
+    }
+
+    /// Whether nobody used it for a while.
+    fn is_old(&self) -> bool {
+        let used = std::fs::metadata(self.store.join("index-last")).and_then(|meta| meta.modified());
+        used.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > KEEP))
+    }
+
+    /// The files as they are now.
+    pub(crate) async fn take(&self) -> Option<Tree> {
+        let listed = self
+            .git(&["ls-files", "-z", "-m", "-o", "-d", "--exclude-standard"], None)
+            .await?;
+        let paths = listed.split(|byte| *byte == 0).filter(|path| !path.is_empty());
+        let mut changed = Vec::new();
+        for path in paths {
+            let small = std::str::from_utf8(path)
+                .ok()
+                .and_then(|path| std::fs::symlink_metadata(self.root.join(path)).ok())
+                .is_none_or(|meta| meta.len() <= MAX_BYTES);
+            // A folder in the list is a repository inside the project, which looks after itself.
+            if small && !path.ends_with(b"/") {
+                changed.extend_from_slice(path);
+                changed.push(0);
+            }
+        }
+        if !changed.is_empty() {
+            let update = ["update-index", "-z", "--add", "--remove", "--stdin"];
+            self.git(&update, Some(&changed)).await?;
+        }
+        let _ = std::fs::copy(&self.index, self.store.join("index-last"));
+        let tree = String::from_utf8(self.git(&["write-tree"], None).await?).ok()?;
+        Some(Tree(tree.trim().to_owned()))
+    }
+
+    /// Every file that differs between two moments, with what it held at each.
+    pub(crate) async fn changes(&self, before: &Tree, after: &Tree) -> Vec<(PathBuf, FileSnapshot)> {
+        if before == after {
+            return Vec::new();
+        }
+        let diff = ["diff-tree", "-r", "-z", "--no-renames", "--raw", &before.0, &after.0];
+        let Some(raw) = self.git(&diff, None).await else {
+            return Vec::new();
+        };
+        let raw = String::from_utf8_lossy(&raw).into_owned();
+        // `:mode mode id id kind`, then the path, each ended by a zero byte.
+        let mut fields = raw.split('\0');
+        let mut found = Vec::new();
+        while let (Some(what), Some(path)) = (fields.next(), fields.next()) {
+            let ids: Vec<&str> = what.split(' ').collect();
+            if let [_, _, before, after, _] = ids[..] {
+                found.push((self.root.join(path), before.to_owned(), after.to_owned()));
+            }
+        }
+        let ids = found
+            .iter()
+            .flat_map(|(_, before, after)| [before.as_str(), after.as_str()]);
+        let contents = self.contents(ids.filter(|id| *id != NONE)).await;
+        let snapshots = found.into_iter().map(|(path, before, after)| {
+            let snapshot = FileSnapshot {
+                before: contents.get(&before).cloned(),
+                after: contents.get(&after).cloned(),
+            };
+            (path, snapshot)
+        });
+        snapshots.collect()
+    }
+
+    async fn contents(&self, ids: impl Iterator<Item = &str>) -> HashMap<String, Vec<u8>> {
+        let asked: String = ids.map(|id| format!("{id}\n")).collect();
+        let Some(answer) = self.git(&["cat-file", "--batch"], Some(asked.as_bytes())).await else {
+            return HashMap::new();
+        };
+        let mut contents = HashMap::new();
+        let mut rest = answer.as_slice();
+        // `id blob size`, a new line, the content and another new line.
+        while let Some(end) = rest.iter().position(|byte| *byte == b'\n') {
+            let head = String::from_utf8_lossy(&rest[..end]).into_owned();
+            let mut words = head.split(' ');
+            let (Some(id), Some("blob"), Some(size)) = (words.next(), words.next(), words.next()) else {
+                rest = &rest[end + 1..];
+                continue;
+            };
+            let size: usize = size.parse().unwrap_or(0);
+            let Some(content) = rest.get(end + 1..end + 1 + size) else {
+                break;
+            };
+            contents.insert(id.to_owned(), content.to_vec());
+            rest = rest.get(end + 2 + size..).unwrap_or_default();
+        }
+        contents
+    }
+
+    async fn git(&self, args: &[&str], input: Option<&[u8]>) -> Option<Vec<u8>> {
+        let mut command = Command::new("git");
+        command
+            .args([
+                "-c",
+                "core.autocrlf=false",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.quotePath=false",
+            ])
+            .args(args)
+            .current_dir(&self.root)
+            .env("GIT_DIR", &self.store)
+            .env("GIT_WORK_TREE", &self.root)
+            .env("GIT_INDEX_FILE", &self.index)
+            .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let mut child = command.spawn().ok()?;
+        let mut stdin = child.stdin.take();
+        let write = async {
+            if let (Some(stdin), Some(input)) = (&mut stdin, input) {
+                let _ = stdin.write_all(input).await;
+            }
+            drop(stdin);
+        };
+        // Both at once: git answers while it still reads.
+        let ((), output) = tokio::join!(write, child.wait_with_output());
+        let output = output.ok()?;
+        output.status.success().then_some(output.stdout)
+    }
+}

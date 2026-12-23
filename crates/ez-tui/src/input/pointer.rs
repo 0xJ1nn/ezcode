@@ -1,0 +1,333 @@
+//! Clicks and the wheel.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use ez_core::{Setting, WhileWorking};
+use ez_protocol::MemberState;
+
+use crate::commands::{COMMANDS, CommandId, find_slash};
+use crate::input::actions::{activate_model_selection, activate_rewind, advance_onboarding, toggle_setting};
+use crate::input::diff::{handle_diff_click, scroll};
+use crate::input::leaving::handle_escape;
+use crate::input::{answers, handle_enter, handle_key};
+use crate::markdown::nth_code;
+use crate::modes::{self, MODES};
+use crate::prompt::files;
+use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
+
+/// Handles one crossterm mouse event using registered click targets and wheel scroll.
+pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
+    if !state.mouse_enabled {
+        return;
+    }
+    match mouse.kind {
+        MouseEventKind::ScrollUp if state.screen == Screen::Diff => scroll(state, -3),
+        MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
+        MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
+        MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
+        MouseEventKind::Down(_) => {
+            let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
+            let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
+            if !target.as_ref().is_some_and(in_menu) {
+                state.mode_menu = None;
+            }
+            let Some(target) = target else {
+                return;
+            };
+            if let Some(name) = target.strip_prefix("slash:") {
+                state.choose(name, find_slash(name).map(|spec| spec.id));
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("prompt:paste:") {
+                if let Ok(code) = rest.parse::<u32>()
+                    && let Some(token) = char::from_u32(code)
+                {
+                    state.open_paste(token);
+                }
+                return;
+            }
+            if let Some(rest) = target.strip_prefix("help:tab:") {
+                if let Ok(tab) = rest.parse::<usize>() {
+                    state.tab = tab % 2;
+                    state.query.clear();
+                }
+                return;
+            }
+            if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
+                state.run_command(spec.id);
+                return;
+            }
+            handle_custom_mouse(state, &target);
+        }
+        _ => {}
+    }
+}
+
+fn handle_custom_mouse(state: &mut AppState, target: &str) {
+    if let Some(rest) = target.strip_prefix("style:") {
+        if let Some((element, style)) = rest.split_once(':')
+            && let (Ok(element), Ok(style)) = (element.parse::<usize>(), style.parse::<usize>())
+            && let Some(element) = crate::styles::ELEMENTS.get(element)
+            && element.choose(&mut state.styles, style)
+        {
+            state.push_action(UiAction::Save(vec![Setting::Styles(state.styles.clone())]));
+        }
+        return;
+    }
+    if let Some(id) = target.strip_prefix("home:session:") {
+        state.open_session(id);
+        return;
+    }
+    if let Some((item, code)) = target.strip_prefix("copy:").and_then(|rest| rest.split_once(':')) {
+        let place = item.parse::<usize>().ok().zip(code.parse::<usize>().ok());
+        let text = place.and_then(|(item, code)| match state.view.transcript.get(item)? {
+            TranscriptItem::Reply { text, .. } => nth_code(text, code),
+            _ => None,
+        });
+        if let Some(text) = text {
+            state.copy(text);
+        }
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("diff:") {
+        handle_diff_click(state, rest);
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("files:open:") {
+        open_file(state, rest);
+        return;
+    }
+    if let Some(index) = target
+        .strip_prefix("tool:")
+        .and_then(|index| index.parse::<usize>().ok())
+    {
+        if let Some(TranscriptItem::Tool { open, .. }) = state.view.transcript.get_mut(index) {
+            *open = !*open;
+        }
+        return;
+    }
+    if let Some(action) = target.strip_prefix("turn:") {
+        handle_turn(state, action);
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("think:") {
+        if let Ok(index) = rest.parse::<usize>()
+            && let Some(TranscriptItem::Thinking { open, .. }) = state.view.transcript.get_mut(index)
+        {
+            *open = !*open;
+        }
+        return;
+    }
+    if target.starts_with("tab:hidden:") {
+        state.run_command(CommandId::Sessions);
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("queue:") {
+        handle_queue(state, rest);
+        return;
+    }
+    if let Some(index) = target.strip_prefix("at:").and_then(|index| index.parse().ok()) {
+        files::accept(state, index);
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("models:") {
+        handle_models(state, rest);
+        return;
+    }
+    if let Some(index) = target.strip_prefix("login:row:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        state.login_editing = false;
+        return;
+    }
+    if let Some(index) = target.strip_prefix("setup:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        return;
+    }
+    if let Some(index) = target.strip_prefix("command:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        press(state, KeyCode::Enter, KeyModifiers::NONE);
+        return;
+    }
+    if let Some(index) = target.strip_prefix("setting:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        toggle_setting(state);
+        return;
+    }
+    if target == "tab:close" {
+        state.close_session();
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("tab:") {
+        if let Ok(index) = rest.parse::<usize>() {
+            state.show_tab(index);
+            state.screen = Screen::Session;
+        }
+        return;
+    }
+    if target == "rewind:go" {
+        activate_rewind(state);
+        return;
+    }
+    if let Some(index) = target.strip_prefix("rewind:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        return;
+    }
+    if let Some(letter) = target.strip_prefix("answer:") {
+        if !answers::choose(state, letter) {
+            answers::answer(state, letter);
+        }
+        return;
+    }
+    if target == "bar:mode" {
+        state.mode_menu = match state.mode_menu {
+            Some(_) => None,
+            None => Some(modes::index_of(state.view.mode)),
+        };
+        return;
+    }
+    if let Some(entry) = target
+        .strip_prefix("mode:")
+        .and_then(|index| MODES.get(index.parse::<usize>().ok()?))
+    {
+        state.set_mode(entry.mode);
+        return;
+    }
+    if target == "bar:model" {
+        state.run_command(CommandId::Models);
+        return;
+    }
+    if target == "header:needs" {
+        let waiting = state.sessions_open().position(SessionView::needs_you);
+        if let Some(index) = waiting {
+            state.show_tab(index);
+        }
+        state.screen = Screen::Session;
+        return;
+    }
+    match target {
+        "key:latest" => state.view.scroll = 0,
+        "key:back" => state.screen = Screen::Session,
+        "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
+        "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
+        "key:setup" => state.open_setup(),
+        "key:step:back" => handle_escape(state),
+        "key:next" => advance_onboarding(state),
+        "key:rerun" => state.push_action(UiAction::RerunDoctor),
+        "ctx:compact" => state.run_command(CommandId::Compact),
+        "key:resume" | "key:addkey" => press(state, KeyCode::Enter, KeyModifiers::NONE),
+        "key:change" => press(state, KeyCode::Tab, KeyModifiers::NONE),
+        "key:fork" => press(state, KeyCode::Char('f'), KeyModifiers::ALT),
+        "key:delete" => press(state, KeyCode::Char('x'), KeyModifiers::ALT),
+        "key:quit" => state.run_command(CommandId::Quit),
+        _ => {}
+    }
+}
+
+/// A click on a button that stands for a key.
+fn press(state: &mut AppState, code: KeyCode, held: KeyModifiers) {
+    handle_key(state, KeyEvent::new(code, held));
+}
+
+/// A click on the queue: what Enter does, or something for one message, as `steer:0`.
+fn handle_queue(state: &mut AppState, target: &str) {
+    match target {
+        "choose:queue" => return state.choose_while_working(WhileWorking::Queue),
+        "choose:steer" => return state.choose_while_working(WhileWorking::Steer),
+        "send" => return handle_enter(state, Send::Queue),
+        "send:steer" => return handle_enter(state, Send::Steer),
+        "send:now" => return handle_enter(state, Send::SteerNow),
+        _ => {}
+    }
+    let Some((action, index)) = target.split_once(':') else {
+        return;
+    };
+    let Ok(index) = index.parse::<usize>() else {
+        return;
+    };
+    match action {
+        "steer" => state.push_queued(index, Send::Steer),
+        "now" => state.push_queued(index, Send::SteerNow),
+        "edit" => state.edit_queued(index),
+        "drop" => state.drop_queued(index),
+        _ => {}
+    }
+}
+
+/// Opens the diff viewer at one file. The list that comes back from the host keeps it open.
+fn open_file(state: &mut AppState, path: &str) {
+    let known = state
+        .view
+        .changes
+        .files
+        .iter()
+        .position(|entry| entry.file.path == path);
+    let index = known.or_else(|| {
+        // Not looked at before: start from the list the panel has.
+        let entries = state.view.files.iter().map(|file| FileDiff {
+            file: file.clone(),
+            diff: String::new(),
+            changed_outside: false,
+        });
+        let entries: Vec<FileDiff> = entries.collect();
+        state.view.changes.update(entries);
+        state
+            .view
+            .changes
+            .files
+            .iter()
+            .position(|entry| entry.file.path == path)
+    });
+    state.view.changes.show(index.unwrap_or(0));
+    state.run_command(CommandId::Diff);
+}
+
+/// `copy`, `retry` and `fork` on the line that closes the last turn.
+fn handle_turn(state: &mut AppState, action: &str) {
+    let start = state
+        .view
+        .transcript
+        .iter()
+        .rposition(|item| matches!(item, TranscriptItem::User { steer: false, .. }));
+    let turn = &state.view.transcript[start.unwrap_or(0)..];
+    match action {
+        "copy" => {
+            let replies = turn.iter().filter_map(|item| match item {
+                TranscriptItem::Reply { text, .. } => Some(text.trim()),
+                _ => None,
+            });
+            let text = replies.collect::<Vec<_>>().join("\n\n");
+            state.copy(text);
+        }
+        "retry" => {
+            if let Some(TranscriptItem::User { text, .. }) = turn.first() {
+                let text = text.clone();
+                state.send(text, Send::Queue);
+            }
+        }
+        "fork" => {
+            let id = state.view.id.clone();
+            state.push_action(UiAction::ForkSession(id));
+        }
+        _ => {}
+    }
+}
+
+/// A click in the model picker: a tab, a row, or the button.
+fn handle_models(state: &mut AppState, target: &str) {
+    match target.split_once(':') {
+        Some(("tab", index)) => {
+            state.tab = index.parse().unwrap_or(0);
+            state.selected = 0;
+            state.query.clear();
+        }
+        Some(("row", index)) => {
+            let index = index.parse().unwrap_or(0);
+            // The first click picks the row, the next one uses it.
+            if state.selected == index {
+                activate_model_selection(state);
+            } else {
+                state.selected = index;
+            }
+        }
+        _ => activate_model_selection(state),
+    }
+}

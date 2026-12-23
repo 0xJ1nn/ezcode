@@ -1,0 +1,58 @@
+//! `^c` and escape: closing, stopping and leaving.
+
+use ez_protocol::MemberState;
+
+use crate::commands::CommandId;
+use crate::input::actions::open_setup_step;
+use crate::store::{AppState, Screen, SessionAction};
+
+/// Presses of `^c`, or of escape, that belong together.
+const TWICE_MS: u64 = 2_000;
+
+/// `^c` clears what is written, then stops the turn, then quits when pressed again.
+pub(super) fn handle_interrupt(state: &mut AppState) {
+    if !state.view.input.is_empty() {
+        state.clear_input();
+        return;
+    }
+    if state.view.is_busy() {
+        state.tell(SessionAction::Cancel);
+        state.toast = Some(("stopping turn".to_owned(), None, false));
+        return;
+    }
+    let armed = state
+        .quit_armed_ms
+        .is_some_and(|at| state.tick_ms.saturating_sub(at) <= TWICE_MS);
+    if armed {
+        state.run_command(CommandId::Quit);
+        return;
+    }
+    state.quit_armed_ms = Some(state.tick_ms);
+    let working = state.sessions_open().filter(|open| open.is_busy()).count();
+    let note = match working {
+        0 => None,
+        1 => Some("1 session is still working".to_owned()),
+        many => Some(format!("{many} sessions are still working")),
+    };
+    state.toast = Some(("^c again to quit".to_owned(), note, false));
+}
+
+/// Escape closes what is open, stops the turn, and twice in a row opens rewind.
+pub(super) fn handle_escape(state: &mut AppState) {
+    if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
+        state.tell(SessionAction::Cancel);
+        state.toast = Some(("stopping turn".to_owned(), None, false));
+    } else if state.screen == Screen::Onboarding && state.tab > 0 {
+        open_setup_step(state, state.tab - 1);
+    } else if state.screen != Screen::Session && state.screen != Screen::Home {
+        state.screen = Screen::Session;
+    } else if state.screen == Screen::Session && state.view.input.is_empty() {
+        let twice = state
+            .escaped_ms
+            .is_some_and(|at| state.tick_ms.saturating_sub(at) <= TWICE_MS);
+        state.escaped_ms = (!twice).then_some(state.tick_ms);
+        if twice {
+            state.run_command(CommandId::Rewind);
+        }
+    }
+}

@@ -379,3 +379,16 @@ fn the_schema_describes_the_arguments() {
     }
     assert!(schema.get("required").is_none(), "{schema}");
 }
+
+#[tokio::test]
+async fn a_closed_file_is_passed_over() {
+    let dir = TempDir::new("search-closed");
+    dir.file("keys/live.txt", "token = 1\n");
+    dir.file("src/a.txt", "token = 2\n");
+    let mut ctx = context(&dir.path);
+    ctx.closed = ez_tools::ClosedFiles::new(|path| path.starts_with("keys/"));
+    let matches = SearchTool.run(json!({ "pattern": "token" }), &ctx).await;
+    assert_eq!(output(&matches), "src/a.txt\n1: token = 2");
+    let names = SearchTool.run(json!({ "glob": "**/*.txt" }), &ctx).await;
+    assert_eq!(output(&names), "src/a.txt");
+}

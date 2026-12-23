@@ -1,0 +1,120 @@
+//! What the screen asks the host to do, and what the host tells the screen.
+
+use ez_core::{ApprovalReply, PermissionMode, Setting};
+use ez_models::{Catalog, Effort};
+use ez_protocol::{Event as CoreEvent, ModelId};
+
+use crate::store::{FileDiff, PendingApproval, RewindPoint, SavedSession};
+
+/// Something the user wants done outside the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UiAction {
+    /// Something for one session, by its id. The first one starts the session.
+    Session(String, SessionAction),
+    /// Open a saved session.
+    Open(String),
+    /// Stop working on a session whose tab was closed.
+    Close(String),
+    /// Apply settings now and keep them in the user's config file.
+    Save(Vec<Setting>),
+    /// Store a provider API key in the OS keychain.
+    SaveKey {
+        /// Provider identifier.
+        provider: String,
+        /// Secret key text.
+        key: String,
+    },
+    /// Copy a saved session into a new one.
+    ForkSession(String),
+    /// Delete a saved session.
+    DeleteSession(String),
+    /// Put text on the clipboard.
+    Copy(String),
+    /// Refresh terminal, config, tool, and key diagnostics.
+    RerunDoctor,
+}
+
+/// Something the user wants one session to do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionAction {
+    /// Send a message.
+    Prompt(String),
+    /// Have the running turn read this before its next step.
+    Steer(String),
+    /// Stop the step the turn is in and have it read this at once.
+    SteerNow(String),
+    /// Run a command the user typed, for the model to see.
+    Run(String),
+    /// List the project's files.
+    ListFiles,
+    /// Answer the open question.
+    Approve(ApprovalReply),
+    /// Try the failed turn again, without sending anything new.
+    Retry,
+    /// Stop the running turn.
+    Cancel,
+    /// Work out what the session changed, file by file.
+    ListChanges,
+    /// Work out what going back to each turn would do.
+    ListRewind,
+    /// Go back to the end of a turn, files and conversation.
+    RewindTo(u64),
+    /// Talk to another model from the next request on.
+    SwitchModel(ModelId),
+    /// Change what is asked about, from the next tool call on.
+    SetMode(PermissionMode),
+    /// Turn the sandbox for commands on or off, from the next tool call on.
+    SetSandbox(bool),
+    /// Change how hard the model thinks, from its next step on.
+    SetEffort(Effort),
+    /// Replace the conversation with a summary of it.
+    Compact,
+}
+
+/// News from the host.
+#[derive(Debug, Clone)]
+pub enum UiUpdate {
+    /// Something happened in a session.
+    Event(CoreEvent),
+    /// The session with this id waits for an answer.
+    Ask(String, PendingApproval),
+    /// A line for the transcript of the session with this id.
+    Notice(String, String),
+    /// What the session with this id changed.
+    Changes(String, Vec<FileDiff>),
+    /// The files of the project the session with this id works in.
+    ProjectFiles(String, Vec<String>),
+    /// The skills the user can name, as `/name` and what each is for: those of the session with this id, or
+    /// those of the folder new sessions start in.
+    Skills(Option<String>, Vec<(String, String)>),
+    /// A message the session with this id could not send.
+    GiveBack(String, String),
+    /// A copy of a session was made, with this id.
+    Forked(String),
+    /// The branch the session with this id works on.
+    Branch(String, Option<String>),
+    /// The turns the session with this id can go back to, oldest first.
+    RewindPoints(String, Vec<RewindPoint>),
+    /// A saved session was opened; these are its events so far.
+    Replay {
+        /// The session's id.
+        session_id: String,
+        /// Its events, oldest first.
+        events: Vec<CoreEvent>,
+    },
+    /// The saved sessions, the last used first.
+    Sessions(Vec<SavedSession>),
+    /// Refreshed `ez doctor` rows.
+    DoctorRows(Vec<(String, String, &'static str, String)>),
+    /// Refreshed model catalog.
+    Catalog(Catalog),
+    /// Top-right toast banner.
+    Toast {
+        /// Short toast headline.
+        text: String,
+        /// Optional second line of context.
+        sub: Option<String>,
+        /// True when displaying an error.
+        error: bool,
+    },
+}

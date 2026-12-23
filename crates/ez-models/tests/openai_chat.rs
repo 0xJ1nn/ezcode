@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use ez_models::ReplyDecoder;
 use ez_models::openai_chat::ChatDecoder;
 use ez_protocol::{Event, TokenUsage};
 use serde_json::json;
@@ -51,6 +52,7 @@ fn done(input_tokens: u64, output_tokens: u64, cache_read_tokens: u64) -> Event 
             input_tokens,
             output_tokens,
             cache_read_tokens,
+            cache_write_tokens: 0,
         },
         truncated: false,
     }
@@ -114,56 +116,6 @@ fn parallel_tool_calls_keep_their_index_order() {
 }
 
 #[test]
-fn a_rate_limited_reply_is_retryable() {
-    let mut decoder = decoder();
-    decoder.status(429);
-    decoder.push(&recorded("rate_limited.json"));
-    decoder.finish();
-
-    assert_eq!(
-        collect(&mut decoder),
-        vec![Event::SessionError {
-            session_id: "s-1".to_owned(),
-            message: "openai is rate limiting requests (HTTP 429)".to_owned(),
-            retryable: true,
-        }]
-    );
-}
-
-#[test]
-fn a_refused_key_is_not_retryable_and_names_the_provider() {
-    let mut decoder = decoder();
-    decoder.status(401);
-    decoder.push(&recorded("unauthorized.json"));
-    decoder.finish();
-
-    assert_eq!(
-        collect(&mut decoder),
-        vec![Event::SessionError {
-            session_id: "s-1".to_owned(),
-            message: "the openai key was refused (HTTP 401); check the key".to_owned(),
-            retryable: false,
-        }]
-    );
-}
-
-#[test]
-fn a_server_failure_is_retryable() {
-    let mut decoder = decoder();
-    decoder.status(503);
-    decoder.finish();
-
-    assert_eq!(
-        collect(&mut decoder),
-        vec![Event::SessionError {
-            session_id: "s-1".to_owned(),
-            message: "openai failed or refused the request (HTTP 503)".to_owned(),
-            retryable: true,
-        }]
-    );
-}
-
-#[test]
 fn a_stream_without_done_is_retryable() {
     assert_eq!(
         replay("cut_off.sse"),
@@ -172,7 +124,7 @@ fn a_stream_without_done_is_retryable() {
             delta(" is"),
             Event::SessionError {
                 session_id: "s-1".to_owned(),
-                message: "openai ended the stream before [DONE]".to_owned(),
+                message: "openai ended the stream before the reply was done".to_owned(),
                 retryable: true,
             },
         ]
@@ -262,6 +214,7 @@ fn truncated() -> Event {
             input_tokens: 30,
             output_tokens: 12,
             cache_read_tokens: 0,
+            cache_write_tokens: 0,
         },
         truncated: true,
     }

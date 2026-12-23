@@ -1,0 +1,40 @@
+ ◧   ›ez   ~/demo                                                                                                     ◨ 
+  · new session ×    +                                                                   ╭─ now  ready ────────────────╮
+╭━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
+│                                                                                       │╰─────────────────────────────╯
+│   › Make webhook retries safe.                                                14:02   │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+╰───────────────────────────────────────────────────────────────────────────────────────╯                               
+╭──────────────────────────────────────────────────────────────────────────── 10 lines ─╮                               
+│ ez › Add billing webhooks for Stripe.                                                 │                               
+│                                                                                       │                               
+│      Rules:                                                                           │                               
+│      - verify the signature before you parse the body                                 │                               
+│      - store the event id before any work                                             │                               
+│      - mark the invoice paid only once                                                │                               
+│                                                                                       │                               
+│      Tests I want:                                                                    │                               
+│      - a replayed event charges once                                                  │                               
+│      - a bad signature gets a 400▌                                                    │                               
+╰─ Build · fake ────────────────────────────────────────────────────────────────────────╯                               
+                                                                                                    / commands   ? help 

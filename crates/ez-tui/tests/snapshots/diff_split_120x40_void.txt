@@ -1,0 +1,40 @@
+  ›ez   ~/checkout                                                                                                      
+╭─ files  · 3 ─ 0 of 3 approved ─╮╭─ billing/invoices.ts   +4 −1 ──────────────────────────────────────── hunk 1 of 2 ─╮
+│                                ││                                                                                    │
+│›● billing/invoices.ts    +4 −1 ││ @@ -86,5 +86,7 @@ class Invoice {                                                  │
+│ ○ billing/webhooks.ts   +18 −4 ││   86     }                                 86     }                                │
+│ ○ tests/replay.test.ts     +40 ││   87                                       87                                      │
+│                                ││   88 − export async function markPaid(in   88 + export async function markPaid(in  │
+│                                ││        v) {                                     v, tx = db) {                      │
+│                                ││   89     const row = await tx.invoices.f   89     const row = await tx.invoices.f  │
+│                                ││        ind(inv.id)                              ind(inv.id)                        │
+│                                ││                                            90 +   if (row.paid) return row         │
+│                                ││                                            91 +   // paid once, even when the web  │
+│                                ││                                                 hook is replayed                   │
+│                                ││   90     return tx.invoices.update(inv.i   92     return tx.invoices.update(inv.i  │
+│                                ││        d, { paid: true })                       d, { paid: true })                 │
+│                                ││                                                                                    │
+│                                ││ @@ -120,2 +122,3 @@                                                                │
+│                                ││  120   a                                  122   a                                  │
+│                                ││                                           123 + b                                  │
+│                                ││  121   c                                  124   c                                  │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││  a approve file     b  send back     tab  next file     s  one column              │
+╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  scroll   esc  back                                                                                         ? help 

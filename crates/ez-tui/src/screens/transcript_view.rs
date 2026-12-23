@@ -1,0 +1,278 @@
+//! Styled transcript item rendering matching `brand/tui/src/transcript.js`.
+
+use std::rc::Rc;
+
+use ez_core::Look;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::kit::{Block, FrameCtx, FrameSpec, Line, RuleLine, draw_frame, plain, put_segs, put_str};
+use crate::screens::drawn::Frame;
+use crate::screens::find;
+use crate::screens::transcript_items::{RenderCtx, render_item};
+use crate::store::{AppState, Find, TranscriptItem};
+use crate::styles::DrawCtx;
+use crate::styles::tokens;
+use crate::theme::Palette;
+
+/// Renders transcript items bottom-up inside `area`, returning `(total_lines, view_rows, start_offset)`.
+pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) -> (usize, usize, usize) {
+    let ctx = RenderCtx {
+        w: usize::from(area.width).max(1),
+        timestamps: state.timestamps,
+        tick_ms: state.tick_ms,
+        motion: state.motion,
+    };
+    // Each section is an item with the gap under it; only the ones in sight are drawn below.
+    let mut sections: Vec<(Rc<Vec<Block>>, usize)> = Vec::new();
+    let mut section_hits: Vec<(usize, usize, String)> = Vec::new();
+    let mut whole_hits: Vec<(usize, String)> = Vec::new();
+    let mut acts = None;
+    let mut drawn = std::mem::take(&mut state.view.drawn);
+    {
+        let draw_ctx = DrawCtx {
+            buf: &mut *buf,
+            pal,
+            width: area.width,
+            tick_ms: state.tick_ms,
+            motion: state.motion,
+        };
+        let frame = Frame {
+            width: ctx.w,
+            look: state.look,
+            timestamps: state.timestamps,
+            styles: state.styles.clone(),
+        };
+        drawn.begin(frame, state.view.transcript.len());
+        let is_end = |item: &TranscriptItem| matches!(item, TranscriptItem::TurnEnd { .. });
+        let last_end = state
+            .view
+            .transcript
+            .iter()
+            .rposition(is_end)
+            .filter(|_| !state.view.is_busy());
+        for (idx, item) in state.view.transcript.iter().enumerate() {
+            if idx > 0 {
+                sections.push((Rc::new(vec![plain(Vec::new())]), 1));
+            }
+            let section = sections.len();
+            let item_drawn = drawn.get(idx, item, last_end == Some(idx), || {
+                let mut blocks = Vec::new();
+                render_item(&mut blocks, item, state, &ctx, pal, &draw_ctx);
+                blocks
+            });
+            match item {
+                TranscriptItem::Thinking { .. } if !item_drawn.blocks.is_empty() => {
+                    section_hits.push((section, 0, format!("think:{idx}")));
+                }
+                TranscriptItem::Reply { .. } => {
+                    let blocks = item_drawn.blocks.iter().enumerate();
+                    let frames = blocks.filter(|(_, block)| matches!(block, Block::Frame(_)));
+                    let hits = frames
+                        .zip(0..)
+                        .map(|((at, _), code)| (section, at, format!("copy:{idx}:{code}")));
+                    section_hits.extend(hits);
+                }
+                TranscriptItem::Tool {
+                    name,
+                    arg,
+                    failed: false,
+                    ..
+                } if matches!(name.as_str(), "edit" | "write") => {
+                    whole_hits.push((section, format!("files:open:{arg}")));
+                }
+                TranscriptItem::Tool { output: Some(_), .. } => whole_hits.push((section, format!("tool:{idx}"))),
+                TranscriptItem::TurnEnd { .. } if last_end == Some(idx) => acts = Some(section),
+                _ => {}
+            }
+            sections.push((item_drawn.blocks, item_drawn.height));
+        }
+        let mut last: Vec<Block> = Vec::new();
+        if state.view.turn_active && state.view.pending_approval.is_none() {
+            last.push(plain(Vec::new()));
+            last.extend(tokens::run_blocks(state, area.width, &draw_ctx));
+        }
+        if let Some(ask) = &state.view.pending_approval {
+            last.push(plain(Vec::new()));
+            super::transcript_approval::render_approval(&mut last, ask, &state.view.cwd, ctx.w, pal);
+        }
+        if sections.is_empty() && !last.is_empty() {
+            last.remove(0);
+        }
+        let height = last.iter().map(Block::height).sum();
+        sections.push((Rc::new(last), height));
+    }
+    state.view.drawn = drawn;
+    let total: usize = sections.iter().map(|(_, height)| height).sum();
+    let view = usize::from(area.height);
+    let max_off = total.saturating_sub(view);
+    if state.view.scroll > 0 {
+        // Someone reading further up keeps their place while new lines arrive below.
+        state.view.scroll += total.saturating_sub(state.view.lines_drawn);
+    }
+    state.view.lines_drawn = total;
+    let mut find = state.find.take();
+    let found = find
+        .as_ref()
+        .map_or_else(Vec::new, |find| find::matching_rows(&sections, &find.query));
+    if let Some(find) = &mut find {
+        go_to_match(state, find, &found, max_off, view);
+    }
+    state.view.scroll = state.view.scroll.min(max_off);
+    let off = state.view.scroll;
+    let start = max_off.saturating_sub(off);
+    let end = start.saturating_add(view);
+    let mut row = 0usize;
+    for (index, (blocks, height)) in sections.iter().enumerate() {
+        if row + height <= start || row >= end {
+            row += height;
+            continue;
+        }
+        let first = row.max(start);
+        let shown = (row + height).min(end) - first;
+        let place = Rect::new(area.x, area.y + (first - start) as u16, area.width, shown as u16);
+        for (_, target) in whole_hits.iter().filter(|(section, _)| *section == index) {
+            state.add_hit(place, target.clone());
+        }
+        for (block_index, block) in blocks.iter().enumerate() {
+            let hit = section_hits
+                .iter()
+                .find(|(section, at, _)| (*section, *at) == (index, block_index));
+            if row >= start
+                && row < end
+                && let Some((_, _, target)) = hit
+            {
+                let y = area.y + (row - start) as u16;
+                state.add_hit(Rect::new(area.x, y, area.width, 1), target.clone());
+            }
+            draw_block(buf, block, Place { area, row, start, end }, &ctx, pal);
+            row += block.height();
+        }
+        if acts == Some(index) {
+            for word in ["copy", "retry", "fork"] {
+                if let Some(spot) = find_word(buf, place, word) {
+                    state.add_hit(spot, format!("turn:{word}"));
+                }
+            }
+        }
+    }
+    if let Some(find) = &find {
+        find::light(buf, area, start, &found, find, pal);
+    }
+    state.find = find;
+    if let Some(ask) = &state.view.pending_approval {
+        // The answers are the last row inside the last frame.
+        let at = total.saturating_sub(2);
+        if at >= start && at < end {
+            let y = area.y + (at - start) as u16;
+            for (x, len, letter) in super::transcript_approval::answer_spans(ask.question.untrusted) {
+                state.add_hit(Rect::new(area.x + 2 + x, y, len, 1), format!("answer:{letter}"));
+            }
+        }
+    }
+    (total, view, start)
+}
+
+/// Picks the match nearest to what was in sight, and brings the picked one into sight.
+fn go_to_match(state: &mut AppState, find: &mut Find, found: &[usize], max_off: usize, view: usize) {
+    find.count = found.len();
+    if found.is_empty() {
+        find.at = None;
+        return;
+    }
+    let end = max_off.saturating_sub(state.view.scroll) + view;
+    let nearest = found.partition_point(|row| *row < end).saturating_sub(1);
+    let at = find.at.unwrap_or(nearest).min(found.len() - 1);
+    find.at = Some(at);
+    if std::mem::take(&mut find.follow) {
+        let top = found[at].saturating_sub(view / 3);
+        state.view.scroll = max_off.saturating_sub(top);
+    }
+}
+
+/// Where a word was drawn. The styles put the same words in different places.
+fn find_word(buf: &Buffer, area: Rect, word: &str) -> Option<Rect> {
+    let letters: Vec<char> = word.chars().collect();
+    let shows = |x: u16, y: u16| {
+        letters.iter().zip(x..).all(|(letter, x)| {
+            let cell = buf.cell((x, y)).and_then(|cell| cell.symbol().chars().next());
+            cell == Some(*letter)
+        })
+    };
+    let last = area.right().saturating_sub(letters.len() as u16);
+    (area.y..area.bottom())
+        .flat_map(|y| (area.x..=last).rev().map(move |x| (x, y)))
+        .find(|(x, y)| shows(*x, *y))
+        .map(|(x, y)| Rect::new(x, y, letters.len() as u16, 1))
+}
+
+/// Where a block goes: its row in the whole transcript, and the rows in sight.
+#[derive(Clone, Copy)]
+struct Place {
+    area: Rect,
+    row: usize,
+    start: usize,
+    end: usize,
+}
+
+fn draw_block(buf: &mut Buffer, block: &Block, place: Place, ctx: &RenderCtx, pal: Palette) {
+    let Place { area, row, start, end } = place;
+    let in_sight = row >= start && row < end;
+    let y = || area.y + (row - start) as u16;
+    match block {
+        Block::Line(line) if in_sight => draw_plain_line(buf, area, y(), line, pal),
+        Block::Rule(rule) if in_sight => draw_rule(buf, area, y(), rule, pal),
+        Block::Line(_) | Block::Rule(_) => {}
+        Block::Frame(frame) => {
+            let y = i32::from(area.y) + (row as i32 - start as i32);
+            let spec = FrameSpec {
+                edge: frame.edge,
+                fill: frame.fill,
+                title: &frame.title,
+                right: &frame.right,
+                rows: &frame.rows,
+                sweep: frame.sweep,
+            };
+            let mut frame_ctx = FrameCtx {
+                buf,
+                pal,
+                tick_ms: ctx.tick_ms,
+                motion: ctx.motion,
+                clip: area,
+            };
+            draw_frame(&mut frame_ctx, area.x, y, area.width, &spec);
+        }
+    }
+}
+
+fn draw_rule(buf: &mut Buffer, area: Rect, y: u16, rule: &RuleLine, pal: Palette) {
+    let left_len = rule.left.iter().map(|(t, _)| t.chars().count()).sum::<usize>();
+    let right_len = rule.right.iter().map(|(t, _)| t.chars().count()).sum::<usize>();
+    let reserved =
+        if rule.left.is_empty() { 0 } else { left_len + 4 } + if rule.right.is_empty() { 0 } else { right_len + 4 };
+    let n = usize::from(area.width).saturating_sub(reserved);
+    let mut cx = area.x;
+    if !rule.left.is_empty() {
+        cx = put_str(buf, cx, y, area.width, "── ", pal.rule());
+        cx = put_segs(buf, cx, y, area.width, &rule.left);
+        cx = put_str(buf, cx, y, area.width, " ", pal.rule());
+    }
+    let rule_style = pal.rule();
+    cx = put_str(buf, cx, y, area.width, &"─".repeat(n), rule_style);
+    if !rule.right.is_empty() {
+        cx = put_str(buf, cx, y, area.width, " ", rule_style);
+        cx = put_segs(buf, cx, y, area.width, &rule.right);
+        let _ = put_str(buf, cx, y, area.width, " ──", rule_style);
+    }
+}
+
+fn draw_plain_line(buf: &mut Buffer, area: Rect, y: u16, line: &Line, pal: Palette) {
+    let tinted = line.bg.filter(|_| pal.look != Look::Term16);
+    let pad = line.pad.min(area.width / 2);
+    let width = area.width.saturating_sub(pad * 2);
+    if let Some(surface) = tinted {
+        let from = line.from.min(area.width);
+        surface.paint(buf, Rect::new(area.x + from, y, area.width.saturating_sub(from), 1));
+    }
+    put_segs(buf, area.x + pad, y, width, &line.segs);
+}

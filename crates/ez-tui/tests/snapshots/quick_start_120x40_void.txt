@@ -1,0 +1,40 @@
+ ›ez                                                                                                                    
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                     #########  #***                                                    
+                                                     ###=::::::.#::                                                     
+                                                     ###:::::::                                                         
+                                                    +###:::::::                                                         
+                                                      #+:::::::                                                         
+                                                                                                                        
+                                                                                                                        
+                                               ez is ready in ~/checkout                                                
+                                                                                                                        
+              model         pick a model or a local server                                                              
+              permissions   edits freely, asks to leave the sandbox                                                     
+              layout        fits the window                                                                             
+              look          ez dark                                                                                     
+                                                                                                                        
+                                                                                                                        
+            ╭──────────────────────────────────────────────────────────────────────────────────────────────╮            
+            │ ez › ▌ask for anything                                                                       │            
+            ╰─ Build · no model yet ───────────────────────────────────────────────────────────────────────╯            
+               ⏎ start    customize   or /setup                                                                         
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  ⏎  start                                                                                                       ? help 

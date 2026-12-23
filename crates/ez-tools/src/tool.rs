@@ -1,9 +1,14 @@
 //! What every tool shares: its name, its schema and the context one call runs in.
 
+use crate::sites::Sites;
 use ez_protocol::ToolResult;
+use ez_sandbox::Fence;
+
 use serde_json::Value;
+use std::fmt;
 use std::future::Future;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 /// The project and the turn a tool call runs in.
@@ -13,6 +18,42 @@ pub struct Context {
     pub cwd: PathBuf,
     /// Cancelled when the user stops the turn, so a long call can stop early.
     pub cancel: CancellationToken,
+    /// Folders outside the project the read tool opens files from, such as those of skills.
+    pub readable: Vec<PathBuf>,
+    /// Files a tool passes over when it comes across them.
+    pub closed: ClosedFiles,
+    /// The sandbox a command runs in. Without one it has the rights of the user.
+    pub fence: Option<Fence>,
+    /// Who to ask about the sites a command in the sandbox wants to reach. Without it there is no network.
+    pub sites: Option<Sites>,
+}
+
+/// Says which files, given from the project's root, a rule keeps from the model.
+#[derive(Clone)]
+pub struct ClosedFiles(Arc<dyn Fn(&str) -> bool + Send + Sync>);
+
+impl ClosedFiles {
+    /// Files are closed when `closed` says so.
+    pub fn new(closed: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(closed))
+    }
+
+    /// Whether this file is one of them.
+    pub fn contains(&self, path: &str) -> bool {
+        (self.0)(path)
+    }
+}
+
+impl Default for ClosedFiles {
+    fn default() -> Self {
+        Self::new(|_| false)
+    }
+}
+
+impl fmt::Debug for ClosedFiles {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ClosedFiles")
+    }
 }
 
 /// A capability a model can call, with the schema that tells it what to send.

@@ -1,0 +1,323 @@
+//! A session: the conversation, where it runs, and the events it publishes.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+
+use ez_models::{Effort, Message};
+use ez_protocol::{Event, MemberState, ModelId};
+use tokio::sync::OnceCell;
+use tokio::task::JoinHandle;
+
+use crate::bus::EventBus;
+use crate::changed_files::changed_files;
+use crate::checkpoint::{CheckpointStore, label};
+use crate::clock::rfc3339_now;
+use crate::config::PermissionRules;
+use crate::controls::Controls;
+use crate::history::messages_from_events;
+use crate::session_log::{LogError, SessionLog, SessionStore};
+use crate::shadow::{Shadow, Tree};
+
+/// Everything a session needs to open.
+pub struct SessionSetup {
+    /// Unique identifier.
+    pub id: String,
+    /// Project working directory.
+    pub cwd: PathBuf,
+    /// The model it talks to first.
+    pub model: ModelId,
+    /// Permission rules from the config.
+    pub rules: PermissionRules,
+    /// How hard the model is asked to think.
+    pub effort: Effort,
+    /// Instructions the model reads before the conversation.
+    pub system_prompt: String,
+    /// Where its events go.
+    pub bus: EventBus,
+    /// Where its events are kept, when they are.
+    pub log: Option<SessionStore>,
+}
+
+/// One conversation with a model in a project. [`Session::run_turn`] drives it.
+pub struct Session {
+    /// Unique identifier.
+    pub id: String,
+    /// Project working directory.
+    pub cwd: PathBuf,
+    /// Active model.
+    pub model: ModelId,
+    /// Conversation sent to the provider.
+    pub messages: Vec<Message>,
+    /// File checkpoints for rewind.
+    pub checkpoints: CheckpointStore,
+    pub(crate) controls: Controls,
+    bus: EventBus,
+    store: Option<SessionStore>,
+    /// The session's file, from its first event on.
+    log: Option<SessionLog>,
+    save_error: Option<String>,
+    /// Tells what a command changed. It gets ready while the model reads the first message.
+    shadow: OnceCell<Option<Shadow>>,
+    getting_ready: Mutex<Option<JoinHandle<Option<Shadow>>>>,
+    last_message: u64,
+    announced: bool,
+    /// True once this turn read a web page, whose text may try to steer the model.
+    pub(crate) read_a_page: bool,
+    /// The events the conversation can be rebuilt from.
+    record: Vec<Event>,
+}
+
+impl Session {
+    /// Opens a new session. It is announced, and gets a log, with its first message, so a session
+    /// nobody writes in leaves nothing behind.
+    pub fn start(setup: SessionSetup) -> Self {
+        Self::new(setup)
+    }
+
+    /// Opens a session again from its log, with the model it last talked to, ready for the next message.
+    pub fn resume(setup: SessionSetup, events: &[Event]) -> Self {
+        let mut session = Self::new(setup);
+        session.announced = true;
+        session.messages.extend(messages_from_events(events));
+        session.record = events
+            .iter()
+            .filter(|event| shapes_conversation(event))
+            .cloned()
+            .collect();
+        if session.checkpoints.turns().is_empty() {
+            session.checkpoints.adopt(events);
+        }
+        if let Some(model) = events.iter().rev().find_map(model_of) {
+            session.model = model;
+        }
+        session.last_message = events.iter().filter_map(message_number).max().unwrap_or(0);
+        session
+    }
+
+    fn new(setup: SessionSetup) -> Self {
+        let mut messages = Vec::new();
+        if !setup.system_prompt.trim().is_empty() {
+            messages.push(Message::System {
+                text: setup.system_prompt,
+            });
+        }
+        let checkpoints = setup.log.as_ref().map_or_else(CheckpointStore::default, |log| {
+            CheckpointStore::open(log.files_dir(&setup.id))
+        });
+        Self {
+            id: setup.id,
+            cwd: setup.cwd,
+            model: setup.model,
+            messages,
+            checkpoints,
+            controls: Controls::new(setup.rules, setup.effort),
+            bus: setup.bus,
+            store: setup.log,
+            log: None,
+            save_error: None,
+            shadow: OnceCell::new(),
+            getting_ready: Mutex::default(),
+            last_message: 0,
+            announced: false,
+            read_a_page: false,
+            record: Vec::new(),
+        }
+    }
+
+    /// Talks to another model from the next request on.
+    pub fn switch_model(&mut self, model: ModelId) {
+        self.model = model.clone();
+        self.emit(Event::ModelSwitched {
+            session_id: self.id.clone(),
+            model,
+        });
+    }
+
+    /// A handle that changes rules and leaves notes while a turn runs.
+    pub fn controls(&self) -> Controls {
+        self.controls.clone()
+    }
+
+    /// Goes back to the end of `turn`: files, conversation and all. 0 is the start of the session.
+    /// Returns false, having changed nothing, when there is no later turn.
+    pub fn rewind(&mut self, turn: u64) -> bool {
+        let turns = self.checkpoints.turns();
+        let later = turns.iter().find(|point| point.turn > turn);
+        let Some(message_id) = later.map(|point| point.message_id.clone()) else {
+            return false;
+        };
+        let outcome = self.checkpoints.rewind(turn);
+        let names = |paths: Vec<PathBuf>| -> Vec<String> {
+            let short = |path: &PathBuf| path.strip_prefix(&self.cwd).unwrap_or(path).display().to_string();
+            paths.iter().map(short).collect()
+        };
+        let event = Event::SessionRewound {
+            session_id: self.id.clone(),
+            turn,
+            message_id,
+            restored: names(outcome.restored),
+            kept: names(outcome.kept),
+        };
+        self.emit(event);
+        self.emit_files();
+        self.messages
+            .retain(|message| matches!(message, Message::System { .. }));
+        self.messages.extend(messages_from_events(&self.record));
+        true
+    }
+
+    pub(crate) fn begin_turn(&mut self, text: &str) {
+        self.controls.forget_always();
+        self.get_shadow_ready();
+        self.read_a_page = false;
+        if !self.announced {
+            self.announced = true;
+            self.emit(Event::SessionStarted {
+                session_id: self.id.clone(),
+                cwd: self.cwd.display().to_string(),
+                model: self.model.clone(),
+                at: rfc3339_now(),
+            });
+        }
+        let message_id = self.say(text);
+        self.checkpoints.begin_turn(message_id, label(text));
+    }
+
+    /// Adds a message from the user to the conversation and returns its id.
+    pub(crate) fn say(&mut self, text: &str) -> String {
+        let message_id = self.next_message_id();
+        self.messages.push(Message::User { text: text.to_owned() });
+        self.emit(Event::MessageUser {
+            session_id: self.id.clone(),
+            message_id: message_id.clone(),
+            text: text.to_owned(),
+        });
+        message_id
+    }
+
+    pub(crate) fn emit(&mut self, event: Event) {
+        if self.announced
+            && let Err(error) = self.save(&event)
+        {
+            // Said once, by whoever runs the session; the turn itself goes on.
+            self.store = None;
+            self.save_error = Some(error.to_string());
+        }
+        self.bus.publish(&event);
+        if shapes_conversation(&event) {
+            self.record.push(event);
+        }
+    }
+
+    fn save(&mut self, event: &Event) -> Result<(), LogError> {
+        let Some(store) = &self.store else {
+            return Ok(());
+        };
+        let log = match &mut self.log {
+            Some(log) => log,
+            None => self.log.insert(store.open_log(&self.id)?),
+        };
+        log.append(event)
+    }
+
+    /// Reads the project's files once in the background. In a large project that takes seconds, which the
+    /// first command would otherwise wait for.
+    pub(crate) fn get_shadow_ready(&self) {
+        let mut getting_ready = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner);
+        let (Some(store), None, None) = (&self.store, self.shadow.get(), getting_ready.as_ref()) else {
+            return;
+        };
+        let (dir, cwd, id) = (store.shadow_dir(), self.cwd.clone(), self.id.clone());
+        *getting_ready = Some(tokio::spawn(async move {
+            let shadow = Shadow::open(&dir, &cwd, &id).await?;
+            shadow.take().await?;
+            Some(shadow)
+        }));
+    }
+
+    /// The files as they are now, to see later what a command did to them. `None` in a session without a log.
+    pub(crate) async fn look(&self) -> Option<Tree> {
+        let ready = || async {
+            let waiting = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner).take();
+            waiting?.await.ok().flatten()
+        };
+        self.shadow.get_or_init(ready).await.as_ref()?.take().await
+    }
+
+    /// Notes what changed since `before`, so a rewind can take it back.
+    pub(crate) async fn note_changes(&mut self, before: Option<Tree>) {
+        let Some(before) = before else {
+            return;
+        };
+        let Some(after) = self.look().await else {
+            return;
+        };
+        let Some(Some(shadow)) = self.shadow.get() else {
+            return;
+        };
+        let changes = shadow.changes(&before, &after).await;
+        if !changes.is_empty() {
+            self.checkpoints.record_changes(changes);
+            self.emit_files();
+        }
+    }
+
+    /// Why the session stopped being saved, the first time it is asked.
+    pub fn take_save_error(&mut self) -> Option<String> {
+        self.save_error.take()
+    }
+
+    /// Tells what the session changed so far.
+    pub(crate) fn emit_files(&mut self) {
+        let files = changed_files(&self.checkpoints, &self.cwd);
+        self.emit(Event::FilesChanged {
+            session_id: self.id.clone(),
+            files,
+        });
+    }
+
+    pub(crate) fn emit_status(&mut self, state: MemberState) {
+        self.emit(Event::Status {
+            session_id: self.id.clone(),
+            member: "solo".to_owned(),
+            state,
+        });
+    }
+
+    pub(crate) fn next_message_id(&mut self) -> String {
+        self.last_message += 1;
+        format!("m-{}", self.last_message)
+    }
+}
+
+fn model_of(event: &Event) -> Option<ModelId> {
+    match event {
+        Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
+        _ => None,
+    }
+}
+
+fn shapes_conversation(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::MessageUser { .. }
+            | Event::MessageDelta { .. }
+            | Event::ToolCall { .. }
+            | Event::ReplyKept { .. }
+            | Event::ToolResultEvent { .. }
+            | Event::SessionError { .. }
+            | Event::SessionRewound { .. }
+            | Event::SessionCompacted { .. }
+    )
+}
+
+fn message_number(event: &Event) -> Option<u64> {
+    let (Event::MessageUser { message_id, .. }
+    | Event::MessageDelta { message_id, .. }
+    | Event::ThinkingDelta { message_id, .. }
+    | Event::MessageDone { message_id, .. }) = event
+    else {
+        return None;
+    };
+    message_id.strip_prefix("m-")?.parse().ok()
+}

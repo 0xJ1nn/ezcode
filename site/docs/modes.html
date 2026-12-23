@@ -29,17 +29,22 @@
 <p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
-<h2 id="modes">The three modes</h2>
-<div class="scroll"><table>
-<thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead>
-<tbody>
+<h2 id="modes">The four modes</h2>
+<div class="scroll"><table><thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead><tbody>
 <tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
-<tr><td>Build</td><td>The same, plus edits and new files in the project</td><td>Shell commands, commits, web, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
-<tr><td>Auto</td><td>Everything</td><td>Nothing</td></tr>
+<tr><td>Build</td><td>The same, plus edits and new files in the project, and commands in the sandbox</td><td>A command that has to leave the sandbox, each new site a command wants to reach, web, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
+<tr><td>Auto</td><td>The same, plus web</td><td>Nothing. What Build would ask you, the model checks</td></tr>
+<tr><td>Bypass</td><td>Everything, without the sandbox and without checks</td><td>Nothing</td></tr>
 </tbody></table></div>
-<p>New sessions start in Build. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code> or <code>/auto</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
-<p><b>Auto has no sandbox.</b> Commands run with your own rights, and nobody checks them first. Use it only where you would run any command yourself. A sandbox is planned for v0.2.</p>
-
+<p>New sessions start in Build. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
+<p><b>Bypass has no protection.</b> Commands run with your own rights, and nobody checks them first. Use it only where you would run any command yourself.</p>
+<h2 id="sandbox">The sandbox</h2>
+<p>In Build and Auto, a command can change only the project and temporary folders. It cannot read the places where your keys are, and it reaches the network only over HTTP and HTTPS, one site at a time.</p>
+<ul>
+<li>The sandbox works on macOS. On Linux there is none yet: Build asks before each command, and in Auto the model checks each one.</li>
+<li>Files that other programs run later, such as <code>.git</code> hooks, stay closed to commands even inside the project.</li>
+<li>Turn it off with <code>permissions.sandbox</code> or in <code>/settings</code>. Build then asks before each command.</li>
+</ul>
 <h2 id="answer">Answer a question</h2>
 <p>When ez needs you, it shows the whole command or edit. Type a letter and press <kbd>enter</kbd>, or click.</p>
 <div class="scroll"><table>
@@ -64,7 +69,7 @@
 }</code></pre>
 <ul>
 <li>A rule matches a command, a path from the root of the project, or a web address. Put the tool's name in front to match only that tool, as in <code>edit .env*</code>.</li>
-<li>Deny wins over allow, and it holds in every mode, Auto included.</li>
+<li>Deny wins over allow, and it holds in every mode, Bypass included.</li>
 <li>In a line with several commands, each one is checked. <code>cargo *</code> does not let <code>cargo test &amp;&amp; rm -r build</code> through.</li>
 <li>Deny rules also apply to commands you run with <code>!</code>.</li>
 <li>A path rule holds for the file a link leads to, not only for the link.</li>

@@ -1,0 +1,240 @@
+//! Session tabs over the transcript pane: plain view struct, trait and layout.
+
+pub mod blocks;
+pub mod boxes;
+pub mod folder;
+pub mod numbers;
+pub mod underline;
+
+use ez_core::TabsStyle;
+use ratatui::layout::Rect;
+use ratatui::style::Modifier;
+
+use crate::kit::{clip, fill, put_str, spin_glyph};
+use crate::store::{AppState, SessionView};
+use crate::styles::{DrawCtx, StyleEntry, Styles};
+use crate::theme::Hue;
+
+/// Which hairline the transcript pane takes from the tab row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabEdge {
+    /// Pane hairline uses the line colour.
+    Line,
+    /// Pane hairline uses the quiet rule colour.
+    Rule,
+}
+
+/// What a session is doing, as its tab tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doing {
+    /// Nothing.
+    Waits,
+    /// A turn runs.
+    Works,
+    /// It asked something.
+    NeedsYou,
+    /// A turn ended while another session was on screen.
+    Done,
+}
+
+/// One tab as a style sees it.
+#[derive(Debug, Clone)]
+pub struct Tab {
+    /// Stable index in the open-session list.
+    pub index: usize,
+    /// Session identifier, empty while the current session has not reported one.
+    pub id: String,
+    /// Clipped display text.
+    pub text: String,
+    /// Width of the text in characters.
+    pub len: u16,
+    /// Whether this is the open session.
+    pub cur: bool,
+    /// One-based tab number.
+    pub n: usize,
+    /// What the session is doing.
+    pub doing: Doing,
+    /// State mark glyph.
+    pub mark: char,
+    /// Colour of the state mark.
+    pub mark_hue: Hue,
+    /// Left cell of the tab.
+    pub x: u16,
+    /// Top row of the tab.
+    pub y: u16,
+}
+
+/// Drawing contract for one tabs style.
+pub trait TabLook: Sync {
+    /// Rows the style occupies above the transcript pane.
+    fn rows(&self) -> u16;
+    /// Hairline the transcript pane takes.
+    fn edge(&self) -> TabEdge;
+    /// Gap in cells between adjacent tabs.
+    fn gap(&self) -> u16 {
+        1
+    }
+    /// Cells one tab occupies.
+    fn size(&self, tab: &Tab) -> u16;
+    /// Where the closing sign sits, counted from the tab's left cell, when the style draws one.
+    fn close(&self, _tab: &Tab) -> Option<u16> {
+        None
+    }
+    /// Draws one tab at its position.
+    fn draw(&self, ctx: &mut DrawCtx, tab: &Tab);
+}
+
+/// Every session tabs style. A new one is a file in this folder and a row here.
+pub static STYLES: Styles<TabsStyle, dyn TabLook> = Styles {
+    name: "session tabs",
+    all: &[
+        StyleEntry {
+            choice: TabsStyle::Folder,
+            name: "Folder",
+            note: "The open tab joins its pane",
+            look: &folder::Folder,
+        },
+        StyleEntry {
+            choice: TabsStyle::Blocks,
+            name: "Blocks",
+            note: "The open tab is lit, the rest are quiet",
+            look: &blocks::Blocks,
+        },
+        StyleEntry {
+            choice: TabsStyle::Underline,
+            name: "Underline",
+            note: "Lightest. A line under the open one",
+            look: &underline::Underline,
+        },
+        StyleEntry {
+            choice: TabsStyle::Numbers,
+            name: "Numbers",
+            note: "Numbered, like tmux",
+            look: &numbers::Numbers,
+        },
+        StyleEntry {
+            choice: TabsStyle::Boxes,
+            name: "Boxes",
+            note: "Most visible, two rows taller",
+            look: &boxes::Boxes,
+        },
+    ],
+    get: |choices| choices.tabs,
+    set: |choices, choice| choices.tabs = choice,
+};
+
+fn view(state: &AppState) -> Vec<Tab> {
+    let current = state.tabs.current();
+    state
+        .sessions_open()
+        .enumerate()
+        .map(|(index, open)| {
+            let (mark, mark_hue) = mark(state, open);
+            Tab {
+                index,
+                id: open.id.clone(),
+                len: open.title.chars().count() as u16,
+                text: open.title.clone(),
+                cur: index == current,
+                n: index + 1,
+                doing: doing(open),
+                mark,
+                mark_hue,
+                x: 0,
+                y: 0,
+            }
+        })
+        .collect()
+}
+
+/// The sign that says what a session is doing: working, waiting for you, done while you were away.
+pub(crate) fn mark(state: &AppState, open: &SessionView) -> (char, Hue) {
+    match doing(open) {
+        Doing::NeedsYou => ('●', Hue::Acc),
+        Doing::Works => {
+            let spin = spin_glyph(state.motion, state.tick_ms).chars().next();
+            (spin.unwrap_or('·'), Hue::Acc)
+        }
+        Doing::Done => ('✓', Hue::Ok),
+        Doing::Waits => ('·', Hue::Line),
+    }
+}
+
+/// What a session is doing now.
+pub(crate) fn doing(open: &SessionView) -> Doing {
+    if open.needs_you() {
+        Doing::NeedsYou
+    } else if open.is_busy() {
+        Doing::Works
+    } else if open.done_unseen {
+        Doing::Done
+    } else {
+        Doing::Waits
+    }
+}
+
+/// Lays out and draws the open tabs in the available width at (x, y), registering click targets.
+pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16) {
+    let style = STYLES.look(&state.styles);
+    let gap = style.gap();
+    let mut tabs = view(state);
+    let room = width.saturating_sub(9);
+    let mut max = 28usize;
+    while max > 7 && layout_width(style, &tabs, max, gap) > usize::from(room) {
+        max -= 1;
+    }
+    for tab in &mut tabs {
+        let limit = if tab.cur { 28 } else { max };
+        tab.text = clip(&tab.text, limit);
+        tab.len = tab.text.chars().count() as u16;
+    }
+    fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.canvas());
+    let mut cx = x + 2;
+    let mut hidden = 0usize;
+    for tab in &mut tabs {
+        let size = style.size(tab);
+        if hidden > 0 || cx.saturating_add(size) > x + width.saturating_sub(6) {
+            hidden += 1;
+            continue;
+        }
+        tab.x = cx;
+        tab.y = y;
+        style.draw(ctx, tab);
+        state.add_hit(Rect::new(cx, y, size, style.rows()), format!("tab:{}", tab.index));
+        if let Some(at) = style.close(tab) {
+            state.add_hit(Rect::new(cx + at, y + style.rows() / 2, 1, 1), "tab:close");
+        }
+        cx = cx.saturating_add(size).saturating_add(gap);
+    }
+    let line = y + style.rows() / 2;
+    if hidden > 0 {
+        let target = format!("tab:hidden:{hidden}");
+        let after = put_str(ctx.buf, cx + 1, line, width, &format!("+{hidden}"), ctx.pal.dim());
+        state.add_hit(Rect::new(cx + 1, line, after.saturating_sub(cx + 1), 1), target);
+        cx = after + 1;
+    }
+    let plus_x = cx + 1;
+    let plus = if ctx.pal.is_lit() {
+        ctx.pal.vio().add_modifier(Modifier::BOLD)
+    } else {
+        ctx.pal.key()
+    };
+    put_str(ctx.buf, plus_x, line, width, "+", plus);
+    state.add_hit(Rect::new(plus_x, line, 1, 1), "rail:new");
+}
+
+fn layout_width(style: &dyn TabLook, tabs: &[Tab], max: usize, gap: u16) -> usize {
+    tabs.iter()
+        .map(|tab| {
+            let limit = if tab.cur { 28 } else { max };
+            let text = clip(&tab.text, limit);
+            let len = text.chars().count() as u16;
+            let sized = Tab {
+                text,
+                len,
+                ..tab.clone()
+            };
+            usize::from(style.size(&sized)) + usize::from(gap)
+        })
+        .sum()
+}

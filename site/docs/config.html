@@ -46,7 +46,7 @@
   "while_working": "steer",
   "permissions": {
     "mode": "ask",
-    "deny": ["git push*"]   <i>// also refused in Auto</i>
+    "deny": ["git push*"]   <i>// refused in every mode</i>
   }
 }</code></pre>
 
@@ -59,7 +59,8 @@
 <tr><td><code>base_url</code></td><td>Address of the server</td><td>The provider's own</td></tr>
 <tr><td><code>context_window</code></td><td>Tokens the model can hold</td><td>From the model list</td></tr>
 <tr><td><code>effort</code></td><td><code>off</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td><td><code>medium</code></td></tr>
-<tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code></td><td><code>build</code></td></tr>
+<tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code>, <code>bypass</code></td><td><code>build</code></td></tr>
+<tr><td><code>permissions.sandbox</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
 <tr><td><code>permissions.allow</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
 <tr><td><code>permissions.deny</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
 <tr><td><code>while_working</code></td><td><code>queue</code>, <code>steer</code></td><td><code>queue</code></td></tr>
@@ -78,7 +79,7 @@
 <thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
 <tbody>
 <tr><td><code>tabs</code></td><td><code>folder</code>, <code>blocks</code>, <code>underline</code>, <code>numbers</code>, <code>boxes</code></td><td><code>underline</code></td></tr>
-<tr><td><code>bar</code></td><td><code>chips</code>, <code>mode</code>, <code>words</code>, <code>labels</code>, <code>prompt</code></td><td><code>chips</code></td></tr>
+<tr><td><code>bar</code></td><td><code>chips</code>, <code>mode</code>, <code>words</code>, <code>labels</code>, <code>prompt</code></td><td><code>prompt</code></td></tr>
 <tr><td><code>tokens</code></td><td><code>line</code>, <code>chips</code>, <code>bar</code>, <code>trace</code>, <code>ledger</code></td><td><code>bar</code></td></tr>
 <tr><td><code>tools</code></td><td><code>framed</code>, <code>tree</code>, <code>cards</code>, <code>columns</code>, <code>badges</code></td><td><code>tree</code></td></tr>
 <tr><td><code>thinking</code></td><td><code>full</code>, <code>ticker</code>, <code>framed</code>, <code>fading</code></td><td><code>fading</code></td></tr>

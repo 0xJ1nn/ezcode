@@ -1,0 +1,245 @@
+//! Full-screen terminal event loop driving ratatui and crossterm.
+
+mod lean;
+mod pace;
+mod wake;
+
+use std::io::{self, BufWriter, Write};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+use crossterm::event::{
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent,
+    MouseEventKind,
+};
+use crossterm::terminal::{
+    BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
+    enable_raw_mode,
+};
+use crossterm::{execute, queue};
+use ratatui::Terminal;
+use tokio::sync::mpsc;
+
+use crate::app::lean::Lean;
+use crate::app::pace::Pace;
+use crate::app::wake::{Wake, listen};
+use crate::input::{handle_key, handle_mouse, osc52_sequence};
+use crate::screens::recap::format_exit_recap;
+use crate::screens::render;
+use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
+
+/// Room for a whole frame, so the terminal gets it in one piece.
+const FRAME_BYTES: usize = 256 * 1024;
+
+type Term = Terminal<Lean<BufWriter<io::Stdout>>>;
+
+/// Bidirectional channel bridge connecting `ez-tui` to the host session worker.
+pub struct TuiBridge {
+    /// Outbound user actions executed by the session runner.
+    pub actions: mpsc::UnboundedSender<UiAction>,
+    /// Inbound events, approvals, and state refreshes from the session runner.
+    pub updates: mpsc::UnboundedReceiver<UiUpdate>,
+}
+
+/// Runs the full-screen TUI connected to a live session worker via [`TuiBridge`].
+pub fn run_tui_with_bridge(state: &mut AppState, bridge: TuiBridge, enable_mouse: bool) -> io::Result<String> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    let mouse_on = enable_mouse && state.mouse_enabled;
+    if mouse_on {
+        execute!(stdout, EnableMouseCapture)?;
+    }
+    let backend = Lean::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
+    let mut terminal = Terminal::new(backend)?;
+    let started = Instant::now();
+    let result = event_loop(&mut terminal, state, bridge, started);
+    if mouse_on {
+        let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
+    }
+    let _ = execute!(terminal.backend_mut(), DisableBracketedPaste);
+    let _ = disable_raw_mode();
+    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
+    let _ = terminal.show_cursor();
+    result?;
+    Ok(format_exit_recap(state))
+}
+
+fn event_loop(terminal: &mut Term, state: &mut AppState, bridge: TuiBridge, started: Instant) -> io::Result<()> {
+    let wakes = listen(bridge.updates)?;
+    let mut shown = ShownToast::default();
+    let mut pace = Pace::default();
+    let mut held = None;
+    loop {
+        state.tick_ms = started.elapsed().as_millis() as u64;
+        state.now_unix = ez_core::clock::unix_secs();
+        take_in(state, &wakes, &mut held, &mut pace)?;
+        state.send_queued();
+        flush_actions(state, &bridge.actions);
+        if shown.expire(state) {
+            pace.input();
+        }
+        // What is held back waits for a frame, so that one comes now.
+        if held.is_some() || pace.wait_ms(state) == 0 {
+            draw(terminal, state)?;
+            pace.drawn(state);
+        }
+        if state.should_quit {
+            return Ok(());
+        }
+        if held.is_none() {
+            let wait = pace.wait_ms(state).min(shown.left_ms(state));
+            held = match wakes.recv_timeout(Duration::from_millis(wait)) {
+                Ok(wake) => Some(wake),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            };
+        }
+    }
+}
+
+/// Draws a frame and hands it to the terminal whole, so it never shows half of one.
+fn draw(terminal: &mut Term, state: &mut AppState) -> io::Result<()> {
+    queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
+    terminal.draw(|frame| {
+        let area = frame.area();
+        render(frame.buffer_mut(), area, state);
+    })?;
+    execute!(terminal.backend_mut(), EndSynchronizedUpdate)
+}
+
+/// Takes in everything that waits, up to the first thing that needs a fresh frame.
+fn take_in(state: &mut AppState, wakes: &Receiver<Wake>, held: &mut Option<Wake>, pace: &mut Pace) -> io::Result<()> {
+    while let Some(wake) = held.take().or_else(|| wakes.try_recv().ok()) {
+        if pace.behind() && wake.needs_fresh_frame() {
+            *held = Some(wake);
+            return Ok(());
+        }
+        match wake {
+            Wake::Host(update) => {
+                apply_update(state, *update);
+                pace.news();
+            }
+            Wake::Term(event) => {
+                if handle_terminal(state, event) {
+                    pace.input();
+                }
+            }
+            Wake::Lost(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// Handles one terminal event and says whether it can have changed the screen.
+fn handle_terminal(state: &mut AppState, event: TermEvent) -> bool {
+    match event {
+        TermEvent::Key(key) => handle_key(state, key),
+        TermEvent::Mouse(mouse) => match mouse.kind {
+            MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_) => return false,
+            _ => handle_mouse(state, mouse),
+        },
+        TermEvent::Paste(text) => crate::input::handle_paste(state, &text),
+        TermEvent::Resize(_, _) => {}
+        TermEvent::FocusGained | TermEvent::FocusLost => return false,
+    }
+    true
+}
+
+/// A toast is news, not a state: it goes away by itself. An error stays twice as long.
+#[derive(Default)]
+struct ShownToast {
+    toast: Option<(String, Option<String>, bool)>,
+    since_ms: u64,
+}
+
+impl ShownToast {
+    /// Takes the toast away when its time is over, and says whether it did.
+    fn expire(&mut self, state: &mut AppState) -> bool {
+        if state.toast != self.toast {
+            self.toast.clone_from(&state.toast);
+            self.since_ms = state.tick_ms;
+        }
+        let over = self.toast.is_some() && self.left_ms(state) == 0;
+        if over {
+            state.toast = None;
+            self.toast = None;
+        }
+        over
+    }
+
+    fn left_ms(&self, state: &AppState) -> u64 {
+        let stays = match &self.toast {
+            None => return u64::MAX,
+            Some((_, _, true)) => 10_000,
+            Some((_, _, false)) => 5_000,
+        };
+        (self.since_ms + stays).saturating_sub(state.tick_ms)
+    }
+}
+
+fn apply_update(state: &mut AppState, update: UiUpdate) {
+    match update {
+        UiUpdate::Event(event) => state.apply_event(event),
+        UiUpdate::Ask(id, ask) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.pending_approval = Some(ask);
+            }
+        }
+        UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
+        UiUpdate::Sessions(sessions) => {
+            state.sessions = sessions;
+            state.sessions_read = true;
+        }
+        UiUpdate::Changes(id, files) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.changes.update(files);
+            }
+        }
+        UiUpdate::ProjectFiles(id, files) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.project_files = files;
+            }
+        }
+        UiUpdate::GiveBack(id, text) => state.give_back(&id, text),
+        UiUpdate::Forked(id) => state.open_session(&id),
+        UiUpdate::Branch(id, branch) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.branch = branch;
+            }
+        }
+        UiUpdate::RewindPoints(id, points) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.rewind_points = points;
+            }
+        }
+        UiUpdate::Skills(None, skills) => state.skills = skills,
+        UiUpdate::Skills(Some(id), skills) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.skills = Some(skills);
+            }
+        }
+        UiUpdate::Catalog(catalog) => {
+            state.catalog = catalog;
+            state.keep_own_model();
+        }
+        UiUpdate::Replay { session_id, events } => state.replay(&session_id, events),
+        UiUpdate::Notice(id, text) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.transcript.push(TranscriptItem::note(text));
+            }
+        }
+        UiUpdate::Toast { text, sub, error } => state.toast = Some((text, sub, error)),
+    }
+}
+
+fn flush_actions(state: &mut AppState, tx: &mpsc::UnboundedSender<UiAction>) {
+    for action in state.pending_actions.drain(..) {
+        if let UiAction::Copy(text) = &action {
+            // The terminal's own clipboard, which also reaches the user's machine over SSH.
+            let _ = io::stdout().write_all(osc52_sequence(text).as_bytes());
+            let _ = io::stdout().flush();
+        }
+        let _ = tx.send(action);
+    }
+}

@@ -1,0 +1,87 @@
+//! Builds JSON request bodies for the OpenAI Responses API (`/responses`).
+
+use ez_protocol::ToolResult;
+use serde_json::{Value, json};
+
+use crate::effort::{Effort, Thinking};
+use crate::provider::{KeptReply, Message, Request};
+
+/// Builds an OpenAI Responses API JSON request body.
+pub fn responses_body(request: &Request) -> Value {
+    let mut instructions = Vec::new();
+    let mut input = Vec::new();
+    for message in &request.messages {
+        match message {
+            Message::System { text } => instructions.push(text.as_str()),
+            Message::User { text } => {
+                input.push(json!({ "role": "user", "content": text }));
+            }
+            Message::Model { text, calls, kept } => {
+                if let Some(Value::Array(items)) = KeptReply::for_model(kept.as_ref(), &request.model) {
+                    input.extend(items.iter().cloned());
+                    continue;
+                }
+                if !text.is_empty() {
+                    input.push(json!({ "role": "assistant", "content": text }));
+                }
+                for call in calls {
+                    input.push(json!({
+                        "type": "function_call",
+                        "call_id": call.call_id,
+                        "name": call.name,
+                        "arguments": call.input.to_string(),
+                    }));
+                }
+            }
+            Message::Tool { call_id, result } => {
+                let output = match result {
+                    ToolResult::Ok { output } => match output {
+                        Value::String(text) => text.clone(),
+                        other => other.to_string(),
+                    },
+                    ToolResult::Error { message } => format!("Error: {message}"),
+                };
+                input.push(json!({
+                    "type": "function_call_output",
+                    "call_id": call_id,
+                    "output": output,
+                }));
+            }
+        }
+    }
+    let mut body = json!({
+        "model": request.model.id,
+        "stream": true,
+        // The conversation stays on this computer; reasoning comes back encrypted instead.
+        "store": false,
+        "input": input,
+    });
+    let effort = match request.thinking() {
+        Thinking::Unsaid => None,
+        Thinking::Off => Some("none"),
+        Thinking::On { level, .. } => level.map(Effort::name),
+    };
+    if let Some(effort) = effort {
+        body["reasoning"] = json!({ "effort": effort, "summary": "auto" });
+        body["include"] = json!(["reasoning.encrypted_content"]);
+    }
+    if !instructions.is_empty() {
+        body["instructions"] = Value::String(instructions.join("\n\n"));
+    }
+    if !request.tools.is_empty() {
+        let tools: Vec<Value> = request
+            .tools
+            .iter()
+            .map(|spec| {
+                json!({
+                    "type": "function",
+                    "name": spec.name,
+                    "description": spec.description,
+                    "parameters": spec.input_schema,
+                })
+            })
+            .collect();
+        body["tools"] = Value::Array(tools);
+    }
+    body
+}

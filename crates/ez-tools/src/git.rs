@@ -82,8 +82,9 @@ async fn git(input: Value, ctx: &Context) -> Result<String, String> {
     let parsed: GitInput = serde_json::from_value(input).map_err(|error| format!("invalid git arguments: {error}"))?;
     project::check_cancelled(ctx)?;
     let root = project::root(ctx).await?;
+    let reads = !matches!(parsed, GitInput::Add { .. } | GitInput::Commit { .. });
     let args = build_args(parsed)?;
-    run_git(&root, &args, ctx).await
+    run_git(&root, reads, &args, ctx).await
 }
 
 fn build_args(input: GitInput) -> Result<Vec<String>, String> {
@@ -167,10 +168,41 @@ fn validate_rev(rev: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn run_git(root: &Path, args: &[String], ctx: &Context) -> Result<String, String> {
-    let mut cmd = Command::new("git");
-    cmd.args(args)
-        .current_dir(root)
+/// Settings that keep a repository's own config from starting programs when it is only looked at.
+const LOOK_ONLY: [&str; 6] = [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "log.showSignature=false",
+];
+
+async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Result<String, String> {
+    // A folder of the project that is itself a bare repository brings its own config.
+    let mut all = vec!["-c".to_owned(), "safe.bareRepository=explicit".to_owned()];
+    if reads {
+        all.extend(LOOK_ONLY.map(str::to_owned));
+    }
+    all.extend(args.iter().cloned());
+    let mut cmd = match &ctx.fence {
+        // A commit runs the project's hooks.
+        Some(fence) if !reads => {
+            let fenced = fence.wrap("git", &all).ok_or("there is no sandbox on this system")?;
+            let mut cmd = Command::new(fenced.program);
+            cmd.args(fenced.args).envs(fenced.env);
+            cmd
+        }
+        Some(_) | None => {
+            let mut cmd = Command::new("git");
+            cmd.args(all);
+            cmd
+        }
+    };
+    if reads {
+        cmd.env("GIT_OPTIONAL_LOCKS", "0");
+    }
+    cmd.current_dir(root)
         .stdin(Stdio::null())
         .env("GIT_PAGER", "cat")
         .env("GIT_TERMINAL_PROMPT", "0")

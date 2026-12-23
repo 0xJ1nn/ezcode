@@ -1,0 +1,40 @@
+ ◧   ›ez   ~/demo                                                                                                     ◨ 
+  · new session ×    +                                                                   ╭─ now  ready ────────────────╮
+╭━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
+│         ╭─ help ─────────────────────────────────────────────────────────────────────────────── esc close ─╮─────────╯
+│   › Make│                                                                                                  │          
+│         │  Commands   Shortcuts                                                                            │          
+│         │                                                                                                  │          
+│         │   ▌search commands                                                                               │          
+│         │                                                                                                  │          
+│         │ commands         open the command palette        /effort          how hard the model thinks      │          
+│         │ /rewind          undo files and chat to a turn   /login           providers and API keys         │          
+│         │ /models          pick a model or provider        /usage           tokens, cache hits, cost, time │          
+│         │ /new             start a fresh session           home             go back to Home                │          
+│         │ /sessions        pick a past session             /context         context contents and cost      │          
+│         │ find in session  find in the transcript          left panel       show or hide the left panel    │          
+│         │ /compact         summarise to free context       right panel      show or hide the right panel   │          
+│         │ /diff            review all changes              /loaders         preview every loader animation │          
+│         │ /commit          commit with a good message      /settings        every setting                  │          
+│         │ cycle mode       go to the next mode             /keys            help, commands and shortcuts   │          
+│         │ /ask             ask before every change         /setup           go through setup again         │          
+│         │ /build           edit, ask to leave the sandbox  /doctor          check the terminal and setup   │          
+│         │ /auto            never ask, in a sandbox         /quit            leave; the session is saved    │          
+│         │ /bypass          never ask, no sandbox                                                           │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+│         │                                                                                                  │          
+╰─────────│                                                                                                  │          
+╭─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯          
+│ ez › ▌ask for anything                                                                │                               
+╰─ Build · fake ────────────────────────────────────────────────────────────────────────╯                               
+                                                                                                    / commands   ? help 

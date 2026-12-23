@@ -1,0 +1,40 @@
+ ◧   ›ez ▌ ~/checkout                                                                                                 ◨ 
+  ⠋ add billing webhooks ×    +                                                          ╭─ now  working ──────────────╮
+╭━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
+│                                                                                       ││                             │
+│   › add billing webhooks                                                              ││                             │
+│                                                                                       ││                             │
+│                                                                                       ││ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ │
+│ ⠋ working                                                                 esc to stop │╰─────────────────────────────╯
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+│                                                                                       │                               
+╰───────────────────────────────────────────────────────────────────────────────────────╯                               
+  queued · sent when the turn ends                              enter  ● queue  ○ steer                                 
+  ↳  use the existing retry helper                            read before the next step                                 
+  1  also add a test for refunds                              steer  steer now  edit  ×                                 
+  2  then update docs/webhooks.md                             steer  steer now  edit  ×                                 
+╭───────────────────────────────────────────────────────────────────────────────────────╮                               
+│ ez › add a retry test for bad signatures▌                                             │                               
+╰─ Build · scripted ───────────────────────────────────────  ⏎ queue   steer  steer now ╯                               
+                                                                                                    / commands   ? help 

@@ -1,13 +1,43 @@
 //! Model providers: logins, the model catalog, and streaming over the API formats they share.
 
+pub mod anthropic;
+mod anthropic_request;
+pub mod bedrock;
+mod bedrock_request;
+mod call_input;
+pub mod catalog;
+pub mod catalog_refresh;
 mod chat_decoder;
+mod chat_reasoning;
 mod chat_request;
 mod chat_usage;
+pub mod effort;
+pub mod gemini;
+mod gemini_request;
+mod http;
+pub mod mistral;
 pub mod openai_chat;
+pub mod openai_responses;
 pub mod provider;
+mod refusal;
+mod reply;
+mod reply_stream;
+mod responses_request;
+mod sse;
+mod turns;
 
 #[cfg(feature = "fake")]
 pub mod fake;
 
+pub use anthropic::AnthropicMessages;
+pub use bedrock::BedrockConverse;
+pub use call_input::UNREADABLE;
+pub use catalog::{Catalog, ModelEntry, ModelSet, ModelSetKind, SwitchNotice, switch_model};
+pub use catalog_refresh::{MODELS_DEV_URL, default_catalog_cache_path, parse_models_dev_json};
+pub use effort::{Effort, Thinking, Thinks};
+pub use gemini::GoogleGemini;
+pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
-pub use provider::{Provider, Request};
+pub use openai_responses::OpenAiResponses;
+pub use provider::{KeptReply, Limits, Message, Provider, Request, ToolCall, ToolSpec};
+pub use reply::{ReplyDecoder, ReplyEvents};
