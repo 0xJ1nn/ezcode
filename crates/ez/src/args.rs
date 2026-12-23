@@ -18,7 +18,7 @@ pub enum CliAction {
     Json(String),
     /// Run terminal and environment diagnostics.
     Doctor,
-    /// Print upgrade instructions and release verification status.
+    /// Install the newest release.
     Update,
     /// Launch the guided setup UI.
     Setup,
@@ -204,7 +204,7 @@ Usage:\n  \
   ez doctor                       Check terminal, config, keychain, and tools\n  \
   ez setup                        Open setup\n  \
   ez import [--dry-run]           Preview imports from other coding tools\n  \
-  ez update                       Show upgrade options and release status\n  \
+  ez update                       Install the newest release\n  \
   ez server [stop]                Show the status of the background server, or stop it\n  \
   ez schema                       Print the config.jsonc JSON Schema\n\n\
 Options:\n  \
