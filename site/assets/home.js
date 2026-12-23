@@ -63,7 +63,7 @@ const RECORDINGS = {
 	diff: "The diff viewer with two changed files, stepping through the changes.",
 	rewind: "The rewind screen lists each message and shows which files and messages would be undone.",
 	steer: "A message sent while the model reviews a folder is read before its next step.",
-	modes: "A test run waits for an answer, is allowed once, and then the mode changes from Build to Auto and Ask.",
+	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto and Bypass.",
 	models: "The model picker: ready-made sets, a search across all models, and the list of providers.",
 	slash: "Typing a slash lists the commands, and typing an at sign finds files in the project.",
 	script: "ez -p prints an answer in a shell, and ez --json pipes its events into jq.",

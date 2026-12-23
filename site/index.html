@@ -43,7 +43,7 @@
 <div class="intro"><h2>Watch it fix a bug.</h2>
 <p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and you decide what it may run.</p>
 <p class="note">Recorded in the v0.1 build with scripted model replies.</p></div>
-<div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test, asks before running npm test, and reports that all three tests pass." style="--cols:112;--rows:32;--lh:20"></pre></div>
+<div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test, runs npm test in the sandbox, and reports that all three tests pass." style="--cols:112;--rows:32;--lh:20"></pre></div>
 </div>
 </section>
 
@@ -60,14 +60,14 @@
 <div style="--ms:1.0"><dt>pi</dt><dd>437 ms</dd></div>
 </dl>
 <dl class="nums">
-<div><dt>on disk, everything included</dt><dd>14.3 <small>MB</small></dd></div>
-<div><dt>of memory while it waits for you</dt><dd>52 <small>MB</small></dd></div>
-<div><dt>of one CPU core at idle, with its animation running</dt><dd>0.9 <small>%</small></dd></div>
+<div><dt>on disk, everything included</dt><dd>10 <small>MB</small></dd></div>
+<div><dt>of memory while it waits for you, with its background server</dt><dd>32 <small>MB</small></dd></div>
+<div><dt>of one CPU core at idle, with its animation running</dt><dd>1.2 <small>%</small></dd></div>
 </dl>
 <details class="how"><summary>How this was measured</summary>
-<p>On 22 December 2026, on an Apple M3 with 8 GB of memory and macOS 27.4, in a terminal of 120 by 34. Each tool was started 25 times in random order, in an empty folder with a clean profile and its setup finished. A script typed a letter every 10 ms from the moment of launch and stopped the clock when the letters were on the screen. The numbers are medians of startup time; ezCODE ranged from 28.7 to 57.5 ms.</p>
-<p>Versions: ezCODE, a release build of the v0.1 branch; opencode 2.4.1; omp 18.18.6; Claude Code 2.1.325; Codex CLI 0.177.3; pi 0.73.1. Newer versions of opencode, omp and pi exist. Each tool was tried with and without a provider key, and the better result counts. opencode had its background server already running; without it, it took 306 ms.</p>
-<p>Memory is the footprint macOS reports for ezCODE and CPU an 8-second sample, each the highest of five runs.</p></details>
+<p>On 22 December 2026, on an Apple M3 with 8 GB of memory and macOS 27.4, in a terminal of 120 by 34. Each tool was started 25 times in random order, in an empty folder with a clean profile and its setup finished. A script typed a letter every 10 ms from the moment of launch and stopped the clock when the letters were on the screen. The numbers are medians of startup time. ezCODE was measured again in the same way on 23 December and ranged from 32.4 to 38.8 ms.</p>
+<p>Versions: ezCODE, a release build of the v0.1 branch; opencode 2.4.1; omp 18.18.6; Claude Code 2.1.325; Codex CLI 0.177.3; pi 0.73.1. Newer versions of opencode, omp and pi exist. Each tool was tried with and without a provider key, and the better result counts. ezCODE and opencode had their background servers already running. When the server had to start first, ezCODE took 26 ms and opencode 306 ms.</p>
+<p>Memory is the footprint that macOS reports for ezCODE: 16 MB for the window and 16 MB for the background server. CPU is an 8-second sample. Each is the highest of five runs.</p></details>
 </div>
 </section>
 
