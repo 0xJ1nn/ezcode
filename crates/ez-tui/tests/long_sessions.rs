@@ -106,7 +106,7 @@ fn a_session_that_waits_does_not_move() {
             member: "solo".to_owned(),
             state: doing,
         });
-        state.is_moving()
+        state.is_working() || state.shows_object()
     };
     assert!(status(MemberState::Thinking));
     assert!(!status(MemberState::Idle));

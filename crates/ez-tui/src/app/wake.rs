@@ -1,0 +1,86 @@
+//! One line for everything the screen waits for, so it sleeps until something happens.
+
+use std::io;
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+
+use crossterm::event::{self, Event as TermEvent, KeyCode, KeyModifiers, MouseEventKind};
+use tokio::sync::mpsc::UnboundedReceiver;
+
+use crate::store::UiUpdate;
+
+/// Something to take in.
+pub(super) enum Wake {
+    /// A key, a click, pasted text or a new size.
+    Term(TermEvent),
+    /// News from the session worker.
+    Host(Box<UiUpdate>),
+    /// The terminal can no longer be read.
+    Lost(io::Error),
+}
+
+/// Starts listening to the terminal and to the session worker.
+pub(super) fn listen(mut updates: UnboundedReceiver<UiUpdate>) -> io::Result<Receiver<Wake>> {
+    let (tx, rx) = channel();
+    let host = tx.clone();
+    thread::Builder::new().name("ez-host".to_owned()).spawn(move || {
+        while let Some(update) = updates.blocking_recv() {
+            if host.send(Wake::Host(Box::new(update))).is_err() {
+                return;
+            }
+        }
+    })?;
+    thread::Builder::new().name("ez-keys".to_owned()).spawn(move || {
+        loop {
+            let wake = event::read().map_or_else(Wake::Lost, Wake::Term);
+            let lost = matches!(wake, Wake::Lost(_));
+            if tx.send(wake).is_err() || lost {
+                return;
+            }
+        }
+    })?;
+    Ok(rx)
+}
+
+impl Wake {
+    /// Whether this has to meet the screen as the user saw it: a click lands on what was drawn, and most keys act
+    /// on it. Text, the wheel and news from the worker do not, so many of them can share one frame.
+    pub(super) fn needs_fresh_frame(&self) -> bool {
+        match self {
+            Self::Term(TermEvent::Key(key)) => {
+                let typed = matches!(key.code, KeyCode::Char(_) | KeyCode::Backspace);
+                !typed || !(key.modifiers - KeyModifiers::SHIFT).is_empty()
+            }
+            Self::Term(TermEvent::Mouse(mouse)) => matches!(mouse.kind, MouseEventKind::Down(_)),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    use super::Wake;
+
+    #[test]
+    fn a_click_and_a_command_key_wait_for_the_frame_before_them() {
+        let key = |code, held| Wake::Term(Event::Key(KeyEvent::new(code, held))).needs_fresh_frame();
+        assert!(!key(KeyCode::Char('a'), KeyModifiers::NONE));
+        assert!(!key(KeyCode::Char('A'), KeyModifiers::SHIFT));
+        assert!(key(KeyCode::Char('a'), KeyModifiers::CONTROL));
+        assert!(key(KeyCode::Enter, KeyModifiers::NONE));
+        let mouse = |kind| {
+            let (column, row, modifiers) = (1, 1, KeyModifiers::NONE);
+            Wake::Term(Event::Mouse(MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            }))
+            .needs_fresh_frame()
+        };
+        assert!(!mouse(MouseEventKind::ScrollUp));
+        assert!(mouse(MouseEventKind::Down(MouseButton::Left)));
+    }
+}

@@ -261,14 +261,16 @@ impl AppState {
         }
     }
 
-    /// Whether anything on screen moves by itself.
-    pub fn is_moving(&self) -> bool {
+    /// Whether something on screen shows work going on.
+    pub fn is_working(&self) -> bool {
+        matches!(self.screen, Screen::Intro | Screen::Loaders) || self.sessions_open().any(SessionView::is_busy)
+    }
+
+    /// Whether the turning object is on screen.
+    pub fn shows_object(&self) -> bool {
         let object = matches!(self.screen, Screen::Home | Screen::QuickStart | Screen::Onboarding)
             || (self.screen == Screen::Session && self.view.is_empty());
-        self.toast.is_some()
-            || matches!(self.screen, Screen::Intro | Screen::Loaders)
-            || (object && self.motion == Motion::Full)
-            || self.sessions_open().any(SessionView::is_busy)
+        object && self.motion == Motion::Full
     }
 
     /// Asks the session on screen to do something.

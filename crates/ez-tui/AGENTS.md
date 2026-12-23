@@ -4,8 +4,8 @@ Layer 4, the full-screen terminal UI on ratatui and crossterm: the transcript, t
 
 ## Belongs here
 
-- One loop over three inputs: terminal events, `ez-core` events and animation ticks.
-- The modules the architecture names: `app.rs`, `store/`, `commands/`, `input/`, `theme/`, `kit/`, `session/`, `dialogs/`, `screens/` and `layout/`.
+- One loop that sleeps until a terminal event, an `ez-core` event or the next moving frame.
+- The modules the architecture names: `app/`, `store/`, `commands/`, `input/`, `theme/`, `kit/`, `session/`, `dialogs/`, `screens/` and `layout/`.
 - One state enum per screen, drawn by a pure function of that state into ratatui's buffer.
 
 ## Does not belong here

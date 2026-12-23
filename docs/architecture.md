@@ -45,7 +45,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 
 ```
 ez-tui/src/
-  app.rs        the loop: input, core events, ticks
+  app/          the loop: input, core events, and when a frame is due
   store/        one view per session, the tabs, and what each event changes
   commands/     the registry of every action
   input/        keys and clicks, one file per concern
