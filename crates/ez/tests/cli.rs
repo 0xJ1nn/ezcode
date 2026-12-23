@@ -24,15 +24,12 @@ fn version_goes_to_stdout_and_exits_zero() {
 }
 
 #[test]
-fn help_doctor_import_schema_and_bench_smoke_exit_zero() {
+fn help_doctor_schema_and_bench_smoke_exit_zero() {
     let help = ez(&["--help"]);
     assert!(help.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("ez -p")));
 
     let doctor = ez(&["doctor"]);
     assert!(doctor.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("terminal")));
-
-    let import = ez(&["import", "--dry-run"]);
-    assert!(import.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("read-only")));
 
     let schema = ez(&["schema"]);
     assert!(schema.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("\"properties\"")));

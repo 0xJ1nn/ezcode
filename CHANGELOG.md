@@ -83,5 +83,6 @@ version and date, and its text becomes the GitHub release notes.
 - A message can contain images: type `@` and the path of a PNG, JPEG, GIF or WebP file, drag the file into the terminal, or press ctrl+v to attach the image on the clipboard. `ez -p` accepts `@` paths too. (#197)
 - `ez update` installs the newest release. It checks the SHA-256 digest of the file and replaces the program in one step. If Homebrew or npm installed `ez`, it says so and changes nothing. (#198)
 - `ez` reads the instructions and skills of other tools where they are. Where a folder has no `AGENTS.md` or `CLAUDE.md`, that is `GEMINI.md`, `.cursorrules` or `.github/copilot-instructions.md`. Skills also come from the folders of opencode and Cursor. (#205)
+- `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, which you start with `/` and their name. It shows the list and asks first. The files of the other tools stay as they are. (#206)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
