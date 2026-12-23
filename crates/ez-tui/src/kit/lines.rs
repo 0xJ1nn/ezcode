@@ -3,6 +3,7 @@
 use ratatui::style::{Color, Style};
 
 use crate::kit::framed::FrameRow;
+use crate::kit::light::Wash;
 
 /// A styled run of text on one row.
 pub type Segs = Vec<(String, Style)>;
@@ -13,7 +14,7 @@ pub struct Line {
     /// Styled runs from left to right.
     pub segs: Segs,
     /// Surface tint across the row.
-    pub bg: Option<Color>,
+    pub bg: Option<Wash>,
     /// Cells of padding on each side.
     pub pad: u16,
     /// Cell where a row surface starts, after any indent.
@@ -26,7 +27,7 @@ pub struct FrameBlock {
     /// Hairline colour.
     pub edge: Color,
     /// Interior tint when a row carries no surface of its own.
-    pub fill: Option<Color>,
+    pub fill: Option<Wash>,
     /// Top-edge title runs.
     pub title: Segs,
     /// Top-edge right title runs.

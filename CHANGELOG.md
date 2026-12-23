@@ -68,5 +68,6 @@ version and date, and its text becomes the GitHub release notes.
 - `ez` takes less room: about a quarter less memory in use, less than half right after the daily model list is read, and a program file a third smaller. (#166)
 - A waiting `ez` uses no CPU, new text shows up twice as often, fast scrolling no longer piles up, and a frame is never shown half drawn. (#168)
 - The screen has light and colour: panes in their own hue, lit from the top, a light running around the conversation while `ez` works, lit tabs, rows, keys and gauges. `ez mono` and 16 colours stay plain. (#170)
+- Steps, changes, code, questions and errors in a session have their own colours: named steps, code colours in changed lines, squares for what was added and removed, and a light on what is running. (#172)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -5,7 +5,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::kit::{fill, put_right, put_segs, put_str};
+use crate::kit::light::Wash;
+use crate::kit::{put_right, put_segs, put_str};
 use crate::theme::Palette;
 
 /// Drawing context for framed panes.
@@ -28,7 +29,7 @@ pub struct FrameRow {
     /// Styled runs drawn from the inner padding.
     pub segs: Vec<(String, Style)>,
     /// Optional surface across the full inner width.
-    pub bg: Option<Color>,
+    pub bg: Option<Wash>,
 }
 
 /// A framed pane drawn like `T.frame` and `T.draw`.
@@ -36,7 +37,7 @@ pub struct FrameSpec<'a> {
     /// Hairline colour.
     pub edge: Color,
     /// Interior tint when a row carries no surface of its own.
-    pub fill: Option<Color>,
+    pub fill: Option<Wash>,
     /// Top-edge title runs.
     pub title: &'a [(String, Style)],
     /// Top-edge right title runs.
@@ -91,11 +92,10 @@ fn draw_title(ctx: &mut FrameCtx, x: u16, cy: u16, width: u16, spec: &FrameSpec)
     }
 }
 
-fn draw_row(ctx: &mut FrameCtx, x: u16, cy: u16, width: u16, row: &FrameRow, tint: Option<Color>, edge: Style) {
-    let pal = ctx.pal;
+fn draw_row(ctx: &mut FrameCtx, x: u16, cy: u16, width: u16, row: &FrameRow, tint: Option<Wash>, edge: Style) {
     let bg = row.bg.or(tint);
-    if let Some(color) = bg {
-        fill(ctx.buf, Rect::new(x + 1, cy, width - 2, 1), pal.text().bg(color));
+    if let Some(surface) = bg {
+        surface.paint(ctx.buf, Rect::new(x + 1, cy, width - 2, 1));
     }
     put_str(ctx.buf, x, cy, 1, "│", edge);
     put_str(ctx.buf, x + width - 1, cy, 1, "│", edge);

@@ -1,7 +1,7 @@
 //! Shared helpers for element style snapshot tests.
 
 use ez_core::{Look, Motion};
-use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_str, tint_rect};
+use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_str};
 use ez_tui::styles::bar::Dial;
 use ez_tui::styles::tabs::{Doing, Tab};
 use ez_tui::styles::tokens::TokenView;
@@ -55,7 +55,7 @@ pub fn render_blocks(buf: &mut Buffer, area: Rect, blocks: &[Block], pal: Palett
             Block::Line(line) => {
                 if let Some(bg) = line.bg {
                     let from = line.from.min(area.width);
-                    tint_rect(buf, Rect::new(area.x + from, y, area.width.saturating_sub(from), 1), bg);
+                    bg.paint(buf, Rect::new(area.x + from, y, area.width.saturating_sub(from), 1));
                 }
                 let pad = line.pad.min(area.width / 2);
                 let width = area.width.saturating_sub(pad * 2);
@@ -167,6 +167,7 @@ pub fn sample_tool_view() -> ToolView {
         run: false,
         lines: vec![
             ToolLine {
+                code: true,
                 segs: vec![
                     (" 39".to_owned(), Tone::Del),
                     ("  − ".to_owned(), Tone::Del),
@@ -175,6 +176,7 @@ pub fn sample_tool_view() -> ToolView {
                 bg: Some(Surface::Tint(Hue::Del)),
             },
             ToolLine {
+                code: true,
                 segs: vec![
                     (" 39".to_owned(), Tone::Add),
                     ("  + ".to_owned(), Tone::Add),
@@ -183,6 +185,7 @@ pub fn sample_tool_view() -> ToolView {
                 bg: Some(Surface::Tint(Hue::Add)),
             },
             ToolLine {
+                code: true,
                 segs: vec![
                     (" 40".to_owned(), Tone::Line),
                     ("    ".to_owned(), Tone::Soft),

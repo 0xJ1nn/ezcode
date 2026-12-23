@@ -74,10 +74,11 @@ fn steps_read_like_sentences_not_like_json() {
     let edit = row("edit  math.js  +1 −1").unwrap_or_default();
     assert!(rows[edit].contains("1.5s"), "{}", rows[edit]);
     let removed = row("8  −   return a - b").unwrap_or_default();
-    let x = rows[removed].chars().position(|c| c == '−').unwrap_or_default() as u16;
+    let x = rows[removed].chars().position(|c| c == '8').unwrap_or_default() as u16;
     let pal = Palette::for_look(state.look);
-    let tint = buf.cell((x, removed as u16)).and_then(|cell| cell.style().bg);
-    assert_eq!(tint, Some(pal.tint(Hue::Del)));
+    // The surface of a changed line starts two cells before its number.
+    let tint = buf.cell((x - 2, removed as u16)).and_then(|cell| cell.style().bg);
+    assert_eq!(tint, Some(pal.glow(Hue::Del, 0.26)));
 }
 
 #[test]

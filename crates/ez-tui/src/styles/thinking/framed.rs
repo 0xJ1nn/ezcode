@@ -28,7 +28,7 @@ impl ThinkingLook for Framed {
         };
         vec![Block::Frame(FrameBlock {
             edge: pal.edge(crate::theme::Hue::Vio),
-            fill: Some(pal.faint(crate::theme::Hue::Vio)),
+            fill: Some(pal.faint(crate::theme::Hue::Vio).into()),
             title: label(view, ctx, pal),
             right,
             rows,

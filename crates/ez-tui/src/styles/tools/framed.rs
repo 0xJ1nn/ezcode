@@ -40,7 +40,7 @@ impl ToolLook for Framed {
         }
         vec![Block::Frame(FrameBlock {
             edge: pal.edge(view.hue),
-            fill: Some(pal.faint(view.hue)),
+            fill: Some(pal.faint(view.hue).into()),
             title: head,
             right,
             rows: frame_rows(view, pal),

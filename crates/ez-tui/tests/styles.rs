@@ -98,12 +98,15 @@ fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
     let pal = Palette::for_look(Look::Void);
     let y = find_row(&buf, "new line").unwrap_or_default();
     let text_x = find_x(&buf, y, "n").unwrap_or_default();
-    assert_eq!(style(&buf, text_x, y).bg, Some(pal.tint(Hue::Add)));
-    assert_ne!(style(&buf, 0, y).bg, Some(pal.tint(Hue::Add)));
+    // The surface starts after the indent and fades to the right.
+    let start = pal.glow(Hue::Add, 0.26);
+    assert_eq!(style(&buf, 6, y).bg, Some(start));
+    assert_ne!(style(&buf, 5, y).bg, Some(start));
+    assert!(style(&buf, text_x, y).bg != Some(pal.bg) && style(&buf, text_x, y).bg != Some(start));
 }
 
 #[test]
-fn user_card_row_has_s2_surface() {
+fn a_message_stands_on_one_surface_with_a_row_above_and_below() {
     let mut state = state_with(
         vec![TranscriptItem::User {
             id: "m-1".to_owned(),
@@ -117,11 +120,12 @@ fn user_card_row_has_s2_surface() {
     let pal = Palette::for_look(Look::Void);
     let y = find_row(&buf, "hello world").unwrap_or_default();
     let x = find_x(&buf, y, "›").unwrap_or_default();
-    assert_eq!(style(&buf, x, y).bg, Some(pal.s2));
-    let text_x = find_x(&buf, y, "h").unwrap_or_default();
-    assert_eq!(style(&buf, text_x, y).bg, Some(pal.s2));
-    assert_eq!(style(&buf, text_x, y - 1).bg, Some(pal.s2));
-    assert_eq!(style(&buf, text_x, y + 1).bg, Some(pal.s2));
+    let ground = |x, y| style(&buf, x, y).bg;
+    assert_eq!(ground(2, y), Some(pal.glow(Hue::Acc, 0.34)));
+    for x in [x, x + 5, x + 40] {
+        assert!(ground(x, y) != Some(pal.bg));
+        assert_eq!((ground(x, y - 1), ground(x, y + 1)), (ground(x, y), ground(x, y)));
+    }
 }
 
 #[test]

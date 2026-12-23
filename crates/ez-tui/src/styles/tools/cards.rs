@@ -25,14 +25,14 @@ impl ToolLook for Cards {
         let head = lr(left, result_segs(view, pal), usize::from(width.saturating_sub(2)), pal);
         let mut out = vec![Block::Line(Line {
             segs: head,
-            bg: Some(pal.tint(view.hue)),
+            bg: Some(pal.tint(view.hue).into()),
             pad: 1,
             from: 0,
         })];
         for line in &view.lines {
             out.push(Block::Line(Line {
                 segs: styled(line, view.hue, pal),
-                bg: surface_color(line.bg, pal).or(Some(pal.faint(view.hue))),
+                bg: surface_color(line.bg, pal).or(Some(pal.faint(view.hue).into())),
                 pad: 3,
                 from: 0,
             }));

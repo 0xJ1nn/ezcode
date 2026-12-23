@@ -6,7 +6,7 @@ use ez_core::Look;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Block, FrameCtx, FrameSpec, Line, RuleLine, draw_frame, plain, put_segs, put_str, tint_rect};
+use crate::kit::{Block, FrameCtx, FrameSpec, Line, RuleLine, draw_frame, plain, put_segs, put_str};
 use crate::screens::drawn::Frame;
 use crate::screens::find;
 use crate::screens::transcript_items::{RenderCtx, render_item};
@@ -270,13 +270,9 @@ fn draw_plain_line(buf: &mut Buffer, area: Rect, y: u16, line: &Line, pal: Palet
     let tinted = line.bg.filter(|_| pal.look != Look::Term16);
     let pad = line.pad.min(area.width / 2);
     let width = area.width.saturating_sub(pad * 2);
-    if let Some(color) = tinted {
+    if let Some(surface) = tinted {
         let from = line.from.min(area.width);
-        tint_rect(
-            buf,
-            Rect::new(area.x + from, y, area.width.saturating_sub(from), 1),
-            color,
-        );
+        surface.paint(buf, Rect::new(area.x + from, y, area.width.saturating_sub(from), 1));
     }
     put_segs(buf, area.x + pad, y, width, &line.segs);
 }

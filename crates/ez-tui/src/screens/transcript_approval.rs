@@ -1,9 +1,8 @@
 //! Error and permission-approval frames in the transcript.
 
-use ratatui::style::Modifier;
-
-use crate::kit::{Block, FrameBlock, FrameRow, Segs};
+use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, cap_style, primary};
 use crate::prompt::wrap::wrap;
+use crate::screens::transcript_items::role_badge;
 use crate::store::PendingApproval;
 use crate::theme::{Hue, Palette};
 
@@ -30,7 +29,7 @@ pub(super) fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bo
     }
     blocks.push(Block::Frame(FrameBlock {
         edge: pal.err,
-        fill: Some(pal.faint(Hue::Err)),
+        fill: Some(Wash::or((Hue::Err, 0.22), (Hue::Vio, 0.03), pal.faint(Hue::Err), pal)),
         title,
         right: Vec::new(),
         rows,
@@ -39,14 +38,15 @@ pub(super) fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bo
 }
 
 fn retry_chips(pal: Palette) -> Segs {
-    vec![
-        (" r retry now ".to_owned(), pal.acc_rev().add_modifier(Modifier::BOLD)),
+    let mut out = primary(" r retry now ", pal);
+    out.extend([
         (" ".to_owned(), pal.text()),
-        (" m ".to_owned(), pal.ink().bg(pal.s3)),
+        (" m ".to_owned(), cap_style(pal)),
         (" ".to_owned(), pal.text()),
         ("switch model".to_owned(), pal.dim()),
         (" ".to_owned(), pal.text()),
-    ]
+    ]);
+    out
 }
 
 /// Lines of a command or an edit shown before the question is opened.
@@ -58,7 +58,7 @@ pub(super) fn render_approval(blocks: &mut Vec<Block>, ask: &PendingApproval, cw
         ("● ".to_owned(), pal.acc()),
         ("solo".to_owned(), pal.ink_bold()),
         ("  ".to_owned(), pal.text()),
-        (" builder ".to_owned(), pal.acc().bg(pal.tint(Hue::Acc))),
+        (" builder ".to_owned(), role_badge(pal)),
         ("  needs you".to_owned(), pal.acc_bold()),
     ];
     let question = &ask.question;
@@ -106,7 +106,7 @@ pub(super) fn render_approval(blocks: &mut Vec<Block>, ask: &PendingApproval, cw
     lines.push(approval_chips(question.untrusted, pal));
     blocks.push(Block::Frame(FrameBlock {
         edge: pal.acc,
-        fill: Some(pal.tint(Hue::Acc)),
+        fill: Some(Wash::or((Hue::Acc, 0.3), (Hue::Vio, 0.03), pal.tint(Hue::Acc), pal)),
         title,
         right: Vec::new(),
         rows: lines.into_iter().map(|segs| FrameRow { segs, bg: None }).collect(),
@@ -144,10 +144,9 @@ fn approval_chips(untrusted: bool, pal: Palette) -> Segs {
             continue;
         }
         if letter == "y" {
-            let filled = pal.acc_rev().add_modifier(Modifier::BOLD);
-            out.push((format!(" {letter} {word} "), filled));
+            out.extend(primary(&format!(" {letter} {word} "), pal));
         } else {
-            out.push((format!(" {letter} "), pal.ink().bg(pal.s3)));
+            out.push((format!(" {letter} "), cap_style(pal)));
             out.push((format!(" {word}"), pal.dim()));
         }
         out.push((" ".repeat(usize::from(gap)), pal.text()));

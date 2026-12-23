@@ -2,9 +2,9 @@
 
 use ratatui::style::Modifier;
 
-use crate::kit::{Block, FrameBlock, FrameRow, Segs, plain, wrap_segs};
+use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, plain, wrap_segs};
 use crate::markdown::{MdBlock, code_line, inline, parse, table};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Cells a line number takes.
 const NUMBER: usize = 5;
@@ -89,10 +89,18 @@ fn draw_block(out: &mut Vec<Block>, block: &MdBlock, width: usize, pal: Palette)
                     FrameRow { segs, bg: None }
                 })
             });
+            let name = if pal.is_lit() && !title.is_empty() {
+                (
+                    format!(" {title} "),
+                    pal.cyan().bg(pal.tint(Hue::Cyan)).add_modifier(Modifier::BOLD),
+                )
+            } else {
+                (title.clone(), pal.cyan())
+            };
             out.push(Block::Frame(FrameBlock {
-                edge: pal.rule,
-                fill: Some(pal.s1),
-                title: vec![(title.clone(), pal.cyan())],
+                edge: if pal.is_lit() { pal.edge(Hue::Cyan) } else { pal.rule },
+                fill: Some(Wash::or((Hue::Cyan, 0.1), (Hue::Vio, 0.03), pal.s1, pal)),
+                title: vec![name],
                 right: vec![("copy".to_owned(), pal.dim().add_modifier(Modifier::UNDERLINED))],
                 rows: rows.collect(),
                 sweep: None,

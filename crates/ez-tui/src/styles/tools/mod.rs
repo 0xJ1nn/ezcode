@@ -76,6 +76,8 @@ pub struct ToolLine {
     pub segs: Vec<(String, Tone)>,
     /// Optional surface under the line.
     pub bg: Option<Surface>,
+    /// Whether the last run is code, which a look with light colours.
+    pub code: bool,
 }
 
 /// How the tool call state mark is drawn.
@@ -238,6 +240,7 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
         lines.push(ToolLine {
             segs: vec![(waiting.to_owned(), Tone::DimItalic)],
             bg: None,
+            code: false,
         });
     }
     Some(ToolView {
@@ -276,6 +279,7 @@ fn output_lines(all: &[&str], open: bool) -> Vec<ToolLine> {
             ToolLine {
                 segs: vec![((*text).to_owned(), tone)],
                 bg: None,
+                code: false,
             }
         })
         .collect();
@@ -283,6 +287,7 @@ fn output_lines(all: &[&str], open: bool) -> Vec<ToolLine> {
         lines.push(ToolLine {
             segs: vec![(format!("… {} more lines", all.len() - shown), Tone::DimUnderline)],
             bg: None,
+            code: false,
         });
     }
     lines
@@ -363,6 +368,8 @@ fn diff_line(row: &DiffLine) -> ToolLine {
             (row.text.clone(), tone),
         ],
         bg,
+        // What is gone stays in one colour.
+        code: row.sign != '-',
     }
 }
 
