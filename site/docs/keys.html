@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Keys · ezCODE docs</title>
+<meta name="description" content="Every keyboard shortcut in ezCODE.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/keys">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Keys</h1>
+<p>Press ? on an empty prompt to see these in ez.</p>
+<p class="state">For v0.1</p>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="prompt">Writing</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>enter</kbd></td><td>Send</td></tr>
+<tr><td><kbd>shift+enter</kbd> or <kbd>ctrl+j</kbd></td><td>New line</td></tr>
+<tr><td><kbd>up</kbd> <kbd>down</kbd></td><td>Earlier prompts</td></tr>
+<tr><td><kbd>tab</kbd></td><td>Complete a command or a file name</td></tr>
+<tr><td><kbd>ctrl+a</kbd> <kbd>ctrl+e</kbd></td><td>Start or end of the prompt</td></tr>
+<tr><td><kbd>ctrl+w</kbd></td><td>Delete the word before the cursor</td></tr>
+<tr><td><kbd>ctrl+u</kbd></td><td>Clear the prompt</td></tr>
+<tr><td><code>/</code> first</td><td>Commands</td></tr>
+<tr><td><code>@</code></td><td>Name a file</td></tr>
+<tr><td><code>!</code> first</td><td>Run a shell command of your own</td></tr>
+</tbody></table></div>
+<h2 id="turn">While it works</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>esc</kbd></td><td>Stop</td></tr>
+<tr><td><kbd>alt+enter</kbd></td><td>Steer: the model reads your message before its next step</td></tr>
+<tr><td><kbd>ctrl+g</kbd></td><td>Steer now: stops the step first</td></tr>
+<tr><td><kbd>shift+tab</kbd></td><td>Next mode: Ask, Build, Auto, Bypass</td></tr>
+<tr><td><kbd>page up</kbd> <kbd>page down</kbd></td><td>Scroll</td></tr>
+</tbody></table></div>
+<h2 id="go">Going places</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>ctrl+p</kbd></td><td>All commands</td></tr>
+<tr><td><kbd>ctrl+n</kbd></td><td>New session</td></tr>
+<tr><td><kbd>ctrl+s</kbd></td><td>Sessions</td></tr>
+<tr><td><kbd>ctrl+f</kbd></td><td>Find in the session</td></tr>
+<tr><td><kbd>esc</kbd> <kbd>esc</kbd></td><td>Rewind</td></tr>
+<tr><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td><td>Models</td></tr>
+<tr><td><kbd>alt+t</kbd></td><td>Thinking effort</td></tr>
+<tr><td><kbd>alt+v</kbd></td><td>Review changes</td></tr>
+<tr><td><kbd>alt+k</kbd></td><td>Commit</td></tr>
+<tr><td><kbd>alt+c</kbd></td><td>Compact</td></tr>
+<tr><td><kbd>alt+x</kbd></td><td>Context</td></tr>
+<tr><td><kbd>alt+u</kbd></td><td>Usage</td></tr>
+<tr><td><kbd>alt+l</kbd></td><td>Provider keys</td></tr>
+<tr><td><kbd>alt+b</kbd></td><td>Left panel</td></tr>
+<tr><td><kbd>alt+s</kbd></td><td>Right panel</td></tr>
+<tr><td><kbd>alt+h</kbd></td><td>Home</td></tr>
+<tr><td><kbd>alt+,</kbd></td><td>Settings</td></tr>
+<tr><td><kbd>alt+g</kbd></td><td>Loading animations</td></tr>
+<tr><td><kbd>alt+o</kbd></td><td>Setup</td></tr>
+<tr><td><kbd>alt+d</kbd></td><td>Doctor</td></tr>
+<tr><td><kbd>?</kbd> or <kbd>f1</kbd></td><td>Help</td></tr>
+</tbody></table></div>
+<h2 id="leave">Leaving</h2>
+<p><kbd>ctrl+c</kbd> clears the prompt. With nothing written it stops the turn. Press it again to quit. The session is kept.</p>
+<p>If the <kbd>alt</kbd> keys do nothing on macOS, see <a href="/docs/troubleshooting#alt">Troubleshooting</a>.</p>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>
