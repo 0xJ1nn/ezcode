@@ -5,7 +5,7 @@ use ez_core::Setting;
 use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, Screen, SessionAction, UiAction};
+use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 
 mod frame;
 mod shots;
@@ -110,10 +110,10 @@ fn every_model_in_a_long_list_can_be_reached_and_clicked() {
     }
     let end = frame::rows(&mut state, 120, 40).join("\n");
     assert!(end.contains("200 found") && end.contains("m199"), "{end}");
-    click(&mut state, "models:row:190");
-    assert_eq!(state.selected, 190);
-    click(&mut state, "models:row:190");
-    assert_eq!(state.view.model.id, "m190");
+    click(&mut state, "models:row:196");
+    assert_eq!(state.selected, 196);
+    click(&mut state, "models:row:196");
+    assert_eq!(state.view.model.id, "m196");
 }
 
 #[test]
@@ -168,4 +168,46 @@ fn a_provider_from_the_config_can_get_its_key_here() {
         key: "k1".to_owned(),
     };
     assert_eq!(state.pending_actions, [save]);
+}
+
+fn saved_session(id: &str, title: &str) -> SavedSession {
+    SavedSession {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        folder: "/work/checkout".to_owned(),
+        model: "fake/scripted".to_owned(),
+        turns: 3,
+        active_at: 0,
+    }
+}
+
+#[test]
+fn buttons_do_what_their_keys_do_and_a_session_is_deleted_only_when_asked_twice() {
+    let mut state = fresh();
+    state.view.id = "s-9".to_owned();
+    state.sessions = vec![saved_session("s-1", "billing webhooks"), saved_session("s-2", "docs")];
+    state.screen = Screen::Sessions;
+    shots::snapshot_screen("sessions_page", &mut state, 120, 40);
+    let deletes = |state: &AppState| {
+        let gone = UiAction::DeleteSession("s-1".to_owned());
+        state.pending_actions.contains(&gone)
+    };
+    click(&mut state, "key:delete");
+    assert!(!deletes(&state) && state.toast.is_some());
+    state.tick_ms += 60_000;
+    click(&mut state, "key:delete");
+    assert!(!deletes(&state), "asked too long ago to count");
+    click(&mut state, "key:delete");
+    assert!(deletes(&state));
+    click(&mut state, "key:resume");
+    assert_eq!(state.view.id, "s-1");
+
+    state.screen = Screen::Login;
+    click(&mut state, "key:addkey");
+    assert!(state.login_editing);
+    state.login_editing = false;
+    state.screen = Screen::Settings;
+    let before = state.look;
+    click(&mut state, "setting:0");
+    assert_ne!(state.look, before);
 }

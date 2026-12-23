@@ -3,6 +3,7 @@
 use ez_core::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
 
 use crate::kit::{Beam, Travel, age, clip, put_right, put_str, select_row, tilde};
 use crate::store::{AppState, SavedSession};
@@ -16,8 +17,6 @@ pub(super) enum Detail {
     Age,
     /// Folder and age.
     Folder,
-    /// Folder, how many turns, and age.
-    Turns,
 }
 
 /// Draws one session in one row.
@@ -37,22 +36,11 @@ pub(super) fn draw_row(
     let (sign, hue) = open.map_or(('·', Hue::Line), |view| mark(state, view));
     put_str(buf, row.x + 1, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
 
-    let when = match open {
-        Some(view) if view.needs_you() => ("needs you".to_owned(), pal.acc_bold()),
-        Some(view) if view.is_busy() => ("running".to_owned(), pal.ok()),
-        Some(view) if view.done_unseen => ("done".to_owned(), pal.ok()),
-        _ => (age(saved.active_at, state.now_unix, state.utc_offset), pal.dim()),
-    };
+    let when = standing(state, saved, pal);
     let folder = clip(&tilde(&saved.folder), 30);
-    let turns = if saved.turns == 1 {
-        "1 turn".to_owned()
-    } else {
-        format!("{} turns", saved.turns)
-    };
     let mut meta = match detail {
         Detail::Age => Vec::new(),
         Detail::Folder => vec![(format!("{folder}  "), pal.line())],
-        Detail::Turns => vec![(format!("{folder}  "), pal.line()), (format!("{turns}  "), pal.dim())],
     };
     meta.push((when.0, when.1));
     let used: usize = meta.iter().map(|(text, _)| text.chars().count()).sum();
@@ -79,4 +67,47 @@ pub(super) fn draw_row(
         beam.draw_over(buf, from, row.y, cells, " ", pal);
     }
     put_right(buf, row.right().saturating_sub(1), row.y, &meta);
+}
+
+/// What a session is doing, or how long ago it was used.
+pub(super) fn standing(state: &AppState, saved: &SavedSession, pal: Palette) -> (String, Style) {
+    let open = state.sessions_open().find(|view| view.id == saved.id);
+    match open {
+        Some(view) if view.needs_you() => ("needs you".to_owned(), pal.acc_bold()),
+        Some(view) if view.is_busy() => ("running".to_owned(), pal.ok()),
+        Some(view) if view.done_unseen => ("done".to_owned(), pal.ok()),
+        _ => (age(saved.active_at, state.now_unix, state.utc_offset), pal.dim()),
+    }
+}
+
+/// The same in two lines: the title over where it works and with what.
+pub(super) fn draw_row_pair(
+    buf: &mut Buffer,
+    row: Rect,
+    state: &AppState,
+    saved: &SavedSession,
+    picked: bool,
+    pal: Palette,
+) {
+    let open = state.sessions_open().find(|view| view.id == saved.id);
+    let (sign, hue) = open.map_or(('·', Hue::Line), |view| mark(state, view));
+    let right = row.right().saturating_sub(1);
+    if picked && !pal.is_lit() {
+        put_str(buf, row.x, row.y, 1, "›", pal.acc_bold());
+    }
+    put_str(buf, row.x + 1, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
+    let when = standing(state, saved, pal);
+    let room = usize::from(row.width).saturating_sub(when.0.chars().count() + 6);
+    let ink = if picked { pal.ink_bold() } else { pal.text() };
+    put_str(buf, row.x + 3, row.y, row.width, &clip(&saved.title, room), ink);
+    put_right(buf, right, row.y, &[when]);
+    let turns = if saved.turns == 1 {
+        "1 turn".to_owned()
+    } else {
+        format!("{} turns", saved.turns)
+    };
+    let room = usize::from(row.width).saturating_sub(turns.chars().count() + 6);
+    let about = clip(&format!("{}  {}", tilde(&saved.folder), saved.model), room);
+    put_str(buf, row.x + 3, row.y + 1, row.width, &about, pal.dim());
+    put_right(buf, right, row.y + 1, &[(turns, pal.dim())]);
 }

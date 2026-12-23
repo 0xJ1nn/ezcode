@@ -23,8 +23,8 @@ use tokio::sync::mpsc;
 use crate::app::pace::Pace;
 use crate::app::wake::{Wake, listen};
 use crate::input::{handle_key, handle_mouse, osc52_sequence};
+use crate::screens::recap::format_exit_recap;
 use crate::screens::render;
-use crate::screens::setup_doctor::format_exit_recap;
 use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
 
 /// Room for a whole frame, so the terminal gets it in one piece.

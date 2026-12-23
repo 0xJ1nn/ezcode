@@ -80,7 +80,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     draw_heading(buf, Rect::new(mx, y, mw, 1), pal);
     put_right(
         buf,
-        mx + mw - 2,
+        (mx + mw).saturating_sub(2),
         y,
         &[(
             "all sessions",

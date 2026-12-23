@@ -1,6 +1,6 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::{Look, Motion, PermissionMode, Setting};
 use ez_models::Catalog;
 use ez_protocol::ModelId;
@@ -27,9 +27,6 @@ pub const PROVIDERS: &[(&str, &str)] = &[
 pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
     if state.screen == Screen::Login && state.login_editing {
         return handle_login_edit(state, key);
-    }
-    if key.modifiers.contains(KeyModifiers::ALT) && state.screen == Screen::Sessions {
-        return handle_session_alt(state, key);
     }
     match (state.screen, key.code) {
         (Screen::Keys, KeyCode::Tab) => {
@@ -147,22 +144,25 @@ pub fn advance_onboarding(state: &mut AppState) {
     }
 }
 
-/// Returns sessions matching `state.query` case-insensitively.
-pub fn filtered_sessions(state: &AppState) -> Vec<SavedSession> {
-    let needle = state.query.trim().to_ascii_lowercase();
-    if needle.is_empty() {
-        return state.sessions.clone();
-    }
-    state
-        .sessions
-        .iter()
-        .filter(|saved| {
-            [&saved.id, &saved.title, &saved.model, &saved.folder]
-                .iter()
-                .any(|text| text.to_ascii_lowercase().contains(&needle))
-        })
-        .cloned()
+/// The saved sessions that fit what is written in the search field, by their place in the list.
+pub fn found_sessions(state: &AppState) -> Vec<usize> {
+    let needle = state.query.trim().to_lowercase();
+    let fits = |saved: &SavedSession| {
+        let texts = [&saved.id, &saved.title, &saved.model, &saved.folder];
+        needle.is_empty() || texts.iter().any(|text| text.to_lowercase().contains(&needle))
+    };
+    let numbered = state.sessions.iter().enumerate();
+    numbered
+        .filter(|(_, saved)| fits(saved))
+        .map(|(index, _)| index)
         .collect()
+}
+
+/// The picked session of the Sessions screen.
+fn picked_session(state: &AppState) -> Option<&SavedSession> {
+    let found = found_sessions(state);
+    let picked = state.selected.min(found.len().saturating_sub(1));
+    state.sessions.get(*found.get(picked)?)
 }
 
 fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
@@ -193,12 +193,8 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
     true
 }
 
-fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
-    let list = filtered_sessions(state);
-    let Some(id) = list
-        .get(state.selected.min(list.len().saturating_sub(1)))
-        .map(|saved| saved.id.clone())
-    else {
+pub(super) fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
+    let Some(id) = picked_session(state).map(|saved| saved.id.clone()) else {
         return false;
     };
     match key.code {
@@ -211,7 +207,7 @@ fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
                 let hint = Some("close its tab first".to_owned());
                 state.toast = Some(("this session is open".to_owned(), hint, true));
             } else {
-                state.push_action(UiAction::DeleteSession(id));
+                delete_when_sure(state, id);
             }
             true
         }
@@ -219,7 +215,7 @@ fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
     }
 }
 
-fn toggle_setting(state: &mut AppState) {
+pub(super) fn toggle_setting(state: &mut AppState) {
     let Some(preference) = PREFERENCES.get(state.selected) else {
         if let Some(element) = ELEMENTS.get(state.selected - PREFERENCES.len()) {
             element.cycle(&mut state.styles);
@@ -280,10 +276,25 @@ pub(super) fn activate_rewind(state: &mut AppState) {
 }
 
 fn activate_session_resume(state: &mut AppState) {
-    let list = filtered_sessions(state);
-    if let Some(saved) = list.get(state.selected.min(list.len().saturating_sub(1))) {
-        state.open_session(&saved.id);
+    if let Some(id) = picked_session(state).map(|saved| saved.id.clone()) {
+        state.open_session(&id);
     }
+}
+
+/// Asks before a session is gone for good: the first time says so, the second time deletes it.
+fn delete_when_sure(state: &mut AppState, id: String) {
+    const SURE_MS: u64 = 5_000;
+    let asked = state
+        .delete_asked
+        .take()
+        .is_some_and(|(asked, at)| asked == id && state.tick_ms.saturating_sub(at) <= SURE_MS);
+    if asked {
+        state.push_action(UiAction::DeleteSession(id));
+        return;
+    }
+    let hint = Some("again to delete it; this cannot be undone".to_owned());
+    state.toast = Some(("delete this session?".to_owned(), hint, true));
+    state.delete_asked = Some((id, state.tick_ms));
 }
 
 /// Encodes `text` as an OSC 52 terminal clipboard escape sequence.

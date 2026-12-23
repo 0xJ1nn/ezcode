@@ -2,55 +2,129 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 
-use crate::kit::{Pane, put_str, select_row};
+use crate::kit::{Pane, put_str, select_row, wash};
 use crate::preferences::PREFERENCES;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{ELEMENTS, Element};
 use crate::theme::{Hue, Palette};
 
-/// Renders live Settings editing for look, motion, layout, mouse, timestamps, permissions and element styles.
+/// Where the values start, from the left edge of the pane.
+const VALUES: u16 = 21;
+
+/// Renders the interactive Settings screen.
 pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
-    draw_keys(
-        buf,
-        area,
-        &[
-            ("↑↓", "move", "key:move"),
-            ("tab", "change", "key:change"),
-            ("esc", "back", "key:back"),
-        ],
-        state,
-        pal,
-    );
-    let inner = Pane::new(Hue::Vio, &[("settings", pal.ink_bold())])
-        .right(&[("~/.config/ezcode/config.jsonc", pal.dim())])
-        .draw(buf, Rect::new(area.x, area.y + 1, area.width, area.height - 2), pal);
+    let keys = [
+        ("↑↓", "move", "key:move"),
+        ("tab", "change", "key:change"),
+        ("esc", "back", "key:back"),
+    ];
+    draw_keys(buf, area, &keys, state, pal);
     state.selected = state.selected.min(PREFERENCES.len() + ELEMENTS.len() - 1);
-    for (idx, preference) in PREFERENCES.iter().enumerate() {
-        let y = inner.y + 1 + idx as u16;
-        let (k, v) = (preference.name, (preference.value)(state));
-        let sel = idx == state.selected;
-        if sel {
-            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
-        }
-        put_str(buf, inner.x + 3, y, 16, k, if sel { pal.ink_bold() } else { pal.ink() });
-        put_str(buf, inner.x + 21, y, inner.width.saturating_sub(24), v, pal.acc());
+    let page = Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(2));
+    if page.width >= 120 {
+        let left = Rect {
+            width: page.width * 9 / 20,
+            ..page
+        };
+        draw_preferences(buf, left, state, pal);
+        let right = Rect::new(left.right(), page.y, page.width - left.width, page.height);
+        draw_styles(buf, right, state, pal);
+        return;
     }
-    let mut y = inner.y + PREFERENCES.len() as u16 + 2;
-    put_str(buf, inner.x + 2, y, 16, "styles", pal.ink_bold());
-    y += 1;
-    for (index, element) in ELEMENTS.iter().enumerate() {
+    let above = Rect {
+        height: (PREFERENCES.len() as u16 + 2).min(page.height),
+        ..page
+    };
+    draw_preferences(buf, above, state, pal);
+    let below = Rect::new(page.x, above.bottom(), page.width, page.height - above.height);
+    draw_styles(buf, below, state, pal);
+}
+
+fn draw_preferences(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    let title = [("settings", pal.ink_bold())];
+    let inner = Pane::new(Hue::Vio, &title).draw(buf, area, pal);
+    let count = PREFERENCES.len() as u16;
+    let step = [3, 2].into_iter().find(|step| count * step < inner.height).unwrap_or(1);
+    let top = inner.y + u16::from(step > 1);
+    for (index, preference) in PREFERENCES.iter().enumerate() {
+        let y = top + index as u16 * step;
         if y >= inner.bottom() {
             break;
         }
-        y = draw_element_choice(buf, inner, y, (index, *element), state, pal) + 1;
+        let picked = index == state.selected;
+        if picked && step > 1 && pal.is_lit() {
+            let row = Rect::new(inner.x, y, inner.width, 2);
+            wash(buf, row, (Hue::Acc, 0.32), (Hue::Vio, 0.12), pal);
+        }
+        if picked && (step == 1 || !pal.is_lit()) {
+            select_row(buf, inner.x, y, inner.width, pal);
+        }
+        let name = if picked { pal.ink_bold() } else { pal.text() };
+        put_str(buf, inner.x + 1, y, VALUES - 2, preference.name, name);
+        let value = (preference.value)(state);
+        let room = inner.width.saturating_sub(VALUES + 1);
+        put_str(buf, inner.x + VALUES, y, room, value, pal.acc_bold());
+        if step > 1 {
+            let room = inner.width.saturating_sub(2);
+            put_str(buf, inner.x + 1, y + 1, room, preference.note, pal.dim());
+        }
+        let row = Rect::new(inner.x, y, inner.width, step.min(2));
+        state.add_hit(row, format!("setting:{index}"));
     }
 }
 
-/// One element's row in Settings: its name and its styles, wrapped to the pane. The selected element also says
-/// what its chosen style is good for. Returns the last row used.
+fn draw_styles(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    if area.height < 3 {
+        return;
+    }
+    let title = [("styles", pal.ink_bold()), (" how a session is drawn", pal.dim())];
+    let inner = Pane::new(Hue::Acc, &title).draw(buf, area, pal);
+    let airy = inner.height >= 24;
+    let mut y = inner.y + u16::from(airy);
+    for (index, element) in ELEMENTS.iter().enumerate() {
+        if y >= inner.bottom() {
+            return;
+        }
+        y = draw_element_choice(buf, inner, y, (index, *element), state, pal) + 1 + u16::from(airy);
+    }
+    draw_written(
+        buf,
+        Rect::new(inner.x + 1, y, inner.width - 2, inner.bottom().saturating_sub(y)),
+        state,
+        pal,
+    );
+}
+
+/// What the choices look like in the config file.
+fn draw_written(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
+    let Ok(serde_json::Value::Object(styles)) = serde_json::to_value(&state.styles) else {
+        return;
+    };
+    let height = styles.len() as u16 + 4;
+    if area.height < height {
+        return;
+    }
+    let title = [("in your config", pal.ink_bold())];
+    let right = [("~/.config/ezcode/config.jsonc", pal.dim())];
+    let place = Rect { height, ..area };
+    let inner = Pane::new(Hue::Cyan, &title).right(&right).draw(buf, place, pal);
+    let last = styles.len();
+    let lines = styles.iter().zip(1..).map(|((name, value), at)| {
+        let comma = if at == last { "" } else { "," };
+        format!("  \"{name}\": {value}{comma}")
+    });
+    let lines = std::iter::once("\"styles\": {".to_owned()).chain(lines);
+    for (line, y) in lines.chain(["}".to_owned()]).zip(inner.y..) {
+        let segs = crate::markdown::code_line(&line, 0, pal).split_off(1);
+        crate::kit::put_segs(buf, inner.x + 1, y, inner.width.saturating_sub(2), &segs);
+    }
+}
+
+/// Draws one element's styles as a row of choices and returns the last row used.
 fn draw_element_choice(
     buf: &mut Buffer,
     inner: Rect,
@@ -62,13 +136,13 @@ fn draw_element_choice(
     let selected = state.selected == PREFERENCES.len() + index;
     let options = element.options();
     let chosen = element.chosen(&state.styles);
-    let left = inner.x + 18;
+    let left = inner.x + 16;
     let (mut x, mut y) = (left, top);
     if selected {
-        put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold());
+        select_row(buf, inner.x, y, inner.width, pal);
     }
-    let name = if selected { pal.ink_bold() } else { pal.ink() };
-    put_str(buf, inner.x + 3, y, 14, element.name(), name);
+    let name = if selected { pal.ink_bold() } else { pal.text() };
+    put_str(buf, inner.x + 1, y, 14, element.name(), name);
     for (position, (label, _)) in options.iter().enumerate() {
         let text = format!(" {label} ");
         let width = text.chars().count() as u16;
@@ -77,7 +151,7 @@ fn draw_element_choice(
             y += 1;
         }
         let style = if position == chosen {
-            pal.ink_rev().add_modifier(ratatui::style::Modifier::BOLD)
+            pal.ink_rev().add_modifier(Modifier::BOLD)
         } else {
             pal.dim()
         };
@@ -85,19 +159,13 @@ fn draw_element_choice(
         state.add_hit(Rect::new(x, y, width, 1), format!("style:{index}:{position}"));
         x += width;
     }
-    if selected
+    if (selected || inner.height >= 24)
         && y + 1 < inner.bottom()
         && let Some((_, note)) = options.get(chosen)
     {
         y += 1;
-        put_str(
-            buf,
-            left + 1,
-            y,
-            inner.right().saturating_sub(left + 1),
-            note,
-            pal.dim(),
-        );
+        let room = inner.right().saturating_sub(left + 1);
+        put_str(buf, left + 1, y, room, note, pal.dim());
     }
     y
 }

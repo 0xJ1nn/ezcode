@@ -54,8 +54,8 @@ ez-tui/src/
   styles/       tabs, bar, tokens, tools and thinking, one file per style
   screens/      one file per screen, dialog or panel
   layout/       breakpoints, and which side panels show
-  kit/          panes, buttons, diffs, text, scrollbars
-  theme/        the ez dark, ez light, ez mono and 16-colour looks
+  kit/          panes, light, gauges and graphs, buttons, diffs, text, scrollbars
+  theme/        the ez dark, ez light, ez mono and 16-colour looks, and how light mixes into them
 ```
 
 The screens are designed first, cell by cell. A port copies the design's characters, colours, spacing and timing exactly.

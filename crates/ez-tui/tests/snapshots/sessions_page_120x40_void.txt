@@ -1,0 +1,40 @@
+  ›ez   ~/checkout                                                                                                      
+╭─ sessions  2 ───────────────────────────────────────────────────────────╮╭─ billing webhooks ────────────── 3 turns ─╮
+│                                                                         ││                                           │
+│   ▌search titles, folders and models                                    ││ folder  /work/checkout                    │
+│                                                                         ││ model   fake/scripted                     │
+│ · billing webhooks                                                      ││ used                                      │
+│   /work/checkout  fake/scripted                                 3 turns ││ go on   ez --resume s-1                   │
+│                                                                         ││                                           │
+│ · docs                                                                  │╰───────────────────────────────────────────╯
+│   /work/checkout  fake/scripted                                 3 turns │╭─ closed ──────────────────────────────────╮
+│                                                                         ││                                           │
+│                                                                         ││ ⏎ opens it in a tab, with its files and h │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│                                                                         ││                                           │
+│  ⏎ resume    alt+f  fork    alt+x  delete                               ││                                           │
+╰─────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────────╯
+  ⏎  resume   esc  back                                                                                          ? help 

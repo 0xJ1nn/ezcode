@@ -11,6 +11,8 @@ use crate::theme::look_label;
 pub struct Preference {
     /// Its name in the list.
     pub name: &'static str,
+    /// What it changes.
+    pub note: &'static str,
     /// Its value now, in words.
     pub value: fn(&AppState) -> &'static str,
     /// Moves it to its next value and returns what to save.
@@ -21,6 +23,7 @@ pub struct Preference {
 pub const PREFERENCES: &[Preference] = &[
     Preference {
         name: "look",
+        note: "ez dark, ez light, ez mono or your terminal's 16 colours",
         value: |state| look_label(state.look),
         change: |state| {
             state.look = match state.look {
@@ -34,6 +37,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "motion",
+        note: "calm stills the object on Home; off stills everything",
         value: |state| match state.motion {
             Motion::Full => "Full",
             Motion::Calm => "Calm",
@@ -50,6 +54,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "layout",
+        note: "how much a wide terminal shows beside the session",
         value: |state| match state.layout_mode {
             LayoutMode::Auto => "Auto (compact to wide)",
             LayoutMode::Compact => "Compact",
@@ -66,6 +71,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "mouse",
+        note: "clicks and the wheel; off leaves selecting text to your terminal",
         value: |state| on_off(state.mouse_enabled),
         change: |state| {
             state.mouse_enabled = !state.mouse_enabled;
@@ -74,6 +80,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "timestamps",
+        note: "the time of day on messages",
         value: |state| on_off(state.timestamps),
         change: |state| {
             state.timestamps = !state.timestamps;
@@ -82,6 +89,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "permissions",
+        note: "what new sessions may do without asking",
         value: |state| modes::spec(state.default_mode).name,
         change: |state| {
             state.default_mode = modes::next(state.default_mode);
@@ -91,6 +99,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "sandbox",
+        note: "commands write only to the project and reach websites one by one",
         value: |state| on_off(state.sandbox),
         change: |state| {
             state.sandbox = !state.sandbox;
@@ -99,6 +108,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "thinking effort",
+        note: "how hard the model thinks before it answers",
         value: |state| state.effort.name(),
         change: |state| {
             state.change_effort();
@@ -107,6 +117,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "while it works",
+        note: "what Enter does with a message while a turn runs",
         value: |state| match state.while_working {
             WhileWorking::Queue => "Enter queues your message",
             WhileWorking::Steer => "Enter steers the running turn",

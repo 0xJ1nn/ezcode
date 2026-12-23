@@ -7,7 +7,7 @@ mod events;
 mod find;
 pub mod input_buf;
 mod item;
-mod models;
+pub(crate) mod models;
 mod numbers;
 mod opening;
 mod rewind;
@@ -129,6 +129,8 @@ pub struct AppState {
     pub timestamps: bool,
     /// When `^c` was last pressed with nothing left to stop; pressed again soon, it quits.
     pub quit_armed_ms: Option<u64>,
+    /// The session a deletion was asked for, and when.
+    pub delete_asked: Option<(String, u64)>,
     /// When escape was last pressed with nothing to close; twice in a row opens rewind.
     pub escaped_ms: Option<u64>,
     /// Which side panels show.
@@ -225,6 +227,7 @@ impl AppState {
             mouse_enabled: true,
             timestamps: true,
             quit_armed_ms: None,
+            delete_asked: None,
             escaped_ms: None,
             panels: Panels::default(),
             own_model: None,
