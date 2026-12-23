@@ -18,6 +18,21 @@ pub fn query(input: &str) -> Option<&str> {
     }
 }
 
+/// Why `line` cannot be sent, when it starts with a name that is no command or skill, or with a command that
+/// takes no text. A space in front sends any line.
+pub(crate) fn refusal(state: &AppState, line: &str) -> Option<String> {
+    let (name, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    if query(name)?.is_empty() {
+        return None;
+    }
+    if find_slash(name).is_some() {
+        return (!rest.is_empty()).then(|| format!("{name} takes no text after it"));
+    }
+    let known = state.view.skills.as_ref().unwrap_or(&state.skills);
+    let skill = known.iter().any(|(skill, _)| skill == name);
+    (!skill).then(|| format!("there is no command {name}"))
+}
+
 /// One row of the list: a command of `ez`, or a skill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry<'a> {

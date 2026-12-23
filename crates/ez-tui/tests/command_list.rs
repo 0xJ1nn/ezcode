@@ -5,7 +5,7 @@ use ez_protocol::ModelId;
 use ez_tui::commands::{COMMANDS, slash_matches};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, TranscriptItem};
+use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -131,6 +131,36 @@ fn enter_runs_tab_completes_and_esc_closes_keeping_text() {
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.last_command, Some(ez_tui::commands::CommandId::Models));
     assert!(state.view.input.is_empty());
+}
+
+#[test]
+fn a_line_that_names_no_command_stays_in_the_prompt() {
+    let sent = |line: &str| {
+        let mut state = new_state(Screen::Session);
+        state.view.skills = Some(vec![("/release".to_owned(), "Ship.".to_owned())]);
+        state.toast = Some(("there is no command /modles".to_owned(), None, true));
+        type_text(&mut state, line);
+        press(&mut state, KeyCode::Enter);
+        let sent = state.pending_actions.drain(..).find_map(|action| match action {
+            UiAction::Session(_, SessionAction::Prompt(text)) => Some(text),
+            _ => None,
+        });
+        assert_eq!(state.view.input.is_empty(), sent.is_some(), "{line}");
+        (sent, state.toast.map(|toast| toast.0))
+    };
+    let refused = |why: &str| (None, Some(why.to_owned()));
+    assert_eq!(sent("/xyzzy"), refused("there is no command /xyzzy"));
+    assert_eq!(sent("/xyzzy now"), refused("there is no command /xyzzy"));
+    assert_eq!(sent("/models sonnet"), refused("/models takes no text after it"));
+    for line in [
+        "/release 1.2",
+        "/usr/bin is empty",
+        "/ is the root",
+        " /xyzzy",
+        " /models",
+    ] {
+        assert_eq!(sent(line), (Some(line.trim().to_owned()), None), "{line}");
+    }
 }
 
 #[test]
