@@ -41,6 +41,13 @@
       "description": "The user sent a message.",
       "type": "object",
       "properties": {
+        "images": {
+          "description": "The images the text names, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Image"
+          }
+        },
         "message_id": {
           "description": "The message's identifier.",
           "type": "string"
@@ -549,6 +556,50 @@
           "description": "It is gone.",
           "type": "string",
           "const": "deleted"
+        }
+      ]
+    },
+    "Image": {
+      "description": "An image as model providers take it.",
+      "type": "object",
+      "properties": {
+        "data": {
+          "description": "Its bytes in base64.",
+          "type": "string"
+        },
+        "media_type": {
+          "description": "Its format.",
+          "$ref": "#/$defs/ImageType"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "media_type",
+        "data"
+      ]
+    },
+    "ImageType": {
+      "description": "The image formats a message can contain.",
+      "oneOf": [
+        {
+          "description": "PNG.",
+          "type": "string",
+          "const": "image/png"
+        },
+        {
+          "description": "JPEG.",
+          "type": "string",
+          "const": "image/jpeg"
+        },
+        {
+          "description": "GIF.",
+          "type": "string",
+          "const": "image/gif"
+        },
+        {
+          "description": "WebP.",
+          "type": "string",
+          "const": "image/webp"
         }
       ]
     },

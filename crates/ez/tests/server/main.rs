@@ -220,7 +220,7 @@ fn a_newer_version_takes_over_once_the_running_turn_has_ended() -> Fallible {
     old.tell("s-1", prompt("go"))?;
     let reply = home.model.asked()?.begin("one ")?;
     old.hears("one")?;
-    let mut new = home.window_of(3, u64::MAX)?;
+    let mut new = home.window_of(4, u64::MAX)?;
     // Until then it serves the new window too.
     assert_eq!(open(&mut new, "s-1")?.0, "> go\none ");
     reply.end("two")?;
@@ -245,7 +245,7 @@ fn a_version_it_cannot_talk_to_waits_for_the_turn_and_not_for_an_answer() -> Fal
     window.tell("s-1", SessionAction::SetMode(ez_core::PermissionMode::Ask))?;
     window.tell("s-1", prompt("go"))?;
     let asked = home.model.asked()?;
-    let new = home.window_of(4, u64::MAX)?;
+    let new = home.window_of(5, u64::MAX)?;
     asked.run("echo no > made")?;
     window.until(question)?;
     window.close()?;
@@ -361,5 +361,37 @@ fn print_mode_needs_no_server() -> Fallible {
     let printed = printing.wait_with_output()?;
     assert_eq!(String::from_utf8(printed.stdout)?, "hi there\n");
     assert!(!home.socket().exists());
+    Ok(())
+}
+
+#[test]
+fn an_image_goes_to_the_model_and_not_to_the_windows() -> Fallible {
+    let home = Home::new("image")?;
+    std::fs::write(home.work().join("a.png"), b"\x89PNG")?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    window.tell("s-1", prompt("what is in @a.png?"))?;
+    let images = |events: Vec<Event>| {
+        events.into_iter().find_map(|event| match event {
+            Event::MessageUser { images, .. } => Some(images.len()),
+            _ => None,
+        })
+    };
+    let live = window.until(|update| match update {
+        UiUpdate::Event(event) => images(vec![event]),
+        _ => None,
+    })?;
+    let reply = home.model.asked()?;
+    assert!(reply.body.contains("data:image/png;base64,iVBORw=="));
+    reply.begin("")?.end("A cat.")?;
+    window.hears("A cat.")?;
+
+    let mut other = home.window()?;
+    other.act(&UiAction::Open("s-1".to_owned()))?;
+    let replayed = other.until(|update| match update {
+        UiUpdate::Replay { events, .. } => images(events),
+        _ => None,
+    })?;
+    assert_eq!((live, replayed), (0, 0));
     Ok(())
 }

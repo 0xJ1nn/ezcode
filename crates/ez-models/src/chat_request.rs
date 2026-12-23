@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::chat_reasoning::give_back;
 use crate::effort::Thinking;
+use crate::image::data_url;
 use crate::provider::{KeptReply, Message, Request, ToolCall, ToolSpec};
 
 /// Whether to request token usage in the final server-sent event.
@@ -20,11 +21,14 @@ pub(crate) enum StreamUsage {
 
 /// Builds the JSON body that asks for the request's next turn as a stream.
 pub(crate) fn request_body(request: &Request, usage: StreamUsage) -> Value {
-    let messages: Vec<Value> = request
-        .messages
-        .iter()
-        .map(|message| message_body(message, &request.model))
-        .collect();
+    let mut messages: Vec<Value> = Vec::new();
+    for message in &request.messages {
+        let body = message_body(message, &request.model);
+        match messages.last_mut() {
+            Some(last) if matches!(message, Message::Image(_)) && last["role"] == "user" => join(last, body),
+            _ => messages.push(body),
+        }
+    }
     let mut body = json!({
         "model": &request.model.id,
         "messages": messages,
@@ -60,10 +64,24 @@ fn add_effort(body: &mut Value, request: &Request) {
     }
 }
 
+/// Puts an image into the message it belongs to: some servers refuse two messages of the user in a row.
+fn join(message: &mut Value, mut image: Value) {
+    let mut parts = match message["content"].take() {
+        Value::Array(parts) => parts,
+        text => vec![json!({ "type": "text", "text": text })],
+    };
+    parts.extend(image["content"].as_array_mut().into_iter().flat_map(std::mem::take));
+    message["content"] = Value::Array(parts);
+}
+
 fn message_body(message: &Message, model: &ModelId) -> Value {
     match message {
         Message::System { text } => json!({ "role": "system", "content": text }),
         Message::User { text } => json!({ "role": "user", "content": text }),
+        Message::Image(image) => {
+            let part = json!({ "type": "image_url", "image_url": { "url": data_url(image) } });
+            json!({ "role": "user", "content": [part] })
+        }
         Message::Model { text, calls, kept } => {
             let mut message = if calls.is_empty() {
                 json!({ "role": "assistant", "content": text })
@@ -109,10 +127,12 @@ fn tool_body(tool: &ToolSpec) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{StreamUsage, request_body};
     use crate::effort::{Effort, Thinks};
     use crate::provider::{Message, Request, ToolCall, ToolSpec};
-    use ez_protocol::{ModelId, ToolResult};
+    use ez_protocol::{Image, ImageType, ModelId, ToolResult};
     use serde_json::{Value, json};
 
     fn request(messages: Vec<Message>) -> Request {
@@ -304,5 +324,22 @@ mod tests {
         );
         let unknown = request_body(&request(Vec::new()), StreamUsage::Omit);
         assert!(unknown.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn an_image_joins_the_message_before_it() {
+        let image = Message::Image(Arc::new(Image {
+            media_type: ImageType::Jpeg,
+            data: "/9j/".to_owned(),
+        }));
+        let text = Message::User {
+            text: "compare".to_owned(),
+        };
+        let body = request_body(&request(vec![text, image.clone(), image]), StreamUsage::Omit);
+        let part = json!({ "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,/9j/" } });
+        assert_eq!(
+            body["messages"],
+            json!([{ "role": "user", "content": [{ "type": "text", "text": "compare" }, part, part] }])
+        );
     }
 }

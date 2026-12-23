@@ -253,6 +253,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             local: false,
             supports_tools: true,
             max_input: None,
+            reads_images: None,
             max_output: None,
             thinks: ez_models::Thinks::default(),
         });

@@ -5,6 +5,7 @@ use ez_protocol::{Event, MemberState, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::images::attached;
 use crate::permissions::{CallCheck, Decision, check_permission};
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
@@ -32,7 +33,13 @@ impl Session {
         tools: &T,
         cancel: CancellationToken,
     ) {
-        self.begin_turn(text);
+        // A command is for the shell: an `@` in it means nothing here.
+        let images = if name == "shell" {
+            Vec::new()
+        } else {
+            attached(text, &self.cwd).await
+        };
+        self.begin_turn(text, images);
         self.emit_status(MemberState::Tool);
         let call = ToolCall {
             call_id: format!("own-{}", self.next_message_id()),

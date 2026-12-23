@@ -14,10 +14,11 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
     let mut reply = Reply::default();
     for (at, event) in events.iter().enumerate() {
         match event {
-            Event::MessageUser { text, .. } => {
+            Event::MessageUser { text, images, .. } => {
                 reply.close(&mut out);
                 answer_open_calls(&mut out);
                 out.push(Message::User { text: text.clone() });
+                out.extend(images.iter().cloned().map(Message::Image));
             }
             Event::MessageDelta { text, .. } => reply.text.push_str(text),
             Event::ToolCall {
@@ -146,6 +147,7 @@ mod tests {
             session_id: "s".to_owned(),
             message_id: "m".to_owned(),
             text: text.to_owned(),
+            images: Vec::new(),
         }
     }
 

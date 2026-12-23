@@ -39,6 +39,7 @@ fn session() -> AppState {
         session_id: "s-1".to_owned(),
         message_id: "m-1".to_owned(),
         text: "add billing webhooks".to_owned(),
+        images: Vec::new(),
     });
     state
 }

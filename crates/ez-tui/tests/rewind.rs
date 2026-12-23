@@ -25,6 +25,7 @@ fn session() -> AppState {
             session_id: "s-1".to_owned(),
             message_id: id.to_owned(),
             text: text.to_owned(),
+            images: Vec::new(),
         });
     }
     state

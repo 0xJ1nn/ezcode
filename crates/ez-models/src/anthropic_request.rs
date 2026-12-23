@@ -28,6 +28,11 @@ pub fn anthropic_body(request: &Request) -> Value {
                     vec![json!({ "type": "text", "text": text })],
                 );
             }
+            Message::Image(image) => {
+                let source = json!({ "type": "base64", "media_type": image.media_type, "data": image.data });
+                let block = json!({ "type": "image", "source": source });
+                add_turn(&mut messages, "user", "content", vec![block]);
+            }
             Message::Model { text, calls, kept } => {
                 if let Some(Value::Array(blocks)) = KeptReply::for_model(kept.as_ref(), &request.model) {
                     add_turn(&mut messages, "assistant", "content", blocks.clone());

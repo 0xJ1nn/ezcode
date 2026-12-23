@@ -33,6 +33,8 @@ pub enum UiAction {
     DeleteSession(String),
     /// Put text on the clipboard.
     Copy(String),
+    /// Name the image on the clipboard in the prompt.
+    PasteImage,
     /// Refresh terminal, config, tool, and key diagnostics.
     RerunDoctor,
 }
@@ -137,6 +139,9 @@ pub enum UiUpdate {
     Skills(Option<String>, Vec<(String, String)>),
     /// A message the session with this id could not send.
     GiveBack(String, String),
+    /// The image on the clipboard, saved to this file. Said by the window's own process.
+    #[serde(skip)]
+    PastedImage(String),
     /// A copy of a session was made, with this id.
     Forked(String),
     /// The branch the session with this id works on.

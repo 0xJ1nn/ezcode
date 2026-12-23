@@ -1,5 +1,6 @@
 //! `@` in the prompt: the project's files, found by a few letters of their path.
 
+use ez_core::images::mention;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -65,7 +66,7 @@ pub fn accept(state: &mut AppState, picked: usize) {
         return;
     };
     let mut letters: Vec<char> = state.view.input.chars().collect();
-    let word: Vec<char> = format!("@{path} ").chars().collect();
+    let word: Vec<char> = format!("{} ", mention(&path)).chars().collect();
     let caret = start + word.len();
     letters.splice(start..start + 1 + query.chars().count(), word);
     state.view.input = letters.into_iter().collect();

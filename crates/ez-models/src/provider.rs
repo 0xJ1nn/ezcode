@@ -1,6 +1,8 @@
 //! The contract every model adapter implements, and the request it answers.
 
-use ez_protocol::{Event, ModelId, ToolResult};
+use std::sync::Arc;
+
+use ez_protocol::{Event, Image, ImageType, ModelId, ToolResult};
 use futures_core::Stream;
 use serde_json::Value;
 
@@ -19,6 +21,8 @@ pub enum Message {
         /// What it says.
         text: String,
     },
+    /// An image that belongs to the message of the user before it.
+    Image(Arc<Image>),
     /// What the model answered on an earlier turn.
     Model {
         /// What it said, empty when it only called tools.
@@ -84,6 +88,12 @@ pub struct Limits {
     pub max_output: Option<u64>,
     /// How many tokens a conversation may reach before it has to be compacted, when known.
     pub compact_at: Option<u64>,
+    /// Whether it reads images, when known.
+    pub reads_images: Option<bool>,
+    /// The most letters of base64 an image may have, when the provider has such a limit.
+    pub max_image: Option<u64>,
+    /// The image formats the provider does not accept.
+    pub refused_images: &'static [ImageType],
 }
 
 /// Where a conversation has to be compacted, in tokens. A tenth of the window stays free, or room for the longest

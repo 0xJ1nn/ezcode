@@ -3,9 +3,11 @@
 #![forbid(unsafe_code)]
 
 pub mod event;
+pub mod image;
 pub mod parse;
 
 pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+pub use image::{Image, ImageType};
 pub use parse::{ParseError, parse_event};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.
