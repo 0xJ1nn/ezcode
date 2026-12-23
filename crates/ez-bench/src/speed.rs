@@ -128,8 +128,24 @@ fn total(processes: &[u32], of: fn(u32) -> Result<f64>) -> Result<f64> {
     processes.iter().map(|pid| of(*pid)).sum()
 }
 
+/// What Activity Monitor shows. `ps` leaves out memory that macOS has compressed, so its number falls when the
+/// computer is short of memory.
+#[cfg(target_os = "macos")]
 fn memory_mb(pid: u32) -> Result<f64> {
-    Ok(ps("rss=", pid)?.parse::<f64>()? / 1024.0)
+    let said = Command::new("/usr/bin/footprint")
+        .args(["--format", "bytes", "-p", &pid.to_string()])
+        .output()?;
+    let said = String::from_utf8(said.stdout)?;
+    let (_, rest) = said
+        .split_once("phys_footprint: ")
+        .with_context(|| format!("footprint gave no number for process {pid}"))?;
+    let bytes = rest.split_whitespace().next().unwrap_or_default();
+    Ok(bytes.parse::<f64>()? / 1_000_000.0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn memory_mb(pid: u32) -> Result<f64> {
+    Ok(ps("rss=", pid)?.parse::<f64>()? * 1024.0 / 1_000_000.0)
 }
 
 #[cfg(target_os = "macos")]
