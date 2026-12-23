@@ -121,7 +121,9 @@ pub struct SwitchNotice {
 pub fn switch_model(current: &ModelId, next: &ModelId, cached_tokens: u64) -> SwitchNotice {
     let changed = current != next;
     let cache_reset = changed && cached_tokens > 0;
-    let message = if !changed {
+    let message = if current.id.is_empty() {
+        format!("using {}/{}", next.provider, next.id)
+    } else if !changed {
         format!("already using {}/{}", next.provider, next.id)
     } else if cache_reset {
         format!(
