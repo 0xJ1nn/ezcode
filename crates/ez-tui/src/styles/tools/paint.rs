@@ -1,8 +1,9 @@
 //! Palette mapping and shared drawing helpers for tool styles.
 
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 
-use crate::kit::{FrameRow, Segs, seg_len, spin_glyph};
+use crate::kit::{FrameRow, Segs, Wash, seg_len, spin_glyph, squares};
+use crate::markdown::code_line;
 use crate::styles::DrawCtx;
 use crate::styles::tools::{Mark, Surface, Tone, ToolLine, ToolView};
 use crate::theme::{Hue, Palette};
@@ -35,20 +36,24 @@ pub(crate) fn tone_style(tone: Tone, hue: Hue, pal: Palette) -> Style {
 
 /// Styles a tool line's runs with the palette.
 pub(crate) fn styled(line: &ToolLine, hue: Hue, pal: Palette) -> Segs {
-    line.segs
-        .iter()
-        .map(|(text, tone)| (text.clone(), tone_style(*tone, hue, pal)))
-        .collect()
+    let plain = |(text, tone): &(String, Tone)| (text.clone(), tone_style(*tone, hue, pal));
+    match line.segs.split_last() {
+        Some(((code, _), lead)) if line.code && pal.is_lit() => {
+            let code = code_line(code, 0, pal).into_iter().skip(1);
+            lead.iter().map(plain).chain(code).collect()
+        }
+        _ => line.segs.iter().map(plain).collect(),
+    }
 }
 
 /// Resolves a line surface to a palette colour.
-pub(crate) fn surface_color(surface: Option<Surface>, pal: Palette) -> Option<Color> {
-    match surface {
-        Some(Surface::S1) => Some(pal.s1),
-        Some(Surface::Tint(hue)) => Some(pal.tint(hue)),
-        Some(Surface::Faint(hue)) => Some(pal.faint(hue)),
-        None => None,
-    }
+pub(crate) fn surface_color(surface: Option<Surface>, pal: Palette) -> Option<Wash> {
+    surface.map(|surface| match surface {
+        Surface::S1 => pal.s1.into(),
+        // A changed line fades to the right, so the code on it stays easy to read.
+        Surface::Tint(hue) => Wash::or((hue, 0.26), (hue, 0.1), pal.tint(hue), pal),
+        Surface::Faint(hue) => pal.faint(hue).into(),
+    })
 }
 
 /// Converts view lines into framed rows.
@@ -88,6 +93,18 @@ pub(crate) fn counts(view: &ToolView, pal: Palette) -> Segs {
 }
 
 /// Result summary and duration as styled runs.
+/// Added and removed lines as five squares, in a look with light.
+pub(crate) fn churn(view: &ToolView, pal: Palette) -> Segs {
+    match (view.add, view.del) {
+        (Some(add), Some(del)) if pal.is_lit() => {
+            let mut out = vec![("  ".to_owned(), pal.text())];
+            out.extend(squares(add, del, 5, pal));
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
 pub(crate) fn result_segs(view: &ToolView, pal: Palette) -> Segs {
     let mut out = Vec::new();
     if let Some(result) = &view.result {
@@ -110,7 +127,8 @@ pub(crate) fn link_segs(view: &ToolView, pal: Palette, style: Style) -> Segs {
 
 /// Cells left for the argument once everything else on the line has its place.
 pub(crate) fn arg_room(view: &ToolView, width: u16, pal: Palette, lead: usize) -> usize {
+    let squares = seg_len(&churn(view, pal));
     let link = view.link.map_or(0, |(label, _)| label.chars().count() + 2);
-    let taken = lead + seg_len(&counts(view, pal)) + seg_len(&result_segs(view, pal)) + link + 4;
+    let taken = lead + seg_len(&counts(view, pal)) + seg_len(&result_segs(view, pal)) + link + squares + 4;
     usize::from(width).saturating_sub(taken).max(8)
 }

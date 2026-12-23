@@ -36,7 +36,7 @@ impl ToolLook for Badges {
         for line in &view.lines {
             out.push(Block::Line(Line {
                 segs: styled(line, view.hue, pal),
-                bg: surface_color(line.bg, pal).or(Some(pal.s1)),
+                bg: surface_color(line.bg, pal).or(Some(pal.s1.into())),
                 pad: 2,
                 from: 0,
             }));

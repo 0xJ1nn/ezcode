@@ -3,7 +3,7 @@
 use ez_core::Motion;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, plain};
+use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain};
 use crate::markdown::{self, inline};
 use crate::prompt::wrap::wrap;
 use crate::store::{AppState, Mark, TranscriptItem};
@@ -41,11 +41,20 @@ pub(super) fn render_item(
             blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
         }
         TranscriptItem::Notice { mark, text } => {
-            let mut segs = vec![match mark {
-                Mark::Note => ("· ".to_owned(), pal.line()),
-                Mark::Back => ("↺ ".to_owned(), pal.warn()),
-                Mark::Switch => ("⇄ ".to_owned(), pal.vio()),
-            }];
+            let sign = |sign: &str, hue: Hue| {
+                let lit = if pal.is_lit() {
+                    format!(" {sign} ")
+                } else {
+                    sign.to_owned()
+                };
+                (lit, pal.badge(hue, 0.26, pal.fg(pal.hue_color(hue))))
+            };
+            let sign = match mark {
+                Mark::Note => ("·".to_owned(), pal.line()),
+                Mark::Back => sign("↺", Hue::Warn),
+                Mark::Switch => sign("⇄", Hue::Vio),
+            };
+            let mut segs = vec![sign, (" ".to_owned(), pal.text())];
             segs.extend(inline(text, pal.soft(), pal));
             blocks.push(plain(segs));
         }
@@ -89,10 +98,11 @@ fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, p
             vec![("  ".to_owned(), pal.text()), body]
         });
     }
+    let card = Wash::or((Hue::Acc, 0.34), (Hue::Vio, 0.16), pal.s2, pal);
     let card = |segs: Segs| {
         Block::Line(Line {
             segs,
-            bg: Some(pal.s2),
+            bg: Some(card),
             pad: 2,
             from: 0,
         })
@@ -112,17 +122,25 @@ fn render_steer(blocks: &mut Vec<Block>, text: &str, ctx: &RenderCtx, pal: Palet
         bg: None,
     };
     blocks.push(Block::Frame(FrameBlock {
-        edge: pal.warn,
-        fill: Some(pal.tint(Hue::Warn)),
-        title: vec![("steer".to_owned(), pal.warn().add_modifier(Modifier::BOLD))],
+        edge: pal.edge(Hue::Warn),
+        fill: Some(pal.faint(Hue::Warn).into()),
+        title: vec![
+            ("steer".to_owned(), pal.warn().add_modifier(Modifier::BOLD)),
+            ("  read before the next step".to_owned(), pal.line()),
+        ],
         right: Vec::new(),
         rows: wrapped.lines.into_iter().map(row).collect(),
         sweep: None,
     }));
 }
 
+/// The badge that says what a member does.
+pub(super) fn role_badge(pal: Palette) -> Style {
+    pal.badge(Hue::Acc, 0.3, pal.acc().bg(pal.tint(Hue::Acc)))
+}
+
 fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
-    let badge = (" builder ".to_owned(), pal.acc().bg(pal.tint(Hue::Acc)));
+    let badge = (" builder ".to_owned(), role_badge(pal));
     let head = lr(
         vec![
             ("● ".to_owned(), pal.acc()),

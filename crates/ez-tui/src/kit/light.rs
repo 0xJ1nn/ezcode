@@ -32,8 +32,17 @@ impl Wash {
         })
     }
 
+    /// Between two hues in a look with light, and one plain colour elsewhere.
+    pub fn or(from: (Hue, f32), to: (Hue, f32), plain: Color, pal: Palette) -> Self {
+        Self::new(from, to, pal).unwrap_or_else(|| plain.into())
+    }
+
     /// Paints it under what is already drawn.
     pub fn paint(self, buf: &mut Buffer, area: Rect) {
+        if self.from == self.to {
+            tint_rect(buf, area, self.from);
+            return;
+        }
         let area = area.intersection(buf.area);
         let last = f32::from(area.width.saturating_sub(1).max(1));
         for (step, x) in (area.left()..area.right()).enumerate() {
@@ -44,6 +53,12 @@ impl Wash {
                 }
             }
         }
+    }
+}
+
+impl From<Color> for Wash {
+    fn from(color: Color) -> Self {
+        Self { from: color, to: color }
     }
 }
 
@@ -165,6 +180,16 @@ pub fn gauge(share: f64, cells: usize, hues: &[Hue], pal: Palette) -> Segs {
     segs.truncate(full);
     segs.extend(beam(0.2).segs(cells, pal).into_iter().skip(full));
     segs
+}
+
+/// What was added and removed as small squares, at least one of each kind there is.
+pub fn squares(added: u32, removed: u32, cells: usize, pal: Palette) -> Segs {
+    let share = f64::from(added) / f64::from((added + removed).max(1));
+    let most = if removed > 0 { cells - 1 } else { cells };
+    let least = usize::from(added > 0);
+    let green = ((share * cells as f64).round() as usize).clamp(least, most);
+    let rest = if removed > 0 { pal.err() } else { pal.rule() };
+    vec![("■".repeat(green), pal.ok()), ("■".repeat(cells - green), rest)]
 }
 
 /// Columns coloured by height. Each value is 0 to 1; the last one is at the right.

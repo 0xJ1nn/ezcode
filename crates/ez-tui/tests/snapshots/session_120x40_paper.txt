@@ -5,7 +5,7 @@
 │   › Make webhook retries safe.                                                14:02   │                               
 │                                                                                       │                               
 │                                                                                       │                               
-│ ● edit  billing/webhooks.rs  +2 −1                                    full diff  1.0s │                               
+│ ●  edit  billing/webhooks.rs  +2 −1  ■■■■■                            full diff  1.0s │                               
 │   └  38      const evt = parse(body)                                                  │                               
 │      39  −  if (!evt) return                                                          │                               
 │      39  +  if (await seen(evt.id)) return ok()                                       │                               

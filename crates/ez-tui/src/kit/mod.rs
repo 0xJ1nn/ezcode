@@ -12,7 +12,7 @@ mod time;
 pub use diff::{DiffLine, DiffRow, diff_rows};
 pub use field::field;
 pub use framed::{FrameCtx, FrameRow, FrameSpec, draw_frame};
-pub use light::{Beam, Travel, Wash, around, columns, gauge, glow, lit_row, wash};
+pub use light::{Beam, Travel, Wash, around, columns, gauge, glow, lit_row, squares, wash};
 pub use lines::{Block, FrameBlock, Line, RuleLine, Segs, plain};
 pub use pane::{Depth, Pane, frame};
 pub use text::{clip, fmt_duration, fmt_percent, fmt_short, lr, pad, seg_len, shim, spin_glyph, tilde, wrap_segs};
