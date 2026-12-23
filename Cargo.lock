@@ -544,7 +544,10 @@ dependencies = [
  "ez-tools",
  "ez-tui",
  "futures-core",
+ "portable-pty",
  "reqwest",
+ "rustix",
+ "serde",
  "serde_json",
  "tokio",
  "tokio-util",
@@ -648,6 +651,7 @@ dependencies = [
  "ez-motion",
  "ez-protocol",
  "ratatui",
+ "serde",
  "serde_json",
  "tokio",
 ]

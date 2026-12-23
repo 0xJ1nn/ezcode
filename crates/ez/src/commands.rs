@@ -6,6 +6,7 @@ use std::process::Command;
 use anyhow::Result;
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
+use ez_tools::Environment;
 use ez_tui::theme::Capabilities;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
@@ -79,6 +80,7 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         if git.is_some() { "pass" } else { "warn" },
         git.unwrap_or_else(|| "not found".to_owned()),
     ));
+    let env = Environment::current();
     for provider in [
         "anthropic",
         "openai",
@@ -88,7 +90,9 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         "mistral",
         "bedrock",
     ] {
-        let ready = KeychainStore.resolve_provider_key(provider).is_some();
+        let ready = KeychainStore
+            .resolve_provider_key(provider, |name| env.get(name))
+            .is_some();
         rows.push((
             "models".to_owned(),
             provider.to_owned(),

@@ -1,15 +1,16 @@
 //! What the user is asked before a tool call runs.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::permissions::leaves_sandbox;
 use crate::visible_text::visible_text;
 
 /// One tool call waiting for the user's word, in the words the screen shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Question {
     /// What it does, as in "wants to run".
-    pub verb: &'static str,
+    pub verb: String,
     /// The command, file or address it does it to. "Always" allows exactly this.
     pub target: String,
     /// The rest of what it would do, line by line: the message of a commit, the text of an edit.
@@ -33,7 +34,7 @@ impl Question {
             _ => ("use", format!("{name} {target}").trim().to_owned()),
         };
         Self {
-            verb,
+            verb: verb.to_owned(),
             target: visible_text(&target),
             detail: detail(name, input).iter().map(|line| visible_text(line)).collect(),
             untrusted,
@@ -78,7 +79,7 @@ mod tests {
     #[test]
     fn a_question_shows_everything_the_call_would_do() {
         let commit = Question::new("git", "commit", &json!({ "message": "one\ntwo" }), false);
-        assert_eq!((commit.verb, commit.target.as_str()), ("run", "git commit"));
+        assert_eq!((commit.verb.as_str(), commit.target.as_str()), ("run", "git commit"));
         assert_eq!(commit.detail, ["one", "two"]);
         let edit = Question::new(
             "edit",

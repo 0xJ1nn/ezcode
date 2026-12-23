@@ -2,6 +2,7 @@
 
 use ez_core::{Setting, WhileWorking};
 
+use crate::store::actions::own_command;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
 
 /// How a message reaches a turn that is running.
@@ -34,13 +35,16 @@ impl AppState {
         self.screen = Screen::Session;
         self.view.scroll = 0;
         if !self.view.is_busy() {
-            self.tell(start_with(text));
+            self.tell(SessionAction::from_message(text));
             return;
         }
         // A command cannot go into a running turn; it waits for its end.
         let how = if own_command(&text).is_some() { Send::Queue } else { how };
         match how {
-            Send::Queue => self.view.queued.push(text),
+            Send::Queue => {
+                self.view.queued.push(text.clone());
+                self.tell(SessionAction::Queue(text));
+            }
             Send::Steer => {
                 self.view.steering.push(text.clone());
                 self.tell(SessionAction::Steer(text));
@@ -58,8 +62,7 @@ impl AppState {
 
     /// Sends a queued message without waiting for the turn to end.
     pub fn push_queued(&mut self, index: usize, how: Send) {
-        if index < self.view.queued.len() {
-            let text = self.view.queued.remove(index);
+        if let Some(text) = self.unqueue(index) {
             self.send(text, how);
         }
     }
@@ -71,17 +74,19 @@ impl AppState {
             self.toast = Some(("the prompt is in use".to_owned(), hint, true));
             return;
         }
-        if index < self.view.queued.len() {
-            let text = self.view.queued.remove(index);
+        if let Some(text) = self.unqueue(index) {
             self.insert_paste(&text);
         }
     }
 
-    /// Forgets a queued message.
-    pub fn drop_queued(&mut self, index: usize) {
-        if index < self.view.queued.len() {
-            self.view.queued.remove(index);
+    /// Takes a message out of the queue.
+    pub fn unqueue(&mut self, index: usize) -> Option<String> {
+        if index >= self.view.queued.len() {
+            return None;
         }
+        let text = self.view.queued.remove(index);
+        self.tell(SessionAction::Unqueue(text.clone()));
+        Some(text)
     }
 
     /// Changes what Enter does while a turn runs, and keeps the choice.
@@ -89,17 +94,4 @@ impl AppState {
         self.while_working = choice;
         self.push_action(UiAction::Save(vec![Setting::WhileWorking(choice)]));
     }
-}
-
-/// What a message starts when nothing runs: a turn, or a command when it begins with `!`.
-pub(super) fn start_with(text: String) -> SessionAction {
-    match own_command(&text) {
-        Some(command) => SessionAction::Run(command.to_owned()),
-        None => SessionAction::Prompt(text),
-    }
-}
-
-fn own_command(text: &str) -> Option<&str> {
-    let command = text.strip_prefix('!')?.trim();
-    (!command.is_empty()).then_some(command)
 }

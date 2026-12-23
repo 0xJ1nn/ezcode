@@ -36,7 +36,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.3 |
 | `ez-skills` | 3 | `SKILL.md` discovery and loading; install later | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.3 |
-| `ez-server` | 4 | The background server that holds running sessions; later a local HTTP and WebSocket API over `ez-core`, for the desktop app, the phone and editors | next (v0.1); the API with the desktop app |
+| `ez-server` | 4 | A local HTTP and WebSocket API over the background server, for the desktop app, the phone and editors | with the desktop app |
 | `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.3 (`ez-browser`), v0.4 (`ez-desktop`, `ez-phone`) |
 
 ## The terminal UI
@@ -74,6 +74,20 @@ The screens are designed first, cell by cell. A port copies the design's charact
 6. If memory is on, `ez-memory` reads those events and writes what was learned to the vault at the end.
 
 The `ez` binary's host runs one task per open session, so sessions work side by side. The screen names the session in every action, and every event names the session it came from.
+
+## The background server
+
+On macOS and Linux, the host runs in a separate process, the background server. A turn therefore continues after the terminal that started it closes. `ez -p` and `ez --json` run without the server.
+
+- **Start.** `ez` starts its own binary as the server if none is running. It draws the first screen without waiting for the server. If the server cannot start, and on Windows, the host runs inside the `ez` process and a turn stops when that process exits.
+- **Exit.** The server exits when no window is connected and no turn is running.
+- **Single instance.** The server holds a file lock while it runs. The operating system releases the lock when the process exits for any reason, so no stale lock remains.
+- **Socket.** The server listens on a Unix socket in `~/.local/state/ezcode/server`, a folder that only the user can open. It opens no network port. Messages are JSON, one value per line: a window sends actions, and the server sends updates to draw.
+- **Several windows.** Several windows can show one session. A window that connects receives all past events, then each new event once. Each approval request has a number, and only the first answer to that number is used.
+- **Environment.** Commands and provider keys use the environment variables of the window that opened the session. The server keeps them in memory and does not write them to disk.
+- **Unsent text.** When a window closes, its unsent text is written to a file next to the socket. Queued messages are written there when the server stops. A session whose turn was still running opens automatically in the next window in the same project.
+- **Updates.** When a newer version of `ez` connects, the running server finishes its turns and exits. The newer version then starts its own server. Two versions never run the same session.
+- **Crashes.** Each event is written to disk before a window receives it. After a crash, an open window starts a new server and resumes its sessions. An interrupted turn is marked and can be retried. Queued messages are lost.
 
 Because surfaces only consume `ez-protocol` events, the terminal, the desktop app and a phone can all show the same session.
 

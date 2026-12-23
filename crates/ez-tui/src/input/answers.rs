@@ -49,8 +49,9 @@ pub(super) fn choose(state: &mut AppState, letter: &str) -> bool {
 
 fn reply(state: &mut AppState, reply: ApprovalReply) {
     let now = state.tick_ms;
-    state.view.close_approval(now);
-    state.tell(SessionAction::Approve(reply));
+    if let Some(asked) = state.view.close_approval(now) {
+        state.tell(SessionAction::Approve(asked.number, reply));
+    }
 }
 
 /// The last thing that happened, past the token line that closes a turn.

@@ -9,6 +9,7 @@ use ez_models::{
     Provider, Request,
 };
 use ez_protocol::{Event, ModelId};
+use ez_tools::Environment;
 use futures_core::Stream;
 
 /// A provider ready to answer, and what its model can do.
@@ -42,19 +43,24 @@ impl Provider for Connected {
     }
 }
 
-/// Connects the provider of `model`, at `base_url` when one is set.
-pub(crate) fn connect(model: &ModelId, base_url: Option<&str>, catalog: &Catalog) -> Result<Connected> {
+/// Connects the provider of `model`, at `base_url` when one is set, with the keys in `env` or the keychain.
+pub(crate) fn connect(
+    model: &ModelId,
+    base_url: Option<&str>,
+    catalog: &Catalog,
+    env: &Environment,
+) -> Result<Connected> {
     Ok(Connected {
-        adapter: adapter(&model.provider, base_url)?,
+        adapter: adapter(&model.provider, base_url, env)?,
         limits: catalog.limits(model),
     })
 }
 
-fn adapter(provider: &str, base_url: Option<&str>) -> Result<Adapter> {
+fn adapter(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<Adapter> {
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");
     }
-    let key = required_key(provider, base_url)?;
+    let key = required_key(provider, base_url, env)?;
     let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
     let refused = |error: reqwest::Error| anyhow!("cannot reach {provider}: {error}");
     Ok(match provider {
@@ -70,7 +76,7 @@ fn adapter(provider: &str, base_url: Option<&str>) -> Result<Adapter> {
         }
         "mistral" => Adapter::Mistral(MistralChat::new(at("https://api.mistral.ai/v1"), key).map_err(refused)?),
         "bedrock" => {
-            let region = std::env::var("AWS_REGION").unwrap_or_else(|_| "us-east-1".to_owned());
+            let region = env.get("AWS_REGION").unwrap_or("us-east-1").to_owned();
             let bedrock = BedrockConverse::new(region, key).map_err(refused)?;
             Adapter::Bedrock(match base_url {
                 Some(base) => bedrock.with_base_url(base.to_owned()),
@@ -97,8 +103,8 @@ fn chat_address(provider: &str) -> Option<&'static str> {
     }
 }
 
-fn required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
-    if let Some(key) = KeychainStore.resolve_provider_key(provider) {
+fn required_key(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<String> {
+    if let Some(key) = KeychainStore.resolve_provider_key(provider, |name| env.get(name)) {
         return Ok(key);
     }
     let local = matches!(provider, "ollama" | "lmstudio")
@@ -113,12 +119,16 @@ fn required_key(provider: &str, base_url: Option<&str>) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::adapter;
+    use ez_tools::Environment;
 
     #[test]
     fn an_unknown_provider_never_gets_another_ones_address() {
-        let missing = adapter("nobody-knows-this", None).err().map(|error| error.to_string());
+        let env = Environment::default();
+        let missing = adapter("nobody-knows-this", None, &env)
+            .err()
+            .map(|error| error.to_string());
         assert!(missing.is_some_and(|text| text.contains("nobody-knows-this")));
-        assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1")).is_ok());
-        assert!(adapter("ollama", None).is_ok());
+        assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1"), &env).is_ok());
+        assert!(adapter("ollama", None, &env).is_ok());
     }
 }

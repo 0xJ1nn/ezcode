@@ -118,6 +118,7 @@ fn shift_tab_goes_through_every_mode_and_slash_names_one() {
 fn a_change_of_mode_takes_an_open_question_away() {
     let mut state = session();
     state.view.pending_approval = Some(PendingApproval {
+        number: 1,
         question: Question::new("shell", "npm test", &Value::Null, false),
         open: false,
     });

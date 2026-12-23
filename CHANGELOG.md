@@ -23,7 +23,6 @@ version and date, and its text becomes the GitHub release notes.
 - Several sessions work at once, one per tab. A tab shows whether its session is working, needs you or is done, and keeps its own queue and draft. (#94)
 - A saved session opens in the project it was made in, with its own model. (#94)
 - Messages carry the real time of day, lists show how long ago a session was used, and toasts go away. (#94)
-- Quitting ends the commands that are still running. (#94)
 - Auto mode never asks: pick it in the bar's new mode menu, with shift+tab, `/auto`, Settings or `--mode auto`. Deny rules still refuse, new sessions start in your default mode, and a project cannot turn it on. (#100)
 - A message written while a turn runs can be queued, steered (read before the next step) or steered now (stops the step first), from the prompt or from the queue, where it can also be edited or removed. `while_working` in the config, or Settings, picks what Enter does. (#103)
 - Context, tokens, cache and cost sit in the bar under the prompt and are real: they come from the provider's own counts and the model's window. A number that is not known is left out. `context_window` in the config sets the window of a model the catalog does not know. (#106)
@@ -80,3 +79,4 @@ version and date, and its text becomes the GitHub release notes.
 - Setup asks only what it can change, shows all four modes, starts from your present choices and goes back a step with escape. The command list has groups and scrolls, so every command can be seen and clicked. (#185)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
+- ez finishes a running turn in the background when you close the terminal or type `/quit`, on macOS and Linux. The next `ez` in that project opens the session with the result, its queue and unsent text. One session can be open in two terminals. `ez server` shows the status of the background server and `ez server stop` stops it. (#138)

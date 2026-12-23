@@ -3,9 +3,10 @@
 use std::collections::BTreeSet;
 
 use ez_protocol::ChangedFile;
+use serde::{Deserialize, Serialize};
 
 /// One changed file with its difference.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileDiff {
     /// Path, kind and counts.
     pub file: ChangedFile,

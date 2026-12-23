@@ -77,15 +77,15 @@ impl KeychainStore {
         }
     }
 
-    /// Resolves a provider key from the OS keychain first, falling back to its environment variable.
-    pub fn resolve_provider_key(&self, provider: &str) -> Option<String> {
+    /// Resolves a provider key from the OS keychain first, falling back to its variable in the environment `env` reads.
+    pub fn resolve_provider_key<'a>(&self, provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
         if let Ok(Some(value)) = self.get(provider)
             && !value.trim().is_empty()
         {
             return Some(value);
         }
         let env_name = Self::env_var_for(provider)?;
-        std::env::var(env_name).ok().filter(|v| !v.trim().is_empty())
+        env(env_name).filter(|v| !v.trim().is_empty()).map(str::to_owned)
     }
 }
 

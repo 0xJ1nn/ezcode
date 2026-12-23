@@ -1,0 +1,283 @@
+//! What the windows of one session share: its events, its queue and the question it waits on.
+//!
+//! A session has two states. It rests, or it is at work, which includes waiting for an answer. Only
+//! [`Live::tell`] puts it to work, and only [`Live::rest`] lets it rest, once nothing is left to do.
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
+
+use ez_core::{ApprovalGate, ApprovalReply, PermissionMode, Question};
+use ez_protocol::{Event, MemberState};
+use ez_tui::store::{PendingApproval, Standing};
+use ez_tui::{SessionAction, UiUpdate};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::host::{Msg, WindowId};
+
+/// Where the news for one window goes.
+pub(crate) type Updates = mpsc::UnboundedSender<UiUpdate>;
+
+pub(super) struct Live {
+    pub(super) id: String,
+    host: mpsc::UnboundedSender<Msg>,
+    state: Mutex<State>,
+}
+
+struct State {
+    windows: Vec<(WindowId, Updates)>,
+    at_work: bool,
+    /// How many events of the log went to the windows.
+    sent: usize,
+    turn_started: Option<Instant>,
+    asked: u64,
+    question: Option<Open>,
+    queue: VecDeque<String>,
+    mode: PermissionMode,
+}
+
+/// A question nobody has answered yet.
+struct Open {
+    ask: PendingApproval,
+    reply: oneshot::Sender<ApprovalReply>,
+}
+
+impl Live {
+    /// A session with `sent` events behind it, and these messages still to send.
+    pub(super) fn new(
+        id: String,
+        host: mpsc::UnboundedSender<Msg>,
+        sent: usize,
+        mode: PermissionMode,
+        queue: Vec<String>,
+    ) -> Self {
+        let state = State {
+            windows: Vec::new(),
+            at_work: true,
+            sent,
+            turn_started: None,
+            asked: 0,
+            question: None,
+            queue: queue.into(),
+            mode,
+        };
+        Self {
+            id,
+            host,
+            state: Mutex::new(state),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Shows the session in a window: everything so far, then whatever comes.
+    pub(super) fn join(&self, window: WindowId, updates: Updates, draft: String, log: impl FnOnce() -> Vec<Event>) {
+        let mut state = self.lock();
+        // An event is in the log before it gets here, so the log holds what was sent, or more.
+        let mut events = log();
+        events.truncate(state.sent);
+        let standing = Standing {
+            turn_ms: state.turn_started.map(|at| at.elapsed().as_millis() as u64),
+            ask: state.question.as_ref().map(|open| open.ask.clone()),
+            queue: state.queue.iter().cloned().collect(),
+            mode: state.mode,
+            draft,
+        };
+        let _ = updates.send(UiUpdate::Replay {
+            session_id: self.id.clone(),
+            events,
+            standing,
+        });
+        state.add(window, updates);
+    }
+
+    /// Shows a session that has said nothing yet in the window that started it.
+    pub(super) fn begin(&self, window: WindowId, updates: Updates) {
+        self.lock().add(window, updates);
+    }
+
+    /// Takes the session off a window, and says whether it was on it.
+    pub(super) fn part(&self, window: WindowId) -> bool {
+        let mut state = self.lock();
+        let before = state.windows.len();
+        state.windows.retain(|(id, _)| *id != window);
+        state.windows.len() < before
+    }
+
+    pub(super) fn is_shown(&self) -> bool {
+        !self.lock().windows.is_empty()
+    }
+
+    pub(super) fn is_shown_in(&self, window: WindowId) -> bool {
+        self.lock().windows.iter().any(|(id, _)| *id == window)
+    }
+
+    pub(super) fn is_at_work(&self) -> bool {
+        self.lock().at_work
+    }
+
+    /// Whether it waits for an answer and no window shows the question.
+    pub(super) fn waits_unseen(&self) -> bool {
+        let state = self.lock();
+        state.question.is_some() && state.windows.is_empty()
+    }
+
+    pub(super) fn has_question(&self) -> bool {
+        self.lock().question.is_some()
+    }
+
+    pub(super) fn queue(&self) -> Vec<String> {
+        self.lock().queue.iter().cloned().collect()
+    }
+
+    /// Hands an action to the runner. From here on the session is at work.
+    pub(super) fn tell(&self, runner: &mpsc::UnboundedSender<SessionAction>, action: SessionAction) {
+        let mut state = self.lock();
+        if let SessionAction::SetMode(mode) = action {
+            state.mode = mode;
+            state.send(&UiUpdate::Mode(self.id.clone(), mode));
+        }
+        state.at_work = true;
+        let _ = runner.send(action);
+    }
+
+    /// Lets the session rest, unless something came in the meantime.
+    pub(super) fn rest(&self, actions: &mpsc::UnboundedReceiver<SessionAction>, worked: bool) {
+        let mut state = self.lock();
+        if actions.is_empty() && state.at_work {
+            state.at_work = false;
+            let _ = self.host.send(Msg::Rested {
+                session: self.id.clone(),
+                worked,
+            });
+        }
+    }
+
+    /// Passes an event of the session on to its windows.
+    pub(super) fn event(&self, event: &Event) {
+        let mut state = self.lock();
+        let idle = MemberState::Idle;
+        if matches!(event, Event::SessionStarted { .. }) {
+            // The log begins here.
+            state.sent = 0;
+        } else if matches!(event, Event::MessageUser { .. }) {
+            state.turn_started.get_or_insert_with(Instant::now);
+        } else if matches!(event, Event::SessionError { .. })
+            || matches!(event, Event::Status { state, .. } if *state == idle)
+        {
+            state.turn_started = None;
+        }
+        state.sent += 1;
+        state.send(&UiUpdate::Event(event.clone()));
+    }
+
+    /// Sends news to every window that shows the session.
+    pub(super) fn send(&self, update: &UiUpdate) {
+        self.lock().send(update);
+    }
+
+    /// Gives a message that could not be sent back to whoever may still be there.
+    pub(super) fn give_back(&self, text: String) {
+        let mut state = self.lock();
+        let mut back = UiUpdate::GiveBack(self.id.clone(), text.clone());
+        for (_, updates) in &state.windows {
+            match updates.send(back) {
+                Ok(()) => return,
+                // This window closed a moment ago.
+                Err(mpsc::error::SendError(unsent)) => back = unsent,
+            }
+        }
+        state.queue.push_front(text);
+    }
+
+    pub(super) fn enqueue(&self, text: String) {
+        self.change_queue(|queue| queue.push_back(text));
+    }
+
+    /// Takes a message out of the queue, unless it was sent already.
+    pub(super) fn unqueue(&self, text: &str) {
+        self.change_queue(|queue| {
+            if let Some(at) = queue.iter().position(|waiting| waiting == text) {
+                queue.remove(at);
+            }
+        });
+    }
+
+    pub(super) fn next_queued(&self) -> Option<String> {
+        self.change_queue(VecDeque::pop_front)
+    }
+
+    fn change_queue<T>(&self, change: impl FnOnce(&mut VecDeque<String>) -> T) -> T {
+        let mut state = self.lock();
+        let before = state.queue.len();
+        let result = change(&mut state.queue);
+        if state.queue.len() != before {
+            let queue = state.queue.iter().cloned().collect();
+            state.send(&UiUpdate::Queue(self.id.clone(), queue));
+        }
+        result
+    }
+
+    /// Hands an answer to the turn that asked. Only the first answer to a question counts.
+    pub(super) fn answer(&self, number: u64, reply: ApprovalReply) {
+        let mut state = self.lock();
+        if let Some(open) = state.question.take_if(|open| open.ask.number == number) {
+            let _ = open.reply.send(reply);
+        }
+    }
+
+    /// Has the turn look at its open question again: it may be none by now.
+    pub(super) fn recheck(&self) {
+        if let Some(open) = self.lock().question.take() {
+            let _ = open.reply.send(ApprovalReply::Recheck);
+        }
+    }
+}
+
+impl State {
+    fn add(&mut self, window: WindowId, updates: Updates) {
+        self.windows.retain(|(id, _)| *id != window);
+        self.windows.push((window, updates));
+    }
+
+    /// A window that is gone stays until it parts: only then is it known what it leaves behind.
+    fn send(&self, update: &UiUpdate) {
+        for (_, updates) in &self.windows {
+            let _ = updates.send(update.clone());
+        }
+    }
+}
+
+/// Takes a question off every window when the turn no longer waits for it, for whatever reason.
+struct Asked<'a>(&'a Live);
+
+impl Drop for Asked<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        state.question = None;
+        state.send(&UiUpdate::Answered(self.0.id.clone()));
+    }
+}
+
+impl ApprovalGate for Live {
+    async fn approve(&self, question: &Question) -> ApprovalReply {
+        let (reply, answer) = oneshot::channel();
+        let _asked = Asked(self);
+        {
+            let mut state = self.lock();
+            state.asked += 1;
+            let ask = PendingApproval {
+                number: state.asked,
+                question: question.clone(),
+                open: false,
+            };
+            state.send(&UiUpdate::Ask(self.id.clone(), ask.clone()));
+            state.question = Some(Open { ask, reply });
+        }
+        // A host that makes way does not wait for an answer nobody can give.
+        let _ = self.host.send(Msg::Look);
+        answer.await.unwrap_or(ApprovalReply::Deny)
+    }
+}

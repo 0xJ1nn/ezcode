@@ -4,9 +4,9 @@ use ez_core::Setting;
 use ez_protocol::{Event, MemberState};
 
 use crate::input::actions::open_setup_step;
+use crate::prompt::paste;
 use crate::store::events::Now;
-use crate::store::sending::start_with;
-use crate::store::{AppState, Screen, SessionView, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, SessionAction, SessionView, Standing, TranscriptItem, UiAction};
 
 impl AppState {
     /// Starts working. The quick start has been seen, so it does not come again.
@@ -56,17 +56,24 @@ impl AppState {
         self.push_action(UiAction::Close(closed));
     }
 
-    /// Sends the next queued message of every session that is free, on screen or not.
-    pub fn send_queued(&mut self) {
-        let mut next = Vec::new();
+    /// Tells the host what is written and not sent, so it outlives this window.
+    pub fn keep_drafts(&mut self) {
+        let mut changed = Vec::new();
         for view in std::iter::once(&mut self.view).chain(self.tabs.hidden_mut()) {
-            if !view.is_busy() && !view.needs_you() && !view.queued.is_empty() {
-                view.member_state = MemberState::Thinking;
-                next.push((view.id.clone(), view.queued.remove(0)));
+            if view.input != view.input_kept {
+                view.input_kept.clone_from(&view.input);
+                changed.push(UiAction::Draft(view.id.clone(), paste::open(&view.input, &view.pastes)));
             }
         }
-        for (id, text) in next {
-            self.push_action(UiAction::Session(id, start_with(text)));
+        self.pending_actions.extend(changed);
+    }
+
+    /// Opens the sessions that went on without a window, unless the user is already somewhere else.
+    pub fn open_left(&mut self, ids: &[String]) {
+        if self.screen == Screen::Home {
+            for id in ids {
+                self.open_session(id);
+            }
         }
     }
 
@@ -76,30 +83,67 @@ impl AppState {
         open_setup_step(self, 0);
     }
 
-    /// Fills an open tab with what the session has done before.
-    pub fn replay(&mut self, id: &str, events: Vec<Event>) {
+    /// Fills an open tab with what the session has done before, and where it stands.
+    pub fn replay(&mut self, id: &str, events: Vec<Event>, standing: Standing) {
         let catalog = std::mem::take(&mut self.catalog);
+        let tick_ms = self.tick_ms;
+        let mut lost = Vec::new();
         if let Some(view) = self.session_mut(id) {
-            view.replay(events, &catalog);
+            if standing.queue.is_empty() {
+                // The server ended without handing its queue over, so this window's copy goes back.
+                lost = std::mem::take(&mut view.queued);
+            }
+            view.replay(events, standing, tick_ms, &catalog);
+            view.queued.extend(lost.iter().cloned());
         }
         self.catalog = catalog;
+        for text in lost {
+            self.push_action(UiAction::Session(id.to_owned(), SessionAction::Queue(text)));
+        }
     }
 }
 
 impl SessionView {
-    fn replay(&mut self, events: Vec<Event>, catalog: &ez_models::Catalog) {
+    fn replay(&mut self, events: Vec<Event>, standing: Standing, tick_ms: u64, catalog: &ez_models::Catalog) {
+        self.forget_session();
         // The log does not say when each thing happened, so nothing claims a time.
         let now = Now {
-            tick_ms: 0,
+            tick_ms,
             at: "",
             catalog,
         };
         for event in events {
             self.apply(event, now);
         }
-        // A session cut off in the middle of a turn is waiting, not working.
+        self.mode = standing.mode;
+        self.queued = standing.queue;
+        self.pending_approval = standing.ask;
+        if self.input.is_empty() && !standing.draft.is_empty() {
+            self.write_draft(&standing.draft);
+        }
+        match standing.turn_ms {
+            Some(ran) => self.turn_ran_ms = ran,
+            None => self.cut_off(),
+        }
+    }
+
+    /// Clears what the events of a session fill, and keeps what the user made of this tab.
+    fn forget_session(&mut self) {
+        let empty = Self::with_id(self.id.clone(), self.cwd.clone(), self.model.clone(), self.mode);
+        let old = std::mem::replace(self, empty);
+        self.branch = old.branch;
+        self.input = old.input;
+        self.input_kept = old.input_kept;
+        self.input_cursor = old.input_cursor;
+        self.pastes = old.pastes;
+        self.project_files = old.project_files;
+        self.skills = old.skills;
+        self.scroll = old.scroll;
+    }
+
+    /// Nothing runs any more, so what was still open when the log ends was cut off.
+    fn cut_off(&mut self) {
         self.member_state = MemberState::Idle;
-        self.turn_active = false;
         for item in &mut self.transcript {
             if let TranscriptItem::Tool {
                 output: output @ None,
@@ -112,6 +156,12 @@ impl SessionView {
                 *failed = true;
                 *ended_ms = Some(0);
             }
+        }
+        if std::mem::take(&mut self.turn_active) {
+            self.transcript.push(TranscriptItem::Error {
+                message: "this turn was cut off when ez ended".to_owned(),
+                retryable: true,
+            });
         }
     }
 }

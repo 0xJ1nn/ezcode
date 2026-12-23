@@ -77,6 +77,8 @@ fn enter_queues_and_alt_enter_steers_until_the_choice_is_turned_around() {
     write(&mut state, "one");
     enter(&mut state, KeyModifiers::NONE);
     assert_eq!(state.view.queued, ["one"]);
+    assert_eq!(state.pending_actions, [told(SessionAction::Queue("one".to_owned()))]);
+    state.pending_actions.clear();
     write(&mut state, "two");
     enter(&mut state, KeyModifiers::ALT);
     assert_eq!(state.pending_actions, [told(SessionAction::Steer("two".to_owned()))]);
@@ -105,7 +107,9 @@ fn a_queued_message_can_be_pushed_in_either_way() {
     assert_eq!(
         state.pending_actions,
         [
+            told(SessionAction::Unqueue("two".to_owned())),
             told(SessionAction::Steer("two".to_owned())),
+            told(SessionAction::Unqueue("one".to_owned())),
             told(SessionAction::SteerNow("one".to_owned())),
         ]
     );

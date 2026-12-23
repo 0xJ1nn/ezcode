@@ -1,5 +1,6 @@
 //! Runs one command in a terminal of its own, keeps what it prints, and ends it with everything it started.
 
+use crate::environment::Environment;
 use crate::shell_output;
 use crate::sites::Sites;
 use crate::terminal_text::TerminalText;
@@ -7,6 +8,7 @@ use ez_sandbox::Fence;
 use portable_pty::{CommandBuilder, PtyPair, PtySize, native_pty_system};
 use rustix::io::retry_on_intr;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions, kill_process_group, waitid, waitpid};
+use std::ffi::OsStr;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -40,6 +42,8 @@ pub(crate) struct Job<'a> {
     pub cwd: &'a Path,
     /// The line, as the user's shell takes it.
     pub command: &'a str,
+    /// The variables it starts with.
+    pub env: &'a Environment,
     /// The sandbox, when it runs in one.
     pub fence: Option<&'a Fence>,
     /// Who it waits for when it wants to reach a site. That time is not its own.
@@ -206,13 +210,13 @@ impl Session {
             .master
             .try_clone_reader()
             .map_err(|error| format!("cannot read the terminal: {error}"))?;
-        let shell = shell_path();
+        let shell = shell_path(job.env);
         // A terminal is the command's input, which a command that reads would wait on.
         // Execing the shell with /dev/null as its input ends such a command instead.
         let args = ["-c", r#"exec "$0" -c "$1" </dev/null"#, &shell, job.command].map(str::to_owned);
         let mut builder = match job.fence {
             None => {
-                let mut builder = CommandBuilder::new("/bin/sh");
+                let mut builder = clean_builder("/bin/sh", job.env);
                 builder.args(&args);
                 builder
             }
@@ -220,7 +224,7 @@ impl Session {
                 let fenced = fence
                     .wrap("/bin/sh", &args)
                     .ok_or("there is no sandbox on this system")?;
-                let mut builder = CommandBuilder::new(&fenced.program);
+                let mut builder = clean_builder(&fenced.program, job.env);
                 builder.args(&fenced.args);
                 for (name, value) in &fenced.env {
                     builder.env(name, value);
@@ -326,15 +330,25 @@ fn wait_for_exit(leader: Pid) -> (Arc<Mutex<bool>>, oneshot::Receiver<Exit>) {
     (ended, finished)
 }
 
+/// A program that starts with these variables and no others.
+fn clean_builder(program: impl AsRef<OsStr>, env: &Environment) -> CommandBuilder {
+    let mut builder = CommandBuilder::new(program);
+    builder.env_clear();
+    for (name, value) in env.iter() {
+        builder.env(name, value);
+    }
+    builder
+}
+
 /// The shell a command runs in: `SHELL` when it is one we know, `/bin/sh` otherwise.
-fn shell_path() -> String {
-    let shell = std::env::var("SHELL").unwrap_or_default();
-    let name = Path::new(&shell)
+fn shell_path(env: &Environment) -> String {
+    let shell = env.get("SHELL").unwrap_or_default();
+    let name = Path::new(shell)
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default();
     if SHELLS.contains(&name) {
-        return shell;
+        return shell.to_owned();
     }
     "/bin/sh".to_owned()
 }

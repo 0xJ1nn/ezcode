@@ -1,11 +1,13 @@
 //! Several sessions open at once: each keeps its own events, questions, queue and draft.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::Question;
+use ez_core::{PermissionMode, Question};
 use ez_protocol::{Event, MemberState, ModelId, ToolResult};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, PendingApproval, SavedSession, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{
+    AppState, PendingApproval, SavedSession, Screen, SessionAction, Standing, TranscriptItem, UiAction,
+};
 use serde_json::{Value, json};
 
 mod frame;
@@ -92,25 +94,15 @@ fn a_draft_waits_in_its_own_tab() {
 }
 
 #[test]
-fn a_queue_goes_on_behind_the_screen_one_message_at_a_time() {
+fn a_draft_is_kept_by_the_host_whichever_tab_it_is_in() {
     let mut state = two();
+    state.insert_input("for b");
     state.show_tab(0);
-    status(&mut state, "a", MemberState::Tool);
-    press(&mut state, "then this");
-    press(&mut state, "and this");
-    state.show_tab(1);
-    state.send_queued();
-    assert!(state.pending_actions.is_empty(), "a is still working");
-    status(&mut state, "a", MemberState::Idle);
-    state.send_queued();
-    state.send_queued();
-    assert_eq!(
-        state.pending_actions,
-        [UiAction::Session(
-            "a".to_owned(),
-            SessionAction::Prompt("then this".to_owned())
-        )]
-    );
+    state.insert_input("for a");
+    state.keep_drafts();
+    state.keep_drafts();
+    let draft = |id: &str, text: &str| UiAction::Draft(id.to_owned(), text.to_owned());
+    assert_eq!(state.pending_actions, [draft("a", "for a"), draft("b", "for b")]);
 }
 
 #[test]
@@ -118,7 +110,12 @@ fn two_quick_messages_are_sent_one_after_the_other() {
     let mut state = two();
     press(&mut state, "one");
     press(&mut state, "two");
-    assert_eq!(state.pending_actions.len(), 1);
+    let told = |action| UiAction::Session("b".to_owned(), action);
+    let sent = [
+        told(SessionAction::Prompt("one".to_owned())),
+        told(SessionAction::Queue("two".to_owned())),
+    ];
+    assert_eq!(state.pending_actions, sent);
     assert_eq!(state.view.queued, ["two"]);
 }
 
@@ -128,6 +125,7 @@ fn tabs_and_the_header_say_who_needs_you() {
     status(&mut state, "a", MemberState::NeedsYou);
     if let Some(view) = state.session_mut("a") {
         view.pending_approval = Some(PendingApproval {
+            number: 1,
             question: Question::new("shell", "npm test", &Value::Null, false),
             open: false,
         });
@@ -212,12 +210,81 @@ fn a_session_cut_off_at_work_comes_back_waiting() {
             result: ToolResult::Ok { output: json!("a") },
         },
     ];
-    state.replay("old", events);
+    state.replay("old", events, Standing::default());
     assert_eq!(state.view.title, "run the tests");
     assert!(!state.view.is_busy() && !state.view.turn_active);
     let cut =
         |item: &TranscriptItem| matches!(item, TranscriptItem::Tool { name, failed: true, .. } if name == "shell");
     assert!(state.view.transcript.iter().any(cut));
+    press(&mut state, "r");
+    let again = UiAction::Session("old".to_owned(), SessionAction::Retry);
+    assert_eq!(state.pending_actions.last(), Some(&again), "it can be tried again");
+}
+
+#[test]
+fn a_running_session_comes_back_as_it_stands() {
+    let mut state = two();
+    let started = Event::MessageUser {
+        session_id: "b".to_owned(),
+        message_id: "m-1".to_owned(),
+        text: "run the tests".to_owned(),
+    };
+    let working = Event::Status {
+        session_id: "b".to_owned(),
+        member: "solo".to_owned(),
+        state: MemberState::Tool,
+    };
+    let standing = Standing {
+        turn_ms: Some(90_000),
+        ask: None,
+        queue: vec!["then push".to_owned()],
+        mode: PermissionMode::Bypass,
+        draft: "and af".to_owned(),
+    };
+    state.tick_ms = 500;
+    state.replay("b", vec![started, working], standing);
+    let view = &state.view;
+    assert!(view.is_busy() && view.turn_active);
+    assert_eq!((view.turn_ms(1_500), view.turns()), (91_000, 1));
+    assert_eq!(
+        (view.queued.as_slice(), view.mode),
+        (["then push".to_owned()].as_slice(), PermissionMode::Bypass)
+    );
+    assert_eq!((view.input.as_str(), view.input_cursor), ("and af", 6));
+    state.keep_drafts();
+    assert!(state.pending_actions.is_empty(), "the host knows this draft already");
+}
+
+#[test]
+fn a_session_is_filled_once_however_often_it_is_opened() {
+    let mut state = two();
+    state.view.queued = vec!["next".to_owned()];
+    state.insert_input("mine");
+    let said = Event::MessageUser {
+        session_id: "b".to_owned(),
+        message_id: "m-1".to_owned(),
+        text: "billing webhooks".to_owned(),
+    };
+    let standing = Standing {
+        draft: "older".to_owned(),
+        ..Standing::default()
+    };
+    state.replay("b", vec![said], standing);
+    assert_eq!((state.view.turns(), state.view.input.as_str()), (1, "mine"));
+    assert_eq!(state.view.queued, ["next"]);
+    let back = UiAction::Session("b".to_owned(), SessionAction::Queue("next".to_owned()));
+    assert_eq!(state.pending_actions, [back], "a queue the host lost goes back to it");
+}
+
+#[test]
+fn sessions_left_behind_open_on_home_and_nowhere_else() {
+    let mut state = two();
+    state.open_left(&["left".to_owned()]);
+    assert!(state.pending_actions.is_empty());
+    let mut state = AppState::new(Screen::Home, "~/checkout", model());
+    state.open_left(&["left".to_owned()]);
+    assert_eq!(state.pending_actions, [UiAction::Open("left".to_owned())]);
+    assert_eq!((state.screen, state.view.id.as_str()), (Screen::Session, "left"));
 }
 
 #[test]

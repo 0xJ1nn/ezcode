@@ -7,9 +7,12 @@ mod clipboard;
 mod commands;
 mod headless;
 mod host;
+mod link;
 mod providers;
 mod rewind_view;
 mod saved_sessions;
+#[cfg(unix)]
+mod server;
 mod tools_adapter;
 mod tui_session;
 
@@ -21,7 +24,7 @@ use ez_models::ModelEntry;
 use ez_protocol::ModelId;
 use ez_tui::{AppState, Screen, render_offscreen, run_tui_with_bridge};
 
-use crate::args::{CliAction, help_text, parse_args};
+use crate::args::{CliAction, ServerAction, help_text, parse_args};
 
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -51,6 +54,7 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
         CliAction::Doctor => return commands::print_doctor(&cwd),
         CliAction::Update => commands::print_update(),
         CliAction::Import => commands::print_import_preview(&cwd),
+        CliAction::Server(wanted) => return run_server(*wanted),
         CliAction::BenchSmoke | CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {
             return run_with_config(args, &cwd);
         }
@@ -74,7 +78,8 @@ fn run_with_config(args: args::CliArgs, cwd: &std::path::Path) -> anyhow::Result
         | CliAction::Schema
         | CliAction::Doctor
         | CliAction::Update
-        | CliAction::Import => Ok(()),
+        | CliAction::Import
+        | CliAction::Server(_) => Ok(()),
         CliAction::BenchSmoke => {
             run_bench_smoke(&cfg, cwd);
             Ok(())
@@ -127,6 +132,24 @@ fn run_with_config(args: args::CliArgs, cwd: &std::path::Path) -> anyhow::Result
             })
         }
     }
+}
+
+#[cfg(unix)]
+fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
+    let (Some(dir), Some(shelf)) = (link::server_dir(), link::shelf_path()) else {
+        anyhow::bail!("there is no home folder to keep the server's files in");
+    };
+    let place = server::Place::open(&dir)?;
+    match wanted {
+        ServerAction::Status => server::status(&place),
+        ServerAction::Stop => server::stop(&place),
+        ServerAction::Run => server::run(&place, shelf),
+    }
+}
+
+#[cfg(not(unix))]
+fn run_server(_: ServerAction) -> anyhow::Result<()> {
+    anyhow::bail!("there is no background server on this system yet; sessions run while ez is open")
 }
 
 /// Tells the user what a project asked for and did not get.
@@ -241,15 +264,17 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
     }
     state.keep_own_model();
-    let (bridge, host) = host::start(host::Start {
+    let (bridge, link) = link::open(host::Start {
         cfg,
         saved,
         cwd: cwd.to_path_buf(),
+        env: ez_tools::Environment::current(),
+        opens_left: start == Screen::Home,
     });
     let recap = run_tui_with_bridge(&mut state, bridge, mouse)?;
     print!("{recap}");
-    // The screen is gone; commands still running end before the shell comes back.
-    let _ = host.join();
+    // The screen is gone; what the user did last still reaches the sessions before the shell comes back.
+    let _ = link.join();
     Ok(())
 }
 

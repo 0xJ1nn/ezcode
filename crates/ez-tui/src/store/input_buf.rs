@@ -1,7 +1,21 @@
 //! Cursor-aware prompt input buffer editing, paste folding and history recall helpers.
 
 use crate::prompt::paste::{self, PasteTag};
-use crate::store::AppState;
+use crate::store::{AppState, SessionView};
+
+impl SessionView {
+    /// Puts back what was being written, folded like a paste when it is long.
+    pub(super) fn write_draft(&mut self, text: &str) {
+        let token = paste::folds(text).then(|| paste::allocate(&self.pastes)).flatten();
+        self.input = token.map_or_else(|| text.to_owned(), String::from);
+        self.input_kept.clone_from(&self.input);
+        self.input_cursor = self.input.chars().count();
+        self.pastes.extend(token.map(|token| PasteTag {
+            token,
+            text: text.to_owned(),
+        }));
+    }
+}
 
 impl AppState {
     /// Inserts text at `input_cursor` and advances the cursor.

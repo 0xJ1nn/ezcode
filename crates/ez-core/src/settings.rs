@@ -2,12 +2,13 @@
 
 use ez_models::Effort;
 use ez_protocol::ModelId;
+use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, LayoutMode, Look, Motion, PermissionMode, WhileWorking};
 use crate::styles::StyleChoices;
 
 /// A setting and its new value.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Setting {
     /// Colour theme.
     Look(Look),

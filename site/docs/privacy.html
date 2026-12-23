@@ -38,7 +38,7 @@
 <tr><td><code>duckduckgo.com</code></td><td>When the model searches the web</td><td>The search words</td></tr>
 <tr><td>Any web page</td><td>When the model fetches it</td><td>A plain request for the page</td></tr>
 </tbody></table></div>
-<p>There is no ezCODE server, no account and no telemetry. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after a yes or a check. A command outside it can reach whatever it normally can.</p>
+<p>ezCODE has no account, no telemetry and no cloud service. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after a yes or a check. A command outside it can reach whatever it normally can.</p>
 <p>With a local model, the conversation stays on your machine.</p>
 
 <h2 id="disk">What ez keeps</h2>
@@ -46,6 +46,7 @@
 <thead><tr><th>Where</th><th>What</th></tr></thead>
 <tbody>
 <tr><td><code>~/.local/state/ezcode/sessions</code></td><td>Your sessions as JSONL, with copies of changed files for rewind</td></tr>
+<tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port</td></tr>
 <tr><td><code>~/.config/ezcode</code></td><td>Your configuration</td></tr>
 <tr><td><code>~/.cache/ezcode</code></td><td>The list of models</td></tr>
 <tr><td>System keychain</td><td>Provider keys you added in ez</td></tr>

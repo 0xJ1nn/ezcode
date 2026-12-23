@@ -94,8 +94,7 @@ fn run_view(state: &AppState) -> TokenView {
         MemberState::NeedsYou => ("needs you", Hue::Acc),
         MemberState::Idle => ("ready", Hue::Line),
     };
-    let start = state.view.turn_started_ms.unwrap_or(state.tick_ms);
-    let duration_ms = state.tick_ms.saturating_sub(start);
+    let duration_ms = state.view.turn_ms(state.tick_ms);
     let usage = diff_usage(state.view.usage, state.view.turn_start_usage);
     let cost_micros = ((state.view.cost_usd - state.view.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
     let mut view = build_view(

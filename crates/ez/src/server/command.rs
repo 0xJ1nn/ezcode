@@ -1,0 +1,69 @@
+//! `ez server` and `ez server stop`.
+
+use std::io::{BufReader, ErrorKind, Read};
+use std::os::unix::net::UnixStream;
+
+use anyhow::{Context, Result};
+use ez_tui::kit::tilde;
+
+use crate::host::SessionStatus;
+use crate::server::call::{greet, read};
+use crate::server::wire::Welcome;
+use crate::server::{Hello, Place, Program, WIRE, Wants};
+
+const NONE: &str = "the background server is not running; ez starts it automatically";
+
+/// Prints what the server is doing.
+pub(crate) fn status(place: &Place) -> Result<()> {
+    let Some((welcome, mut reader)) = reach(place, Wants::Status)? else {
+        println!("{NONE}");
+        return Ok(());
+    };
+    println!("background server · ez {} · pid {}", welcome.version, welcome.pid);
+    if welcome.wire != WIRE {
+        println!("  a different version of ez; it stops when its current turns finish");
+        return Ok(());
+    }
+    let sessions: Vec<SessionStatus> = read(&mut reader)?;
+    for session in &sessions {
+        let doing = match session {
+            SessionStatus { asks: true, .. } => "needs you",
+            SessionStatus { at_work: true, .. } => "working",
+            SessionStatus { .. } => "open",
+        };
+        let folder = tilde(&session.cwd.display().to_string());
+        println!("  {doing:<10} {} · {folder}", ez_core::visible_text(&session.title));
+    }
+    if sessions.is_empty() {
+        println!("  no sessions");
+    }
+    Ok(())
+}
+
+/// Ends the server and waits until it has. Turns that run are stopped; their sessions stay on disk.
+pub(crate) fn stop(place: &Place) -> Result<()> {
+    let Some((_, mut reader)) = reach(place, Wants::Stop)? else {
+        println!("{NONE}");
+        return Ok(());
+    };
+    // The connection closes when the last session has ended.
+    let _ = reader.read_to_end(&mut Vec::new());
+    println!("stopped");
+    Ok(())
+}
+
+/// Reaches the server. None when there is none, which is not the same as one that does not answer.
+fn reach(place: &Place, wants: Wants) -> Result<Option<(Welcome, BufReader<UnixStream>)>> {
+    let Program { path, stamp } = Program::this()?;
+    let hello = Hello {
+        wire: WIRE,
+        program: path,
+        stamp,
+        wants,
+    };
+    match greet(place, &hello) {
+        Ok(answer) => Ok(Some(answer)),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => Ok(None),
+        Err(error) => Err(error).context("the background server does not respond"),
+    }
+}
