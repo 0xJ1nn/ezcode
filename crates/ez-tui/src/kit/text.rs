@@ -158,7 +158,10 @@ pub fn fmt_duration(ms: u64) -> String {
     if ms < 10_000 {
         format!("{:.1}s", ms as f64 / 1000.0)
     } else {
-        format!("{}s", (ms as f64 / 1000.0).round() as u64)
+        match (ms as f64 / 1000.0).round() as u64 {
+            seconds @ 0..60 => format!("{seconds}s"),
+            seconds => format!("{}m {}s", seconds / 60, seconds % 60),
+        }
     }
 }
 
@@ -176,5 +179,16 @@ pub fn fmt_percent(share: f64) -> String {
     match (share * 100.0).round() as u64 {
         0 => "<1%".to_owned(),
         whole => format!("{whole}%"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fmt_duration;
+
+    #[test]
+    fn a_long_time_is_told_in_minutes() {
+        let told = [4_230, 41_400, 59_700, 304_000].map(fmt_duration);
+        assert_eq!(told, ["4.2s", "41s", "1m 0s", "5m 4s"]);
     }
 }

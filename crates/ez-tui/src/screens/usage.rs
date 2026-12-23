@@ -258,12 +258,12 @@ fn draw_kinds(buf: &mut Buffer, area: Rect, usage: TokenUsage, pal: Palette) {
     let kinds = [
         (
             "cached",
-            "read again at a lower price",
+            "read again, for less",
             usage.cache_read_tokens,
             Hue::Ok,
             Hue::Cyan,
         ),
-        ("new", "read for the first time", usage.input_tokens, Hue::Acc, Hue::Vio),
+        ("new", "read the first time", usage.input_tokens, Hue::Acc, Hue::Vio),
         ("written", "by the model", usage.output_tokens, Hue::Vio, Hue::Rose),
     ];
     let step = if inner.height >= 10 { 3 } else { 2 };
