@@ -38,18 +38,25 @@
 <tr><td><code>edit</code></td><td>Replaces exact pieces of a file and shows the diff</td><td>Files inside the project</td></tr>
 <tr><td><code>write</code></td><td>Creates or replaces a text file</td><td>Files inside the project</td></tr>
 <tr><td><code>shell</code></td><td>Runs one command in a real terminal</td><td>2 minutes unless the model asks for more, 10 at most</td></tr>
-<tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask and Build</td></tr>
+<tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask, and in Build where there is no sandbox</td></tr>
 <tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Pages up to 2 MB; 30 seconds</td></tr>
 <tr><td><code>todo</code></td><td>Keeps a list of steps for longer work</td><td></td></tr>
 </tbody></table></div>
 <p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
 
 <h2 id="shell">Commands</h2>
-<p>A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
+<p>In Build and Auto, a command runs in the <a href="/docs/modes#sandbox">sandbox</a>. It runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
 
 <h2 id="web">Web search</h2>
 <p>Searches go to DuckDuckGo. In Ask and Build, ez asks before each search or fetch.</p>
 
+<h2 id="skills">Skills</h2>
+<p>A skill is a folder with a <code>SKILL.md</code> that teaches the model one job, in the open <a href="https://agentskills.io/specification">Agent Skills</a> format. The model opens one when it fits the task, or you do by typing <code>/</code> and its name. ez looks for skills in these folders:</p>
+<div class="scroll"><table><thead><tr><th>Where</th><th>Folders</th></tr></thead><tbody>
+<tr><td>The project</td><td><code>.ez/skills</code>, <code>.agents/skills</code>, <code>.claude/skills</code></td></tr>
+<tr><td>Yours, in every project</td><td><code>~/.config/ezcode/skills</code>, <code>~/.agents/skills</code>, <code>~/.claude/skills</code></td></tr>
+</tbody></table></div>
+<p>A skill gives itself no rights. What it asks for goes through the same questions and the same sandbox.</p>
 <h2 id="yours">Your own commands</h2>
 <p>Start a prompt with <code>!</code> to run a command yourself. The model sees the command and what it printed.</p>
 <pre><code>! npm run build</code></pre>
