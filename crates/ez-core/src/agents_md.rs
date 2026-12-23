@@ -1,4 +1,5 @@
-//! Finds the instructions a user and a project wrote for the model: `AGENTS.md`, or `CLAUDE.md` where there is none.
+//! Finds the instructions a user and a project wrote for the model: `AGENTS.md`, or the file of another tool where
+//! there is none.
 
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,21 @@ pub struct AgentsFile {
 }
 
 /// The names an instruction file goes by. In one folder the first that is there counts.
-const NAMES: [&str; 3] = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md"];
+const NAMES: [&str; 6] = [
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".claude/CLAUDE.md",
+    "GEMINI.md",
+    ".cursorrules",
+    ".github/copilot-instructions.md",
+];
+/// The user's own instructions for other tools, below their home.
+const HOME_NAMES: [&str; 4] = [
+    ".claude/CLAUDE.md",
+    ".codex/AGENTS.md",
+    ".config/opencode/AGENTS.md",
+    ".gemini/GEMINI.md",
+];
 
 /// Where the user's own instructions for every project can be, the first found first.
 pub fn user_instructions() -> Vec<PathBuf> {
@@ -20,9 +35,8 @@ pub fn user_instructions() -> Vec<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
     let config = config.or_else(|| home.as_ref().map(|home| home.join(".config")));
     let own = config.map(|dir| dir.join("ezcode/AGENTS.md"));
-    own.into_iter()
-        .chain(home.map(|home| home.join(".claude/CLAUDE.md")))
-        .collect()
+    let others = home.iter().flat_map(|home| HOME_NAMES.map(|name| home.join(name)));
+    own.into_iter().chain(others).collect()
 }
 
 /// Loads the user's instructions, the first of `user_files` that is there, and then the project's: one file

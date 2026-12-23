@@ -6,7 +6,20 @@ use std::path::{Path, PathBuf};
 use crate::head;
 
 /// The folders with skills below a project's folder, those of `ez` first.
-const PROJECT: [&str; 3] = [".ez/skills", ".agents/skills", ".claude/skills"];
+const PROJECT: [&str; 5] = [
+    ".ez/skills",
+    ".agents/skills",
+    ".claude/skills",
+    ".opencode/skills",
+    ".cursor/skills",
+];
+/// The folders with the user's skills for other tools, below their home.
+const HOME: [&str; 4] = [
+    ".agents/skills",
+    ".claude/skills",
+    ".config/opencode/skills",
+    ".cursor/skills",
+];
 /// How deep below such a folder a skill may be.
 const DEPTH: usize = 4;
 
@@ -45,10 +58,7 @@ pub fn skill_folders(cwd: &Path, home: Option<&Path>, config: Option<&Path>) -> 
         .flat_map(|dir| PROJECT.iter().map(|name| dir.join(name)))
         .collect();
     folders.extend(config.map(|config| config.join("skills")));
-    folders.extend(
-        home.into_iter()
-            .flat_map(|home| [".agents/skills", ".claude/skills"].map(|name| home.join(name))),
-    );
+    folders.extend(home.into_iter().flat_map(|home| HOME.map(|name| home.join(name))));
     folders
 }
 
