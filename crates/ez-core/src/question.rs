@@ -28,6 +28,7 @@ impl Question {
             "shell" => ("run", target),
             "edit" | "write" => (if name == "edit" { "edit" } else { "write" }, target),
             "read" => ("read", target),
+            "web" if input["action"] == "search" => ("search the web for", target),
             "web" => ("open", target),
             "site" => ("reach", target),
             "git" => ("run", format!("git {target}")),
@@ -88,6 +89,8 @@ mod tests {
             false,
         );
         assert_eq!(edit.detail, ["- x", "+ y", "+ z"]);
+        let web = |action: &str| Question::new("web", "x", &json!({ "action": action }), false).verb;
+        assert_eq!([web("fetch"), web("search")], ["open", "search the web for"]);
         let hidden = Question::new("shell", "ls \u{202e}x", &json!({}), false);
         assert_eq!(hidden.target, "ls \\u{202e}x");
     }
