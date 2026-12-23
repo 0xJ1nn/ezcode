@@ -49,7 +49,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>A new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox, and asks before one leaves it. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>A new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>
@@ -57,7 +57,7 @@ ez</code></pre>
 </ul>
 
 <h2 id="check">Check the result</h2>
-<p>Type <code>/diff</code> to read every change. Press <kbd>esc</kbd> twice to open <a href="/docs/sessions#rewind">rewind</a> and take a turn back. When you are happy, <code>/commit</code> has the changes committed.</p>
+<p>Type <code>/diff</code> to read every change. Press <kbd>esc</kbd> twice to open <a href="/docs/sessions#rewind">rewind</a> and take a turn back. When you are happy, type <code>/commit</code> to ask the model to commit the changes.</p>
 
 <h2 id="rules">Give it your house rules</h2>
 <p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads <code>CLAUDE.md</code>.</p>

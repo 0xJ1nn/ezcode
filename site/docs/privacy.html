@@ -39,7 +39,7 @@
 <tr><td><code>github.com</code></td><td>When you run <code>ez update</code></td><td>A request for the newest release and its file, with the version of your ez</td></tr>
 <tr><td>Any web page</td><td>When the model fetches it</td><td>A plain request for the page</td></tr>
 </tbody></table></div>
-<p>ezCODE has no account, no telemetry and no cloud service. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after a yes or a check. A command outside it can reach whatever it normally can.</p>
+<p>ezCODE has no account, no telemetry and no cloud service. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after you allow the site or, in Auto, after the model checks it. A command outside the sandbox can reach every site.</p>
 <p>With a local model, the conversation stays on your machine.</p>
 
 <h2 id="disk">What ez keeps</h2>
@@ -53,7 +53,7 @@
 <tr><td>The temporary folder of your system</td><td>Images you attached with <kbd>ctrl+v</kbd>, as <code>ez-*.png</code>. Only your user account can read them. ez does not delete them</td></tr>
 <tr><td>System keychain</td><td>Provider keys you added in ez</td></tr>
 </tbody></table></div>
-<p><code>XDG_STATE_HOME</code> and <code>XDG_CONFIG_HOME</code> move the first two. Sessions are not encrypted, and they hold what the model read, so treat the folder like the project itself. Delete a session with <kbd>alt+x</kbd> in <code>/sessions</code>.</p>
+<p>If <code>XDG_STATE_HOME</code>, <code>XDG_CONFIG_HOME</code> or <code>XDG_CACHE_HOME</code> is set, it replaces <code>~/.local/state</code>, <code>~/.config</code> or <code>~/.cache</code>. Sessions are not encrypted, and they contain what the model read. Protect the folder as you protect the project. Delete a session with <kbd>alt+x</kbd> in <code>/sessions</code>.</p>
 
 <h2 id="report">Report a problem</h2>
 <p>Please report security problems in private. <a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">SECURITY.md</a> says how.</p>

@@ -47,7 +47,7 @@ pub enum Screen {
     Intro,
     /// Default first-run summary with immediate focused prompt.
     QuickStart,
-    /// Seven-step guided setup (`ez setup`).
+    /// Guided setup (`ez setup`).
     Onboarding,
     /// Home launcher listing running/recent sessions and prompt.
     Home,
