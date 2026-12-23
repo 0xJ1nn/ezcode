@@ -141,7 +141,7 @@ fn a_server_that_does_not_run_has_no_models() -> Fallible {
 fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
     let folder: PathBuf = std::env::temp_dir().join(format!("ez-local-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-2.json");
+    let cache = folder.join("catalog-3.json");
     // An older version of ez kept models of LM Studio here that nobody had installed.
     let mut stale = listed("lmstudio", &serve(lm_studio)?)?;
     stale.truncate(1);

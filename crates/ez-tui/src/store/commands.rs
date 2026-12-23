@@ -70,12 +70,16 @@ impl AppState {
             CommandId::Models => {
                 self.screen = Screen::Models;
                 self.tab = 0;
+                self.look_for_keys();
             }
             CommandId::Effort => {
                 self.change_effort();
                 self.push_action(UiAction::Save(vec![Setting::Effort(self.effort)]));
             }
-            CommandId::Login => self.screen = Screen::Login,
+            CommandId::Login => {
+                self.screen = Screen::Login;
+                self.look_for_keys();
+            }
             CommandId::Usage => self.screen = Screen::Usage,
             CommandId::Context => self.screen = Screen::Context,
             CommandId::ToggleLeft => self.toggle_panel(Side::Left),
