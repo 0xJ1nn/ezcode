@@ -1,22 +1,22 @@
  ◧   ›ez ▌ ~/checkout                                                                                                 ◨ 
   ⠋ add billing webhooks ×    +                                                          ╭─ now  working ──────────────╮
 ╭━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
-│                                                                                       │╰─────────────────────────────╯
-│   › add billing webhooks                                                              │╭─ todo ───────────── 1 of 3 ─╮
+│                                                                                       ││                             │
+│   › add billing webhooks                                                              ││                             │
+│                                                                                       ││                             │
+│                                                                                       ││ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ │
+│ ●  todo  1 of 3 · mark invoices paid                                                  │╰─────────────────────────────╯
+│                                                                                       │╭─ todo ───────────── 1 of 3 ─╮
+│ ●  todo  {"items":"nonsense"}                                                         ││ ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ │
 │                                                                                       ││ ✓ verify the signature      │
-│                                                                                       ││ ⠋ mark invoices paid        │
-│ ●  todo  1 of 3 · mark invoices paid                                                  ││ ○ replay tests              │
+│ ⠋ working                                                                 esc to stop ││ ⠋ mark invoices paid        │
+│                                                                                       ││ ○ replay tests              │
 │                                                                                       │╰─────────────────────────────╯
-│ ●  todo  {"items":"nonsense"}                                                         │╭─ files ────── diff  commit ─╮
+│                                                                                       │╭─ files ────── diff  commit ─╮
 │                                                                                       ││ M billing/invoices.ts +4 −1 │
-│ ⠋ working                                                                 esc to stop ││ M …/webhooks.ts      +18 −4 │
+│                                                                                       ││ M …/webhooks.ts      +18 −4 │
 │                                                                                       ││ A tests/replay.test.ts  +40 │
 │                                                                                       │╰─────────────────────────────╯
-│                                                                                       │                               
-│                                                                                       │                               
-│                                                                                       │                               
-│                                                                                       │                               
-│                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               

@@ -1,11 +1,11 @@
  ◧   ›ez ▌ ~/checkout                                                                                                 ◨ 
   ⠋ add billing webhooks ×    +                                                          ╭─ now  working ──────────────╮
 ╭━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
-│                                                                                       │╰─────────────────────────────╯
-│   › add billing webhooks                                                              │                               
-│                                                                                       │                               
-│                                                                                       │                               
-│ ⠋ working                                                                 esc to stop │                               
+│                                                                                       ││                             │
+│   › add billing webhooks                                                              ││                             │
+│                                                                                       ││                             │
+│                                                                                       ││ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ │
+│ ⠋ working                                                                 esc to stop │╰─────────────────────────────╯
 │                                                                                       │                               
 │                                                                                       │                               
 │                                                                                       │                               
