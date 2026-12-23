@@ -220,6 +220,8 @@ pub struct AppState {
     pub login_input: String,
     /// True while typing a provider key on the Login screen.
     pub login_editing: bool,
+    /// Whether a session waits for that key.
+    pub key_awaited: bool,
     /// Pending side-effect actions drained by the terminal event loop.
     pub pending_actions: Vec<UiAction>,
 }
@@ -278,6 +280,7 @@ impl AppState {
             styles: StyleChoices::default(),
             login_input: String::new(),
             login_editing: false,
+            key_awaited: false,
             pending_actions: Vec::new(),
         }
     }

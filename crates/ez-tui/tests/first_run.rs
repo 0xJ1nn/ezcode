@@ -74,12 +74,14 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
     shots::snapshot_screen("quick_start", &mut state, 120, 40);
     write(&mut state, "add billing webhooks");
     press(&mut state, KeyCode::Enter);
-    assert_eq!(state.pending_actions, [UiAction::Save(vec![Setting::Onboarded(true)])]);
+    let onboarded = UiAction::Save(vec![Setting::Onboarded(true)]);
+    assert_eq!(state.pending_actions, [onboarded, UiAction::RerunDoctor]);
     assert_eq!(
         (state.screen, state.view.input.as_str()),
         (Screen::Models, "add billing webhooks")
     );
 
+    state.own_model = Some(entry("swift-9"));
     state.catalog.merge(vec![entry("swift-9")]);
     press(&mut state, KeyCode::Tab);
     write(&mut state, "acme swi");
@@ -87,7 +89,7 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
     press(&mut state, KeyCode::Enter);
     let picked = entry("swift-9").model_id();
     assert_eq!(
-        state.pending_actions[1],
+        state.pending_actions[2],
         UiAction::Save(vec![Setting::Model(picked.clone())])
     );
     press(&mut state, KeyCode::Enter);
@@ -101,6 +103,7 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
 #[test]
 fn every_model_in_a_long_list_can_be_reached_and_clicked() {
     let mut state = fresh();
+    state.own_model = Some(entry("m000"));
     for n in 0..200 {
         let id = format!("m{n:03}");
         state.catalog.merge(vec![entry(&id)]);
@@ -117,6 +120,29 @@ fn every_model_in_a_long_list_can_be_reached_and_clicked() {
     assert_eq!(state.selected, 196);
     click(&mut state, "models:row:196");
     assert_eq!(state.view.model.id, "m196");
+}
+
+#[test]
+fn only_models_that_can_be_used_are_listed_and_those_with_a_key_come_first() {
+    let mut state = fresh();
+    let from = |provider: &str| ModelEntry {
+        provider: provider.to_owned(),
+        ..entry("swift-9")
+    };
+    state
+        .catalog
+        .merge(["acme", "bedrock", "mistral", "openai"].map(from).to_vec());
+    state.query = "swift".to_owned();
+    let listed = |state: &AppState| {
+        let found = state.models_found();
+        found.iter().map(|entry| entry.provider.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(listed(&state), ["openai", "mistral", "bedrock"]);
+    let key = ("models".to_owned(), "mistral".to_owned(), "pass", String::new());
+    (state.screen, state.tab) = (Screen::Models, 1);
+    state.checked(vec![key]);
+    assert_eq!(listed(&state), ["mistral", "openai", "bedrock"]);
+    assert_eq!(state.selected, 1, "the picked model stays picked");
 }
 
 #[test]

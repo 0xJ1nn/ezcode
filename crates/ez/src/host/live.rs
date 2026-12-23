@@ -181,15 +181,14 @@ impl Live {
     /// Gives a message that could not be sent back to whoever may still be there.
     pub(super) fn give_back(&self, text: String) {
         let mut state = self.lock();
-        let mut back = UiUpdate::GiveBack(self.id.clone(), text.clone());
-        for (_, updates) in &state.windows {
-            match updates.send(back) {
-                Ok(()) => return,
-                // This window closed a moment ago.
-                Err(mpsc::error::SendError(unsent)) => back = unsent,
-            }
+        if !state.send_one(UiUpdate::GiveBack(self.id.clone(), text.clone())) {
+            state.queue.push_front(text);
         }
-        state.queue.push_front(text);
+    }
+
+    /// Sends news to one of the windows that show the session.
+    pub(super) fn send_one(&self, update: UiUpdate) {
+        self.lock().send_one(update);
     }
 
     pub(super) fn enqueue(&self, text: String) {
@@ -251,6 +250,18 @@ impl State {
         for (_, updates) in &self.windows {
             let _ = updates.send(update.clone());
         }
+    }
+
+    /// Sends to the first window that is still there. Returns whether there was one.
+    fn send_one(&self, mut update: UiUpdate) -> bool {
+        for (_, updates) in &self.windows {
+            match updates.send(update) {
+                Ok(()) => return true,
+                // This window closed a moment ago.
+                Err(mpsc::error::SendError(unsent)) => update = unsent,
+            }
+        }
+        false
     }
 }
 

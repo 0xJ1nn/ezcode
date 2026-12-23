@@ -89,5 +89,7 @@ version and date, and its text becomes the GitHub release notes.
 - An install script downloads the newest release for your system, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
 - On a Linux system without certificates, `ez` names the package to install instead of saying `builder error`, and the web tool no longer ends the program. (#216)
 - Without a terminal, `ez` says that it needs one, and `--resume` with an unknown id says that there is no such session. (#227)
+- The model picker lists the models of the providers `ez` can connect to, and those with a key come first. Models on Amazon Bedrock use the Bedrock key, "Fast and cheap" is DeepSeek's current model, and `/login` shows which providers have a key. (#225)
+- When a provider has no key, `ez` opens the form for it and keeps your message in the prompt. Typing in the model picker searches the models from every tab, and a switch names the model you had before. (#226)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -121,7 +121,9 @@ pub struct SwitchNotice {
 pub fn switch_model(current: &ModelId, next: &ModelId, cached_tokens: u64) -> SwitchNotice {
     let changed = current != next;
     let cache_reset = changed && cached_tokens > 0;
-    let message = if !changed {
+    let message = if current.id.is_empty() {
+        format!("using {}/{}", next.provider, next.id)
+    } else if !changed {
         format!("already using {}/{}", next.provider, next.id)
     } else if cache_reset {
         format!(
@@ -180,8 +182,8 @@ impl Catalog {
                 context_window: 1_000_000,
                 input_per_million: Some(2.00),
                 output_per_million: Some(10.00),
-                cache_read_per_million: Some(0.20),
-                cache_write_per_million: None,
+                cache_read_per_million: Some(0.10),
+                cache_write_per_million: Some(2.50),
                 local: false,
                 supports_tools: true,
                 max_input: None,
@@ -195,9 +197,9 @@ impl Catalog {
             },
             ModelEntry {
                 provider: "openai".to_owned(),
-                id: "gpt-5".to_owned(),
-                label: "GPT-5".to_owned(),
-                context_window: 400_000,
+                id: "gpt-5.6".to_owned(),
+                label: "GPT-5.6".to_owned(),
+                context_window: 1_050_000,
                 input_per_million: None,
                 output_per_million: None,
                 cache_read_per_million: None,
@@ -211,7 +213,7 @@ impl Catalog {
             },
             ModelEntry {
                 provider: "openrouter".to_owned(),
-                id: "qwen3-coder".to_owned(),
+                id: "qwen/qwen3-coder".to_owned(),
                 label: "Qwen3 Coder".to_owned(),
                 context_window: 262_144,
                 input_per_million: None,
@@ -227,9 +229,9 @@ impl Catalog {
             },
             ModelEntry {
                 provider: "deepseek".to_owned(),
-                id: "deepseek-chat".to_owned(),
-                label: "DeepSeek Chat".to_owned(),
-                context_window: 128_000,
+                id: "deepseek-flash".to_owned(),
+                label: "DeepSeek Flash".to_owned(),
+                context_window: 1_000_000,
                 input_per_million: None,
                 output_per_million: None,
                 cache_read_per_million: None,
@@ -326,7 +328,7 @@ impl Catalog {
             ModelSet {
                 kind: ModelSetKind::FastAndCheap,
                 label: "Fast and cheap".to_owned(),
-                primary: model("deepseek", "deepseek-chat"),
+                primary: model("deepseek", "deepseek-flash"),
                 allowed: Vec::new(),
             },
             ModelSet {

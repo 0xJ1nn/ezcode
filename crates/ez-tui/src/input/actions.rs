@@ -166,6 +166,7 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
         KeyCode::Esc => {
             state.login_input.clear();
             state.login_editing = false;
+            state.key_awaited = false;
         }
         KeyCode::Backspace => {
             state.login_input.pop();
@@ -181,6 +182,9 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
                     key: secret,
                 });
                 state.toast = Some((format!("saving {provider} key"), Some("OS keychain".to_owned()), false));
+                if std::mem::take(&mut state.key_awaited) {
+                    state.screen = Screen::Session;
+                }
             }
         }
         KeyCode::Char(ch) => state.login_input.push(ch),
@@ -261,7 +265,8 @@ fn apply_model_switch(state: &mut AppState, next: ModelId) {
         state.push_action(UiAction::Save(vec![Setting::Model(next.clone())]));
     }
     state.start.1 = next.clone();
-    state.view.model = next.clone();
+    let before = std::mem::replace(&mut state.view.model, next.clone());
+    state.view.switched_from.get_or_insert(before);
     state.tell(SessionAction::SwitchModel(next));
 }
 
