@@ -28,7 +28,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-motion` | 3 | Loaders as pure frame functions | built |
 | `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: sessions in tabs, panels, dialogs, mouse and keys | built |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | built |
-| `ez-bench` | 3 | Startup and frame times, side by side with other tools; later real tasks in real repos, scored on pass rate, tokens, cost and time | started |
+| `ez-bench` | 3 | Startup and frame times, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |
 | `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
 | `ez-crew` | 3 | Roles, the crew channel, helpers, hand off, missions, plan mode, worktrees and merges | v0.2 |
 | `ez-lsp` | 3 | Language-server diagnostics after each edit | v0.2 |
