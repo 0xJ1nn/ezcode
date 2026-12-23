@@ -1,9 +1,11 @@
-//! Measures real cold-start time, peak RSS memory, and TUI render latency for `ez` and peers. With `tasks`,
-//! gives them the same coding tasks instead.
+//! Measures the start time and peak memory of `ez --version` and of its peers. With `tasks`, gives them the same
+//! coding tasks instead. With `speed`, compares `ez` in a terminal with the speed targets.
 
 mod options;
 mod proxy;
+mod speed;
 mod tasks;
+mod terminal;
 mod tools;
 mod usage;
 
@@ -23,8 +25,13 @@ struct Sample {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|first| first == "tasks") {
-        return match tasks::run(&args[1..]) {
+    let ran = match args.first().map(String::as_str) {
+        Some("tasks") => Some(tasks::run(&args[1..])),
+        Some("speed") => Some(speed::run(args.get(1))),
+        _ => None,
+    };
+    if let Some(ran) = ran {
+        return match ran {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("ez-bench: {error:#}");
@@ -63,15 +70,6 @@ fn main() -> ExitCode {
         }
     }
 
-    if let Some(ez_path) = which(&ez_bin)
-        && let Ok(out) = Command::new(&ez_path).arg("bench-smoke").output()
-        && out.status.success()
-    {
-        println!("\nez bench-smoke (120x40 Session frame render):");
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            println!("  {line}");
-        }
-    }
     ExitCode::SUCCESS
 }
 

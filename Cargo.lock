@@ -558,6 +558,9 @@ name = "ez-bench"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ez-models",
+ "ez-protocol",
+ "portable-pty",
  "reqwest",
  "serde_json",
  "tokio",
