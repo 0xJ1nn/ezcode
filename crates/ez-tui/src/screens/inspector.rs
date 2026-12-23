@@ -5,7 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{Segs, clip, lr, put_segs, rounded_box, spin_glyph};
+use crate::kit::{Depth, Pane, Segs, clip, lr, put_segs, spin_glyph};
 use crate::screens::diff::path_end;
 use crate::store::{AppState, TodoStatus, TranscriptItem};
 use crate::theme::{Hue, Palette};
@@ -35,14 +35,9 @@ fn draw_todo(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) -
         .unwrap_or(steps.len());
     let first = at.saturating_sub(room / 2).min(steps.len() - room);
     let pane = Rect::new(area.x, area.y, area.width, room as u16 + 2);
-    let inner = rounded_box(
-        buf,
-        pane,
-        pal.line(),
-        pal.ink(),
-        &[("todo", pal.ink_bold())],
-        &[(&count, pal.dim())],
-    );
+    let inner = Pane::new(Hue::Vio, &[("todo", pal.ink_bold())])
+        .right(&[(&count, pal.dim())])
+        .draw(buf, pane, pal);
     let spin = spin_glyph(state.motion, state.tick_ms);
     for (step, y) in steps.iter().skip(first).take(room).zip(inner.y..) {
         let busy = state.view.is_busy();
@@ -72,7 +67,9 @@ fn draw_files(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
     let pane = Rect::new(area.x, area.y, area.width, height as u16);
     let link = pal.dim().add_modifier(Modifier::UNDERLINED);
     let right = [("diff", link), ("  ", pal.text()), ("commit", link)];
-    let inner = rounded_box(buf, pane, pal.line(), pal.ink(), &[("files", pal.ink_bold())], &right);
+    let inner = Pane::new(Hue::Warn, &[("files", pal.ink_bold())])
+        .right(&right)
+        .draw(buf, pane, pal);
     // Set in the top edge, two cells from the corner.
     let end = pane.right().saturating_sub(3);
     state.add_hit(Rect::new(end.saturating_sub(6), pane.y, 6, 1), "files:commit");
@@ -117,9 +114,8 @@ fn draw_now(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) ->
         MemberState::NeedsYou => ("needs you", Hue::Acc),
     };
     let active = state.view.is_busy();
-    let edge = if active { pal.fg(pal.hue_color(hue)) } else { pal.rule() };
     let word_style = if active {
-        edge.add_modifier(Modifier::BOLD)
+        pal.fg(pal.hue_color(hue)).add_modifier(Modifier::BOLD)
     } else {
         pal.dim()
     };
@@ -153,8 +149,10 @@ fn draw_now(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) ->
         return 0;
     }
     let pane = Rect::new(area.x, area.y, area.width, height);
-    let title = [("now", pal.dim()), (" · ", pal.line()), (word, word_style)];
-    let inner = rounded_box(buf, pane, edge, pal.ink(), &title, &[]);
+    let title = [("now", pal.dim()), (" ", pal.line()), (word, word_style)];
+    let depth = if active { Depth::Alive } else { Depth::Flat };
+    let light = if active { hue } else { Hue::Acc };
+    let inner = Pane::new(light, &title).depth(depth).draw(buf, pane, pal);
     for (row, y) in rows.iter().zip(inner.y..) {
         put_segs(buf, inner.x + 1, y, inner.width.saturating_sub(2), row);
     }

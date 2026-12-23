@@ -2,10 +2,11 @@
 
 use ratatui::layout::Rect;
 
-use crate::kit::{fill, pad, put_segs, rounded_box, tint_rect};
+use crate::kit::{Depth, Pane, lit_row, pad, put_segs};
 use crate::modes::{MODES, index_of};
 use crate::store::AppState;
 use crate::styles::DrawCtx;
+use crate::theme::Hue;
 
 /// Draws the menu just above the control it belongs to, wherever the bar style put it.
 pub(super) fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
@@ -21,14 +22,15 @@ pub(super) fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let x = control.x.min(area.right().saturating_sub(width + 1));
     let y = control.y.saturating_sub(height).max(area.y);
     let frame = Rect::new(x, y, width, height);
-    fill(ctx.buf, frame, pal.text().bg(pal.s1));
     let title = [("what it may do", pal.ink_bold())];
-    let inner = rounded_box(ctx.buf, frame, pal.ink(), pal.text().bg(pal.s1), &title, &[]);
+    let inner = Pane::new(Hue::Vio, &title)
+        .depth(Depth::Raised)
+        .draw(ctx.buf, frame, pal);
     let current = index_of(state.view.mode);
     for (index, (entry, y)) in MODES.iter().zip(inner.y..).enumerate() {
         let row = Rect::new(x + 1, y, width - 2, 1);
         if index == picked {
-            tint_rect(ctx.buf, row, pal.s3);
+            lit_row(ctx.buf, row, pal);
         }
         let on = index == current;
         let segs = [
@@ -39,8 +41,6 @@ pub(super) fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
             (pad(entry.name, 15), if on { pal.ink_bold() } else { pal.text() }),
             (entry.note.to_owned(), pal.dim()),
         ];
-        let surface = if index == picked { pal.s3 } else { pal.s1 };
-        let segs = segs.map(|(text, style)| (text, style.bg(surface)));
         put_segs(ctx.buf, x + 2, y, width.saturating_sub(4), &segs);
         state.add_hit(row, format!("mode:{index}"));
     }

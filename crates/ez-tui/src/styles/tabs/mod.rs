@@ -8,8 +8,9 @@ pub mod underline;
 
 use ez_core::TabsStyle;
 use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 
-use crate::kit::{clip, fill, put_str, spin_glyph};
+use crate::kit::{clip, fill, put_str, spin_glyph, wash};
 use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
@@ -21,6 +22,19 @@ pub enum TabEdge {
     Line,
     /// Pane hairline uses the quiet rule colour.
     Rule,
+}
+
+/// What a session is doing, as its tab tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doing {
+    /// Nothing.
+    Waits,
+    /// A turn runs.
+    Works,
+    /// It asked something.
+    NeedsYou,
+    /// A turn ended while another session was on screen.
+    Done,
 }
 
 /// One tab as a style sees it.
@@ -38,6 +52,8 @@ pub struct Tab {
     pub cur: bool,
     /// One-based tab number.
     pub n: usize,
+    /// What the session is doing.
+    pub doing: Doing,
     /// State mark glyph.
     pub mark: char,
     /// Colour of the state mark.
@@ -121,6 +137,7 @@ fn view(state: &AppState) -> Vec<Tab> {
                 text: open.title.clone(),
                 cur: index == current,
                 n: index + 1,
+                doing: doing(open),
                 mark,
                 mark_hue,
                 x: 0,
@@ -132,17 +149,28 @@ fn view(state: &AppState) -> Vec<Tab> {
 
 /// The sign that says what a session is doing: working, waiting for you, done while you were away.
 pub(crate) fn mark(state: &AppState, open: &SessionView) -> (char, Hue) {
+    match doing(open) {
+        Doing::NeedsYou => ('●', Hue::Acc),
+        Doing::Works => {
+            let spin = spin_glyph(state.motion, state.tick_ms).chars().next();
+            (spin.unwrap_or('·'), Hue::Acc)
+        }
+        Doing::Done => ('✓', Hue::Ok),
+        Doing::Waits => ('·', Hue::Line),
+    }
+}
+
+/// What a session is doing now.
+pub(crate) fn doing(open: &SessionView) -> Doing {
     if open.needs_you() {
-        return ('●', Hue::Acc);
+        Doing::NeedsYou
+    } else if open.is_busy() {
+        Doing::Works
+    } else if open.done_unseen {
+        Doing::Done
+    } else {
+        Doing::Waits
     }
-    if open.is_busy() {
-        let spin = spin_glyph(state.motion, state.tick_ms).chars().next();
-        return (spin.unwrap_or('·'), Hue::Acc);
-    }
-    if open.done_unseen {
-        return ('✓', Hue::Ok);
-    }
-    ('·', Hue::Line)
 }
 
 /// Lays out and draws the open tabs in the available width at (x, y), registering click targets.
@@ -160,7 +188,14 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         tab.text = clip(&tab.text, limit);
         tab.len = tab.text.chars().count() as u16;
     }
-    fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.ink());
+    fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.canvas());
+    wash(
+        ctx.buf,
+        Rect::new(x, y, width, 1),
+        (Hue::Vio, 0.1),
+        (Hue::Acc, 0.04),
+        ctx.pal,
+    );
     let mut cx = x + 2;
     let mut hidden = 0usize;
     for tab in &mut tabs {
@@ -186,7 +221,12 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         cx = after + 1;
     }
     let plus_x = cx + 1;
-    put_str(ctx.buf, plus_x, line, width, "+", ctx.pal.key());
+    let plus = if ctx.pal.is_lit() {
+        ctx.pal.vio().add_modifier(Modifier::BOLD)
+    } else {
+        ctx.pal.key()
+    };
+    put_str(ctx.buf, plus_x, line, width, "+", plus);
     state.add_hit(Rect::new(plus_x, line, 1, 1), "rail:new");
 }
 

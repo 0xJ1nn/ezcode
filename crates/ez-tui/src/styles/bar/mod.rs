@@ -12,7 +12,7 @@ use ez_core::BarStyle;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{fill, put_segs, seg_len};
+use crate::kit::{fill, put_segs, seg_len, wash};
 use crate::modes;
 use crate::store::AppState;
 use crate::styles::{DrawCtx, StyleEntry, Styles};
@@ -120,11 +120,9 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let style = STYLES.look(&state.styles);
     let height = style.rows(area.width);
     let y = area.bottom().saturating_sub(1);
-    fill(
-        ctx.buf,
-        Rect::new(area.x, y + 1 - height, area.width, height),
-        ctx.pal.ink(),
-    );
+    let ground = Rect::new(area.x, y + 1 - height, area.width, height);
+    fill(ctx.buf, ground, ctx.pal.canvas());
+    wash(ctx.buf, ground, (Hue::Acc, 0.14), (Hue::Vio, 0.06), ctx.pal);
     let dials = dials(state);
     let x = area.x + 1;
     let end = style.draw(ctx, x, y, &dials);

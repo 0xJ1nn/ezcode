@@ -3,10 +3,10 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{button, fmt_percent, fmt_short, put_center, put_meter, put_right, put_segs, put_str, rounded_box};
+use crate::kit::{Pane, button, fmt_percent, fmt_short, put_center, put_meter, put_right, put_segs, put_str};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::{AppState, TranscriptItem};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Draws the context as parts of the whole. The whole is what the provider counted; the parts are
 /// estimated from their length, and say so.
@@ -20,14 +20,9 @@ pub fn draw_context(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         None => format!(" · {}", fmt_short(used)),
     };
     let model = state.model_name().to_owned();
-    let inner = rounded_box(
-        buf,
-        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("context", pal.ink_bold()), (&title, pal.dim())],
-        &[(&model, pal.dim())],
-    );
+    let inner = Pane::new(Hue::Acc, &[("context", pal.ink_bold()), (&title, pal.dim())])
+        .right(&[(&model, pal.dim())])
+        .draw(buf, Rect::new(area.x, area.y + 1, area.width, area.height - 2), pal);
     if used == 0 {
         let y = inner.y + inner.height / 2;
         put_center(buf, inner.x, inner.width, y, &[("Nothing in it yet.", pal.ink())]);

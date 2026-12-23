@@ -3,10 +3,10 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{put_segs, put_str, rounded_box, select_row};
+use crate::kit::{Pane, put_segs, put_str, select_row};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Draws the providers, and the key being written as dots.
 pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -18,7 +18,7 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
     ];
     draw_keys(buf, area, &keys, state, pal);
     let pane = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
-    let inner = rounded_box(buf, pane, pal.line(), pal.ink(), &[("providers", pal.ink_bold())], &[]);
+    let inner = Pane::new(Hue::Cyan, &[("providers", pal.ink_bold())]).draw(buf, pane, pal);
     let note = "Keys are stored in the OS keychain and never displayed again.";
     put_str(
         buf,
@@ -33,7 +33,6 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
     let last = inner.bottom().saturating_sub(3);
     for ((index, (name, how)), y) in providers.iter().enumerate().zip(inner.y + 3..last) {
         let picked = index == state.selected;
-        let on = |style: ratatui::style::Style| if picked { style.bg(pal.s2) } else { style };
         if picked {
             select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
@@ -43,9 +42,9 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
             y,
             16,
             name,
-            on(if picked { pal.ink_bold() } else { pal.ink() }),
+            if picked { pal.ink_bold() } else { pal.ink() },
         );
-        put_str(buf, inner.x + 20, y, 30, how, on(pal.dim()));
+        put_str(buf, inner.x + 20, y, 30, how, pal.dim());
         state.add_hit(
             Rect::new(inner.x + 1, y, inner.width - 1, 1),
             format!("login:row:{index}"),

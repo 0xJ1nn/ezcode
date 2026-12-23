@@ -3,9 +3,8 @@
 use ez_models::{Catalog, ModelEntry};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 
-use crate::kit::{ScrollMetrics, button, clip, put_right, put_segs, put_str, scrollbar, select_row};
+use crate::kit::{ScrollMetrics, button, clip, field, put_right, put_segs, put_str, scrollbar, select_row};
 use crate::screens::dialogs::center_dialog;
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
@@ -41,17 +40,10 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     };
     let mut top = inner.y + 2;
     if tab == 1 {
-        let hint = if state.query.is_empty() { "type to search" } else { "" };
-        let count = format!("  {} found", lines.len());
-        let search = [
-            ("▕ ", pal.line()),
-            (state.query.as_str(), pal.ink_bold()),
-            ("▌", pal.acc()),
-            (hint, pal.dim()),
-            (" ▏", pal.line()),
-            (&count, pal.dim()),
-        ];
-        put_segs(buf, inner.x + 1, top, inner.width.saturating_sub(2), &search);
+        let count = format!("{} found", lines.len());
+        let row = Rect::new(inner.x + 1, top, 44.min(inner.width.saturating_sub(2)), 1);
+        field(buf, row, &state.query, "type to search", pal);
+        put_str(buf, row.right() + 2, top, 20, &count, pal.dim());
         top += 2;
     }
     let foot = inner.bottom().saturating_sub(2);
@@ -85,19 +77,11 @@ fn draw_list(buf: &mut Buffer, area: Rect, lines: &[Line], state: &mut AppState,
     let names = u16::min(44, area.width / 2);
     for (y, (index, line)) in (area.y..).zip(lines.iter().enumerate().skip(first).take(view)) {
         let picked = index == state.selected;
-        let on = |style: Style| if picked { style.bg(pal.s2) } else { style };
         if picked {
             select_row(buf, area.x + 1, y, area.width.saturating_sub(2), pal);
         }
         let ink = if picked { pal.ink_bold() } else { pal.ink() };
-        put_str(
-            buf,
-            area.x + 3,
-            y,
-            names,
-            &clip(&line.name, usize::from(names)),
-            on(ink),
-        );
+        put_str(buf, area.x + 3, y, names, &clip(&line.name, usize::from(names)), ink);
         let used = names + 5 + line.right.chars().count() as u16;
         let room = area.width.saturating_sub(used + 3);
         put_str(
@@ -106,9 +90,9 @@ fn draw_list(buf: &mut Buffer, area: Rect, lines: &[Line], state: &mut AppState,
             y,
             room,
             &clip(&line.note, usize::from(room)),
-            on(pal.dim()),
+            pal.dim(),
         );
-        put_right(buf, area.right().saturating_sub(2), y, &[(&line.right, on(pal.dim()))]);
+        put_right(buf, area.right().saturating_sub(2), y, &[(&line.right, pal.dim())]);
         state.add_hit(
             Rect::new(area.x + 1, y, area.width - 2, 1),
             format!("models:row:{index}"),

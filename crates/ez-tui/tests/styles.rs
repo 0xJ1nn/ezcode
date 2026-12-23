@@ -175,3 +175,26 @@ fn session_frames_never_draw_a_left_bar() {
         }
     }
 }
+
+#[test]
+fn light_falls_into_panes_and_text_leaves_no_holes_in_it() {
+    let mut state = state_with(vec![TranscriptItem::note("a word on lit ground")], Look::Void);
+    let buf = render_buf(&mut state, 100, 24);
+    let pal = Palette::for_look(Look::Void);
+    let y = find_row(&buf, "a word on").unwrap_or_default();
+    let grounds: Vec<_> = (2..60).map(|x| style(&buf, x, y).bg).collect();
+    assert!(grounds.iter().all(|bg| *bg == grounds[0] && *bg != Some(pal.bg)));
+    assert_eq!(style(&buf, 0, 0).bg, Some(pal.glow(Hue::Acc, 0.2)));
+    assert_eq!(style(&buf, 99, 0).bg, Some(pal.glow(Hue::Vio, 0.07)));
+}
+
+#[test]
+fn plain_looks_stay_plain() {
+    for look in [Look::Mono, Look::Term16] {
+        let mut state = state_with(vec![TranscriptItem::note("a word on plain ground")], look);
+        let buf = render_buf(&mut state, 100, 24);
+        let pal = Palette::for_look(look);
+        let y = find_row(&buf, "a word on").unwrap_or_default();
+        assert!((0..60).all(|x| style(&buf, x, y).bg == Some(pal.bg)), "{look:?}");
+    }
+}

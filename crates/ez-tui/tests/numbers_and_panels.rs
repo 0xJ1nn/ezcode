@@ -96,7 +96,7 @@ fn context_is_the_last_reply_and_cost_is_all_of_them() {
     assert_eq!(state.view.context_tokens, 2_200);
     assert!(first > 0.0 && state.view.cost_usd > first);
     for (width, parts) in [
-        (120, vec!["━", "2.2k", " cache", "$", "commands"]),
+        (120, vec!["▆", "2.2k", " cache", "$", "commands"]),
         (80, vec!["%", "$", "?"]),
     ] {
         let bar = bar(&mut state, width);

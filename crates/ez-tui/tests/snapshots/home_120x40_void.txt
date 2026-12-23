@@ -1,4 +1,4 @@
- ›ez▌ ~/checkout main                                                                                     ● 1 needs you 
+  ›ez ▌ ~/checkout main                                                                                   ● 1 needs you 
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -37,4 +37,4 @@
               · fix flaky test                                                         /work/checkout  Mon              
                                                                                                                         
                                                                                                                         
-                                                             ━━━━━━━━ 8% 84k   38% cache   $0.25    / commands   ? help 
+                                                             ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 

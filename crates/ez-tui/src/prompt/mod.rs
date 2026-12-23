@@ -14,7 +14,7 @@ use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{ScrollMetrics, fill, put_right, put_segs, put_str, rounded_box, scrollbar};
+use crate::kit::{Depth, Pane, ScrollMetrics, fill, put_right, put_segs, put_str, scrollbar};
 use crate::prompt::text::Painter;
 use crate::prompt::wrap::{Wrapped, move_vertical, wrap};
 use crate::store::AppState;
@@ -98,7 +98,6 @@ pub fn draw(
     let needs = state.view.pending_approval.is_some() || state.view.member_state == MemberState::NeedsYou;
     let fill_color = if needs { pal.tint(Hue::Acc) } else { pal.s1 };
     let flat = pal.look == Look::Term16;
-    let surface = if flat { pal.bg } else { fill_color };
     let below = lay.wrapped.lines.len().saturating_sub(lay.view + lay.off);
     let title = if lay.off > 0 {
         vec![(format!("↑ {} more", lay.off), pal.dim())]
@@ -110,20 +109,17 @@ pub fn draw(
     } else {
         Vec::new()
     };
-    let inner = rounded_box(
-        buf,
-        Rect::new(x, y, width, h),
-        pal.acc(),
-        pal.ink(),
-        &title.iter().map(|(t, s)| (t.as_str(), *s)).collect::<Vec<_>>(),
-        &rtitle.iter().map(|(t, s)| (t.as_str(), *s)).collect::<Vec<_>>(),
-    );
-    if !flat && inner.width > 0 && inner.height > 0 {
+    let title: Vec<_> = title.iter().map(|(text, style)| (text.as_str(), *style)).collect();
+    let rtitle: Vec<_> = rtitle.iter().map(|(text, style)| (text.as_str(), *style)).collect();
+    let edge = Rect::new(x, y, width, h);
+    let pane = Pane::new(Hue::Acc, &title).right(&rtitle).depth(Depth::Alive);
+    let inner = pane.draw(buf, edge, pal);
+    if !flat && !pal.is_lit() {
         fill(buf, inner, pal.text().bg(fill_color));
     }
     let in_prompt = bar::STYLES.look(&state.styles).in_prompt();
-    draw_prompt_foot(buf, Rect::new(x, y, width, h), state, pal, in_prompt, below);
-    let accent = pal.acc().bg(surface);
+    draw_prompt_foot(buf, edge, state, pal, in_prompt, below);
+    let accent = pal.acc();
     if inner.width > 0 && inner.height > 0 {
         put_str(buf, inner.x + 1, inner.y, 4, "ez ›", accent);
     }
@@ -132,25 +128,11 @@ pub fn draw(
         if inner.width > 0 {
             put_str(buf, tx, y + 1, 1, "▌", accent);
             let ph = placeholder(state, home);
-            put_str(
-                buf,
-                tx + 1,
-                y + 1,
-                width.saturating_sub(TEXT_INSET),
-                ph,
-                pal.line().bg(surface),
-            );
+            put_str(buf, tx + 1, y + 1, width.saturating_sub(TEXT_INSET), ph, pal.line());
         }
     } else {
         let area = Rect::new(tx, y + 1, width.saturating_sub(8), lay.view as u16);
-        for (rect, token) in (Painter {
-            buf,
-            area,
-            pal,
-            surface,
-        })
-        .text(&lay)
-        {
+        for (rect, token) in (Painter { buf, area, pal }).text(&lay) {
             state.add_hit(rect, format!("prompt:paste:{}", token as u32));
         }
     }
@@ -169,7 +151,6 @@ pub fn draw(
     if state.view.is_busy() && !state.view.needs_you() && !home && !lay.wrapped.lines.concat().trim().is_empty() {
         send::draw(buf, Rect::new(x, y + h - 1, width, 1), state, pal);
     }
-    let edge = Rect::new(x, y, width, h);
     slash::draw(buf, edge, state, pal);
     files::draw(buf, edge, state, pal);
     h

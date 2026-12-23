@@ -3,12 +3,12 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{fill, put_str, rounded_box};
+use crate::kit::{Pane, put_str, select_row};
 use crate::preferences::PREFERENCES;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{ELEMENTS, Element};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Renders live Settings editing for look, motion, layout, mouse, timestamps, permissions and element styles.
 pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -24,44 +24,19 @@ pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         state,
         pal,
     );
-    let inner = rounded_box(
-        buf,
-        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("settings", pal.ink_bold())],
-        &[("~/.config/ezcode/config.jsonc", pal.dim())],
-    );
+    let inner = Pane::new(Hue::Vio, &[("settings", pal.ink_bold())])
+        .right(&[("~/.config/ezcode/config.jsonc", pal.dim())])
+        .draw(buf, Rect::new(area.x, area.y + 1, area.width, area.height - 2), pal);
     state.selected = state.selected.min(PREFERENCES.len() + ELEMENTS.len() - 1);
     for (idx, preference) in PREFERENCES.iter().enumerate() {
         let y = inner.y + 1 + idx as u16;
         let (k, v) = (preference.name, (preference.value)(state));
         let sel = idx == state.selected;
         if sel {
-            fill(buf, Rect::new(inner.x, y, inner.width, 1), pal.text().bg(pal.s2));
-            put_str(buf, inner.x + 1, y, 1, "›", pal.acc_bold().bg(pal.s2));
+            select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
-        let base = if sel { pal.ink().bg(pal.s2) } else { pal.ink() };
-        put_str(
-            buf,
-            inner.x + 3,
-            y,
-            16,
-            k,
-            if sel {
-                base.add_modifier(ratatui::style::Modifier::BOLD)
-            } else {
-                base
-            },
-        );
-        put_str(
-            buf,
-            inner.x + 21,
-            y,
-            inner.width.saturating_sub(24),
-            v,
-            if sel { pal.acc().bg(pal.s2) } else { pal.acc() },
-        );
+        put_str(buf, inner.x + 3, y, 16, k, if sel { pal.ink_bold() } else { pal.ink() });
+        put_str(buf, inner.x + 21, y, inner.width.saturating_sub(24), v, pal.acc());
     }
     let mut y = inner.y + PREFERENCES.len() as u16 + 2;
     put_str(buf, inner.x + 2, y, 16, "styles", pal.ink_bold());

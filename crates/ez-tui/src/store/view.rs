@@ -7,6 +7,7 @@ use ez_protocol::{ChangedFile, MemberState, ModelId, TokenUsage};
 use crate::prompt::paste::PasteTag;
 use crate::screens::DrawnItems;
 use crate::store::{Changes, PendingApproval, RewindPoint, TodoItem, TranscriptItem};
+use crate::theme::Hue;
 
 /// What a session nobody has written in is called.
 pub const UNTITLED: &str = "new session";
@@ -142,6 +143,17 @@ impl SessionView {
     /// Whether a turn is running or waiting for the user.
     pub fn is_busy(&self) -> bool {
         self.member_state != MemberState::Idle
+    }
+
+    /// The colour of what it is doing. `None` while it does nothing.
+    pub fn hue(&self) -> Option<Hue> {
+        match self.member_state {
+            _ if self.pending_approval.is_some() => Some(Hue::Acc),
+            MemberState::Idle => None,
+            MemberState::Thinking => Some(Hue::Vio),
+            MemberState::Tool => Some(Hue::Ok),
+            MemberState::NeedsYou => Some(Hue::Acc),
+        }
     }
 
     /// Whether the session waits for the user.

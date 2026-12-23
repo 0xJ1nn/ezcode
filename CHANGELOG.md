@@ -67,5 +67,6 @@ version and date, and its text becomes the GitHub release notes.
 - The mode and the model sit in the prompt's bottom edge, on Home too, and the mode menu opens just above them. The other bar styles are still in Settings. (#164)
 - `ez` takes less room: about a quarter less memory in use, less than half right after the daily model list is read, and a program file a third smaller. (#166)
 - A waiting `ez` uses no CPU, new text shows up twice as often, fast scrolling no longer piles up, and a frame is never shown half drawn. (#168)
+- The screen has light and colour: panes in their own hue, lit from the top, a light running around the conversation while `ez` works, lit tabs, rows, keys and gauges. `ez mono` and 16 colours stay plain. (#170)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

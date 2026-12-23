@@ -1,9 +1,9 @@
 //! Shared helpers for element style snapshot tests.
 
 use ez_core::{Look, Motion};
-use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_segs_on, put_str, tint_rect};
+use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_str, tint_rect};
 use ez_tui::styles::bar::Dial;
-use ez_tui::styles::tabs::Tab;
+use ez_tui::styles::tabs::{Doing, Tab};
 use ez_tui::styles::tokens::TokenView;
 use ez_tui::styles::tools::{Mark, Surface, Tone, ToolLine, ToolView};
 use ez_tui::theme::{Hue, Palette};
@@ -53,20 +53,13 @@ pub fn render_blocks(buf: &mut Buffer, area: Rect, blocks: &[Block], pal: Palett
         }
         match block {
             Block::Line(line) => {
-                let pad = line.pad.min(area.width / 2);
-                put_segs_on(
-                    buf,
-                    area.x + pad,
-                    y,
-                    area.width.saturating_sub(pad * 2),
-                    &line.segs,
-                    None,
-                    pal.bg,
-                );
                 if let Some(bg) = line.bg {
                     let from = line.from.min(area.width);
                     tint_rect(buf, Rect::new(area.x + from, y, area.width.saturating_sub(from), 1), bg);
                 }
+                let pad = line.pad.min(area.width / 2);
+                let width = area.width.saturating_sub(pad * 2);
+                put_segs(buf, area.x + pad, y, width, &line.segs);
             }
             Block::Rule(rule) => draw_rule(buf, area, y, rule, pal),
             Block::Frame(frame) => {
@@ -115,6 +108,7 @@ fn draw_rule(buf: &mut Buffer, area: Rect, y: u16, rule: &RuleLine, pal: Palette
 pub fn sample_tab(cur: bool, n: usize, mark: char, hue: Hue) -> Tab {
     let text = if cur { "billing webhooks" } else { "docs for webhooks" };
     Tab {
+        doing: Doing::Waits,
         index: n - 1,
         id: format!("s-{n}"),
         text: text.to_owned(),

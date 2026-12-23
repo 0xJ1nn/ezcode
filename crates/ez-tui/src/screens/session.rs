@@ -1,9 +1,10 @@
 //! Adaptive main Session workspace: tabs, transcript, prompt, bottom bar and inspector.
 
+use ez_core::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{ScrollMetrics, put_str, rounded_box, scrollbar};
+use crate::kit::{Pane, ScrollMetrics, around, fill, frame, glow, put_right, put_str, scrollbar};
 use crate::layout::{LEFT_WIDTH, RIGHT_WIDTH, SizeTier};
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_session_header};
@@ -13,7 +14,7 @@ use crate::screens::transcript_view::draw_transcript;
 use crate::screens::{find, inspector, queue_dock};
 use crate::store::{AppState, SavedSession};
 use crate::styles::{DrawCtx, bar, tabs};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Renders the adaptive Session workspace at narrow, medium, or wide width.
 pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -60,7 +61,17 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     };
     let turns = state.view.turns().max(1);
     let turn_label = format!("turn {turns}");
-    let inner = rounded_box(buf, tbox, tab_edge, pal.ink(), &[], &[(&turn_label, pal.dim())]);
+    let inner = Rect::new(tbox.x + 1, tbox.y + 1, tbox.width.saturating_sub(2), tbox.height - 2);
+    fill(buf, tbox, pal.canvas());
+    let hue = state.view.hue();
+    glow(buf, inner, hue.unwrap_or(Hue::Acc), 0.07, pal);
+    frame(buf, tbox, tab_edge);
+    let words = [(" ", pal.text()), (turn_label.as_str(), pal.dim()), (" ", pal.text())];
+    put_right(buf, tbox.right().saturating_sub(2), tbox.y, &words);
+    if let Some(hue) = hue {
+        let tick = (state.motion == Motion::Full).then_some(state.tick_ms);
+        around(buf, tbox, hue, tick, pal);
+    }
     {
         let mut ctx = DrawCtx {
             buf,
@@ -87,15 +98,15 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         // Drawn after the transcript, which counts the matches.
         find::draw_box(buf, find_row, find, pal);
     }
-    scrollbar(
-        buf,
-        tbox.right() - 1,
-        inner.y,
-        inner.height,
-        ScrollMetrics { total, view, off },
-        pal,
-    );
     if state.view.scroll > 0 {
+        scrollbar(
+            buf,
+            tbox.right() - 1,
+            inner.y,
+            inner.height,
+            ScrollMetrics { total, view, off },
+            pal,
+        );
         let label = " ↓ jump to latest ";
         let len = label.chars().count() as u16;
         let x = tbox.x + tbox.width.saturating_sub(len) / 2;
@@ -142,14 +153,9 @@ fn draw_earlier(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette
         .cloned()
         .collect();
     let rows = earlier.len().max(1) as u16;
-    let inner = rounded_box(
-        buf,
-        Rect::new(area.x, area.y, area.width, rows + 2),
-        pal.line(),
-        pal.ink(),
-        &[("earlier", pal.ink_bold())],
-        &[("all", pal.dim())],
-    );
+    let inner = Pane::new(Hue::Vio, &[("earlier", pal.ink_bold())])
+        .right(&[("all", pal.dim())])
+        .draw(buf, Rect::new(area.x, area.y, area.width, rows + 2), pal);
     state.add_hit(Rect::new(area.right().saturating_sub(6), area.y, 5, 1), "header:folder");
     if earlier.is_empty() {
         put_str(buf, inner.x + 1, inner.y, inner.width, "none yet", pal.dim());

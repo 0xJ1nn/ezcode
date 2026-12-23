@@ -2,7 +2,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 
 use crate::prompt::PromptLayout;
 use crate::prompt::wrap::char_width;
@@ -16,8 +16,6 @@ pub(super) struct Painter<'a> {
     pub area: Rect,
     /// Active palette.
     pub pal: Palette,
-    /// What the text sits on.
-    pub surface: Color,
 }
 
 impl Painter<'_> {
@@ -47,8 +45,8 @@ impl Painter<'_> {
             let token = tokens.get(index).copied().flatten();
             let style = match token {
                 Some(_) => self.pal.cyan().bg(self.pal.s3),
-                None if named[index] => self.pal.cyan().bg(self.surface),
-                None => self.pal.ink().bg(self.surface),
+                None if named[index] => self.pal.cyan(),
+                None => self.pal.ink(),
             };
             self.cell(x, y, *ch, width, style);
             if let Some(token) = token {
@@ -74,7 +72,7 @@ impl Painter<'_> {
             Some(ch) if !ch.is_whitespace() => {
                 self.cell(x, y, *ch, char_width(*ch).max(1) as u16, self.pal.acc_rev());
             }
-            _ => self.cell(x, y, '▌', 1, self.pal.acc().bg(self.surface)),
+            _ => self.cell(x, y, '▌', 1, self.pal.acc()),
         }
     }
 

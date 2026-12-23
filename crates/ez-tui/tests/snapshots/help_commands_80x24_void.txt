@@ -1,4 +1,4 @@
- ◧  ›ez  demo                                                                 ◨ 
+ ◧   ›ez   demo                                                               ◨ 
  ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
 ╭│                                                                            │╮
 ││  Commands   Shortcuts                                                      ││

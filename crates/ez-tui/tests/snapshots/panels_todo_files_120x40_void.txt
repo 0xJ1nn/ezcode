@@ -1,6 +1,6 @@
- ◧  ›ez▌ ~/checkout                                                                                                   ◨ 
-  ⠋ add billing webhooks ×    +                                                          ╭─ now · working ─────────────╮
-╭─━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
+ ◧   ›ez ▌ ~/checkout                                                                                                 ◨ 
+  ⠋ add billing webhooks ×    +                                                          ╭─ now  working ──────────────╮
+╭━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
 │                                                                                       │╰─────────────────────────────╯
 │   › add billing webhooks                                                              │╭─ todo ───────────── 1 of 3 ─╮
 │                                                                                       ││ ✓ verify the signature      │

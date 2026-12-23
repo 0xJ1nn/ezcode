@@ -4,11 +4,11 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::input::actions::filtered_sessions;
-use crate::kit::{put_center, put_segs, rounded_box};
+use crate::kit::{Pane, field, put_center};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Renders the full Sessions manager and search screen (`^s`).
 pub fn draw_sessions(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -25,26 +25,13 @@ pub fn draw_sessions(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         state,
         pal,
     );
-    let inner = rounded_box(
+    let inner = Pane::new(Hue::Vio, &[("sessions", pal.ink_bold())]).draw(
         buf,
         Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("sessions", pal.ink_bold())],
-        &[],
+        pal,
     );
-    let ph = if state.query.is_empty() {
-        "search sessions"
-    } else {
-        state.query.as_str()
-    };
-    put_segs(
-        buf,
-        inner.x + 2,
-        inner.y + 1,
-        inner.width.saturating_sub(4),
-        &[("▕ ", pal.line()), (ph, pal.dim()), ("▌ ▏", pal.acc())],
-    );
+    let row = Rect::new(inner.x + 1, inner.y + 1, 44.min(inner.width.saturating_sub(2)), 1);
+    field(buf, row, &state.query, "search sessions", pal);
     let list = filtered_sessions(state);
     if list.is_empty() {
         put_center(

@@ -4,10 +4,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::commands::filter_commands;
-use crate::kit::{dim_backdrop, put_center, put_right, put_segs, put_str, rounded_box, select_row};
+use crate::kit::{Depth, Pane, dim_backdrop, field, put_center, put_right, put_str, select_row};
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 pub(crate) fn center_dialog(buf: &mut Buffer, area: Rect, w: u16, h: u16, title: &str, pal: Palette) -> Rect {
     dim_backdrop(buf, pal);
@@ -15,43 +15,18 @@ pub(crate) fn center_dialog(buf: &mut Buffer, area: Rect, w: u16, h: u16, title:
     let dh = h.min(area.height.saturating_sub(2)).max(6);
     let x = area.x + area.width.saturating_sub(dw) / 2;
     let y = area.y + area.height.saturating_sub(dh) / 2;
-    rounded_box(
-        buf,
-        Rect::new(x, y, dw, dh),
-        pal.ink(),
-        pal.ink(),
-        &[(title, pal.ink_bold())],
-        &[("esc", pal.ink_bold()), (" close", pal.dim())],
-    )
+    Pane::new(Hue::Vio, &[(title, pal.ink_bold())])
+        .right(&[("esc", pal.ink_bold()), (" close", pal.dim())])
+        .depth(Depth::Raised)
+        .draw(buf, Rect::new(x, y, dw, dh), pal)
 }
 
 /// Renders the searchable Command palette overlay (`^p`).
 pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_behind(buf, area, state, pal);
     let inner = center_dialog(buf, area, 76, 28, "commands", pal);
-    let ph = if state.query.is_empty() {
-        "type a command"
-    } else {
-        state.query.as_str()
-    };
-    put_segs(
-        buf,
-        inner.x + 1,
-        inner.y,
-        inner.width.saturating_sub(2),
-        &[
-            ("▕ ", pal.line()),
-            (
-                ph,
-                if state.query.is_empty() {
-                    pal.dim()
-                } else {
-                    pal.ink_bold()
-                },
-            ),
-            ("▌ ▏", pal.acc()),
-        ],
-    );
+    let row = Rect::new(inner.x + 1, inner.y, inner.width.saturating_sub(2), 1);
+    field(buf, row, &state.query, "type a command", pal);
     let cmds = filter_commands(&state.query);
     if cmds.is_empty() {
         put_center(
@@ -70,12 +45,7 @@ pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         if idx == sel {
             select_row(buf, inner.x + 1, y, inner.width.saturating_sub(1), pal);
         }
-        let label_style = if idx == sel {
-            pal.ink_bold().bg(pal.s2)
-        } else {
-            pal.ink()
-        };
-        let key_style = if idx == sel { pal.dim().bg(pal.s2) } else { pal.dim() };
+        let label_style = if idx == sel { pal.ink_bold() } else { pal.ink() };
         put_str(
             buf,
             inner.x + 3,
@@ -84,6 +54,6 @@ pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
             cmd.label,
             label_style,
         );
-        put_right(buf, inner.right().saturating_sub(1), y, &[(cmd.key, key_style)]);
+        put_right(buf, inner.right().saturating_sub(1), y, &[(cmd.key, pal.dim())]);
     }
 }

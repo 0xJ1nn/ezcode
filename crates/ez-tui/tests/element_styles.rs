@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use ez_core::{Look, Motion, StyleChoices};
 use ez_protocol::{MemberState, ModelId, TokenUsage};
-use ez_tui::kit::{Block, Line, put_segs};
+use ez_tui::kit::{Block, Line, put_segs, put_str};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ez_tui::styles::DrawCtx;
@@ -34,6 +34,15 @@ fn every_tabs_style_snapshots_at_80_and_120() {
                 let second = sample_tab(false, 2, '·', Hue::Line);
                 first.x = 2;
                 first.y = 1;
+                // The edge of the pane under the tabs, which some styles draw on.
+                put_str(
+                    ctx.buf,
+                    0,
+                    1 + style.rows(),
+                    width,
+                    &"─".repeat(usize::from(width)),
+                    pal.rule(),
+                );
                 style.draw(&mut ctx, &first);
                 let mut other = second;
                 other.x = 2 + style.size(&first) + style.gap();

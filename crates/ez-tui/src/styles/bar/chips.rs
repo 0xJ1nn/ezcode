@@ -6,7 +6,7 @@ use ratatui::style::{Modifier, Style};
 use crate::kit::put_str;
 use crate::styles::DrawCtx;
 use crate::styles::bar::{BarLook, Dial};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Chips bar style.
 pub struct Chips;
@@ -39,6 +39,13 @@ impl BarLook for Chips {
 }
 
 fn styles(dial: &Dial, pal: Palette) -> (Style, Style) {
+    if pal.is_lit() {
+        // The mode says how much ez may do, so its light is the strongest.
+        let (hue, k) = dial.hue.map_or((Hue::Cyan, 0.22), |hue| (hue, 0.4));
+        let (color, bg) = (pal.hue_color(hue), pal.glow(hue, k));
+        let word = if dial.hue.is_some() { color } else { pal.ink };
+        return (pal.fg(word).bg(bg).add_modifier(Modifier::BOLD), pal.fg(color).bg(bg));
+    }
     match dial.hue {
         Some(hue) => {
             let color = pal.hue_color(hue);

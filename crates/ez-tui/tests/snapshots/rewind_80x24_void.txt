@@ -1,4 +1,4 @@
- ◧  ›ez  checkout                                                             ◨ 
+ ◧   ›ez   checkout                                                           ◨ 
  ╭─ rewind ─────────────────────────────────────────────────────── esc close ─╮ 
 ╭│                                                                            │╮
 ││ turns                                                                      ││
