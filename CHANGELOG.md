@@ -86,6 +86,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, which you start with `/` and their name. It shows the list and asks first. The files of the other tools stay as they are. (#206)
 - The model picker lists the models that Ollama and LM Studio have installed, with the context window their servers report. "Local only" uses one of them, and the Providers screen shows LM Studio. (#207)
 - The landing page leads with what `ez` does for you, and its menu button no longer covers the text on phones. (#213)
+- An install script downloads the newest release for your system, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
 - On a Linux system without certificates, `ez` names the package to install instead of saying `builder error`, and the web tool no longer ends the program. (#216)
 - The model picker lists the models of the providers `ez` can connect to, and those with a key come first. Models on Amazon Bedrock use the Bedrock key, "Fast and cheap" is DeepSeek's current model, and `/login` shows which providers have a key. (#225)
 

@@ -2,9 +2,10 @@
 
 Layer 3, the benchmark harness measuring real startup time, frame render latency, memory footprint, and side-by-side comparisons against installed coding CLIs.
 
-## Two commands
+## Three commands
 
-- `ez-bench [path to ez]` measures start time, memory and frame times.
+- `ez-bench [path to ez]` measures the start time and memory of `ez --version` and of the other tools.
+- `ez-bench speed [path to ez]` opens `ez` in a pseudo-terminal with a home folder of its own, and compares four measurements with their targets in `speed.rs`: the first frame, the time from key to screen, CPU use while it waits, and memory with a long session open. It fails when `ez` misses a target. `cargo xtask check` runs it on a release build, since a debug build is much slower.
 - `ez-bench tasks` gives the tasks in `tasks/` to `ez`, Claude Code, Codex and opencode, and reports for each run whether it passed, its time, requests, tokens and cost. `ez-bench tasks --help` lists the options. It needs the sandbox of macOS.
 
 What makes the tools comparable:
