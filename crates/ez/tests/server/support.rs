@@ -100,6 +100,17 @@ impl Home {
         Ok(String::from_utf8(stdout)?)
     }
 
+    /// Waits for the server a terminal started to end by itself.
+    pub fn stopped(&self) -> Fallible {
+        let since = Instant::now();
+        while !self.run(&["server"])?.contains("is not running") {
+            if since.elapsed() > PATIENCE {
+                return Err("the server is still there".into());
+            }
+        }
+        Ok(())
+    }
+
     /// Starts a server and waits for its word that it listens.
     pub fn serve(&self, program: &Path) -> Fallible<Server> {
         let mut child = self
@@ -118,7 +129,7 @@ impl Home {
 
     /// Opens a window as this version of ez does.
     pub fn window(&self) -> Fallible<Window> {
-        self.window_of(1, 0)
+        self.window_of(2, 0)
     }
 
     /// Opens a window of an ez that speaks `wire` and was written at `stamp`.
@@ -134,7 +145,7 @@ impl Home {
         writeln!(stream, "{hello}\n{start}")?;
         let mut lines = BufReader::new(stream.try_clone()?).lines();
         let welcome: Value = serde_json::from_str(&lines.next().ok_or("no welcome")??)?;
-        assert_eq!(welcome["wire"], 1);
+        assert_eq!(welcome["wire"], 2);
         let (sender, news) = channel();
         std::thread::spawn(move || {
             for line in lines.map_while(Result::ok) {
@@ -281,6 +292,11 @@ impl Model {
         self.asked
             .recv_timeout(PATIENCE)
             .map_err(|_| "the model was not asked".into())
+    }
+
+    /// Whether no request came that the test has not seen.
+    pub fn asked_nothing(&self) -> bool {
+        self.asked.try_recv().is_err()
     }
 }
 

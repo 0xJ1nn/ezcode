@@ -72,6 +72,11 @@ impl Runner {
             // A turn can change the branch, and so can the user between turns.
             let branch = branch(&self.session.cwd);
             self.live.send(&UiUpdate::Branch(self.session.id.clone(), branch));
+            if actions.is_closed() && actions.is_empty() {
+                // The host has what is left of the queue. Whatever else was put off is still done.
+                self.held = true;
+                self.later.retain(|action| !is_work(action));
+            }
             let action = match self.next() {
                 Some(action) => action,
                 None => {
@@ -82,15 +87,7 @@ impl Runner {
                     }
                 }
             };
-            worked |= matches!(
-                action,
-                SessionAction::Prompt(_)
-                    | SessionAction::Steer(_)
-                    | SessionAction::SteerNow(_)
-                    | SessionAction::Run(_)
-                    | SessionAction::Retry
-                    | SessionAction::Compact
-            );
+            worked |= is_work(&action);
             self.take(action, &mut actions).await;
         }
     }
@@ -127,6 +124,7 @@ impl Runner {
             SessionAction::RewindTo(turn) => {
                 self.session.rewind(turn);
             }
+            SessionAction::StopAll => self.live.clear_queue(),
             // The turn they were meant for has ended.
             SessionAction::Approve(..) | SessionAction::Cancel => {}
         }
@@ -153,6 +151,10 @@ impl Runner {
                 note = &mut turn => break note,
                 action = actions.recv(), if open => match action {
                     Some(SessionAction::Cancel) => cancel.cancel(),
+                    Some(SessionAction::StopAll) => {
+                        cancel.cancel();
+                        stop_waiting(&mut self.later, &live);
+                    }
                     Some(SessionAction::Approve(number, reply)) => live.answer(number, reply),
                     // Sent from a window that did not know yet that a turn runs.
                     Some(SessionAction::Prompt(text) | SessionAction::Queue(text)) => live.enqueue(text),
@@ -199,6 +201,10 @@ impl Runner {
                 () = &mut run => break,
                 action = actions.recv(), if open => match action {
                     Some(SessionAction::Cancel) => cancel.cancel(),
+                    Some(SessionAction::StopAll) => {
+                        cancel.cancel();
+                        stop_waiting(&mut self.later, &self.live);
+                    }
                     Some(SessionAction::ListChanges) => files.send_changes(),
                     Some(SessionAction::ListFiles) => files.send_files(),
                     Some(SessionAction::Prompt(text) | SessionAction::Queue(text)) => self.live.enqueue(text),
@@ -242,6 +248,25 @@ impl Runner {
             }
         }
     }
+}
+
+/// Whether an action keeps a session busy, and is not just a change to how it works.
+const fn is_work(action: &SessionAction) -> bool {
+    matches!(
+        action,
+        SessionAction::Prompt(_)
+            | SessionAction::Steer(_)
+            | SessionAction::SteerNow(_)
+            | SessionAction::Run(_)
+            | SessionAction::Retry
+            | SessionAction::Compact
+    )
+}
+
+/// Forgets the work that waits for the end of what runs now.
+fn stop_waiting(later: &mut VecDeque<SessionAction>, live: &Live) {
+    later.retain(|action| !is_work(action));
+    live.clear_queue();
 }
 
 /// Tells the screen about the project's files, also while a turn holds the session.

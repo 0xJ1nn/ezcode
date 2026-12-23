@@ -203,6 +203,7 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             }
         }
         UiUpdate::Left(ids) => state.open_left(&ids),
+        UiUpdate::Background(on) => state.background = on,
         UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
         UiUpdate::Sessions(sessions) => {
             state.sessions = sessions;

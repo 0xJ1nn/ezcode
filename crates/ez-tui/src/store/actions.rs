@@ -60,6 +60,8 @@ pub enum SessionAction {
     Retry,
     /// Stop the running turn.
     Cancel,
+    /// Stop the running turn and forget everything that waits for its end.
+    StopAll,
     /// Work out what the session changed, file by file.
     ListChanges,
     /// Work out what going back to each turn would do.
@@ -152,6 +154,9 @@ pub enum UiUpdate {
     },
     /// The saved sessions, the last used first.
     Sessions(Vec<SavedSession>),
+    /// Whether a background server runs the sessions. Said by the window's own process.
+    #[serde(skip)]
+    Background(bool),
     /// Refreshed `ez doctor` rows. They are about this terminal, so they stay in its process.
     #[serde(skip)]
     DoctorRows(Vec<(String, String, &'static str, String)>),

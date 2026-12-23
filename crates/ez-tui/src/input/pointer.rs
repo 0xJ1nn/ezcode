@@ -163,6 +163,15 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         return;
     }
+    if let Some(index) = target
+        .strip_prefix("quit:")
+        .and_then(|index| index.parse::<usize>().ok())
+    {
+        if let Some(choice) = state.leaving_choices().get(index) {
+            state.leave(*choice);
+        }
+        return;
+    }
     if target == "rewind:go" {
         activate_rewind(state);
         return;

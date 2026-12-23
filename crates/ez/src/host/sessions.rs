@@ -25,11 +25,14 @@ pub(super) struct Slot {
     /// Until the host has read that it rests. A turn that ends as its window closes was at work when
     /// the window closed, whichever thread is faster.
     pub(super) at_work: bool,
+    /// Whether the last word was to stop everything. Such a session does not open by itself again.
+    stopped: bool,
 }
 
 impl Slot {
     fn tell(&mut self, action: SessionAction) {
         self.at_work = true;
+        self.stopped = matches!(action, SessionAction::StopAll);
         self.live.tell(&self.runner, action);
     }
 }
@@ -38,8 +41,10 @@ impl Slot {
 struct Beginning<'a> {
     id: &'a str,
     folder: &'a Path,
-    events: &'a [Event],
+    events: Vec<Event>,
     queue: Vec<String>,
+    /// What was being written for it, when it is opened and not new.
+    draft: Option<String>,
 }
 
 impl Host {
@@ -90,8 +95,9 @@ impl Host {
             let beginning = Beginning {
                 id,
                 folder: &folder,
-                events: &[],
+                events: Vec::new(),
                 queue: Vec::new(),
+                draft: None,
             };
             self.begin(window, beginning);
         }
@@ -151,25 +157,30 @@ impl Host {
         let beginning = Beginning {
             id,
             folder: &folder,
-            events: &events,
+            events,
             queue: kept.queue,
+            draft: Some(kept.draft),
         };
         self.begin(window, beginning);
-        if let Some(slot) = self.sessions.get(id) {
-            slot.live.join(window, updates, kept.draft, || events);
-        }
     }
 
     /// Starts the runner of a session, with the settings and the environment of a window.
     fn begin(&mut self, window: WindowId, beginning: Beginning<'_>) {
-        let Some(Window { start, address, .. }) = self.windows.get(&window) else {
+        let Some(from) = self.windows.get(&window) else {
             return;
         };
+        let Window {
+            start,
+            address,
+            updates,
+            ..
+        } = from;
         let Beginning {
             id,
             folder,
             events,
             queue,
+            draft,
         } = beginning;
         let cfg = config_for(start, folder);
         let mode = cfg.permissions.mode;
@@ -184,8 +195,13 @@ impl Host {
         let session = if events.is_empty() {
             Session::start(setup)
         } else {
-            Session::resume(setup, events)
+            Session::resume(setup, &events)
         };
+        // Before the runner starts: it may have a queue to send, and the window must not miss any of it.
+        match draft {
+            Some(draft) => live.join(window, updates.clone(), draft, || events),
+            None => live.begin(window, updates.clone()),
+        }
         let runner = Runner::new(
             session,
             address.clone(),
@@ -200,6 +216,7 @@ impl Host {
             runner: sender,
             cwd: folder.to_path_buf(),
             at_work: true,
+            stopped: false,
         };
         self.sessions.insert(id.to_owned(), slot);
     }
@@ -235,7 +252,7 @@ impl Host {
                     cwd: slot.cwd.clone(),
                     draft,
                     queue,
-                    opens: at_work,
+                    opens: at_work && !slot.stopped,
                 };
                 self.shelf.put(id.clone(), kept);
             }
@@ -264,7 +281,7 @@ impl Host {
         if self.sessions.get(id).is_some_and(over)
             && let Some(slot) = self.sessions.remove(id)
         {
-            self.put_back(id, &slot, true);
+            self.put_back(id, &slot, !slot.stopped);
         }
         if worked {
             self.list_sessions();
@@ -274,7 +291,7 @@ impl Host {
     /// Ends every session, and keeps what each still had to do.
     pub(super) fn put_away(&mut self) {
         for (id, slot) in std::mem::take(&mut self.sessions) {
-            self.put_back(&id, &slot, slot.at_work);
+            self.put_back(&id, &slot, slot.at_work && !slot.stopped);
         }
     }
 

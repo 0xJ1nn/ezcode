@@ -1,13 +1,28 @@
 //! `^c` and escape: closing, stopping and leaving.
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_protocol::MemberState;
 
 use crate::commands::CommandId;
 use crate::input::actions::open_setup_step;
-use crate::store::{AppState, Screen, SessionAction};
+use crate::store::{AppState, Leaving, Screen, SessionAction};
 
 /// Presses of `^c`, or of escape, that belong together.
 const TWICE_MS: u64 = 2_000;
+
+/// Keys of the question what to do with running sessions. It takes every key, so none reaches the prompt
+/// behind it.
+pub(super) fn handle_quit_key(state: &mut AppState, key: KeyEvent) {
+    let (choices, picked) = (state.leaving_choices(), state.leaving_index());
+    match key.code {
+        KeyCode::Up => state.leaving = choices[picked.saturating_sub(1)],
+        KeyCode::Down => state.leaving = choices[(picked + 1).min(choices.len() - 1)],
+        KeyCode::Enter => state.leave(choices[picked]),
+        KeyCode::Esc => state.leave(Leaving::Stay),
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => state.leave(Leaving::Stay),
+        _ => {}
+    }
+}
 
 /// `^c` clears what is written, then stops the turn, then quits when pressed again.
 pub(super) fn handle_interrupt(state: &mut AppState) {

@@ -1,0 +1,48 @@
+ ◧   ›ez   ~/checkout                                                                                                                          ● 1 needs you  ◨ 
+╭─ earlier ───────── all ─╮  ⠋ billing webhooks   ● docs for webhooks   · fix flaky test ×    +                                  ╭─ now  ready ────────────────╮
+│ none yet                │╭───────────────────────────────────────────━━━━━━━━━━━━━━━━━━━━──────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
+╰─────────────────────────╯│                                                                                                    │╰─────────────────────────────╯
+                           │   › fix flaky test                                                                                 │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                ╭─ quit ez? ─────────────────────────────────────────────── esc close ─╮            │                               
+                           │                │                                                                      │            │                               
+                           │                │ 2 sessions are still running.                                        │            │                               
+                           │                │                                                                      │            │                               
+                           │                │ ⠋ billing webhooks                                running · 2 queued │            │                               
+                           │                │ ● docs for webhooks                                        needs you │            │                               
+                           │                │                                                                      │            │                               
+                           │                │›keep running in background    ez quits, the sessions continue        │            │                               
+                           │                │ stop and quit                 ez quits, the sessions stop            │            │                               
+                           │                │ stay in ez                    nothing stops, ez stays open           │            │                               
+                           │                │                                                                      │            │                               
+                           │                ╰──────────────────────────────────────────────────────────────────────╯            │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           │                                                                                                    │                               
+                           ╰────────────────────────────────────────────────────────────────────────────────────────────────────╯                               
+                           ╭────────────────────────────────────────────────────────────────────────────────────────────────────╮                               
+                           │ ez › ▌ask for anything                                                                             │                               
+                           ╰─ Build · scripted ─────────────────────────────────────────────────────────────────────────────────╯                               
+                                                                                                                                            / commands   ? help 

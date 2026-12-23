@@ -117,10 +117,7 @@ impl AppState {
                     .push(TranscriptItem::note("summing up the conversation"));
                 self.tell(SessionAction::Compact);
             }
-            CommandId::Quit => {
-                self.screen = Screen::ExitRecap;
-                self.should_quit = true;
-            }
+            CommandId::Quit => self.ask_to_quit(),
         }
     }
 }

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
@@ -60,8 +60,11 @@ impl Terminal {
 
     /// Waits until the screen shows this.
     fn shows(&mut self, text: &str) -> Fallible {
+        let until = Instant::now() + PATIENCE;
         while !self.grid.text().contains(text) {
-            let more = self.output.recv_timeout(PATIENCE);
+            let more = self
+                .output
+                .recv_timeout(until.saturating_duration_since(Instant::now()));
             let more = more.map_err(|_| format!("no `{text}` in:\n{}", self.grid.text()))?;
             more.into_iter().for_each(|byte| self.grid.take(byte));
         }
@@ -103,6 +106,10 @@ impl Grid {
         let Some(mut sequence) = self.sequence.take() else {
             if ch == '\u{1b}' {
                 self.sequence = Some(String::new());
+            } else if ch == '\r' {
+                self.at.1 = 1;
+            } else if ch == '\n' {
+                self.at.0 += 1;
             } else if !ch.is_control() {
                 self.rows.entry(self.at.0).or_default().insert(self.at.1, ch);
                 self.at.1 += 1;
@@ -147,12 +154,40 @@ fn closing_the_terminal_does_not_end_the_work() -> Fallible {
     let mut terminal = Terminal::open(&home, this())?;
     terminal.shows("reading")?;
     terminal.send("/quit")?;
+    terminal.shows("1 session is still running.")?;
+    terminal.keys.write_all(b"\r")?;
+    terminal.shows("stop them ez server stop")?;
     terminal.child.wait()?;
 
     let mut terminal = Terminal::open(&home, this())?;
     terminal.shows("reading")?;
     reply.end("seven")?;
     terminal.shows("seven")?;
+    terminal.close()
+}
+
+#[test]
+fn stop_and_quit_ends_the_work() -> Fallible {
+    let home = Home::new("stopquit")?;
+    let mut terminal = Terminal::open(&home, this())?;
+    terminal.send("count")?;
+    let _reply = home.model.asked()?.begin("reading ")?;
+    terminal.shows("reading")?;
+    terminal.send("and then this")?;
+    terminal.shows("sent when the turn ends")?;
+    terminal.send("/quit")?;
+    terminal.shows("quit ez?")?;
+    terminal.keys.write_all(b"\x1b[B\r")?;
+    terminal.child.wait()?;
+    home.stopped()?;
+    assert!(home.model.asked_nothing());
+
+    let mut terminal = Terminal::open(&home, this())?;
+    terminal.shows("all sessions")?;
+    terminal.shows("count")?;
+    terminal.keys.write_all(b"\r")?;
+    terminal.shows("and then this")?;
+    assert!(home.model.asked_nothing());
     terminal.close()
 }
 

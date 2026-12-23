@@ -80,6 +80,7 @@ The `ez` binary's host runs one task per open session, so sessions work side by 
 On macOS and Linux, the host runs in a separate process, the background server. A turn therefore continues after the terminal that started it closes. `ez -p` and `ez --json` run without the server.
 
 - **Start.** `ez` starts its own binary as the server if none is running. It draws the first screen without waiting for the server. If the server cannot start, and on Windows, the host runs inside the `ez` process and a turn stops when that process exits.
+- **Quitting.** If a session in the window is running when the user quits, `ez` asks whether to keep it running, stop it or stay. `StopAll` stops the turn and removes the work that waits for its end, so nothing more is sent to the model. A terminal that is closed directly cannot ask, and its sessions keep running.
 - **Exit.** The server exits when no window is connected and no turn is running.
 - **Single instance.** The server holds a file lock while it runs. The operating system releases the lock when the process exits for any reason, so no stale lock remains.
 - **Socket.** The server listens on a Unix socket in `~/.local/state/ezcode/server`, a folder that only the user can open. It opens no network port. Messages are JSON, one value per line: a window sends actions, and the server sends updates to draw.

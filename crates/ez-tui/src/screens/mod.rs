@@ -18,6 +18,7 @@ pub mod login;
 pub mod models;
 pub mod onboarding;
 mod queue_dock;
+pub mod quit;
 pub mod recap;
 pub mod rewind;
 pub mod session;
@@ -81,6 +82,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
         Screen::Keys => help::draw_help(buf, area, state, pal),
         Screen::Doctor => doctor::draw_doctor(buf, area, state, pal),
+        Screen::Quit => quit::draw_quit(buf, area, state, pal),
         Screen::ExitRecap => recap::draw_exit_recap(buf, area, state, pal),
     }
     if let Some((msg, sub, is_err)) = state.toast.clone() {
