@@ -1,9 +1,10 @@
 //! The first run chooses nothing for the user and loses nothing they wrote.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::Setting;
+use ez_core::{Look, Motion, PermissionMode, Setting};
 use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
+use ez_tui::commands::filter_commands;
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 
@@ -145,7 +146,7 @@ fn the_quick_starts_buttons_do_what_they_say() {
     assert_eq!(state.screen, Screen::Onboarding);
     press(&mut state, KeyCode::Enter);
     let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("◉ Pick later"), "{step}");
+    assert!(step.contains("● Pick later"), "{step}");
 
     let mut state = fresh();
     write(&mut state, "/setup");
@@ -210,4 +211,54 @@ fn buttons_do_what_their_keys_do_and_a_session_is_deleted_only_when_asked_twice(
     let before = state.look;
     click(&mut state, "setting:0");
     assert_ne!(state.look, before);
+}
+
+#[test]
+fn setup_changes_nothing_when_enter_goes_through_it_and_escape_goes_back() {
+    let mut state = fresh();
+    state.look = Look::Paper;
+    state.default_mode = PermissionMode::Build;
+    state.motion = Motion::Calm;
+    state.open_setup();
+    shots::snapshot_screen("setup_look", &mut state, 120, 40);
+    shots::snapshot_screen("setup_look", &mut state, 80, 24);
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!((state.tab, state.selected), (2, 1), "Build is picked in the third step");
+    shots::snapshot_screen("setup_permissions", &mut state, 120, 40);
+    press(&mut state, KeyCode::Esc);
+    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 1));
+    for _ in 0..4 {
+        press(&mut state, KeyCode::Enter);
+    }
+    assert_eq!(
+        (state.screen, state.look, state.motion),
+        (Screen::Home, Look::Paper, Motion::Calm)
+    );
+    assert_eq!(state.default_mode, PermissionMode::Build);
+
+    state.open_setup();
+    click(&mut state, "setup:2");
+    click(&mut state, "key:next");
+    assert_eq!((state.look, state.tab), (Look::Mono, 1));
+}
+
+#[test]
+fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
+    let mut state = fresh();
+    state.screen = Screen::Palette;
+    state.selected = 0;
+    shots::snapshot_screen("commands", &mut state, 120, 40);
+    let count = filter_commands("").len();
+    for index in 0..count {
+        state.selected = index;
+        let rows = frame::rows(&mut state, 100, 24).join("\n");
+        assert!(rows.contains(filter_commands("")[index].label), "{index}");
+    }
+    press(&mut state, KeyCode::Down);
+    let _ = frame::rows(&mut state, 100, 24);
+    assert_eq!(state.selected, count - 1, "the end of the list is the end");
+    write(&mut state, "usage");
+    click(&mut state, "command:0");
+    assert_eq!(state.screen, Screen::Usage);
 }

@@ -76,5 +76,6 @@ version and date, and its text becomes the GitHub release notes.
 - Times from a minute up read in minutes, such as `5m 4s`. (#180)
 - Pages and panels stand on a plain background, as Home does; only their elements have colour. (#182)
 - `ez` is tested on Linux. Where there is no keyring, it says what to install or which variable to set. Notices and problems in Doctor show their whole text. (#184)
+- Setup asks only what it can change, shows all four modes, starts from your present choices and goes back a step with escape. The command list has groups and scrolls, so every command can be seen and clicked. (#185)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

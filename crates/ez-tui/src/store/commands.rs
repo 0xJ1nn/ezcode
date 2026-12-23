@@ -87,8 +87,7 @@ impl AppState {
                 self.tab = 0;
             }
             CommandId::Setup => {
-                self.screen = Screen::Onboarding;
-                self.tab = 0;
+                self.open_setup();
             }
             CommandId::Doctor => {
                 self.screen = Screen::Doctor;

@@ -3,6 +3,7 @@
 use ez_core::Setting;
 use ez_protocol::{Event, MemberState};
 
+use crate::input::actions::open_setup_step;
 use crate::store::events::Now;
 use crate::store::sending::start_with;
 use crate::store::{AppState, Screen, SessionView, TranscriptItem, UiAction};
@@ -67,6 +68,12 @@ impl AppState {
         for (id, text) in next {
             self.push_action(UiAction::Session(id, start_with(text)));
         }
+    }
+
+    /// Opens setup at its first step, with the present choices picked.
+    pub fn open_setup(&mut self) {
+        self.screen = Screen::Onboarding;
+        open_setup_step(self, 0);
     }
 
     /// Fills an open tab with what the session has done before.

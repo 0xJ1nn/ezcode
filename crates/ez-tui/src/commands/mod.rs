@@ -251,7 +251,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::Usage,
         group: CommandGroup::Models,
-        label: "usage and limits",
+        label: "usage",
         key: "alt+u",
         click_target: "stage:cost",
         slash: "/usage",
