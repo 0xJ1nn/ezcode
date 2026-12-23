@@ -1,6 +1,6 @@
 //! Which models and providers there are to pick from.
 
-use ez_models::ModelEntry;
+use ez_models::{Catalog, ModelEntry};
 
 use crate::input::actions::PROVIDERS;
 use crate::store::{AppState, Screen};
@@ -27,17 +27,7 @@ impl AppState {
 
     /// The models that fit what is written in the picker. Every word has to be in the name.
     pub fn models_found(&self) -> Vec<&ModelEntry> {
-        let words: Vec<String> = self
-            .query
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        let fits = |entry: &&ModelEntry| {
-            let name = format!("{}/{} {}", entry.provider, entry.id, entry.label).to_lowercase();
-            words.iter().all(|word| name.contains(word))
-        };
-        self.catalog.entries.values().filter(fits).collect()
+        matching(&self.catalog, &self.query)
     }
 
     /// The providers a key can be added for: the known ones, and the one in the config.
@@ -77,4 +67,17 @@ impl AppState {
         self.query.clear();
         true
     }
+}
+
+/// The entries whose name has every word of `query` in it. There are thousands, so call it once a frame.
+pub fn matching<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a ModelEntry> {
+    let query = query.to_lowercase();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let fits = |entry: &&ModelEntry| {
+        words.is_empty() || {
+            let name = format!("{}/{} {}", entry.provider, entry.id, entry.label).to_lowercase();
+            words.iter().all(|word| name.contains(word))
+        }
+    };
+    catalog.entries.values().filter(fits).collect()
 }

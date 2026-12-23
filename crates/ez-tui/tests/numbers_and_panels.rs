@@ -5,7 +5,7 @@ use ez_core::Setting;
 use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId, TokenUsage};
 use ez_tui::input::handle_mouse;
-use ez_tui::screens::setup_doctor::format_exit_recap;
+use ez_tui::screens::recap::format_exit_recap;
 use ez_tui::store::{AppState, Screen, UiAction};
 
 mod frame;
@@ -126,7 +126,10 @@ fn the_context_screen_shows_what_fills_it() {
     replied(&mut state, 9_000, 3_000, 200);
     state.screen = Screen::Context;
     let text = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(text.contains("instructions") && text.contains("about 12.2k"), "{text}");
+    assert!(
+        text.contains("instructions") && text.contains("about, in tokens") && text.contains("12.2k"),
+        "{text}"
+    );
     assert!(text.contains("you") && text.contains("1 message"), "{text}");
 }
 

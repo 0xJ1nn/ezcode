@@ -1,10 +1,12 @@
 //! Top-level screen dispatcher rendering any `Screen` into a ratatui buffer.
 
 pub mod context;
+mod context_parts;
 pub mod dialogs;
 pub mod dialogs_sessions;
 pub mod diff;
 mod diff_rows_view;
+pub mod doctor;
 mod drawn;
 mod find;
 pub mod header;
@@ -15,31 +17,51 @@ mod inspector;
 pub mod login;
 pub mod models;
 mod queue_dock;
+pub mod recap;
 pub mod rewind;
 pub mod session;
 mod session_rows;
 pub mod settings;
-pub mod setup_doctor;
 pub mod tools;
 pub mod transcript_approval;
 mod transcript_items;
 pub mod transcript_view;
+pub mod usage;
 
 pub use drawn::DrawnItems;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{fill, toast};
+use crate::kit::{fill, put_str, toast};
 use crate::store::{AppState, Screen};
 use crate::theme::Palette;
+
+/// Whether a page has the least room it can be drawn in. A session and Home show what they can in any.
+const fn fits(area: Rect, screen: Screen) -> bool {
+    matches!(screen, Screen::Session | Screen::Home) || (area.width >= 20 && area.height >= 8)
+}
 
 /// Renders the active `state.screen` into `buf` and refreshes `state.hits`.
 pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     state.hits.clear();
     state.viewport_width = area.width;
     state.viewport_height = area.height;
+    if area.is_empty() {
+        return;
+    }
     let pal = Palette::for_look(state.look);
     fill(buf, area, pal.canvas());
+    if !fits(area, state.screen) {
+        put_str(
+            buf,
+            area.x,
+            area.y,
+            area.width,
+            "›ez  this page needs a larger window",
+            pal.dim(),
+        );
+        return;
+    }
     match state.screen {
         Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
         Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),
@@ -52,13 +74,13 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
         Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
         Screen::Diff => diff::draw_diff(buf, area, state, pal),
-        Screen::Usage => tools::draw_usage(buf, area, state, pal),
+        Screen::Usage => usage::draw_usage(buf, area, state, pal),
         Screen::Context => context::draw_context(buf, area, state, pal),
         Screen::Settings => settings::draw_settings(buf, area, state, pal),
         Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
         Screen::Keys => help::draw_help(buf, area, state, pal),
-        Screen::Doctor => setup_doctor::draw_doctor(buf, area, state, pal),
-        Screen::ExitRecap => setup_doctor::draw_exit_recap(buf, area, state, pal),
+        Screen::Doctor => doctor::draw_doctor(buf, area, state, pal),
+        Screen::ExitRecap => recap::draw_exit_recap(buf, area, state, pal),
     }
     if let Some((msg, sub, is_err)) = state.toast.clone() {
         let (mark, style) = if is_err {

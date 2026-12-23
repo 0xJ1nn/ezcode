@@ -164,6 +164,11 @@ impl Beam<'_> {
 
 /// A gauge: the full part runs through hues, the rest is a faint track of the same. Other looks get the plain meter.
 pub fn gauge(share: f64, cells: usize, hues: &[Hue], pal: Palette) -> Segs {
+    gauge_with('▆', share, cells, hues, pal)
+}
+
+/// The same drawn with another sign, such as a line for two gauges close to each other.
+pub fn gauge_with(sign: char, share: f64, cells: usize, hues: &[Hue], pal: Palette) -> Segs {
     if !pal.is_lit() {
         return meter_segs(share, cells, pal);
     }
@@ -173,7 +178,7 @@ pub fn gauge(share: f64, cells: usize, hues: &[Hue], pal: Palette) -> Segs {
     let beam = |k| Beam {
         hues,
         k,
-        sign: '▆',
+        sign,
         travel: Travel::STILL,
     };
     let mut segs = beam(1.0).segs(cells, pal);

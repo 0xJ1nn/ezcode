@@ -13,7 +13,7 @@ pub use pointer::handle_mouse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::commands::{CommandId, find_slash};
-use crate::input::actions::{advance_onboarding, handle_screen_key};
+use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt};
 use crate::input::find::handle_find_key;
 use crate::input::leaving::{handle_escape, handle_interrupt};
 use crate::modes::MODES;
@@ -34,7 +34,10 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         return;
     }
     if key.modifiers.contains(KeyModifiers::ALT) {
-        handle_alt_key(state, key);
+        // The Sessions screen has its own use for some of these.
+        if state.screen != Screen::Sessions || !handle_session_alt(state, key) {
+            handle_alt_key(state, key);
+        }
         return;
     }
     if state.screen == Screen::Session && handle_find_key(state, key) {

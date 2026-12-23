@@ -5,14 +5,23 @@ use crate::store::{AppState, SessionView};
 impl AppState {
     /// How many tokens the model on screen can hold.
     pub fn context_window(&self) -> Option<u64> {
-        let size = self.catalog.get(&self.view.model)?.context_window;
-        (size > 0).then_some(size)
+        self.window_of(&self.view)
     }
 
     /// How full the context is, from 0 to 1. Unknown before the first reply and for an unknown model.
     pub fn context_share(&self) -> Option<f64> {
-        let window = self.context_window()?;
-        let used = Some(self.view.context_tokens).filter(|used| *used > 0)?;
+        self.share_of(&self.view)
+    }
+
+    fn window_of(&self, view: &SessionView) -> Option<u64> {
+        let size = self.catalog.get(&view.model)?.context_window;
+        (size > 0).then_some(size)
+    }
+
+    /// The same for any open session.
+    pub fn share_of(&self, view: &SessionView) -> Option<f64> {
+        let window = self.window_of(view)?;
+        let used = Some(view.context_tokens).filter(|used| *used > 0)?;
         Some((used as f64 / window as f64).min(1.0))
     }
 }

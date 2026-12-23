@@ -95,7 +95,12 @@ fn draw_words(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
     put_right(buf, area.x + area.width, area.y, &right);
     if has_error {
         state.add_hit(
-            Rect::new(area.x + area.width - right_len, area.y, 18.min(right_len), 1),
+            Rect::new(
+                (area.x + area.width).saturating_sub(right_len),
+                area.y,
+                18.min(right_len),
+                1,
+            ),
             "models:login",
         );
     }

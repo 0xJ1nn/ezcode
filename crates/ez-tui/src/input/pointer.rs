@@ -1,13 +1,13 @@
 //! Clicks and the wheel.
 
-use crossterm::event::{MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use ez_core::{Setting, WhileWorking};
 use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
-use crate::input::actions::{activate_model_selection, activate_rewind, advance_onboarding};
+use crate::input::actions::{activate_model_selection, activate_rewind, advance_onboarding, toggle_setting};
 use crate::input::diff::{handle_diff_click, scroll};
-use crate::input::{answers, handle_enter};
+use crate::input::{answers, handle_enter, handle_key};
 use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
 use crate::prompt::files;
@@ -137,6 +137,11 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         state.login_editing = false;
         return;
     }
+    if let Some(index) = target.strip_prefix("setting:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        toggle_setting(state);
+        return;
+    }
     if target == "tab:close" {
         state.close_session();
         return;
@@ -197,9 +202,18 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         "key:next" => advance_onboarding(state),
         "key:rerun" => state.push_action(UiAction::RerunDoctor),
         "ctx:compact" => state.run_command(CommandId::Compact),
+        "key:resume" | "key:addkey" => press(state, KeyCode::Enter, KeyModifiers::NONE),
+        "key:change" => press(state, KeyCode::Tab, KeyModifiers::NONE),
+        "key:fork" => press(state, KeyCode::Char('f'), KeyModifiers::ALT),
+        "key:delete" => press(state, KeyCode::Char('x'), KeyModifiers::ALT),
         "key:quit" => state.run_command(CommandId::Quit),
         _ => {}
     }
+}
+
+/// A click on a button that stands for a key.
+fn press(state: &mut AppState, code: KeyCode, held: KeyModifiers) {
+    handle_key(state, KeyEvent::new(code, held));
 }
 
 /// A click on the queue: what Enter does, or something for one message, as `steer:0`.

@@ -28,7 +28,7 @@ pub(super) fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
         .draw(ctx.buf, frame, pal);
     let current = index_of(state.view.mode);
     for (index, (entry, y)) in MODES.iter().zip(inner.y..).enumerate() {
-        let row = Rect::new(x + 1, y, width - 2, 1);
+        let row = Rect::new(x + 1, y, width.saturating_sub(2), 1);
         if index == picked {
             lit_row(ctx.buf, row, pal);
         }
