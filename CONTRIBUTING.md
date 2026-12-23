@@ -6,7 +6,7 @@ Thank you for helping. ezCODE is built by people and by coding agents working fr
 
 - **Bugs:** open an issue with the bug template. Include `ez --version`, your OS and the smallest steps that reproduce it.
 - **Features:** open an issue with the feature template first. A PR for a feature nobody agreed on may be closed, however good it is.
-- **Work to pick up:** task cards in [`docs/tasks/`](docs/tasks/) with `status: ready`. Comment on the card's issue to claim it (none are `ready` yet while M1 engine cards are being prepared).
+- **Work to pick up:** task cards in [`docs/tasks/`](docs/tasks/) with `status: ready`. Comment on the card's issue to claim it (none are `ready` at the moment).
 - **Security problems:** never in a public issue. See [`SECURITY.md`](SECURITY.md).
 
 ## Setup
