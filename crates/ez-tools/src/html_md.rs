@@ -72,7 +72,7 @@ fn emit_tag_markdown(name: &str, closing: bool, out: &mut String) {
         ("h2", false) => ensure_newlines(out, "\n\n## "),
         ("h3", false) => ensure_newlines(out, "\n\n### "),
         ("h4" | "h5" | "h6", false) => ensure_newlines(out, "\n\n#### "),
-        ("h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "div" | "section" | "article", true) => {
+        ("title" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "p" | "div" | "section" | "article", true) => {
             ensure_newlines(out, "\n\n");
         }
         ("br", _) => out.push('\n'),
@@ -173,13 +173,13 @@ mod tests {
 
     #[test]
     fn converts_headings_lists_and_strips_scripts() {
-        let html = "<html><head><style>body{color:red}</style></head><body>\
+        let html = "<html><head><title>Docs</title><style>body{color:red}</style></head><body>\
                     <script>alert('x')</script><h1>Title</h1>\
                     <p>Hello <strong>world</strong> &amp; friends.</p>\
                     <ul><li>One</li><li>Two</li></ul></body></html>";
         assert_eq!(
             html_to_markdown(html),
-            "# Title\n\nHello **world** & friends.\n\n- One\n- Two"
+            "Docs\n\n# Title\n\nHello **world** & friends.\n\n- One\n- Two"
         );
     }
 }
