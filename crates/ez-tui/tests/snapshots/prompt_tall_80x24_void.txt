@@ -20,5 +20,5 @@
 │      Tests I want:                                                           ┃
 │      - a replayed event charges once                                         ┃
 │      - a bad signature gets a 400▌                                           ┃
-╰──────────────────────────────────────────────────────────────────────────────╯
-  Build ▾   fake ▾                                          / commands   ? help 
+╰─ Build · fake ───────────────────────────────────────────────────────────────╯
+                                                            / commands   ? help 

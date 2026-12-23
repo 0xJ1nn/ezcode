@@ -7,16 +7,19 @@ use crate::modes::{MODES, index_of};
 use crate::store::AppState;
 use crate::styles::DrawCtx;
 
-/// Draws the menu above the bar, starting at the control it belongs to.
-pub(super) fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect, control_x: u16, bar_rows: u16) {
+/// Draws the menu just above the control it belongs to, wherever the bar style put it.
+pub(super) fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let Some(picked) = state.mode_menu else {
         return;
     };
+    let corner = Rect::new(area.x + 1, area.bottom().saturating_sub(1), 1, 1);
+    let mode_hit = state.hits.iter().rev().find(|hit| hit.target == "bar:mode");
+    let control = mode_hit.map_or(corner, |hit| hit.rect);
     let pal = ctx.pal;
     let width = 64.min(area.width.saturating_sub(4));
     let height = MODES.len() as u16 + 2;
-    let x = control_x.min(area.right().saturating_sub(width + 1));
-    let y = area.bottom().saturating_sub(bar_rows + 1 + height);
+    let x = control.x.min(area.right().saturating_sub(width + 1));
+    let y = control.y.saturating_sub(height).max(area.y);
     let frame = Rect::new(x, y, width, height);
     fill(ctx.buf, frame, pal.text().bg(pal.s1));
     let title = [("what it may do", pal.ink_bold())];

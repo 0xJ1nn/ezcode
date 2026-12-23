@@ -121,7 +121,7 @@ pub fn draw(
     if !flat && inner.width > 0 && inner.height > 0 {
         fill(buf, inner, pal.text().bg(fill_color));
     }
-    let in_prompt = bar::STYLES.look(&state.styles).in_prompt() && !home;
+    let in_prompt = bar::STYLES.look(&state.styles).in_prompt();
     draw_prompt_foot(buf, Rect::new(x, y, width, h), state, pal, in_prompt, below);
     let accent = pal.acc().bg(surface);
     if inner.width > 0 && inner.height > 0 {
@@ -215,6 +215,9 @@ fn draw_prompt_foot(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
                     state.add_hit(Rect::new(cx, foot_y, len, 1), format!("bar:{}", dials[index].id));
                 }
                 cx += len;
+            }
+            if cx < x + width - 2 {
+                put_str(buf, cx, foot_y, 1, " ", pal.text());
             }
         }
         if let Some((text, style)) = rest {

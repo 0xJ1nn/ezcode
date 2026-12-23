@@ -21,4 +21,4 @@
 ╭│   files git ignores, anything outside ~/checkout                           │╮
 ││  ⏎ rewind to turn 1     esc  cancel                                        ││
 ╰╰────────────────────────────────────────────────────────────────────────────╯╯
-  Build ▾   scripted ▾                                      / commands   ? help 
+                                                            / commands   ? help 

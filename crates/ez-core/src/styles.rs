@@ -25,7 +25,6 @@ pub enum TabsStyle {
 #[serde(rename_all = "snake_case")]
 pub enum BarStyle {
     /// Each control is a small button.
-    #[default]
     Chips,
     /// The mode comes first and in colour.
     Mode,
@@ -34,6 +33,7 @@ pub enum BarStyle {
     /// A small label over each value.
     Labels,
     /// Set into the edge of the prompt.
+    #[default]
     Prompt,
 }
 

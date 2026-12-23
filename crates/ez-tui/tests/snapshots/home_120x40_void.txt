@@ -30,11 +30,11 @@
                                                                                                                         
             ╭──────────────────────────────────────────────────────────────────────────────────────────────╮            
             │ ez › ▌y then enter to allow, or type to reply                                                │            
-            ╰──────────────────────────────────────────────────────────────────────────────────────────────╯            
+            ╰─ Build · claude-sonnet-5-5 ──────────────────────────────────────────────────────────────────╯            
                                                                                                                         
               sessions                                                                        all sessions              
              ›● billing webhooks                                                 /work/checkout  needs you              
               · fix flaky test                                                         /work/checkout  Mon              
                                                                                                                         
                                                                                                                         
-  Build ▾   claude-sonnet-5-5 ▾                              ━━━━━━━━ 8% 84k   38% cache   $0.25    / commands   ? help 
+                                                             ━━━━━━━━ 8% 84k   38% cache   $0.25    / commands   ? help 

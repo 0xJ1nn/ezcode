@@ -131,14 +131,13 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let from = if style.in_prompt() { x } else { end };
     let rects = style.dial_rects(x, y, &dials, area.width);
     let right_hits = numbers::draw(ctx, state, y, from);
-    let control_x = rects.iter().find(|(_, id)| *id == "mode").map_or(x, |(rect, _)| rect.x);
     for (rect, target) in rects {
         state.add_hit(rect, format!("bar:{target}"));
     }
     for (rect, target) in right_hits {
         state.add_hit(rect, target);
     }
-    mode_menu::draw(ctx, state, area, control_x, height);
+    mode_menu::draw(ctx, state, area);
 }
 
 /// Draws dial words at a position and returns the next cell.
