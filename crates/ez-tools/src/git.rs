@@ -190,12 +190,12 @@ async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Re
         Some(fence) if !reads => {
             let fenced = fence.wrap("git", &all).ok_or("there is no sandbox on this system")?;
             let mut cmd = Command::new(fenced.program);
-            cmd.args(fenced.args).envs(fenced.env);
+            cmd.args(fenced.args).env_clear().envs(ctx.env.iter()).envs(fenced.env);
             cmd
         }
         Some(_) | None => {
             let mut cmd = Command::new("git");
-            cmd.args(all);
+            cmd.args(all).env_clear().envs(ctx.env.iter());
             cmd
         }
     };

@@ -13,7 +13,7 @@ use crate::question::Question;
 #[derive(Debug, Clone, Default)]
 pub struct Controls {
     rules: Arc<Mutex<PermissionRules>>,
-    always: Arc<Mutex<HashSet<(&'static str, String)>>>,
+    always: Arc<Mutex<HashSet<(String, String)>>>,
     notes: Arc<Mutex<VecDeque<String>>>,
     step: Arc<Mutex<CancellationToken>>,
     effort: Arc<Mutex<Effort>>,
@@ -59,7 +59,7 @@ impl Controls {
     /// Allows exactly what a question asked, until the next message from the user. It is not a
     /// pattern: a `*` in a command stays a star.
     pub fn always_allow(&self, question: &Question) {
-        lock(&self.always).insert((question.verb, question.target.clone()));
+        lock(&self.always).insert((question.verb.clone(), question.target.clone()));
     }
 
     /// Ends every "always": it was given for the task at hand.
@@ -69,7 +69,7 @@ impl Controls {
 
     /// Whether the user already said "always" to exactly this.
     pub fn always_allows(&self, question: &Question) -> bool {
-        !question.untrusted && lock(&self.always).contains(&(question.verb, question.target.clone()))
+        !question.untrusted && lock(&self.always).contains(&(question.verb.clone(), question.target.clone()))
     }
 
     /// Leaves a note the model reads before its next step in this turn.

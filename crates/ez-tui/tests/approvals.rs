@@ -18,6 +18,7 @@ fn asking(name: &str, target: &str, input: &Value, untrusted: bool) -> AppState 
     let mut state = AppState::new(Screen::Session, "/work", model);
     state.view.member_state = MemberState::NeedsYou;
     state.view.pending_approval = Some(PendingApproval {
+        number: 1,
         question: Question::new(name, target, input, untrusted),
         open: false,
     });
@@ -58,7 +59,7 @@ fn a_letter_and_enter_answers() {
         send(&mut state, letter);
         assert_eq!(
             state.pending_actions,
-            [UiAction::Session(id, SessionAction::Approve(reply))]
+            [UiAction::Session(id, SessionAction::Approve(1, reply))]
         );
         assert!(state.view.pending_approval.is_none() && state.view.input.is_empty());
     }
@@ -74,7 +75,7 @@ fn a_sentence_refuses_and_tells_the_model_what_to_do_instead() {
             state.pending_actions,
             [UiAction::Session(
                 id,
-                SessionAction::Approve(ApprovalReply::Reply(text.to_owned()))
+                SessionAction::Approve(1, ApprovalReply::Reply(text.to_owned()))
             )]
         );
     }
@@ -141,7 +142,7 @@ fn the_buttons_can_be_clicked_where_they_are_drawn() {
         handle_mouse(&mut state, click);
         assert_eq!(
             state.pending_actions,
-            [UiAction::Session(id, SessionAction::Approve(reply))],
+            [UiAction::Session(id, SessionAction::Approve(1, reply))],
             "{word}"
         );
     }

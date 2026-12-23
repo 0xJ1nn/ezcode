@@ -45,6 +45,8 @@ pub struct SessionView {
     pub scroll: usize,
     /// Current prompt editor buffer.
     pub input: String,
+    /// The text in `input` the host has already been told about.
+    pub input_kept: String,
     /// Folded long pastes keyed by their single-character token.
     pub pastes: Vec<PasteTag>,
     /// Selected row in the slash command list.
@@ -75,6 +77,8 @@ pub struct SessionView {
     pub turn_active: bool,
     /// Clock reading when the active turn started.
     pub turn_started_ms: Option<u64>,
+    /// How long the active turn had run when this window came to it.
+    pub turn_ran_ms: u64,
     /// How fast the model writes.
     pub speed: Speed,
     /// Token usage before the active turn started.
@@ -119,6 +123,7 @@ impl SessionView {
             transcript: Vec::new(),
             scroll: 0,
             input: String::new(),
+            input_kept: String::new(),
             pastes: Vec::new(),
             slash_pick: 0,
             slash_closed: false,
@@ -134,6 +139,7 @@ impl SessionView {
             rewind_points: Vec::new(),
             turn_active: false,
             turn_started_ms: None,
+            turn_ran_ms: 0,
             speed: Speed::default(),
             turn_start_usage: none,
             turn_start_cost: 0.0,

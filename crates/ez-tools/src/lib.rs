@@ -4,6 +4,7 @@
 mod command_run;
 pub mod diff;
 pub mod edit;
+pub mod environment;
 pub mod git;
 mod html_md;
 mod project;
@@ -22,6 +23,7 @@ pub mod web;
 pub mod write;
 
 pub use edit::EditTool;
+pub use environment::Environment;
 pub use git::GitTool;
 pub use read::ReadTool;
 pub use search::SearchTool;

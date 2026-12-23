@@ -1,5 +1,6 @@
 //! What every tool shares: its name, its schema and the context one call runs in.
 
+use crate::environment::Environment;
 use crate::sites::Sites;
 use ez_protocol::ToolResult;
 use ez_sandbox::Fence;
@@ -18,6 +19,8 @@ pub struct Context {
     pub cwd: PathBuf,
     /// Cancelled when the user stops the turn, so a long call can stop early.
     pub cancel: CancellationToken,
+    /// The variables its commands start with.
+    pub env: Environment,
     /// Folders outside the project the read tool opens files from, such as those of skills.
     pub readable: Vec<PathBuf>,
     /// Files a tool passes over when it comes across them.

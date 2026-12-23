@@ -247,7 +247,7 @@ fn handle_queue(state: &mut AppState, target: &str) {
         "steer" => state.push_queued(index, Send::Steer),
         "now" => state.push_queued(index, Send::SteerNow),
         "edit" => state.edit_queued(index),
-        "drop" => state.drop_queued(index),
+        "drop" => drop(state.unqueue(index)),
         _ => {}
     }
 }

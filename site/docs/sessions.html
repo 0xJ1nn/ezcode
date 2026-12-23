@@ -70,8 +70,8 @@
 <h2 id="find">Find something</h2>
 <p><kbd>ctrl+f</kbd> searches the open session, folded output included. <kbd>enter</kbd> goes to the next match.</p>
 
-<h2 id="resume">Resume later</h2>
-<p>Leaving keeps the session. A turn that is still running stops. <code>/sessions</code> or <kbd>ctrl+s</kbd> lists the ones you have. A session opens in the project it was made in, with the model it used.</p>
+<h2 id="resume">Resume a session</h2>
+<p>ez saves every session on your computer as you work. To list your saved sessions, type <code>/sessions</code> or press <kbd>ctrl+s</kbd>. A resumed session opens in its original project with the model it last used.</p>
 <div class="scroll"><table>
 <thead><tr><th>Key in the list</th><th>What it does</th></tr></thead>
 <tbody>
@@ -79,8 +79,28 @@
 <tr><td><kbd>alt+f</kbd></td><td>Fork: continue in a copy</td></tr>
 <tr><td><kbd>alt+x</kbd></td><td>Delete, after asking once more</td></tr>
 </tbody></table></div>
-<p>When you quit, ez prints the command that reopens the session:</p>
+<p>When you quit, ez prints the command that resumes the session:</p>
 <pre><code>ez --resume &lt;session-id&gt;</code></pre>
+
+<h2 id="background">Close the terminal during a turn</h2>
+<p>A turn is one message from you and everything ez does in response. On macOS and Linux, a background server on your computer runs your sessions. If you close the terminal or type <code>/quit</code> during a turn, the server finishes that turn: the model continues to respond, edit files and run commands. The server then sends the messages in the queue.</p>
+<p>When you next open ez in the same project, that session opens automatically and shows the result. Text you typed but did not send is restored.</p>
+<ul>
+<li>To stop the turn before you quit, press <kbd>esc</kbd>.</li>
+<li>If ez needs your approval, it waits until you open the session and answer.</li>
+<li>You can open one session in two terminals. Both show the same conversation, and ez uses the first answer to an approval.</li>
+</ul>
+
+<h2 id="server">Manage the background server</h2>
+<p>ez starts the server automatically. The server exits when no ez window is open and no turn is running.</p>
+<div class="scroll"><table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>ez server</code></td><td>Shows whether the server is running and lists its open sessions</td></tr>
+<tr><td><code>ez server stop</code></td><td>Stops the server and any turn that is running. Your sessions stay saved</td></tr>
+</tbody></table></div>
+<p>If a turn is interrupted, open the session, type <code>r</code> and press <kbd>enter</kbd> to try it again. If the server crashes or your computer shuts down, the session is saved up to that point, but messages in the queue are lost.</p>
+<p>After an update, the previous version finishes its running turns before the new version starts its server.</p>
 </article>
 </main>
 <nav id="toc" aria-label="On this page"></nav>

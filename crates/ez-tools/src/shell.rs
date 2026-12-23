@@ -83,6 +83,7 @@ async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
     let job = Job {
         cwd: &root,
         command: &command,
+        env: &ctx.env,
         fence: fence.as_ref(),
         sites: ctx.sites.as_ref(),
     };

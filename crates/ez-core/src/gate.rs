@@ -1,9 +1,11 @@
 //! Who answers when a tool call needs the user's word.
 
+use serde::{Deserialize, Serialize};
+
 use crate::question::Question;
 
 /// User choice when prompted for permission on a tool call.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApprovalReply {
     /// Run this call once.
     AllowOnce,

@@ -74,7 +74,7 @@ fn event_loop(terminal: &mut Term, state: &mut AppState, bridge: TuiBridge, star
         state.tick_ms = started.elapsed().as_millis() as u64;
         state.now_unix = ez_core::clock::unix_secs();
         take_in(state, &wakes, &mut held, &mut pace)?;
-        state.send_queued();
+        state.keep_drafts();
         flush_actions(state, &bridge.actions);
         if shown.expire(state) {
             pace.input();
@@ -186,6 +186,23 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
                 view.pending_approval = Some(ask);
             }
         }
+        UiUpdate::Answered(id) => {
+            let now = state.tick_ms;
+            if let Some(view) = state.session_mut(&id) {
+                view.close_approval(now);
+            }
+        }
+        UiUpdate::Queue(id, queue) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.queued = queue;
+            }
+        }
+        UiUpdate::Mode(id, mode) => {
+            if let Some(view) = state.session_mut(&id) {
+                view.mode = mode;
+            }
+        }
+        UiUpdate::Left(ids) => state.open_left(&ids),
         UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
         UiUpdate::Sessions(sessions) => {
             state.sessions = sessions;
@@ -223,7 +240,11 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             state.catalog = catalog;
             state.keep_own_model();
         }
-        UiUpdate::Replay { session_id, events } => state.replay(&session_id, events),
+        UiUpdate::Replay {
+            session_id,
+            events,
+            standing,
+        } => state.replay(&session_id, events, standing),
         UiUpdate::Notice(id, text) => {
             if let Some(view) = state.session_mut(&id) {
                 view.transcript.push(TranscriptItem::note(text));

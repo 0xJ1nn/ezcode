@@ -121,13 +121,15 @@ fn a_bang_runs_a_command_and_waits_for_a_running_turn() {
         ["! git status"],
         "a command is never steered into a turn"
     );
-    status(&mut state, MemberState::Idle);
-    state.send_queued();
     assert_eq!(
         state.pending_actions,
         [
             told(SessionAction::Run("npm test".to_owned())),
-            told(SessionAction::Run("git status".to_owned())),
+            told(SessionAction::Queue("! git status".to_owned())),
         ]
+    );
+    assert_eq!(
+        SessionAction::from_message("! git status".to_owned()),
+        SessionAction::Run("git status".to_owned())
     );
 }

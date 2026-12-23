@@ -6,7 +6,7 @@ use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
 use crate::kit::{tilde, time_of_day};
 use crate::store::todo_steps::read_todo;
 use crate::store::view::UNTITLED;
-use crate::store::{AppState, Mark, Screen, SessionAction, SessionView, TranscriptItem, tool_text};
+use crate::store::{AppState, Mark, PendingApproval, Screen, SessionAction, SessionView, TranscriptItem, tool_text};
 
 /// What a session needs to know of the rest of the app to take in an event.
 #[derive(Clone, Copy)]
@@ -238,8 +238,8 @@ impl SessionView {
     }
 
     /// Takes the question away once it is answered. The step's clock starts now: the wait was yours, not its own.
-    pub fn close_approval(&mut self, tick_ms: u64) {
-        self.pending_approval = None;
+    pub fn close_approval(&mut self, tick_ms: u64) -> Option<PendingApproval> {
+        let asked = self.pending_approval.take()?;
         for item in self.transcript.iter_mut().rev() {
             if let TranscriptItem::Tool {
                 started_ms,
@@ -251,6 +251,7 @@ impl SessionView {
                 break;
             }
         }
+        Some(asked)
     }
 
     fn finish_thinking(&mut self, tick_ms: u64) {
@@ -266,7 +267,7 @@ impl SessionView {
         if !self.turn_active {
             return;
         }
-        let duration_ms = now.tick_ms.saturating_sub(self.turn_started_ms.unwrap_or(now.tick_ms));
+        let duration_ms = self.turn_ms(now.tick_ms);
         let usage = TokenUsage {
             input_tokens: self
                 .usage
@@ -294,6 +295,13 @@ impl SessionView {
         });
         self.turn_active = false;
         self.turn_started_ms = None;
+        self.turn_ran_ms = 0;
+    }
+
+    /// How long the active turn has run, also before this window came to it.
+    pub fn turn_ms(&self, tick_ms: u64) -> u64 {
+        let here = tick_ms.saturating_sub(self.turn_started_ms.unwrap_or(tick_ms));
+        self.turn_ran_ms + here
     }
 }
 

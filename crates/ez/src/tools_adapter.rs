@@ -11,21 +11,24 @@ use ez_skills::{Skill, SkillTool};
 #[cfg(unix)]
 use ez_tools::ShellTool;
 use ez_tools::{
-    ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool, WriteTool,
+    ClosedFiles, Context, EditTool, Environment, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool,
+    WriteTool,
 };
 use serde_json::Value;
 
 /// Built-in tool suite exposed to every model turn.
 #[derive(Debug, Default, Clone)]
 pub struct BuiltinTools {
+    env: Environment,
     web: WebTool,
     skill: SkillTool,
 }
 
 impl BuiltinTools {
-    /// The tools of a session with these skills.
-    pub fn with_skills(skills: Vec<Skill>) -> Self {
+    /// The tools of a session with these skills, whose commands start with these variables.
+    pub fn new(skills: Vec<Skill>, env: Environment) -> Self {
         Self {
+            env,
             web: WebTool::default(),
             skill: SkillTool::new(skills),
         }
@@ -78,6 +81,7 @@ impl ToolExecutor for BuiltinTools {
         let ctx = Context {
             cwd,
             cancel,
+            env: self.env.clone(),
             readable,
             closed,
             fence,

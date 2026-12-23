@@ -26,8 +26,21 @@ pub enum CliAction {
     Import,
     /// Print the generated JSON Schema for `config.jsonc`.
     Schema,
+    /// See to the background server.
+    Server(ServerAction),
     /// Internal benchmark mode reporting startup/frame timings without touching providers.
     BenchSmoke,
+}
+
+/// What to do about the background server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerAction {
+    /// Print what it is doing.
+    Status,
+    /// End it.
+    Stop,
+    /// Be the server. `ez` starts itself this way; it is not in the help.
+    Run,
 }
 
 /// Parsed CLI options and chosen action.
@@ -165,6 +178,13 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
             "setup" if i == 0 => args.action = CliAction::Setup,
             "import" if i == 0 => args.action = CliAction::Import,
             "--dry-run" if matches!(args.action, CliAction::Import) => {}
+            "server" if i == 0 => args.action = CliAction::Server(ServerAction::Status),
+            "stop" if i == 1 && matches!(args.action, CliAction::Server(_)) => {
+                args.action = CliAction::Server(ServerAction::Stop);
+            }
+            "run" if i == 1 && matches!(args.action, CliAction::Server(_)) => {
+                args.action = CliAction::Server(ServerAction::Run);
+            }
             "schema" if i == 0 => args.action = CliAction::Schema,
             "bench-smoke" if i == 0 => args.action = CliAction::BenchSmoke,
             other => return Err(format!("unknown argument `{other}`; run `ez --help`")),
@@ -185,6 +205,7 @@ Usage:\n  \
   ez setup                        Open setup\n  \
   ez import [--dry-run]           Preview imports from other coding tools\n  \
   ez update                       Show upgrade options and release status\n  \
+  ez server [stop]                Show the status of the background server, or stop it\n  \
   ez schema                       Print the config.jsonc JSON Schema\n\n\
 Options:\n  \
   -m, --model <provider/id>       Override model\n  \

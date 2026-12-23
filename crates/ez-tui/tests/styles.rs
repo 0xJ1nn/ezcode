@@ -165,6 +165,7 @@ fn session_frames_never_draw_a_left_bar() {
                 look,
             );
             state.view.pending_approval = Some(PendingApproval {
+                number: 1,
                 question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
                 open: false,
             });

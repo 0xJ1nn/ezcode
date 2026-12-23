@@ -126,6 +126,7 @@ async fn opening_a_skill_gives_its_text_its_files_and_what_the_user_added() {
     assert!(std::fs::write(place.0.join("project/.ez/skills/release/notes.md"), "n").is_ok());
     let tool = SkillTool::new(find_skills(&skill_folders(&place.0.join("project"), None, None)));
     let ctx = Context {
+        env: ez_tools::Environment::current(),
         cwd: place.0.clone(),
         cancel: tokio_util::sync::CancellationToken::new(),
         readable: Vec::new(),

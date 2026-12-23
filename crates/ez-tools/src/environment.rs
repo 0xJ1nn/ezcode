@@ -1,0 +1,51 @@
+//! The variables a command starts with: those of the terminal that asked for it.
+
+use std::fmt;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+/// The environment of one terminal. Commands run far from it still see its `PATH` and its keys.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(from = "Vec<(String, String)>", into = "Vec<(String, String)>")]
+pub struct Environment(Arc<[(String, String)]>);
+
+impl Environment {
+    /// The variables this process was started with. One that is not text cannot be passed on.
+    pub fn current() -> Self {
+        let text = |(name, value): (std::ffi::OsString, std::ffi::OsString)| {
+            Some((name.into_string().ok()?, value.into_string().ok()?))
+        };
+        Self(std::env::vars_os().filter_map(text).collect())
+    }
+
+    /// The value of a variable.
+    pub fn get(&self, name: &str) -> Option<&str> {
+        let found = self.0.iter().find(|(known, _)| known == name);
+        found.map(|(_, value)| value.as_str())
+    }
+
+    /// Every variable and its value.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().map(|(name, value)| (name.as_str(), value.as_str()))
+    }
+}
+
+impl From<Vec<(String, String)>> for Environment {
+    fn from(variables: Vec<(String, String)>) -> Self {
+        Self(variables.into())
+    }
+}
+
+impl From<Environment> for Vec<(String, String)> {
+    fn from(environment: Environment) -> Self {
+        environment.0.to_vec()
+    }
+}
+
+impl fmt::Debug for Environment {
+    /// Names no variable: some of them are keys.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Environment({} variables)", self.0.len())
+    }
+}

@@ -9,6 +9,7 @@ use ez_core::config::Config;
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, SessionStore, TurnEnd, visible_text};
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::ModelId;
+use ez_tools::Environment;
 use tokio_util::sync::CancellationToken;
 
 use crate::providers::connect;
@@ -43,7 +44,8 @@ pub(crate) async fn run_headless(
     let mut catalog = Catalog::load(cache.as_deref(), None);
     // Without it the model is not told how hard to think. A turn does not wait long for it, though.
     let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref())).await;
-    let provider = connect(&model, cfg.base_url.as_deref(), &catalog)?;
+    let env = Environment::current();
+    let provider = connect(&model, cfg.base_url.as_deref(), &catalog, &env)?;
     let bus = EventBus::default();
     let printer = (output == Output::Events).then(|| {
         let mut events = bus.subscribe();
@@ -57,7 +59,7 @@ pub(crate) async fn run_headless(
     });
     let log = ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok());
     let mut session = ez_core::Session::start(session_setup(ez_core::clock::new_session_id(), cwd, cfg, bus, log));
-    let tools = BuiltinTools::with_skills(skills_for(cwd));
+    let tools = BuiltinTools::new(skills_for(cwd), env);
     let cancel = CancellationToken::new();
     let end = if allow_trusted {
         session

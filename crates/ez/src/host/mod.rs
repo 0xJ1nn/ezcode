@@ -1,311 +1,350 @@
-//! Runs the sessions behind the screen: one runner each, so they work side by side.
+//! Runs the sessions behind the windows: one runner each, so they work side by side.
 //!
-//! The screen sends [`UiAction`]s and draws [`UiUpdate`]s. Nothing here waits for a turn.
+//! A window sends [`UiAction`]s and draws [`UiUpdate`]s. Nothing here waits for a turn. Whether a window
+//! is in this process or at the other end of a socket makes no difference here.
 
-mod answers;
+mod live;
 mod runner;
+mod sessions;
+mod shelf;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
-use std::thread::JoinHandle;
 
-use ez_core::clock::new_session_id;
+use ez_core::SessionStore;
 use ez_core::config::Config;
-use ez_core::secrets::{KeychainStore, SecretError, SecretStore};
-use ez_core::{EventBus, Session, SessionStore, Setting};
 use ez_models::{Catalog, default_catalog_cache_path};
-use ez_protocol::Event;
-use ez_tui::{SessionAction, TuiBridge, UiAction, UiUpdate};
-use tokio::sync::mpsc;
+use ez_tools::Environment;
+use ez_tui::{SessionAction, UiAction, UiUpdate};
+use serde::{Deserialize, Serialize};
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 
-use crate::clipboard::copy;
-use crate::commands::collect_doctor_rows;
-use crate::host::runner::{Address, Runner, skill_rows};
-use crate::tui_session::{session_setup, skills_for};
+pub(crate) use crate::host::live::Updates;
+use crate::host::runner::skill_rows;
+use crate::host::sessions::Slot;
+use crate::host::shelf::Shelf;
+use crate::tui_session::skills_for;
 
-/// What the host starts from.
+/// Tells the windows apart.
+pub(crate) type WindowId = u64;
+
+/// What a window starts from.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Start {
     /// The config this run uses, flags included.
-    pub cfg: Config,
+    pub(crate) cfg: Config,
     /// The config as the files have it.
-    pub saved: Config,
+    pub(crate) saved: Config,
     /// The folder new sessions work in.
-    pub cwd: PathBuf,
+    pub(crate) cwd: PathBuf,
+    /// The variables its sessions' commands start with.
+    pub(crate) env: Environment,
+    /// Whether it opens what was left in its folder.
+    pub(crate) opens_left: bool,
 }
 
-struct Host {
-    cfg: Config,
-    saved: Config,
-    cwd: PathBuf,
+impl Start {
+    /// Takes in what an action changes for the sessions started after it.
+    pub(crate) fn follow(&mut self, action: &UiAction) {
+        // The next session starts with the model picked last, but always in the mode of the config:
+        // working without questions is chosen for one session, not for all that follow.
+        if let UiAction::Session(_, SessionAction::SwitchModel(model)) = action {
+            self.cfg.provider = model.provider.clone();
+            self.cfg.model = model.id.clone();
+        } else if let UiAction::Save(settings) = action {
+            for setting in settings {
+                setting.clone().apply(&mut self.cfg);
+            }
+        }
+    }
+}
+
+/// Something for the host to do.
+pub(crate) enum Msg {
+    /// A window opened.
+    Join(WindowId, Box<Start>, Updates),
+    /// The user did something in a window.
+    Act(WindowId, UiAction),
+    /// A window closed.
+    Leave(WindowId),
+    /// A session has nothing left to do.
+    Rested {
+        /// The session's id.
+        session: String,
+        /// Whether it did any work since it last rested.
+        worked: bool,
+    },
+    /// Somebody wants to know what the sessions do.
+    Status(oneshot::Sender<Vec<SessionStatus>>),
+    /// A newer ez is there, at this path. It takes over once nothing is at work.
+    MakeWay {
+        /// The program to go on with.
+        program: PathBuf,
+        /// Whether its windows can be served until then.
+        understood: bool,
+    },
+    /// Nothing, except to see whether it is time to end.
+    Look,
+    /// End now.
+    Stop,
+}
+
+/// What one session is doing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SessionStatus {
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) cwd: PathBuf,
+    /// Whether it waits for an answer.
+    pub(crate) asks: bool,
+    pub(crate) at_work: bool,
+}
+
+/// How a host ended.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct End {
+    /// The program that takes over, when a newer one is there.
+    pub(crate) next: Option<PathBuf>,
+    /// What came too late to be done.
+    pub(crate) late: Vec<(WindowId, UiAction)>,
+}
+
+/// How long the host goes on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Phase {
+    /// While a window is open or a session is at work.
+    Serving,
+    /// Until nothing is at work; then this program takes over.
+    MakingWay { program: PathBuf, understood: bool },
+    /// No longer.
+    Stopped,
+}
+
+/// One open window.
+struct Window {
+    start: Start,
     /// Where the configured provider answers. It never applies to another provider.
     address: Address,
+    updates: Updates,
+    /// What is written in it and not sent, by session.
+    drafts: HashMap<String, String>,
+}
+
+/// Where a provider answers, when the config says so.
+#[derive(Debug, Clone)]
+struct Address {
+    provider: String,
+    base_url: Option<String>,
+}
+
+pub(crate) struct Host {
+    phase: Phase,
+    windows: HashMap<WindowId, Window>,
+    sessions: HashMap<String, Slot>,
+    shelf: Shelf,
     store: Option<SessionStore>,
-    bus: EventBus,
-    updates: mpsc::UnboundedSender<UiUpdate>,
     /// What is known about models, refreshed in the background.
     catalog: SharedCatalog,
-    running: HashMap<String, mpsc::UnboundedSender<SessionAction>>,
+    own: mpsc::UnboundedSender<Msg>,
     tasks: JoinSet<()>,
 }
 
-/// Starts the host on its own thread. It ends, with every command it runs, once the bridge is dropped.
-pub(crate) fn start(start: Start) -> (TuiBridge, JoinHandle<()>) {
-    let (action_tx, action_rx) = mpsc::unbounded_channel();
-    let (update_tx, update_rx) = mpsc::unbounded_channel();
-    let thread = std::thread::spawn(move || {
-        if let Ok(runtime) = tokio::runtime::Runtime::new() {
-            runtime.block_on(run(start, action_rx, update_tx));
+impl Host {
+    /// A host with nothing open. `shelf` is the file for what closed windows leave.
+    pub(crate) fn new(own: mpsc::UnboundedSender<Msg>, shelf: Option<PathBuf>) -> Self {
+        Self {
+            phase: Phase::Serving,
+            windows: HashMap::new(),
+            sessions: HashMap::new(),
+            shelf: Shelf::open(shelf),
+            store: ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok()),
+            catalog: Arc::new(RwLock::new(Catalog::load(
+                default_catalog_cache_path().as_deref(),
+                None,
+            ))),
+            own,
+            tasks: JoinSet::new(),
         }
-    });
-    let bridge = TuiBridge {
-        actions: action_tx,
-        updates: update_rx,
-    };
-    (bridge, thread)
-}
-
-async fn run(start: Start, mut actions: mpsc::UnboundedReceiver<UiAction>, updates: mpsc::UnboundedSender<UiUpdate>) {
-    let bus = EventBus::default();
-    let screen = updates.clone();
-    bus.read_with(move |event| screen.send(UiUpdate::Event(event.clone())).is_ok());
-    let mut host = Host {
-        address: Address {
-            provider: start.cfg.provider.clone(),
-            base_url: start.cfg.base_url.clone(),
-        },
-        cfg: start.cfg,
-        saved: start.saved,
-        cwd: start.cwd,
-        store: ez_core::session_log::default_sessions_dir().and_then(|dir| SessionStore::open(dir).ok()),
-        bus,
-        catalog: Arc::new(RwLock::new(Catalog::load(
-            default_catalog_cache_path().as_deref(),
-            None,
-        ))),
-        updates,
-        running: HashMap::new(),
-        tasks: JoinSet::new(),
-    };
-    let skills = skill_rows(&skills_for(&host.cwd));
-    let _ = host.updates.send(UiUpdate::Skills(None, skills));
-    host.list_sessions();
-    let _ = host.updates.send(UiUpdate::Catalog(lock(&host.catalog).clone()));
-    refresh_catalog(Arc::clone(&host.catalog), host.updates.clone());
-    while let Some(action) = actions.recv().await {
-        host.handle(action);
     }
-    // Closing their channels stops the runners; waiting lets them end the commands they started.
-    host.running.clear();
-    while host.tasks.join_next().await.is_some() {}
+
+    /// Works until no window is open and no session is at work, or until it is told to end.
+    pub(crate) async fn run(mut self, mut msgs: mpsc::UnboundedReceiver<Msg>) -> End {
+        while let Some(msg) = msgs.recv().await {
+            self.take(msg);
+            if self.is_over() {
+                break;
+            }
+        }
+        msgs.close();
+        self.put_away();
+        // Without their channels the runners stop; waiting lets them end the commands they started.
+        while self.tasks.join_next().await.is_some() {}
+        let mut late = Vec::new();
+        while let Some(msg) = msgs.recv().await {
+            if let Msg::Act(window, action) = msg {
+                late.push((window, action));
+            }
+        }
+        let next = match self.phase {
+            Phase::MakingWay { program, .. } => Some(program),
+            Phase::Serving | Phase::Stopped => None,
+        };
+        End { next, late }
+    }
+
+    fn take(&mut self, msg: Msg) {
+        match msg {
+            Msg::Join(id, start, updates) => self.join(id, *start, updates),
+            Msg::Act(id, action) => self.act(id, action),
+            Msg::Leave(id) => self.leave(id),
+            Msg::Rested { session, worked } => self.rested(&session, worked),
+            Msg::Status(reply) => {
+                let _ = reply.send(self.status());
+            }
+            Msg::MakeWay { program, understood } => self.phase = Phase::MakingWay { program, understood },
+            Msg::Look => {}
+            Msg::Stop => self.phase = Phase::Stopped,
+        }
+    }
+
+    fn is_over(&self) -> bool {
+        match self.phase {
+            Phase::Serving => self.windows.is_empty() && !self.is_at_work(true),
+            Phase::MakingWay { understood, .. } => !self.is_at_work(understood),
+            Phase::Stopped => true,
+        }
+    }
+
+    /// Whether a session has work left. One that waits for an answer nobody can give does not, when the
+    /// windows to come would not understand this host.
+    fn is_at_work(&self, understood: bool) -> bool {
+        let at_work = |slot: &Slot| slot.at_work && (understood || !slot.live.waits_unseen());
+        self.sessions.values().any(at_work)
+    }
+
+    fn join(&mut self, id: WindowId, start: Start, updates: Updates) {
+        let skills = skill_rows(&skills_for(&start.cwd));
+        let _ = updates.send(UiUpdate::Skills(None, skills));
+        // Before any session: what one cost is worked out as its events are read.
+        let _ = updates.send(UiUpdate::Catalog(lock(&self.catalog).clone()));
+        if start.opens_left {
+            let left = self.shelf.left_in(&start.cwd);
+            if !left.is_empty() {
+                let _ = updates.send(UiUpdate::Left(left));
+            }
+        }
+        let window = Window {
+            address: Address {
+                provider: start.cfg.provider.clone(),
+                base_url: start.cfg.base_url.clone(),
+            },
+            start,
+            updates,
+            drafts: HashMap::new(),
+        };
+        self.windows.insert(id, window);
+        self.list_sessions();
+        self.refresh_catalog();
+    }
+
+    /// Sends the saved sessions to every window. Reading them all can take a moment.
+    fn list_sessions(&self) {
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        let windows = self.all_updates();
+        tokio::task::spawn_blocking(move || {
+            let sessions = crate::saved_sessions::saved_sessions(&store);
+            for window in windows {
+                let _ = window.send(UiUpdate::Sessions(sessions.clone()));
+            }
+        });
+    }
+
+    fn refresh_catalog(&self) {
+        let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
+        tokio::spawn(async move {
+            let mut catalog = lock(&shared).clone();
+            if matches!(catalog.refresh(default_catalog_cache_path().as_deref()).await, Ok(true)) {
+                *shared.write().unwrap_or_else(PoisonError::into_inner) = catalog.clone();
+                for window in windows {
+                    let _ = window.send(UiUpdate::Catalog(catalog.clone()));
+                }
+            }
+        });
+    }
+
+    fn all_updates(&self) -> Vec<Updates> {
+        self.windows.values().map(|window| window.updates.clone()).collect()
+    }
 }
 
 /// The catalog every session reads its model's limits from.
-pub(super) type SharedCatalog = Arc<RwLock<Catalog>>;
+type SharedCatalog = Arc<RwLock<Catalog>>;
 
 /// Reads the catalog, also after a panic elsewhere: it is only ever replaced whole.
-pub(super) fn lock(catalog: &SharedCatalog) -> RwLockReadGuard<'_, Catalog> {
+fn lock(catalog: &SharedCatalog) -> RwLockReadGuard<'_, Catalog> {
     catalog.read().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn refresh_catalog(shared: SharedCatalog, updates: mpsc::UnboundedSender<UiUpdate>) {
-    tokio::spawn(async move {
-        let mut catalog = lock(&shared).clone();
-        if matches!(catalog.refresh(default_catalog_cache_path().as_deref()).await, Ok(true)) {
-            *shared.write().unwrap_or_else(PoisonError::into_inner) = catalog.clone();
-            let _ = updates.send(UiUpdate::Catalog(catalog));
-        }
-    });
+/// Another project's own rules apply to a session that works there.
+fn config_for(start: &Start, folder: &Path) -> Config {
+    let mut cfg = start.cfg.clone();
+    if folder != start.cwd
+        && let Ok(theirs) = Config::load(Config::user_path().as_deref(), folder)
+    {
+        cfg.permissions = theirs.config.permissions;
+    }
+    cfg
 }
 
-/// Reads the saved sessions and sends them to the screen. Reading them all can take a moment.
-fn list_sessions(store: SessionStore, updates: mpsc::UnboundedSender<UiUpdate>) {
-    tokio::task::spawn_blocking(move || {
-        let _ = updates.send(UiUpdate::Sessions(crate::saved_sessions::saved_sessions(&store)));
-    });
-}
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
 
-impl Host {
-    fn handle(&mut self, action: UiAction) {
-        match action {
-            UiAction::Session(id, action) => self.tell(id, action),
-            UiAction::Open(id) => self.open(&id),
-            UiAction::Close(id) => {
-                self.running.remove(&id);
-            }
-            UiAction::Save(settings) => self.save(settings),
-            UiAction::SaveKey { provider, key } => self.save_key(&provider, &key),
-            UiAction::ForkSession(id) => {
-                let fork = new_session_id();
-                let result = self.store.as_ref().map(|store| store.fork(&id, &fork));
-                if matches!(result, Some(Ok(_))) {
-                    let _ = self.updates.send(UiUpdate::Forked(fork));
-                }
-                self.report(result, "session forked", "cannot fork session");
-            }
-            UiAction::DeleteSession(id) => {
-                let result = self.store.as_ref().map(|store| store.delete(&id));
-                self.report(result, "session deleted", "cannot delete session");
-            }
-            UiAction::Copy(text) => {
-                tokio::task::spawn_blocking(move || copy(&text));
-            }
-            UiAction::RerunDoctor => {
-                self.check_up();
-            }
-        }
-    }
+    use ez_core::config::Config;
+    use ez_tools::Environment;
+    use ez_tui::{SessionAction, UiAction};
+    use tokio::sync::mpsc;
 
-    /// Looks the setup over. It runs a dozen programs, so nothing waits for it.
-    fn check_up(&self) {
-        let (cwd, updates) = (self.cwd.clone(), self.updates.clone());
-        tokio::task::spawn_blocking(move || {
-            let _ = updates.send(UiUpdate::DoctorRows(collect_doctor_rows(&cwd)));
-        });
-    }
+    use super::{Address, Host, Msg, Start, Window};
 
-    /// Passes an action to its session, starting the session when this is the first one.
-    fn tell(&mut self, id: String, action: SessionAction) {
-        // The next session starts with the model picked last, but always in the mode of the config:
-        // working without questions is chosen for one session, not for all that follow.
-        if let SessionAction::SwitchModel(model) = &action {
-            self.cfg.provider = model.provider.clone();
-            self.cfg.model = model.id.clone();
-        }
-        if let Some(runner) = self.running.get(&id) {
-            let _ = runner.send(action);
-            return;
-        }
-        let setup = session_setup(id, &self.cwd, &self.cfg, self.bus.clone(), self.store.clone());
-        let runner = self.run(Session::start(setup));
-        let _ = runner.send(action);
-    }
-
-    /// Opens a saved session in the folder it worked in, not in this one.
-    fn open(&mut self, id: &str) {
-        if self.running.contains_key(id) {
-            return;
-        }
-        let events = match self.store.as_ref().map(|store| store.load(id)) {
-            Some(Ok(events)) => events,
-            Some(Err(error)) => return self.toast("cannot open session", Some(error.to_string()), true),
-            None => return,
+    #[tokio::test]
+    async fn a_session_that_ends_as_its_window_closes_is_left_for_the_next_one() {
+        let (own, mut inbox) = mpsc::unbounded_channel();
+        let mut host = Host::new(own, None);
+        host.store = None;
+        let cwd = std::env::temp_dir();
+        let window = Window {
+            start: Start {
+                cfg: Config::default(),
+                saved: Config::default(),
+                cwd: cwd.clone(),
+                env: Environment::current(),
+                opens_left: true,
+            },
+            address: Address {
+                provider: String::new(),
+                base_url: None,
+            },
+            updates: mpsc::unbounded_channel().0,
+            drafts: HashMap::new(),
         };
-        let folder = events.iter().find_map(|event| match event {
-            Event::SessionStarted { cwd, .. } => Some(PathBuf::from(cwd)),
-            _ => None,
-        });
-        let folder = folder.unwrap_or_else(|| self.cwd.clone());
-        if !folder.is_dir() {
-            return self.toast(
-                "cannot open session",
-                Some(format!("{} is gone", folder.display())),
-                true,
-            );
+        host.windows.insert(0, window);
+        let run = SessionAction::Run("true".to_owned());
+        host.take(Msg::Act(0, UiAction::Session("s-1".to_owned(), run)));
+        let mut rested = inbox.recv().await;
+        while !matches!(rested, None | Some(Msg::Rested { worked: true, .. })) {
+            rested = inbox.recv().await;
         }
-        let cfg = self.config_for(&folder);
-        let setup = session_setup(id.to_owned(), &folder, &cfg, self.bus.clone(), self.store.clone());
-        self.run(Session::resume(setup, &events));
-        let _ = self.updates.send(UiUpdate::Replay {
-            session_id: id.to_owned(),
-            events,
-        });
-    }
 
-    /// Another project's own rules apply to a session that works there.
-    fn config_for(&self, folder: &Path) -> Config {
-        if folder == self.cwd {
-            return self.cfg.clone();
-        }
-        let theirs = Config::load(Config::user_path().as_deref(), folder).map(|loaded| loaded.config);
-        let mut cfg = self.cfg.clone();
-        if let Ok(theirs) = theirs {
-            cfg.permissions = theirs.permissions;
-        }
-        cfg
-    }
-
-    fn run(&mut self, session: Session) -> mpsc::UnboundedSender<SessionAction> {
-        let (sender, receiver) = mpsc::unbounded_channel();
-        self.running.insert(session.id.clone(), sender.clone());
-        let runner = Runner::new(
-            session,
-            self.address.clone(),
-            Arc::clone(&self.catalog),
-            self.updates.clone(),
-            self.store.clone(),
-        );
-        self.tasks.spawn(runner.run(receiver));
-        sender
-    }
-
-    /// Applies settings now, and writes them against what the files say, not against what a flag or a
-    /// switch made of it for this run.
-    fn save(&mut self, settings: Vec<Setting>) {
-        let mut next = self.saved.clone();
-        for setting in settings {
-            // These are about how to work from now on, so the open sessions follow.
-            let follow = match &setting {
-                Setting::Effort(effort) => Some(SessionAction::SetEffort(*effort)),
-                Setting::Sandbox(on) => Some(SessionAction::SetSandbox(*on)),
-                _ => None,
-            };
-            if let Some(action) = follow {
-                for runner in self.running.values() {
-                    let _ = runner.send(action.clone());
-                }
-            }
-            setting.clone().apply(&mut next);
-            setting.apply(&mut self.cfg);
-        }
-        let Some(path) = Config::user_path() else {
-            return;
-        };
-        match self.saved.save_changes(&next, &path) {
-            Ok(()) => self.saved = next,
-            Err(error) => self.toast("cannot save config", Some(error.to_string()), true),
-        }
-    }
-
-    fn save_key(&self, provider: &str, key: &str) {
-        match KeychainStore.set(provider, key) {
-            Ok(()) => {
-                self.toast(
-                    &format!("saved {provider} key"),
-                    Some("stored in OS keychain".to_owned()),
-                    false,
-                );
-                self.check_up();
-            }
-            Err(SecretError::Backend { message, .. }) => {
-                self.toast(&format!("{provider} key not saved"), Some(message), true);
-            }
-        }
-    }
-
-    fn list_sessions(&self) {
-        if let Some(store) = &self.store {
-            list_sessions(store.clone(), self.updates.clone());
-        }
-    }
-
-    fn report<T>(&self, result: Option<Result<T, ez_core::LogError>>, done: &str, failed: &str) {
-        match result {
-            Some(Ok(_)) => {
-                self.toast(done, None, false);
-                self.list_sessions();
-            }
-            Some(Err(error)) => self.toast(failed, Some(error.to_string()), true),
-            None => {}
-        }
-    }
-
-    fn toast(&self, text: &str, sub: Option<String>, error: bool) {
-        let _ = self.updates.send(UiUpdate::Toast {
-            text: text.to_owned(),
-            sub,
-            error,
-        });
+        // The session rests, and the host reads that the window closed first.
+        host.take(Msg::Leave(0));
+        assert!(!host.is_over());
+        rested.into_iter().for_each(|msg| host.take(msg));
+        assert_eq!(host.shelf.left_in(&cwd), ["s-1"]);
+        assert!(host.is_over());
     }
 }

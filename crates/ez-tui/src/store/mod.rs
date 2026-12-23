@@ -18,7 +18,7 @@ mod todo_steps;
 mod tool_text;
 mod view;
 
-pub use actions::{SessionAction, UiAction, UiUpdate};
+pub use actions::{SessionAction, Standing, UiAction, UiUpdate};
 pub use changes::{Changes, FileDiff};
 pub use find::Find;
 pub use item::{Mark, TranscriptItem};
@@ -33,6 +33,7 @@ use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, 
 use ez_models::{Catalog, Effort, ModelEntry};
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
+use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandId;
 use crate::layout::Panels;
@@ -79,7 +80,7 @@ pub enum Screen {
 }
 
 /// A session on disk, as a list shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedSession {
     /// Session identifier.
     pub id: String,
@@ -96,8 +97,10 @@ pub struct SavedSession {
 }
 
 /// A pending permission confirmation shown inline in the session.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingApproval {
+    /// Tells this question from the ones before it, so a late answer never reaches the next one.
+    pub number: u64,
     /// What would run or change.
     pub question: Question,
     /// Whether everything it would do is shown, or only the start.

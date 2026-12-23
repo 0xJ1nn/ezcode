@@ -116,6 +116,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         },
     ];
     state.view.pending_approval = Some(PendingApproval {
+        number: 1,
         question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
         open: false,
     });

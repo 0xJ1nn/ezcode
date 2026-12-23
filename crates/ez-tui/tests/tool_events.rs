@@ -96,6 +96,7 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
         input: serde_json::json!({"command": "ls"}),
     });
     state.view.pending_approval = Some(PendingApproval {
+        number: 1,
         question: Question::new("shell", "ls", &serde_json::Value::Null, false),
         open: false,
     });

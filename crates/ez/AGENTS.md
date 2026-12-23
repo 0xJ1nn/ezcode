@@ -5,6 +5,7 @@ Layer 4, the binary a user runs: the argument surface, the TUI, print mode (`-p`
 ## Belongs here
 
 - Reading the arguments and choosing the surface: the TUI, print mode or JSON mode.
+- `host/` runs the sessions. `server/` runs the host as a background process behind a socket. `link/` connects a window to the server, or to a host in its own process.
 - The exit codes a script sees.
 - `anyhow` for the errors a person reads on a terminal.
 
@@ -16,5 +17,6 @@ Layer 4, the binary a user runs: the argument surface, the TUI, print mode (`-p`
 
 ## Rules
 
+- Raise `WIRE` in `server/wire.rs` with every change to `UiAction`, `UiUpdate`, `Start` or `News`: an older server may still be running. `Hello` and `Welcome` never change.
 - `anyhow` belongs in this binary only; the crates it calls return typed errors.
 - A command, flag or exit code ships with its docs in the same change.

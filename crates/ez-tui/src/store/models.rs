@@ -3,7 +3,7 @@
 use ez_models::{Catalog, ModelEntry};
 
 use crate::input::actions::PROVIDERS;
-use crate::store::{AppState, Screen};
+use crate::store::{AppState, Screen, SessionAction, UiAction};
 
 /// What stands where a model's name would, while none is picked.
 pub const NO_MODEL: &str = "no model yet";
@@ -47,7 +47,8 @@ impl AppState {
             self.insert_paste(&text);
         } else if let Some(view) = self.session_mut(id) {
             // Something else is being written there by now, so it waits in the queue.
-            view.queued.insert(0, text);
+            view.queued.push(text.clone());
+            self.push_action(UiAction::Session(id.to_owned(), SessionAction::Queue(text)));
         }
     }
 
