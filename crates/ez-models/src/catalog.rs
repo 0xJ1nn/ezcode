@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use ez_protocol::{ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
@@ -21,20 +22,23 @@ pub struct ModelEntry {
     /// Context window in tokens.
     pub context_window: u64,
     /// USD per 1M input tokens (`None` for local or unpriced models).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_per_million: Option<f64>,
     /// USD per 1M output tokens (`None` for local or unpriced models).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_per_million: Option<f64>,
     /// USD per 1M cached input tokens (`None` if unreported).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_read_per_million: Option<f64>,
     /// USD per 1M input tokens written to the cache (`None` when they cost what other input costs).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_write_per_million: Option<f64>,
     /// True when the model runs locally on the user's machine.
     pub local: bool,
     /// Whether the model accepts tool definitions.
     pub supports_tools: bool,
     /// The longest reply it can write, in tokens.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output: Option<u64>,
     /// What can be chosen about its thinking.
     #[serde(default)]
@@ -136,8 +140,8 @@ pub fn switch_model(current: &ModelId, next: &ModelId, cached_tokens: u64) -> Sw
 /// Locally cached model catalog with built-in verified defaults and override merging.
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
-    /// Entries keyed by `provider/id`.
-    pub entries: BTreeMap<String, ModelEntry>,
+    /// Entries keyed by `provider/id`. There are thousands, so every copy of the catalog shares them.
+    pub entries: Arc<BTreeMap<String, ModelEntry>>,
 }
 
 impl Catalog {
@@ -239,15 +243,23 @@ impl Catalog {
         for entry in defaults {
             entries.insert(format!("{}/{}", entry.provider, entry.id), entry);
         }
-        Self { entries }
+        Self {
+            entries: Arc::new(entries),
+        }
     }
 
     /// Merges a JSON array of `ModelEntry` records into the catalog.
     pub fn merge_json(&mut self, text: &str) {
         if let Ok(list) = serde_json::from_str::<Vec<ModelEntry>>(text) {
-            for entry in list {
-                self.entries.insert(format!("{}/{}", entry.provider, entry.id), entry);
-            }
+            self.merge(list);
+        }
+    }
+
+    /// Adds entries, each in place of the one with the same name.
+    pub fn merge(&mut self, list: Vec<ModelEntry>) {
+        let entries = Arc::make_mut(&mut self.entries);
+        for entry in list {
+            entries.insert(format!("{}/{}", entry.provider, entry.id), entry);
         }
     }
 

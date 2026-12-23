@@ -32,11 +32,7 @@ fn catalog() -> Catalog {
         } },
     });
     let mut catalog = Catalog::default();
-    for entry in parse_models_dev_json(&listed.to_string()).unwrap_or_default() {
-        catalog
-            .entries
-            .insert(format!("{}/{}", entry.provider, entry.id), entry);
-    }
+    catalog.merge(parse_models_dev_json(&listed.to_string()).unwrap_or_default());
     catalog
 }
 
