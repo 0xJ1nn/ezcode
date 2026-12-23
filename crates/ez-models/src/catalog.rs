@@ -96,8 +96,8 @@ pub struct ModelSet {
     pub kind: ModelSetKind,
     /// Display title shown in the picker.
     pub label: String,
-    /// Primary model selected when activating the set.
-    pub primary: ModelId,
+    /// Primary model selected when activating the set. `None` while no model for it is installed.
+    pub primary: Option<ModelId>,
     /// Restricts switching inside the set when non-empty.
     pub allowed: Vec<ModelId>,
 }
@@ -158,6 +158,9 @@ impl Catalog {
             && let Ok(text) = std::fs::read_to_string(path)
         {
             catalog.merge_json(&text);
+        }
+        if let Some(path) = cache_path {
+            catalog.load_local(path);
         }
         if let Some(path) = overrides_path
             && let Ok(text) = std::fs::read_to_string(path)
@@ -238,22 +241,6 @@ impl Catalog {
                 max_output: None,
                 thinks: Thinks::default(),
             },
-            ModelEntry {
-                provider: "ollama".to_owned(),
-                id: "qwen2.5-coder:14b".to_owned(),
-                label: "Qwen2.5 Coder 14B (local)".to_owned(),
-                context_window: 32_768,
-                input_per_million: None,
-                output_per_million: None,
-                cache_read_per_million: None,
-                cache_write_per_million: None,
-                local: true,
-                supports_tools: true,
-                max_input: None,
-                reads_images: None,
-                max_output: None,
-                thinks: Thinks::default(),
-            },
         ];
         let mut entries = BTreeMap::new();
         for entry in defaults {
@@ -319,38 +306,34 @@ impl Catalog {
         same.max_by_key(|entry| (short(&entry.id).len(), !entry.thinks.levels.is_empty()))
     }
 
-    /// Returns the default v0.1 model sets (`Best`, `Fast and cheap`, `Local only`).
-    pub fn default_sets() -> Vec<ModelSet> {
+    /// Returns the v0.1 model sets (`Best`, `Fast and cheap`, `Local only`).
+    pub fn sets(&self) -> Vec<ModelSet> {
+        let model = |provider: &str, id: &str| {
+            Some(ModelId {
+                provider: provider.to_owned(),
+                id: id.to_owned(),
+            })
+        };
+        let here = self.local_models().filter(|entry| entry.local && entry.supports_tools);
+        let here: Vec<ModelId> = here.map(ModelEntry::model_id).collect();
         vec![
             ModelSet {
                 kind: ModelSetKind::Best,
                 label: "Best".to_owned(),
-                primary: ModelId {
-                    provider: "anthropic".to_owned(),
-                    id: "claude-sonnet-5-5".to_owned(),
-                },
+                primary: model("anthropic", "claude-sonnet-5-5"),
                 allowed: Vec::new(),
             },
             ModelSet {
                 kind: ModelSetKind::FastAndCheap,
                 label: "Fast and cheap".to_owned(),
-                primary: ModelId {
-                    provider: "deepseek".to_owned(),
-                    id: "deepseek-chat".to_owned(),
-                },
+                primary: model("deepseek", "deepseek-chat"),
                 allowed: Vec::new(),
             },
             ModelSet {
                 kind: ModelSetKind::LocalOnly,
                 label: "Local only".to_owned(),
-                primary: ModelId {
-                    provider: "ollama".to_owned(),
-                    id: "qwen2.5-coder:14b".to_owned(),
-                },
-                allowed: vec![ModelId {
-                    provider: "ollama".to_owned(),
-                    id: "qwen2.5-coder:14b".to_owned(),
-                }],
+                primary: here.first().cloned(),
+                allowed: here,
             },
         ]
     }

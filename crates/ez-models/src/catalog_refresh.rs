@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::catalog::{Catalog, ModelEntry};
 use crate::effort::Thinks;
+use crate::local::local_address;
 
 /// Default URL serving the live `models.dev` model catalog JSON.
 pub const MODELS_DEV_URL: &str = "https://models.dev/api.json";
@@ -60,7 +61,12 @@ impl<'de> Visitor<'de> for Providers<'_> {
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
         while let Some(name) = map.next_key::<String>()? {
-            map.next_value_seed(Provider(self.0, name))?;
+            // What a server of the user has installed, only that server knows.
+            if local_address(&name).is_some() {
+                map.next_value::<IgnoredAny>()?;
+            } else {
+                map.next_value_seed(Provider(self.0, name))?;
+            }
         }
         Ok(())
     }
@@ -126,7 +132,7 @@ fn entry(provider: &str, id: String, meta: &Value) -> ModelEntry {
         output_per_million: price("output"),
         cache_read_per_million: price("cache_read"),
         cache_write_per_million: price("cache_write"),
-        local: matches!(provider, "ollama" | "lmstudio"),
+        local: false,
         supports_tools: meta.get("tool_call").and_then(Value::as_bool).unwrap_or(true),
         max_input: limit("input"),
         reads_images: meta
@@ -159,9 +165,6 @@ impl Catalog {
         let parsed = parse_models_dev_json(&body)?;
         let count = parsed.len();
         if let Some(path) = cache_path {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
             save(path, &parsed);
         }
         self.merge(parsed);
@@ -179,7 +182,10 @@ impl Catalog {
 }
 
 /// Saves the entries piece by piece, and puts them in place only when they are complete.
-fn save(path: &Path, entries: &[ModelEntry]) {
+pub(crate) fn save(path: &Path, entries: &[ModelEntry]) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     let part = path.with_extension(format!("{}.part", std::process::id()));
     let written = std::fs::File::create(&part).and_then(|file| {
         let mut file = BufWriter::new(file);

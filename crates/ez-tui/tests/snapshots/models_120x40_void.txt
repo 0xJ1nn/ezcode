@@ -9,7 +9,7 @@
 │   └ │                                                                                                          │      
 │     │ › Best                                         anthropic/claude-sonnet-5-5                       in use  │      
 │     │   Fast and cheap                               deepseek/deepseek-chat                                    │      
-│     │   Local only                                   ollama/qwen2.5-coder:14b                                  │      
+│     │   Local only                                   needs Ollama or LM Studio running                         │      
 │     │                                                                                                          │      
 │ ● so│                                                                                                          │      
 │ Each│                                                                                                          │      

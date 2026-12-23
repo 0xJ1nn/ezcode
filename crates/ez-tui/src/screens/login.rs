@@ -1,5 +1,6 @@
 //! Adding a provider's key. It goes to the system's keychain and is never shown again.
 
+use ez_models::local_address;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -21,6 +22,11 @@ pub(super) fn provider_hue(name: &str) -> Hue {
         "moonshot" | "mistral" => Hue::Vio,
         _ => Hue::Acc,
     }
+}
+
+/// How a provider is called on screen.
+pub(crate) fn provider_label(name: &str) -> &str {
+    if name == "lmstudio" { "lm studio" } else { name }
 }
 
 /// What the last check of the setup says about a provider's key. `None` when it was not looked at.
@@ -92,13 +98,19 @@ fn draw_providers(buf: &mut Buffer, area: Rect, providers: &[(String, &str)], st
             select_row(buf, inner.x, y, inner.width, pal);
         }
         let has = has_key(state, name);
-        let (dot, dot_style) = if has == Some(true) || name == "ollama" {
+        let (dot, dot_style) = if has == Some(true) || local_address(name).is_some() {
             ("● ", pal.fg(pal.hue_color(hue)))
         } else {
             ("○ ", pal.line())
         };
         let ink = if picked { pal.ink_bold() } else { pal.text() };
-        put_segs(buf, inner.x + 1, y, 24, &[(dot, dot_style), (name.as_str(), ink)]);
+        put_segs(
+            buf,
+            inner.x + 1,
+            y,
+            24,
+            &[(dot, dot_style), (provider_label(name), ink)],
+        );
         let (word, word_style) = match has {
             Some(true) => ("ready", pal.ok()),
             Some(false) => ("no key", pal.dim()),
@@ -113,16 +125,18 @@ fn draw_providers(buf: &mut Buffer, area: Rect, providers: &[(String, &str)], st
 }
 
 fn draw_picked(buf: &mut Buffer, area: Rect, (name, how): (&str, &str), state: &mut AppState, pal: Palette) {
-    let title = [(name, pal.ink_bold())];
+    let title = [(provider_label(name), pal.ink_bold())];
     let right = [(how, pal.dim())];
     let pane = Pane::new(provider_hue(name), &title).right(&right);
     let inner = pane.draw(buf, area, pal);
     let width = inner.width.saturating_sub(2);
-    let local = name == "ollama";
-    let about = if local {
-        "Runs on this computer. Start it with ollama serve, and pick one of its models."
-    } else {
-        "Paste an API key. It is kept in your system's keychain, sent only to this provider, and never shown again."
+    let local = local_address(name).is_some();
+    let about = match name {
+        "ollama" => "Runs on this computer. Start it with ollama serve, and pick one of its models.",
+        "lmstudio" => "Runs on this computer. Start its server in LM Studio, and pick one of its models.",
+        _ => {
+            "Paste an API key. It is kept in your system's keychain, sent only to this provider, and never shown again."
+        }
     };
     let mut y = inner.y + u16::from(inner.height > 7);
     for line in wrap_text(about, usize::from(width)) {

@@ -7,7 +7,7 @@ use ez_core::config::Config;
 use ez_core::secrets::KeychainStore;
 use ez_models::{
     AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
-    Provider, Request, compact_at,
+    Provider, Request, compact_at, local_address,
 };
 use ez_protocol::{Event, ModelId};
 use ez_tools::Environment;
@@ -81,7 +81,8 @@ pub(crate) fn connect(
     let mut limits = catalog.limits(model);
     if let Some(window) = configured.context_window
         && configured.model == *model
-        && catalog.get(model).is_none()
+        // A server on this computer may tell what its model can hold at most, not what it is set to.
+        && (catalog.get(model).is_none() || local_address(&model.provider).is_some())
     {
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
@@ -130,11 +131,9 @@ fn adapter(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<
 /// Where the known providers that speak the Chat Completions format answer.
 fn chat_address(provider: &str) -> Option<&'static str> {
     match provider {
-        "ollama" => Some("http://localhost:11434/v1"),
-        "lmstudio" => Some("http://localhost:1234/v1"),
         "openrouter" => Some("https://openrouter.ai/api/v1"),
         "deepseek" => Some("https://api.deepseek.com/v1"),
-        _ => None,
+        _ => local_address(provider),
     }
 }
 
@@ -142,7 +141,7 @@ fn required_key(provider: &str, base_url: Option<&str>, env: &Environment) -> Re
     if let Some(key) = KeychainStore.resolve_provider_key(provider, |name| env.get(name)) {
         return Ok(key);
     }
-    let local = matches!(provider, "ollama" | "lmstudio")
+    let local = local_address(provider).is_some()
         || base_url.is_some_and(|url| url.contains("127.0.0.1") || url.contains("localhost"));
     if local {
         return Ok(String::new());

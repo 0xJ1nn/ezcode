@@ -1,7 +1,7 @@
 //! Setup: a few questions, one per step. Every step has an answer picked, so Enter goes through.
 
 use ez_core::{Look, Motion};
-use ez_models::Catalog;
+use ez_models::{Catalog, ModelSet};
 use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -9,6 +9,7 @@ use ratatui::layout::Rect;
 use crate::kit::{Pane, button, clip, fill, put_right, put_segs, put_str, render_motion_frame, select_row, wrap_text};
 use crate::modes::MODES;
 use crate::screens::header::draw_keys;
+use crate::screens::models::set_note;
 use crate::store::AppState;
 use crate::theme::{Hue, Palette, look_label};
 
@@ -69,7 +70,7 @@ impl Step {
     }
 
     /// What can be picked, and a word about each.
-    fn options(self) -> Vec<(String, String)> {
+    fn options(self, catalog: &Catalog) -> Vec<(String, String)> {
         let pair = |name: &str, note: &str| (name.to_owned(), note.to_owned());
         match self {
             Self::Look => {
@@ -86,9 +87,8 @@ impl Step {
                     .collect()
             }
             Self::Model => {
-                let set =
-                    |set: ez_models::ModelSet| (set.label, format!("{}/{}", set.primary.provider, set.primary.id));
-                let mut sets: Vec<_> = Catalog::default_sets().into_iter().map(set).collect();
+                let named = |set: ModelSet| (set.label.clone(), set_note(&set));
+                let mut sets: Vec<_> = catalog.sets().into_iter().map(named).collect();
                 sets.push(pair("Pick later", ""));
                 sets
             }
@@ -114,7 +114,7 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         ("↑↓", "choose", "key:choose"),
     ];
     draw_keys(buf, area, &keys, state, pal);
-    let options = step.options();
+    let options = step.options(&state.catalog);
     state.selected %= options.len();
     let side = if area.width >= 110 { area.width * 2 / 5 } else { 0 };
     let left = area.x + 4;

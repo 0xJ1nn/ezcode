@@ -1,6 +1,6 @@
 //! The model picker: ready-made sets, every model, and the providers.
 
-use ez_models::{Catalog, ModelEntry};
+use ez_models::{Catalog, ModelEntry, ModelSet};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -9,7 +9,7 @@ use crate::kit::{
     wash,
 };
 use crate::screens::dialogs::center_dialog;
-use crate::screens::login::provider_hue;
+use crate::screens::login::{provider_hue, provider_label};
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
 use crate::store::models::matching;
@@ -179,14 +179,24 @@ fn draw_price(buf: &mut Buffer, at: (u16, u16), dollars: f64, pal: Palette) {
 }
 
 fn sets(state: &AppState) -> Vec<Line> {
-    Catalog::default_sets()
-        .into_iter()
-        .map(|set| Line {
-            right: if set.primary == state.view.model { "in use" } else { "" }.to_owned(),
-            note: format!("{}/{}", set.primary.provider, set.primary.id),
-            name: set.label,
-        })
-        .collect()
+    let sets = state.catalog.sets().into_iter();
+    sets.map(|set| Line {
+        right: match &set.primary {
+            Some(model) if *model == state.view.model => "in use".to_owned(),
+            _ => String::new(),
+        },
+        note: set_note(&set),
+        name: set.label,
+    })
+    .collect()
+}
+
+/// The model a set stands for, or what it needs to have one.
+pub(super) fn set_note(set: &ModelSet) -> String {
+    match &set.primary {
+        Some(model) => format!("{}/{}", model.provider, model.id),
+        None => "needs Ollama or LM Studio running".to_owned(),
+    }
 }
 
 fn models(found: &[&ModelEntry], state: &AppState) -> Vec<Line> {
@@ -214,7 +224,7 @@ fn price(entry: &ModelEntry) -> String {
 
 fn providers(state: &AppState) -> Vec<Line> {
     let line = |(name, how): (String, &str)| Line {
-        name,
+        name: provider_label(&name).to_owned(),
         note: how.to_owned(),
         right: String::new(),
     };

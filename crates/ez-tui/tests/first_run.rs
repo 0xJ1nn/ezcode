@@ -264,3 +264,64 @@ fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
     click(&mut state, "command:0");
     assert_eq!(state.screen, Screen::Usage);
 }
+
+#[test]
+fn local_only_waits_for_an_installed_model() {
+    let mut state = fresh();
+    click(&mut state, "key:setup");
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Up);
+    let step = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(step.contains("needs Ollama or LM Studio running"), "{step}");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.model.id, "", "nothing is picked");
+    let step = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(step.contains("● Local only"), "setup stays on this step: {step}");
+    assert!(step.contains("no local models"), "{step}");
+
+    let installed = ModelEntry {
+        provider: "lmstudio".to_owned(),
+        local: true,
+        ..entry("qwen3")
+    };
+    state.catalog.set_local(vec![installed.clone()], None);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.model, installed.model_id());
+}
+
+#[test]
+fn lm_studio_needs_no_key() {
+    let mut state = fresh();
+    state.screen = Screen::Login;
+    let row = state.providers().iter().position(|(name, _)| name == "lmstudio");
+    assert!(row.is_some());
+    click(&mut state, &format!("login:row:{}", row.unwrap_or_default()));
+    let screen = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(screen.contains("lm studio"), "{screen}");
+    assert!(screen.contains("Start its server in LM Studio"), "{screen}");
+    press(&mut state, KeyCode::Enter);
+    assert!(!state.login_editing);
+}
+
+#[test]
+fn the_window_in_the_config_counts_for_a_local_model() {
+    let mut state = fresh();
+    let local = |window| ModelEntry {
+        provider: "ollama".to_owned(),
+        context_window: window,
+        ..entry("qwen3")
+    };
+    state.catalog.set_local(vec![local(40_960)], None);
+    state.own_model = Some(local(0));
+    state.keep_own_model();
+    let window = |state: &AppState| {
+        state
+            .catalog
+            .get(&local(0).model_id())
+            .map(|entry| entry.context_window)
+    };
+    assert_eq!(window(&state), Some(40_960));
+    state.own_model = Some(local(8_192));
+    state.keep_own_model();
+    assert_eq!(window(&state), Some(8_192));
+}

@@ -1,6 +1,6 @@
 //! Which models and providers there are to pick from.
 
-use ez_models::{Catalog, ModelEntry};
+use ez_models::{Catalog, ModelEntry, local_address};
 
 use crate::input::actions::PROVIDERS;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
@@ -18,10 +18,18 @@ impl AppState {
     /// Puts the configured model in the catalog when the catalog does not know it.
     pub fn keep_own_model(&mut self) {
         if let Some(own) = &self.own_model {
-            let known = self.catalog.get(&own.model_id()).is_some();
-            if !known {
-                self.catalog.merge(vec![own.clone()]);
-            }
+            let known = self.catalog.get(&own.model_id());
+            // A server on this computer may tell what its model can hold at most, not what it is set to.
+            let set = own.context_window > 0 && local_address(&own.provider).is_some();
+            let entry = match known {
+                None => own.clone(),
+                Some(known) if set => ModelEntry {
+                    context_window: own.context_window,
+                    ..known.clone()
+                },
+                Some(_) => return,
+            };
+            self.catalog.merge(vec![entry]);
         }
     }
 

@@ -60,8 +60,9 @@
 <p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set. ez signs in with API keys.</p>
 
 <h2 id="local">Local models</h2>
-<p>Start Ollama or LM Studio, then pick one of its models. ez expects Ollama at <code>localhost:11434</code> and LM Studio at <code>localhost:1234</code>.</p>
+<p>Start Ollama or the server of LM Studio, then start ez. The model picker lists the models that are installed there. ez asks for them each time it starts, at <code>localhost:11434</code> for Ollama and <code>localhost:1234</code> for LM Studio. The list needs LM Studio 0.4.0 or newer.</p>
 <pre><code>ez --model ollama/qwen2.5-coder:14b</code></pre>
+<p>A local server can load a model with a shorter context than the model supports. For coding tools, <a href="https://docs.ollama.com/context-length">Ollama recommends</a> at least 64,000 tokens. Set the context length in Ollama or LM Studio. If ez shows a different size, set <code>context_window</code> in the <a href="/docs/config">config</a>.</p>
 
 <h2 id="server">Any other server</h2>
 <p>A server that speaks the OpenAI chat format works through <code>base_url</code>. Pick any name for the provider.</p>
@@ -72,7 +73,7 @@
   "context_window": 128000
 }</code></pre>
 <p>A server on <code>localhost</code> needs no key. For any other address, add its key with <code>/login</code>; your provider is in that list once it is in the configuration.</p>
-<p><code>context_window</code> is how many tokens the model can hold. Set it when ez does not know the model. ez then shows how full the context is and <a href="/docs/sessions#compact">compacts the session</a> before it is full.</p>
+<p><code>context_window</code> is how many tokens the model can hold. Set it when ez does not know the model, or for a local model. ez then shows how full the context is and <a href="/docs/sessions#compact">compacts the session</a> before it is full.</p>
 </article>
 </main>
 <nav id="toc" aria-label="On this page"></nav>
