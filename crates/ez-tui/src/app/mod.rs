@@ -1,5 +1,6 @@
 //! Full-screen terminal event loop driving ratatui and crossterm.
 
+mod lean;
 mod pace;
 mod wake;
 
@@ -17,9 +18,9 @@ use crossterm::terminal::{
 };
 use crossterm::{execute, queue};
 use ratatui::Terminal;
-use ratatui::backend::CrosstermBackend;
 use tokio::sync::mpsc;
 
+use crate::app::lean::Lean;
 use crate::app::pace::Pace;
 use crate::app::wake::{Wake, listen};
 use crate::input::{handle_key, handle_mouse, osc52_sequence};
@@ -30,7 +31,7 @@ use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
 /// Room for a whole frame, so the terminal gets it in one piece.
 const FRAME_BYTES: usize = 256 * 1024;
 
-type Term = Terminal<CrosstermBackend<BufWriter<io::Stdout>>>;
+type Term = Terminal<Lean<BufWriter<io::Stdout>>>;
 
 /// Bidirectional channel bridge connecting `ez-tui` to the host session worker.
 pub struct TuiBridge {
@@ -49,7 +50,7 @@ pub fn run_tui_with_bridge(state: &mut AppState, bridge: TuiBridge, enable_mouse
     if mouse_on {
         execute!(stdout, EnableMouseCapture)?;
     }
-    let backend = CrosstermBackend::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
+    let backend = Lean::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
     let mut terminal = Terminal::new(backend)?;
     let started = Instant::now();
     let result = event_loop(&mut terminal, state, bridge, started);
