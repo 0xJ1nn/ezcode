@@ -36,6 +36,7 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 @media(min-width:1200px){.rail{display:grid}main .wrap{max-width:1500px;padding-left:158px}}
 
 .race{display:grid;gap:6px}
+.race-title{margin-bottom:-14px;color:var(--mut)}
 .race div{display:grid;grid-template-columns:minmax(118px,.16fr) 1fr;align-items:center;gap:16px}
 .race dt{color:#DADADD}
 .race dd{display:flex;align-items:center;gap:12px;font:500 16px var(--font-mono);white-space:nowrap}
@@ -44,7 +45,7 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .race .us dd{font-size:24px}
 .race .us dd::before{background:var(--acc);height:34px}
 
-.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px clamp(24px,4vw,64px);padding-top:clamp(24px,3vw,40px);border-top:1px solid var(--line)}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px clamp(24px,4vw,64px);padding-top:clamp(24px,3vw,40px);border-top:1px solid var(--line)}
 .nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:10px}
 .nums dd{font:500 clamp(40px,4.4vw,68px)/.9 var(--font-display);letter-spacing:-.045em}
 .nums small{font-size:.42em;letter-spacing:-.02em;color:var(--mut)}

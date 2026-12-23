@@ -65,7 +65,6 @@ const RECORDINGS = {
 	steer: "A message sent while the model reviews a folder is read before its next step.",
 	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto and Bypass.",
 	models: "The model picker: ready-made sets, a search across all models, and the list of providers.",
-	slash: "Typing a slash lists the commands, and typing an at sign finds files in the project.",
 	script: "ez -p prints an answer in a shell, and ez --json pipes its events into jq.",
 };
 const picks = [...document.querySelectorAll("[data-pick]")];
