@@ -72,5 +72,6 @@ version and date, and its text becomes the GitHub release notes.
 - The right panel shows how fast the model writes, as a number and a graph, a gauge for the to-do list, and what was added and removed in each file. (#173)
 - Usage, Context, Doctor, Sessions, Providers, Settings and the model list are full pages: tokens, cache, time and cost turn by turn, what fills the context and which files, checks by group, where a session stands, and prices as gauges. (#176)
 - On the Sessions screen alt+f forks and alt+x deletes, after asking once more, and every button there works with a click. A very small window no longer ends `ez`. (#176)
+- Frames are sent with fewer bytes, which helps over a slow connection. (#178)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -98,6 +98,9 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     }
 }
 
+/// How often the light on the object moves on.
+const DRIFT_MS: u64 = 300;
+
 /// Draws the object. In a look with light it catches the shell's light: from white at its top to rose, with a slow
 /// band of it passing.
 fn draw_object(buf: &mut Buffer, area: Rect, frame: &Frame, state: &AppState, pal: Palette) {
@@ -106,6 +109,8 @@ fn draw_object(buf: &mut Buffer, area: Rect, frame: &Frame, state: &AppState, pa
         return;
     }
     let hues = [pal.ink, pal.cyan, pal.vio, pal.rose];
+    // The band drifts so slowly that a few steps a second are enough, and each step is a new colour for every cell.
+    let drift = (state.tick_ms / DRIFT_MS * DRIFT_MS) as f32 / 1600.0;
     let (wide, high) = (f32::from(area.width.max(1)), f32::from(area.height.max(1)));
     for (row, y) in frame.rows.iter().zip(area.y..) {
         for (cell, x) in row.iter().zip(area.x..) {
@@ -114,7 +119,7 @@ fn draw_object(buf: &mut Buffer, area: Rect, frame: &Frame, state: &AppState, pa
             }
             let (across, down) = (f32::from(x - area.x), f32::from(y - area.y));
             let band = if state.motion == Motion::Full {
-                0.12 * (state.tick_ms as f32 / 1600.0 + across / 9.0).sin()
+                0.12 * (drift + across / 9.0).sin()
             } else {
                 0.0
             };
