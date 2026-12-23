@@ -11,6 +11,8 @@ use ez_protocol::{Event, parse_event};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::neighbours::Neighbours;
+
 /// Summary metadata extracted from one session JSONL log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionSummary {
@@ -65,6 +67,8 @@ pub struct SessionStore {
     dir: PathBuf,
     /// What each log said when it was last read, and the size and time it had then.
     known: Arc<Mutex<HashMap<PathBuf, (Stamp, SessionSummary)>>>,
+    /// What its sessions change at the same time.
+    pub(crate) neighbours: Neighbours,
 }
 
 /// Tells whether a log was written to since: its time and its length.
@@ -101,6 +105,7 @@ impl SessionStore {
         Ok(Self {
             dir,
             known: Arc::default(),
+            neighbours: Neighbours::default(),
         })
     }
 

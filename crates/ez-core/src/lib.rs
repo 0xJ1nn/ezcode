@@ -17,6 +17,7 @@ pub mod history;
 pub mod images;
 pub mod jsonc;
 mod jsonc_edit;
+mod neighbours;
 mod own_command;
 pub mod permissions;
 mod project_config;

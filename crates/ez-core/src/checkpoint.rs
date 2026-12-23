@@ -15,6 +15,8 @@ pub(crate) struct FileSnapshot {
     pub before: Option<Vec<u8>>,
     /// Content after the turn's last change to it.
     pub after: Option<Vec<u8>>,
+    /// True when another session may have made some of these changes, so nobody can tell whose they are.
+    pub shared: bool,
 }
 
 /// One turn and the files it changed.
@@ -45,7 +47,7 @@ pub struct FileChange {
     pub before: Option<Vec<u8>>,
     /// Content after the last of them.
     pub after: Option<Vec<u8>>,
-    /// True when something other than the session changed it since.
+    /// True when something other than the session changed it since, or may have changed it at the same time.
     pub changed_outside: bool,
 }
 
@@ -131,6 +133,7 @@ impl CheckpointStore {
             FileSnapshot {
                 before: content.clone(),
                 after: content,
+                shared: false,
             }
         });
         // On disk before the change is made, so a crash in between can still be undone.
@@ -155,7 +158,10 @@ impl CheckpointStore {
         };
         for (path, change) in changes {
             match point.files.get_mut(&path) {
-                Some(file) => file.after = change.after,
+                Some(file) => {
+                    file.after = change.after;
+                    file.shared |= change.shared;
+                }
                 None => {
                     point.files.insert(path, change);
                 }
@@ -206,7 +212,7 @@ impl Inner {
                     after: file.before.clone(),
                     changed_outside: false,
                 });
-                change.changed_outside |= change.after != file.before;
+                change.changed_outside |= file.shared || change.after != file.before;
                 change.after.clone_from(&file.after);
             }
         }

@@ -49,8 +49,13 @@ impl Session {
         if let Some(path) = &tracked {
             self.checkpoints.record_before(path);
         }
+        let edit = tracked.as_deref().map(|path| self.neighbours.edit(path));
         let name = call.name;
-        let before = if name == "shell" { self.look().await } else { None };
+        let command_run = if name == "shell" {
+            self.begin_command().await
+        } else {
+            None
+        };
         let command = call.input.get("command").and_then(Value::as_str).unwrap_or_default();
         let command = command.to_owned();
         let (desk, mut requests) = SiteDesk::open();
@@ -65,7 +70,8 @@ impl Session {
             }
         };
         drop(running);
-        self.note_changes(before).await;
+        drop(edit);
+        self.note_changes(command_run).await;
         self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
         if let Some(path) = &tracked {
             self.checkpoints.record_after(path);

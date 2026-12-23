@@ -72,7 +72,9 @@
 <ul>
 <li>files that git ignores;</li>
 <li>anything outside the project;</li>
-<li>a file you or another program changed since. ez leaves that file alone.</li>
+<li>a file you or another program changed since. ez leaves that file alone;</li>
+<li>what the session in another tab or window changed;</li>
+<li>a file that changed while commands ran in two tabs at the same time. ez cannot tell which command changed it, so neither session takes it back.</li>
 </ul>
 <h2 id="compact">Compact a long session</h2>
 <p>Every message, file and command output takes space in the model's context. The bar under the prompt shows how full it is, and <code>/context</code> shows what fills it.</p>
