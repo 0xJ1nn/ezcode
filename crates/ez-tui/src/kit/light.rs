@@ -183,8 +183,8 @@ pub fn gauge(share: f64, cells: usize, hues: &[Hue], pal: Palette) -> Segs {
 }
 
 /// What was added and removed as small squares, at least one of each kind there is.
-pub fn squares(added: u32, removed: u32, cells: usize, pal: Palette) -> Segs {
-    let share = f64::from(added) / f64::from((added + removed).max(1));
+pub fn squares(added: u64, removed: u64, cells: usize, pal: Palette) -> Segs {
+    let share = added as f64 / (added + removed).max(1) as f64;
     let most = if removed > 0 { cells - 1 } else { cells };
     let least = usize::from(added > 0);
     let green = ((share * cells as f64).round() as usize).clamp(least, most);

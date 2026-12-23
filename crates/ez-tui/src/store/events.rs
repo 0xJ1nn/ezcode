@@ -75,6 +75,7 @@ impl SessionView {
                 });
             }
             Event::ThinkingDelta { text, .. } => {
+                self.speed.add(&text, now.tick_ms);
                 if let Some(TranscriptItem::Thinking {
                     text: buf, ended_ms, ..
                 }) = self.transcript.last_mut()
@@ -93,6 +94,7 @@ impl SessionView {
                 }
             }
             Event::MessageDelta { text, .. } => {
+                self.speed.add(&text, now.tick_ms);
                 self.finish_thinking(now.tick_ms);
                 if let Some(TranscriptItem::Reply { text: buf, .. }) = self.transcript.last_mut() {
                     buf.push_str(&text);

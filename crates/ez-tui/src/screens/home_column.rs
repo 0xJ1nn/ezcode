@@ -2,15 +2,16 @@
 
 use ez_core::Motion;
 use ez_motion::loaders::raised;
+use ez_motion::{Frame, Tone};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{put_center, put_right, put_segs, put_str, render_motion_frame};
+use crate::kit::{Beam, Travel, put_center, put_right, put_segs, put_str, render_motion_frame};
 use crate::prompt;
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::store::{AppState, SavedSession};
 use crate::styles::bar;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette, mix, ramp};
 
 /// Draws Home's column; an empty session uses the same column without the sessions list.
 pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette, show_sessions: bool) {
@@ -47,7 +48,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
         1500
     };
     let frame = raised::frame(t, ow, oh);
-    render_motion_frame(buf, ox, y, &frame, pal);
+    draw_object(buf, Rect::new(ox, y, ow, oh), &frame, state, pal);
     y += oh + 1;
     let mut meta = vec![(state.view.cwd.clone(), pal.dim())];
     for part in [state.view.branch.clone(), Some(state.model_name().to_owned())]
@@ -76,7 +77,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
         }
         return;
     }
-    put_str(buf, mx + 2, y, 16, "sessions", pal.ink_bold());
+    draw_heading(buf, Rect::new(mx, y, mw, 1), pal);
     put_right(
         buf,
         mx + mw - 2,
@@ -95,4 +96,54 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
         draw_row(buf, row, state, saved, detail, idx == state.selected, pal);
         state.add_hit(row, format!("home:session:{}", saved.id));
     }
+}
+
+/// Draws the object. In a look with light it catches the shell's light: from white at its top to rose, with a slow
+/// band of it passing.
+fn draw_object(buf: &mut Buffer, area: Rect, frame: &Frame, state: &AppState, pal: Palette) {
+    render_motion_frame(buf, area.x, area.y, frame, pal);
+    if !pal.is_lit() {
+        return;
+    }
+    let hues = [pal.ink, pal.cyan, pal.vio, pal.rose];
+    let (wide, high) = (f32::from(area.width.max(1)), f32::from(area.height.max(1)));
+    for (row, y) in frame.rows.iter().zip(area.y..) {
+        for (cell, x) in row.iter().zip(area.x..) {
+            if cell.ch == ' ' || cell.tone == Tone::Accent {
+                continue;
+            }
+            let (across, down) = (f32::from(x - area.x), f32::from(y - area.y));
+            let band = if state.motion == Motion::Full {
+                0.12 * (state.tick_ms as f32 / 1600.0 + across / 9.0).sin()
+            } else {
+                0.0
+            };
+            let light = ramp(&hues, down / high * 0.8 + across / wide * 0.2 + band);
+            let color = if cell.tone == Tone::Dim {
+                mix(pal.bg, light, 0.5)
+            } else {
+                light
+            };
+            if let Some(cell) = buf.cell_mut((x, y)) {
+                cell.fg = color;
+            }
+        }
+    }
+}
+
+/// The name of the list on a line that runs from violet to blue.
+fn draw_heading(buf: &mut Buffer, row: Rect, pal: Palette) {
+    if !pal.is_lit() {
+        put_str(buf, row.x + 2, row.y, 16, "sessions", pal.ink_bold());
+        return;
+    }
+    let beam = Beam {
+        hues: &[Hue::Vio, Hue::Acc],
+        k: 0.3,
+        sign: '─',
+        travel: Travel::STILL,
+    };
+    // The end of the row belongs to the link to all sessions.
+    beam.draw_over(buf, row.x, row.y, row.width.saturating_sub(16), " ", pal);
+    put_str(buf, row.x + 2, row.y, 10, " sessions ", pal.name_tab(Hue::Vio));
 }

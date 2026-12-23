@@ -98,7 +98,7 @@ pub(crate) fn churn(view: &ToolView, pal: Palette) -> Segs {
     match (view.add, view.del) {
         (Some(add), Some(del)) if pal.is_lit() => {
             let mut out = vec![("  ".to_owned(), pal.text())];
-            out.extend(squares(add, del, 5, pal));
+            out.extend(squares(add.into(), del.into(), 5, pal));
             out
         }
         _ => Vec::new(),
