@@ -10,11 +10,11 @@ mod shelf;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use ez_core::SessionStore;
 use ez_core::config::Config;
-use ez_models::{Catalog, default_catalog_cache_path};
+use ez_models::{Catalog, default_catalog_cache_path, installed_models};
 use ez_tools::Environment;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use serde::{Deserialize, Serialize};
@@ -235,9 +235,10 @@ impl Host {
             updates,
             drafts: HashMap::new(),
         };
+        let cfg = window.start.cfg.clone();
         self.windows.insert(id, window);
         self.list_sessions();
-        self.refresh_catalog();
+        self.refresh_catalog(cfg);
     }
 
     /// Sends the saved sessions to every window. Reading them all can take a moment.
@@ -254,15 +255,28 @@ impl Host {
         });
     }
 
-    fn refresh_catalog(&self) {
+    /// Asks for the local models first: that takes no longer than the servers on this computer do.
+    fn refresh_catalog(&self, cfg: Config) {
         let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
         tokio::spawn(async move {
-            let mut catalog = lock(&shared).clone();
-            if matches!(catalog.refresh(default_catalog_cache_path().as_deref()).await, Ok(true)) {
-                *shared.write().unwrap_or_else(PoisonError::into_inner) = catalog.clone();
-                for window in windows {
+            let cache = default_catalog_cache_path();
+            let tell = |catalog: Catalog| {
+                for window in &windows {
                     let _ = window.send(UiUpdate::Catalog(catalog.clone()));
                 }
+            };
+            let own = cfg.base_url.as_deref().map(|address| (cfg.provider.as_str(), address));
+            let installed = installed_models(own).await;
+            if write(&shared).set_local(installed, cache.as_deref()) {
+                tell(lock(&shared).clone());
+            }
+            let mut catalog = lock(&shared).clone();
+            if matches!(catalog.refresh(cache.as_deref()).await, Ok(true)) {
+                // Another window may have listed the local models again in the meantime.
+                let local = lock(&shared).local_models().cloned().collect();
+                catalog.set_local(local, None);
+                *write(&shared) = catalog.clone();
+                tell(catalog);
             }
         });
     }
@@ -278,6 +292,10 @@ type SharedCatalog = Arc<RwLock<Catalog>>;
 /// Reads the catalog, also after a panic elsewhere: it is only ever replaced whole.
 fn lock(catalog: &SharedCatalog) -> RwLockReadGuard<'_, Catalog> {
     catalog.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn write(catalog: &SharedCatalog) -> RwLockWriteGuard<'_, Catalog> {
+    catalog.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Another project's own rules apply to a session that works there.

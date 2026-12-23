@@ -84,5 +84,6 @@ version and date, and its text becomes the GitHub release notes.
 - `ez update` installs the newest release. It checks the SHA-256 digest of the file and replaces the program in one step. If Homebrew or npm installed `ez`, it says so and changes nothing. (#198)
 - `ez` reads the instructions and skills of other tools where they are. Where a folder has no `AGENTS.md` or `CLAUDE.md`, that is `GEMINI.md`, `.cursorrules` or `.github/copilot-instructions.md`. Skills also come from the folders of opencode and Cursor. (#205)
 - `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, which you start with `/` and their name. It shows the list and asks first. The files of the other tools stay as they are. (#206)
+- The model picker lists the models that Ollama and LM Studio have installed, with the context window their servers report. "Local only" uses one of them, and the Providers screen shows LM Studio. (#207)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

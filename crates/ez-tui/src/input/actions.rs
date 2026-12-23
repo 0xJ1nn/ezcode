@@ -2,12 +2,13 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::Setting;
-use ez_models::Catalog;
+use ez_models::local_address;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
 use crate::modes::{self, MODES};
 use crate::preferences::PREFERENCES;
+use crate::screens::login::provider_label;
 use crate::screens::onboarding::{LOOKS, MOTIONS, Step};
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
@@ -22,6 +23,7 @@ pub const PROVIDERS: &[(&str, &str)] = &[
     ("mistral", "API key"),
     ("bedrock", "AWS bearer token"),
     ("ollama", "local (no key)"),
+    ("lmstudio", "local (no key)"),
 ];
 
 /// Handles interactive screen keys before falling through to prompt typing.
@@ -48,9 +50,10 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         }
         (Screen::Login, KeyCode::Char('k') | KeyCode::Enter) => {
             let providers = state.providers();
-            if providers.get(state.selected).is_some_and(|(name, _)| name == "ollama") {
+            let picked = providers.get(state.selected).map(|(name, _)| name.as_str());
+            if let Some(name) = picked.filter(|name| local_address(name).is_some()) {
                 state.toast = Some((
-                    "ollama runs locally".to_owned(),
+                    format!("{} runs locally", provider_label(name)),
                     Some("no key needed".to_owned()),
                     false,
                 ));
@@ -95,8 +98,11 @@ pub fn advance_onboarding(state: &mut AppState) {
     match Step::at(state.tab) {
         Step::Look => state.look = LOOKS[state.selected % LOOKS.len()],
         Step::Model => {
-            if let Some(set) = Catalog::default_sets().get(state.selected) {
-                apply_model_switch(state, set.primary.clone());
+            if let Some(set) = state.catalog.sets().get(state.selected) {
+                let Some(model) = set.primary.clone() else {
+                    return needs_local_model(state);
+                };
+                apply_model_switch(state, model);
             }
         }
         Step::Permissions => {
@@ -127,7 +133,7 @@ pub fn open_setup_step(state: &mut AppState, step: usize) {
     state.selected = match Step::at(state.tab) {
         Step::Look => LOOKS.iter().position(|look| *look == state.look).unwrap_or(0),
         // Which model, and whether to pay, is not for ez to suggest: the step rests on "Pick later".
-        Step::Model => Catalog::default_sets().len(),
+        Step::Model => state.catalog.sets().len(),
         Step::Permissions => modes::index_of(state.default_mode),
         Step::Motion => MOTIONS.iter().position(|motion| *motion == state.motion).unwrap_or(0),
         Step::Ready => 0,
@@ -224,9 +230,10 @@ fn save_setting(state: &mut AppState, setting: Setting) {
 
 pub(super) fn activate_model_selection(state: &mut AppState) {
     let picked = match state.tab % 3 {
-        0 => Catalog::default_sets()
-            .get(state.selected)
-            .map(|set| set.primary.clone()),
+        0 => match state.catalog.sets().get(state.selected) {
+            Some(set) if set.primary.is_none() => return needs_local_model(state),
+            set => set.and_then(|set| set.primary.clone()),
+        },
         1 => state.models_found().get(state.selected).map(|entry| entry.model_id()),
         _ => {
             state.screen = Screen::Login;
@@ -238,6 +245,11 @@ pub(super) fn activate_model_selection(state: &mut AppState) {
         state.query.clear();
         state.screen = Screen::Session;
     }
+}
+
+fn needs_local_model(state: &mut AppState) {
+    let hint = "Local only needs Ollama or LM Studio running";
+    state.toast = Some(("no local models".to_owned(), Some(hint.to_owned()), false));
 }
 
 fn apply_model_switch(state: &mut AppState, next: ModelId) {

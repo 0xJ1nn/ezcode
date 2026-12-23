@@ -245,7 +245,7 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
     };
     assert_eq!(catalog.get(&qwen).and_then(|e| e.input_per_million), None);
 
-    let sets = Catalog::default_sets();
+    let sets = Catalog::builtin().sets();
     assert!(!sets.iter().any(|s| s.label.to_lowercase().contains("free")));
     assert!(sets.iter().any(|s| s.kind == ModelSetKind::Best));
     assert!(sets.iter().any(|s| s.kind == ModelSetKind::FastAndCheap));
