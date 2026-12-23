@@ -36,7 +36,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | M3 |
 | `ez-skills` | 3 | `SKILL.md` discovery, loading and install | M3 |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | M3 |
-| `ez-server` | 4 | A local HTTP and WebSocket API over `ez-core`, for the desktop app, the phone and editors | M6 |
+| `ez-server` | 4 | The background server that holds running sessions; later a local HTTP and WebSocket API over `ez-core`, for the desktop app, the phone and editors | v0.1, M6 (API) |
 | `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.3 (`ez-browser`), v0.4 (`ez-desktop`, `ez-phone`) |
 
 ## The terminal UI

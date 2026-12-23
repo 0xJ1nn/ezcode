@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Configuration · ezCODE docs</title>
+<meta name="description" content="ezCODE configuration files, every key and its default.">
+<link rel="canonical" href="https://get-ezcode.pages.dev/docs/config">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Configuration</h1>
+<p>Two small files: one for you, one for a project.</p>
+<p class="state">For v0.1</p>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
+<article>
+<h2 id="files">The files</h2>
+<div class="scroll"><table>
+<thead><tr><th>File</th><th>For</th></tr></thead>
+<tbody>
+<tr><td><code>~/.config/ezcode/config.jsonc</code></td><td>You, in every project</td></tr>
+<tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
+</tbody></table></div>
+<p>Both are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments.</p>
+<p>A project cannot set <code>base_url</code>, allow commands or loosen the mode. ez says so when it ignores something.</p>
+
+<h2 id="example">An example</h2>
+<pre><code>{
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-5",
+  "while_working": "steer",
+  "permissions": {
+    "mode": "ask",
+    "deny": ["git push*"]   <i>// also refused in Auto</i>
+  }
+}</code></pre>
+
+<h2 id="all">Every key</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><code>provider</code></td><td>A name from <a href="/docs/models">Models</a>, or your own with <code>base_url</code></td><td>None</td></tr>
+<tr><td><code>model</code></td><td>The model's id at that provider</td><td>None</td></tr>
+<tr><td><code>base_url</code></td><td>Address of the server</td><td>The provider's own</td></tr>
+<tr><td><code>context_window</code></td><td>Tokens the model can hold</td><td>From the model list</td></tr>
+<tr><td><code>effort</code></td><td><code>off</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td><td><code>medium</code></td></tr>
+<tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code></td><td><code>build</code></td></tr>
+<tr><td><code>permissions.allow</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
+<tr><td><code>permissions.deny</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
+<tr><td><code>while_working</code></td><td><code>queue</code>, <code>steer</code></td><td><code>queue</code></td></tr>
+<tr><td><code>look</code></td><td><code>void</code> dark, <code>paper</code> light, <code>mono</code>, <code>term16</code></td><td><code>void</code></td></tr>
+<tr><td><code>layout</code></td><td><code>auto</code>, <code>compact</code>, <code>wide</code></td><td><code>auto</code></td></tr>
+<tr><td><code>motion</code></td><td><code>full</code>, <code>calm</code>, <code>off</code></td><td><code>full</code></td></tr>
+<tr><td><code>mouse</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
+<tr><td><code>timestamps</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
+<tr><td><code>left_panel</code></td><td><code>true</code>, <code>false</code></td><td>Shown in wide windows</td></tr>
+<tr><td><code>right_panel</code></td><td><code>true</code>, <code>false</code></td><td>Hidden in narrow windows</td></tr>
+</tbody></table></div>
+
+<h2 id="styles">Styles</h2>
+<p>Five parts of the screen can be drawn in different ways. Set them under <code>styles</code>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>Values</th><th>Default</th></tr></thead>
+<tbody>
+<tr><td><code>tabs</code></td><td><code>folder</code>, <code>blocks</code>, <code>underline</code>, <code>numbers</code>, <code>boxes</code></td><td><code>underline</code></td></tr>
+<tr><td><code>bar</code></td><td><code>chips</code>, <code>mode</code>, <code>words</code>, <code>labels</code>, <code>prompt</code></td><td><code>chips</code></td></tr>
+<tr><td><code>tokens</code></td><td><code>line</code>, <code>chips</code>, <code>bar</code>, <code>trace</code>, <code>ledger</code></td><td><code>bar</code></td></tr>
+<tr><td><code>tools</code></td><td><code>framed</code>, <code>tree</code>, <code>cards</code>, <code>columns</code>, <code>badges</code></td><td><code>tree</code></td></tr>
+<tr><td><code>thinking</code></td><td><code>full</code>, <code>ticker</code>, <code>framed</code>, <code>fading</code></td><td><code>fading</code></td></tr>
+</tbody></table></div>
+
+<h2 id="schema">Schema</h2>
+<p><code>ez schema</code> prints a JSON Schema that editors can use to complete and check the file.</p>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+</body>
+</html>

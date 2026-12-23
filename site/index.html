@@ -1,148 +1,180 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="void">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ezCODE · Rust like Codex, open like opencode, runs a crew</title>
-<meta name="description" content="ezCODE is an open-source coding agent written in Rust: no Node or Bun runtime, split-pane to full-cockpit layout, in-loop verification, hard spend caps, and live crew orchestration. In development.">
-<meta property="og:title" content="ezCODE · Rust like Codex, open like opencode, runs a crew">
-<meta property="og:description" content="A native Rust coding CLI. Split-pane to full cockpit, in-loop checks, hard spend caps, OS sandbox, and live crew orchestration.">
-<meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ezCODE: speed to do more</title>
+<meta name="description" content="ezCODE is an open-source coding CLI written in Rust. It opens in 37 ms and has tabs, diff review, rewind and API keys for the major providers. v0.1 is in development.">
+<meta property="og:title" content="Speed to do more.">
+<meta property="og:description" content="The Rust coding CLI that opens in 37 ms and runs a task in every tab. Open source. v0.1 is in development.">
+<meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.jpg">
 <meta property="og:url" content="https://get-ezcode.pages.dev/">
 <link rel="canonical" href="https://get-ezcode.pages.dev/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#050505">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/term.css">
+<link rel="stylesheet" href="/assets/home.css">
 </head>
 <body>
-<header class="nav"><div class="wrap row">
-<a class="brand" href="#top" aria-label="ezCODE home"><img src="favicon.svg" width="28" height="28" alt=""><span class="wm">code<sup>ez</sup></span></a>
-<nav aria-label="Main"><a href="#different">Why ezCODE</a><a href="#features">Planned</a><a href="#roadmap">Roadmap</a><a class="gh" href="https://github.com/0xJ1nn/ezcode"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.66 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>Star</a></nav>
+<a class="skip" href="#main">Skip to content</a>
+<canvas id="scene" aria-hidden="true"></canvas>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="#features">Features</a><a class="keep" href="/docs/">Docs</a><a href="#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
 </div></header>
 
-<main id="top">
-<section class="hero"><div class="wrap">
-<div class="htext">
-<p class="status"><span class="dot"></span>Open source · MIT · v0.1 in development</p>
-<h1 class="claims"><span>Rust like Codex.</span> <span>Open like opencode.</span> <span>Runs a crew.</span></h1>
-<p class="sub">No Node or Bun runtime. Pure prompt in a narrow split, full cockpit when wide — with in-loop verification, hard spend caps, OS sandboxing, and roles you can steer mid-run.</p>
-<div class="cta">
-<a class="btn p" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a>
-<a class="btn" href="#different">See why</a>
-</div>
-</div>
-<div class="try">
-<div class="chips" role="group" aria-label="Pick a workflow">
-<button type="button" data-crew="auth" aria-pressed="true">Auth bug</button><button type="button" data-crew="ci" aria-pressed="false">Flaky CI</button><button type="button" data-crew="review" aria-pressed="false">PR review</button><button type="button" data-crew="solo" aria-pressed="false">Solo fix</button>
-<button type="button" class="motion" data-motion>Pause motion</button>
-</div>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-crew-screen role="img" aria-label="Preview of an ezCODE crew run: a lead delegates to scouts, builder, tester and reviewer, fixes a failing check, and asks before keeping the diff"></pre></div>
-<form class="own" data-own-crew>
-<label for="roles">Test your own crew roles</label>
-<input id="roles" name="roles" autocomplete="off" placeholder="scout, builder, tester, reviewer">
-<button type="submit" class="btn">Run preview</button>
-</form>
-<p class="note">Preview with sample output and costs. Crew runs ship in v0.2.</p>
-</div>
-</div></section>
+<nav class="rail" aria-label="Sections"><a href="#fix">Demo</a><a href="#rust">Speed</a><a href="#features">Features</a><a href="#sessions">Tabs</a><a href="#server">Server</a><a href="#yours">Providers</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a></nav>
 
-<section class="band" id="different"><div class="wrap">
-<p class="eyebrow">Why ezCODE</p>
-<div class="split"><h2>Built to finish real work.</h2><button type="button" class="motion" data-motion>Pause motion</button></div>
-<p class="lede">Less memory overhead, a layout you actually control, and guardrails that stop broken diffs, runaway bills, and prompt injection.</p>
-<div class="asks">
-<article class="ask">
-<h3>Zero VM. Native Rust footprint.</h3>
-<p>One compiled binary — no Node or Bun runtime, no heavy background server eating RAM across five tabs. Benchmarked side by side against Codex CLI, Claude Code, and opencode from v0.1.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="speed" role="img" aria-label="ezCODE v0.1 performance targets waiting to be measured by ez bench"></pre></div>
-<p class="note">Unmeasured targets — real benchmark output ships with v0.1.</p>
-</article>
-<article class="ask">
-<h3>Split pane or full cockpit</h3>
-<p>Narrow tmux split? Just prompt and transcript. Wide monitor? Sessions, crew tree, live shell logs, diffs, and context open beside your work. Toggle any pane; nothing is forced on you.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="layout" role="img" aria-label="Workspace toggling between focused split-pane mode and full multi-pane cockpit"></pre></div>
-<p class="note">Simulated layout toggle. Ships in v0.1.</p>
-</article>
-<article class="ask">
-<h3>Verified before you review it</h3>
-<p>LSP diagnostics, affected tests, and an independent reviewer run inside the loop. Failures go straight back to be fixed instead of landing as “almost right” diffs.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="checks" role="img" aria-label="LSP error and failing test caught and fixed inside the loop before review passes"></pre></div>
-<p class="note">Simulated verify loop. Ships in v0.2.</p>
-</article>
-<article class="ask">
-<h3>Hard spend cap across the whole run</h3>
-<p>One enforced dollar limit covers the session, the crew, and every helper it spawns. Execution halts before the next turn crosses the cap — never after a runaway loop.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="budget" role="img" aria-label="Spend meter approaching a $5 limit and halting before the next turn can cross it"></pre></div>
-<p class="note">Simulated spend cap. Ships in v0.2.</p>
-</article>
-<article class="ask">
-<h3>Switch roles and steer live</h3>
-<p>Swap role, crew member, or model mid-session with context kept — no locked launch profiles. Click any running member or helper to steer, pause, or stop it directly.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="switch" role="img" aria-label="Switching role mid-session with context kept and steering a running helper live"></pre></div>
-<p class="note">Simulated handoff and live steer. /model in v0.1; roles and helpers in v0.2.</p>
-</article>
-<article class="ask">
-<h3>Sandboxed with injection guards</h3>
-<p>Commands run inside native OS sandboxes (Seatbelt, Landlock/seccomp) without Docker. Web, file, and MCP output is tagged untrusted so prompt injection cannot auto-approve actions.</p>
-<div class="win"><div class="bar" aria-hidden="true"><i></i><i></i><i></i><span>ez</span></div><pre class="screen" data-answer="sandbox" role="img" aria-label="Untrusted MCP payload trying to run a shell command is blocked even in Auto mode"></pre></div>
-<p class="note">Simulated sandbox and untrusted-input block. Ships in v0.2.</p>
-</article>
-</div>
-</div></section>
+<main id="main">
+<section class="hero wrap" data-stop="0">
+<h1><span>Speed to</span> <span>do more.</span></h1>
+<p class="pitch">The Rust coding CLI that opens in 37 ms and runs a task in every tab.</p>
+<p class="lead">Use your own API keys, review every diff and rewind the edits you don’t want. Next come a background server in v0.1 and a crew for bigger jobs in v0.2.</p>
+<div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="#fix">See it work</a></div>
+<p class="state">Open source, MIT. First release: v0.1, in development.</p>
+</section>
 
-<section class="band" id="features"><div class="wrap">
-<p class="eyebrow">Planned</p>
-<h2>Small core. Zero bloat.</h2>
-<p class="lede">Planned across v0.1 through v0.4. Each milestone ships when it passes its exit criteria.</p>
-<div class="feats">
-<div><h4>Lean token discipline</h4><p>Stable prompt cache order and trimmed command output (v0.1); scout summaries (v0.2); tree-sitter repo map (v0.3).</p></div>
-<div><h4>Steer &amp; background shells</h4><p>Queue follow-ups or steer a live turn without waiting. Watch, inspect, and kill dev servers inside the session (v0.1–v0.2).</p></div>
-<div><h4>Worktree isolation</h4><p>Parallel crew members edit separate git worktrees. Conflicts open side by side for resolution (v0.2).</p></div>
-<div><h4>Checkpoints &amp; diffs</h4><p>Every turn snapshots your files on disk. Inspect unified or split diffs, or rewind files and chat to any step (v0.1).</p></div>
-<div><h4>Scriptable CLI</h4><p><code>ez -p</code> and streaming <code>--json</code> events for shell scripts, git hooks, and CI pipelines (v0.1).</p></div>
-<div><h4>Optional Markdown vault</h4><p>Off until you turn it on. Plain Markdown in Obsidian with cited recall and editable taste rules (v0.3).</p></div>
-<div><h4>Open standards</h4><p>MCP servers (v0.2), <code>SKILL.md</code> skills (v0.3), ACP editor support, and sandboxed WebAssembly plugins (v0.4).</p></div>
-<div><h4>Resumable local logs</h4><p>Append-only JSONL event record with a rebuildable SQLite index. Close the terminal, resume later (v0.1).</p></div>
+<section class="wrap" id="fix" data-stop="1">
+<div class="shell split">
+<div class="intro"><h2>Watch it fix a bug.</h2>
+<p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and it asks before it runs a command.</p>
+<p class="note">Recorded in the v0.1 build with scripted model replies.</p></div>
+<div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test, asks before running npm test, and reports that all three tests pass." style="--cols:112;--rows:32;--lh:20"></pre></div>
 </div>
-</div></section>
+</section>
 
-<section class="band" id="yours"><div class="wrap">
-<p class="eyebrow">Defaults</p>
-<h2>Open. Direct. Quiet.</h2>
-<div class="trust">
-<div><span class="big">MIT</span><p>Open source from the first commit. Fork it, inspect it, ship it.</p></div>
-<div><span class="big">Direct</span><p>No ezCODE proxy server. Requests go straight to your endpoint or stay local.</p></div>
-<div><span class="big">Quiet</span><p>No default telemetry. Crash reports stay local and are shown in full before sending.</p></div>
-<div><span class="big">Plain</span><p>JSONL session logs, JSONC config, Markdown roles, and optional vault — no opaque DB.</p></div>
+<section class="wrap" id="rust" data-stop="2">
+<div class="shell">
+<div class="intro"><h2>37 ms. The next fastest took 180.</h2>
+<p class="lead">Six coding CLIs, timed from launch until a letter you type is on the screen. ezCODE is one native Rust program, with no Node or Bun to install.</p></div>
+<dl class="race">
+<div class="us" style="--ms:0.085"><dt>ezCODE</dt><dd>37 ms</dd></div>
+<div style="--ms:0.412"><dt>opencode</dt><dd>180 ms</dd></div>
+<div style="--ms:0.476"><dt>omp</dt><dd>208 ms</dd></div>
+<div style="--ms:0.572"><dt>Claude Code</dt><dd>250 ms</dd></div>
+<div style="--ms:0.767"><dt>Codex</dt><dd>335 ms</dd></div>
+<div style="--ms:1.0"><dt>pi</dt><dd>437 ms</dd></div>
+</dl>
+<dl class="nums">
+<div><dt>on disk, everything included</dt><dd>14.3 <small>MB</small></dd></div>
+<div><dt>of memory while it waits for you</dt><dd>52 <small>MB</small></dd></div>
+<div><dt>of one CPU core at idle, with its animation running</dt><dd>0.9 <small>%</small></dd></div>
+</dl>
+<details class="how"><summary>How this was measured</summary>
+<p>On 22 December 2026, on an Apple M3 with 8 GB of memory and macOS 27.4, in a terminal of 120 by 34. Each tool was started 25 times in random order, in an empty folder with a clean profile and its setup finished. A script typed a letter every 10 ms from the moment of launch and stopped the clock when the letters were on the screen. The numbers are medians of startup time; ezCODE ranged from 28.7 to 57.5 ms.</p>
+<p>Versions: ezCODE, a release build of the v0.1 branch; opencode 2.4.1; omp 18.18.6; Claude Code 2.1.325; Codex CLI 0.177.3; pi 0.73.1. Newer versions of opencode, omp and pi exist. Each tool was tried with and without a provider key, and the better result counts. opencode had its background server already running; without it, it took 306 ms.</p>
+<p>Memory is the footprint macOS reports for ezCODE and CPU an 8-second sample, each the highest of five runs.</p></details>
 </div>
-</div></section>
+</section>
 
-<section class="band" id="roadmap"><div class="wrap">
-<p class="eyebrow">Roadmap</p>
-<h2>Terminal first. Then desktop.</h2>
-<div class="road">
-<div class="rs now"><span>Now · v0.1</span><h3>The core</h3><p>Native Rust binary, split-to-cockpit TUI, Ask and Build modes, core tools, rewind, <code>ez -p</code> / <code>--json</code>, <code>ez bench</code>, signed macOS and Linux builds.</p></div>
-<div class="rs"><span>Next · v0.2</span><h3>Your crew</h3><p>Roles, helpers, worktree merges, crew channel, Plan and Auto modes, OS sandbox, injection guard, LSP verify loop, enforced spend caps, MCP.</p></div>
-<div class="rs"><span>Later · v0.3+</span><h3>Memory, plugins &amp; desktop</h3><p>Optional Markdown vault, taste learning, <code>SKILL.md</code>, OS schedules, <code>ez-browser</code>, plugins, ACP, v1.0 Windows parity, and the native desktop app.</p></div>
+<section class="wrap" id="features" data-stop="3">
+<div class="shell">
+<div class="intro"><h2>Everything that’s packed in.</h2>
+<p class="lead">What you would expect from a desktop app, in a terminal, with a mouse that clicks and scrolls. Pick a feature and watch the v0.1 build run it.</p></div>
+<div class="stage">
+<div class="picks" role="tablist" aria-label="Features" aria-orientation="vertical">
+<button type="button" role="tab" data-pick="diff"><b>Diff review</b><span>One or two columns, file by file. Approve a file, or send it back with a note.</span></button>
+<button type="button" role="tab" data-pick="rewind"><b>Rewind</b><span>Rewind the files and the conversation together. You see what will be undone before you confirm.</span></button>
+<button type="button" role="tab" data-pick="steer"><b>Steering, mid-turn</b><span>Queue your next message, slip it in before the next step, or stop the step and say it now.</span></button>
+<button type="button" role="tab" data-pick="modes"><b>Ask, Build and Auto modes</b><span>Ask checks with you before each change. Build edits freely and asks before commands. Auto never asks.</span></button>
+<button type="button" role="tab" data-pick="models"><b>Model picker</b><span>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Bedrock, Ollama, LM Studio, or any OpenAI-compatible server.</span></button>
+<button type="button" role="tab" data-pick="slash"><b>Commands, @files and !shell</b><span>Type / for commands, @ to name a file, and ! to run a shell command the model can see.</span></button>
+<button type="button" role="tab" data-pick="script"><b>Print and JSON modes</b><span>ez -p prints the answer. ez --json streams every event, one per line.</span></button>
 </div>
-<p class="lede" style="margin-top:28px">Full milestones, exit criteria, and mobile status are in <a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">docs/roadmap.md</a>.</p>
-</div></section>
+<div class="term" data-clip="diff" id="feature" role="tabpanel"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="" style="--cols:112;--rows:32;--lh:16"></pre></div>
+</div>
+<div class="also">
+<h3>Also in the build</h3>
+<ul><li>Web fetch and search</li><li>Git status, diff, log and commit</li><li>A to-do list for longer work</li><li>Compacting long conversations</li><li>AGENTS.md and CLAUDE.md</li><li>Thinking effort, from off to max</li><li>Find in session</li><li>Token, cache and cost counts</li><li>Dark, light and mono looks</li></ul>
+<h3>Next, by release</h3>
+<ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, sandbox, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, skills, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
+<a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
+</div>
+</div>
+</section>
 
-<section class="band end"><div class="wrap">
-<img src="favicon.svg" width="72" height="72" alt="" class="endicon">
-<h2>Watch v0.1 ship.</h2>
-<p class="lede">Star the repo or watch releases to know the moment the native binary and real benchmarks land.</p>
-<div class="cta" style="justify-content:center"><a class="btn p" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="https://github.com/0xJ1nn/ezcode/blob/main/CONTRIBUTING.md">Contribute</a></div>
-</div></section>
+<section class="wrap" id="sessions" data-stop="4">
+<div class="shell split">
+<div class="intro">
+<h2>Tabs, in your terminal.</h2>
+<p class="lead">Each tab is a session of its own, and they all work at the same time. The tab shows which one is working, needs you or is done. Every tab keeps its own queue and draft, and you can resume any of them later.</p>
+</div>
+<div class="term" data-clip="sessions"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: three sessions in three tabs, each working on a different task at the same time." style="--cols:112;--rows:32;--lh:18"></pre></div>
+</div>
+</section>
+
+<section class="wrap open" id="server" data-stop="5">
+<div class="shell">
+<p class="plan">Planned for v0.1</p>
+<h2>Background sessions server.</h2>
+<p class="lead">Close the terminal and your sessions will keep working. Open it again and you step back in where they are. The server will run on your own machine, and the desktop and mobile apps will connect to it.</p>
+<a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Follow it on the roadmap</a>
+</div>
+</section>
+
+<section class="wrap" id="yours" data-stop="6">
+<div class="shell">
+<div class="intro">
+<h2>Your API keys. Major providers built in.</h2>
+<p class="lead">Switch models in the middle of a session. Your prompts and code go straight to the provider you chose, with no ezCODE cloud in between. With a local model they stay on your machine.</p>
+</div>
+<ul class="makers"><li>Anthropic</li><li>OpenAI</li><li>Google</li><li>Mistral</li><li>DeepSeek</li><li>OpenRouter</li><li>Amazon Bedrock</li><li>Ollama</li><li>LM Studio</li><li>Any OpenAI-compatible server</li></ul>
+<dl class="facts">
+<div><dt>No account</dt><dd>Add a provider key and start. There is nothing to sign up for.</dd></div>
+<div><dt>No telemetry</dt><dd>ezCODE does not report what you do. The docs list <a href="/docs/privacy">every address it contacts</a>.</dd></div>
+<div><dt>Keys in your keychain</dt><dd>A key you add in ez is kept by the system keychain.</dd></div>
+<div><dt>Files you can read</dt><dd>Sessions are JSONL and settings are JSONC, both on your disk.</dd></div>
+</dl>
+</div>
+</section>
+
+<section class="wrap open" id="crew" data-stop="7">
+<div class="shell">
+<p class="plan">Planned for v0.2</p>
+<h2>A crew, for bigger jobs.</h2>
+<p class="lead">A lead and named members, each with their own model, tools and rules, talking in one channel. Call one in when a job is too big for one session.</p>
+<a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">See what v0.2 brings</a>
+</div>
+</section>
+
+<section class="wrap open right" id="desktop" data-stop="8">
+<div class="shell">
+<p class="plan">Planned, after the terminal</p>
+<h2>Desktop is next.</h2>
+<p class="lead">A desktop app for macOS, Windows and Linux on the same engine. The plan is for it to share live sessions with the terminal, so you can start in one and carry on in the other. Mobile comes later.</p>
+</div>
+</section>
+
+<section class="wrap faq" id="faq" data-stop="9">
+<div class="shell">
+<h2>Questions</h2>
+<div class="qa">
+<details><summary>How do I get it?</summary><p>v0.1 is the first release, and its install command lands right here. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p></details>
+<details><summary>What does it cost?</summary><p>ezCODE is free and MIT licensed. You pay your provider for the tokens you use, and a local model costs nothing to run.</p></details>
+<details><summary>Which models can I use?</summary><p>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, each with your API key. Ollama and LM Studio run on your own machine. Any other server that speaks the OpenAI chat format connects through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
+<details><summary>Who decides what it may run?</summary><p>You do. Ask and Build show you each shell command and wait for your yes, and the same goes for reading a file with secrets, such as <code>.env</code>. Auto runs everything without asking, for work you would let run by itself. Your <code>deny</code> rules hold in all three. <a href="/docs/modes">Modes and approvals</a></p></details>
+<details><summary>What does rewind take back?</summary><p>The file edits ezCODE made and every message after the point you pick. Files you changed yourself since then stay exactly as you left them. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
+<details><summary>What is a crew?</summary><p>A lead and named members who split a bigger job between them, each with their own model, tools and rules. Planned for v0.2, for when a job needs one.</p></details>
+<details><summary>Where does it run?</summary><p>macOS and Linux with v0.1, and Windows on par by v1.0.</p></details>
+<details><summary>What comes after the terminal?</summary><p>The desktop app, on macOS, Windows and Linux. Mobile follows.</p></details>
+</div>
+</div>
+</section>
+
+<section class="wrap end" data-stop="10">
+<h2>Star it for v0.1.</h2>
+<div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="/docs/">Read the docs</a></div>
+</section>
 </main>
 
-<footer><div class="wrap row">
-<span><span class="wm">code<sup>ez</sup></span> · MIT licensed · written in Rust</span>
-<span><a href="https://github.com/0xJ1nn/ezcode">GitHub</a> · <a href="https://github.com/0xJ1nn/ezcode/releases">Releases</a> · <a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a></span>
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/docs/">Docs</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/releases">Releases</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
-<script type="module" src="assets/site.js"></script>
+<script type="module" src="/assets/home.js"></script>
 </body>
 </html>
