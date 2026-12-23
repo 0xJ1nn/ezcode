@@ -12,7 +12,7 @@ use std::thread::JoinHandle;
 
 use ez_core::clock::new_session_id;
 use ez_core::config::Config;
-use ez_core::secrets::{KeychainStore, SecretStore};
+use ez_core::secrets::{KeychainStore, SecretError, SecretStore};
 use ez_core::{EventBus, Session, SessionStore, Setting};
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::Event;
@@ -278,7 +278,9 @@ impl Host {
                 );
                 self.check_up();
             }
-            Err(error) => self.toast("keychain error", Some(error.to_string()), true),
+            Err(SecretError::Backend { message, .. }) => {
+                self.toast(&format!("{provider} key not saved"), Some(message), true);
+            }
         }
     }
 

@@ -59,17 +59,16 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
             Err(err) => err.to_string(),
         },
     ));
-    let keychain_ok = KeychainStore.get("__probe__").is_ok();
+    let keychain = KeychainStore.get("__probe__");
     rows.push((
         "setup".to_owned(),
         "keychain".to_owned(),
-        if keychain_ok { "pass" } else { "warn" },
-        if cfg!(target_os = "macos") {
-            "macOS keychain"
-        } else {
-            "OS keychain"
-        }
-        .to_owned(),
+        if keychain.is_ok() { "pass" } else { "warn" },
+        match keychain {
+            Ok(_) if cfg!(target_os = "macos") => "macOS keychain".to_owned(),
+            Ok(_) => "OS keychain".to_owned(),
+            Err(ez_core::SecretError::Backend { message, .. }) => message,
+        },
     ));
     let git = Command::new("git").arg("--version").output().ok();
     let git = git.filter(|output| output.status.success());

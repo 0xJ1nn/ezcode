@@ -75,5 +75,6 @@ version and date, and its text becomes the GitHub release notes.
 - Frames are sent with fewer bytes, which helps over a slow connection. (#178)
 - Times from a minute up read in minutes, such as `5m 4s`. (#180)
 - Pages and panels stand on a plain background, as Home does; only their elements have colour. (#182)
+- `ez` is tested on Linux. Where there is no keyring, it says what to install or which variable to set. Notices and problems in Doctor show their whole text. (#184)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
