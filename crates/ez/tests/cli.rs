@@ -23,8 +23,24 @@ fn version_goes_to_stdout_and_exits_zero() {
     );
 }
 
+#[cfg(target_os = "linux")]
 #[test]
-fn help_doctor_schema_and_bench_smoke_exit_zero() {
+fn a_system_without_certificates_is_told_what_to_install() -> Result<(), String> {
+    for arguments in [&["update"][..], &["--model", "ollama/any", "-p", "hi"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+            .args(arguments)
+            .env("SSL_CERT_FILE", "/missing")
+            .env("SSL_CERT_DIR", "/missing")
+            .output()
+            .map_err(|error| error.to_string())?;
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(said.contains("ca-certificates"), "{arguments:?} said {said}");
+    }
+    Ok(())
+}
+
+#[test]
+fn help_doctor_and_schema_exit_zero() {
     let help = ez(&["--help"]);
     assert!(help.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("ez -p")));
 
@@ -33,9 +49,6 @@ fn help_doctor_schema_and_bench_smoke_exit_zero() {
 
     let schema = ez(&["schema"]);
     assert!(schema.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("\"properties\"")));
-
-    let bench = ez(&["bench-smoke"]);
-    assert!(bench.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("first_frame_us=")));
 }
 
 #[test]

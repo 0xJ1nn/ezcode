@@ -19,12 +19,11 @@ mod tui_session;
 mod update;
 
 use std::process::ExitCode;
-use std::time::Instant;
 
 use ez_core::{Config, Loaded};
 use ez_models::ModelEntry;
 use ez_protocol::ModelId;
-use ez_tui::{AppState, Screen, render_offscreen, run_tui_with_bridge};
+use ez_tui::{AppState, Screen, run_tui_with_bridge};
 
 use crate::args::{CliAction, ServerAction, help_text, parse_args};
 use crate::import::Consent;
@@ -65,7 +64,7 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
             return import::import(&import::Places::of(cwd), consent);
         }
         CliAction::Server(wanted) => return run_server(*wanted),
-        CliAction::BenchSmoke | CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {
+        CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {
             return run_with_config(args, &cwd);
         }
     }
@@ -90,10 +89,6 @@ fn run_with_config(args: args::CliArgs, cwd: &std::path::Path) -> anyhow::Result
         | CliAction::Update
         | CliAction::Import { .. }
         | CliAction::Server(_) => Ok(()),
-        CliAction::BenchSmoke => {
-            run_bench_smoke(&cfg, cwd);
-            Ok(())
-        }
         CliAction::Print(prompt) => {
             let rt = tokio::runtime::Runtime::new()?;
             rt.block_on(headless::run_headless(
@@ -296,27 +291,4 @@ fn utc_offset() -> i64 {
     let zone = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
     let hours_minutes = zone.ok().and_then(|zone| zone.parse::<i64>().ok()).unwrap_or(0);
     (hours_minutes / 100 * 60 + hours_minutes % 100) * 60
-}
-
-fn run_bench_smoke(cfg: &Config, cwd: &std::path::Path) {
-    let t0 = Instant::now();
-    let mut state = AppState::new(
-        Screen::Session,
-        ez_tui::kit::tilde(&cwd.display().to_string()),
-        ModelId {
-            provider: cfg.provider.clone(),
-            id: cfg.model.clone(),
-        },
-    );
-    let cells = render_offscreen(&mut state, 120, 40);
-    let first_frame_us = t0.elapsed().as_micros();
-    let t1 = Instant::now();
-    for step in 0..50_u64 {
-        state.tick_ms = step * 80;
-        let _ = render_offscreen(&mut state, 120, 40);
-    }
-    let frame_avg_us = t1.elapsed().as_micros() / 50;
-    println!("cells={cells}");
-    println!("first_frame_us={first_frame_us}");
-    println!("frame_render_avg_us={frame_avg_us}");
 }

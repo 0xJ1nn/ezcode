@@ -10,7 +10,7 @@ use ez_models::{
     Provider, Request, compact_at, local_address,
 };
 use ez_protocol::{Event, ModelId};
-use ez_tools::Environment;
+use ez_tools::{Environment, NO_CLIENT};
 use futures_core::Stream;
 
 /// A provider ready to answer, and what its model can do.
@@ -98,7 +98,7 @@ fn adapter(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<
     }
     let key = required_key(provider, base_url, env)?;
     let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
-    let refused = |error: reqwest::Error| anyhow!("cannot reach {provider}: {error}");
+    let refused = |_: reqwest::Error| anyhow!(NO_CLIENT);
     Ok(match provider {
         "anthropic" => Adapter::Anthropic(
             AnthropicMessages::new("anthropic", at("https://api.anthropic.com"), key).map_err(refused)?,

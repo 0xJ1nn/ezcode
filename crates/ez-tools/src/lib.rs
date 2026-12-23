@@ -32,5 +32,5 @@ pub use shell::ShellTool;
 pub use sites::Sites;
 pub use todo_tool::TodoTool;
 pub use tool::{ClosedFiles, Context, Tool};
-pub use web::WebTool;
+pub use web::{NO_CLIENT, WebTool};
 pub use write::WriteTool;

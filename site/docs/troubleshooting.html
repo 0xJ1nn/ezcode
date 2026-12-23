@@ -39,6 +39,9 @@
 <h2 id="base">“ez does not know where … is”</h2>
 <p>There is a key for this provider, but ez has no address for it. Set <a href="/docs/models#server"><code>base_url</code></a> to the server's address.</p>
 
+<h2 id="certificates">“cannot make secure connections”</h2>
+<p>ez checks every secure connection with the certificates of your system, and it found none. Some small Linux containers have none. Install the package <code>ca-certificates</code>, for example with <code>apt-get install ca-certificates</code> on Debian and Ubuntu, or <code>dnf install ca-certificates</code> on Fedora.</p>
+
 <h2 id="alt">The alt keys do nothing</h2>
 <p>On macOS, some terminals use the option key to type special characters. Look for a setting that makes option work as alt or meta. Everything on an alt key is also in the palette, <kbd>ctrl+p</kbd>, and most of it has a slash command.</p>
 
