@@ -299,3 +299,16 @@ fn claude_md_counts_where_there_is_no_agents_md() {
     let texts: Vec<&str> = found.iter().map(|file| file.content.as_str()).collect();
     assert_eq!(texts, ["mine", "top", "sub"]);
 }
+
+#[test]
+fn the_instructions_of_other_tools_count_where_there_are_none_of_ours() {
+    let folder = Folder::new("other-tools");
+    folder.file("project/.git/HEAD", "");
+    folder.file("project/.github/copilot-instructions.md", "copilot");
+    folder.file("project/api/.cursorrules", "cursor");
+    folder.file("project/api/web/GEMINI.md", "gemini");
+    folder.file("project/api/web/.cursorrules", "not this one");
+    let found = load_agents_md(&[], &folder.0.join("project/api/web"));
+    let texts: Vec<&str> = found.iter().map(|file| file.content.as_str()).collect();
+    assert_eq!(texts, ["copilot", "cursor", "gemini"]);
+}

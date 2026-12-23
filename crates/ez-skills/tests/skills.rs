@@ -60,6 +60,10 @@ fn skills_of_every_tool_are_found_and_the_nearest_counts() {
         "name: tidy\ndescription: Tidy up.",
         "e",
     );
+    place.skill("project/.opencode/skills/tidy", "description: Project first.", "g");
+    place.skill("project/.cursor/skills/ship", "description: From Cursor.", "h");
+    place.skill("user/.config/opencode/skills/plan", "description: From opencode.", "i");
+    place.skill("user/.cursor/skills/plan", "description: Later.", "j");
     place.skill("project/.ez/skills/broken", "name: broken", "no description");
     place.skill(
         "project/.ez/skills/odd",
@@ -73,8 +77,10 @@ fn skills_of_every_tool_are_found_and_the_nearest_counts() {
         .collect();
     let expected = [
         ("a11y", "Check a page for everyone."),
+        ("plan", "From opencode."),
         ("release", "nearest"),
-        ("tidy", "Tidy up."),
+        ("ship", "From Cursor."),
+        ("tidy", "Project first."),
     ];
     assert_eq!(named, expected);
 }

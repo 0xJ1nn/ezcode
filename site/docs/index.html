@@ -60,8 +60,8 @@ ez</code></pre>
 <p>Type <code>/diff</code> to read every change. Press <kbd>esc</kbd> twice to open <a href="/docs/sessions#rewind">rewind</a> and take a turn back. When you are happy, type <code>/commit</code> to ask the model to commit the changes.</p>
 
 <h2 id="rules">Give it your house rules</h2>
-<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads <code>CLAUDE.md</code>.</p>
-<p>Rules for all your projects go in <code>~/.config/ezcode/AGENTS.md</code>. ez reads <code>~/.claude/CLAUDE.md</code> if you have that instead.</p>
+<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads the first of these that is there: <code>CLAUDE.md</code>, <code>.claude/CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>, <code>.github/copilot-instructions.md</code>.</p>
+<p>Rules for all your projects go in <code>~/.config/ezcode/AGENTS.md</code>. Without that file, ez reads the first of these that is there: <code>~/.claude/CLAUDE.md</code>, <code>~/.codex/AGENTS.md</code>, <code>~/.config/opencode/AGENTS.md</code>, <code>~/.gemini/GEMINI.md</code>.</p>
 
 <h2 id="pages">All pages</h2>
 <ul class="pages">

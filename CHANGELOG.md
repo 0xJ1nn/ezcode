@@ -82,5 +82,6 @@ version and date, and its text becomes the GitHub release notes.
 - `ez` compacts a conversation automatically before it fills the model's context, and the turn continues. The point depends on the limits of the model and its provider. If a provider rejects a request as too long, `ez` compacts the conversation and sends the request again. (#195)
 - A message can contain images: type `@` and the path of a PNG, JPEG, GIF or WebP file, drag the file into the terminal, or press ctrl+v to attach the image on the clipboard. `ez -p` accepts `@` paths too. (#197)
 - `ez update` installs the newest release. It checks the SHA-256 digest of the file and replaces the program in one step. If Homebrew or npm installed `ez`, it says so and changes nothing. (#198)
+- `ez` reads the instructions and skills of other tools where they are. Where a folder has no `AGENTS.md` or `CLAUDE.md`, that is `GEMINI.md`, `.cursorrules` or `.github/copilot-instructions.md`. Skills also come from the folders of opencode and Cursor. (#205)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
