@@ -1,0 +1,30 @@
+ ›ez  ~/checkout                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                       %###########                                                 
+                                       #############*   #####                                       
+                                       ###@###########  ##::::                                      
+                                      ######::::::::::: ##:::.                                      
+                                      #####=:::::::::::                                             
+                                      #####::::::::::::                                             
+                                     ######::::::::::::                                             
+                                      ####+:::::::::::                                              
+                                        ##::::::::::::                                              
+                                         #::::::::::::                                              
+                                                                                                    
+                                                                                                    
+                                       ~/checkout · scripted                                        
+                                                                                                    
+ ╭─ what it may do ─────────────────────────────────────────────╮────────────────────────────────╮  
+ │ ○ Ask            asks before every change and command        │                                │  
+ │ ○ Build          edits freely, asks to leave the sandbox     │────────────────────────────────╯  
+ │ ○ Auto           no questions, sandboxed and checked         │                                   
+ │ ● Bypass         no questions, no sandbox, no checks         │                                   
+ ╰──────────────────────────────────────────────────────────────╯                                   
+  Bypass ▾   scripted ▾                                                         / commands   ? help 

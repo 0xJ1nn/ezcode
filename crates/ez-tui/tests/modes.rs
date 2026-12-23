@@ -1,7 +1,7 @@
 //! The mode control: its menu, its keys, and what Auto does to an open question.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{PermissionMode, Question};
+use ez_core::{BarStyle, PermissionMode, Question};
 use ez_protocol::ModelId;
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, TranscriptItem, UiAction};
@@ -56,6 +56,29 @@ fn the_menu_opens_from_the_bar_and_picks_with_a_click() {
     click(&mut state, "mode:2");
     assert_eq!(state.pending_actions, [set(PermissionMode::Auto)]);
     assert!(state.mode_menu.is_none());
+}
+
+#[test]
+fn home_shows_the_mode_and_opens_its_menu_just_above_it() {
+    let mut state = session();
+    state.screen = Screen::Home;
+    state.view.mode = PermissionMode::Bypass;
+    for (style, name) in [(BarStyle::Prompt, "prompt"), (BarStyle::Chips, "chips")] {
+        state.styles.bar = style;
+        state.mode_menu = None;
+        shots::snapshot_screen(&format!("mode_home_{name}"), &mut state, 100, 30);
+        click(&mut state, "bar:mode");
+        shots::snapshot_screen(&format!("mode_home_{name}_menu"), &mut state, 100, 30);
+        let row = |target: &str| {
+            state
+                .hits
+                .iter()
+                .rev()
+                .find(|hit| hit.target == target)
+                .map(|hit| hit.rect.y)
+        };
+        assert_eq!(row("mode:3").map(|y| y + 2), row("bar:mode"));
+    }
 }
 
 #[test]

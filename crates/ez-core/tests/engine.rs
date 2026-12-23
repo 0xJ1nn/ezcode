@@ -262,7 +262,7 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
 fn element_styles_config_defaults_partial_unknown_and_schema() {
     let defaults = Config::default().styles;
     assert_eq!(defaults.tabs, ez_core::TabsStyle::Underline);
-    assert_eq!(defaults.bar, ez_core::BarStyle::Chips);
+    assert_eq!(defaults.bar, ez_core::BarStyle::Prompt);
     assert_eq!(defaults.tokens, ez_core::TokensStyle::Bar);
     assert_eq!(defaults.tools, ez_core::ToolsStyle::Tree);
     assert_eq!(defaults.thinking, ez_core::ThinkingStyle::Fading);

@@ -20,5 +20,5 @@
   2  then update docs/webhooks.md                    steer  steer now  edit  ×  
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ez › add a retry test for bad signatures▌                                    │
-╰─────────────────────────────────────────────────  ⏎ queue   steer  steer now ╯
-  Build ▾   scripted ▾                                      / commands   ? help 
+╰─ Build · scripted ──────────────────────────────  ⏎ queue   steer  steer now ╯
+                                                            / commands   ? help 
