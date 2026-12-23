@@ -328,6 +328,7 @@ fn handle_enter(state: &mut AppState, how: Send) {
     let text = crate::prompt::paste::open(&trimmed, &state.view.pastes);
     state.input_history.push(text.clone());
     state.clear_input();
+    state.toast = None;
     if command && let Some(cmd) = find_slash(&text) {
         state.run_command(cmd.id);
         return;

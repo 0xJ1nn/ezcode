@@ -138,6 +138,7 @@ fn a_line_that_names_no_command_stays_in_the_prompt() {
     let sent = |line: &str| {
         let mut state = new_state(Screen::Session);
         state.view.skills = Some(vec![("/release".to_owned(), "Ship.".to_owned())]);
+        state.toast = Some(("there is no command /modles".to_owned(), None, true));
         type_text(&mut state, line);
         press(&mut state, KeyCode::Enter);
         let sent = state.pending_actions.drain(..).find_map(|action| match action {
