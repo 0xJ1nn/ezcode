@@ -15,6 +15,7 @@ pub mod effort;
 pub mod gemini;
 mod gemini_request;
 mod http;
+mod image;
 pub mod mistral;
 pub mod openai_chat;
 pub mod openai_responses;
@@ -37,6 +38,7 @@ pub use catalog::{Catalog, ModelEntry, ModelSet, ModelSetKind, SwitchNotice, swi
 pub use catalog_refresh::{MODELS_DEV_URL, default_catalog_cache_path, parse_models_dev_json};
 pub use effort::{Effort, Thinking, Thinks};
 pub use gemini::GoogleGemini;
+pub use image::image_from_bytes;
 pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
 pub use openai_responses::OpenAiResponses;

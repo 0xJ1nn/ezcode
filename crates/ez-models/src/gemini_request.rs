@@ -25,6 +25,10 @@ pub fn gemini_body(request: &Request) -> Value {
         match message {
             Message::System { text } => system_parts.push(json!({ "text": text })),
             Message::User { text } => add_turn(&mut contents, "user", "parts", vec![json!({ "text": text })]),
+            Message::Image(image) => {
+                let part = json!({ "inlineData": { "mimeType": image.media_type, "data": image.data } });
+                add_turn(&mut contents, "user", "parts", vec![part]);
+            }
             Message::Model {
                 text,
                 calls: made,

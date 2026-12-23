@@ -15,6 +15,11 @@ pub fn bedrock_body(request: &Request) -> Value {
         match message {
             Message::System { text } => system.push(json!({ "text": text })),
             Message::User { text } => add_turn(&mut messages, "user", "content", vec![json!({ "text": text })]),
+            Message::Image(image) => {
+                let format = image.media_type.name();
+                let block = json!({ "image": { "format": format, "source": { "bytes": image.data } } });
+                add_turn(&mut messages, "user", "content", vec![block]);
+            }
             Message::Model { text, calls, kept } => {
                 if let Some(Value::Array(blocks)) = KeptReply::for_model(kept.as_ref(), &request.model) {
                     add_turn(&mut messages, "assistant", "content", blocks.clone());

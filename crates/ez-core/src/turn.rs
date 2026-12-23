@@ -15,6 +15,7 @@ use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::gate::ApprovalGate;
 use crate::history::{STOPPED, answer_open_calls};
+use crate::images::{attached, readable};
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
@@ -76,7 +77,8 @@ impl Session {
         T: ToolExecutor,
         G: ApprovalGate,
     {
-        self.begin_turn(user_text);
+        let images = attached(user_text, &self.cwd).await;
+        self.begin_turn(user_text, images);
         self.continue_turn(provider, tools, gate, cancel).await
     }
 
@@ -97,9 +99,9 @@ impl Session {
         loop {
             // The step begins before the notes are read, so a note that comes in between stops it.
             let step = self.controls.begin_step(&cancel);
-            self.read_notes();
+            self.read_notes().await;
             if cancel.is_cancelled() {
-                return self.stop_turn();
+                return self.stop_turn().await;
             }
             self.emit_status(MemberState::Thinking);
             let (reply, end) = self.ask(provider, tools, &step).await;
@@ -108,7 +110,7 @@ impl Session {
                 StreamEnd::Stopped => {
                     self.keep(reply);
                     if cancel.is_cancelled() {
-                        return self.stop_turn();
+                        return self.stop_turn().await;
                     }
                     self.close_open_calls();
                     continue;
@@ -120,7 +122,7 @@ impl Session {
             }
             let calls = self.keep(reply);
             if calls.is_empty() {
-                if self.read_notes() {
+                if self.read_notes().await {
                     continue;
                 }
                 self.emit_status(MemberState::Idle);
@@ -136,7 +138,7 @@ impl Session {
                 self.answer(call_id, result);
             }
             if cancel.is_cancelled() {
-                return self.stop_turn();
+                return self.stop_turn().await;
             }
             self.close_open_calls();
         }
@@ -159,7 +161,7 @@ impl Session {
                 session_id: self.id.clone(),
                 message_id: self.next_message_id(),
                 model: self.model.clone(),
-                messages: self.messages.clone(),
+                messages: readable(&self.messages, &provider.limits()),
                 tools: tools.specs(),
                 effort: self.controls.effort(),
                 limits: Limits::default(),
@@ -239,10 +241,10 @@ impl Session {
         }
     }
 
-    fn stop_turn(&mut self) -> TurnEnd {
+    async fn stop_turn(&mut self) -> TurnEnd {
         self.close_open_calls();
         // A note nobody read yet is still part of what the user said.
-        self.read_notes();
+        self.read_notes().await;
         self.emit(Event::TurnStopped {
             session_id: self.id.clone(),
         });
@@ -261,10 +263,11 @@ impl Session {
     }
 
     /// Moves notes left during the turn into the conversation, and says whether there were any.
-    fn read_notes(&mut self) -> bool {
+    async fn read_notes(&mut self) -> bool {
         let notes = self.controls.take_notes();
         for note in &notes {
-            self.say(note);
+            let images = attached(note, &self.cwd).await;
+            self.say(note, images);
         }
         !notes.is_empty()
     }

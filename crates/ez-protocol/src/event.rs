@@ -1,7 +1,11 @@
 //! The events a session publishes, one variant per state change on the wire.
 
+use std::sync::Arc;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use crate::image::Image;
 
 /// The provider and model that produced a turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -109,6 +113,9 @@ pub enum Event {
         message_id: String,
         /// What the user wrote.
         text: String,
+        /// The images the text names, in order.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<Arc<Image>>,
     },
     /// The model streamed another chunk of its thinking, which is not part of its reply.
     #[serde(rename = "thinking.delta")]

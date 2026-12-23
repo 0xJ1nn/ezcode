@@ -1,8 +1,10 @@
 //! Every event read, written back and refused.
 
 use super::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use crate::image::{Image, ImageType};
 use crate::parse::{ParseError, parse_event};
 use serde_json::json;
+use std::sync::Arc;
 
 /// One wire tag, and where removing a variant's arm is a compile error.
 fn tag(event: &Event) -> &'static str {
@@ -154,6 +156,20 @@ fn message_events() -> Vec<Valid> {
                 session_id: "s-1".to_owned(),
                 message_id: "m-1".to_owned(),
                 text: "Add the event types".to_owned(),
+                images: Vec::new(),
+            },
+        },
+        Valid {
+            json: r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":"@a.png","images":[{"media_type":"image/png","data":"iVBO"}]}"#,
+            tag: "message.user",
+            event: Event::MessageUser {
+                session_id: "s-1".to_owned(),
+                message_id: "m-1".to_owned(),
+                text: "@a.png".to_owned(),
+                images: vec![Arc::new(Image {
+                    media_type: ImageType::Png,
+                    data: "iVBO".to_owned(),
+                })],
             },
         },
         Valid {

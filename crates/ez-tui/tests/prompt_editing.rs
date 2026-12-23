@@ -67,6 +67,41 @@ fn a_paste_keeps_its_lines_and_does_not_send() {
 }
 
 #[test]
+fn a_dropped_image_becomes_a_mention_and_other_paths_stay_text() {
+    let dir = std::env::temp_dir().join(format!("ez dropped {}", std::process::id()));
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+    let file = |name: &str| {
+        let path = dir.join(name);
+        assert!(std::fs::write(&path, "").is_ok());
+        path.display().to_string()
+    };
+    let (image, code) = (file("a b.png"), file("a.rs"));
+    let escaped = image.replace(' ', "\\ ");
+    let pasted = |text: &str| {
+        let mut state = state();
+        handle_paste(&mut state, text);
+        state.view.input
+    };
+    assert_eq!(pasted(&format!("{escaped} ")), format!("@{escaped} "));
+    assert_eq!(pasted(&image), format!("@{escaped} "));
+    assert_eq!(pasted(&format!("'{image}'")), format!("@{escaped} "));
+    assert_eq!(
+        pasted(&format!("{escaped} {escaped}")),
+        format!("@{escaped} @{escaped} ")
+    );
+    assert_eq!(pasted(&code), code);
+    assert_eq!(pasted("/not/there.png"), "/not/there.png");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn ctrl_v_asks_for_the_image_on_the_clipboard() {
+    let mut state = state();
+    ctrl(&mut state, 'v');
+    assert_eq!(state.pending_actions, [UiAction::PasteImage]);
+}
+
+#[test]
 fn up_and_down_walk_through_earlier_prompts() {
     let mut state = state();
     for prompt in ["first", "second"] {

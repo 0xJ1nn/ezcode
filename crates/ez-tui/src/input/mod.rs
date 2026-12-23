@@ -10,7 +10,10 @@ mod pointer;
 pub use actions::osc52_sequence;
 pub use pointer::handle_mouse;
 
+use std::path::Path;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ez_core::images::{is_image, mention, words};
 
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt};
@@ -18,7 +21,7 @@ use crate::input::find::handle_find_key;
 use crate::input::leaving::{handle_escape, handle_interrupt, handle_quit_key};
 use crate::modes::MODES;
 use crate::prompt::{self, files, slash};
-use crate::store::{AppState, Screen, Send, SessionAction};
+use crate::store::{AppState, Screen, Send, SessionAction, UiAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -125,6 +128,7 @@ fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('w') => state.delete_word_back(),
         KeyCode::Char('u') => state.clear_input(),
         KeyCode::Char('g') => send_other(state, Send::SteerNow),
+        KeyCode::Char('v') if prompt_screen(state.screen) => state.pending_actions.push(UiAction::PasteImage),
         _ => {}
     }
 }
@@ -349,5 +353,18 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
         state.query.push_str(&single_line);
         return;
     }
-    state.insert_paste(&normalized);
+    match dropped_images(&normalized) {
+        Some(mentions) => state.insert_input(&mentions),
+        None => state.insert_paste(&normalized),
+    }
+}
+
+/// The mentions for a paste that is only paths of image files, which is what a terminal pastes for dropped files.
+fn dropped_images(text: &str) -> Option<String> {
+    let text = text.trim();
+    let there = |path: &String| is_image(path) && Path::new(path).is_absolute() && Path::new(path).is_file();
+    let unquoted = text.trim_matches(['\'', '"']).to_owned();
+    let paths = if there(&unquoted) { vec![unquoted] } else { words(text) };
+    let dropped = !paths.is_empty() && paths.iter().all(there);
+    dropped.then(|| paths.iter().map(|path| mention(path) + " ").collect())
 }

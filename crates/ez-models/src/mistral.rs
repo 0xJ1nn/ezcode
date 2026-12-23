@@ -38,7 +38,7 @@ pub fn normalize_request(mut request: Request) -> Request {
             Message::Tool { call_id, .. } => {
                 *call_id = normalize_tool_id(call_id);
             }
-            Message::System { .. } | Message::User { .. } => {}
+            Message::System { .. } | Message::User { .. } | Message::Image(_) => {}
         }
     }
     request

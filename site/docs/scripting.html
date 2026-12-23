@@ -32,6 +32,8 @@
 <h2 id="print">Print the reply</h2>
 <pre><code>ez -p "What decides the price of an order?"</code></pre>
 <p>ez runs one turn in the current folder, prints what the model said and exits.</p>
+<p>To attach an image, write <code>@</code> and its path in the prompt:</p>
+<pre><code>ez -p "What is wrong in @screenshot.png?"</code></pre>
 
 <h2 id="yes">Allow actions</h2>
 <p>Nobody is there to answer questions, so anything ez would ask about is refused. In Build mode it can still edit files in the project, but it cannot run commands. Add <code>--yes</code> to allow what it would ask for:</p>

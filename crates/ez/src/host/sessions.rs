@@ -80,7 +80,7 @@ impl Host {
                 self.report(window, result, "session deleted", "cannot delete session");
             }
             // Done in the window's own process, which has the terminal and the keychain at hand.
-            UiAction::Copy(_) | UiAction::SaveKey { .. } | UiAction::RerunDoctor => {}
+            UiAction::Copy(_) | UiAction::PasteImage | UiAction::SaveKey { .. } | UiAction::RerunDoctor => {}
         }
     }
 

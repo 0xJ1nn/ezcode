@@ -5,6 +5,7 @@ use ez_protocol::{Event, MemberState, ToolResult};
 use tokio_util::sync::CancellationToken;
 
 use crate::context::estimate;
+use crate::images::readable;
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
 use crate::turn::ToolExecutor;
@@ -121,7 +122,7 @@ impl Session {
             session_id: self.id.clone(),
             message_id: self.next_message_id(),
             model: self.model.clone(),
-            messages,
+            messages: readable(&messages, &provider.limits()),
             // Some providers refuse a conversation with tool calls when the tools are left out.
             tools: tools.specs(),
             effort: self.controls.effort(),
@@ -137,7 +138,8 @@ impl Session {
     }
 }
 
-/// Where the last messages begin that have at most `keep` tokens. A tool result stays with its call.
+/// Where the last messages begin that have at most `keep` tokens. A tool result stays with its call, and an
+/// image with its message.
 fn recent(messages: &[Message], keep: u64) -> usize {
     let mut from = messages.len();
     let mut tokens = 0;
@@ -146,7 +148,7 @@ fn recent(messages: &[Message], keep: u64) -> usize {
         if tokens > keep || matches!(message, Message::System { .. }) {
             break;
         }
-        if !matches!(message, Message::Tool { .. }) {
+        if !matches!(message, Message::Tool { .. } | Message::Image(_)) {
             from = at;
         }
     }

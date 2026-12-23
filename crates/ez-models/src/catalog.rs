@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use ez_protocol::{ModelId, TokenUsage};
+use ez_protocol::{ImageType, ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
 use crate::effort::{Effort, Thinks};
@@ -40,6 +40,9 @@ pub struct ModelEntry {
     /// The longest conversation the provider takes, in tokens, when that is less than the window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_input: Option<u64>,
+    /// Whether it reads images. Unknown when the source does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads_images: Option<bool>,
     /// The longest reply it can write, in tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output: Option<u64>,
@@ -179,6 +182,7 @@ impl Catalog {
                 local: false,
                 supports_tools: true,
                 max_input: None,
+                reads_images: None,
                 max_output: Some(128_000),
                 thinks: Thinks {
                     levels: vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max],
@@ -198,6 +202,7 @@ impl Catalog {
                 local: false,
                 supports_tools: true,
                 max_input: None,
+                reads_images: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -213,6 +218,7 @@ impl Catalog {
                 local: false,
                 supports_tools: true,
                 max_input: None,
+                reads_images: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -228,6 +234,7 @@ impl Catalog {
                 local: false,
                 supports_tools: true,
                 max_input: None,
+                reads_images: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -243,6 +250,7 @@ impl Catalog {
                 local: true,
                 supports_tools: true,
                 max_input: None,
+                reads_images: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -280,11 +288,22 @@ impl Catalog {
     /// looked up by name, because the same model is served in many places and under dated names.
     pub fn limits(&self, model: &ModelId) -> Limits {
         let entry = self.get(model).or_else(|| self.by_name(&model.id));
-        entry.map_or_else(Limits::default, |entry| Limits {
+        let by_provider = Limits {
+            max_image: max_image(&model.provider),
+            refused_images: refused_images(&model.provider),
+            ..Limits::default()
+        };
+        let Some(entry) = entry else {
+            return by_provider;
+        };
+        Limits {
             thinks: entry.thinks.clone(),
             max_output: entry.max_output,
             compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
-        })
+            // Under one name some places serve the model with images and others without, so only its own entry counts.
+            reads_images: self.get(model).and_then(|own| own.reads_images),
+            ..by_provider
+        }
     }
 
     fn by_name(&self, id: &str) -> Option<&ModelEntry> {
@@ -334,5 +353,24 @@ impl Catalog {
                 }],
             },
         ]
+    }
+}
+
+/// The most letters of base64 a provider takes for one image, by its documentation.
+fn max_image(provider: &str) -> Option<u64> {
+    match provider {
+        "anthropic" => Some(10_000_000),
+        "bedrock" => Some(5_000_000),
+        // This is its limit for the whole request.
+        "google" | "gemini" => Some(20_000_000),
+        _ => None,
+    }
+}
+
+/// The formats a provider does not name in its documentation.
+fn refused_images(provider: &str) -> &'static [ImageType] {
+    match provider {
+        "google" | "gemini" => &[ImageType::Gif],
+        _ => &[],
     }
 }

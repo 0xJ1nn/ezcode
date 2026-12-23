@@ -22,6 +22,7 @@ fn session(provider: &str, model: &str) -> AppState {
         session_id: "s-1".to_owned(),
         message_id: "m-1".to_owned(),
         text: "add billing webhooks".to_owned(),
+        images: Vec::new(),
     });
     state
 }
@@ -39,6 +40,7 @@ fn own(context_window: u64) -> ModelEntry {
         local: false,
         supports_tools: true,
         max_input: None,
+        reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
     }

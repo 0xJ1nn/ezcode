@@ -36,6 +36,7 @@ fn user(state: &mut AppState, session: &str, text: &str) {
         session_id: session.to_owned(),
         message_id: "m-1".to_owned(),
         text: text.to_owned(),
+        images: Vec::new(),
     });
 }
 
@@ -186,6 +187,7 @@ fn a_session_cut_off_at_work_comes_back_waiting() {
             session_id: session_id.clone(),
             message_id: "m-1".to_owned(),
             text: "run the tests".to_owned(),
+            images: Vec::new(),
         },
         Event::Status {
             session_id: session_id.clone(),
@@ -228,6 +230,7 @@ fn a_running_session_comes_back_as_it_stands() {
         session_id: "b".to_owned(),
         message_id: "m-1".to_owned(),
         text: "run the tests".to_owned(),
+        images: Vec::new(),
     };
     let working = Event::Status {
         session_id: "b".to_owned(),
@@ -264,6 +267,7 @@ fn a_session_is_filled_once_however_often_it_is_opened() {
         session_id: "b".to_owned(),
         message_id: "m-1".to_owned(),
         text: "billing webhooks".to_owned(),
+        images: Vec::new(),
     };
     let standing = Standing {
         draft: "older".to_owned(),

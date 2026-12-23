@@ -1,10 +1,10 @@
 //! A session: the conversation, where it runs, and the events it publishes.
 
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_models::{Effort, Message};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, Image, MemberState, ModelId};
 use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 
@@ -172,7 +172,7 @@ impl Session {
         true
     }
 
-    pub(crate) fn begin_turn(&mut self, text: &str) {
+    pub(crate) fn begin_turn(&mut self, text: &str, images: Vec<Arc<Image>>) {
         self.controls.forget_always();
         self.get_shadow_ready();
         self.read_a_page = false;
@@ -185,18 +185,20 @@ impl Session {
                 at: rfc3339_now(),
             });
         }
-        let message_id = self.say(text);
+        let message_id = self.say(text, images);
         self.checkpoints.begin_turn(message_id, label(text));
     }
 
     /// Adds a message from the user to the conversation and returns its id.
-    pub(crate) fn say(&mut self, text: &str) -> String {
+    pub(crate) fn say(&mut self, text: &str, images: Vec<Arc<Image>>) -> String {
         let message_id = self.next_message_id();
         self.messages.push(Message::User { text: text.to_owned() });
+        self.messages.extend(images.iter().cloned().map(Message::Image));
         self.emit(Event::MessageUser {
             session_id: self.id.clone(),
             message_id: message_id.clone(),
             text: text.to_owned(),
+            images,
         });
         message_id
     }

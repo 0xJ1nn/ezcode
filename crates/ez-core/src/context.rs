@@ -36,9 +36,13 @@ pub(crate) fn estimate(messages: &[Message]) -> u64 {
     messages.iter().map(size).sum::<usize>().div_ceil(4) as u64
 }
 
+/// The most that one image takes on current Claude models, by their documentation.
+const IMAGE_TOKENS: usize = 4_784;
+
 fn size(message: &Message) -> usize {
     match message {
         Message::System { text } | Message::User { text } => text.len(),
+        Message::Image(_) => IMAGE_TOKENS * 4,
         Message::Model { text, calls, .. } => {
             let calls = calls.iter().map(|call| call.name.len() + call.input.to_string().len());
             text.len() + calls.sum::<usize>()

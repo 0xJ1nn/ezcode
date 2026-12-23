@@ -4,6 +4,7 @@ use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
 use crate::effort::{Effort, Thinking};
+use crate::image::data_url;
 use crate::provider::{KeptReply, Message, Request};
 
 /// Builds an OpenAI Responses API JSON request body.
@@ -15,6 +16,10 @@ pub fn responses_body(request: &Request) -> Value {
             Message::System { text } => instructions.push(text.as_str()),
             Message::User { text } => {
                 input.push(json!({ "role": "user", "content": text }));
+            }
+            Message::Image(image) => {
+                let part = json!({ "type": "input_image", "image_url": data_url(image) });
+                input.push(json!({ "role": "user", "content": [part] }));
             }
             Message::Model { text, calls, kept } => {
                 if let Some(Value::Array(items)) = KeptReply::for_model(kept.as_ref(), &request.model) {

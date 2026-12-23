@@ -14,6 +14,7 @@ mod context;
 pub mod controls;
 pub mod gate;
 pub mod history;
+pub mod images;
 pub mod jsonc;
 mod jsonc_edit;
 mod own_command;

@@ -44,6 +44,16 @@
 </tbody></table></div>
 <p>Queued messages wait above the prompt, where you can edit, steer or remove them. If you would rather steer with <kbd>enter</kbd>, set <code>while_working</code> to <code>steer</code> in the <a href="/docs/config">configuration</a>. <kbd>alt+enter</kbd> then queues.</p>
 
+<h2 id="images">Attach an image</h2>
+<p>A message can contain PNG, JPEG, GIF and WebP images. There are three ways to attach one:</p>
+<ul>
+<li>Type <code>@</code> and the path of the file. Put a backslash before each space in the path: <code>@design/first\ draft.png</code>.</li>
+<li>Drag the file into the terminal, or paste its full path. ez adds the <code>@</code> and the backslashes.</li>
+<li>Copy an image, such as a screenshot, and press <kbd>ctrl+v</kbd>. On Linux this needs <code>wl-paste</code> or <code>xclip</code>.</li>
+</ul>
+<p>ez reads the file when it sends the message and saves the image in the session. You can delete the file after that.</p>
+<p>Some models cannot read images, and some providers limit the size or the format. In these cases ez sends the model a short note in place of the image, with the reason.</p>
+
 <h2 id="review">Review the changes</h2>
 <p><code>/diff</code> or <kbd>alt+v</kbd> opens the diff viewer with the files this session changed.</p>
 <div class="scroll"><table>

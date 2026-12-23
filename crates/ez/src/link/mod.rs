@@ -20,7 +20,7 @@ use ez_protocol::ModelId;
 use ez_tui::{SessionAction, TuiBridge, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
-use crate::clipboard::copy;
+use crate::clipboard::{copy, save_image};
 use crate::commands::collect_doctor_rows;
 use crate::host::{Host, Msg, Start, Updates};
 
@@ -43,6 +43,7 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
             let (cwd, updates) = (link.lock().start.cwd.clone(), updates.clone());
             errands.push(match action {
                 UiAction::Copy(text) => std::thread::spawn(move || copy(&text)),
+                UiAction::PasteImage => std::thread::spawn(move || paste_image(&updates)),
                 UiAction::RerunDoctor => std::thread::spawn(move || check_up(&cwd, &updates)),
                 UiAction::SaveKey { provider, key } => std::thread::spawn(move || {
                     if save_key(&provider, &key, &updates) {
@@ -62,6 +63,17 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
     });
     let bridge = TuiBridge { actions, updates: news };
     (bridge, thread)
+}
+
+fn paste_image(updates: &Updates) {
+    let _ = updates.send(match save_image() {
+        Some(path) => UiUpdate::PastedImage(path.display().to_string()),
+        None => UiUpdate::Toast {
+            text: "no image on the clipboard".to_owned(),
+            sub: None,
+            error: true,
+        },
+    });
 }
 
 fn check_up(cwd: &Path, updates: &Updates) {

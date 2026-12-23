@@ -87,7 +87,7 @@ impl Live {
         };
         let _ = updates.send(UiUpdate::Replay {
             session_id: self.id.clone(),
-            events,
+            events: events.into_iter().map(for_screen).collect(),
             standing,
         });
         state.add(window, updates);
@@ -170,7 +170,7 @@ impl Live {
             state.turn_started = None;
         }
         state.sent += 1;
-        state.send(&UiUpdate::Event(event.clone()));
+        state.send(&UiUpdate::Event(for_screen(event.clone())));
     }
 
     /// Sends news to every window that shows the session.
@@ -284,4 +284,12 @@ impl ApprovalGate for Live {
         let _ = self.host.send(Msg::Look);
         answer.await.unwrap_or(ApprovalReply::Deny)
     }
+}
+
+/// An event without its images, which no screen draws and which would be megabytes to send.
+fn for_screen(mut event: Event) -> Event {
+    if let Event::MessageUser { images, .. } = &mut event {
+        images.clear();
+    }
+    event
 }

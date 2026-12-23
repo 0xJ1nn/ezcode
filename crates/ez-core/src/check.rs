@@ -69,7 +69,7 @@ impl Session {
     fn describe(&self, question: &Question) -> String {
         let said = self.messages.iter().rev().filter_map(|message| match message {
             Message::User { text } => Some(text.as_str()),
-            Message::System { .. } | Message::Model { .. } | Message::Tool { .. } => None,
+            Message::System { .. } | Message::Image(_) | Message::Model { .. } | Message::Tool { .. } => None,
         });
         let mut said: Vec<&str> = said.take(MESSAGES).collect();
         said.reverse();

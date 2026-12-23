@@ -62,6 +62,7 @@ fn entry(id: &str) -> ModelEntry {
         local: false,
         supports_tools: true,
         max_input: None,
+        reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
     }

@@ -45,10 +45,11 @@
 <div class="scroll"><table>
 <thead><tr><th>Where</th><th>What</th></tr></thead>
 <tbody>
-<tr><td><code>~/.local/state/ezcode/sessions</code></td><td>Your sessions as JSONL, with copies of changed files for rewind</td></tr>
+<tr><td><code>~/.local/state/ezcode/sessions</code></td><td>Your sessions as JSONL, including attached images, with copies of changed files for rewind</td></tr>
 <tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port</td></tr>
 <tr><td><code>~/.config/ezcode</code></td><td>Your configuration</td></tr>
 <tr><td><code>~/.cache/ezcode</code></td><td>The list of models</td></tr>
+<tr><td>The temporary folder of your system</td><td>Images you attached with <kbd>ctrl+v</kbd>, as <code>ez-*.png</code>. Only your user account can read them. ez does not delete them</td></tr>
 <tr><td>System keychain</td><td>Provider keys you added in ez</td></tr>
 </tbody></table></div>
 <p><code>XDG_STATE_HOME</code> and <code>XDG_CONFIG_HOME</code> move the first two. Sessions are not encrypted, and they hold what the model read, so treat the folder like the project itself. Delete a session with <kbd>alt+x</kbd> in <code>/sessions</code>.</p>

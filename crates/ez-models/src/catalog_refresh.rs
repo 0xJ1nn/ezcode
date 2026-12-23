@@ -129,6 +129,10 @@ fn entry(provider: &str, id: String, meta: &Value) -> ModelEntry {
         local: matches!(provider, "ollama" | "lmstudio"),
         supports_tools: meta.get("tool_call").and_then(Value::as_bool).unwrap_or(true),
         max_input: limit("input"),
+        reads_images: meta
+            .pointer("/modalities/input")
+            .and_then(Value::as_array)
+            .map(|kinds| kinds.iter().any(|kind| kind == "image")),
         max_output: limit("output"),
         thinks: Thinks::from_options(meta.get("reasoning_options")),
     }
@@ -218,6 +222,7 @@ mod tests {
                         "limit": { "context": 1000000, "output": 128000 },
                         "reasoning_options": [{ "type": "effort", "values": ["low", "medium", "high"] }],
                         "cost": { "input": 2.0, "output": 10.0, "cache_read": 0.2 },
+                        "modalities": { "input": ["text", "image"] },
                         "tool_call": true
                     }
                 }
@@ -237,10 +242,12 @@ mod tests {
         assert_eq!(claude.and_then(|e| e.input_per_million), Some(2.0));
         assert_eq!(claude.map(|e| e.context_window), Some(1_000_000));
         assert_eq!(claude.and_then(|e| e.max_output), Some(128_000));
+        assert_eq!(claude.and_then(|e| e.reads_images), Some(true));
         assert_eq!(claude.map(|e| e.thinks.levels.len()), Some(3));
         let qwen = parsed.iter().find(|e| e.id == "qwen3-coder");
         assert_eq!(qwen.and_then(|e| e.input_per_million), None);
         assert_eq!(qwen.and_then(|e| e.max_input), Some(200_000));
+        assert_eq!(qwen.and_then(|e| e.reads_images), None);
     }
 
     #[test]

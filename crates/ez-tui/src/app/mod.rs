@@ -17,6 +17,7 @@ use crossterm::terminal::{
     enable_raw_mode,
 };
 use crossterm::{execute, queue};
+use ez_core::images::mention;
 use ratatui::Terminal;
 use tokio::sync::mpsc;
 
@@ -220,6 +221,7 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             }
         }
         UiUpdate::GiveBack(id, text) => state.give_back(&id, text),
+        UiUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
         UiUpdate::Forked(id) => state.open_session(&id),
         UiUpdate::Branch(id, branch) => {
             if let Some(view) = state.session_mut(&id) {
