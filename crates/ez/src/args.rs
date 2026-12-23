@@ -20,7 +20,7 @@ pub enum CliAction {
     Doctor,
     /// Print upgrade instructions and release verification status.
     Update,
-    /// Launch the 7-step guided setup UI.
+    /// Launch the guided setup UI.
     Setup,
     /// Scan other coding tools in read-only preview mode (never mutating disk).
     Import,

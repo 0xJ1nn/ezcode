@@ -4,7 +4,7 @@ Terminal first. Then desktop. Mobile later.
 
 ezCODE ships in phases. Each phase moves forward when it passes its exit criteria, not on an arbitrary date.
 
-## Phase 0 · Foundations (now)
+## Phase 0 · Foundations (done)
 
 - Cargo workspace in four layers with enforced boundaries, lints and repository checks.
 - Protocol events and generated JSON Schema.
@@ -12,12 +12,12 @@ ezCODE ships in phases. Each phase moves forward when it passes its exit criteri
 
 **Exit criteria:** checks are green on the workspace, the site is up, and M1 task cards are ready for contributors.
 
-## Phase 1 · Terminal (in progress)
+## Phase 1 · Terminal (now)
 
 | Release | Name | Ships |
 |---|---|---|
 | v0.1 | The core | `ez` in any folder: native Rust binary, adaptive compact-to-wide terminal UI (Ask, Build, Auto and Bypass modes, several sessions side by side, steering a running turn), intro, quick start and onboarding. Direct API and local providers (Ollama, LM Studio), model sets, and mid-session `/model` switching. Read, edit, write, shell, search, web and git tools. Permission prompts, a sandbox for commands (macOS first), diff viewer and per-turn rewind. `SKILL.md` skills. Sessions, usage and context screens, settings, keys screen. A local background server that keeps sessions running after the terminal closes. Print (`-p`) and `--json` modes, `ez doctor`, `ez update`, import from other tools. `ez bench` with side-by-side comparisons against Codex, Claude Code and opencode. Signed macOS and Linux builds. |
-| v0.2 | Your crew | Lead, named roles with their own model/tools/rules, helpers, crew channel, missions, Lead and workers model set, Plan mode, the sandbox on Linux (Landlock/seccomp), approvals queue, worktree merge conflict handling. Model routing, verify loop with LSP diagnostics, enforced budgets, MCP client, hooks, custom commands. |
+| v0.2 | Your crew | Lead, named roles with their own model/tools/rules, helpers, crew channel, missions, Lead and workers model set, Plan mode, the sandbox on Linux (Landlock/seccomp), approvals queue, worktree merge conflict handling. Model routing, verify loop with LSP diagnostics, MCP client, hooks, custom commands. |
 | v0.3 | Remembers you | Optional memory, off until turned on: plain-Markdown vault that opens in Obsidian, editable taste learning, cited recall, memory providers. New skills learned from work. OS schedules and inbox. Browser use (`ez-browser`). |
 | v0.4 | Make it yours | Themes, loader packs, scripts and WebAssembly plugins, keymap presets, and ezHub (a GitHub-based index of community skills, roles and plugins). Editors through ACP. Desktop and phone use (`ez-desktop`, `ez-phone`). |
 | v1.0 | Stable | Windows on par, tested terminal list (including tmux and ssh), accessible high-contrast look, frozen config schema with a semver promise, CI action, complete docs. |

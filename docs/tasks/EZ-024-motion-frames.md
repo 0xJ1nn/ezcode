@@ -3,7 +3,7 @@ id: EZ-024
 title: Port the first loaders to ez-motion
 milestone: M1
 crate: ez-motion
-status: draft
+status: done
 size: M
 depends_on: [EZ-020]
 ---

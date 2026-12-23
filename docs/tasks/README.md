@@ -42,8 +42,8 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-021](EZ-021-fake-provider.md) fake model provider | M1 | ez-models | S | done |
 | [EZ-022](EZ-022-openai-compatible.md) OpenAI-compatible streaming | M1 | ez-models | M | done |
 | [EZ-023](EZ-023-read-tool.md) read tool | M1 | ez-tools | S | done |
-| [EZ-024](EZ-024-motion-frames.md) first loaders | M1 | ez-motion | M | draft |
-| [EZ-025](EZ-025-tui-looks.md) TUI kit and looks | M1 | ez-tui | M | draft |
+| [EZ-024](EZ-024-motion-frames.md) first loaders | M1 | ez-motion | M | done |
+| [EZ-025](EZ-025-tui-looks.md) TUI kit and looks | M1 | ez-tui | M | done |
 | [EZ-026](EZ-026-tool-results.md) tool calls and results in a request | M1 | ez-models | M | done |
 | [EZ-027](EZ-027-write-tool.md) write tool | M1 | ez-tools | M | done |
 | [EZ-028](EZ-028-edit-tool.md) edit tool | M1 | ez-tools | M | done |
