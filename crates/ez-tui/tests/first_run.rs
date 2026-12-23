@@ -77,10 +77,7 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
         (Screen::Models, "add billing webhooks")
     );
 
-    state
-        .catalog
-        .entries
-        .insert("acme/swift-9".to_owned(), entry("swift-9"));
+    state.catalog.merge(vec![entry("swift-9")]);
     press(&mut state, KeyCode::Tab);
     write(&mut state, "acme swi");
     shots::snapshot_screen("models_search", &mut state, 120, 40);
@@ -103,7 +100,7 @@ fn every_model_in_a_long_list_can_be_reached_and_clicked() {
     let mut state = fresh();
     for n in 0..200 {
         let id = format!("m{n:03}");
-        state.catalog.entries.insert(format!("acme/{id}"), entry(&id));
+        state.catalog.merge(vec![entry(&id)]);
     }
     state.screen = Screen::Models;
     state.tab = 1;

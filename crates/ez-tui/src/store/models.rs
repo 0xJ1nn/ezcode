@@ -18,8 +18,10 @@ impl AppState {
     /// Puts the configured model in the catalog when the catalog does not know it.
     pub fn keep_own_model(&mut self) {
         if let Some(own) = &self.own_model {
-            let name = format!("{}/{}", own.provider, own.id);
-            self.catalog.entries.entry(name).or_insert_with(|| own.clone());
+            let known = self.catalog.get(&own.model_id()).is_some();
+            if !known {
+                self.catalog.merge(vec![own.clone()]);
+            }
         }
     }
 

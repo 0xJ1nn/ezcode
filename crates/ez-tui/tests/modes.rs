@@ -142,12 +142,9 @@ fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
     let mut state = AppState::new(Screen::Session, "~/checkout", model);
     assert_eq!(state.effort, ez_models::Effort::Medium);
     let listed = r#"{"deepseek":{"models":{"deepseek-v4-pro":{"reasoning_options":[{"type":"effort","values":["low","high","max"]}]}}}}"#;
-    for entry in ez_models::parse_models_dev_json(listed).unwrap_or_default() {
-        state
-            .catalog
-            .entries
-            .insert("deepseek/deepseek-v4-pro".to_owned(), entry);
-    }
+    state
+        .catalog
+        .merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
     state.run_command(ez_tui::commands::CommandId::Effort);
     assert_eq!(state.effort, ez_models::Effort::High);
     assert_eq!(state.toast, Some(("effort: high".to_owned(), None, false)));

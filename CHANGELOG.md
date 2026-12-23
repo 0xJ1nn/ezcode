@@ -65,5 +65,6 @@ version and date, and its text becomes the GitHub release notes.
 - Skills in the open Agent Skills format work, also those written for other tools: from the project and from your home folder. The model opens one when it fits the task, or you do with `/name`. (#156)
 - In the sandbox, curl and Python accept every site they accept outside it. (#158)
 - The mode and the model sit in the prompt's bottom edge, on Home too, and the mode menu opens just above them. The other bar styles are still in Settings. (#164)
+- `ez` takes less room: about a quarter less memory in use, less than half right after the daily model list is read, and a program file a third smaller. (#166)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
