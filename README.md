@@ -30,7 +30,7 @@
 - **Rewind files and chat together.** Pick an earlier message, and the conversation and your project's files go back to it, including what a command changed. [What rewind covers](https://get-ezcode.pages.dev/docs/sessions#rewind)
 - **Steer it while it works.** Queue your next message, slip it in before the next step, or stop the step and say it now.
 - **Quit, and it finishes the job.** If you quit during a task, `ez` asks whether to finish it in the background or stop it. The result is there when you open the project again.
-- **You set how much it may do.** Four modes run from Ask, which checks with you before each change, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox. [Modes and approvals](https://get-ezcode.pages.dev/docs/modes)
+- **You set how much it may do.** Four modes run from Ask, which checks with you before each change, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox by default. [Modes and approvals](https://get-ezcode.pages.dev/docs/modes)
 - **Any model, with your own key.** Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock. Ollama and LM Studio for local models, or any server that speaks the OpenAI chat format. Switch in the middle of a session.
 - **Straight to your provider.** Prompts and code go directly to the provider you chose, and with a local model they stay on your machine. There is no account and no telemetry. [Every address it contacts](https://get-ezcode.pages.dev/docs/privacy)
 - **Keeps your setup.** It reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot, and the skills you have in Claude Code, opencode or Cursor.
