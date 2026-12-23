@@ -1,10 +1,11 @@
 //! Compacting: the model sums up the conversation, and goes on from the summary.
 
-use ez_models::{Limits, Message, Provider, Request};
-use ez_protocol::{Event, MemberState};
+use ez_models::{Limits, Message, Provider, Request, is_too_long};
+use ez_protocol::{Event, MemberState, ToolResult};
 use tokio_util::sync::CancellationToken;
 
-use crate::reply::{StreamEnd, read_reply};
+use crate::context::estimate;
+use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
 use crate::turn::ToolExecutor;
 
@@ -15,6 +16,12 @@ errors met and how they were solved; and exactly what is left to do next.";
 
 /// What the model is told before a summary, so it reads it as the past and not as a request.
 const LEAD: &str = "This is a summary of the conversation so far. Go on from here.\n\n";
+
+/// The most tokens that stay word for word when a conversation is compacted in the middle of a turn.
+const KEEP: u64 = 20_000;
+
+/// How many letters of a tool result go into a summary when the whole conversation is too long to sum up.
+const SHORT: usize = 2_000;
 
 /// How compacting ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,16 +44,79 @@ impl Session {
         tools: &T,
         cancel: CancellationToken,
     ) -> CompactEnd {
-        if !self
-            .messages
-            .iter()
-            .any(|message| matches!(message, Message::Model { .. }))
-        {
+        self.emit_status(MemberState::Thinking);
+        let end = self.sum_up(provider, tools, &cancel, self.messages.len()).await;
+        self.emit_status(MemberState::Idle);
+        end
+    }
+
+    /// Compacts the conversation in the middle of a turn. The last messages stay word for word.
+    pub(crate) async fn make_room<P: Provider, T: ToolExecutor>(
+        &mut self,
+        provider: &P,
+        tools: &T,
+        cancel: &CancellationToken,
+    ) -> CompactEnd {
+        // A model of unknown size may be too small to keep anything.
+        let keep = provider.limits().compact_at.map_or(0, |limit| KEEP.min(limit / 4));
+        let from = recent(&self.messages, keep);
+        // So little would be won that the conversation would be full again at once.
+        if estimate(&self.messages[..from]) < keep {
             return CompactEnd::Nothing;
         }
-        self.emit_status(MemberState::Thinking);
+        self.sum_up(provider, tools, cancel, from).await
+    }
+
+    /// Puts a summary in the place of the messages before `from`.
+    async fn sum_up<P: Provider, T: ToolExecutor>(
+        &mut self,
+        provider: &P,
+        tools: &T,
+        cancel: &CancellationToken,
+        from: usize,
+    ) -> CompactEnd {
+        let replied = |message: &Message| matches!(message, Message::Model { .. });
+        if !self.messages[..from].iter().any(replied) {
+            return CompactEnd::Nothing;
+        }
         let mut messages = self.messages.clone();
         messages.push(Message::User { text: ASK.to_owned() });
+        let mut asked = self.ask_for_summary(provider, tools, cancel, messages.clone()).await;
+        if let (_, StreamEnd::Failed { message, .. }) = &asked
+            && is_too_long(message)
+        {
+            messages.iter_mut().for_each(shorten);
+            asked = self.ask_for_summary(provider, tools, cancel, messages).await;
+        }
+        let summary = match asked {
+            (_, StreamEnd::Stopped) => return CompactEnd::Stopped,
+            (_, StreamEnd::Failed { message, .. }) => return CompactEnd::Failed(message),
+            (reply, StreamEnd::Done) => reply.text.trim().to_owned(),
+        };
+        if summary.is_empty() {
+            return CompactEnd::Failed("the model wrote no summary; nothing changed".to_owned());
+        }
+        let kept = self.messages.split_off(from);
+        self.messages
+            .retain(|message| matches!(message, Message::System { .. }));
+        self.messages.push(summary_message(&summary));
+        self.emit(Event::SessionCompacted {
+            session_id: self.id.clone(),
+            summary,
+            kept: kept.len() as u64,
+        });
+        self.messages.extend(kept);
+        self.counted = None;
+        CompactEnd::Done
+    }
+
+    async fn ask_for_summary<P: Provider, T: ToolExecutor>(
+        &mut self,
+        provider: &P,
+        tools: &T,
+        cancel: &CancellationToken,
+        messages: Vec<Message>,
+    ) -> (Reply, StreamEnd) {
         let request = Request {
             session_id: self.id.clone(),
             message_id: self.next_message_id(),
@@ -57,33 +127,44 @@ impl Session {
             effort: self.controls.effort(),
             limits: Limits::default(),
         };
-        let (reply, end) = read_reply(provider.stream(request), &cancel, |event| {
+        read_reply(provider.stream(request), cancel, |event| {
             // The summary is not a reply to the user, but it does cost.
             if matches!(event, Event::MessageDone { .. }) {
                 self.emit(event);
             }
         })
-        .await;
-        let end = match end {
-            StreamEnd::Stopped => CompactEnd::Stopped,
-            StreamEnd::Failed { message, .. } => CompactEnd::Failed(message),
-            StreamEnd::Done if reply.text.trim().is_empty() => {
-                CompactEnd::Failed("the model wrote no summary; nothing changed".to_owned())
-            }
-            StreamEnd::Done => {
-                let summary = reply.text.trim().to_owned();
-                self.messages
-                    .retain(|message| matches!(message, Message::System { .. }));
-                self.messages.push(summary_message(&summary));
-                self.emit(Event::SessionCompacted {
-                    session_id: self.id.clone(),
-                    summary,
-                });
-                CompactEnd::Done
-            }
-        };
-        self.emit_status(MemberState::Idle);
-        end
+        .await
+    }
+}
+
+/// Where the last messages begin that have at most `keep` tokens. A tool result stays with its call.
+fn recent(messages: &[Message], keep: u64) -> usize {
+    let mut from = messages.len();
+    let mut tokens = 0;
+    for (at, message) in messages.iter().enumerate().rev() {
+        tokens += estimate(std::slice::from_ref(message));
+        if tokens > keep || matches!(message, Message::System { .. }) {
+            break;
+        }
+        if !matches!(message, Message::Tool { .. }) {
+            from = at;
+        }
+    }
+    from
+}
+
+/// Cuts what a tool returned down to its beginning.
+fn shorten(message: &mut Message) {
+    if let Message::Tool {
+        result: ToolResult::Ok { output },
+        ..
+    } = message
+    {
+        let text = output.to_string();
+        if text.len() > SHORT {
+            let start: String = text.chars().take(SHORT).collect();
+            *output = format!("{start}… (cut)").into();
+        }
     }
 }
 

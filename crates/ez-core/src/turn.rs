@@ -5,12 +5,14 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec};
+use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, is_too_long};
 use ez_protocol::{Event, MemberState, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use crate::compact::CompactEnd;
 use crate::config::PermissionRules;
+use crate::context::Counted;
 use crate::gate::ApprovalGate;
 use crate::history::{STOPPED, answer_open_calls};
 use crate::reply::{Reply, StreamEnd, read_reply};
@@ -149,6 +151,10 @@ impl Session {
     ) -> (Reply, StreamEnd) {
         let mut waits = RETRY_WAITS.iter().zip(1_u32..);
         loop {
+            if self.is_full(provider.limits().compact_at) && !cancel.is_cancelled() {
+                // When it fails, the request may still fit.
+                self.make_room(provider, tools, cancel).await;
+            }
             let request = Request {
                 session_id: self.id.clone(),
                 message_id: self.next_message_id(),
@@ -160,14 +166,16 @@ impl Session {
             };
             let stream = provider.stream(request);
             let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;
-            let StreamEnd::Failed {
-                message,
-                retryable: true,
-            } = &end
-            else {
+            let StreamEnd::Failed { message, retryable } = &end else {
                 return (reply, end);
             };
             if !reply.is_empty() {
+                return (reply, end);
+            }
+            if is_too_long(message) && self.make_room(provider, tools, cancel).await == CompactEnd::Done {
+                continue;
+            }
+            if !retryable {
                 return (reply, end);
             }
             let Some((wait, attempt)) = waits.next() else {
@@ -196,6 +204,7 @@ impl Session {
             calls: reply.calls.clone(),
             kept: reply.kept,
         });
+        self.counted = Counted::new(self.messages.len(), reply.tokens);
         reply.calls
     }
 

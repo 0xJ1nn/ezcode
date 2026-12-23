@@ -17,15 +17,15 @@ use tokio_util::sync::CancellationToken;
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
 use crate::host::live::Live;
-use crate::host::{Address, SharedCatalog, lock};
-use crate::providers::{Connected, connect};
+use crate::host::{SharedCatalog, lock};
+use crate::providers::{Configured, Connected, connect};
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
 
 pub(super) struct Runner {
     session: Session,
-    address: Address,
+    configured: Configured,
     catalog: SharedCatalog,
     tools: BuiltinTools,
     env: Environment,
@@ -46,7 +46,7 @@ enum Work {
 impl Runner {
     pub(super) fn new(
         session: Session,
-        address: Address,
+        configured: Configured,
         catalog: SharedCatalog,
         live: Arc<Live>,
         env: Environment,
@@ -54,7 +54,7 @@ impl Runner {
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()),
             session,
-            address,
+            configured,
             catalog,
             env,
             live,
@@ -229,13 +229,7 @@ impl Runner {
     }
 
     fn connect(&self) -> Option<Connected> {
-        let provider = &self.session.model.provider;
-        let base_url = self
-            .address
-            .base_url
-            .as_deref()
-            .filter(|_| *provider == self.address.provider);
-        let connected = connect(&self.session.model, base_url, &lock(&self.catalog), &self.env);
+        let connected = connect(&self.session.model, &self.configured, &lock(&self.catalog), &self.env);
         match connected {
             Ok(connected) => Some(connected),
             Err(error) => {

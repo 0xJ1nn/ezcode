@@ -224,6 +224,9 @@ impl SessionView {
                 });
             }
             Event::SessionCompacted { .. } => {
+                // The size of the new conversation is known with the next reply.
+                self.context_tokens = 0;
+                self.context_from = self.transcript.len();
                 self.transcript
                     .push(TranscriptItem::note("compacted: the model goes on from a summary"));
             }

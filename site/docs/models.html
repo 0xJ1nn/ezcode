@@ -72,7 +72,7 @@
   "context_window": 128000
 }</code></pre>
 <p>A server on <code>localhost</code> needs no key. For any other address, add its key with <code>/login</code>; your provider is in that list once it is in the configuration.</p>
-<p><code>context_window</code> is how many tokens the model can hold. Set it when ez does not know the model, so that it can show how full the context is.</p>
+<p><code>context_window</code> is how many tokens the model can hold. Set it when ez does not know the model. ez then shows how full the context is and <a href="/docs/sessions#compact">compacts the session</a> before it is full.</p>
 </article>
 </main>
 <nav id="toc" aria-label="On this page"></nav>

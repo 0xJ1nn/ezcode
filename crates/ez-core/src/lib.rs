@@ -10,6 +10,7 @@ mod command_parts;
 mod command_spellings;
 pub mod compact;
 pub mod config;
+mod context;
 pub mod controls;
 pub mod gate;
 pub mod history;

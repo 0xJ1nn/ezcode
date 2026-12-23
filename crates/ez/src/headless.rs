@@ -12,7 +12,7 @@ use ez_protocol::ModelId;
 use ez_tools::Environment;
 use tokio_util::sync::CancellationToken;
 
-use crate::providers::connect;
+use crate::providers::{Configured, connect};
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::{session_setup, skills_for};
 
@@ -45,7 +45,7 @@ pub(crate) async fn run_headless(
     // Without it the model is not told how hard to think. A turn does not wait long for it, though.
     let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref())).await;
     let env = Environment::current();
-    let provider = connect(&model, cfg.base_url.as_deref(), &catalog, &env)?;
+    let provider = connect(&model, &Configured::new(cfg), &catalog, &env)?;
     let bus = EventBus::default();
     let printer = (output == Output::Events).then(|| {
         let mut events = bus.subscribe();

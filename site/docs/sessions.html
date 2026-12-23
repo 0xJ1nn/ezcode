@@ -65,7 +65,13 @@
 <li>a file you or another program changed since. ez leaves that file alone.</li>
 </ul>
 <h2 id="compact">Compact a long session</h2>
-<p>Every message, file and command output takes space in the model's context. The bar under the prompt shows how full it is, and <code>/context</code> shows what fills it. <code>/compact</code> asks the model for a summary and goes on from there.</p>
+<p>Every message, file and command output takes space in the model's context. The bar under the prompt shows how full it is, and <code>/context</code> shows what fills it.</p>
+<p>When the context is almost full, ez compacts the session automatically: the model writes a summary, the summary replaces the older messages in the context, and the turn continues. The most recent messages stay word for word. The full conversation stays on your screen and in the saved session.</p>
+<ul>
+<li>ez usually compacts when 75% to 90% of the context is used. The exact point depends on how long the model's replies can be and on the longest input the provider accepts.</li>
+<li>If a provider rejects a request because the conversation is too long, ez compacts the session and sends the request again.</li>
+<li>To compact at any time, type <code>/compact</code>. The summary then replaces all messages in the context.</li>
+</ul>
 
 <h2 id="find">Find something</h2>
 <p><kbd>ctrl+f</kbd> searches the open session, folded output included. <kbd>enter</kbd> goes to the next match.</p>

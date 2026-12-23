@@ -70,8 +70,9 @@ The screens are designed first, cell by cell. A port copies the design's charact
 2. `ez-core` loads config and `AGENTS.md` files. The active role and any recalled notes reach it through traits it defines; `ez-crew` and `ez-memory` implement them and the `ez` binary connects them, so `ez-core` never depends on a crate above it.
 3. `ez-core` runs the turn loop, streaming from the model through `ez-models`.
 4. Tool calls go through the permission check, then to a tool: one from `ez-tools`, or an MCP server or plugin that `ez-ext` registers behind the same trait, inside `ez-sandbox` where it applies.
-5. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
-6. If memory is on, `ez-memory` reads those events and writes what was learned to the vault at the end.
+5. Before each request, `ez-core` compares the size of the conversation with the limits of the model from the catalog. A conversation that is almost full is compacted: a summary replaces the older messages. The same happens once when the provider rejects a request as too long.
+6. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
+7. If memory is on, `ez-memory` reads those events and writes what was learned to the vault at the end.
 
 The `ez` binary's host runs one task per open session, so sessions work side by side. The screen names the session in every action, and every event names the session it came from.
 

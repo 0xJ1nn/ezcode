@@ -9,6 +9,10 @@ Code in this repository that was ported from another project, and the licence th
 [`packages/ai/src/api/openai-completions.ts`](https://github.com/earendil-works/pi/blob/14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c/packages/ai/src/api/openai-completions.ts)
 of [pi](https://github.com/earendil-works/pi), commit `14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c`.
 
+The phrases in `crates/ez-models/src/overflow.rs` follow
+[`packages/ai/src/utils/overflow.ts`](https://github.com/earendil-works/pi/blob/e2e8a4fb23c73d2be490dc6b70d1fdf654e7cafd/packages/ai/src/utils/overflow.ts)
+of the same project, commit `e2e8a4fb23c73d2be490dc6b70d1fdf654e7cafd`.
+
 MIT License
 
 Copyright (c) 2026 Earendil Inc.

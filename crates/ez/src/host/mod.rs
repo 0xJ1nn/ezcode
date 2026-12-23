@@ -25,6 +25,7 @@ pub(crate) use crate::host::live::Updates;
 use crate::host::runner::skill_rows;
 use crate::host::sessions::Slot;
 use crate::host::shelf::Shelf;
+use crate::providers::Configured;
 use crate::tui_session::skills_for;
 
 /// Tells the windows apart.
@@ -125,18 +126,11 @@ enum Phase {
 /// One open window.
 struct Window {
     start: Start,
-    /// Where the configured provider answers. It never applies to another provider.
-    address: Address,
+    /// What the config said about its model when the window opened.
+    configured: Configured,
     updates: Updates,
     /// What is written in it and not sent, by session.
     drafts: HashMap<String, String>,
-}
-
-/// Where a provider answers, when the config says so.
-#[derive(Debug, Clone)]
-struct Address {
-    provider: String,
-    base_url: Option<String>,
 }
 
 pub(crate) struct Host {
@@ -236,10 +230,7 @@ impl Host {
             }
         }
         let window = Window {
-            address: Address {
-                provider: start.cfg.provider.clone(),
-                base_url: start.cfg.base_url.clone(),
-            },
+            configured: Configured::new(&start.cfg),
             start,
             updates,
             drafts: HashMap::new(),
@@ -309,7 +300,7 @@ mod tests {
     use ez_tui::{SessionAction, UiAction};
     use tokio::sync::mpsc;
 
-    use super::{Address, Host, Msg, Start, Window};
+    use super::{Configured, Host, Msg, Start, Window};
 
     #[tokio::test]
     async fn a_session_that_ends_as_its_window_closes_is_left_for_the_next_one() {
@@ -325,10 +316,7 @@ mod tests {
                 env: Environment::current(),
                 opens_left: true,
             },
-            address: Address {
-                provider: String::new(),
-                base_url: None,
-            },
+            configured: Configured::new(&Config::default()),
             updates: mpsc::unbounded_channel().0,
             drafts: HashMap::new(),
         };

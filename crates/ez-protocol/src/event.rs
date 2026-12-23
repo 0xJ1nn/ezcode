@@ -235,6 +235,9 @@ pub enum Event {
         session_id: String,
         /// What the model now knows of the conversation.
         summary: String,
+        /// How many of the last messages it still has word for word, after the summary.
+        #[serde(default)]
+        kept: u64,
     },
     /// The session talks to another model from its next request on.
     #[serde(rename = "model.switched")]
