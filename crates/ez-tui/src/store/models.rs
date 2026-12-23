@@ -35,7 +35,22 @@ impl AppState {
 
     /// The models that fit what is written in the picker. Every word has to be in the name.
     pub fn models_found(&self) -> Vec<&ModelEntry> {
-        matching(&self.catalog, &self.query)
+        matching(&self.catalog, &self.query, &self.offered())
+    }
+
+    /// The providers whose models the picker lists, those with a key first. The catalog has hundreds more, and
+    /// `ez` knows no address for them.
+    pub fn offered(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.providers().into_iter().map(|(name, _)| name).collect();
+        names.sort_by_key(|name| self.has_key(name) != Some(true));
+        names
+    }
+
+    /// What the last check of the setup says about a provider's key. `None` when it was not looked at.
+    pub fn has_key(&self, provider: &str) -> Option<bool> {
+        let mut checks = self.doctor_rows.iter();
+        let check = checks.find(|(group, name, ..)| group == "models" && name == provider);
+        check.map(|(_, _, status, _)| *status == "pass")
     }
 
     /// The providers a key can be added for: the known ones, and the one in the config.
@@ -47,6 +62,26 @@ impl AppState {
             all.push((own.provider.clone(), "API key, from your config"));
         }
         all
+    }
+
+    /// Has the setup checked, unless it was, to know which providers have a key.
+    pub(super) fn look_for_keys(&mut self) {
+        if self.doctor_rows.is_empty() {
+            self.push_action(UiAction::RerunDoctor);
+        }
+    }
+
+    /// Takes what a check of the setup found. Models of a provider with a key move up in the picker, and the
+    /// picked one stays picked.
+    pub fn checked(&mut self, rows: Vec<(String, String, &'static str, String)>) {
+        let picked = (self.screen == Screen::Models && self.tab == 1)
+            .then(|| self.models_found().get(self.selected).map(|entry| entry.model_id()))
+            .flatten();
+        self.doctor_rows = rows;
+        if let Some(picked) = picked {
+            let mut found = self.models_found().into_iter();
+            self.selected = found.position(|entry| entry.model_id() == picked).unwrap_or(0);
+        }
     }
 
     /// Puts a message back in the prompt of the session that could not send it.
@@ -74,12 +109,14 @@ impl AppState {
         self.tab = 0;
         self.selected = 0;
         self.query.clear();
+        self.look_for_keys();
         true
     }
 }
 
-/// The entries whose name has every word of `query` in it. There are thousands, so call it once a frame.
-pub fn matching<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a ModelEntry> {
+/// The entries of these providers whose name has every word of `query` in it, provider by provider. There are
+/// thousands, so call it once a frame.
+pub fn matching<'a>(catalog: &'a Catalog, query: &str, providers: &[String]) -> Vec<&'a ModelEntry> {
     let query = query.to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
     let fits = |entry: &&ModelEntry| {
@@ -88,5 +125,13 @@ pub fn matching<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a ModelEntry> {
             words.iter().all(|word| name.contains(word))
         }
     };
-    catalog.entries.values().filter(fits).collect()
+    let place = |entry: &ModelEntry| providers.iter().position(|name| *name == entry.provider);
+    let mut found: Vec<&ModelEntry> = catalog
+        .entries
+        .values()
+        .filter(|entry| place(entry).is_some())
+        .collect();
+    found.retain(fits);
+    found.sort_by_key(|entry| place(entry));
+    found
 }
