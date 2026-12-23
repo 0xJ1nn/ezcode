@@ -181,15 +181,24 @@ fn session_frames_never_draw_a_left_bar() {
 }
 
 #[test]
-fn light_falls_into_panes_and_text_leaves_no_holes_in_it() {
-    let mut state = state_with(vec![TranscriptItem::note("a word on lit ground")], Look::Void);
-    let buf = render_buf(&mut state, 100, 24);
-    let pal = Palette::for_look(Look::Void);
-    let y = find_row(&buf, "a word on").unwrap_or_default();
-    let grounds: Vec<_> = (2..60).map(|x| style(&buf, x, y).bg).collect();
-    assert!(grounds.iter().all(|bg| *bg == grounds[0] && *bg != Some(pal.bg)));
-    assert_eq!(style(&buf, 0, 0).bg, Some(pal.glow(Hue::Acc, 0.2)));
-    assert_eq!(style(&buf, 99, 0).bg, Some(pal.glow(Hue::Vio, 0.07)));
+fn colour_belongs_to_elements_and_never_to_the_ground_of_a_page() {
+    for look in [Look::Void, Look::Paper] {
+        let pal = Palette::for_look(look);
+        let mut state = state_with(vec![TranscriptItem::note("a word on the canvas")], look);
+        let buf = render_buf(&mut state, 100, 24);
+        let y = find_row(&buf, "a word on").unwrap_or_default();
+        assert!((0..60).all(|x| style(&buf, x, y).bg == Some(pal.bg)), "{look:?}");
+        // The top row is an element, as on Home.
+        assert_eq!(style(&buf, 0, 0).bg, Some(pal.glow(Hue::Acc, 0.2)));
+        assert_eq!(style(&buf, 99, 0).bg, Some(pal.glow(Hue::Vio, 0.07)));
+        for screen in [Screen::Usage, Screen::Doctor, Screen::Context, Screen::Login] {
+            state.screen = screen;
+            let buf = render_buf(&mut state, 160, 48);
+            let empty = |x: &u16| symbol(&buf, *x, 45) == " ";
+            let grounds = (1..159).filter(empty).map(|x| style(&buf, x, 45).bg);
+            assert!(grounds.into_iter().all(|bg| bg == Some(pal.bg)), "{screen:?}");
+        }
+    }
 }
 
 #[test]

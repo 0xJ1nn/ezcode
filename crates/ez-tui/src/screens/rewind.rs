@@ -39,11 +39,10 @@ pub fn draw_rewind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         )
     } else {
         let x = dialog.x + list_w + 3;
-        tint_rect(
-            buf,
-            Rect::new(x - 1, dialog.y, dialog.right().saturating_sub(x) + 1, dialog.height),
-            pal.s3,
-        );
+        if !pal.is_lit() {
+            let ground = Rect::new(x - 1, dialog.y, dialog.right().saturating_sub(x) + 1, dialog.height);
+            tint_rect(buf, ground, pal.s3);
+        }
         Rect::new(
             x,
             dialog.y + 1,

@@ -1,4 +1,6 @@
-//! What panes, rows, lines and gauges are made of. Every helper leaves a look without light as it was.
+//! What rows, lines and gauges are made of. Colour belongs to elements: a page and its panes stand on the canvas.
+//!
+//! Every helper leaves a look without light as it was.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -7,10 +9,6 @@ use ratatui::style::Color;
 use crate::kit::{Segs, meter_segs, put_str, tint_rect};
 use crate::theme::{Hue, Palette, mix, ramp};
 
-/// Rows a pane's light reaches down from its top edge.
-const REACH: u16 = 7;
-/// What is left of the light below that.
-const REST: f32 = 0.018;
 /// Cells behind a travelling light that still glow.
 const TAIL: f32 = 16.0;
 
@@ -66,20 +64,6 @@ impl From<Color> for Wash {
 pub fn wash(buf: &mut Buffer, area: Rect, from: (Hue, f32), to: (Hue, f32), pal: Palette) {
     if let Some(wash) = Wash::new(from, to, pal) {
         wash.paint(buf, area);
-    }
-}
-
-/// The light that falls into a pane from its top edge.
-pub fn glow(buf: &mut Buffer, area: Rect, hue: Hue, k: f32, pal: Palette) {
-    if !pal.is_lit() {
-        return;
-    }
-    let reach = area.height.min(REACH);
-    for row in 0..area.height {
-        let near = 1.0 - f32::from(row) / f32::from(reach.max(1));
-        let light = if row < reach { k * near.powf(1.6) } else { 0.0 };
-        let line = Rect::new(area.x, area.y + row, area.width, 1);
-        tint_rect(buf, line, pal.glow(hue, light + REST));
     }
 }
 

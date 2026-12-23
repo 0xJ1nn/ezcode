@@ -14,7 +14,7 @@ use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Depth, Pane, ScrollMetrics, fill, put_right, put_segs, put_str, scrollbar};
+use crate::kit::{Depth, Pane, ScrollMetrics, fill, put_right, put_segs, put_str, scrollbar, tint_rect};
 use crate::prompt::text::Painter;
 use crate::prompt::wrap::{Wrapped, move_vertical, wrap};
 use crate::store::AppState;
@@ -114,7 +114,11 @@ pub fn draw(
     let edge = Rect::new(x, y, width, h);
     let pane = Pane::new(Hue::Acc, &title).right(&rtitle).depth(Depth::Alive);
     let inner = pane.draw(buf, edge, pal);
-    if !flat && !pal.is_lit() {
+    if pal.is_lit() {
+        // The one place to write has a surface of its own.
+        let k = if needs { 0.22 } else { 0.148 };
+        tint_rect(buf, inner, pal.glow(Hue::Acc, k));
+    } else if !flat {
         fill(buf, inner, pal.text().bg(fill_color));
     }
     let in_prompt = bar::STYLES.look(&state.styles).in_prompt();

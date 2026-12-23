@@ -4,7 +4,7 @@ use ez_core::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Pane, ScrollMetrics, around, fill, frame, glow, put_right, put_str, scrollbar};
+use crate::kit::{Pane, ScrollMetrics, around, fill, frame, put_right, put_str, scrollbar};
 use crate::layout::{LEFT_WIDTH, RIGHT_WIDTH, SizeTier};
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_session_header};
@@ -64,7 +64,6 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     let inner = Rect::new(tbox.x + 1, tbox.y + 1, tbox.width.saturating_sub(2), tbox.height - 2);
     fill(buf, tbox, pal.canvas());
     let hue = state.view.hue();
-    glow(buf, inner, hue.unwrap_or(Hue::Acc), 0.07, pal);
     frame(buf, tbox, tab_edge);
     let words = [(" ", pal.text()), (turn_label.as_str(), pal.dim()), (" ", pal.text())];
     put_right(buf, tbox.right().saturating_sub(2), tbox.y, &words);

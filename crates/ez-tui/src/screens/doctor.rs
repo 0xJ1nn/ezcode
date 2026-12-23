@@ -99,10 +99,7 @@ fn draw_groups(buf: &mut Buffer, area: Rect, checks: &[Check], pal: Palette) {
         };
         let worst = list.iter().map(|check| sign(check.2).1).find(|hue| *hue == Hue::Err);
         let title = [(*name, pal.ink_bold())];
-        let pane = Pane {
-            glow: worst.map(|_| 0.26),
-            ..Pane::new(worst.unwrap_or(*calm), &title)
-        };
+        let pane = Pane::new(worst.unwrap_or(*calm), &title);
         let inner = pane.draw(buf, Rect::new(x, top, width, height), pal);
         let first = inner.y + u16::from(airy);
         for (check, y) in list
