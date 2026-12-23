@@ -241,7 +241,7 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
 
     let qwen = ModelId {
         provider: "openrouter".to_owned(),
-        id: "qwen3-coder".to_owned(),
+        id: "qwen/qwen3-coder".to_owned(),
     };
     assert_eq!(catalog.get(&qwen).and_then(|e| e.input_per_million), None);
 
@@ -250,6 +250,8 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
     assert!(sets.iter().any(|s| s.kind == ModelSetKind::Best));
     assert!(sets.iter().any(|s| s.kind == ModelSetKind::FastAndCheap));
     assert!(sets.iter().any(|s| s.kind == ModelSetKind::LocalOnly));
+    let offered = sets.iter().filter_map(|set| set.primary.as_ref());
+    assert!(offered.clone().all(|model| catalog.get(model).is_some()));
 
     let notice = switch_model(&sonnet, &qwen, 50_000);
     assert!(notice.cache_reset);
@@ -263,7 +265,7 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
             cache_write_tokens: 0,
         })
     });
-    assert!(cost.is_some_and(|cost| (cost - 3.10).abs() < 1e-6));
+    assert!(cost.is_some_and(|cost| (cost - 3.05).abs() < 1e-6));
 }
 
 #[test]

@@ -18,7 +18,7 @@ use crate::branch::branch;
 use crate::changes_view::file_diffs;
 use crate::host::live::Live;
 use crate::host::{SharedCatalog, lock};
-use crate::providers::{Configured, Connected, connect};
+use crate::providers::{Configured, Connected, NoKey, connect};
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
@@ -233,11 +233,19 @@ impl Runner {
         match connected {
             Ok(connected) => Some(connected),
             Err(error) => {
-                self.live.send(&UiUpdate::Event(Event::SessionError {
-                    session_id: self.session.id.clone(),
-                    message: error.to_string(),
-                    retryable: false,
-                }));
+                let (session_id, message) = (self.session.id.clone(), error.to_string());
+                match error.downcast::<NoKey>() {
+                    Ok(NoKey { provider }) => self.live.send_one(UiUpdate::NoKey {
+                        session_id,
+                        provider,
+                        message,
+                    }),
+                    Err(_) => self.live.send(&UiUpdate::Event(Event::SessionError {
+                        session_id,
+                        message,
+                        retryable: false,
+                    })),
+                }
                 None
             }
         }

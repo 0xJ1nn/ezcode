@@ -58,6 +58,18 @@ fn unknown_argument_exits_two() {
 }
 
 #[test]
+fn without_a_terminal_it_says_so() {
+    for arguments in [&[][..], &["--resume", "s-1"], &["setup"]] {
+        let (stdout, stderr, code) = ez(arguments).unwrap_or_default();
+        assert_eq!((stdout.as_str(), code), ("", Some(1)), "{arguments:?}");
+        assert!(
+            stderr.contains("needs a terminal") && stderr.contains("ez -p"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
 fn a_broken_config_keeps_neither_version_nor_doctor_from_running() {
     let home = std::env::temp_dir().join(format!("ez-broken-config-{}", std::process::id()));
     let _ = std::fs::create_dir_all(home.join("ezcode"));

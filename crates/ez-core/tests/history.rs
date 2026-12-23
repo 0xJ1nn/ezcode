@@ -8,7 +8,7 @@ use ez_core::{
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, FileKind, ModelId, ToolResult};
+use ez_protocol::{Event, FileKind, MemberState, ModelId, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -288,4 +288,38 @@ async fn every_change_tells_what_differs_from_the_start() {
     assert_eq!(last().len(), 1, "a file that is as it was is not a change");
     assert!(session.rewind(0));
     assert!(last().is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_that_was_cut_off_ends_before_the_next_message() {
+    let place = Place::new("cut-off");
+    let mut session = Session::start(place.setup(EventBus::default()));
+    turn(&mut session, "one", vec![]).await;
+    drop(session);
+    let whole = place
+        .store()
+        .and_then(|store| store.load("s-1").ok())
+        .unwrap_or_default();
+    let idle = |event: &Event| {
+        matches!(
+            event,
+            Event::Status {
+                state: MemberState::Idle,
+                ..
+            }
+        )
+    };
+    let end = whole.iter().position(idle).unwrap_or(whole.len());
+
+    for (log, cut_off) in [(&whole[..end], true), (&whole[..], false)] {
+        let bus = EventBus::default();
+        let mut events = bus.subscribe();
+        let mut session = Session::resume(place.setup(bus), log);
+        turn(&mut session, "two", vec![]).await;
+        let first = events.try_recv().ok();
+        assert_eq!(first.as_ref().is_some_and(idle), cut_off, "{first:?}");
+        turn(&mut session, "three", vec![]).await;
+        let ends = std::iter::from_fn(|| events.try_recv().ok()).filter(idle).count();
+        assert_eq!(ends, 2, "each of the two turns ends once");
+    }
 }

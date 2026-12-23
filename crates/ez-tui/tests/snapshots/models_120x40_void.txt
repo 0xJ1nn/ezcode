@@ -8,7 +8,7 @@
 │ ●  e│  sets   models   providers                                                                               │      
 │   └ │                                                                                                          │      
 │     │ › Best                                         anthropic/claude-sonnet-5-5                       in use  │      
-│     │   Fast and cheap                               deepseek/deepseek-chat                                    │      
+│     │   Fast and cheap                               deepseek/deepseek-flash                                   │      
 │     │   Local only                                   needs Ollama or LM Studio running                         │      
 │     │                                                                                                          │      
 │ ● so│                                                                                                          │      

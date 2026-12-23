@@ -1,5 +1,6 @@
 //! Connects the configured provider: its address, its key and the API format it speaks.
 
+use std::fmt;
 use std::pin::Pin;
 
 use anyhow::{Result, anyhow, bail};
@@ -69,6 +70,24 @@ impl Configured {
     }
 }
 
+/// There is no key for a provider that needs one.
+#[derive(Debug)]
+pub(crate) struct NoKey {
+    pub(crate) provider: String,
+}
+
+impl fmt::Display for NoKey {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "No API key for `{}`. Add one with /login", self.provider)?;
+        match KeychainStore::env_var_for(&self.provider) {
+            Some(variable) => write!(out, ", or export {variable}."),
+            None => out.write_str("."),
+        }
+    }
+}
+
+impl std::error::Error for NoKey {}
+
 /// Connects the provider of `model`, with the keys in `env` or the keychain.
 pub(crate) fn connect(
     model: &ModelId,
@@ -121,11 +140,15 @@ fn adapter(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<
         }
         other => {
             let Some(base) = base_url.or_else(|| chat_address(other)) else {
-                bail!("ez does not know where {other} is; set base_url in config.jsonc");
+                return Err(nowhere(other));
             };
             Adapter::Chat(OpenAiChat::new(other, base, key).map_err(refused)?)
         }
     })
+}
+
+fn nowhere(provider: &str) -> anyhow::Error {
+    anyhow!("ez does not know where {provider} is; set base_url in config.jsonc")
 }
 
 /// Where the known providers that speak the Chat Completions format answer.
@@ -146,13 +169,16 @@ fn required_key(provider: &str, base_url: Option<&str>, env: &Environment) -> Re
     if local {
         return Ok(String::new());
     }
-    let variable = KeychainStore::env_var_for(provider).unwrap_or("API key");
-    bail!("No API key for `{provider}`. Add one with /login, or export {variable}.")
+    if base_url.is_none() && KeychainStore::env_var_for(provider).is_none() {
+        return Err(nowhere(provider));
+    }
+    let provider = provider.to_owned();
+    Err(NoKey { provider }.into())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::adapter;
+    use super::{NoKey, adapter};
     use ez_tools::Environment;
 
     #[test]
@@ -161,8 +187,22 @@ mod tests {
         let missing = adapter("nobody-knows-this", None, &env)
             .err()
             .map(|error| error.to_string());
-        assert!(missing.is_some_and(|text| text.contains("nobody-knows-this")));
+        assert!(missing.is_some_and(|text| text.contains("does not know where nobody-knows-this is")));
         assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1"), &env).is_ok());
         assert!(adapter("ollama", None, &env).is_ok());
+    }
+
+    #[test]
+    fn a_known_address_without_a_key_says_which_provider_needs_one() {
+        let refused = adapter(
+            "nobody-knows-this",
+            Some("https://models.invalid/v1"),
+            &Environment::default(),
+        );
+        let missing = refused.err().and_then(|error| error.downcast::<NoKey>().ok());
+        assert_eq!(
+            missing.map(|error| error.provider).as_deref(),
+            Some("nobody-knows-this")
+        );
     }
 }

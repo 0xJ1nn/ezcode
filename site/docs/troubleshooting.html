@@ -34,10 +34,10 @@
 <p>It checks your terminal, configuration, keychain and <code>git</code>, and lists which providers have a key. In a session, type <code>/doctor</code>.</p>
 
 <h2 id="key">“No API key for …”</h2>
-<p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal. You also see this message when a provider's name is misspelled.</p>
+<p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>
 
 <h2 id="base">“ez does not know where … is”</h2>
-<p>There is a key for this provider, but ez has no address for it. Set <a href="/docs/models#server"><code>base_url</code></a> to the server's address.</p>
+<p>ez has no address for this provider. If its name is misspelled in your config, correct it. If it is a server ez does not know, set <a href="/docs/models#server"><code>base_url</code></a> to the server's address.</p>
 
 <h2 id="certificates">“cannot make secure connections”</h2>
 <p>ez checks every secure connection with the certificates of your system, and it found none. Some small Linux containers have none. Install the package <code>ca-certificates</code>, for example with <code>apt-get install ca-certificates</code> on Debian and Ubuntu, or <code>dnf install ca-certificates</code> on Fedora.</p>

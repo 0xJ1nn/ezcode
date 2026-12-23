@@ -205,7 +205,7 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
         }
         UiUpdate::Left(ids) => state.open_left(&ids),
         UiUpdate::Background(on) => state.background = on,
-        UiUpdate::DoctorRows(rows) => state.doctor_rows = rows,
+        UiUpdate::DoctorRows(rows) => state.checked(rows),
         UiUpdate::Sessions(sessions) => {
             state.sessions = sessions;
             state.sessions_read = true;
@@ -221,6 +221,11 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             }
         }
         UiUpdate::GiveBack(id, text) => state.give_back(&id, text),
+        UiUpdate::NoKey {
+            session_id,
+            provider,
+            message,
+        } => state.needs_key(session_id, &provider, message),
         UiUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
         UiUpdate::Forked(id) => state.open_session(&id),
         UiUpdate::Branch(id, branch) => {

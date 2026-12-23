@@ -46,7 +46,7 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     } else {
         Catalog::default()
     };
-    let found = matching(&catalog, &state.query);
+    let found = matching(&catalog, &state.query, &state.offered());
     if tab == 1 {
         let count = format!("{} found", found.len());
         let row = Rect::new(inner.x + 1, top, 44.min(inner.width.saturating_sub(2)), 1);
