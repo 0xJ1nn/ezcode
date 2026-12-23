@@ -5,6 +5,8 @@ const INK = "#F4F4F4";
 const PAPER = "#050505";
 const BIT = { bold: 2, dim: 4, italic: 8, underline: 16, strike: 32, reverse: 128 };
 const HOLD = 3200;
+/** Columns and rows of the recordings. */
+const SIZES = { slim: [46, 30], wide: [112, 32] };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const files = new Map();
 
@@ -100,9 +102,17 @@ export const createTerm = (root, { ended } = {}) => {
 		run();
 	};
 
+	const sizeNow = () => (root.clientWidth < 640 ? "slim" : "wide");
+	/** Takes up the recording's room at once, so the page does not move when it arrives. */
+	const reserve = (size) => {
+		pre.style.setProperty("--cols", SIZES[size][0]);
+		pre.style.setProperty("--rows", SIZES[size][1]);
+		fit();
+	};
+
 	const show = async (name) => {
 		const mine = ++token;
-		const size = root.clientWidth < 640 ? "slim" : "wide";
+		const size = sizeNow();
 		let loaded;
 		try {
 			loaded = await load(`${name}-${size}`);
@@ -115,9 +125,7 @@ export const createTerm = (root, { ended } = {}) => {
 		clip.css ||= clip.styles.map(css);
 		root.dataset.clip = name;
 		root.dataset.size = size;
-		pre.style.setProperty("--cols", clip.cols);
-		pre.style.setProperty("--rows", clip.rows);
-		fit();
+		reserve(size);
 		rows = Array.from({ length: clip.rows }, () => document.createElement("div"));
 		pre.replaceChildren(...rows);
 		rewind();
@@ -128,8 +136,8 @@ export const createTerm = (root, { ended } = {}) => {
 	/** A whole number of pixels per line keeps the frames' vertical lines unbroken. */
 	const fit = () => pre.style.setProperty("--lh", Math.round(parseFloat(getComputedStyle(pre).fontSize) * 1.25));
 	new ResizeObserver(() => {
-		if (!clip) return;
-		const size = root.clientWidth < 640 ? "slim" : "wide";
+		if (!clip) return reserve(sizeNow());
+		const size = sizeNow();
 		if (size !== root.dataset.size) show(root.dataset.clip);
 		else fit();
 	}).observe(root);
@@ -148,6 +156,19 @@ export const createTerm = (root, { ended } = {}) => {
 
 	return {
 		show,
+		/** Draws each of the recording's characters once, off screen: finding a font for a symbol is slow and would hold up a scroll. */
+		async warm() {
+			if (!clip) await show(root.dataset.clip);
+			if (!clip || seen || calm.matches) return;
+			const used = new Map();
+			for (const [, changes] of clip.frames) for (const [text, style] of Object.values(changes).flat()) {
+				if (!used.has(style)) used.set(style, new Set());
+				for (const character of text) used.get(style).add(character);
+			}
+			drawRow(rows[0], [...used].map(([style, characters]) => [[...characters].join(""), style]), clip.css);
+			pre.getBoundingClientRect();
+			rewind();
+		},
 		pause(on) {
 			paused = on;
 			label();

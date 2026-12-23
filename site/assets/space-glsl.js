@@ -72,14 +72,14 @@ vec3 world(vec3 n){
 void main(){
  vec2 uv=(gl_FragCoord.xy-.5*size)/size.y*2.;vec2 look=mouse*.035;
  vec3 ro=vec3(look*1.2,0),rd=normalize(vec3(uv-look*.5,-1.8));vec3 sun=normalize(SUN);
- vec3 c=sky(rd)*(1.-.75*warp);if(warp>.01)c+=streaks(uv)*warp;
- vec3 C=planet.xyz;float R=planet.w;vec3 oc=ro-C;float b=dot(oc,rd),h=b*b-dot(oc,oc)+R*R,miss=sqrt(max(dot(oc,oc)-b*b,0.))/R;
+ vec3 c=vec3(0),C=planet.xyz;float R=planet.w;vec3 oc=ro-C;float b=dot(oc,rd),h=b*b-dot(oc,oc)+R*R,miss=sqrt(max(dot(oc,oc)-b*b,0.))/R;
  float side=dot(normalize(oc-b*rd),sun),tp=1e5;
- c+=(blue*1.2+cyan*.45)*exp(-(miss-1.)*20.)*step(1.,miss)*smoothstep(-.35,.95,side)*1.15;
- if(h>0.){tp=-b-sqrt(h);vec3 n=normalize(ro+rd*tp-C);float l=dot(n,sun),day=smoothstep(-.12,.85,l);
-  float relief=fbm(n*vec3(5,9,5)+t*.02);vec3 m=normalize(n+.30*(relief-.47));
+ if(h<=0.){c=sky(rd)*(1.-.75*warp);if(warp>.01)c+=streaks(uv)*warp;
+  c+=(blue*1.2+cyan*.45)*exp(-(miss-1.)*20.)*step(1.,miss)*smoothstep(-.35,.95,side)*1.15;
+ }else{tp=-b-sqrt(h);vec3 n=normalize(ro+rd*tp-C);float l=dot(n,sun),day=smoothstep(-.12,.85,l);
+  if(day>0.){float relief=fbm(n*vec3(5,9,5)+t*.02);vec3 m=normalize(n+.30*(relief-.47));
   float wet=pow(max(dot(reflect(rd,m),sun),0.),14.);
-  c=world(n)*day*1.35+vec3(1.,.80,.66)*wet*.55*day;
+  c=world(n)*day*1.35+vec3(1.,.80,.66)*wet*.55*day;}
   float rim=pow(1.-max(dot(n,-rd),0.),3.);c+=(cyan*.7+blue*1.1)*rim*smoothstep(-.25,.7,l)*1.5+violet*rim*.10;}
  vec3 N=normalize(vec3(-.30,.90,.33));float tr=dot(C-ro,N)/dot(rd,N);
  if(tr>0.&&tr<tp){vec3 q=ro+rd*tr-C;float r=length(q)/R;if(r>1.28&&r<2.05){
@@ -113,9 +113,9 @@ void main(){
 
 export const LENS = `#version 300 es
 precision highp float;${NOISE}
-uniform sampler2D scene,glyphs,metal;uniform vec2 size,centre;uniform float dpr,t,wave,count,dim,shade;uniform int from,to;out vec4 o;
+uniform sampler2D scene,glyphs,metal;uniform vec2 size,centre,fill,rim;uniform float dpr,t,wave,count,dim,shade;uniform int from,to;out vec4 o;
 float lum(vec3 c){return dot(c,vec3(.3,.5,.2));}
-vec4 at(vec2 px){return texture(scene,px/size);}
+vec4 at(vec2 px){return texture(scene,min(px/size*fill,rim));}
 vec3 material(int m,vec2 px){
  if(m==4){vec3 c=at(px).rgb;return c+(hash(px+fract(t))-.5)*.022;}
  if(m==0){vec2 cell=vec2(7,12);vec2 id=floor(px/cell);vec3 c=at((id+.5)*cell).rgb;float l=pow(lum(c),.72);
@@ -131,10 +131,10 @@ vec3 material(int m,vec2 px){
  return sum;
 }
 void main(){
- vec2 px=gl_FragCoord.xy/dpr;vec4 raw=at(px),ship=texture(metal,px/size);
- float far=length(px-centre)-wave;vec3 a=material(from,px),b=material(to,px);
- float edge=smoothstep(14.,-14.,far);vec3 c=mix(a,b,edge);
- float ring=exp(-far*far/1600.)*step(1.,wave);c+=raw.rgb*ring*.9+vec3(.10,.16,.34)*ring;
+ vec2 px=gl_FragCoord.xy/dpr;vec4 raw=at(px),ship=texture(metal,min(px/size*fill,rim));
+ vec3 c=material(to,px);
+ if(from!=to){float far=length(px-centre)-wave;c=mix(material(from,px),c,smoothstep(14.,-14.,far));
+  float ring=exp(-far*far/1600.)*step(1.,wave);c+=raw.rgb*ring*.9+vec3(.10,.16,.34)*ring;}
  c=mix(c,ship.rgb,ship.a);
  vec2 u=px/size;float side=shade<0.?1.-u.x:u.x,text=size.x>size.y*1.05?smoothstep(.72,.18,side):smoothstep(.62,.36,u.y);
  o=vec4(c*dim*(1.-abs(shade)*text),1);

@@ -11,7 +11,9 @@ const canvas = document.querySelector("#scene");
 const scene = createSpace(canvas, flight, { material: calm.matches ? "liquid" : "ascii", still: calm.matches });
 let own = null;
 let stop = 0;
+let marked = -1;
 const rail = [...document.querySelectorAll(".rail a")];
+const shells = [...document.querySelectorAll(".shell")];
 const look = () => scene?.material(own ?? LOOKS[Math.round(stop)]);
 
 /** The ship travels while the edge between two sections crosses the middle of the screen. */
@@ -24,13 +26,18 @@ const follow = () => {
 		const share = Math.min(1, Math.max(0, (middle + reach - edge) / (2 * reach)));
 		stop += (+section.dataset.stop - stop) * share;
 	}
+	const covered = shells.some((shell) => {
+		const { top, bottom } = shell.getBoundingClientRect();
+		return top <= 62 && bottom >= innerHeight;
+	});
+	scene?.go(stop, covered);
+	look();
+	if (marked === Math.round(stop)) return;
+	marked = Math.round(stop);
 	for (const link of rail) {
-		const here = document.querySelector(link.hash).dataset.stop === String(Math.round(stop));
-		if (here) link.setAttribute("aria-current", "true");
+		if (document.querySelector(link.hash).dataset.stop === String(marked)) link.setAttribute("aria-current", "true");
 		else link.removeAttribute("aria-current");
 	}
-	scene?.go(stop);
-	look();
 };
 const begin = () => {
 	addEventListener("scroll", follow, { passive: true });
@@ -100,6 +107,9 @@ picks.forEach((button, index) => {
 });
 choose(picks[0]);
 for (const root of document.querySelectorAll(".term:not(#feature)")) terms.push(createTerm(root));
+document.fonts.ready.then(async () => {
+	for (const term of terms) await term.warm();
+});
 
 let moving = !calm.matches;
 const dock = createMenu(["Look", [
