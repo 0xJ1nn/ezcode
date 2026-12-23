@@ -12,6 +12,9 @@ side.replaceChildren(...DOCS.map(([href, title]) => {
 	if (href === here) a.setAttribute("aria-current", "page");
 	return a;
 }));
+// On a phone the list is one row that scrolls sideways.
+const open = side.querySelector("[aria-current]");
+if (open) side.scrollLeft = open.offsetLeft - side.offsetLeft;
 
 const toc = document.querySelector("#toc");
 const heads = [...document.querySelectorAll("article h2[id]")];

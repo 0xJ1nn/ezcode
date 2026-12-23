@@ -6,20 +6,20 @@ const PLACES = [
 	["This site", [
 		["/home", "the front page", "/"],
 		["/fix", "a bug, from prompt to passing tests", "/#fix"],
-		["/speed", "startup measured against five others", "/#rust"],
-		["/features", "what the v0.1 build does, recorded", "/#features"],
-		["/tabs", "several sessions at once, one per tab", "/#sessions"],
-		["/crew", "optional, planned for v0.2", "/#crew"],
-		["/server", "work that goes on after you close it, planned for v0.1", "/#server"],
-		["/providers", "your API keys, straight to the provider", "/#yours"],
-		["/desktop", "comes after the terminal", "/#desktop"],
+		["/speed", "six coding CLIs, one race", "/#rust"],
+		["/features", "diff review, rewind, steering and more", "/#features"],
+		["/tabs", "a task in every tab", "/#sessions"],
+		["/crew", "for jobs too big for one, planned for v0.2", "/#crew"],
+		["/server", "quit, and it finishes the job", "/#server"],
+		["/providers", "straight to your provider", "/#yours"],
+		["/desktop", "a native app, planned after the terminal", "/#desktop"],
 		["/faq", "short answers", "/#faq"],
 	]],
 	["Docs", DOCS.map(([href, , about]) => [href.replace(/\/$/, ""), about, href])],
 	["Project", [
 		["/github", "star it, read the code", GITHUB],
 		["/roadmap", "what ships when", `${GITHUB}/blob/main/docs/roadmap.md`],
-		["/releases", "none yet; v0.1 will be the first", `${GITHUB}/releases`],
+		["/releases", "watch for the first one", `${GITHUB}/releases`],
 		["/issues", "report a bug or ask for something", `${GITHUB}/issues`],
 	]],
 ];
@@ -91,6 +91,13 @@ export const createMenu = (extra) => {
 		list.scrollTop = 0;
 	};
 
+	// On a phone it would cover the text, so it leaves while the reader scrolls down. The styles decide where that applies.
+	let last = scrollY;
+	addEventListener("scroll", () => {
+		if (Math.abs(scrollY - last) < 8) return;
+		dock.classList.toggle("away", scrollY > last && scrollY > 80);
+		last = scrollY;
+	}, { passive: true });
 	dock.addEventListener("click", open);
 	input.addEventListener("input", render);
 	form.addEventListener("submit", (event) => {

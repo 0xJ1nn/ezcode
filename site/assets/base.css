@@ -70,7 +70,8 @@ dialog.menu::backdrop{background:var(--veil)}
 .top .wrap{height:62px}
 .top nav a:not(.star,.keep){display:none}
 .top nav .star{padding:7px 15px}
-.dock{width:min(300px,calc(100vw - 40px))}
+.dock{width:min(300px,calc(100vw - 40px));transition:width .4s var(--ease-out),left .4s var(--ease-out),translate .25s var(--ease-out),visibility .25s}
+.dock.away{translate:-50% 120px;visibility:hidden}
 .menu [role=option]{grid-template-columns:1fr;gap:1px}
 }
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
