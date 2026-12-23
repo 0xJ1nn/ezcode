@@ -68,6 +68,16 @@ const GATES: &[Step] = &[
         program: "node",
         args: &["scripts/check-repo.mjs"],
     },
+    Step {
+        name: "cargo build --release",
+        program: "cargo",
+        args: &["build", "--release", "--package", "ez"],
+    },
+    Step {
+        name: "ez-bench speed",
+        program: "cargo",
+        args: &["run", "--release", "--package", "ez-bench", "--", "speed"],
+    },
 ];
 
 /// What `setup` installs, in order, so a machine can run every gate.
