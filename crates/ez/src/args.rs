@@ -182,7 +182,7 @@ Usage:\n  \
   ez -p \"<prompt>\"                Run one turn headlessly and print text\n  \
   ez --json \"<prompt>\"            Run one turn and stream JSONL events\n  \
   ez doctor                       Check terminal, config, keychain, and tools\n  \
-  ez setup                        Open the seven-step setup screen\n  \
+  ez setup                        Open setup\n  \
   ez import [--dry-run]           Preview imports from other coding tools\n  \
   ez update                       Show upgrade options and release status\n  \
   ez schema                       Print the config.jsonc JSON Schema\n\n\

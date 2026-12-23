@@ -1,0 +1,24 @@
+ ›ez setup           ● Look  ○ Model  ○ Permissions  ○ Motion  ○ Ready   1 of 5 
+                                                                                
+                                                                                
+                                                                                
+    How should ez look?                                                         
+                                                                                
+    Change it any time in Settings.                                             
+                                                                                
+    ○ ez dark  the default                                                      
+                                                                                
+  › ● ez light  the same on white                                               
+                                                                                
+    ○ ez mono  colour only on the marks                                         
+                                                                                
+    ○ 16 colours  your terminal's own palette                                   
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+     ⏎ next ›                                                                   
+                                                                                
+  ⏎  next   esc  back   ↑↓  choose                                       ? help 

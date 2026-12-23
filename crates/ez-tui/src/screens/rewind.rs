@@ -7,12 +7,12 @@ use crate::kit::{button, clip, pad, put_center, put_segs, put_str, select_row, t
 use crate::screens::dialogs::center_dialog;
 use crate::screens::session::draw_behind;
 use crate::store::{AppState, FileEffect, RewindPoint};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Draws the dialog over the session.
 pub fn draw_rewind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_behind(buf, area, state, pal);
-    let dialog = center_dialog(buf, area, 118, 30, "rewind", pal);
+    let dialog = center_dialog(buf, area, (118, 30), ("rewind", Hue::Warn), pal);
     if state.view.rewind_points.len() < 2 {
         let y = dialog.y + dialog.height / 3;
         put_center(buf, dialog.x, dialog.width, y, &[("Nothing to rewind yet.", pal.ink())]);

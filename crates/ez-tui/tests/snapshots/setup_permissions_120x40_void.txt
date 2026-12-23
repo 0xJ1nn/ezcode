@@ -1,0 +1,40 @@
+ ›ez setup                                                   ● Look  ● Model  ● Permissions  ○ Motion  ○ Ready   3 of 5 
+                                                                                                                        
+                                                                      ╭─ preview ───────────────────────── ez light ─╮  
+                                                                      │                                              │  
+    What may ez do without asking?                                    │                                              │  
+                                                                      │                                              │  
+    New sessions start this way. shift+tab changes it while you       │                                              │  
+    work.                                                             │        ***#*****          #**                │  
+                                                                      │       #*******#*****     %****::             │  
+    ○ Ask  asks before every change and command                       │      %************#****  ****::              │  
+                                                                      │      **************:::::    *:               │  
+  › ● Build  edits freely, asks to leave the sandbox                  │     **************:::::                      │  
+                                                                      │    **************.::::                       │  
+    ○ Auto  no questions, sandboxed and checked                       │   **************=::::                        │  
+                                                                      │       **********:::::                        │  
+    ○ Bypass  no questions, no sandbox, no checks                     │           *****:::::                         │  
+                                                                      │              ::::::                          │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │                                              │  
+                                                                      │ › add billing webhooks                       │  
+                                                                      │ ● edit billing/webhooks.ts  +18 −4           │  
+                                                                      │                                              │  
+     ⏎ next ›     esc  back                                           ╰──────────────────────────────────────────────╯  
+                                                                                                                        
+  ⏎  next   esc  back   ↑↓  choose                                                                               ? help 

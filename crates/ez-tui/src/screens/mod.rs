@@ -16,6 +16,7 @@ pub mod home_intro;
 mod inspector;
 pub mod login;
 pub mod models;
+pub mod onboarding;
 mod queue_dock;
 pub mod recap;
 pub mod rewind;
@@ -65,7 +66,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     match state.screen {
         Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
         Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),
-        Screen::Onboarding => home_intro::draw_onboarding(buf, area, state, pal),
+        Screen::Onboarding => onboarding::draw_onboarding(buf, area, state, pal),
         Screen::Home => home_intro::draw_home(buf, area, state, pal),
         Screen::Session => session::draw_session(buf, area, state, pal),
         Screen::Palette => dialogs::draw_palette(buf, area, state, pal),

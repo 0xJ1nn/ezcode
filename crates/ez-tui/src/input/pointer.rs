@@ -7,6 +7,7 @@ use ez_protocol::MemberState;
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_model_selection, activate_rewind, advance_onboarding, toggle_setting};
 use crate::input::diff::{handle_diff_click, scroll};
+use crate::input::leaving::handle_escape;
 use crate::input::{answers, handle_enter, handle_key};
 use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
@@ -137,6 +138,15 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         state.login_editing = false;
         return;
     }
+    if let Some(index) = target.strip_prefix("setup:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        return;
+    }
+    if let Some(index) = target.strip_prefix("command:").and_then(|index| index.parse().ok()) {
+        state.selected = index;
+        press(state, KeyCode::Enter, KeyModifiers::NONE);
+        return;
+    }
     if let Some(index) = target.strip_prefix("setting:").and_then(|index| index.parse().ok()) {
         state.selected = index;
         toggle_setting(state);
@@ -198,7 +208,8 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         "key:back" => state.screen = Screen::Session,
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
-        "key:setup" => state.screen = Screen::Onboarding,
+        "key:setup" => state.open_setup(),
+        "key:step:back" => handle_escape(state),
         "key:next" => advance_onboarding(state),
         "key:rerun" => state.push_action(UiAction::RerunDoctor),
         "ctx:compact" => state.run_command(CommandId::Compact),

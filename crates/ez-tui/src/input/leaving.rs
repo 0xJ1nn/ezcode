@@ -3,6 +3,7 @@
 use ez_protocol::MemberState;
 
 use crate::commands::CommandId;
+use crate::input::actions::open_setup_step;
 use crate::store::{AppState, Screen, SessionAction};
 
 /// Presses of `^c`, or of escape, that belong together.
@@ -41,6 +42,8 @@ pub(super) fn handle_escape(state: &mut AppState) {
     if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
         state.tell(SessionAction::Cancel);
         state.toast = Some(("stopping turn".to_owned(), None, false));
+    } else if state.screen == Screen::Onboarding && state.tab > 0 {
+        open_setup_step(state, state.tab - 1);
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
         state.screen = Screen::Session;
     } else if state.screen == Screen::Session && state.view.input.is_empty() {

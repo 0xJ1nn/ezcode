@@ -29,7 +29,7 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     draw_behind(buf, area, state, pal);
     let tab = state.tab % TABS.len();
     let title = format!("model › {}", TABS[tab]);
-    let inner = center_dialog(buf, area, 108, 28, &title, pal);
+    let inner = center_dialog(buf, area, (108, 28), (&title, Hue::Cyan), pal);
     let mut x = inner.x + 1;
     for (index, label) in TABS.iter().enumerate() {
         let text = format!(" {label} ");

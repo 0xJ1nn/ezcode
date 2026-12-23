@@ -1,12 +1,14 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::{Look, Motion, PermissionMode, Setting};
+use ez_core::Setting;
 use ez_models::Catalog;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
+use crate::modes::{self, MODES};
 use crate::preferences::PREFERENCES;
+use crate::screens::onboarding::{LOOKS, MOTIONS, Step};
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
 
@@ -88,60 +90,48 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
     }
 }
 
-/// Applies onboarding option selection when advancing with `Enter`.
+/// Takes what is picked in a step of setup, and goes on to the next one.
 pub fn advance_onboarding(state: &mut AppState) {
-    match state.tab {
-        0 => {
-            state.look = match state.selected % 4 {
-                0 => Look::Void,
-                1 => Look::Paper,
-                2 => Look::Mono,
-                _ => Look::Term16,
-            };
-        }
-        1 => {
-            let sets = Catalog::default_sets();
-            if let Some(set) = sets.get(state.selected) {
+    match Step::at(state.tab) {
+        Step::Look => state.look = LOOKS[state.selected % LOOKS.len()],
+        Step::Model => {
+            if let Some(set) = Catalog::default_sets().get(state.selected) {
                 apply_model_switch(state, set.primary.clone());
             }
         }
-        2 => {
-            state.view.mode = if state.selected.is_multiple_of(2) {
-                PermissionMode::Ask
-            } else {
-                PermissionMode::Build
-            };
+        Step::Permissions => {
+            state.view.mode = MODES[state.selected % MODES.len()].mode;
             state.default_mode = state.view.mode;
         }
-        3 => {
-            state.motion = match state.selected % 3 {
-                0 => Motion::Full,
-                1 => Motion::Calm,
-                _ => Motion::Off,
-            };
+        Step::Motion => state.motion = MOTIONS[state.selected % MOTIONS.len()],
+        Step::Ready => {
+            state.onboarded = true;
+            state.push_action(UiAction::Save(vec![
+                Setting::Look(state.look),
+                Setting::Model(state.view.model.clone()),
+                Setting::Mode(state.view.mode),
+                Setting::Motion(state.motion),
+                Setting::Onboarded(true),
+            ]));
+            state.screen = Screen::Home;
+            state.selected = 0;
+            return;
         }
-        _ => {}
     }
-    state.selected = 0;
-    if state.tab >= 6 {
-        state.onboarded = true;
-        state.push_action(UiAction::Save(vec![
-            Setting::Look(state.look),
-            Setting::Model(state.view.model.clone()),
-            Setting::Mode(state.view.mode),
-            Setting::Motion(state.motion),
-            Setting::Onboarded(true),
-        ]));
-        state.screen = Screen::Home;
-    } else {
-        state.tab += 1;
-        // The model step rests on "Pick later": which model, and whether to pay, is not for ez to suggest.
-        state.selected = if state.tab == 1 {
-            Catalog::default_sets().len()
-        } else {
-            0
-        };
-    }
+    open_setup_step(state, state.tab + 1);
+}
+
+/// Opens a step of setup with the present choice picked, so Enter all the way through changes nothing.
+pub fn open_setup_step(state: &mut AppState, step: usize) {
+    state.tab = step.min(Step::ALL.len() - 1);
+    state.selected = match Step::at(state.tab) {
+        Step::Look => LOOKS.iter().position(|look| *look == state.look).unwrap_or(0),
+        // Which model, and whether to pay, is not for ez to suggest: the step rests on "Pick later".
+        Step::Model => Catalog::default_sets().len(),
+        Step::Permissions => modes::index_of(state.default_mode),
+        Step::Motion => MOTIONS.iter().position(|motion| *motion == state.motion).unwrap_or(0),
+        Step::Ready => 0,
+    };
 }
 
 /// The saved sessions that fit what is written in the search field, by their place in the list.

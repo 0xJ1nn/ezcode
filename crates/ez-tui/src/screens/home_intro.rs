@@ -1,18 +1,16 @@
-//! Intro, Quick start, Onboarding (7 steps), and Home screens.
+//! Intro, Quick start and Home screens.
 
 use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Pane, button, put_center, put_right, put_segs, put_str, render_motion_frame};
+use crate::kit::{button, put_center, put_segs, put_str, render_motion_frame};
 use crate::modes;
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{DrawCtx, bar};
-use crate::theme::{Hue, Palette, look_label};
-
-const STEPS: [&str; 7] = ["Look", "Model", "Permissions", "Motion", "Folder", "Import", "Ready"];
+use crate::theme::{Palette, look_label};
 
 /// Renders the first-run Intro animation resolving the raised cube and headline.
 pub fn draw_intro(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
@@ -91,104 +89,6 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     state.add_hit(Rect::new(mx + 2, row, start - (mx + 2), 1), "key:start");
     state.add_hit(Rect::new(start + 2, row, end - (start + 2), 1), "key:setup");
     put_str(buf, end + 2, row, mw, "or /setup", pal.line());
-}
-
-/// Renders the 7-step Onboarding screen (`ez setup`).
-pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    let step = state.tab.min(6);
-    put_segs(
-        buf,
-        area.x + 1,
-        area.y,
-        16,
-        &[("›", pal.acc()), ("ez", pal.ink_bold()), (" setup", pal.dim())],
-    );
-    let counter = format!("{} of 7", step + 1);
-    put_right(buf, area.x + area.width - 1, area.y, &[(&counter, pal.dim())]);
-    draw_keys(
-        buf,
-        area,
-        &[
-            ("⏎", "next", "key:next"),
-            ("esc", "back", "key:back"),
-            ("↑↓", "choose", "key:choose"),
-            ("^c", "quit", "key:quit"),
-        ],
-        state,
-        pal,
-    );
-    let (title, body, opts): (&str, &str, &[&str]) = match step {
-        0 => (
-            "How should ez look?",
-            "ez dark is dark; ez light is light; ez mono is black and white; 16 colours uses your terminal palette.",
-            &["ez dark (default)", "ez light", "ez mono", "16 colours"],
-        ),
-        1 => (
-            "Which model set?",
-            "Pick a set; switch model any time mid-session with cache-reset disclosure.",
-            &["Best", "Fast and cheap", "Local only", "Pick later"],
-        ),
-        2 => (
-            "What may ez do without asking?",
-            "Change this any time from the header dial or Shift+Tab.",
-            &["Ask before edits and commands", "Build (ask before commands only)"],
-        ),
-        3 => (
-            "How much motion?",
-            "Calm stills the stage object; Off shows status words only.",
-            &["Full", "Calm", "Off"],
-        ),
-        4 => (
-            "Trust this folder?",
-            "ez reads AGENTS.md or CLAUDE.md, and edits files inside this folder.",
-            &["Trust this folder", "Read only for now"],
-        ),
-        5 => (
-            "Import from another tool?",
-            "Preview-only scan of existing rules and configs; nothing changes on disk.",
-            &["Skip for now", "Review detected files"],
-        ),
-        _ => (
-            "Ready.",
-            "Run `ez` in any folder to open the full-screen terminal workspace.",
-            &["Open ez"],
-        ),
-    };
-    let lx = area.x + 4;
-    put_str(buf, lx, area.y + 3, area.width.saturating_sub(8), title, pal.ink_bold());
-    put_str(buf, lx, area.y + 5, area.width.saturating_sub(8), body, pal.dim());
-    for (idx, opt) in opts.iter().enumerate() {
-        let on = idx == (state.selected % opts.len());
-        let y = area.y + 7 + (idx as u16) * 2;
-        put_segs(
-            buf,
-            lx,
-            y,
-            area.width.saturating_sub(8),
-            &[
-                (if on { "◉ " } else { "○ " }, if on { pal.acc() } else { pal.dim() }),
-                (opt, pal.ink()),
-            ],
-        );
-    }
-    if area.width >= 110 {
-        let pw = area.width * 38 / 100;
-        let px = area.x + area.width - pw - 2;
-        let inner = Pane::new(Hue::Vio, &[("preview", pal.dim())])
-            .right(&[(STEPS[step], pal.dim())])
-            .draw(buf, Rect::new(px, area.y + 2, pw, area.height.saturating_sub(4)), pal);
-        let frame = raised::frame(state.tick_ms, inner.width.min(34), inner.height.min(12));
-        render_motion_frame(buf, inner.x + 1, inner.y + 1, &frame, pal);
-    }
-    button(
-        buf,
-        lx,
-        area.y + area.height - 4,
-        "⏎",
-        if step == 6 { "open ez ›" } else { "next ›" },
-        true,
-        pal,
-    );
 }
 
 /// Renders the Home launcher screen with the raised cube, prompt, and sessions list.
