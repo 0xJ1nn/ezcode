@@ -193,6 +193,7 @@ impl Link {
                 runtime.block_on(async { Host::new(own, shelf_path()).run(inbox).await });
             }
         });
+        let _ = updates.send(UiUpdate::Background(false));
         self.connect(Way::Here(msgs, thread));
     }
 

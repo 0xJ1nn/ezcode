@@ -82,11 +82,17 @@
 <p>When you quit, ez prints the command that resumes the session:</p>
 <pre><code>ez --resume &lt;session-id&gt;</code></pre>
 
-<h2 id="background">Close the terminal during a turn</h2>
-<p>A turn is one message from you and everything ez does in response. On macOS and Linux, a background server on your computer runs your sessions. If you close the terminal or type <code>/quit</code> during a turn, the server finishes that turn: the model continues to respond, edit files and run commands. The server then sends the messages in the queue.</p>
-<p>When you next open ez in the same project, that session opens automatically and shows the result. Text you typed but did not send is restored.</p>
+<h2 id="background">Quit while a session is running</h2>
+<p>A turn is one message from you and everything ez does in response. A session is running until its turn ends. If you quit while sessions are running, ez lists them and asks what to do:</p>
 <ul>
-<li>To stop the turn before you quit, press <kbd>esc</kbd>.</li>
+<li><b>keep running in background</b>: ez quits. A background server on your computer finishes the turn: the model continues to respond, edit files and run commands. The server then sends the messages in the queue.</li>
+<li><b>stop and quit</b>: ez quits and the turn stops. Messages in the queue are not sent. They are in the prompt when you next open the session.</li>
+<li><b>stay in ez</b>: nothing stops, and ez stays open.</li>
+</ul>
+<p>If you close the terminal window itself, ez cannot ask. The sessions then keep running in the background.</p>
+<p>When you next open ez in the same project, the sessions that ran in the background open automatically and show the result. Text you typed but did not send is restored.</p>
+<ul>
+<li>The background server needs macOS or Linux. Without it, ez does not offer to keep sessions running, and closing the terminal stops them.</li>
 <li>If ez needs your approval, it waits until you open the session and answer.</li>
 <li>You can open one session in two terminals. Both show the same conversation, and ez uses the first answer to an approval.</li>
 </ul>

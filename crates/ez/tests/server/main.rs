@@ -220,7 +220,7 @@ fn a_newer_version_takes_over_once_the_running_turn_has_ended() -> Fallible {
     old.tell("s-1", prompt("go"))?;
     let reply = home.model.asked()?.begin("one ")?;
     old.hears("one")?;
-    let mut new = home.window_of(1, u64::MAX)?;
+    let mut new = home.window_of(2, u64::MAX)?;
     // Until then it serves the new window too.
     assert_eq!(open(&mut new, "s-1")?.0, "> go\none ");
     reply.end("two")?;
@@ -245,7 +245,7 @@ fn a_version_it_cannot_talk_to_waits_for_the_turn_and_not_for_an_answer() -> Fal
     window.tell("s-1", SessionAction::SetMode(ez_core::PermissionMode::Ask))?;
     window.tell("s-1", prompt("go"))?;
     let asked = home.model.asked()?;
-    let new = home.window_of(2, u64::MAX)?;
+    let new = home.window_of(3, u64::MAX)?;
     asked.run("echo no > made")?;
     window.until(question)?;
     window.close()?;
@@ -298,6 +298,58 @@ fn it_can_be_looked_at_and_stopped() -> Fallible {
     assert!(window.word()?["Bye"]["next"].is_null());
     window.close()?;
     server.ends()?;
+    Ok(())
+}
+
+#[test]
+fn a_server_that_is_stopped_starts_nothing_new() -> Fallible {
+    let home = Home::new("halt")?;
+    let mut server = home.server()?;
+    let mut window = home.window()?;
+    window.tell("s-1", prompt("first"))?;
+    let _reply = home.model.asked()?.begin("a")?;
+    window.hears("a")?;
+    window.tell("s-1", SessionAction::Queue("second".to_owned()))?;
+    window.until(|update| matches!(update, UiUpdate::Queue(..)).then_some(()))?;
+    home.run(&["server", "stop"])?;
+    server.ends()?;
+
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    let (said, standing) = open(&mut window, "s-1")?;
+    assert_eq!(said, "> first\na");
+    assert_eq!(standing.queue, ["second"]);
+    Ok(())
+}
+
+#[test]
+fn stopping_everything_leaves_nothing_to_go_on_with() -> Fallible {
+    let home = Home::new("all")?;
+    let mut server = home.server()?;
+    let mut window = home.window()?;
+    window.tell("s-1", prompt("first"))?;
+    let _reply = home.model.asked()?.begin("a")?;
+    window.hears("a")?;
+    window.tell("s-1", SessionAction::Compact)?;
+    window.tell("s-1", SessionAction::Queue("second".to_owned()))?;
+    window.until(|update| matches!(update, UiUpdate::Queue(..)).then_some(()))?;
+    window.tell("s-1", SessionAction::StopAll)?;
+    window.act(&UiAction::Draft("s-1".to_owned(), "second".to_owned()))?;
+    window.close()?;
+    server.ends()?;
+    assert!(home.model.asked_nothing());
+
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    let first = window.until(|update| match update {
+        UiUpdate::Left(ids) => Some(ids),
+        UiUpdate::Sessions(_) => Some(Vec::new()),
+        _ => None,
+    })?;
+    assert!(first.is_empty(), "it was stopped, so it does not open by itself");
+    let (said, standing) = open(&mut window, "s-1")?;
+    assert_eq!(said, "> first\na");
+    assert_eq!((standing.queue.len(), standing.draft.as_str()), (0, "second"));
     Ok(())
 }
 

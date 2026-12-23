@@ -91,6 +91,7 @@ impl Link {
         let Ok(stream) = opened else {
             return Ending::Broken;
         };
+        let _ = updates.send(UiUpdate::Background(true));
         self.connect(Way::Server(stream));
         let mut ending = Ending::Broken;
         let mut late = Vec::new();

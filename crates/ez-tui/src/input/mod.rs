@@ -15,7 +15,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt};
 use crate::input::find::handle_find_key;
-use crate::input::leaving::{handle_escape, handle_interrupt};
+use crate::input::leaving::{handle_escape, handle_interrupt, handle_quit_key};
 use crate::modes::MODES;
 use crate::prompt::{self, files, slash};
 use crate::store::{AppState, Screen, Send, SessionAction};
@@ -24,6 +24,10 @@ use crate::store::{AppState, Screen, Send, SessionAction};
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if state.screen == Screen::Intro {
         state.screen = Screen::QuickStart;
+        return;
+    }
+    if state.screen == Screen::Quit {
+        handle_quit_key(state, key);
         return;
     }
     if handle_mode_menu(state, key) {
@@ -327,7 +331,7 @@ fn is_text_filter_screen(state: &AppState) -> bool {
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
 pub fn handle_paste(state: &mut AppState, text: &str) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    if state.screen == Screen::Keys && state.tab != 0 {
+    if state.screen == Screen::Quit || (state.screen == Screen::Keys && state.tab != 0) {
         return;
     }
     if state.screen == Screen::Login && state.login_editing {

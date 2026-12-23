@@ -190,6 +190,7 @@ fn all_screens_render_cleanly_across_sizes_and_looks() {
         Screen::Loaders,
         Screen::Keys,
         Screen::Doctor,
+        Screen::Quit,
         Screen::ExitRecap,
     ];
     for screen in screens {

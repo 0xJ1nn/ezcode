@@ -1,0 +1,99 @@
+//! Quit while sessions run: which ones, and what to do with them.
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+
+use crate::kit::{clip, put_right, put_str, select_row};
+use crate::screens::dialogs::center_dialog;
+use crate::screens::session::draw_behind;
+use crate::store::{AppState, Leaving, SessionView};
+use crate::styles::tabs::mark;
+use crate::theme::{Hue, Palette};
+
+/// Rows of the dialog that are neither a session nor a choice, its border included.
+const OTHER_ROWS: usize = 6;
+
+/// Draws the dialog over the session.
+pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    draw_behind(buf, area, state, pal);
+    let running: Vec<&SessionView> = state.running().collect();
+    let (count, choices) = (running.len(), state.leaving_choices());
+    // The sessions have a free row below them.
+    let gap = usize::from(count > 0);
+    let room = usize::from(area.height).saturating_sub(2 + OTHER_ROWS + gap + choices.len());
+    let listed = count.min(room);
+    let height = (listed + gap + choices.len() + OTHER_ROWS) as u16;
+    let dialog = center_dialog(buf, area, (72, height), ("quit ez?", Hue::Warn), pal);
+    let words = Rect::new(dialog.x + 1, dialog.y, dialog.width.saturating_sub(2), dialog.height);
+
+    let headline = match count {
+        0 => "All sessions have finished.".to_owned(),
+        1 => "1 session is still running.".to_owned(),
+        many => format!("{many} sessions are still running."),
+    };
+    put_str(buf, words.x, words.y + 1, words.width, &headline, pal.ink());
+    let mut y = words.y + 3;
+    for (row, view) in running.iter().take(listed).enumerate() {
+        if row + 1 == listed && listed < count {
+            let more = format!("and {} more", count - row);
+            put_str(buf, words.x + 2, y, words.width, &more, pal.dim());
+        } else {
+            draw_session(buf, Rect { y, height: 1, ..words }, state, view, pal);
+        }
+        y += 1;
+    }
+    y += gap as u16;
+
+    let picked = state.leaving_index();
+    let mut hits = Vec::new();
+    for (index, choice) in choices.iter().enumerate() {
+        let row = Rect::new(dialog.x, y, dialog.width, 1);
+        if y >= dialog.bottom() {
+            break;
+        }
+        let ink = if index == picked {
+            select_row(buf, row.x, y, row.width, pal);
+            pal.ink_bold()
+        } else {
+            pal.ink()
+        };
+        let (label, outcome) = words_of(*choice, count);
+        put_str(buf, words.x, y, words.width, label, ink);
+        put_str(buf, words.x + 30, y, words.width.saturating_sub(30), outcome, pal.dim());
+        hits.push((row, format!("quit:{index}")));
+        y += 1;
+    }
+    for (row, target) in hits {
+        state.add_hit(row, target);
+    }
+}
+
+/// One running session: its title, whether it needs an answer, and what is queued.
+fn draw_session(buf: &mut Buffer, row: Rect, state: &AppState, view: &SessionView, pal: Palette) {
+    let (sign, hue) = mark(state, view);
+    put_str(buf, row.x, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
+    let (mut now, style) = if view.needs_you() {
+        ("needs you".to_owned(), pal.acc_bold())
+    } else {
+        ("running".to_owned(), pal.ok())
+    };
+    if !view.queued.is_empty() {
+        now.push_str(&format!(" · {} queued", view.queued.len()));
+    }
+    let room = usize::from(row.width).saturating_sub(now.chars().count() + 4);
+    put_str(buf, row.x + 2, row.y, row.width, &clip(&view.title, room), pal.ink());
+    put_right(buf, row.right(), row.y, &[(now, style)]);
+}
+
+/// A choice, and what it does to ez and to the running sessions.
+const fn words_of(choice: Leaving, running: usize) -> (&'static str, &'static str) {
+    match (choice, running) {
+        (Leaving::KeepRunning, 1) => ("keep running in background", "ez quits, the session continues"),
+        (Leaving::KeepRunning, _) => ("keep running in background", "ez quits, the sessions continue"),
+        (Leaving::Stop, 0) => ("quit", "ez quits"),
+        (Leaving::Stop, 1) => ("stop and quit", "ez quits, the session stops"),
+        (Leaving::Stop, _) => ("stop and quit", "ez quits, the sessions stop"),
+        (Leaving::Stay, 0) => ("stay in ez", "ez stays open"),
+        (Leaving::Stay, _) => ("stay in ez", "nothing stops, ez stays open"),
+    }
+}

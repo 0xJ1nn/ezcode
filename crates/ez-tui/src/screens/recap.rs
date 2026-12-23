@@ -7,12 +7,25 @@ use crate::kit::{fmt_short, put_str};
 use crate::store::AppState;
 use crate::theme::Palette;
 
+/// How to reach the sessions that were kept running.
+const BACKGROUND: &str = "  running   {} in background\n  see them  ez server\n  stop them ez server stop\n";
+
 /// Formats the plain-text exit recap printed into shell scrollback after quitting.
 pub fn format_exit_recap(state: &AppState) -> String {
     let view = &state.view;
+    let kept = match state.kept_running {
+        0 => String::new(),
+        1 => BACKGROUND.replace("{}", "1 session"),
+        many => BACKGROUND.replace("{}", &format!("{many} sessions")),
+    };
     if view.turns() == 0 {
-        return String::new();
+        return kept;
     }
+    let ended = if state.kept_running > 0 && view.is_busy() {
+        "running in background"
+    } else {
+        "ended"
+    };
     let usage = view.usage;
     let mut tokens = fmt_short(usage.input_tokens + usage.output_tokens + usage.cache_read_tokens);
     if let Some(cached) = view.cache_percent() {
@@ -22,7 +35,7 @@ pub fn format_exit_recap(state: &AppState) -> String {
         tokens.push_str(&format!(" · ${cost:.4}"));
     }
     format!(
-        "›ez session ended · {}\n  model     {}/{}\n  tokens    {tokens}\n  turns     {}\n  go on     ez --resume {}\n",
+        "›ez session {ended} · {}\n  model     {}/{}\n  tokens    {tokens}\n  turns     {}\n  go on     ez --resume {}\n{kept}",
         view.title,
         view.model.provider,
         view.model.id,

@@ -7,6 +7,7 @@ mod events;
 mod find;
 pub mod input_buf;
 mod item;
+mod leaving;
 pub(crate) mod models;
 mod numbers;
 mod opening;
@@ -22,6 +23,7 @@ pub use actions::{SessionAction, Standing, UiAction, UiUpdate};
 pub use changes::{Changes, FileDiff};
 pub use find::Find;
 pub use item::{Mark, TranscriptItem};
+pub use leaving::Leaving;
 pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
 pub use speed::Speed;
@@ -75,6 +77,8 @@ pub enum Screen {
     Keys,
     /// Terminal and setup diagnostic checks (`ez doctor`).
     Doctor,
+    /// What to do with the sessions that are running, asked before ez quits.
+    Quit,
     /// Plain-text exit recap printed after leaving the alternate screen.
     ExitRecap,
 }
@@ -192,6 +196,12 @@ pub struct AppState {
     pub hits: Vec<HitTarget>,
     /// Set true when the user requests exit.
     pub should_quit: bool,
+    /// Whether a background server runs the sessions, so they can outlive this window.
+    pub background: bool,
+    /// The picked choice of [`Screen::Quit`].
+    pub leaving: Leaving,
+    /// How many sessions were kept running when ez quit.
+    pub kept_running: usize,
     /// Last command invoked via key/palette/click (useful for tests).
     pub last_command: Option<CommandId>,
     /// Doctor check rows `(group, name, status, detail)`.
@@ -256,6 +266,9 @@ impl AppState {
             start: (cwd.clone(), model.clone()),
             hits: Vec::new(),
             should_quit: false,
+            background: false,
+            leaving: Leaving::Stay,
+            kept_running: 0,
             last_command: None,
             doctor_rows: Vec::new(),
             while_working: WhileWorking::Queue,

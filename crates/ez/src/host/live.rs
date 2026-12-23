@@ -205,6 +205,10 @@ impl Live {
         });
     }
 
+    pub(super) fn clear_queue(&self) {
+        self.change_queue(VecDeque::clear);
+    }
+
     pub(super) fn next_queued(&self) -> Option<String> {
         self.change_queue(VecDeque::pop_front)
     }
