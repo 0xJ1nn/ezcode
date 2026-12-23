@@ -19,12 +19,12 @@ pub const MODELS_DEV_URL: &str = "https://models.dev/api.json";
 /// How long a saved copy is used before it is fetched again.
 const KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Returns the default cache path (`~/.cache/ezcode/catalog-2.json`). The number goes up when an entry changes.
+/// Returns the default cache path (`~/.cache/ezcode/catalog-3.json`). The number goes up when an entry changes.
 pub fn default_catalog_cache_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join("ezcode").join("catalog-2.json"))
+    Some(base.join("ezcode").join("catalog-3.json"))
 }
 
 /// Parses the `models.dev` provider-keyed JSON document into [`ModelEntry`] records.
@@ -117,6 +117,12 @@ impl<'de> Visitor<'de> for Models<'_> {
 }
 
 fn entry(provider: &str, id: String, meta: &Value) -> ModelEntry {
+    // The list has its own name for the provider that ez calls `bedrock`.
+    let provider = if provider == "amazon-bedrock" {
+        "bedrock"
+    } else {
+        provider
+    };
     let price = |name: &str| meta.get("cost").and_then(|cost| cost.get(name)).and_then(Value::as_f64);
     let limit = |name: &str| {
         meta.get("limit")
@@ -233,6 +239,7 @@ mod tests {
                     }
                 }
             },
+            "amazon-bedrock": { "models": { "anthropic.claude-sonnet-5-5": {} } },
             "openrouter": {
                 "models": {
                     "qwen3-coder": {
@@ -243,7 +250,8 @@ mod tests {
             }
         }"#;
         let parsed = parse_models_dev_json(sample).unwrap_or_default();
-        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed.len(), 3);
+        assert!(parsed.iter().any(|e| e.provider == "bedrock"));
         let claude = parsed.iter().find(|e| e.id == "claude-sonnet-5-5");
         assert_eq!(claude.and_then(|e| e.input_per_million), Some(2.0));
         assert_eq!(claude.map(|e| e.context_window), Some(1_000_000));

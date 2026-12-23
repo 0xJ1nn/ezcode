@@ -29,15 +29,6 @@ pub(crate) fn provider_label(name: &str) -> &str {
     if name == "lmstudio" { "lm studio" } else { name }
 }
 
-/// What the last check of the setup says about a provider's key. `None` when it was not looked at.
-fn has_key(state: &AppState, provider: &str) -> Option<bool> {
-    let check = state
-        .doctor_rows
-        .iter()
-        .find(|(group, name, ..)| group == "models" && name == provider);
-    check.map(|(_, _, status, _)| *status == "pass")
-}
-
 /// Renders the Login and provider credential screen.
 pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
@@ -76,7 +67,7 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
 fn draw_providers(buf: &mut Buffer, area: Rect, providers: &[(String, &str)], state: &mut AppState, pal: Palette) {
     let ready = providers
         .iter()
-        .filter(|(name, _)| has_key(state, name) == Some(true))
+        .filter(|(name, _)| state.has_key(name) == Some(true))
         .count();
     let ready = format!(" {ready} ready");
     let title = [("providers", pal.ink_bold()), (ready.as_str(), pal.dim())];
@@ -97,7 +88,7 @@ fn draw_providers(buf: &mut Buffer, area: Rect, providers: &[(String, &str)], st
         } else if picked {
             select_row(buf, inner.x, y, inner.width, pal);
         }
-        let has = has_key(state, name);
+        let has = state.has_key(name);
         let (dot, dot_style) = if has == Some(true) || local_address(name).is_some() {
             ("● ", pal.fg(pal.hue_color(hue)))
         } else {
@@ -162,7 +153,7 @@ fn draw_picked(buf: &mut Buffer, area: Rect, (name, how): (&str, &str), state: &
         }
         return;
     }
-    let word = if has_key(state, name) == Some(true) {
+    let word = if state.has_key(name) == Some(true) {
         "replace the key"
     } else {
         "add a key"

@@ -36,7 +36,7 @@ impl Home {
             model: Model::new()?,
         };
         // A list of models this fresh is not asked for again.
-        std::fs::write(home.root.join("cache/ezcode/catalog-2.json"), "{}")?;
+        std::fs::write(home.root.join("cache/ezcode/catalog-3.json"), "{}")?;
         std::fs::write(
             home.root.join("config/ezcode/config.jsonc"),
             serde_json::to_vec(&home.config())?,
