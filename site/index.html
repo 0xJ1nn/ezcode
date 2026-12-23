@@ -101,7 +101,7 @@
 <div class="shell split">
 <div class="intro">
 <h2>Tabs, in your terminal.</h2>
-<p class="lead">Each tab is a session of its own, and they all work at the same time. The tab shows which one is working, needs you or is done. Every tab keeps its own queue and draft, and you can resume any of them later.</p>
+<p class="lead">Each tab is a session of its own. Turns in different tabs run at the same time. The tab shows which one is working, needs you or is done. Every tab keeps its own queue and draft, and you can resume any of them later.</p>
 </div>
 <div class="term" data-clip="sessions"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: three sessions in three tabs, each working on a different task at the same time." style="--cols:112;--rows:32;--lh:18"></pre></div>
 </div>
@@ -155,7 +155,7 @@
 <details><summary>How do I get it?</summary><p>v0.1 is the first release, and its install command lands right here. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p></details>
 <details><summary>What does it cost?</summary><p>ezCODE is free and MIT licensed. You pay your provider for the tokens you use, and a local model costs nothing to run.</p></details>
 <details><summary>Which models can I use?</summary><p>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, each with your API key. Ollama and LM Studio run on your own machine. Any other server that speaks the OpenAI chat format connects through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
-<details><summary>Who decides what it may run?</summary><p>You do. Ask shows you each shell command and waits for your yes. Build runs commands in a sandbox and asks before one leaves it or reads a file with secrets, such as <code>.env</code>. Auto keeps the sandbox and has the model check instead of asking. Bypass runs everything, for work you would let run by itself. The sandbox is on macOS first. Your <code>deny</code> rules hold in all four. <a href="/docs/modes">Modes and approvals</a></p></details>
+<details><summary>Who decides what it may run?</summary><p>You do. Ask shows you each shell command and waits for your yes. Build runs commands in a sandbox and asks before it runs a command outside the sandbox or reads a file with secrets, such as <code>.env</code>. Auto keeps the sandbox and has the model check instead of asking. Bypass runs everything, for work you would let run by itself. The sandbox is on macOS first. Your <code>deny</code> rules hold in all four. <a href="/docs/modes">Modes and approvals</a></p></details>
 <details><summary>What does rewind take back?</summary><p>What ezCODE and its commands did to the files of your project, and every message after the point you pick. Files you changed yourself since then stay exactly as you left them. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
 <details><summary>What is a crew?</summary><p>A lead and named members who split a bigger job between them, each with their own model, tools and rules. Planned for v0.2, for when a job needs one.</p></details>
 <details><summary>Where does it run?</summary><p>macOS and Linux with v0.1, and Windows on par by v1.0.</p></details>

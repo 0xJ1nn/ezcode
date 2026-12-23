@@ -36,9 +36,9 @@
 <pre><code>ez -p "What is wrong in @screenshot.png?"</code></pre>
 
 <h2 id="yes">Allow actions</h2>
-<p>Nobody is there to answer questions, so anything ez would ask about is refused. In Build mode it can still edit files in the project, but it cannot run commands. Add <code>--yes</code> to allow what it would ask for:</p>
+<p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about. In Build mode it can still edit files in the project, but it cannot run commands. Add <code>--yes</code> to allow what it would ask for:</p>
 <pre><code>ez --yes -p "Run the tests and fix what fails."</code></pre>
-<p><code>--yes</code> lets any command run with your own rights and without a sandbox, so use it where that is fine. Your <a href="/docs/modes#rules">deny rules</a> still hold. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
+<p><code>--yes</code> lets any command run with your own rights and without a sandbox, so use it only where you would run any command yourself. Your <a href="/docs/modes#rules">deny rules</a> still hold. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
 
 <h2 id="json">Stream events</h2>
 <pre><code>ez --json "What decides the price of an order?"</code></pre>
