@@ -419,6 +419,13 @@
       "description": "The conversation so far was replaced by a summary of it.",
       "type": "object",
       "properties": {
+        "kept": {
+          "description": "How many of the last messages it still has word for word, after the summary.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
         "session_id": {
           "description": "The session that was compacted.",
           "type": "string"

@@ -38,6 +38,7 @@ fn own(context_window: u64) -> ModelEntry {
         cache_write_per_million: None,
         local: false,
         supports_tools: true,
+        max_input: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
     }
@@ -102,6 +103,20 @@ fn context_is_the_last_reply_and_cost_is_all_of_them() {
         let bar = bar(&mut state, width);
         assert!(parts.iter().all(|part| bar.contains(part)), "{width}: {bar}");
     }
+}
+
+#[test]
+fn after_compacting_the_context_is_not_known_until_the_next_reply() {
+    let mut state = session("anthropic", "claude-sonnet-5-5");
+    replied(&mut state, 900_000, 0, 1_000);
+    state.apply_event(Event::SessionCompacted {
+        session_id: "s-1".to_owned(),
+        summary: "We counted.".to_owned(),
+        kept: 0,
+    });
+    assert_eq!(state.context_share(), None);
+    replied(&mut state, 10_000, 0, 0);
+    assert_eq!(state.view.context_tokens, 10_000);
 }
 
 #[test]

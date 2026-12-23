@@ -171,7 +171,7 @@ impl Host {
         };
         let Window {
             start,
-            address,
+            configured,
             updates,
             ..
         } = from;
@@ -204,7 +204,7 @@ impl Host {
         }
         let runner = Runner::new(
             session,
-            address.clone(),
+            configured.clone(),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
             start.env.clone(),

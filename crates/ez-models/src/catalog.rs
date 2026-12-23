@@ -8,7 +8,7 @@ use ez_protocol::{ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
 use crate::effort::{Effort, Thinks};
-use crate::provider::Limits;
+use crate::provider::{Limits, compact_at};
 
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +37,9 @@ pub struct ModelEntry {
     pub local: bool,
     /// Whether the model accepts tool definitions.
     pub supports_tools: bool,
+    /// The longest conversation the provider takes, in tokens, when that is less than the window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_input: Option<u64>,
     /// The longest reply it can write, in tokens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output: Option<u64>,
@@ -175,6 +178,7 @@ impl Catalog {
                 cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_input: None,
                 max_output: Some(128_000),
                 thinks: Thinks {
                     levels: vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max],
@@ -193,6 +197,7 @@ impl Catalog {
                 cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_input: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -207,6 +212,7 @@ impl Catalog {
                 cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_input: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -221,6 +227,7 @@ impl Catalog {
                 cache_write_per_million: None,
                 local: false,
                 supports_tools: true,
+                max_input: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -235,6 +242,7 @@ impl Catalog {
                 cache_write_per_million: None,
                 local: true,
                 supports_tools: true,
+                max_input: None,
                 max_output: None,
                 thinks: Thinks::default(),
             },
@@ -275,6 +283,7 @@ impl Catalog {
         entry.map_or_else(Limits::default, |entry| Limits {
             thinks: entry.thinks.clone(),
             max_output: entry.max_output,
+            compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
         })
     }
 

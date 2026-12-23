@@ -96,11 +96,12 @@ fn history_events() -> Vec<Valid> {
             },
         },
         Valid {
-            json: r#"{"type":"session.compacted","session_id":"s-1","summary":"We added retries."}"#,
+            json: r#"{"type":"session.compacted","session_id":"s-1","summary":"We added retries.","kept":2}"#,
             tag: "session.compacted",
             event: Event::SessionCompacted {
                 session_id: "s-1".to_owned(),
                 summary: "We added retries.".to_owned(),
+                kept: 2,
             },
         },
         Valid {

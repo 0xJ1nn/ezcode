@@ -13,6 +13,7 @@ use crate::changed_files::changed_files;
 use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
 use crate::config::PermissionRules;
+use crate::context::Counted;
 use crate::controls::Controls;
 use crate::history::messages_from_events;
 use crate::session_log::{LogError, SessionLog, SessionStore};
@@ -51,6 +52,8 @@ pub struct Session {
     /// File checkpoints for rewind.
     pub checkpoints: CheckpointStore,
     pub(crate) controls: Controls,
+    /// The provider's count of the conversation, until it changes in another way than by growing.
+    pub(crate) counted: Option<Counted>,
     bus: EventBus,
     store: Option<SessionStore>,
     /// The session's file, from its first event on.
@@ -111,6 +114,7 @@ impl Session {
             messages,
             checkpoints,
             controls: Controls::new(setup.rules, setup.effort),
+            counted: None,
             bus: setup.bus,
             store: setup.log,
             log: None,
@@ -127,6 +131,7 @@ impl Session {
     /// Talks to another model from the next request on.
     pub fn switch_model(&mut self, model: ModelId) {
         self.model = model.clone();
+        self.counted = None;
         self.emit(Event::ModelSwitched {
             session_id: self.id.clone(),
             model,
@@ -163,6 +168,7 @@ impl Session {
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.extend(messages_from_events(&self.record));
+        self.counted = None;
         true
     }
 

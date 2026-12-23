@@ -49,9 +49,10 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
                 let kept = events[..at].iter().position(|event| starts(event, message_id));
                 out = messages_from_events(&events[..kept.unwrap_or(at)]);
             }
-            Event::SessionCompacted { summary, .. } => {
-                reply = Reply::default();
-                out = vec![summary_message(summary)];
+            Event::SessionCompacted { summary, kept, .. } => {
+                reply.close(&mut out);
+                let kept = out.len().saturating_sub(*kept as usize);
+                out.splice(..kept, [summary_message(summary)]);
             }
             Event::SessionStarted { .. }
             | Event::ThinkingDelta { .. }

@@ -3,10 +3,11 @@
 use std::pin::Pin;
 
 use anyhow::{Result, anyhow, bail};
+use ez_core::config::Config;
 use ez_core::secrets::KeychainStore;
 use ez_models::{
     AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
-    Provider, Request,
+    Provider, Request, compact_at,
 };
 use ez_protocol::{Event, ModelId};
 use ez_tools::Environment;
@@ -41,18 +42,52 @@ impl Provider for Connected {
         };
         stream
     }
+
+    fn limits(&self) -> Limits {
+        self.limits.clone()
+    }
 }
 
-/// Connects the provider of `model`, at `base_url` when one is set, with the keys in `env` or the keychain.
+/// What the config says about the model it names. It never applies to another provider.
+#[derive(Debug, Clone)]
+pub(crate) struct Configured {
+    model: ModelId,
+    base_url: Option<String>,
+    context_window: Option<u64>,
+}
+
+impl Configured {
+    pub(crate) fn new(cfg: &Config) -> Self {
+        Self {
+            model: ModelId {
+                provider: cfg.provider.clone(),
+                id: cfg.model.clone(),
+            },
+            base_url: cfg.base_url.clone(),
+            context_window: cfg.context_window,
+        }
+    }
+}
+
+/// Connects the provider of `model`, with the keys in `env` or the keychain.
 pub(crate) fn connect(
     model: &ModelId,
-    base_url: Option<&str>,
+    configured: &Configured,
     catalog: &Catalog,
     env: &Environment,
 ) -> Result<Connected> {
+    let same = configured.model.provider == model.provider;
+    let base_url = configured.base_url.as_deref().filter(|_| same);
+    let mut limits = catalog.limits(model);
+    if let Some(window) = configured.context_window
+        && configured.model == *model
+        && catalog.get(model).is_none()
+    {
+        limits.compact_at = compact_at(window, None, limits.max_output);
+    }
     Ok(Connected {
         adapter: adapter(&model.provider, base_url, env)?,
-        limits: catalog.limits(model),
+        limits,
     })
 }
 

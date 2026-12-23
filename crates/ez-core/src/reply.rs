@@ -13,6 +13,8 @@ pub(crate) struct Reply {
     pub text: String,
     pub calls: Vec<ToolCall>,
     pub kept: Option<KeptReply>,
+    /// How many tokens the conversation has with this reply, as the provider counted them.
+    pub tokens: u64,
 }
 
 impl Reply {
@@ -65,6 +67,9 @@ pub(crate) async fn read_reply(
                     reply: whole.clone(),
                 });
             }
+            Event::MessageDone { usage, .. } => {
+                reply.tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
+            }
             Event::SessionError { message, retryable, .. } => {
                 let end = StreamEnd::Failed {
                     message: message.clone(),
@@ -75,7 +80,6 @@ pub(crate) async fn read_reply(
             Event::SessionStarted { .. }
             | Event::MessageUser { .. }
             | Event::ThinkingDelta { .. }
-            | Event::MessageDone { .. }
             | Event::Status { .. }
             | Event::ToolResultEvent { .. }
             | Event::SessionRetrying { .. }

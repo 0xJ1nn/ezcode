@@ -82,6 +82,16 @@ pub struct Limits {
     pub thinks: Thinks,
     /// The longest reply it can write, in tokens, when known.
     pub max_output: Option<u64>,
+    /// How many tokens a conversation may reach before it has to be compacted, when known.
+    pub compact_at: Option<u64>,
+}
+
+/// Where a conversation has to be compacted, in tokens. A tenth of the window stays free, or room for the longest
+/// reply when that is more. Some models could fill most of the window with one reply: a quarter is enough for them.
+pub fn compact_at(window: u64, max_input: Option<u64>, max_output: Option<u64>) -> Option<u64> {
+    let reply = max_output.unwrap_or(0).min(window / 4);
+    let input = max_input.unwrap_or(window).min(window);
+    (window > 0).then(|| (input - input / 10).min(window - reply))
 }
 
 /// What one call to a provider asks for.
@@ -114,4 +124,28 @@ impl Request {
 pub trait Provider {
     /// Streams the turn this request starts, as the events a session publishes.
     fn stream(&self, request: Request) -> impl Stream<Item = Event> + Send;
+
+    /// What is known about the model it asks.
+    fn limits(&self) -> Limits {
+        Limits::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compact_at;
+
+    #[test]
+    fn a_conversation_is_compacted_while_there_is_room_for_a_reply() {
+        // Room for the longest reply.
+        assert_eq!(compact_at(1_000_000, None, Some(128_000)), Some(872_000));
+        // A tenth, when the reply needs less or its length is not known.
+        assert_eq!(compact_at(200_000, None, Some(8_000)), Some(180_000));
+        assert_eq!(compact_at(32_768, None, None), Some(29_492));
+        // The provider takes less than the window.
+        assert_eq!(compact_at(1_050_000, Some(922_000), Some(128_000)), Some(829_800));
+        // A reply that could fill the window does not leave the conversation without any.
+        assert_eq!(compact_at(262_144, None, Some(262_144)), Some(196_608));
+        assert_eq!(compact_at(0, None, None), None, "an unknown window");
+    }
 }

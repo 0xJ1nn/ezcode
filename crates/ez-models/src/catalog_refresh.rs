@@ -128,6 +128,7 @@ fn entry(provider: &str, id: String, meta: &Value) -> ModelEntry {
         cache_write_per_million: price("cache_write"),
         local: matches!(provider, "ollama" | "lmstudio"),
         supports_tools: meta.get("tool_call").and_then(Value::as_bool).unwrap_or(true),
+        max_input: limit("input"),
         max_output: limit("output"),
         thinks: Thinks::from_options(meta.get("reasoning_options")),
     }
@@ -225,7 +226,7 @@ mod tests {
                 "models": {
                     "qwen3-coder": {
                         "name": "Qwen3 Coder",
-                        "limit": { "context": 262144 }
+                        "limit": { "context": 262144, "input": 200000 }
                     }
                 }
             }
@@ -239,6 +240,7 @@ mod tests {
         assert_eq!(claude.map(|e| e.thinks.levels.len()), Some(3));
         let qwen = parsed.iter().find(|e| e.id == "qwen3-coder");
         assert_eq!(qwen.and_then(|e| e.input_per_million), None);
+        assert_eq!(qwen.and_then(|e| e.max_input), Some(200_000));
     }
 
     #[test]

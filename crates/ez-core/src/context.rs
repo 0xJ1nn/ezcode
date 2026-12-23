@@ -1,0 +1,51 @@
+//! How full the model's context is.
+
+use ez_models::Message;
+use ez_protocol::ToolResult;
+
+use crate::session::Session;
+
+/// How large a conversation is, in the provider's own count.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Counted {
+    /// How many messages it had then.
+    messages: usize,
+    tokens: u64,
+}
+
+impl Counted {
+    /// `None` when the provider did not count.
+    pub(crate) fn new(messages: usize, tokens: u64) -> Option<Self> {
+        (tokens > 0).then_some(Self { messages, tokens })
+    }
+}
+
+impl Session {
+    /// Whether the conversation has reached `limit` tokens. Never when the limit is not known.
+    pub(crate) fn is_full(&self, limit: Option<u64>) -> bool {
+        let (from, counted) = self
+            .counted
+            .map_or((0, 0), |counted| (counted.messages, counted.tokens));
+        let added = || estimate(&self.messages[from..]);
+        limit.is_some_and(|limit| counted + added() >= limit)
+    }
+}
+
+/// About how many tokens messages have: four bytes to a token is the usual rule of thumb.
+pub(crate) fn estimate(messages: &[Message]) -> u64 {
+    messages.iter().map(size).sum::<usize>().div_ceil(4) as u64
+}
+
+fn size(message: &Message) -> usize {
+    match message {
+        Message::System { text } | Message::User { text } => text.len(),
+        Message::Model { text, calls, .. } => {
+            let calls = calls.iter().map(|call| call.name.len() + call.input.to_string().len());
+            text.len() + calls.sum::<usize>()
+        }
+        Message::Tool { result, .. } => match result {
+            ToolResult::Ok { output } => output.to_string().len(),
+            ToolResult::Error { message } => message.len(),
+        },
+    }
+}

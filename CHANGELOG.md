@@ -79,5 +79,6 @@ version and date, and its text becomes the GitHub release notes.
 - Setup asks only what it can change, shows all four modes, starts from your present choices and goes back a step with escape. The command list has groups and scrolls, so every command can be seen and clicked. (#185)
 - On macOS and Linux, a background server can finish a running turn after `ez` closes. The next `ez` in that project opens the session with the result, its queue and unsent text. One session can be open in two terminals. `ez server` shows the status of the background server and `ez server stop` stops it. (#138)
 - If you quit while sessions are running, `ez` lists them and asks whether to keep them running in the background, stop them or stay. If you close the terminal window itself, they keep running in the background. (#193)
+- `ez` compacts a conversation automatically before it fills the model's context, and the turn continues. The point depends on the limits of the model and its provider. If a provider rejects a request as too long, `ez` compacts the conversation and sends the request again. (#195)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

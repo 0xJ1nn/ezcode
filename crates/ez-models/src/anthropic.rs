@@ -113,7 +113,7 @@ impl AnthropicDecoder {
                     self.merge_usage(usage);
                 }
                 let stop = value.pointer("/delta/stop_reason").and_then(Value::as_str);
-                self.reply.truncated |= stop == Some("max_tokens");
+                self.reply.truncated |= matches!(stop, Some("max_tokens" | "model_context_window_exceeded"));
             }
             "message_stop" => self.complete(),
             "error" => {
