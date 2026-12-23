@@ -250,6 +250,8 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
     assert!(store.fork("s-1", "s-2").is_ok());
     assert_eq!(store.list().len(), 2);
     assert!(store.delete("s-2").is_ok());
+    let gone = store.load("s-2").err().map(|error| error.to_string());
+    assert_eq!(gone.as_deref(), Some("there is no session `s-2`"));
     assert_eq!(store.list().len(), 1);
 
     assert!(session.rewind(0));
