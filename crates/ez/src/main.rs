@@ -15,6 +15,7 @@ mod saved_sessions;
 mod server;
 mod tools_adapter;
 mod tui_session;
+mod update;
 
 use std::process::ExitCode;
 use std::time::Instant;
@@ -52,7 +53,7 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
         CliAction::Help => print!("{}", help_text()),
         CliAction::Schema => println!("{}", serde_json::to_string_pretty(&Config::json_schema())?),
         CliAction::Doctor => return commands::print_doctor(&cwd),
-        CliAction::Update => commands::print_update(),
+        CliAction::Update => println!("{}", tokio::runtime::Runtime::new()?.block_on(update::update())?),
         CliAction::Import => commands::print_import_preview(&cwd),
         CliAction::Server(wanted) => return run_server(*wanted),
         CliAction::BenchSmoke | CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {

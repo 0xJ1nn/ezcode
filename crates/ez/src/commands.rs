@@ -161,10 +161,3 @@ pub fn print_import_preview(cwd: &Path) {
         println!("  no other coding tool configs detected here or in $HOME");
     }
 }
-
-/// Says which version this is and where newer ones will be. It changes nothing.
-pub fn print_update() {
-    println!("ez {}", env!("CARGO_PKG_VERSION"));
-    println!("Nothing is released yet. Releases will be at https://github.com/0xJ1nn/ezcode/releases");
-    println!("Until then, update by building from source.");
-}
