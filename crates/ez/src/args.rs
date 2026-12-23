@@ -31,8 +31,6 @@ pub enum CliAction {
     Schema,
     /// See to the background server.
     Server(ServerAction),
-    /// Internal benchmark mode reporting startup/frame timings without touching providers.
-    BenchSmoke,
 }
 
 /// What to do about the background server.
@@ -191,7 +189,6 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
                 args.action = CliAction::Server(ServerAction::Run);
             }
             "schema" if i == 0 => args.action = CliAction::Schema,
-            "bench-smoke" if i == 0 => args.action = CliAction::BenchSmoke,
             other => return Err(format!("unknown argument `{other}`; run `ez --help`")),
         }
         i += 1;

@@ -24,6 +24,10 @@ const MAX_REDIRECTS: usize = 5;
 /// Default HTML search endpoint accepting `?q=<query>`.
 const DEFAULT_SEARCH_URL: &str = "https://duckduckgo.com/html/";
 
+/// Why no web address can be reached. The HTTP client is made from the certificates of the system.
+pub const NO_CLIENT: &str = "cannot make secure connections: this system seems to have no certificates. \
+     Install its package ca-certificates";
+
 /// One web action requested by the model.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
@@ -45,7 +49,7 @@ enum WebInput {
 /// Fetches web pages as Markdown and searches the web.
 #[derive(Debug, Clone)]
 pub struct WebTool {
-    client: reqwest::Client,
+    client: Option<reqwest::Client>,
     search_url: String,
 }
 
@@ -64,7 +68,7 @@ impl WebTool {
             .redirect(Policy::custom(same_host))
             .user_agent("ezcode/0.1")
             .build()
-            .unwrap_or_default();
+            .ok();
         Self {
             client,
             search_url: DEFAULT_SEARCH_URL.to_owned(),
@@ -108,6 +112,11 @@ impl WebTool {
         }
     }
 
+    fn get(&self, url: &str) -> Result<reqwest::RequestBuilder, String> {
+        let client = self.client.as_ref().ok_or(NO_CLIENT)?;
+        Ok(client.get(url))
+    }
+
     async fn fetch(&self, url: &str, ctx: &Context) -> Result<String, String> {
         let address = reqwest::Url::parse(url).map_err(|error| format!("{url} is not a web address: {error}"))?;
         if !matches!(address.scheme(), "http" | "https") {
@@ -121,7 +130,7 @@ impl WebTool {
         let response = tokio::select! {
             biased;
             () = ctx.cancel.cancelled() => return Err("the call was cancelled".to_owned()),
-            res = self.client.get(url).send() => res.map_err(|error| format!("cannot fetch {url}: {error}"))?,
+            res = self.get(url)?.send() => res.map_err(|error| format!("cannot fetch {url}: {error}"))?,
         };
         let status = response.status();
         if status.is_redirection() {
@@ -165,7 +174,7 @@ impl WebTool {
         let response = tokio::select! {
             biased;
             () = ctx.cancel.cancelled() => return Err("the call was cancelled".to_owned()),
-            res = self.client.get(&url).send() => {
+            res = self.get(&url)?.send() => {
                 res.map_err(|error| format!("search request failed: {error}"))?
             }
         };

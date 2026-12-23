@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anyhow::{Context, bail, ensure};
+use ez_tools::NO_CLIENT;
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use tokio::fs;
@@ -45,7 +46,10 @@ async fn update_from(newest: &str, version: &str, program: &Path) -> anyhow::Res
     if let Some(advice) = managed(program) {
         return Ok(advice);
     }
-    let client = Client::builder().user_agent(format!("ez/{version}")).build()?;
+    let client = Client::builder()
+        .user_agent(format!("ez/{version}"))
+        .build()
+        .context(NO_CLIENT)?;
     let reply = client.get(newest).send().await.context("cannot reach GitHub")?;
     if reply.status() == StatusCode::NOT_FOUND {
         return Ok(format!("ez {version}. There is no release yet."));
