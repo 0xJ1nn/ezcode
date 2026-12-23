@@ -86,50 +86,66 @@ fn draw_groups(buf: &mut Buffer, area: Rect, checks: &[Check], pal: Palette) {
         let Some((column, top)) = tops.iter().copied().enumerate().min_by_key(|(_, top)| *top) else {
             return;
         };
-        let wanted = list.len() as u16 * if airy { 2 } else { 1 } + if airy { 3 } else { 2 };
-        let height = wanted.min(area.bottom().saturating_sub(top));
-        if height < 3 {
-            return;
-        }
         let x = area.x + column as u16 * width;
         let width = if column as u16 == count - 1 {
             area.right() - x
         } else {
             width
         };
+        let gap = u16::from(airy);
+        let told: Vec<Vec<String>> = list
+            .iter()
+            .map(|check| found(check, width.saturating_sub(26)))
+            .collect();
+        let rows: u16 = told.iter().map(|lines| lines.len() as u16 + gap).sum();
+        let wanted = rows + 2 + gap;
+        let height = wanted.min(area.bottom().saturating_sub(top));
+        if height < 3 {
+            return;
+        }
         let worst = list.iter().map(|check| sign(check.2).1).find(|hue| *hue == Hue::Err);
         let title = [(*name, pal.ink_bold())];
         let pane = Pane::new(worst.unwrap_or(*calm), &title);
         let inner = pane.draw(buf, Rect::new(x, top, width, height), pal);
-        let first = inner.y + u16::from(airy);
-        for (check, y) in list
-            .iter()
-            .zip((first..inner.bottom()).step_by(if airy { 2 } else { 1 }))
-        {
+        let mut y = inner.y + gap;
+        for (check, lines) in list.iter().zip(&told) {
+            let room = inner.bottom().saturating_sub(y).min(lines.len() as u16);
             draw_check(
                 buf,
-                Rect::new(inner.x + 1, y, inner.width.saturating_sub(2), 1),
+                Rect::new(inner.x + 1, y, inner.width.saturating_sub(2), room),
                 check,
+                lines,
                 pal,
             );
+            y += lines.len() as u16 + gap;
         }
         tops[column] = top + height;
     }
     draw_about(buf, area, width, &tops, pal);
 }
 
-fn draw_check(buf: &mut Buffer, row: Rect, check: &Check, pal: Palette) {
+/// What a check found, in lines that fit. Only a problem takes more than one, because it says what to do.
+fn found(check: &Check, room: u16) -> Vec<String> {
+    if check.2 == "pass" {
+        return vec![check.3.clone()];
+    }
+    wrap_text(&check.3, usize::from(room.max(10)))
+}
+
+fn draw_check(buf: &mut Buffer, area: Rect, check: &Check, lines: &[String], pal: Palette) {
     let (mark, hue) = sign(check.2);
     let fine = hue == Hue::Ok;
-    let words = [
-        (format!("{mark} "), pal.fg(pal.hue_color(hue))),
-        (pad(&check.1, 20), if fine { pal.text() } else { pal.ink_bold() }),
-        (
-            check.3.clone(),
-            if fine { pal.dim() } else { pal.fg(pal.hue_color(hue)) },
-        ),
-    ];
-    put_segs(buf, row.x, row.y, row.width, &words);
+    let detail = if fine { pal.dim() } else { pal.fg(pal.hue_color(hue)) };
+    for ((index, line), y) in lines.iter().enumerate().zip(area.y..area.bottom()) {
+        if index == 0 {
+            let name = [
+                (format!("{mark} "), pal.fg(pal.hue_color(hue))),
+                (pad(&check.1, 20), if fine { pal.text() } else { pal.ink_bold() }),
+            ];
+            put_segs(buf, area.x, y, area.width, &name);
+        }
+        put_str(buf, area.x + 22, y, area.width.saturating_sub(22), line, detail);
+    }
 }
 
 /// Says what was looked at, in the room under the shortest column.

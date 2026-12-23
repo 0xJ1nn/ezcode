@@ -111,15 +111,12 @@ impl SecretStore for KeychainStore {
             let output = Command::new("secret-tool")
                 .args(["lookup", "service", SERVICE_NAME, "account", account])
                 .output()
-                .map_err(|error| SecretError::Backend {
-                    account: account.to_owned(),
-                    message: error.to_string(),
-                })?;
+                .map_err(|error| no_secret_tool(account, &error))?;
             if !output.status.success() {
                 return Ok(None);
             }
             let value = String::from_utf8_lossy(&output.stdout).trim_end().to_owned();
-            return Ok(Some(value).filter(|v| !v.is_empty()));
+            Ok(Some(value).filter(|v| !v.is_empty()))
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
@@ -172,11 +169,11 @@ impl SecretStore for KeychainStore {
             let mut child = Command::new("secret-tool")
                 .args(["store", "--label=ezCODE", "service", SERVICE_NAME, "account", account])
                 .stdin(std::process::Stdio::piped())
+                // What it prints would land on the screen ez draws.
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
                 .spawn()
-                .map_err(|error| SecretError::Backend {
-                    account: account.to_owned(),
-                    message: error.to_string(),
-                })?;
+                .map_err(|error| no_secret_tool(account, &error))?;
             if let Some(mut stdin) = child.stdin.take() {
                 let _ = stdin.write_all(secret.as_bytes());
             }
@@ -187,10 +184,10 @@ impl SecretStore for KeychainStore {
             if !status.success() {
                 return Err(SecretError::Backend {
                     account: account.to_owned(),
-                    message: "secret-tool refused to store the secret".to_owned(),
+                    message: format!("no keyring is running here{}", or_a_variable(account)),
                 });
             }
-            return Ok(());
+            Ok(())
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
@@ -219,7 +216,7 @@ impl SecretStore for KeychainStore {
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
                 .status();
-            return Ok(());
+            Ok(())
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
@@ -227,6 +224,27 @@ impl SecretStore for KeychainStore {
             Ok(())
         }
     }
+}
+
+/// Says what to do when the program that talks to the keyring cannot be started.
+#[cfg(any(target_os = "linux", test))]
+fn no_secret_tool(account: &str, error: &std::io::Error) -> SecretError {
+    let message = if error.kind() == std::io::ErrorKind::NotFound {
+        let package = "libsecret-tools, or libsecret on Fedora and Arch";
+        format!("secret-tool is missing: install {package}{}", or_a_variable(account))
+    } else {
+        error.to_string()
+    };
+    SecretError::Backend {
+        account: account.to_owned(),
+        message,
+    }
+}
+
+/// The way without a keyring, for a provider whose key can come from the environment.
+#[cfg(any(target_os = "linux", test))]
+fn or_a_variable(account: &str) -> String {
+    KeychainStore::env_var_for(account).map_or_else(String::new, |name| format!("; or set {name} in your shell"))
 }
 
 /// One word for the `security` tool, whatever is in it.
@@ -243,5 +261,23 @@ mod tests {
     fn a_key_cannot_end_its_quotes() {
         assert_eq!(quoted("sk-1"), "\"sk-1\"");
         assert_eq!(quoted(r#"a"b\c"#), r#""a\"b\\c""#);
+    }
+}
+
+#[cfg(test)]
+mod keyring_tests {
+    use std::io::{Error, ErrorKind};
+
+    use super::no_secret_tool;
+
+    #[test]
+    fn a_missing_keyring_program_says_what_to_do() {
+        let missing = Error::from(ErrorKind::NotFound);
+        let told = no_secret_tool("anthropic", &missing).to_string();
+        assert!(
+            told.contains("install libsecret-tools") && told.contains("ANTHROPIC_API_KEY"),
+            "{told}"
+        );
+        assert!(!no_secret_tool("acme", &missing).to_string().contains("or set"));
     }
 }

@@ -270,7 +270,10 @@ pub fn toast(
     if w < 10 || area.height < 5 {
         return;
     }
-    let h = if sub.is_some() { 4 } else { 3 };
+    // A reason is worth its lines: cut off, it would not say what to do.
+    let mut lines = sub.map_or_else(Vec::new, |sub| wrap_text(sub, usize::from(w - 6)));
+    lines.truncate(usize::from(area.height - 4).min(5));
+    let h = 3 + lines.len() as u16;
     let x = area.x + area.width - w - 1;
     let pane = Pane::new(Hue::Vio, &[]).depth(Depth::Raised);
     let inner = pane.draw(buf, Rect::new(x, area.y + 1, w, h), pal);
@@ -281,15 +284,8 @@ pub fn toast(
         inner.width.saturating_sub(2),
         &[(marker, marker_style), (text, pal.ink())],
     );
-    if let Some(sub) = sub {
-        put_str(
-            buf,
-            inner.x + 3,
-            inner.y + 1,
-            inner.width.saturating_sub(4),
-            sub,
-            pal.dim(),
-        );
+    for (line, y) in lines.iter().zip(inner.y + 1..) {
+        put_str(buf, inner.x + 3, y, inner.width.saturating_sub(4), line, pal.dim());
     }
 }
 
