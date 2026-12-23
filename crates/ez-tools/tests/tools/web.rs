@@ -1,6 +1,7 @@
 //! The web tool's behaviour, against local loopback HTTP servers.
 
 use crate::support::{TempDir, assert_error, context, output};
+use ez_protocol::ToolResult;
 use ez_tools::{Tool, WebTool};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -59,28 +60,40 @@ async fn fetch_refuses_non_http_schemes_and_reports_http_errors() {
     assert_error(&missing, "HTTP 404");
 }
 
-#[tokio::test]
-async fn search_parses_json_and_html_endpoints() {
-    let json_url = serve_once(
-        "application/json",
-        "200 OK",
-        r#"{"results":[{"title":"Rust","url":"https://rust-lang.org","snippet":"Systems language"}]}"#,
-    );
-    let dir = TempDir::new("web-search-json");
-    let result = WebTool::with_search_url(json_url)
+async fn search(content_type: &'static str, status: &'static str, body: &'static str) -> ToolResult {
+    let dir = TempDir::new("web-search");
+    WebTool::with_search_url(serve_once(content_type, status, body))
         .run(json!({ "action": "search", "query": "rust" }), &context(&dir.path))
-        .await;
-    assert_eq!(output(&result), "- [Rust](https://rust-lang.org)\n  Systems language");
+        .await
+}
 
-    let html_url = serve_once(
-        "text/html",
-        "200 OK",
-        r#"<a href="https://first.example" class="result__a">First</a><a href="https://wrong.example">Noise</a>"#,
+#[tokio::test]
+async fn search_returns_what_the_service_found() {
+    let events = "event: message\ndata: {\"method\":\"notifications/progress\"}\n\nevent: message\n\
+         data: {\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Title: Rust\\nURL: https://rust-lang.org\"}]}}\n\n";
+    let found = search("text/event-stream", "200 OK", events).await;
+    assert_eq!(output(&found), "Title: Rust\nURL: https://rust-lang.org");
+
+    let json = r#"{"id":1,"result":{"content":[]}}"#;
+    assert_eq!(output(&search("application/json", "200 OK", json).await), "no results");
+}
+
+#[tokio::test]
+async fn a_search_that_fails_says_why() {
+    let limit = search("application/json", "429 Too Many Requests", "{}").await;
+    assert_error(&limit, "allows no more free searches for now");
+    let refused = r#"{"id":1,"result":{"isError":true,"content":[{"type":"text","text":"quota used up"}]}}"#;
+    assert_error(
+        &search("application/json", "200 OK", refused).await,
+        "search failed: quota used up",
     );
-    let html_result = WebTool::with_search_url(html_url)
-        .run(json!({ "action": "search", "query": "example" }), &context(&dir.path))
-        .await;
-    assert_eq!(output(&html_result), "- [First](https://first.example)");
+    let error = r#"{"id":1,"error":{"code":-32602,"message":"unknown tool"}}"#;
+    assert_error(
+        &search("application/json", "200 OK", error).await,
+        "search failed: unknown tool",
+    );
+    let page = search("text/html", "200 OK", "<html>Are you a person?</html>").await;
+    assert_error(&page, "the search service sent no answer");
 }
 
 #[test]

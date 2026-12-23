@@ -1,14 +1,16 @@
-//! The web tool: fetch a page as Markdown or query a search endpoint.
+//! The web tool: fetch a page as Markdown, or search the web with Exa.
 
 use crate::html_md::html_to_markdown;
 use crate::project;
 use crate::shell_output;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
+use reqwest::StatusCode;
+use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::redirect::{Action, Attempt, Policy};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// Largest response body read from a web fetch, in bytes.
@@ -21,8 +23,8 @@ const DEFAULT_RESULTS: usize = 5;
 const MAX_RESULTS: usize = 20;
 /// How many redirects one request follows.
 const MAX_REDIRECTS: usize = 5;
-/// Default HTML search endpoint accepting `?q=<query>`.
-const DEFAULT_SEARCH_URL: &str = "https://duckduckgo.com/html/";
+/// Exa's MCP server, which searches without an account or a key up to a limit per day.
+const DEFAULT_SEARCH_URL: &str = "https://mcp.exa.ai/mcp";
 
 /// Why no web address can be reached. The HTTP client is made from the certificates of the system.
 pub const NO_CLIENT: &str = "cannot make secure connections: this system seems to have no certificates. \
@@ -37,7 +39,7 @@ enum WebInput {
         /// Full `http://` or `https://` URL to read.
         url: String,
     },
-    /// Runs a web search query and returns titles, links, and snippets.
+    /// Runs a web search query and returns titles, addresses, and text from the pages.
     Search {
         /// Words to search for.
         query: String,
@@ -112,9 +114,8 @@ impl WebTool {
         }
     }
 
-    fn get(&self, url: &str) -> Result<reqwest::RequestBuilder, String> {
-        let client = self.client.as_ref().ok_or(NO_CLIENT)?;
-        Ok(client.get(url))
+    fn client(&self) -> Result<&reqwest::Client, String> {
+        self.client.as_ref().ok_or_else(|| NO_CLIENT.to_owned())
     }
 
     async fn fetch(&self, url: &str, ctx: &Context) -> Result<String, String> {
@@ -130,7 +131,7 @@ impl WebTool {
         let response = tokio::select! {
             biased;
             () = ctx.cancel.cancelled() => return Err("the call was cancelled".to_owned()),
-            res = self.get(url)?.send() => res.map_err(|error| format!("cannot fetch {url}: {error}"))?,
+            res = self.client()?.get(url).send() => res.map_err(|error| format!("cannot fetch {url}: {error}"))?,
         };
         let status = response.status();
         if status.is_redirection() {
@@ -145,7 +146,7 @@ impl WebTool {
         }
         let is_html = response
             .headers()
-            .get(reqwest::header::CONTENT_TYPE)
+            .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|ct| ct.contains("html"));
         let (bytes, truncated) = read_capped(response, ctx).await?;
@@ -169,26 +170,54 @@ impl WebTool {
         if !(1..=MAX_RESULTS).contains(&count) {
             return Err(format!("limit must be from 1 to {MAX_RESULTS}, not {count}"));
         }
-        let separator = if self.search_url.contains('?') { '&' } else { '?' };
-        let url = format!("{}{separator}q={}", self.search_url, encode_query(query));
+        let call = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": { "name": "web_search_exa", "arguments": { "query": query, "numResults": count } },
+        });
+        let request = self
+            .client()?
+            .post(&self.search_url)
+            .header(CONTENT_TYPE, "application/json")
+            .header(ACCEPT, "application/json, text/event-stream")
+            .body(call.to_string());
         let response = tokio::select! {
             biased;
             () = ctx.cancel.cancelled() => return Err("the call was cancelled".to_owned()),
-            res = self.get(&url)?.send() => {
-                res.map_err(|error| format!("search request failed: {error}"))?
-            }
+            res = request.send() => res.map_err(|error| format!("search request failed: {error}"))?,
         };
         let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            return Err("Exa, which runs the web searches, allows no more free searches for now".to_owned());
+        }
         if !status.is_success() {
             return Err(format!("search returned HTTP {}", status.as_u16()));
         }
         let (bytes, _truncated) = read_capped(response, ctx).await?;
-        let body = String::from_utf8_lossy(&bytes);
-        if let Ok(json) = serde_json::from_str::<Value>(&body) {
-            return format_json_results(&json, count);
-        }
-        Ok(parse_html_links(&body, count))
+        let found = search_answer(&String::from_utf8_lossy(&bytes))?;
+        Ok(shell_output::trim_for_model(found).await)
     }
+}
+
+/// The text of the answer to a search. It comes as JSON, or as a stream of events with JSON in their data.
+fn search_answer(body: &str) -> Result<String, String> {
+    let answer = body
+        .lines()
+        .map(|line| line.strip_prefix("data:").unwrap_or(line))
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|message| message.get("result").is_some() || message.get("error").is_some())
+        .ok_or("the search service sent no answer")?;
+    if let Some(error) = answer.get("error") {
+        let why = error["message"].as_str().unwrap_or("no reason given");
+        return Err(format!("search failed: {why}"));
+    }
+    let result = &answer["result"];
+    let text = result["content"][0]["text"].as_str().unwrap_or("no results");
+    if result["isError"] == true {
+        return Err(format!("search failed: {text}"));
+    }
+    Ok(text.to_owned())
 }
 
 /// Follows a redirect inside the site that was asked for. The user said yes to that one only.
@@ -229,82 +258,4 @@ async fn read_capped(mut response: reqwest::Response, ctx: &Context) -> Result<(
         out.extend_from_slice(&bytes);
     }
     Ok((out, truncated))
-}
-
-fn format_json_results(value: &Value, limit: usize) -> Result<String, String> {
-    let items = value
-        .get("results")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "search JSON response missing `results` array".to_owned())?;
-    let mut lines = Vec::new();
-    for item in items.iter().take(limit) {
-        let title = item.get("title").and_then(Value::as_str).unwrap_or("(untitled)");
-        let url = item.get("url").and_then(Value::as_str).unwrap_or("");
-        let snippet = item.get("snippet").and_then(Value::as_str).unwrap_or("");
-        if snippet.is_empty() {
-            lines.push(format!("- [{title}]({url})"));
-        } else {
-            lines.push(format!("- [{title}]({url})\n  {snippet}"));
-        }
-    }
-    if lines.is_empty() {
-        return Ok("no results".to_owned());
-    }
-    Ok(lines.join("\n"))
-}
-
-fn parse_html_links(html: &str, limit: usize) -> String {
-    let mut lines = Vec::new();
-    let mut rest = html;
-    while lines.len() < limit {
-        let Some(a_start) = rest.find("<a ") else {
-            break;
-        };
-        let after_a = &rest[a_start + 3..];
-        let Some(tag_close) = after_a.find('>') else {
-            break;
-        };
-        let attrs = &after_a[..tag_close];
-        let body = &after_a[tag_close + 1..];
-        let Some(end_a) = body.find("</a>") else {
-            break;
-        };
-        if attrs.contains("result__a")
-            && let Some(href) = extract_href(attrs)
-        {
-            let title = html_to_markdown(&body[..end_a]);
-            lines.push(format!("- [{title}]({href})"));
-        }
-        rest = &body[end_a + 4..];
-    }
-    if lines.is_empty() {
-        return "no results".to_owned();
-    }
-    lines.join("\n")
-}
-
-fn extract_href(attrs: &str) -> Option<&str> {
-    for quote in ['"', '\''] {
-        let needle = format!("href={quote}");
-        if let Some(start) = attrs.find(&needle).map(|pos| pos + needle.len())
-            && let Some(end) = attrs[start..].find(quote).map(|pos| start + pos)
-        {
-            return Some(&attrs[start..end]);
-        }
-    }
-    None
-}
-
-fn encode_query(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for byte in input.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
 }
