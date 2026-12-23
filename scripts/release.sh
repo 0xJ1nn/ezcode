@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Builds the files of a release on a Mac.
+#   scripts/release.sh          for a release: signed and notarized, from a clean checkout with a changelog section
+#   scripts/release.sh --test   the same files without those conditions, for testing only
+# docs/releasing.md says what it needs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+NOTARY_PROFILE=ezcode
+PLATFORMS="
+macos-aarch64 aarch64-apple-darwin build
+macos-x86_64 x86_64-apple-darwin build
+linux-aarch64 aarch64-unknown-linux-musl zigbuild
+linux-x86_64 x86_64-unknown-linux-musl zigbuild
+"
+
+fail() { echo "release: $*" >&2; exit 1; }
+
+case "${1:-}" in
+  "") testing=false ;;
+  --test) testing=true ;;
+  *) fail "unknown option $1" ;;
+esac
+[ "$(uname -s)" = Darwin ] || fail "this script needs a Mac"
+
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/ez/Cargo.toml)"
+identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+if ! $testing; then
+  [ -z "$(git status --porcelain)" ] || fail "the checkout has uncommitted changes"
+  node scripts/release-notes.mjs "v$version" >/dev/null
+  [ -n "$identity" ] || fail "the keychain has no Developer ID Application certificate"
+fi
+
+target="${CARGO_TARGET_DIR:-$PWD/target}"
+files="$target/release-files"
+# Not the system's temporary folder, since Docker may not see it.
+work="$target/release-work"
+trap 'rm -rf "$work"' EXIT
+rm -rf "$files" "$work"
+mkdir -p "$files" "$work"
+
+# Panic messages hold source paths. These keep the folders of the person who builds out of the program.
+export RUSTFLAGS="--remap-path-prefix=$PWD=/ez --remap-path-prefix=$HOME=/build"
+export CFLAGS="-ffile-prefix-map=$PWD=/ez -ffile-prefix-map=$HOME=/build"
+export MACOSX_DEPLOYMENT_TARGET=11.0
+
+# Signs a macOS program and has Apple check it.
+sign() {
+  codesign --force --options runtime --timestamp --sign "$identity" "$1"
+  ditto -c -k "$1" "$work/notarize.zip"
+  xcrun notarytool submit "$work/notarize.zip" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$work/notary.log"
+  grep -q "status: Accepted" "$work/notary.log" || fail "Apple did not accept $1"
+}
+
+# Prints what the program answers to --version, or nothing when this computer cannot start it.
+said() {
+  case "$1" in
+    macos-*) "$2/ez" --version 2>/dev/null || true ;;
+    linux-aarch64) docker run --rm --platform linux/arm64 -v "$2:/ez:ro" alpine /ez/ez --version 2>/dev/null || true ;;
+    linux-x86_64) docker run --rm --platform linux/amd64 -v "$2:/ez:ro" alpine /ez/ez --version 2>/dev/null || true ;;
+  esac
+}
+
+not_started=""
+while read -r name triple build; do
+  [ -n "$name" ] || continue
+  echo "== $name"
+  cargo "$build" --release --locked --package ez --target "$triple" </dev/null
+  folder="$work/$name"
+  mkdir "$folder"
+  cp "$target/$triple/release/ez" LICENSE docs/third-party.md "$folder/"
+
+  if LC_ALL=C grep -qaF "$HOME" "$folder/ez"; then fail "$name holds the path of your home folder"; fi
+  case "$name" in
+    macos-*) if ! $testing; then sign "$folder/ez"; fi ;;
+    linux-*) file "$folder/ez" | grep -Eq "static(ally|-pie) linked" || fail "$name is not static" ;;
+  esac
+  answer="$(said "$name" "$folder" </dev/null)"
+  if [ -z "$answer" ]; then
+    not_started="$not_started $name"
+  elif [ "$answer" != "ez $version" ]; then
+    fail "$name says \`$answer\` instead of \`ez $version\`"
+  fi
+  tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname "" --gname "" \
+    -czf "$files/ez-$name.tar.gz" -C "$folder" ez LICENSE third-party.md
+done <<<"$PLATFORMS"
+
+(cd "$files" && shasum -a 256 ez-*.tar.gz >SHA256SUMS && cat SHA256SUMS)
+echo "ez $version: $files"
+[ -z "$not_started" ] || echo "Not started on this computer, so test them elsewhere:$not_started"
+if $testing; then echo "For testing only: the macOS programs are not signed by a developer."; fi
