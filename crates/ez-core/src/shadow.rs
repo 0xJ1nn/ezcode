@@ -55,23 +55,39 @@ impl Shadow {
             let _ = std::fs::remove_dir_all(&shadow.store);
         }
         if !shadow.store.join("HEAD").exists() {
-            std::fs::create_dir_all(dir).ok()?;
-            let made = Command::new("git")
-                .args(["init", "-q", "--bare"])
-                .arg(&shadow.store)
-                .output()
-                .await;
-            if !made.is_ok_and(|output| output.status.success()) {
-                return None;
-            }
-            std::fs::create_dir_all(shadow.store.join("info")).ok()?;
-            std::fs::write(shadow.store.join("info/exclude"), MADE).ok()?;
+            shadow.make(dir, session_id).await?;
         }
         if !shadow.index.exists() {
             // The list of an earlier session saves reading every file again.
             let _ = std::fs::copy(shadow.store.join("index-last"), &shadow.index);
         }
         Some(shadow)
+    }
+
+    /// Makes the repository aside and moves it into place, so that no other session finds half of one.
+    async fn make(&self, dir: &Path, session_id: &str) -> Option<()> {
+        std::fs::create_dir_all(dir).ok()?;
+        let aside = self.store.with_extension(format!("new-{session_id}"));
+        let made = Command::new("git")
+            .args(["init", "-q", "--bare"])
+            .arg(&aside)
+            .output()
+            .await;
+        if !made.is_ok_and(|output| output.status.success()) {
+            return None;
+        }
+        std::fs::create_dir_all(aside.join("info")).ok()?;
+        std::fs::write(aside.join("info/exclude"), MADE).ok()?;
+        if std::fs::rename(&aside, &self.store).is_err() {
+            // Another session was faster, and its repository is the same.
+            let _ = std::fs::remove_dir_all(&aside);
+        }
+        self.store.join("HEAD").exists().then_some(())
+    }
+
+    /// The project, links resolved.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
     }
 
     /// Whether nobody used it for a while.
@@ -102,7 +118,11 @@ impl Shadow {
             let update = ["update-index", "-z", "--add", "--remove", "--stdin"];
             self.git(&update, Some(&changed)).await?;
         }
-        let _ = std::fs::copy(&self.index, self.store.join("index-last"));
+        // Copied aside first, since a session that starts now may read it.
+        let aside = self.index.with_extension("copy");
+        if std::fs::copy(&self.index, &aside).is_ok() {
+            let _ = std::fs::rename(&aside, self.store.join("index-last"));
+        }
         let tree = String::from_utf8(self.git(&["write-tree"], None).await?).ok()?;
         Some(Tree(tree.trim().to_owned()))
     }
@@ -134,6 +154,7 @@ impl Shadow {
             let snapshot = FileSnapshot {
                 before: contents.get(&before).cloned(),
                 after: contents.get(&after).cloned(),
+                shared: false,
             };
             (path, snapshot)
         });
@@ -197,5 +218,31 @@ impl Shadow {
         let ((), output) = tokio::join!(write, child.wait_with_output());
         let output = output.ok()?;
         output.status.success().then_some(output.stdout)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn sessions_that_start_at_the_same_time_all_get_a_shadow() {
+        let dir = std::env::temp_dir().join(format!("ez-shadow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(dir.join("project/node_modules")).is_ok());
+        for file in ["a.txt", "node_modules/b.txt"] {
+            assert!(std::fs::write(dir.join("project").join(file), "text").is_ok());
+        }
+        let (state, project) = (dir.join("shadow"), dir.join("project"));
+        let look = |id: &'static str| {
+            let (state, project) = (&state, &project);
+            async move { Shadow::open(state, project, id).await?.take().await }
+        };
+        let (one, two, three, four) = tokio::join!(look("1"), look("2"), look("3"), look("4"));
+        assert!(one.is_some());
+        assert_eq!([&two, &three, &four], [&one; 3]);
+        let left = std::fs::read_dir(&state).map(|entries| entries.flatten().count());
+        assert_eq!(left.ok(), Some(1), "nothing is left of the ones that came second");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

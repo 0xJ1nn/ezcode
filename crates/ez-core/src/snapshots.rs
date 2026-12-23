@@ -1,6 +1,6 @@
 //! Keeps the contents of files a session changed, so a rewind also works after a restart.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,9 @@ struct Record {
     message_id: String,
     label: String,
     files: BTreeMap<PathBuf, [Option<String>; 2]>,
+    /// The files another session may have changed too.
+    #[serde(default)]
+    shared: BTreeSet<PathBuf>,
 }
 
 impl Snapshots {
@@ -39,11 +42,13 @@ impl Snapshots {
             ];
             files.insert(path.clone(), names);
         }
+        let shared = point.files.iter().filter(|(_, snapshot)| snapshot.shared);
         let record = Record {
             turn: point.mark.turn,
             message_id: point.mark.message_id.clone(),
             label: point.mark.label.clone(),
             files,
+            shared: shared.map(|(path, _)| path.clone()).collect(),
         };
         let text = serde_json::to_string(&record).map_err(std::io::Error::other)?;
         let path = self.record(point.mark.turn);
@@ -86,6 +91,7 @@ impl Snapshots {
             let snapshot = FileSnapshot {
                 before: content(before)?,
                 after: content(after)?,
+                shared: record.shared.contains(&path),
             };
             files.insert(path, snapshot);
         }

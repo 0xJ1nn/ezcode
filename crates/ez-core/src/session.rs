@@ -16,6 +16,7 @@ use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::controls::Controls;
 use crate::history::messages_from_events;
+use crate::neighbours::{Neighbours, RunningCommand};
 use crate::session_log::{LogError, SessionLog, SessionStore};
 use crate::shadow::{Shadow, Tree};
 
@@ -51,6 +52,8 @@ pub struct Session {
     pub messages: Vec<Message>,
     /// File checkpoints for rewind.
     pub checkpoints: CheckpointStore,
+    /// What the sessions beside this one change at the same time.
+    pub(crate) neighbours: Neighbours,
     pub(crate) controls: Controls,
     /// The provider's count of the conversation, until it changes in another way than by growing.
     pub(crate) counted: Option<Counted>,
@@ -120,6 +123,7 @@ impl Session {
             model: setup.model,
             messages,
             checkpoints,
+            neighbours: setup.log.as_ref().map(|log| log.neighbours.clone()).unwrap_or_default(),
             controls: Controls::new(setup.rules, setup.effort),
             counted: None,
             bus: setup.bus,
@@ -159,7 +163,13 @@ impl Session {
         let Some(message_id) = later.map(|point| point.message_id.clone()) else {
             return false;
         };
+        let changes = self.checkpoints.changes_since(turn);
+        let edits: Vec<_> = changes
+            .iter()
+            .map(|change| self.neighbours.edit(&change.path))
+            .collect();
         let outcome = self.checkpoints.rewind(turn);
+        drop(edits);
         let names = |paths: Vec<PathBuf>| -> Vec<String> {
             let short = |path: &PathBuf| path.strip_prefix(&self.cwd).unwrap_or(path).display().to_string();
             paths.iter().map(short).collect()
@@ -255,8 +265,14 @@ impl Session {
         }));
     }
 
-    /// The files as they are now, to see later what a command did to them. `None` in a session without a log.
-    pub(crate) async fn look(&self) -> Option<Tree> {
+    /// Looks at the files before a command, to see later what it did to them. `None` in a session without a log.
+    pub(crate) async fn begin_command(&self) -> Option<RunningCommand> {
+        let root = self.cwd.canonicalize().ok()?;
+        self.neighbours.command(root, self.look()).await
+    }
+
+    /// The files as they are now.
+    async fn look(&self) -> Option<Tree> {
         let ready = || async {
             let waiting = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner).take();
             waiting?.await.ok().flatten()
@@ -264,9 +280,9 @@ impl Session {
         self.shadow.get_or_init(ready).await.as_ref()?.take().await
     }
 
-    /// Notes what changed since `before`, so a rewind can take it back.
-    pub(crate) async fn note_changes(&mut self, before: Option<Tree>) {
-        let Some(before) = before else {
+    /// Notes what a command changed, now that it is done, so a rewind can take it back.
+    pub(crate) async fn note_changes(&mut self, command: Option<RunningCommand>) {
+        let Some(command) = command else {
             return;
         };
         let Some(after) = self.look().await else {
@@ -275,7 +291,7 @@ impl Session {
         let Some(Some(shadow)) = self.shadow.get() else {
             return;
         };
-        let changes = shadow.changes(&before, &after).await;
+        let changes = command.changes(shadow, after).await;
         if !changes.is_empty() {
             self.checkpoints.record_changes(changes);
             self.emit_files();

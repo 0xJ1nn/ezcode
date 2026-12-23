@@ -67,10 +67,14 @@ impl Session {
         let result = match check_permission(&self.controls.rules(), check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
-                let before = if name == "shell" { self.look().await } else { None };
+                let running = if name == "shell" {
+                    self.begin_command().await
+                } else {
+                    None
+                };
                 let place = self.place(&cancel, false, SiteDesk::closed());
                 let result = tools.execute(&call.name, call.input.clone(), place).await;
-                self.note_changes(before).await;
+                self.note_changes(running).await;
                 result
             }
         };

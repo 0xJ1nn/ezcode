@@ -28,7 +28,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 ### Changes to your files
 
 - Review every change in one or two columns with `/diff`, send a file back with a note, and have the changes committed with `/commit`. (#95)
-- Rewind to any message with escape twice: the conversation goes back, and so do the files, also those that a command changed. It works after a restart, and leaves a file alone that something else changed since. (#92, #154, #160)
+- Rewind to any message with escape twice: the conversation goes back, and so do the files, also those that a command changed. It works after a restart, and leaves alone what another tab changed and any file that something else changed since. (#92, #154, #160, #247, #248)
 
 ### Permissions
 
