@@ -87,7 +87,7 @@
 <p class="lead">ezCODE is one small native Rust program. The memory it doesn’t use is there for your editor, your builds and your tests.</p></div>
 <dl class="nums">
 <div><dt>on disk, everything included</dt><dd>10 <small>MB</small></dd></div>
-<div><dt>of memory while it waits for you, with its background server</dt><dd>32 <small>MB</small></dd></div>
+<div><dt>of memory while it waits for you, with its background server</dt><dd>36 <small>MB</small></dd></div>
 </dl>
 <p class="race-title">From launch to your first letter on the screen, on the same Mac with an M3</p>
 <dl class="race">
@@ -101,7 +101,7 @@
 <details class="how"><summary>How this was measured</summary>
 <p>Medians of 25 starts each on 22 December 2026, in random order, on an Apple M3 with 8 GB of memory and macOS 27.4. Every tool had a clean profile, an empty folder and its setup finished. A script typed from the moment of launch and stopped the clock when the letters were on the screen. ezCODE was measured again on 23 December and ranged from 32.4 to 38.8 ms.</p>
 <p>ezCODE, a build from before the first release; opencode 2.4.1; omp 18.18.6; Claude Code 2.1.325; Codex CLI 0.177.3; pi 0.73.1. Each was tried with and without a provider key, and the better result counts. ezCODE and opencode had their background servers already running. Without one running, ezCODE took 26 ms and opencode 306 ms.</p>
-<p>Memory is the highest of five runs of ezCODE: 16 MB for the window and 16 MB for the background server.</p></details>
+<p>Memory is the highest of five runs of ezCODE on 23 December, counted as Activity Monitor does: 18 MB for the window and 18 MB for the background server.</p></details>
 </div>
 </section>
 
