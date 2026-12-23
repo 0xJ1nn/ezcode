@@ -316,10 +316,19 @@ fn handle_enter(state: &mut AppState, how: Send) {
         state.clear_input();
         return;
     }
+    let command = state.view.input.starts_with('/');
+    if command && let Some(why) = slash::refusal(state, &trimmed) {
+        state.toast = Some((
+            why,
+            Some("to send it to the model, put a space in front".to_owned()),
+            true,
+        ));
+        return;
+    }
     let text = crate::prompt::paste::open(&trimmed, &state.view.pastes);
     state.input_history.push(text.clone());
     state.clear_input();
-    if let Some(cmd) = find_slash(&text) {
+    if command && let Some(cmd) = find_slash(&text) {
         state.run_command(cmd.id);
         return;
     }
