@@ -3,7 +3,7 @@ id: EZ-025
 title: Add the TUI kit and the three looks
 milestone: M1
 crate: ez-tui
-status: draft
+status: done
 size: M
 depends_on: [EZ-020]
 ---

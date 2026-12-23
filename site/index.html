@@ -91,7 +91,7 @@
 <h3>Also in the build</h3>
 <ul><li>Web fetch and search</li><li>Git status, diff, log and commit</li><li>A to-do list for longer work</li><li>Compacting long conversations</li><li>AGENTS.md and CLAUDE.md</li><li>Thinking effort, from off to max</li><li>Find in session</li><li>Token, cache and cost counts</li><li>Dark, light and mono looks</li></ul>
 <h3>Next, by release</h3>
-<ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, the sandbox on Linux, checks before work is called done, spending limits, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
+<ul class="soon"><li><b>v0.1</b> Background server, before the release</li><li><b>v0.2</b> Crew, the sandbox on Linux, checks before work is called done, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li></ul>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
 </div>
 </div>
@@ -157,7 +157,7 @@
 <details><summary>What does it cost?</summary><p>ezCODE is free and MIT licensed. You pay your provider for the tokens you use, and a local model costs nothing to run.</p></details>
 <details><summary>Which models can I use?</summary><p>Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock, each with your API key. Ollama and LM Studio run on your own machine. Any other server that speaks the OpenAI chat format connects through <code>base_url</code>. <a href="/docs/models">Set up a model</a></p></details>
 <details><summary>Who decides what it may run?</summary><p>You do. Ask shows you each shell command and waits for your yes. Build runs commands in a sandbox and asks before one leaves it or reads a file with secrets, such as <code>.env</code>. Auto keeps the sandbox and has the model check instead of asking. Bypass runs everything, for work you would let run by itself. The sandbox is on macOS first. Your <code>deny</code> rules hold in all four. <a href="/docs/modes">Modes and approvals</a></p></details>
-<details><summary>What does rewind take back?</summary><p>The file edits ezCODE made and every message after the point you pick. Files you changed yourself since then stay exactly as you left them. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
+<details><summary>What does rewind take back?</summary><p>What ezCODE and its commands did to the files of your project, and every message after the point you pick. Files you changed yourself since then stay exactly as you left them. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
 <details><summary>What is a crew?</summary><p>A lead and named members who split a bigger job between them, each with their own model, tools and rules. Planned for v0.2, for when a job needs one.</p></details>
 <details><summary>Where does it run?</summary><p>macOS and Linux with v0.1, and Windows on par by v1.0.</p></details>
 <details><summary>What comes after the terminal?</summary><p>The desktop app, on macOS, Windows and Linux. Mobile follows.</p></details>
