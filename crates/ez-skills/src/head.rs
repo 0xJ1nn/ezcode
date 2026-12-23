@@ -5,15 +5,17 @@
 
 /// What the head says that matters here.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Head {
+pub struct Head {
+    /// What it is called.
     pub name: String,
+    /// What it is for.
     pub description: String,
     /// Only the user may open it.
     pub user_only: bool,
 }
 
 /// Splits a file into its head and the text below. `None` when there is no head.
-pub(crate) fn split(text: &str) -> Option<(Head, &str)> {
+pub fn split(text: &str) -> Option<(Head, &str)> {
     let text = text.trim_start_matches('\u{feff}');
     let rest = text.strip_prefix("---")?;
     let rest = rest.strip_prefix("\r\n").or_else(|| rest.strip_prefix('\n'))?;

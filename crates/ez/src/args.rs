@@ -22,8 +22,11 @@ pub enum CliAction {
     Update,
     /// Launch the guided setup UI.
     Setup,
-    /// Scan other coding tools in read-only preview mode (never mutating disk).
-    Import,
+    /// Bring the slash commands of other coding tools over.
+    Import {
+        /// Only list them.
+        dry_run: bool,
+    },
     /// Print the generated JSON Schema for `config.jsonc`.
     Schema,
     /// See to the background server.
@@ -62,7 +65,7 @@ pub struct CliArgs {
     pub motion: Option<Motion>,
     /// Disable terminal mouse capture.
     pub no_mouse: bool,
-    /// Allow trusted actions once during headless `-p` / `--json` runs.
+    /// Allow trusted actions once during headless `-p` / `--json` runs, and import without a question.
     pub yes: bool,
     /// Optional session id to resume.
     pub resume: Option<String>,
@@ -176,8 +179,10 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
             "doctor" if i == 0 => args.action = CliAction::Doctor,
             "update" if i == 0 => args.action = CliAction::Update,
             "setup" if i == 0 => args.action = CliAction::Setup,
-            "import" if i == 0 => args.action = CliAction::Import,
-            "--dry-run" if matches!(args.action, CliAction::Import) => {}
+            "import" if i == 0 => args.action = CliAction::Import { dry_run: false },
+            "--dry-run" if matches!(args.action, CliAction::Import { .. }) => {
+                args.action = CliAction::Import { dry_run: true };
+            }
             "server" if i == 0 => args.action = CliAction::Server(ServerAction::Status),
             "stop" if i == 1 && matches!(args.action, CliAction::Server(_)) => {
                 args.action = CliAction::Server(ServerAction::Stop);
@@ -203,7 +208,7 @@ Usage:\n  \
   ez --json \"<prompt>\"            Run one turn and stream JSONL events\n  \
   ez doctor                       Check terminal, config, keychain, and tools\n  \
   ez setup                        Open setup\n  \
-  ez import [--dry-run]           Preview imports from other coding tools\n  \
+  ez import [--dry-run] [--yes]   Import the slash commands of other coding tools, or list them\n  \
   ez update                       Install the newest release\n  \
   ez server [stop]                Show the status of the background server, or stop it\n  \
   ez schema                       Print the config.jsonc JSON Schema\n\n\

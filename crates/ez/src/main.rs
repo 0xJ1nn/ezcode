@@ -7,6 +7,7 @@ mod clipboard;
 mod commands;
 mod headless;
 mod host;
+mod import;
 mod link;
 mod providers;
 mod rewind_view;
@@ -26,6 +27,7 @@ use ez_protocol::ModelId;
 use ez_tui::{AppState, Screen, render_offscreen, run_tui_with_bridge};
 
 use crate::args::{CliAction, ServerAction, help_text, parse_args};
+use crate::import::Consent;
 
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
@@ -54,7 +56,14 @@ fn run(args: args::CliArgs) -> anyhow::Result<()> {
         CliAction::Schema => println!("{}", serde_json::to_string_pretty(&Config::json_schema())?),
         CliAction::Doctor => return commands::print_doctor(&cwd),
         CliAction::Update => println!("{}", tokio::runtime::Runtime::new()?.block_on(update::update())?),
-        CliAction::Import => commands::print_import_preview(&cwd),
+        CliAction::Import { dry_run } => {
+            let consent = match (dry_run, args.yes) {
+                (true, _) => Consent::DryRun,
+                (false, true) => Consent::Given,
+                (false, false) => Consent::Ask,
+            };
+            return import::import(&import::Places::of(cwd), consent);
+        }
         CliAction::Server(wanted) => return run_server(*wanted),
         CliAction::BenchSmoke | CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {
             return run_with_config(args, &cwd);
@@ -79,7 +88,7 @@ fn run_with_config(args: args::CliArgs, cwd: &std::path::Path) -> anyhow::Result
         | CliAction::Schema
         | CliAction::Doctor
         | CliAction::Update
-        | CliAction::Import
+        | CliAction::Import { .. }
         | CliAction::Server(_) => Ok(()),
         CliAction::BenchSmoke => {
             run_bench_smoke(&cfg, cwd);

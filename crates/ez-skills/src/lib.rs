@@ -6,5 +6,6 @@ mod list;
 mod tool;
 
 pub use find::{Skill, find_skills, skill_folders};
+pub use head::{Head, split as split_head};
 pub use list::list_for_model;
 pub use tool::SkillTool;
