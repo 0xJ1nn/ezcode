@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
@@ -43,6 +43,9 @@ pub enum LogError {
         /// Underlying OS error.
         source: std::io::Error,
     },
+    /// No session with this id was saved.
+    #[error("there is no session `{0}`")]
+    Missing(String),
     /// Serialization error while encoding an event line.
     #[error("cannot encode session event: {0}")]
     Encode(String),
@@ -130,9 +133,12 @@ impl SessionStore {
     /// Loads every valid event from `session_id`'s log in order.
     pub fn load(&self, session_id: &str) -> Result<Vec<Event>, LogError> {
         let path = self.log_path(session_id);
-        let file = fs::File::open(&path).map_err(|source| LogError::Io {
-            path: path.display().to_string(),
-            source,
+        let file = fs::File::open(&path).map_err(|source| match source.kind() {
+            ErrorKind::NotFound => LogError::Missing(session_id.to_owned()),
+            _ => LogError::Io {
+                path: path.display().to_string(),
+                source,
+            },
         })?;
         let mut events = Vec::new();
         for line in BufReader::new(file).lines() {
