@@ -64,6 +64,8 @@ pub struct Session {
     getting_ready: Mutex<Option<JoinHandle<Option<Shadow>>>>,
     last_message: u64,
     announced: bool,
+    /// True when the log ends in the middle of a turn, until the next one begins.
+    cut_off: bool,
     /// True once this turn read a web page, whose text may try to steer the model.
     pub(crate) read_a_page: bool,
     /// The events the conversation can be rebuilt from.
@@ -93,6 +95,11 @@ impl Session {
         if let Some(model) = events.iter().rev().find_map(model_of) {
             session.model = model;
         }
+        session.cut_off = events
+            .iter()
+            .rev()
+            .find_map(state_of)
+            .is_some_and(|state| state != MemberState::Idle);
         session.last_message = events.iter().filter_map(message_number).max().unwrap_or(0);
         session
     }
@@ -123,6 +130,7 @@ impl Session {
             getting_ready: Mutex::default(),
             last_message: 0,
             announced: false,
+            cut_off: false,
             read_a_page: false,
             record: Vec::new(),
         }
@@ -184,6 +192,10 @@ impl Session {
                 model: self.model.clone(),
                 at: rfc3339_now(),
             });
+        }
+        if std::mem::take(&mut self.cut_off) {
+            // Without an end, this message would read as a note left during that turn.
+            self.emit_status(MemberState::Idle);
         }
         let message_id = self.say(text, images);
         self.checkpoints.begin_turn(message_id, label(text));
@@ -301,6 +313,13 @@ impl Session {
 fn model_of(event: &Event) -> Option<ModelId> {
     match event {
         Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
+        _ => None,
+    }
+}
+
+fn state_of(event: &Event) -> Option<MemberState> {
+    match event {
+        Event::Status { state, .. } => Some(*state),
         _ => None,
     }
 }

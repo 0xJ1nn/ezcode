@@ -18,6 +18,7 @@ mod tools_adapter;
 mod tui_session;
 mod update;
 
+use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use ez_core::{Config, Loaded};
@@ -209,6 +210,9 @@ struct Launch<'a> {
 }
 
 fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
+    if !has_terminal() {
+        anyhow::bail!("this needs a terminal; to run one prompt without it, use ez -p \"<prompt>\"");
+    }
     let Launch {
         start,
         cfg,
@@ -283,6 +287,12 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     // The screen is gone; what the user did last still reaches the sessions before the shell comes back.
     let _ = link.join();
     Ok(())
+}
+
+/// Whether there is a screen to draw on and a keyboard to read. Keys can come from the terminal even when
+/// something is piped in.
+fn has_terminal() -> bool {
+    std::io::stdout().is_terminal() && (std::io::stdin().is_terminal() || std::fs::File::open("/dev/tty").is_ok())
 }
 
 /// Seconds the local time is ahead of UTC, as the system's own `date` knows it.
