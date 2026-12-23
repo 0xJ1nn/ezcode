@@ -5,7 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::kit::{fill, put_right, put_segs, put_segs_on, put_str};
+use crate::kit::{fill, put_right, put_segs, put_str};
 use crate::theme::Palette;
 
 /// Drawing context for framed panes.
@@ -99,7 +99,7 @@ fn draw_row(ctx: &mut FrameCtx, x: u16, cy: u16, width: u16, row: &FrameRow, tin
     }
     put_str(ctx.buf, x, cy, 1, "│", edge);
     put_str(ctx.buf, x + width - 1, cy, 1, "│", edge);
-    put_segs_on(ctx.buf, x + 2, cy, width.saturating_sub(4), &row.segs, bg, pal.bg);
+    put_segs(ctx.buf, x + 2, cy, width.saturating_sub(4), &row.segs);
 }
 
 fn draw_bottom(ctx: &mut FrameCtx, x: u16, cy: u16, width: u16, spec: &FrameSpec) {

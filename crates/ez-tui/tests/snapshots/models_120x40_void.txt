@@ -1,6 +1,6 @@
- ◧  ›ez▌ ~/checkout main                                                                               ● 1 needs you  ◨ 
-  ● billing webhooks ×    +                                                              ╭─ now · thinking ────────────╮
-╭─━━━━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
+ ◧   ›ez ▌ ~/checkout main                                                                             ● 1 needs you  ◨ 
+  ● billing webhooks ×    +                                                              ╭─ now  thinking ─────────────╮
+╭━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────── turn 1 ─╮│                      turn 1 │
 │                                                                                       │╰─────────────────────────────╯
 │   › Make webhook retries safe.                                                14:02   │                               
 │                                                                                       │                               
@@ -37,4 +37,4 @@
 ╭───────────────────────────────────────────────────────────────────────────────────────╮                               
 │ ez › ▌y then enter to allow, or type to reply                                         │                               
 ╰─ Build · claude-sonnet-5-5 ───────────────────────────────────────────────────────────╯                               
-                                                             ━━━━━━━━ 8% 84k   38% cache   $0.25    / commands   ? help 
+                                                             ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 

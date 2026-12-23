@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 
 use crate::prompt::popup::{self, Popup};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// The word being written at the caret when it starts with `@`: where it starts, in characters, and what
 /// follows the sign.
@@ -81,6 +81,7 @@ pub(super) fn draw(buf: &mut Buffer, prompt: Rect, state: &mut AppState, pal: Pa
     }
     let popup = Popup {
         title: "files",
+        hue: Hue::Warn,
         rows: found.into_iter().map(|path| (path, "")).collect(),
         picked: state.view.slash_pick,
         names: 0,

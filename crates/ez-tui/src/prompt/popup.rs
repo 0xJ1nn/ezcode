@@ -3,8 +3,8 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{ScrollMetrics, clip, fill, pad, put_segs, put_str, rounded_box, scrollbar};
-use crate::theme::Palette;
+use crate::kit::{Depth, Pane, ScrollMetrics, clip, pad, put_segs, scrollbar, select_row};
+use crate::theme::{Hue, Palette};
 
 /// Rows shown at once; the rest scrolls.
 const ROWS: usize = 8;
@@ -12,6 +12,8 @@ const ROWS: usize = 8;
 /// What the list holds.
 pub(super) struct Popup<'a> {
     pub title: &'a str,
+    /// Its colour.
+    pub hue: Hue,
     /// Name and what it is.
     pub rows: Vec<(&'a str, &'a str)>,
     pub picked: usize,
@@ -33,15 +35,15 @@ pub(super) fn draw(buf: &mut Buffer, prompt: Rect, popup: &Popup<'_>, pal: Palet
     let place = format!("{} of {count}", picked + 1);
     let title = [(popup.title, pal.ink_bold())];
     let pane = Rect::new(x, y, width, rows as u16 + 2);
-    rounded_box(buf, pane, pal.line(), pal.ink(), &title, &[(&place, pal.line())]);
+    let right = [(place.as_str(), pal.line())];
+    let list = Pane::new(popup.hue, &title).right(&right).depth(Depth::Raised);
+    list.draw(buf, pane, pal);
     let mut places = Vec::new();
     for (row, (index, (name, note))) in (y + 1..).zip(popup.rows.iter().enumerate().skip(first).take(rows)) {
         let line = Rect::new(x + 1, row, width - 2, 1);
         let on = index == picked;
-        let surface = if on { pal.s2 } else { pal.bg };
         if on {
-            fill(buf, line, pal.text().bg(surface));
-            put_str(buf, x + 1, row, 1, "›", pal.acc_bold().bg(surface));
+            select_row(buf, line.x, row, line.width, pal);
         }
         let room = usize::from(width.saturating_sub(4));
         let name = if note.is_empty() {
@@ -54,7 +56,7 @@ pub(super) fn draw(buf: &mut Buffer, prompt: Rect, popup: &Popup<'_>, pal: Palet
         } else {
             (pal.cyan(), pal.dim())
         };
-        let segs = [(name, styles.0.bg(surface)), ((*note).to_owned(), styles.1.bg(surface))];
+        let segs = [(name, styles.0), ((*note).to_owned(), styles.1)];
         put_segs(buf, x + 2, row, width.saturating_sub(4), &segs);
         places.push((line, index));
     }

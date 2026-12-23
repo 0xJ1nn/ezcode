@@ -3,10 +3,10 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{fmt_short, put_str, rounded_box};
+use crate::kit::{Pane, fmt_short, put_str};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Renders the `ez doctor` screen showing terminal and setup check results.
 pub fn draw_doctor(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
@@ -18,13 +18,10 @@ pub fn draw_doctor(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         state,
         pal,
     );
-    let inner = rounded_box(
+    let inner = Pane::new(Hue::Ok, &[("doctor", pal.ink_bold())]).draw(
         buf,
         Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("doctor", pal.ink_bold())],
-        &[],
+        pal,
     );
     if state.doctor_rows.is_empty() {
         put_str(

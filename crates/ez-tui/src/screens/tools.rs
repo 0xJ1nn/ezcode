@@ -4,23 +4,18 @@ use ez_motion::ALL;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{put_center, put_right, put_str, render_motion_frame, rounded_box};
+use crate::kit::{Depth, Pane, put_center, put_right, put_str, render_motion_frame};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Renders token, cache-hit, and cost usage metrics.
 pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
     draw_keys(buf, area, &[("esc", "back", "key:back")], state, pal);
-    let inner = rounded_box(
-        buf,
-        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("usage", pal.ink_bold())],
-        &[("session", pal.ink_bold())],
-    );
+    let inner = Pane::new(Hue::Ok, &[("usage", pal.ink_bold())])
+        .right(&[("session", pal.ink_bold())])
+        .draw(buf, Rect::new(area.x, area.y + 1, area.width, area.height - 2), pal);
     let total_in = state.view.usage.input_tokens;
     let total_out = state.view.usage.output_tokens;
     let cache = state.view.usage.cache_read_tokens;
@@ -74,14 +69,9 @@ pub fn draw_loaders(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         pal,
     );
     let count = format!("{} loaders", ALL.len());
-    let inner = rounded_box(
-        buf,
-        Rect::new(area.x, area.y + 1, area.width, area.height - 2),
-        pal.line(),
-        pal.ink(),
-        &[("loaders", pal.ink_bold())],
-        &[(&count, pal.dim())],
-    );
+    let inner = Pane::new(Hue::Cyan, &[("loaders", pal.ink_bold())])
+        .right(&[(&count, pal.dim())])
+        .draw(buf, Rect::new(area.x, area.y + 1, area.width, area.height - 2), pal);
     let tw = 34_u16;
     let th = 14_u16;
     let cols = (inner.width / tw).max(1);
@@ -92,14 +82,14 @@ pub fn draw_loaders(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         let x = inner.x + col * tw;
         let y = inner.y + row * th;
         let sel = idx == (state.selected % ALL.len());
-        let tile = rounded_box(
-            buf,
-            Rect::new(x, y, tw.saturating_sub(1), th.saturating_sub(1)),
-            if sel { pal.acc() } else { pal.line() },
-            pal.ink(),
-            &[(loader.label, if sel { pal.acc_bold() } else { pal.ink() })],
-            &[],
-        );
+        let title = [(loader.label, if sel { pal.acc_bold() } else { pal.ink() })];
+        let (hue, depth) = if sel {
+            (Hue::Acc, Depth::Alive)
+        } else {
+            (Hue::Cyan, Depth::Flat)
+        };
+        let place = Rect::new(x, y, tw.saturating_sub(1), th.saturating_sub(1));
+        let tile = Pane::new(hue, &title).depth(depth).draw(buf, place, pal);
         let frame = (loader.frame)(state.tick_ms, tile.width.min(30), tile.height.min(11));
         render_motion_frame(buf, tile.x, tile.y, &frame, pal);
         put_right(

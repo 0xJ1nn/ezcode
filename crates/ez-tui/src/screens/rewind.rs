@@ -75,12 +75,11 @@ fn draw_turns(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
     for (row, (index, number, label)) in (0_u16..).zip(rows) {
         let y = area.y + 1 + row;
         let picked = index == state.selected;
-        let on = |style: ratatui::style::Style| if picked { style.bg(pal.s2) } else { style };
         if picked {
             select_row(buf, area.x, y, area.width, pal);
         }
         let room = usize::from(area.width.saturating_sub(6));
-        let segs = [(number, on(pal.dim())), (clip(&label, room), on(pal.ink()))];
+        let segs = [(number, pal.dim()), (clip(&label, room), pal.ink())];
         put_segs(buf, area.x + 1, y, area.width.saturating_sub(1), &segs);
         state.add_hit(Rect::new(area.x, y, area.width, 1), format!("rewind:{index}"));
     }

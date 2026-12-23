@@ -1,4 +1,4 @@
- ›ez  ~/checkout                                                                                                        
+  ›ez   ~/checkout                                                                                                      
                                                                          ╭────────────────────────────────────────────╮ 
                                                                          │ ✓ pick a model first                       │ 
                                                                          │   your message waits in the prompt         │ 
@@ -7,7 +7,7 @@
       ╭─ model › models ───────────────────────────────────────────────────────────────────────────── esc close ─╮      
       │  sets   models   providers                                                                               │      
       │                                                                                                          │      
-      │ ▕ acme swi▌ ▏  1 found                                                                                   │      
+      │   acme swi▌                                   1 found                                                    │      
       │                                                                                                          │      
       │ › swift-9                                      acme                                                free  │      
       │                                                                                                          │      

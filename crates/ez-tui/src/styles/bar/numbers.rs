@@ -3,9 +3,10 @@
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::kit::{fmt_percent, fmt_short, meter_segs, put_str};
+use crate::kit::{fmt_percent, fmt_short, gauge, put_str};
 use crate::store::AppState;
 use crate::styles::DrawCtx;
+use crate::theme::Hue;
 
 const CONTEXT: &str = "header:ctx";
 const USAGE: &str = "stage:cost";
@@ -49,7 +50,7 @@ fn build(ctx: &DrawCtx, state: &AppState, level: u8) -> Vec<Part> {
     if level < 5 && used > 0 {
         let share = state.context_share();
         if let (Some(share), true) = (share, level < 2) {
-            let meter = meter_segs(share, 8, pal);
+            let meter = gauge(share, 8, &[Hue::Acc, Hue::Vio, Hue::Rose, Hue::Err], pal);
             parts.extend(meter.into_iter().map(|(text, style)| (text, style, Some(CONTEXT))));
             parts.push((" ".to_owned(), pal.text(), Some(CONTEXT)));
         }

@@ -235,9 +235,9 @@ impl Palette {
         }
     }
 
-    /// Style for text in `color` on the canvas.
+    /// Style for text in `color`, on whatever surface is under it.
     pub const fn fg(self, color: Color) -> Style {
-        Style::new().fg(color).bg(self.bg)
+        Style::new().fg(color)
     }
 
     /// Style for body text.

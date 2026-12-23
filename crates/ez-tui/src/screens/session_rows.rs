@@ -2,9 +2,8 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
 
-use crate::kit::{age, clip, fill, put_right, put_str, tilde};
+use crate::kit::{age, clip, put_right, put_str, select_row, tilde};
 use crate::store::{AppState, SavedSession};
 use crate::styles::tabs::mark;
 use crate::theme::Palette;
@@ -30,21 +29,12 @@ pub(super) fn draw_row(
     picked: bool,
     pal: Palette,
 ) {
-    let on = |style: Style| if picked { style.bg(pal.s2) } else { style };
     if picked {
-        fill(buf, row, pal.text().bg(pal.s2));
-        put_str(buf, row.x, row.y, 1, "›", on(pal.acc_bold()));
+        select_row(buf, row.x, row.y, row.width, pal);
     }
     let open = state.sessions_open().find(|view| view.id == saved.id);
     let (sign, hue) = open.map_or(('·', crate::theme::Hue::Line), |view| mark(state, view));
-    put_str(
-        buf,
-        row.x + 1,
-        row.y,
-        1,
-        &sign.to_string(),
-        on(pal.fg(pal.hue_color(hue))),
-    );
+    put_str(buf, row.x + 1, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
 
     let when = match open {
         Some(view) if view.needs_you() => ("needs you".to_owned(), pal.acc()),
@@ -60,16 +50,13 @@ pub(super) fn draw_row(
     };
     let mut meta = match detail {
         Detail::Age => Vec::new(),
-        Detail::Folder => vec![(format!("{folder}  "), on(pal.line()))],
-        Detail::Turns => vec![
-            (format!("{folder}  "), on(pal.line())),
-            (format!("{turns}  "), on(pal.dim())),
-        ],
+        Detail::Folder => vec![(format!("{folder}  "), pal.line())],
+        Detail::Turns => vec![(format!("{folder}  "), pal.line()), (format!("{turns}  "), pal.dim())],
     };
-    meta.push((when.0, on(when.1)));
+    meta.push((when.0, when.1));
     let used: usize = meta.iter().map(|(text, _)| text.chars().count()).sum();
     let room = usize::from(row.width).saturating_sub(used + 5);
     let ink = if picked { pal.ink_bold() } else { pal.text() };
-    put_str(buf, row.x + 3, row.y, row.width, &clip(&saved.title, room), on(ink));
+    put_str(buf, row.x + 3, row.y, row.width, &clip(&saved.title, room), ink);
     put_right(buf, row.right().saturating_sub(1), row.y, &meta);
 }

@@ -4,13 +4,11 @@ use ez_protocol::FileKind;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{
-    ScrollMetrics, button, fill, put_center, put_right, put_segs, put_str, rounded_box, scrollbar, select_row,
-};
+use crate::kit::{Pane, ScrollMetrics, button, fill, put_center, put_right, put_segs, put_str, scrollbar, select_row};
 use crate::screens::diff_rows_view::{ScreenRow, lay_out};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::{AppState, FileDiff};
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 /// Cells the list of files takes.
 const LIST: u16 = 34;
@@ -27,7 +25,7 @@ pub fn draw_diff(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
     );
     let body = Rect::new(area.x, area.y + 1, area.width, area.height - 2);
     if state.view.changes.files.is_empty() {
-        rounded_box(buf, body, pal.line(), pal.ink(), &[("changes", pal.ink_bold())], &[]);
+        Pane::new(Hue::Warn, &[("changes", pal.ink_bold())]).draw(buf, body, pal);
         let y = body.y + body.height / 2;
         put_center(buf, body.x, body.width, y - 1, &[("No changes yet.", pal.ink())]);
         let hint = "Edits show here as they happen.";
@@ -47,14 +45,15 @@ fn draw_list(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     let count = format!(" · {}", changes.files.len());
     let approved = format!("{} of {} approved", changes.approved.len(), changes.files.len());
     let title = [("files", pal.ink_bold()), (&count, pal.dim())];
-    let inner = rounded_box(buf, area, pal.line(), pal.ink(), &title, &[(&approved, pal.dim())]);
+    let inner = Pane::new(Hue::Warn, &title)
+        .right(&[(&approved, pal.dim())])
+        .draw(buf, area, pal);
     let view = usize::from(inner.height.saturating_sub(2)).max(1);
     let first = changes.open.saturating_sub(view - 1);
     let mut hits = Vec::new();
     for (row, (index, entry)) in (0_u16..).zip(changes.files.iter().enumerate().skip(first).take(view)) {
         let y = inner.y + 1 + row;
         let open = index == changes.open;
-        let on = |style: ratatui::style::Style| if open { style.bg(pal.s2) } else { style };
         if open {
             select_row(buf, inner.x, y, inner.width, pal);
         }
@@ -66,16 +65,16 @@ fn draw_list(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
         };
         let counts = counts(entry);
         let room = usize::from(inner.width).saturating_sub(counts.chars().count() + 6);
-        put_str(buf, inner.x + 1, y, 1, sign, on(hue));
+        put_str(buf, inner.x + 1, y, 1, sign, hue);
         put_str(
             buf,
             inner.x + 3,
             y,
             inner.width,
             &path_end(&entry.file.path, room),
-            on(pal.ink()),
+            pal.ink(),
         );
-        put_right(buf, inner.right().saturating_sub(1), y, &[(&counts, on(pal.dim()))]);
+        put_right(buf, inner.right().saturating_sub(1), y, &[(&counts, pal.dim())]);
         hits.push((Rect::new(inner.x, y, inner.width, 1), format!("diff:file:{index}")));
     }
     for (rect, target) in hits {
@@ -117,7 +116,9 @@ fn draw_file(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
         (&counts, pal.dim()),
         (note, pal.warn()),
     ];
-    let inner = rounded_box(buf, area, pal.line(), pal.ink(), &title, &[(&place, pal.dim())]);
+    let inner = Pane::new(Hue::Warn, &title)
+        .right(&[(&place, pal.dim())])
+        .draw(buf, area, pal);
     for (row, y) in rows.iter().skip(top).take(view).zip(inner.y + 1..) {
         draw_row(buf, Rect::new(inner.x + 1, y, width as u16, 1), row);
     }

@@ -4,13 +4,13 @@ use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{button, put_center, put_right, put_segs, put_str, render_motion_frame, rounded_box};
+use crate::kit::{Pane, button, put_center, put_right, put_segs, put_str, render_motion_frame};
 use crate::modes;
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{DrawCtx, bar};
-use crate::theme::{Palette, look_label};
+use crate::theme::{Hue, Palette, look_label};
 
 const STEPS: [&str; 7] = ["Look", "Model", "Permissions", "Motion", "Folder", "Import", "Ready"];
 
@@ -174,14 +174,9 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     if area.width >= 110 {
         let pw = area.width * 38 / 100;
         let px = area.x + area.width - pw - 2;
-        let inner = rounded_box(
-            buf,
-            Rect::new(px, area.y + 2, pw, area.height.saturating_sub(4)),
-            pal.line(),
-            pal.ink(),
-            &[("preview", pal.dim())],
-            &[(STEPS[step], pal.dim())],
-        );
+        let inner = Pane::new(Hue::Vio, &[("preview", pal.dim())])
+            .right(&[(STEPS[step], pal.dim())])
+            .draw(buf, Rect::new(px, area.y + 2, pw, area.height.saturating_sub(4)), pal);
         let frame = raised::frame(state.tick_ms, inner.width.min(34), inner.height.min(12));
         render_motion_frame(buf, inner.x + 1, inner.y + 1, &frame, pal);
     }

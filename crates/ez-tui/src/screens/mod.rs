@@ -39,7 +39,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     state.viewport_width = area.width;
     state.viewport_height = area.height;
     let pal = Palette::for_look(state.look);
-    fill(buf, area, pal.ink());
+    fill(buf, area, pal.canvas());
     match state.screen {
         Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
         Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),

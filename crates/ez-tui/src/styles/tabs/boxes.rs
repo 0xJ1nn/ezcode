@@ -3,7 +3,7 @@
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::kit::{put_str, rounded_box};
+use crate::kit::{fill, frame, put_str};
 use crate::styles::DrawCtx;
 use crate::styles::tabs::{Tab, TabEdge, TabLook};
 
@@ -35,7 +35,9 @@ impl TabLook for Boxes {
         let pal = ctx.pal;
         let edge = if tab.cur { pal.acc() } else { pal.rule() };
         let width = self.size(tab);
-        rounded_box(ctx.buf, Rect::new(tab.x, tab.y, width, 3), edge, pal.ink(), &[], &[]);
+        let area = Rect::new(tab.x, tab.y, width, 3);
+        fill(ctx.buf, area, pal.canvas());
+        frame(ctx.buf, area, edge);
         let mark_style = pal.fg(pal.hue_color(tab.mark_hue));
         let mut glyph = [0u8; 4];
         put(ctx, tab.x + 1, tab.y + 1, tab.mark.encode_utf8(&mut glyph), mark_style);

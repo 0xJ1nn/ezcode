@@ -5,10 +5,10 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
 use crate::commands::{CommandSpec, filter_commands};
-use crate::kit::{dim_backdrop, fill, pad, put_center, put_segs, put_str, rounded_box};
+use crate::kit::{Depth, Pane, dim_backdrop, field, pad, put_center, put_segs, put_str};
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
-use crate::theme::Palette;
+use crate::theme::{Hue, Palette};
 
 const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
@@ -45,14 +45,10 @@ pub fn draw_help(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
     let bh = 34_u16.min(area.height.saturating_sub(2)).max(10);
     let bx = area.x + area.width.saturating_sub(bw) / 2;
     let by = area.y + area.height.saturating_sub(bh) / 2;
-    let inner = rounded_box(
-        buf,
-        Rect::new(bx, by, bw, bh),
-        pal.ink(),
-        pal.ink(),
-        &[("help", pal.ink_bold())],
-        &[("esc", pal.ink_bold()), (" close", pal.dim())],
-    );
+    let inner = Pane::new(Hue::Vio, &[("help", pal.ink_bold())])
+        .right(&[("esc", pal.ink_bold()), (" close", pal.dim())])
+        .depth(Depth::Raised)
+        .draw(buf, Rect::new(bx, by, bw, bh), pal);
     let d = Rect::new(inner.x + 1, inner.y, inner.width.saturating_sub(2), inner.height);
     let tab = state.tab % 2;
     let mut tx = d.x;
@@ -80,32 +76,13 @@ pub fn draw_help(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
 fn draw_commands(buf: &mut Buffer, d: Rect, state: &mut AppState, pal: Palette) {
     let field_w = 44u16.min(d.width);
     let fy = d.y + 3;
-    if pal.look == ez_core::Look::Term16 {
-        put_str(buf, d.x, fy, 1, "▕", pal.line());
-        if field_w > 1 {
-            put_str(buf, d.x + field_w - 1, fy, 1, "▏", pal.line());
-        }
-    } else {
-        fill(buf, Rect::new(d.x, fy, field_w, 1), pal.text().bg(pal.s3));
-    }
-    if state.query.is_empty() {
-        if field_w > 4 {
-            put_str(
-                buf,
-                d.x + 3,
-                fy,
-                field_w.saturating_sub(4),
-                "search commands",
-                pal.dim(),
-            );
-        }
-    } else {
-        put_str(buf, d.x + 2, fy, field_w.saturating_sub(4), &state.query, pal.ink());
-    }
-    let cursor_x = d.x + 2 + state.query.chars().count() as u16;
-    if cursor_x < d.x + field_w.saturating_sub(1) {
-        put_str(buf, cursor_x, fy, 1, "▌", pal.acc());
-    }
+    field(
+        buf,
+        Rect::new(d.x, fy, field_w, 1),
+        &state.query,
+        "search commands",
+        pal,
+    );
     let list = filter_commands(&state.query);
     if list.is_empty() {
         let msg = format!("No command matches “{}”.", state.query);

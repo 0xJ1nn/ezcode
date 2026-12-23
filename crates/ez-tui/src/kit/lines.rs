@@ -2,7 +2,7 @@
 
 use ratatui::style::{Color, Style};
 
-use crate::kit::frame::FrameRow;
+use crate::kit::framed::FrameRow;
 
 /// A styled run of text on one row.
 pub type Segs = Vec<(String, Style)>;
