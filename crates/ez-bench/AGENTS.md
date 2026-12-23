@@ -2,6 +2,28 @@
 
 Layer 3, the benchmark harness measuring real startup time, frame render latency, memory footprint, and side-by-side comparisons against installed coding CLIs.
 
+## Two commands
+
+- `ez-bench [path to ez]` measures start time, memory and frame times.
+- `ez-bench tasks` gives the tasks in `tasks/` to `ez`, Claude Code, Codex and opencode, and reports for each run whether it passed, its time, requests, tokens and cost. `ez-bench tasks --help` lists the options. It needs the sandbox of macOS.
+
+What makes the tools comparable:
+
+- A proxy on this computer (`proxy.rs`) stands between each tool and the provider. It sets the same model in every request, counts the tokens, and is the only part that has the API key.
+- Each run has a folder of its own, with a fresh copy of the task and an empty home folder. Each tool has its default settings, apart from the model, the provider and the permission to act without asking.
+- The tool cannot write outside that folder, read the home folder of the user, the tasks or other runs, or reach the network apart from the proxy. The tests are copied in when the tool has ended.
+
+## A task
+
+`tasks/<name>/` has the file names of a [Harbor](https://www.harborframework.com/docs/tasks) task:
+
+- `instruction.md`: what the tool is asked. It says everything the tests check.
+- `environment/`: the files the tool starts with.
+- `solution/solve.sh`: solves the task.
+- `tests/test.sh`: ends with exit code 0 when the task is solved. Unlike in Harbor, both scripts run in the work folder.
+
+`ez-bench tasks --check` uses no model. It fails when the tests of a task pass before the solution, or fail after it.
+
 ## Belongs here
 
 - Real measurements against compiled release binaries and installed comparison tools.

@@ -1,4 +1,11 @@
-//! Measures real cold-start time, peak RSS memory, and TUI render latency for `ez` and peers.
+//! Measures real cold-start time, peak RSS memory, and TUI render latency for `ez` and peers. With `tasks`,
+//! gives them the same coding tasks instead.
+
+mod options;
+mod proxy;
+mod tasks;
+mod tools;
+mod usage;
 
 use std::process::{Command, ExitCode};
 use std::time::Instant;
@@ -16,6 +23,15 @@ struct Sample {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|first| first == "tasks") {
+        return match tasks::run(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("ez-bench: {error:#}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let ez_bin = args.first().cloned().unwrap_or_else(|| "ez".to_owned());
 
     println!("ez-bench (real measurements, {RUNS} runs each)");
@@ -59,7 +75,7 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn which(bin: &str) -> Option<String> {
+pub(crate) fn which(bin: &str) -> Option<String> {
     if bin.contains('/') && std::path::Path::new(bin).is_file() {
         return Some(bin.to_owned());
     }

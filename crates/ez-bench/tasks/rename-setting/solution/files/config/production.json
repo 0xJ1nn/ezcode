@@ -1,0 +1,1 @@
+{ "feeds": ["https://example.com/a.xml", "https://example.com/b.xml"], "retries": 4, "timeout": 2.5 }
