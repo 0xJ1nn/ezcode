@@ -67,12 +67,13 @@ version and date, and its text becomes the GitHub release notes.
 - The mode and the model sit in the prompt's bottom edge, on Home too, and the mode menu opens just above them. The other bar styles are still in Settings. (#164)
 - `ez` takes less room: about a quarter less memory in use, less than half right after the daily model list is read, and a program file a third smaller. (#166)
 - A waiting `ez` uses no CPU, new text shows up twice as often, fast scrolling no longer piles up, and a frame is never shown half drawn. (#168)
-- The screen has light and colour: panes in their own hue, lit from the top, a light running around the conversation while `ez` works, lit tabs, rows, keys and gauges. `ez mono` and 16 colours stay plain. (#170)
+- The screen has light and colour: panes with an edge and a name in their own hue on a plain background, a light running around the conversation while `ez` works, lit tabs, rows, keys and gauges. `ez mono` and 16 colours stay plain. (#170)
 - Steps, changes, code, questions and errors in a session have their own colours: named steps, code colours in changed lines, squares for what was added and removed, and a light on what is running. (#172)
 - The right panel shows how fast the model writes, as a number and a graph, a gauge for the to-do list, and what was added and removed in each file. (#173)
 - Usage, Context, Doctor, Sessions, Providers, Settings and the model list are full pages: tokens, cache, time and cost turn by turn, what fills the context and which files, checks by group, where a session stands, and prices as gauges. (#176)
 - On the Sessions screen alt+f forks and alt+x deletes, after asking once more, and every button there works with a click. A very small window no longer ends `ez`. (#176)
 - Frames are sent with fewer bytes, which helps over a slow connection. (#178)
 - Times from a minute up read in minutes, such as `5m 4s`. (#180)
+- Pages and panels stand on a plain background, as Home does; only their elements have colour. (#182)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

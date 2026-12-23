@@ -1,13 +1,12 @@
 //! A pane: a rounded hairline with its name set into the top edge.
 //!
-//! In a look with light a pane has a hue. It colours the hairline, sits under the name, and lights the pane from its
-//! top edge. Every other look keeps a plain frame.
+//! In a look with light a pane has a hue, which colours the hairline and sits under the name. The inside is the
+//! plain canvas in every look.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::kit::light::glow;
 use crate::kit::{fill, put_right, put_segs, put_str};
 use crate::theme::{Hue, Palette};
 
@@ -34,8 +33,6 @@ pub struct Pane<'a> {
     pub title: &'a [(&'a str, Style)],
     /// Words at the right of the top edge.
     pub right: &'a [(&'a str, Style)],
-    /// The strength of its light. `None` picks it from the depth.
-    pub glow: Option<f32>,
 }
 
 impl<'a> Pane<'a> {
@@ -46,7 +43,6 @@ impl<'a> Pane<'a> {
             depth: Depth::Flat,
             title,
             right: &[],
-            glow: None,
         }
     }
 
@@ -68,8 +64,6 @@ impl<'a> Pane<'a> {
         let edge = self.edge(pal);
         let inner = Rect::new(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
         fill(buf, area, pal.canvas());
-        let light = if self.depth == Depth::Raised { 0.17 } else { 0.13 };
-        glow(buf, inner, self.hue, self.glow.unwrap_or(light), pal);
         frame(buf, area, edge);
         if area.width > 6 {
             self.words(buf, area, pal);

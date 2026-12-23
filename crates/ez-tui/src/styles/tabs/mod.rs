@@ -10,7 +10,7 @@ use ez_core::TabsStyle;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{clip, fill, put_str, spin_glyph, wash};
+use crate::kit::{clip, fill, put_str, spin_glyph};
 use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
@@ -189,13 +189,6 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         tab.len = tab.text.chars().count() as u16;
     }
     fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.canvas());
-    wash(
-        ctx.buf,
-        Rect::new(x, y, width, 1),
-        (Hue::Vio, 0.1),
-        (Hue::Acc, 0.04),
-        ctx.pal,
-    );
     let mut cx = x + 2;
     let mut hidden = 0usize;
     for tab in &mut tabs {

@@ -51,11 +51,7 @@ impl Tile<'_> {
     /// Draws the tile.
     pub fn draw(&self, buf: &mut Buffer, area: Rect, pal: Palette) {
         let title = [(self.title, pal.ink_bold())];
-        let pane = Pane {
-            glow: Some(0.2),
-            ..Pane::new(self.hue, &title)
-        };
-        let inner = pane.draw(buf, area, pal);
+        let inner = Pane::new(self.hue, &title).draw(buf, area, pal);
         let width = inner.width.saturating_sub(2);
         let words = [(self.value, pal.ink_bold()), ("  ", pal.text()), (self.unit, pal.dim())];
         put_segs(buf, inner.x + 1, inner.y, width, &words);

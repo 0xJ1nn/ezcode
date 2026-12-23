@@ -115,10 +115,7 @@ fn draw_providers(buf: &mut Buffer, area: Rect, providers: &[(String, &str)], st
 fn draw_picked(buf: &mut Buffer, area: Rect, (name, how): (&str, &str), state: &mut AppState, pal: Palette) {
     let title = [(name, pal.ink_bold())];
     let right = [(how, pal.dim())];
-    let pane = Pane {
-        glow: Some(0.2),
-        ..Pane::new(provider_hue(name), &title).right(&right)
-    };
+    let pane = Pane::new(provider_hue(name), &title).right(&right);
     let inner = pane.draw(buf, area, pal);
     let width = inner.width.saturating_sub(2);
     let local = name == "ollama";
