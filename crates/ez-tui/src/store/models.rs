@@ -1,6 +1,7 @@
 //! Which models and providers there are to pick from.
 
 use ez_models::{Catalog, ModelEntry, local_address};
+use ez_protocol::{Event, MemberState};
 
 use crate::input::actions::PROVIDERS;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
@@ -92,6 +93,29 @@ impl AppState {
             // Something else is being written there by now, so it waits in the queue.
             view.queued.push(text.clone());
             self.push_action(UiAction::Session(id.to_owned(), SessionAction::Queue(text)));
+        }
+    }
+
+    /// Asks for the key a session needs. Whoever is busy elsewhere finds the reason in the session instead.
+    pub fn needs_key(&mut self, session_id: String, provider: &str, message: String) {
+        let place = self.providers().iter().position(|(name, _)| name == provider);
+        match place {
+            Some(place) if self.view.id == session_id && self.screen == Screen::Session => {
+                self.screen = Screen::Login;
+                self.selected = place;
+                self.login_input.clear();
+                self.login_editing = true;
+                self.key_awaited = true;
+                self.look_for_keys();
+                self.toast = None;
+                // Sending began a turn, and there will be none.
+                self.view.member_state = MemberState::Idle;
+            }
+            _ => self.apply_event(Event::SessionError {
+                session_id,
+                message,
+                retryable: false,
+            }),
         }
     }
 

@@ -139,6 +139,15 @@ pub enum UiUpdate {
     Skills(Option<String>, Vec<(String, String)>),
     /// A message the session with this id could not send.
     GiveBack(String, String),
+    /// The session with this id needs a key for its provider.
+    NoKey {
+        /// The session's id.
+        session_id: String,
+        /// The provider it has no key for.
+        provider: String,
+        /// The same, as the session says it when there is no place to ask for the key.
+        message: String,
+    },
     /// The image on the clipboard, saved to this file. Said by the window's own process.
     #[serde(skip)]
     PastedImage(String),

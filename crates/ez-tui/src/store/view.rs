@@ -25,6 +25,8 @@ pub struct SessionView {
     pub title: String,
     /// Active model identifier.
     pub model: ModelId,
+    /// The model before the one picked here, until the session has switched.
+    pub switched_from: Option<ModelId>,
     /// Active permission mode (`Ask` or `Build`).
     pub mode: PermissionMode,
     /// Current status of the solo session runner.
@@ -113,6 +115,7 @@ impl SessionView {
             branch: None,
             title: UNTITLED.to_owned(),
             model,
+            switched_from: None,
             mode,
             member_state: MemberState::Idle,
             context_tokens: 0,

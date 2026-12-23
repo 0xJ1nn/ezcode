@@ -86,7 +86,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Enter => handle_enter(state, Send::by_choice(state.while_working)[0]),
         KeyCode::Char(ch) => {
             if is_text_filter_screen(state) {
-                state.query.push(ch);
+                search(state, &ch.to_string());
             } else {
                 state.insert_input(&ch.to_string());
                 ask_for_files(state);
@@ -327,9 +327,17 @@ fn handle_enter(state: &mut AppState, how: Send) {
 }
 
 fn is_text_filter_screen(state: &AppState) -> bool {
-    matches!(state.screen, Screen::Palette | Screen::Sessions)
-        || (state.screen == Screen::Models && state.tab % 3 == 1)
+    matches!(state.screen, Screen::Palette | Screen::Sessions | Screen::Models)
         || (state.screen == Screen::Keys && state.tab == 0)
+}
+
+/// Adds to what is searched for. In the model picker that is always a model, whatever tab is open.
+fn search(state: &mut AppState, text: &str) {
+    if state.screen == Screen::Models && state.tab % 3 != 1 {
+        state.tab = 1;
+        state.selected = 0;
+    }
+    state.query.push_str(text);
 }
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
@@ -350,7 +358,7 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
     }
     if is_text_filter_screen(state) {
         let single_line: String = normalized.chars().filter(|ch| *ch != '\n').collect();
-        state.query.push_str(&single_line);
+        search(state, &single_line);
         return;
     }
     match dropped_images(&normalized) {

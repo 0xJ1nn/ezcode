@@ -216,7 +216,8 @@ impl SessionView {
             Event::FilesChanged { files, .. } => self.files = files,
             Event::ReplyKept { .. } => {}
             Event::ModelSwitched { model, .. } => {
-                let notice = switch_model(&self.model, &model, self.usage.cache_read_tokens);
+                let from = self.switched_from.take().unwrap_or_else(|| self.model.clone());
+                let notice = switch_model(&from, &model, self.usage.cache_read_tokens);
                 self.model = model;
                 self.transcript.push(TranscriptItem::Notice {
                     mark: Mark::Switch,
