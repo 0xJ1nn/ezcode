@@ -56,6 +56,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez -p` prints one reply and exits. `ez --json` prints events, one JSON object per line. (#91)
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
+- On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
