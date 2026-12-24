@@ -52,6 +52,20 @@ fn help_doctor_and_schema_exit_zero() {
 }
 
 #[test]
+fn a_terminal_that_reports_no_24_bit_colour_gets_the_way_to_use_its_own() -> Result<(), String> {
+    for (colours, helped) in [("", true), ("truecolor", false)] {
+        let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+            .arg("doctor")
+            .env("COLORTERM", colours)
+            .output()
+            .map_err(|error| error.to_string())?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(said.contains("ez --look term16"), helped, "{colours:?} said {said}");
+    }
+    Ok(())
+}
+
+#[test]
 fn unknown_argument_exits_two() {
     let bad = ez(&["--not-a-flag"]);
     assert!(bad.is_ok_and(|(_, err, code)| code == Some(2) && err.contains("unknown argument")));
