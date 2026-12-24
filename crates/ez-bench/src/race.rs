@@ -28,10 +28,10 @@ const METHOD: &str = "Each start is timed from the launch in a new 120x40 termin
     since the launch, is on the screen. Each start has a letter of its own, so unsent text that a tool kept does not \
     count. The tools take turns in a new random order each round. Each has a home folder of its own with its setup \
     finished, an empty project folder, a provider that cannot be reached and automatic updates off, and was started \
-    once before. ezCODE and opencode have another window open, so that their background servers are running, except \
-    where the server is stopped before each start. Memory is the footprint of all processes of a tool 8 s after its \
-    first screen, its background server included. Disk is the program, or the npm package with its dependencies; \
-    Node.js itself is not counted.";
+    once before for 8 s. ezCODE and opencode have another window open, so that their background servers are running, \
+    except where the server is stopped before each start. Memory is the footprint of all processes of a tool 8 s \
+    after its first screen, its background server included. Disk is the program, or the npm package with its \
+    dependencies; Node.js itself is not counted.";
 
 struct Runner {
     contender: Contender,
@@ -126,14 +126,17 @@ fn measure(runners: &mut [Runner]) -> Result<()> {
 
 fn take_turns(runners: &mut [&mut Runner]) -> Result<()> {
     let order = RandomState::new();
-    // The first start of a tool makes its files, so it does not count.
+    // The first start of a tool makes its files and may download what it needs, so it gets time and does not count.
     for round in 0..=ROUNDS {
         runners.sort_by_key(|runner| order.hash_one((round, runner.contender.name)));
         for runner in runners.iter_mut() {
-            let (_, time) = open(runner)?;
-            if round > 0 {
+            let (terminal, time) = open(runner)?;
+            if round == 0 {
+                std::thread::sleep(SETTLE);
+            } else {
                 runner.starts.push(time);
             }
+            drop(terminal);
             if runner.contender.alone {
                 runner.contender.stop_server()?;
             }
