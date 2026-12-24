@@ -13,6 +13,7 @@ use ez_models::{
 use ez_protocol::{Event, ModelId};
 use ez_tools::{Environment, NO_CLIENT};
 use futures_core::Stream;
+use tokio::sync::oneshot;
 
 /// A provider ready to answer, and what its model can do.
 pub(crate) struct Connected {
@@ -88,12 +89,27 @@ impl fmt::Display for NoKey {
 
 impl std::error::Error for NoKey {}
 
-/// Connects the provider of `model`, with the keys in `env` or the keychain.
+/// The key of a provider, from the keychain or `env`. The keychain can first ask the user for its password, so
+/// this can take as long as they do.
+pub(crate) async fn find_key(provider: &str, env: &Environment) -> Option<String> {
+    // The servers ez knows on this computer take none.
+    if local_address(provider).is_some() {
+        return None;
+    }
+    let (provider, env) = (provider.to_owned(), env.clone());
+    let (answer, asked) = oneshot::channel();
+    // A thread of its own: a runtime waits for its blocking tasks when it ends, and nobody waits for this.
+    std::thread::spawn(move || answer.send(KeychainStore.resolve_provider_key(&provider, |name| env.get(name))));
+    asked.await.ok().flatten()
+}
+
+/// Connects the provider of `model` with the key [`find_key`] found.
 pub(crate) fn connect(
     model: &ModelId,
     configured: &Configured,
     catalog: &Catalog,
     env: &Environment,
+    key: Option<String>,
 ) -> Result<Connected> {
     let same = configured.model.provider == model.provider;
     let base_url = configured.base_url.as_deref().filter(|_| same);
@@ -106,16 +122,16 @@ pub(crate) fn connect(
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
     Ok(Connected {
-        adapter: adapter(&model.provider, base_url, env)?,
+        adapter: adapter(&model.provider, base_url, env, key)?,
         limits,
     })
 }
 
-fn adapter(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<Adapter> {
+fn adapter(provider: &str, base_url: Option<&str>, env: &Environment, key: Option<String>) -> Result<Adapter> {
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");
     }
-    let key = required_key(provider, base_url, env)?;
+    let key = required_key(provider, base_url, key)?;
     let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
     let refused = |_: reqwest::Error| anyhow!(NO_CLIENT);
     Ok(match provider {
@@ -160,8 +176,8 @@ fn chat_address(provider: &str) -> Option<&'static str> {
     }
 }
 
-fn required_key(provider: &str, base_url: Option<&str>, env: &Environment) -> Result<String> {
-    if let Some(key) = KeychainStore.resolve_provider_key(provider, |name| env.get(name)) {
+fn required_key(provider: &str, base_url: Option<&str>, key: Option<String>) -> Result<String> {
+    if let Some(key) = key {
         return Ok(key);
     }
     let local = local_address(provider).is_some()
@@ -184,12 +200,12 @@ mod tests {
     #[test]
     fn an_unknown_provider_never_gets_another_ones_address() {
         let env = Environment::default();
-        let missing = adapter("nobody-knows-this", None, &env)
+        let missing = adapter("nobody-knows-this", None, &env, None)
             .err()
             .map(|error| error.to_string());
         assert!(missing.is_some_and(|text| text.contains("does not know where nobody-knows-this is")));
-        assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1"), &env).is_ok());
-        assert!(adapter("ollama", None, &env).is_ok());
+        assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1"), &env, None).is_ok());
+        assert!(adapter("ollama", None, &env, None).is_ok());
     }
 
     #[test]
@@ -198,6 +214,7 @@ mod tests {
             "nobody-knows-this",
             Some("https://models.invalid/v1"),
             &Environment::default(),
+            None,
         );
         let missing = refused.err().and_then(|error| error.downcast::<NoKey>().ok());
         assert_eq!(

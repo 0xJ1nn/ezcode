@@ -35,6 +35,9 @@
 <h2 id="key">“No API key for …”</h2>
 <p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>
 
+<h2 id="keyring">“no keyring is running here”</h2>
+<p>On Linux, ez keeps keys in the keyring of your desktop, through <code>secret-tool</code>. A server you reach over ssh often has none. Export the <a href="/docs/models#keys">environment variable</a> of the provider there.</p>
+
 <h2 id="base">“ez does not know where … is”</h2>
 <p>ez has no address for this provider. If its name is misspelled in your config, correct it. If it is a server ez does not know, set <a href="/docs/models#server"><code>base_url</code></a> to the server's address.</p>
 
@@ -53,6 +56,9 @@
 
 <h2 id="mouse">Selecting text with the mouse</h2>
 <p>ez uses the mouse for clicks and scrolling, so dragging does not select text. To select text with the mouse, start ez with <code>ez --no-mouse</code> or set <code>mouse</code> to <code>false</code>.</p>
+
+<h2 id="waiting">“waiting for the OS keychain”</h2>
+<p>Your system's keychain has not answered yet. It may be asking for its password, perhaps in a window behind the terminal. ez goes on when it answers. To stop waiting, press <kbd>esc</kbd>: your message comes back to the prompt.</p>
 
 <h2 id="failed">A turn failed</h2>
 <p>ez shows the reason the provider gave. Type <code>r</code> and press <kbd>enter</kbd> to try again. The session stays usable either way.</p>

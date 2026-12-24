@@ -28,7 +28,7 @@ impl Home {
     pub fn new(name: &str) -> Fallible<Self> {
         let root = std::env::temp_dir().join(format!("ez-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for dir in ["work", "config/ezcode", "cache/ezcode", "state"] {
+        for dir in ["bin", "work", "config/ezcode", "cache/ezcode", "state"] {
             std::fs::create_dir_all(root.join(dir))?;
         }
         let home = Self {
@@ -72,7 +72,8 @@ impl Home {
             ("XDG_CONFIG_HOME", at("config")),
             ("XDG_CACHE_HOME", at("cache")),
             ("XDG_STATE_HOME", at("state")),
-            ("PATH", "/usr/bin:/bin".to_owned()),
+            // Programs a test puts in `bin` come first.
+            ("PATH", format!("{}:/usr/bin:/bin", at("bin"))),
             ("TERM", "xterm-256color".to_owned()),
             // Nothing in a test leaves this computer.
             ("HTTPS_PROXY", "http://127.0.0.1:9".to_owned()),

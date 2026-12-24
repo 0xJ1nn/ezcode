@@ -11,6 +11,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 ### Models
 
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
+- While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
@@ -50,12 +51,16 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A full-screen interface with mouse support, in dark, light, mono and your terminal's own 16 colours. (#170, #172, #176)
 - Tabs, the bottom bar, tokens, steps and thinking each come in several styles, in `/settings`. (#164)
 - A native program of about 10 MB that uses 36 MB of memory with its background server, and no CPU while it waits. (#166, #168, #228)
+- What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 
 ### Scripts and upkeep
 
+- `ez doctor` says what to do in a terminal that does not report 24-bit colour. (#266)
 - `ez -p` prints one reply and exits. `ez --json` prints events, one JSON object per line. (#91)
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
+- On Linux the program is 10 MB for ARM and 13 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
+- On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
