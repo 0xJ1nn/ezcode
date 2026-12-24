@@ -4,26 +4,26 @@ import { DOCS } from "./docs-list.js";
 const GITHUB = "https://github.com/0xJ1nn/ezcode";
 const PLACES = [
 	["This site", [
-		["/home", "the front page", "/"],
+		["/home", "front page", "/"],
 		["/demo", "see it in action", "/#fix"],
 		["/tabs", "a task in every tab", "/#sessions"],
-		["/background", "quit, and it finishes the job", "/#server"],
-		["/layout", "panels, widths and styles", "/#layout"],
+		["/background", "quit, and the work continues", "/#server"],
+		["/layout", "layouts, panels and styles", "/#layout"],
 		["/features", "review, rewind, steering and more", "/#features"],
 		["/speed", "start time, memory and disk, measured", "/#rust"],
-		["/why", "six reasons to use it", "/#why"],
-		["/crew", "for the big jobs, planned for v0.2", "/#crew"],
+		["/why", "six reasons to choose ezCODE", "/#why"],
+		["/crew", "planned for v0.2", "/#crew"],
 		["/desktop", "a native app, planned after the terminal", "/#desktop"],
-		["/faq", "short answers", "/#faq"],
+		["/faq", "frequently asked questions", "/#faq"],
 		["/install", "build it from source", "/#install"],
 	]],
 	["Docs", DOCS.map(([href, , about]) => [href.replace(/\/$/, ""), about, href])],
 	["Project", [
-		["/github", "star it, read the code", GITHUB],
-		["/roadmap", "what ships when", `${GITHUB}/blob/main/docs/roadmap.md`],
-		["/releases", "watch for the first one", `${GITHUB}/releases`],
-		["/sponsor", "keep it going", "https://github.com/sponsors/0xJ1nn"],
-		["/issues", "report a bug or ask for something", `${GITHUB}/issues`],
+		["/github", "source code", GITHUB],
+		["/roadmap", "planned releases", `${GITHUB}/blob/main/docs/roadmap.md`],
+		["/releases", "release notes and downloads", `${GITHUB}/releases`],
+		["/sponsor", "support development", "https://github.com/sponsors/0xJ1nn"],
+		["/issues", "report a bug or request a feature", `${GITHUB}/issues`],
 	]],
 ];
 

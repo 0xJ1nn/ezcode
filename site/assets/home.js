@@ -60,11 +60,11 @@ if (scene) {
 }
 
 const RECORDINGS = {
-	diff: "The diff viewer with two changed files. It switches to two columns, and each file is read and approved.",
-	rewind: "The rewind screen lists each message and shows what would be undone. After the yes, two files and the conversation are back at the start.",
+	diff: "The diff viewer with two changed files. It switches to two columns, and each file is marked as approved.",
+	rewind: "The rewind screen lists each message and shows what would be undone. After confirmation, two files and the conversation return to the start.",
 	steer: "A message sent while the model reviews a folder is read before its next step.",
 	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto, Bypass and back to Ask.",
-	models: "The model picker: ready-made sets, a search across all models, and the list of providers.",
+	models: "The model picker: suggested sets, a search across all models, and the list of providers.",
 	script: "ez -p prints an answer in a shell, and ez --json pipes its events into jq.",
 };
 const picks = [...document.querySelectorAll("[data-pick]")];

@@ -25,20 +25,20 @@
 
 ## What it does
 
-- **A task in every tab.** Fix a bug in one tab while tests get written in the next. Each tab is a session with its own queue, and it shows whether it is working, needs you or is done.
-- **Review every change.** `/diff` goes through the changes file by file. Approve a file, or send it back with a note.
+- **A task in every tab.** Run several sessions side by side, each on its own task and with its own queue. Every tab shows whether its session is working, needs your input or is done.
+- **Review every change.** `/diff` goes through the changes file by file. Tick off what you have checked, or tell the model what to change.
 - **Rewind files and chat together.** Pick an earlier message, and the conversation and your project's files go back to it, including what a command changed. [What rewind covers](https://get-ezcode.pages.dev/docs/sessions#rewind)
-- **Steer it while it works.** Queue your next message, slip it in before the next step, or stop the step and say it now.
-- **Quit, and it finishes the job.** If you quit during a task, `ez` asks whether to finish it in the background or stop it. The result is there when you open the project again.
-- **You set how much it may do.** Four modes run from Ask, which checks with you before each change, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox by default. [Modes and approvals](https://get-ezcode.pages.dev/docs/modes)
-- **Any model, with your own key.** Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock. Ollama and LM Studio for local models, or any server that speaks the OpenAI chat format. Switch in the middle of a session.
-- **Straight to your provider.** Prompts and code go directly to the provider you chose, and with a local model they stay on your machine. There is no account and no telemetry. [Every address it contacts](https://get-ezcode.pages.dev/docs/privacy)
-- **Keeps your setup.** It reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot, and the skills you have in Claude Code, opencode or Cursor.
-- **Works in scripts.** `ez -p` prints one reply and exits. `ez --json` streams events, one JSON object per line.
+- **Steer a running task.** Queue a message for later, have it read before the next step, or interrupt the current step.
+- **Quit, and the work continues.** If you quit during a task, `ez` asks whether to finish it in the background or stop it. The result is there the next time you open `ez` in that project.
+- **Set the permissions.** Four modes range from Ask, which requests approval for each change, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox by default. [Modes and approvals](https://get-ezcode.pages.dev/docs/modes)
+- **Use your own key and provider.** Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock. Ollama and LM Studio for local models, or any server that speaks the OpenAI chat format. You can switch models mid-session.
+- **Direct connection to your provider.** Prompts and code go directly to the provider you chose, and with a local model they stay on your machine. There is no account and no telemetry. [Every address it contacts](https://get-ezcode.pages.dev/docs/privacy)
+- **Works with your setup.** It reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot, and the skills you have in Claude Code, opencode or Cursor.
+- **Automate with scripts.** `ez -p` prints one reply and exits. `ez --json` streams events, one JSON object per line.
 
 ## Fast and light
 
-`ez` is one native Rust program of about 10 MB. While it waits for you it uses 35 MB of memory, background server included.
+`ez` is one native Rust program of about 10 MB. While idle, it uses 35 MB of memory, background server included.
 
 | Tool | Launch to first letter | Memory | Disk |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 24 Decem
 
 ## Install
 
-The install command will be here with v0.1. Until then, build `ez` from source on macOS or Linux with git and [rustup](https://rustup.rs):
+v0.1 will come with an install command. Until then, build `ez` from source on macOS or Linux with git and [rustup](https://rustup.rs):
 
 ```sh
 git clone https://github.com/0xJ1nn/ezcode.git
@@ -63,11 +63,11 @@ cargo install --locked --path crates/ez
 
 The program is about 10 MB on macOS. On Linux it is 10 MB for ARM and 13 MB for Intel and AMD.
 
-Then open a project and run `ez`. The first run walks you through setup, and the [docs](https://get-ezcode.pages.dev/docs/) cover the rest.
+Then run `ez` in a project folder. The first run shows a quick start, where you can begin at once or go through setup. The [docs](https://get-ezcode.pages.dev/docs/) cover the rest.
 
 ## What comes next
 
-- **v0.2:** Agentic Crew for bigger jobs, with a lead and named members who each have their own model, tools and rules. Also the sandbox on Linux, Plan mode and MCP.
+- **v0.2:** Agentic Crew: a lead divides a large task among named members, each with their own model, tools and rules. Also the sandbox on Linux, Plan mode and MCP.
 - **v0.3:** optional memory, schedules and browser use.
 - **v0.4:** themes, plugins and editor support.
 - **After the terminal:** a desktop app for macOS, Windows and Linux that shares live sessions with it. Mobile comes later.
@@ -80,7 +80,7 @@ Start with [`CONTRIBUTING.md`](CONTRIBUTING.md). [`docs/architecture.md`](docs/a
 
 ## Support the project
 
-ezCODE is free and open source, with no paid version. It is built and maintained by [0xJ1nn](https://github.com/0xJ1nn). [Sponsors](https://github.com/sponsors/0xJ1nn) help pay for development, signing and builds, and maintenance.
+ezCODE is free and open source, with no paid version. It is built and maintained by [0xJ1nn](https://github.com/0xJ1nn). [Sponsors](https://github.com/sponsors/0xJ1nn) fund development, signing and builds, and maintenance.
 
 ## License
 
