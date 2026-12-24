@@ -36,6 +36,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Four modes: Ask, Build, Auto and Bypass. Build edits the project and runs commands in a sandbox without asking. Auto never asks and has the model check risky steps. Bypass has neither sandbox nor checks. (#100, #150)
 - On macOS, a command in the sandbox can change only the project and temporary folders, cannot read the places where your keys are. In Build, `ez` asks before a command reaches a new site. There is no sandbox on Linux yet, so Build asks before each command there. (#150, #152)
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
+- Commands in the sandbox cannot open files that hold secrets, such as `.env`, `.netrc` and key files. Templates such as `.env.example` and files an allow rule names stay readable.
+- A project's configuration can lower the permission mode, not raise it.
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or change where requests are sent. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
 

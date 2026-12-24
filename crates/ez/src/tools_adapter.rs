@@ -69,13 +69,19 @@ impl ToolExecutor for BuiltinTools {
             sites,
         } = place;
         let readable: Vec<PathBuf> = self.skills().iter().map(|skill| skill.folder.clone()).collect();
-        let fence = fenced.then(|| Fence {
-            root: cwd.clone(),
-            home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
-            readable: readable.clone(),
-            temporary: temporary_folders(),
-            closed: closed_patterns(&rules),
-            proxy: None,
+        let fence = fenced.then(|| {
+            let closed = closed_patterns(&rules);
+            Fence {
+                root: cwd.clone(),
+                home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+                readable: readable.clone(),
+                temporary: temporary_folders(),
+                secrets: closed.secrets,
+                copies: closed.copies,
+                allowed: closed.allowed,
+                denied: closed.denied,
+                proxy: None,
+            }
         });
         let closed = ClosedFiles::new(move |path| is_closed(&rules, path));
         let ctx = Context {
