@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>Speed to do more.</b><br>The fast, lightweight coding CLI that’s packed with features.</p>
+<p align="center"><b>The open-source AI coding CLI in native Rust.</b><br>One 10 MB program that opens in 36 ms.</p>
 
 <p align="center"><a href="https://get-ezcode.pages.dev">Website</a> · <a href="https://get-ezcode.pages.dev/docs/">Docs</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="A recording of ez: asked to make orders of exactly 50.00 ship free, it finds the rule, changes one line, adds a test and runs all three tests, which pass." width="840"><br>
+  <img src="assets/demo.gif" alt="A recording of ez: asked to make orders of exactly 50.00 ship free, it changes one line, adds a test and runs all three tests, which pass. A second tab documents another module meanwhile. Then both changed files are approved in the diff." width="840"><br>
   <sub>A recording of <code>ez</code>. The model’s replies are scripted.</sub>
 </p>
 
@@ -38,20 +38,18 @@
 
 ## Fast and light
 
-`ez` is one native Rust program of about 10 MB. While it waits for you it uses 36 MB of memory, background server included.
+`ez` is one native Rust program of about 10 MB. While it waits for you it uses 35 MB of memory, background server included.
 
-From launch to your first letter on the screen:
+| Tool | Launch to first letter | Memory | Disk |
+|---|---|---|---|
+| **ezCODE** | **36 ms** | **35 MB** | **10 MB** |
+| Codex | 116 ms | 85 MB | 389 MB |
+| omp | 152 ms | 272 MB | 222 MB |
+| opencode | 159 ms | 415 MB | 240 MB |
+| Claude Code | 203 ms | 164 MB | 348 MB |
+| pi | 414 ms | 132 MB | 153 MB |
 
-| Tool | Time |
-|---|---|
-| **ezCODE** | **37 ms** |
-| opencode | 180 ms |
-| omp | 208 ms |
-| Claude Code | 250 ms |
-| Codex | 335 ms |
-| pi | 437 ms |
-
-Medians of 25 starts each on one Apple M3 Mac, on 22 December 2026. [Versions and method](https://get-ezcode.pages.dev/#rust)
+Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 24 December 2026. Start times are medians of 25. [Versions and method](https://get-ezcode.pages.dev/#rust), [every measurement](crates/ez-bench/results/2026-12-24.json)
 
 ## Install
 
@@ -77,6 +75,10 @@ The [roadmap](docs/roadmap.md) has the details.
 ## Contributing
 
 Start with [`CONTRIBUTING.md`](CONTRIBUTING.md). [`docs/architecture.md`](docs/architecture.md) explains how the code is laid out. Report security problems in private, as [`SECURITY.md`](SECURITY.md) describes.
+
+## Support the project
+
+ezCODE is MIT licensed, and nothing is held back for money. It is built and maintained by [0xJ1nn](https://github.com/0xJ1nn). [Sponsorship on GitHub](https://github.com/sponsors/0xJ1nn) goes to development, to signing and builds, and to maintenance time.
 
 ## License
 

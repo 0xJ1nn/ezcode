@@ -146,6 +146,27 @@ export const createTerm = (root, { ended } = {}) => {
 		if (seen && !clip) show(root.dataset.clip);
 		if (seen) wake();
 	}, { threshold: 0.15 }).observe(root);
+	/** Draws each of the recording's characters once, off screen: finding a font for a symbol is slow and would hold up a scroll. */
+	const warm = async () => {
+		if (!clip) await show(root.dataset.clip);
+		if (!clip || seen || calm.matches) return;
+		const used = new Map();
+		for (const [, changes] of clip.frames) for (const [text, style] of Object.values(changes).flat()) {
+			if (!used.has(style)) used.set(style, new Set());
+			for (const character of text) used.get(style).add(character);
+		}
+		drawRow(rows[0], [...used].map(([style, characters]) => [[...characters].join(""), style]), clip.css);
+		pre.getBoundingClientRect();
+		rewind();
+	};
+
+	// Loaded and drawn once while the reader is still a screen away, so nothing has to be fetched or measured during the scroll.
+	const near = new IntersectionObserver(([entry]) => {
+		if (!entry.isIntersecting) return;
+		near.disconnect();
+		document.fonts.ready.then(() => (window.requestIdleCallback ?? setTimeout)(warm));
+	}, { rootMargin: "100% 0px" });
+	near.observe(root);
 	button?.addEventListener("click", () => {
 		paused = !paused;
 		if (!paused && next >= clip.frames.length) rewind();
@@ -156,19 +177,6 @@ export const createTerm = (root, { ended } = {}) => {
 
 	return {
 		show,
-		/** Draws each of the recording's characters once, off screen: finding a font for a symbol is slow and would hold up a scroll. */
-		async warm() {
-			if (!clip) await show(root.dataset.clip);
-			if (!clip || seen || calm.matches) return;
-			const used = new Map();
-			for (const [, changes] of clip.frames) for (const [text, style] of Object.values(changes).flat()) {
-				if (!used.has(style)) used.set(style, new Set());
-				for (const character of text) used.get(style).add(character);
-			}
-			drawRow(rows[0], [...used].map(([style, characters]) => [[...characters].join(""), style]), clip.css);
-			pre.getBoundingClientRect();
-			rewind();
-		},
 		pause(on) {
 			paused = on;
 			label();
