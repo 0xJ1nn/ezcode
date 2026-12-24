@@ -15,13 +15,16 @@ const TOOLS: [(&str, &[&str]); 3] = [
 /// Copies `text` with the first tool that is installed.
 pub(crate) fn copy(text: &str) {
     for (tool, args) in TOOLS {
-        let child = Command::new(tool)
+        let mut copier = Command::new(tool);
+        copier
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        let Ok(mut child) = child else {
+            .stderr(Stdio::null());
+        // On X11 the tool stays to hold what was copied. The end of a terminal ends the whole group of ez.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut copier, 0);
+        let Ok(mut child) = copier.spawn() else {
             continue;
         };
         if let Some(mut input) = child.stdin.take() {

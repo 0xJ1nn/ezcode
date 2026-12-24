@@ -1,0 +1,136 @@
+//! The work of a session: a turn, one more try, or summing up. It begins once the provider's key is there.
+
+use std::time::Duration;
+
+use ez_core::{CompactEnd, Session};
+use ez_skills::Skill;
+use ez_tools::Environment;
+use ez_tui::UiUpdate;
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use crate::host::live::Live;
+use crate::host::{SharedCatalog, lock};
+use crate::providers::{Configured, Connected, connect, find_key};
+use crate::tools_adapter::BuiltinTools;
+
+/// How long the keychain may take before the user is told that a turn waits for it.
+const KEYCHAIN_WAIT: Duration = Duration::from_secs(2);
+
+/// What keeps a session busy.
+pub(super) enum Work {
+    Prompt(String),
+    Again,
+    Compact,
+}
+
+/// What a session works with.
+pub(super) struct Means<'a> {
+    pub(super) configured: &'a Configured,
+    pub(super) catalog: &'a SharedCatalog,
+    pub(super) tools: &'a BuiltinTools,
+    pub(super) env: &'a Environment,
+    pub(super) live: &'a Live,
+}
+
+/// Finds the provider's key, and tells the user what a longer wait is for.
+async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
+    let mut finding = Box::pin(find_key(provider, means.env));
+    if let Ok(key) = tokio::time::timeout(KEYCHAIN_WAIT, &mut finding).await {
+        return key;
+    }
+    means.live.send(&UiUpdate::Toast {
+        text: "waiting for the OS keychain".to_owned(),
+        sub: Some("it may be asking for its password".to_owned()),
+        error: false,
+    });
+    finding.await
+}
+
+/// Connects the provider, then does the work. Hands the work back when it could not begin, with the reason
+/// unless the user stopped it.
+pub(super) async fn begin(
+    session: &mut Session,
+    work: Work,
+    means: &Means<'_>,
+    cancel: CancellationToken,
+) -> Result<Option<String>, (Work, Option<anyhow::Error>)> {
+    let key = tokio::select! {
+        key = key(&session.model.provider, means) => key,
+        () = cancel.cancelled() => return Err((work, None)),
+    };
+    let connected = connect(&session.model, means.configured, &lock(means.catalog), means.env, key);
+    match connected {
+        Ok(provider) => Ok(do_work(session, work, &provider, means.tools, means.live, cancel).await),
+        Err(why) => Err((work, Some(why))),
+    }
+}
+
+/// Does the work, and returns what the user should know about it that no event says.
+async fn do_work(
+    session: &mut Session,
+    work: Work,
+    provider: &Connected,
+    tools: &BuiltinTools,
+    live: &Live,
+    cancel: CancellationToken,
+) -> Option<String> {
+    match work {
+        Work::Prompt(text) => {
+            match named_skill(&text, tools.skills()) {
+                Some(input) => {
+                    session
+                        .call_for_user(&text, "skill", input, tools, cancel.clone())
+                        .await;
+                    session.continue_turn(provider, tools, live, cancel).await;
+                }
+                None => {
+                    session.run_turn(&text, provider, tools, live, cancel).await;
+                }
+            }
+            None
+        }
+        Work::Again => {
+            session.continue_turn(provider, tools, live, cancel).await;
+            None
+        }
+        Work::Compact => match session.compact(provider, tools, cancel).await {
+            CompactEnd::Done => None,
+            CompactEnd::Nothing => Some("there is nothing to sum up yet".to_owned()),
+            CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),
+            CompactEnd::Failed(message) => Some(format!("could not sum up: {message}")),
+        },
+    }
+}
+
+/// The call a message such as `/release 1.2` stands for, when there is a skill of that name.
+fn named_skill(text: &str, skills: &[Skill]) -> Option<Value> {
+    let rest = text.strip_prefix('/')?;
+    let (name, arguments) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    let skill = skills.iter().find(|skill| skill.name == name)?;
+    Some(json!({ "name": skill.name, "arguments": arguments.trim() }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named_skill;
+    use ez_skills::Skill;
+    use serde_json::json;
+
+    #[test]
+    fn a_message_that_starts_with_a_skill_opens_it() {
+        let skills = [Skill {
+            name: "release".to_owned(),
+            description: "Ship.".to_owned(),
+            folder: "/s/release".into(),
+            user_only: false,
+        }];
+        let opened = Some(json!({ "name": "release", "arguments": "1.2 now" }));
+        assert_eq!(named_skill("/release 1.2 now", &skills), opened);
+        let bare = Some(json!({ "name": "release", "arguments": "" }));
+        assert_eq!(named_skill("/release", &skills), bare);
+        for text in ["release", "/releases", "/usr/bin/release", "see /release"] {
+            assert_eq!(named_skill(text, &skills), None, "{text}");
+        }
+    }
+}
