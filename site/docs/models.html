@@ -26,7 +26,6 @@
 <div class="cover"><div>
 <h1>Models</h1>
 <p>Bring a key from any of these providers, or run a model on your own machine.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="pick">Pick a model</h2>
@@ -57,11 +56,12 @@
 <tr><td>Ollama</td><td><code>ollama</code></td><td>No key</td></tr>
 <tr><td>LM Studio</td><td><code>lmstudio</code></td><td>No key</td></tr>
 </tbody></table></div>
-<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set. ez signs in with API keys.</p>
+<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set.</p>
+<p>ez signs in with API keys only. You cannot sign in with a Claude Pro or Max or a ChatGPT Plus or Pro subscription.</p>
 
 <h2 id="local">Local models</h2>
 <p>Start Ollama or the server of LM Studio, then start ez. The model picker lists the models that are installed there. ez asks for them each time it starts, at <code>localhost:11434</code> for Ollama and <code>localhost:1234</code> for LM Studio. The list needs LM Studio 0.4.0 or newer.</p>
-<pre><code>ez --model ollama/qwen2.5-coder:14b</code></pre>
+<pre><code>ez --model ollama/qwen3-coder:30b</code></pre>
 <p>A local server can load a model with a shorter context than the model supports. For coding tools, <a href="https://docs.ollama.com/context-length">Ollama recommends</a> at least 64,000 tokens. Set the context length in Ollama or LM Studio. If ez shows a different size, set <code>context_window</code> in the <a href="/docs/config">config</a>.</p>
 
 <h2 id="server">Any other server</h2>

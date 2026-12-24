@@ -38,6 +38,11 @@ main() {
   trap 'exit 1' HUP INT TERM
 
   archive="ez-$system-$processor.tar.gz"
+  # GitHub answers 404 for the newest release while there is none.
+  if [ "$(curl -sL -o /dev/null -w '%{http_code}' "$RELEASE/SHA256SUMS")" = 404 ]; then
+    fail "there is no release yet. To build it from source, see https://get-ezcode.pages.dev/docs/#install"
+  fi
+
   echo "Downloading $archive"
   for file in SHA256SUMS "$archive"; do
     curl -fsSL -o "$work/$file" "$RELEASE/$file" || fail "cannot download $file. See https://github.com/0xJ1nn/ezcode/releases"

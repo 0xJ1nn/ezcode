@@ -26,16 +26,21 @@
 <div class="cover"><div>
 <h1>Start</h1>
 <p>Open a project, pick a model and make your first change.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="need">What you need</h2>
 <ul>
 <li>macOS or Linux.</li>
 <li>An API key from a <a href="/docs/models">provider</a>, or a local model in Ollama or LM Studio.</li>
-<li><code>git</code>, for branch names, diffs and commits.</li>
+<li><code>git</code>, to get the source, and for commits and rewind.</li>
 </ul>
-<p>The install command lands on this page with v0.1. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p>
+
+<h2 id="install">Install</h2>
+<p>There is no release yet. Build ez from source with <a href="https://rustup.rs">rustup</a>, which gets the right version of Rust on its own:</p>
+<pre><code>git clone https://github.com/0xJ1nn/ezcode.git
+cd ezcode
+cargo install --locked --path crates/ez</code></pre>
+<p>This puts <code>ez</code> in <code>~/.cargo/bin</code>. To hear about the first release, choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a>.</p>
 
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
