@@ -24,7 +24,7 @@ cargo xtask check
 
 ## Making a change
 
-1. Branch from `main`, named after the card: `ez-023-read-tool`.
+1. Branch from `main`, named `type/issue-slug`: `fix/252-dialog-border`. Without write access, fork the repository and branch there.
 2. Change only the files the card lists, and write tests with the code.
 3. Run `cargo xtask check` until it is clean.
 4. Commit with a conventional message and one scope: `feat(tools): add search tool`.
@@ -34,6 +34,7 @@ cargo xtask check
 ## Pull requests
 
 - One card or issue per PR, one logical change.
+- PRs are squash-merged into `main`, and the branch is deleted afterwards.
 - CI must be green. A red check is fixed in the code, never by weakening the check.
 - Any visible change includes a capture: terminal output as text, UI as a screenshot or GIF. A screen change shows the design and the build side by side.
 - Maintainers review intent and design; the gates cover style. Expect one round of notes at most for a well-scoped card.
