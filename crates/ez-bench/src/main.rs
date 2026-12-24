@@ -1,8 +1,11 @@
 //! Measures the start time and peak memory of `ez --version` and of its peers. With `tasks`, gives them the same
-//! coding tasks instead. With `speed`, compares `ez` in a terminal with the speed targets.
+//! coding tasks instead. With `speed`, compares `ez` in a terminal with the speed targets. With `race`, compares how
+//! fast they all open, and what they take in memory and on disk.
 
+mod contenders;
 mod options;
 mod proxy;
+mod race;
 mod speed;
 mod tasks;
 mod terminal;
@@ -27,6 +30,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let ran = match args.first().map(String::as_str) {
         Some("tasks") => Some(tasks::run(&args[1..])),
+        Some("race") => Some(race::run(&args[1..])),
         Some("speed") => Some(speed::run(args.get(1))),
         _ => None,
     };
