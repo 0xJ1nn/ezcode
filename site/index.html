@@ -110,36 +110,36 @@
 <p class="lead">ezCODE is a single native Rust program. It leaves more of your computer’s memory for your editor, your builds and your tests.</p></div>
 <p class="race-title">From launch to the first typed letter on screen</p>
 <dl class="race">
-<div class="us" style="--ms:0.087"><dt>ezCODE</dt><dd>36 ms</dd></div>
-<div style="--ms:0.280"><dt>Codex</dt><dd>116 ms</dd></div>
-<div style="--ms:0.366"><dt>omp</dt><dd>152 ms</dd></div>
-<div style="--ms:0.383"><dt>opencode</dt><dd>159 ms</dd></div>
-<div style="--ms:0.490"><dt>Claude Code</dt><dd>203 ms</dd></div>
-<div style="--ms:1.000"><dt>pi</dt><dd>414 ms</dd></div>
+<div class="us" style="--ms:0.123"><dt>ezCODE</dt><dd>28 ms</dd></div>
+<div style="--ms:0.387"><dt>Claude Code</dt><dd>89 ms</dd></div>
+<div style="--ms:0.509"><dt>Codex</dt><dd>118 ms</dd></div>
+<div style="--ms:0.551"><dt>omp</dt><dd>127 ms</dd></div>
+<div style="--ms:0.648"><dt>opencode</dt><dd>150 ms</dd></div>
+<div style="--ms:1.000"><dt>pi</dt><dd>231 ms</dd></div>
 </dl>
 <div class="pair">
 <div><p class="race-title">Memory while idle, background server included</p>
 <dl class="race">
-<div class="us" style="--ms:0.083"><dt>ezCODE</dt><dd>35 MB</dd></div>
-<div style="--ms:0.205"><dt>Codex</dt><dd>85 MB</dd></div>
-<div style="--ms:0.318"><dt>pi</dt><dd>132 MB</dd></div>
-<div style="--ms:0.395"><dt>Claude Code</dt><dd>164 MB</dd></div>
-<div style="--ms:0.657"><dt>omp</dt><dd>272 MB</dd></div>
-<div style="--ms:1.000"><dt>opencode</dt><dd>415 MB</dd></div>
+<div class="us" style="--ms:0.088"><dt>ezCODE</dt><dd>35 MB</dd></div>
+<div style="--ms:0.138"><dt>Claude Code</dt><dd>54 MB</dd></div>
+<div style="--ms:0.212"><dt>Codex</dt><dd>83 MB</dd></div>
+<div style="--ms:0.258"><dt>pi</dt><dd>101 MB</dd></div>
+<div style="--ms:0.847"><dt>omp</dt><dd>332 MB</dd></div>
+<div style="--ms:1.000"><dt>opencode</dt><dd>392 MB</dd></div>
 </dl></div>
 <div><p class="race-title">Size on disk</p>
 <dl class="race">
 <div class="us" style="--ms:0.026"><dt>ezCODE</dt><dd>10 MB</dd></div>
-<div style="--ms:0.394"><dt>pi</dt><dd>153 MB</dd></div>
-<div style="--ms:0.571"><dt>omp</dt><dd>222 MB</dd></div>
-<div style="--ms:0.618"><dt>opencode</dt><dd>240 MB</dd></div>
-<div style="--ms:0.895"><dt>Claude Code</dt><dd>348 MB</dd></div>
+<div style="--ms:0.322"><dt>pi</dt><dd>125 MB</dd></div>
+<div style="--ms:0.604"><dt>opencode</dt><dd>235 MB</dd></div>
+<div style="--ms:0.875"><dt>Claude Code</dt><dd>340 MB</dd></div>
+<div style="--ms:0.934"><dt>omp</dt><dd>363 MB</dd></div>
 <div style="--ms:1.000"><dt>Codex</dt><dd>389 MB</dd></div>
 </dl></div>
 </div>
 <details class="how"><summary>How this was measured</summary>
 <p>On 24 December 2026, on a MacBook Air with an M3, 8 GB of memory and macOS 27.4. Each start is the median of 25, with the tools in a new random order each round. Every tool had its own home folder with its setup finished, an empty project folder and no provider it could reach. A script typed from the moment of launch, and the time stopped when the letter was on screen.</p>
-<p>ezCODE built from commit <a href="https://github.com/0xJ1nn/ezcode/commit/482e560199f09c91a30c40a14817f3607c83574c">482e560</a>, opencode 2.4.1, omp 18.18.6, Claude Code 2.1.325, Codex CLI 0.180.0 and pi 0.73.1. Some of them have newer releases. ezCODE started with nothing of it running, so its time includes starting the background server. With another window open it takes 29 ms. The server of opencode was already running. When it has to start as well, opencode takes 447 ms.</p>
+<p>The tools were the current releases on that day: opencode 2.6.7, omp 19.8.14, Claude Code 2.1.358, Codex CLI 0.180.0 and pi 1.11.0. ezCODE was built from commit <a href="https://github.com/0xJ1nn/ezcode/commit/2a7c4e3e9e816ee2f3ac80abd87785da838d7cd9">2a7c4e3</a>. It started with nothing of it running, so its time includes starting the background server. With another window open the time is about the same, 30 ms. The server of opencode was already running. When it has to start as well, opencode takes 278 ms.</p>
 <p>Memory is the median of five readings, 8 seconds after the first screen, with every process of the tool counted. Disk is the program, or the npm package with its dependencies. Node.js, which pi needs, is not counted.</p>
 <p><a href="https://github.com/0xJ1nn/ezcode/blob/main/crates/ez-bench/results/2026-12-24.json">Every measurement</a> is in the repository, and so is the tool that took them: <a href="https://github.com/0xJ1nn/ezcode/tree/main/crates/ez-bench"><code>ez-bench race</code></a>.</p></details>
 </div>
@@ -150,7 +150,7 @@
 <div class="intro"><h2>Why ezCODE?</h2>
 <p class="lead">Work on more at once, undo what went wrong, and keep your computer free for everything else.</p></div>
 <dl class="facts three">
-<div><dt>Light enough to keep open</dt><dd>35&nbsp;MB of memory while idle. The five other tools we measured use 85 to 415&nbsp;MB.</dd></div>
+<div><dt>Light enough to keep open</dt><dd>35&nbsp;MB of memory while idle. The five other tools we measured use 54 to 392&nbsp;MB.</dd></div>
 <div><dt>Undo that covers commands</dt><dd>Rewind reverts what ez edited and what its commands changed in your project, together with the conversation. <a href="/docs/sessions#rewind">What it covers</a></dd></div>
 <div><dt>Finishes in the background</dt><dd>Quit during a task, and ez can complete it without you. The result is there the next time you open ez in that project.</dd></div>
 <div><dt>Your key, your provider</dt><dd>Prompts go directly to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>

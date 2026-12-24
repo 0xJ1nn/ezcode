@@ -42,12 +42,12 @@
 
 | Tool | Launch to first letter | Memory | Disk |
 |---|---|---|---|
-| **ezCODE** | **36 ms** | **35 MB** | **10 MB** |
-| Codex | 116 ms | 85 MB | 389 MB |
-| omp | 152 ms | 272 MB | 222 MB |
-| opencode | 159 ms | 415 MB | 240 MB |
-| Claude Code | 203 ms | 164 MB | 348 MB |
-| pi | 414 ms | 132 MB | 153 MB |
+| **ezCODE** | **28 ms** | **35 MB** | **10 MB** |
+| Claude Code | 89 ms | 54 MB | 340 MB |
+| Codex | 118 ms | 83 MB | 389 MB |
+| omp | 127 ms | 332 MB | 363 MB |
+| opencode | 150 ms | 392 MB | 235 MB |
+| pi | 231 ms | 101 MB | 125 MB |
 
 Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 24 December 2026. Start times are medians of 25. [Versions and method](https://get-ezcode.pages.dev/#rust), [every measurement](crates/ez-bench/results/2026-12-24.json)
 
