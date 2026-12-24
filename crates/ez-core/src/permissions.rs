@@ -115,14 +115,16 @@ pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
 
 /// Names of files that hold keys and passwords, for the sandbox. It takes patterns, so the ones to copy, such as
 /// `.env.example`, are not among them.
-const SECRET_PATTERNS: [&str; 8] = [
+const SECRET_PATTERNS: [&str; 10] = [
     ".env",
     ".env.local",
     ".env.*.local",
     ".env.development",
     ".env.production",
     ".env.staging",
+    ".netrc",
     "id_rsa",
+    "id_ecdsa",
     "id_ed25519",
 ];
 
