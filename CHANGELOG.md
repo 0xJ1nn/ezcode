@@ -47,7 +47,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### The terminal
 
-- A full-screen interface with mouse support, in dark, light, mono and your terminal's own 16 colours. (#170, #172, #176)
+- A full-screen interface with mouse support, in dark, light, mono and your terminal's own 16 colours. (#170, #172, #176, #252)
 - Tabs, the bottom bar, tokens, steps and thinking each come in several styles, in `/settings`. (#164)
 - A native program of about 10 MB that uses 36 MB of memory with its background server, and no CPU while it waits. (#166, #168, #228)
 

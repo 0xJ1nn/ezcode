@@ -6,7 +6,7 @@ use ratatui::style::Modifier;
 
 use crate::commands::{CommandGroup, CommandSpec, filter_commands};
 use crate::kit::{
-    Depth, Pane, ScrollMetrics, dim_backdrop, field, put_center, put_right, put_str, scrollbar, select_row,
+    Depth, Pane, ScrollMetrics, dim_backdrop, field, fill, put_center, put_right, put_str, scrollbar, select_row,
 };
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
@@ -24,6 +24,10 @@ pub(crate) fn center_dialog(
     let dh = h.min(area.height.saturating_sub(2)).max(6);
     let x = area.x + area.width.saturating_sub(dw) / 2;
     let y = area.y + area.height.saturating_sub(dh) / 2;
+    if x < area.x + 2 {
+        // The edges of the session would stand right against those of the dialog.
+        fill(buf, Rect::new(area.x, y, area.width, dh), pal.canvas());
+    }
     Pane::new(hue, &[(title, pal.ink_bold())])
         .right(&[("esc", pal.ink_bold()), (" close", pal.dim())])
         .depth(Depth::Raised)
