@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ezCODE: an AI coding CLI in native Rust</title>
-<meta name="description" content="ezCODE is an open-source AI coding CLI written in Rust. 10 MB on disk, 36 ms from launch to your first letter, sessions in tabs, and a background server that finishes the turn after the terminal closes.">
-<meta property="og:title" content="ezCODE opens in 36 ms">
-<meta property="og:description" content="An open-source AI coding CLI in native Rust: 10 MB on disk, sessions in tabs, and a background server that finishes the turn after the terminal closes.">
+<title>ezCODE: speed to do more</title>
+<meta name="description" content="ezCODE is an open-source AI coding CLI with a full terminal app: a task in every tab, diff review, rewind and steering. One native Rust program, built for speed.">
+<meta property="og:title" content="Speed to do more.">
+<meta property="og:description" content="The fast, lightweight coding CLI that’s packed with features. Work on several tasks at once, review every change, rewind and steer. Open source.">
 <meta property="og:image" content="https://get-ezcode.pages.dev/assets/og.jpg">
 <meta property="og:url" content="https://get-ezcode.pages.dev/">
 <link rel="canonical" href="https://get-ezcode.pages.dev/">
@@ -26,21 +26,90 @@
 <nav aria-label="Main"><a href="#features">Features</a><a class="keep" href="/docs/">Docs</a><a href="#compare">Compare</a><a href="#sponsor">Sponsor</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
 </div></header>
 
-<nav class="rail" aria-label="Sections"><a href="#rust">Speed</a><a href="#fix">Demo</a><a href="#layout">Layout</a><a href="#sessions">Tabs</a><a href="#server">Server</a><a href="#features">Features</a><a href="#compare">Compare</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a><a href="#sponsor">Sponsor</a></nav>
+<nav class="rail" aria-label="Sections"><a href="#fix">Demo</a><a href="#sessions">Tabs</a><a href="#server">Server</a><a href="#layout">Layout</a><a href="#features">Features</a><a href="#rust">Speed</a><a href="#compare">Compare</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a><a href="#sponsor">Sponsor</a></nav>
 
 <main id="main">
 <section class="hero wrap" data-stop="0">
-<h1><span>Opens in</span> <span>36 ms.</span></h1>
-<p class="pitch">The open-source AI coding CLI in native Rust.</p>
-<p class="lead">One 10&nbsp;MB program, timed on an M3 Mac. Sessions run in tabs, the layout follows your terminal, and a background server finishes the turn after you close it.</p>
-<div class="acts"><a class="btn main" href="#install">Build it from source</a><a class="btn" href="#fix">See it work</a></div>
-<p class="state">Free and MIT licensed. The first release, v0.1, is on the way.</p>
+<h1><span>Speed to</span> <span>do more.</span></h1>
+<p class="pitch">The fast, lightweight coding CLI that’s packed with features.</p>
+<p class="lead">Work on several tasks at once, each in its own tab. Review every change, rewind your files and chat when something goes wrong, and steer the model while it works. Next up: a crew that shares out the big jobs.</p>
+<div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="#fix">See it work</a></div>
+<p class="state">Free and open source. First release on the way.</p>
 </section>
 
-<section class="wrap" id="rust" data-stop="1">
+<section class="wrap" id="fix" data-stop="1">
+<div class="shell split">
+<div class="intro"><h2>Watch it fix a bug.</h2>
+<p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and you decide what it may run.</p></div>
+<div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test and runs all three, which pass. A second tab documents another module meanwhile. Then both changed files are approved in the diff." style="--cols:112;--rows:32;--lh:20"></pre></div>
+</div>
+</section>
+
+<section class="wrap" id="sessions" data-stop="2">
+<div class="shell split">
+<div class="intro">
+<h2>A task in every tab.</h2>
+<p class="lead">Fix a bug in one tab while tests get written in the next. All of them work at the same time, and each tab shows whether it is working, needs you or is done.</p>
+<p class="note">Tabs in one project share one copy of the files, so give them tasks that touch different ones.</p>
+</div>
+<div class="term" data-clip="sessions"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: three sessions in three tabs, each working on a different task at the same time." style="--cols:112;--rows:32;--lh:18"></pre></div>
+</div>
+</section>
+
+<section class="wrap" id="server" data-stop="3">
+<div class="shell split">
+<div class="intro"><h2>Quit. It finishes the job.</h2>
+<p class="lead">Leave during a task and ez asks whether to finish it in the background or stop it. Choose the background, and the result is there when you open ez again.</p>
+<ul class="ways"><li>Starts by itself, and ends when no window is open and nothing is running</li><li>Opens no network port: windows connect through a socket only your user can open</li><li>Open one session in two terminals, and both show the same conversation</li></ul>
+<a class="more" href="/docs/sessions#background">How it works</a></div>
+<div class="term" data-clip="server"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is quit while it runs the tests. It asks what to do, the session keeps running in the background, ez server lists it, and when ez opens again the answer is there." style="--cols:112;--rows:32;--lh:18"></pre></div>
+</div>
+</section>
+
+<section class="wrap" id="layout" data-stop="4">
+<div class="shell split">
+<div class="intro"><h2>The layout follows your terminal.</h2>
+<p class="lead">In a narrow window you see only the conversation. With more room, ez puts the plan and the changed files beside it, and then your other sessions.</p>
+<ul class="ways"><li><code>--layout auto|compact|wide</code> sets it yourself</li><li><kbd>alt+b</kbd> and <kbd>alt+s</kbd> show or hide each side</li><li>Tabs, bar, token count, tool calls and thinking each have several styles, in Settings or <a href="/docs/config#styles">config.jsonc</a></li></ul></div>
+<div class="term" data-clip="layout"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: the side panels open and close, then Settings changes the style of the tabs and of the tool calls, and the session is drawn the new way." style="--cols:112;--rows:32;--lh:18"></pre></div>
+</div>
+</section>
+
+<section class="wrap" id="features" data-stop="5">
 <div class="shell">
-<div class="intro"><h2>10&nbsp;MB on disk. 35&nbsp;MB in memory.</h2>
-<p class="lead">ez is one native Rust program. There is no Node.js or Python to install, and it starts its background server by itself.</p></div>
+<div class="intro"><h2>Review. Rewind. Redirect.</h2>
+<p class="lead">See what changed, undo what you don’t want and step in at any time. Pick one to watch it in ez.</p></div>
+<div class="stage">
+<div class="picks" role="tablist" aria-label="Features" aria-orientation="vertical">
+<button type="button" role="tab" data-pick="diff"><b>See every change</b><span>Go through the diff file by file. Approve a file, or send it back with a note.</span></button>
+<button type="button" role="tab" data-pick="rewind"><b>Undo a wrong turn</b><span>Rewind the files and the conversation together. You see what will be undone before you confirm.</span></button>
+<button type="button" role="tab" data-pick="steer"><b>Steer it while it works</b><span>Queue your next message, slip it in before the next step, or stop the step and say it now.</span></button>
+<button type="button" role="tab" data-pick="modes"><b>Set how much it may do</b><span>Ask waits for your yes before each edit, new file, command, commit, web page or file with secrets. Build edits freely and, on macOS, runs commands in a sandbox. Auto never asks: the model checks what Build would ask, except the web. Bypass has neither checks nor sandbox.</span></button>
+<button type="button" role="tab" data-pick="models"><b>Switch models as you go</b><span>Search all of them as you type, with prices where they are known. Your conversation carries on with the new one.</span></button>
+<button type="button" role="tab" data-pick="script"><b>Use it in your scripts</b><span>ez -p runs one task and prints the answer. ez --json streams every event, one per line.</span></button>
+</div>
+<div class="term" data-clip="diff" id="feature" role="tabpanel"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="" style="--cols:112;--rows:32;--lh:16"></pre></div>
+</div>
+<dl class="facts">
+<div><dt>Bring your setup</dt><dd><code>ez import</code> turns your slash commands from Claude Code, Codex, opencode and Cursor into skills. ez reads your AGENTS.md or CLAUDE.md as it is.</dd></div>
+<div><dt>Sandbox on macOS</dt><dd>Commands can change only your project and temporary folders. In Build, ez asks before a command reaches a new network host.</dd></div>
+<div><dt>Config with comments</dt><dd>Settings live in <code>config.jsonc</code>, and ez keeps your comments when it changes one. <code>ez schema</code> prints the JSON Schema for your editor.</dd></div>
+<div><dt>Your key, your provider</dt><dd>Prompts go straight to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>
+</dl>
+<div class="also">
+<h3>Also on board</h3>
+<ul><li>Screenshots and images in your messages</li><li>Web search and page reading</li><li>Git, from status to commit</li><li>Long sessions, compacted automatically</li><li>Token and cost counts</li><li>Thinking effort, from off to max</li><li>/commands, @files and !shell</li></ul>
+<h3>Coming next</h3>
+<ul class="soon"><li><b>v0.2</b> Crew, the sandbox on Linux, checks before work is called done, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li><li><b>v1.0</b> Windows on par, a tested list of terminals with tmux and SSH, a CI action, a frozen config schema</li></ul>
+<a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
+</div>
+</div>
+</section>
+
+<section class="wrap" id="rust" data-stop="6">
+<div class="shell">
+<div class="intro"><h2>Fast, light and out of your way.</h2>
+<p class="lead">ezCODE is one small native Rust program. The memory it doesn’t use is there for your editor, your builds and your tests.</p></div>
 <p class="race-title">From launch to your first letter on the screen</p>
 <dl class="race">
 <div class="us" style="--ms:0.087"><dt>ezCODE</dt><dd>36 ms</dd></div>
@@ -78,83 +147,13 @@
 </div>
 </section>
 
-<section class="wrap" id="fix" data-stop="2">
-<div class="shell split">
-<div class="intro"><h2>From a bug report to a reviewed diff.</h2>
-<p class="lead">ez reads the project, changes the code, adds a test and runs all of them. A second tab writes docs at the same time. Then you go through the diff.</p></div>
-<div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test and runs all three, which pass. A second tab documents another module meanwhile. Then both changed files are approved in the diff." style="--cols:112;--rows:32;--lh:20"></pre></div>
-</div>
-</section>
-
-<section class="wrap" id="layout" data-stop="3">
-<div class="shell split">
-<div class="intro"><h2>The layout follows your terminal.</h2>
-<p class="lead">Below 100 columns ez is a single column. From 100 it adds a panel with the plan and the changed files, and from 140 another with your sessions.</p>
-<ul class="ways"><li><code>--layout auto|compact|wide</code> sets it yourself</li><li><kbd>alt+b</kbd> and <kbd>alt+s</kbd> show or hide each side</li><li>Tabs, bar, token count, tool calls and thinking each have several styles, in Settings or <a href="/docs/config#styles">config.jsonc</a></li></ul></div>
-<div class="term" data-clip="layout"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: the side panels open and close, then Settings changes the style of the tabs and of the tool calls, and the session is drawn the new way." style="--cols:112;--rows:32;--lh:18"></pre></div>
-</div>
-</section>
-
-<section class="wrap" id="sessions" data-stop="4">
-<div class="shell split">
-<div class="intro">
-<h2>Every session is a tab.</h2>
-<p class="lead">Each tab has its own conversation, queue and unsent text, and shows whether it is working, needs your answer or is done. They all keep working while you look at another one.</p>
-<p class="note">Tabs in one project share one copy of the files, so give them tasks that touch different ones.</p>
-</div>
-<div class="term" data-clip="sessions"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: three sessions in three tabs, each working on a different task at the same time." style="--cols:112;--rows:32;--lh:18"></pre></div>
-</div>
-</section>
-
-<section class="wrap" id="server" data-stop="5">
-<div class="shell split">
-<div class="intro"><h2>Close the terminal. The turn goes on.</h2>
-<p class="lead">Sessions run in a background server on your computer. Quit during a turn and it finishes the work, then sends what is in the queue. Open ez again and the result is there.</p>
-<ul class="ways"><li>Starts by itself, and ends when no window is open and nothing is running</li><li>Opens no network port: windows connect through a socket only your user can open</li><li>Open one session in two terminals, and both show the same conversation</li></ul>
-<a class="more" href="/docs/sessions#background">How it works</a></div>
-<div class="term" data-clip="server"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is quit while it runs the tests. It asks what to do, the session keeps running in the background, ez server lists it, and when ez opens again the answer is there." style="--cols:112;--rows:32;--lh:18"></pre></div>
-</div>
-</section>
-
-<section class="wrap" id="features" data-stop="6">
-<div class="shell">
-<div class="intro"><h2>Review, rewind and steer.</h2>
-<p class="lead">Six more things ez does, each recorded in ez. Pick one to watch it.</p></div>
-<div class="stage">
-<div class="picks" role="tablist" aria-label="Features" aria-orientation="vertical">
-<button type="button" role="tab" data-pick="diff"><b>See every change</b><span>Go through the diff file by file. Approve a file, or send it back with a note.</span></button>
-<button type="button" role="tab" data-pick="rewind"><b>Undo a wrong turn</b><span>Rewind the files and the conversation together. You see what will be undone before you confirm.</span></button>
-<button type="button" role="tab" data-pick="steer"><b>Steer it while it works</b><span>Queue your next message, slip it in before the next step, or stop the step and say it now.</span></button>
-<button type="button" role="tab" data-pick="modes"><b>Set how much it may do</b><span>Ask waits for your yes before each edit, new file, command, commit, web page or file with secrets. Build edits freely and, on macOS, runs commands in a sandbox. Auto never asks: the model checks what Build would ask, except the web. Bypass has neither checks nor sandbox.</span></button>
-<button type="button" role="tab" data-pick="models"><b>Switch models as you go</b><span>Search all of them as you type, with prices where they are known. Your conversation carries on with the new one.</span></button>
-<button type="button" role="tab" data-pick="script"><b>Use it in your scripts</b><span>ez -p runs one task and prints the answer. ez --json streams every event, one per line.</span></button>
-</div>
-<div class="term" data-clip="diff" id="feature" role="tabpanel"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="" style="--cols:112;--rows:32;--lh:16"></pre></div>
-</div>
-<dl class="facts">
-<div><dt>Bring your setup</dt><dd><code>ez import</code> turns your slash commands from Claude Code, Codex, opencode and Cursor into skills. ez reads your AGENTS.md or CLAUDE.md as it is.</dd></div>
-<div><dt>Sandbox on macOS</dt><dd>Commands can change only your project and temporary folders. In Build, ez asks before a command reaches a new network host.</dd></div>
-<div><dt>Config with comments</dt><dd>Settings live in <code>config.jsonc</code>, and ez keeps your comments when it changes one. <code>ez schema</code> prints the JSON Schema for your editor.</dd></div>
-<div><dt>Your key, your provider</dt><dd>Prompts go straight to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>
-</dl>
-<div class="also">
-<h3>Coming next</h3>
-<ul class="soon"><li><b>v0.2</b> Crew, the sandbox on Linux, checks before work is called done, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li><li><b>v1.0</b> Windows on par, a tested list of terminals with tmux and SSH, a CI action, a frozen config schema</li></ul>
-<a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
-</div>
-</div>
-</section>
-
 <section class="wrap" id="compare" data-stop="7">
 <div class="shell">
 <div class="intro"><h2>Why ezCODE?</h2>
-<p class="lead">Of the six tools we timed, it opens first and takes the least memory and disk. The table also shows what the others have today that ezCODE gets later.</p></div>
+<p class="lead">What each tool does today, and what the others have that ezCODE gets later.</p></div>
 <div class="table" tabindex="0" role="region" aria-label="Comparison"><table>
 <thead><tr><td></td><th scope="col">ezCODE</th><th scope="col">opencode</th><th scope="col">Claude Code</th><th scope="col">Codex</th><th scope="col">pi</th></tr></thead>
 <tbody>
-<tr><th scope="row">First letter on the screen</th><td>36 ms</td><td>159 ms</td><td>203 ms</td><td>116 ms</td><td>414 ms</td></tr>
-<tr><th scope="row">Memory while it waits</th><td>35 MB</td><td>415 MB</td><td>164 MB</td><td>85 MB</td><td>132 MB</td></tr>
-<tr><th scope="row">Size on disk</th><td>10 MB</td><td>240 MB</td><td>348 MB</td><td>389 MB</td><td>153 MB</td></tr>
 <tr><th scope="row">License</th><td>MIT</td><td>MIT</td><td>Proprietary</td><td>Apache-2.0</td><td>MIT</td></tr>
 <tr><th scope="row">Several sessions in one window</th><td>Tabs</td><td>Tabs</td><td>A list</td><td>A list</td><td>One, switched with <code>/resume</code></td></tr>
 <tr><th scope="row">Keeps working with the terminal closed</th><td>Yes, by default</td><td>Has a background server</td><td>Yes, for sessions sent to the background</td><td>Has a background server</td><td>Not in its docs</td></tr>
@@ -163,6 +162,9 @@
 <tr><th scope="row">MCP servers</th><td>Planned for v0.2</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 <tr><th scope="row">Sign in with a paid plan</th><td>No, API keys</td><td>ChatGPT and others</td><td>Claude</td><td>ChatGPT</td><td>Several</td></tr>
 <tr><th scope="row">Windows</th><td>Planned by v1.0</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">First letter on the screen</th><td>36 ms</td><td>159 ms</td><td>203 ms</td><td>116 ms</td><td>414 ms</td></tr>
+<tr><th scope="row">Memory while it waits</th><td>35 MB</td><td>415 MB</td><td>164 MB</td><td>85 MB</td><td>132 MB</td></tr>
+<tr><th scope="row">Size on disk</th><td>10 MB</td><td>240 MB</td><td>348 MB</td><td>389 MB</td><td>153 MB</td></tr>
 </tbody></table></div>
 <p class="note">Times and sizes are from the measurement <a href="#rust">above</a>. The rest is from each tool’s own documentation on 24 December 2026: <a href="https://opencode.ai/docs/">opencode</a>, <a href="https://code.claude.com/docs/en/overview">Claude Code</a>, <a href="https://learn.chatgpt.com/docs/codex/cli">Codex</a>, <a href="https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs">pi</a>. Something out of date? <a href="https://github.com/0xJ1nn/ezcode/issues">Open an issue</a>.</p>
 </div>

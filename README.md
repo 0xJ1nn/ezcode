@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><b>The open-source AI coding CLI in native Rust.</b><br>One 10 MB program that opens in 36 ms.</p>
+<p align="center"><b>Speed to do more.</b><br>The fast, lightweight coding CLI that’s packed with features.</p>
 
 <p align="center"><a href="https://get-ezcode.pages.dev">Website</a> · <a href="https://get-ezcode.pages.dev/docs/">Docs</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
