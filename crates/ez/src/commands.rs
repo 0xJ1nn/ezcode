@@ -17,7 +17,12 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
             "terminal".to_owned(),
             "truecolor".to_owned(),
             flag(caps.truecolor),
-            if caps.truecolor { "enabled" } else { "fallback palette" }.to_owned(),
+            if caps.truecolor {
+                "enabled"
+            } else {
+                "not reported by this terminal; if the colours look wrong, use: ez --look term16"
+            }
+            .to_owned(),
         ),
         (
             "terminal".to_owned(),

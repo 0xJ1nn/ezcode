@@ -53,6 +53,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Scripts and upkeep
 
+- `ez doctor` says what to do in a terminal that does not report 24-bit colour. (#266)
 - `ez -p` prints one reply and exits. `ez --json` prints events, one JSON object per line. (#91)
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
