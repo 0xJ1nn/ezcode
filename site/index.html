@@ -80,10 +80,10 @@
 <p class="lead">Review what changed, undo what you don’t want, and redirect the work at any point. Select a feature to see it in ez.</p></div>
 <div class="stage">
 <div class="picks" role="tablist" aria-label="Features" aria-orientation="vertical">
-<button type="button" role="tab" data-pick="diff"><b>Review every change</b><span>Go through the diff file by file. Tick off what you have checked, or tell the model what to change.</span></button>
+<button type="button" role="tab" data-pick="diff"><b>Review every change</b><span>Go through the diff file by file. Mark files as reviewed, or tell the model what to change.</span></button>
 <button type="button" role="tab" data-pick="rewind"><b>Rewind files and chat</b><span>Return your files and the conversation to an earlier point. ez shows what will be undone before you confirm.</span></button>
 <button type="button" role="tab" data-pick="steer"><b>Steer a running task</b><span>Queue a message for later, have it read before the next step, or interrupt the current step.</span></button>
-<button type="button" role="tab" data-pick="modes"><b>Set the permissions</b><span>Four modes, from Ask, which requests approval for each change, to Bypass, which never asks. Switch at any time.</span></button>
+<button type="button" role="tab" data-pick="modes"><b>Set the permissions</b><span>Four modes, from Ask, which requests approval for each change and command, to Bypass, which never asks. Switch at any time.</span></button>
 <button type="button" role="tab" data-pick="models"><b>Switch models mid-session</b><span>Search every model you can use. The conversation continues with the one you choose.</span></button>
 <button type="button" role="tab" data-pick="script"><b>Automate with scripts</b><span>ez -p runs one task and prints the answer. ez --json streams every event, one JSON object per line.</span></button>
 </div>
@@ -91,7 +91,7 @@
 </div>
 <dl class="facts three">
 <div><dt>Works with your setup</dt><dd><code>ez import</code> converts your slash commands from Claude Code, Codex, opencode and Cursor into skills. ez reads your existing AGENTS.md or CLAUDE.md.</dd></div>
-<div><dt>Sandbox on macOS</dt><dd>In Build and Auto, a command can change only your project, temporary folders and its own cache. Build asks before a command reaches a new site.</dd></div>
+<div><dt>Sandbox on macOS</dt><dd>Build and Auto run commands in a sandbox, where they can change only your project, temporary folders and a cache of their own. Build asks before a command reaches a new site.</dd></div>
 <div><dt>One settings file</dt><dd>Your settings are in <code>config.jsonc</code>, and ez preserves your comments. <code>ez schema</code> prints a schema that editors use to complete and check the file.</dd></div>
 </dl>
 <div class="also">
@@ -198,7 +198,7 @@
 <details><summary>What does it cost?</summary><p>ezCODE is free. With your own API key, you pay your provider for the tokens you use. Local models in Ollama or LM Studio have no usage fees. Claude and ChatGPT subscriptions are not supported.</p></details>
 <details><summary>Which systems does it support?</summary><p>macOS and Linux. Windows support is planned by v1.0.</p></details>
 <details><summary>Can I use it in scripts and CI?</summary><p>Yes. <code>ez -p</code> prints one answer and exits, and <code>ez --json</code> streams every event. See <a href="/docs/scripting">Scripting</a>.</p></details>
-<details><summary>Who decides what it may do?</summary><p>You do. <b>Ask</b> requests approval for each change. <b>Build</b> edits your project and runs commands in a sandbox, and asks before anything beyond that. <b>Auto</b> never asks: the model checks what Build would ask you, except web searches and pages. <b>Bypass</b> has no sandbox and no checks. The sandbox works on macOS; on Linux, Build asks before each command. Your deny rules apply in all four. See <a href="/docs/modes">Modes and approvals</a>.</p></details>
+<details><summary>Who decides what it may do?</summary><p>You do. <b>Ask</b> requests approval for each change and command. <b>Build</b> edits your project and runs commands in a sandbox, and asks before anything beyond that. <b>Auto</b> never asks: the model checks what Build would ask you, except web searches and pages. <b>Bypass</b> has no sandbox and no checks. The sandbox works on macOS; on Linux, Build asks before each command. Your deny rules apply in all four. See <a href="/docs/modes">Modes and approvals</a>.</p></details>
 <details><summary>What does rewind undo?</summary><p>The changes ez and its commands made to your project’s files, and every message after the point you choose. Files you have changed yourself since then stay as they are. The docs list <a href="/docs/sessions#rewind">what rewind does not cover</a>.</p></details>
 <details><summary>Are the recordings real?</summary><p>They show the real program. The model’s replies are scripted, so that each recording can be repeated exactly.</p></details>
 <details><summary>How can I contribute?</summary><p>Report a bug, or open an <a href="https://github.com/0xJ1nn/ezcode/issues">issue</a> for a feature you want to build. <a href="https://github.com/0xJ1nn/ezcode/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> explains how to start.</p></details>
