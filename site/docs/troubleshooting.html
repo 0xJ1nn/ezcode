@@ -45,7 +45,7 @@
 <p>ez checks every secure connection with the certificates of your system, and it found none. Some small Linux containers have none. Install the package <code>ca-certificates</code>, for example with <code>apt-get install ca-certificates</code> on Debian and Ubuntu, or <code>dnf install ca-certificates</code> on Fedora.</p>
 
 <h2 id="alt">The alt keys do nothing</h2>
-<p>On macOS, some terminals use the option key to type special characters. Look for a setting that makes option work as alt or meta. Everything on an alt key is also in the palette, <kbd>ctrl+p</kbd>, and most of it has a slash command.</p>
+<p>On macOS, some terminals use the option key to type special characters. Look for a setting that makes option work as alt or meta. The commands on alt keys are also in the palette, <kbd>ctrl+p</kbd>, and most have a slash command. To steer without <kbd>alt+enter</kbd>, set <code>while_working</code> to <code>steer</code> in the <a href="/docs/config">configuration</a>.</p>
 
 <h2 id="newline">Shift+enter sends the message</h2>
 <p>Some terminals do not tell shift+enter from enter. Use <kbd>ctrl+j</kbd> for a new line.</p>
@@ -61,7 +61,7 @@
 <p>Your system's keychain has not answered yet. It may be asking for its password, perhaps in a window behind the terminal. ez goes on when it answers. To stop waiting, press <kbd>esc</kbd>: your message comes back to the prompt.</p>
 
 <h2 id="failed">A turn failed</h2>
-<p>ez shows the reason the provider gave. Type <code>r</code> and press <kbd>enter</kbd> to try again. The session stays usable either way.</p>
+<p>ez shows the reason the provider gave. If the error can be retried, type <code>r</code> and press <kbd>enter</kbd> to try again. The session stays usable either way.</p>
 
 <h2 id="ask">Still stuck?</h2>
 <p><a href="https://github.com/0xJ1nn/ezcode/issues">Open an issue</a> with what you did, what happened and the output of <code>ez doctor</code>. Remove anything private first.</p>
