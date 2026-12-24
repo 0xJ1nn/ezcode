@@ -68,13 +68,6 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:28px clamp(24px,4vw,64px)}
 .pair>div{display:grid;gap:22px;align-content:start}
 .pair .race .us dd::before{height:26px}
-.table{overflow-x:auto}
-.table table{width:100%;min-width:900px;border-collapse:collapse;font-size:16px;line-height:1.4}
-.table :is(th,td){padding:13px 18px 13px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;color:#DADADD;font-weight:400}
-.table thead th{font:500 18px var(--font-display);color:var(--ink)}
-.table tbody th{color:var(--mut);max-width:13em}
-.table :is(th,td):nth-child(2){color:var(--ink);font-weight:500}
-.table thead th:nth-child(2){color:var(--acc)}
 
 .qa details{border-bottom:1px solid var(--line)}
 .qa summary{display:flex;justify-content:space-between;gap:20px;align-items:center;list-style:none;cursor:pointer;padding:22px 0;font:500 clamp(20px,1.8vw,26px)/1.25 var(--font-display);letter-spacing:-.02em}

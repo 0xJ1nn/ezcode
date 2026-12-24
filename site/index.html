@@ -23,10 +23,10 @@
 <canvas id="scene" aria-hidden="true"></canvas>
 <header class="top"><div class="wrap">
 <a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
-<nav aria-label="Main"><a href="#features">Features</a><a class="keep" href="/docs/">Docs</a><a href="#compare">Compare</a><a href="#sponsor">Sponsor</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+<nav aria-label="Main"><a href="#features">Features</a><a class="keep" href="/docs/">Docs</a><a href="#why">Why ez</a><a href="#sponsor">Sponsor</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
 </div></header>
 
-<nav class="rail" aria-label="Sections"><a href="#fix">Demo</a><a href="#sessions">Tabs</a><a href="#server">Server</a><a href="#layout">Layout</a><a href="#features">Features</a><a href="#rust">Speed</a><a href="#compare">Compare</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a><a href="#sponsor">Sponsor</a></nav>
+<nav class="rail" aria-label="Sections"><a href="#fix">Demo</a><a href="#sessions">Tabs</a><a href="#server">Server</a><a href="#layout">Layout</a><a href="#features">Features</a><a href="#rust">Speed</a><a href="#why">Why ez</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a><a href="#sponsor">Sponsor</a></nav>
 
 <main id="main">
 <section class="hero wrap" data-stop="0">
@@ -90,11 +90,10 @@
 </div>
 <div class="term" data-clip="diff" id="feature" role="tabpanel"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="" style="--cols:112;--rows:32;--lh:16"></pre></div>
 </div>
-<dl class="facts">
+<dl class="facts three">
 <div><dt>Bring your setup</dt><dd><code>ez import</code> turns your slash commands from Claude Code, Codex, opencode and Cursor into skills. ez reads your AGENTS.md or CLAUDE.md as it is.</dd></div>
 <div><dt>Sandbox on macOS</dt><dd>Commands can change only your project and temporary folders. In Build, ez asks before a command reaches a new network host.</dd></div>
 <div><dt>Config with comments</dt><dd>Settings live in <code>config.jsonc</code>, and ez keeps your comments when it changes one. <code>ez schema</code> prints the JSON Schema for your editor.</dd></div>
-<div><dt>Your key, your provider</dt><dd>Prompts go straight to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>
 </dl>
 <div class="also">
 <h3>Also on board</h3>
@@ -147,26 +146,18 @@
 </div>
 </section>
 
-<section class="wrap" id="compare" data-stop="7">
+<section class="wrap" id="why" data-stop="7">
 <div class="shell">
 <div class="intro"><h2>Why ezCODE?</h2>
-<p class="lead">What each tool does today, and what the others have that ezCODE gets later.</p></div>
-<div class="table" tabindex="0" role="region" aria-label="Comparison"><table>
-<thead><tr><td></td><th scope="col">ezCODE</th><th scope="col">opencode</th><th scope="col">Claude Code</th><th scope="col">Codex</th><th scope="col">pi</th></tr></thead>
-<tbody>
-<tr><th scope="row">License</th><td>MIT</td><td>MIT</td><td>Proprietary</td><td>Apache-2.0</td><td>MIT</td></tr>
-<tr><th scope="row">Several sessions in one window</th><td>Tabs</td><td>Tabs</td><td>A list</td><td>A list</td><td>One, switched with <code>/resume</code></td></tr>
-<tr><th scope="row">Keeps working with the terminal closed</th><td>Yes, by default</td><td>Has a background server</td><td>Yes, for sessions sent to the background</td><td>Has a background server</td><td>Not in its docs</td></tr>
-<tr><th scope="row">Rewind</th><td>Chat and files, with what commands changed</td><td>Chat and files, in a Git repository</td><td>Chat, and files its edit tools changed</td><td>Chat</td><td>Chat</td></tr>
-<tr><th scope="row">Sandbox for commands</th><td>macOS. Linux is planned for v0.2</td><td>Not in its docs</td><td>macOS, Linux and WSL2</td><td>macOS, Linux and Windows</td><td>None</td></tr>
-<tr><th scope="row">MCP servers</th><td>Planned for v0.2</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><th scope="row">Sign in with a paid plan</th><td>No, API keys</td><td>ChatGPT and others</td><td>Claude</td><td>ChatGPT</td><td>Several</td></tr>
-<tr><th scope="row">Windows</th><td>Planned by v1.0</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><th scope="row">First letter on the screen</th><td>36 ms</td><td>159 ms</td><td>203 ms</td><td>116 ms</td><td>414 ms</td></tr>
-<tr><th scope="row">Memory while it waits</th><td>35 MB</td><td>415 MB</td><td>164 MB</td><td>85 MB</td><td>132 MB</td></tr>
-<tr><th scope="row">Size on disk</th><td>10 MB</td><td>240 MB</td><td>348 MB</td><td>389 MB</td><td>153 MB</td></tr>
-</tbody></table></div>
-<p class="note">Times and sizes are from the measurement <a href="#rust">above</a>. The rest is from each tool’s own documentation on 24 December 2026: <a href="https://opencode.ai/docs/">opencode</a>, <a href="https://code.claude.com/docs/en/overview">Claude Code</a>, <a href="https://learn.chatgpt.com/docs/codex/cli">Codex</a>, <a href="https://github.com/earendil-works/pi/tree/main/packages/coding-agent/docs">pi</a>. Something out of date? <a href="https://github.com/0xJ1nn/ezcode/issues">Open an issue</a>.</p>
+<p class="lead">It gets more done at once, lets you take back what went wrong, and leaves your computer free for the rest of your work.</p></div>
+<dl class="facts three">
+<div><dt>Light enough to leave open</dt><dd>35&nbsp;MB of memory while it waits for you. The five other tools we measured take 85 to 415&nbsp;MB.</dd></div>
+<div><dt>Undo that covers commands</dt><dd>Rewind takes back what ez edited and what its commands changed in your project, together with the chat.</dd></div>
+<div><dt>It finishes without you</dt><dd>Quit during a task and let it run on. The result is there when you open ez again.</dd></div>
+<div><dt>Your key, your provider</dt><dd>Prompts go straight to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>
+<div><dt>No account, no telemetry</dt><dd>Add a provider key and start. ez does not report what you do, and the docs list <a href="/docs/privacy">every address it contacts</a>.</dd></div>
+<div><dt>All of it is open</dt><dd>MIT licensed, with one version that everyone gets.</dd></div>
+</dl>
 </div>
 </section>
 

@@ -11,7 +11,7 @@ const PLACES = [
 		["/layout", "panels, widths and styles", "/#layout"],
 		["/features", "review, rewind, steering and more", "/#features"],
 		["/speed", "start time, memory and disk, measured", "/#rust"],
-		["/compare", "next to opencode, Claude Code, Codex and pi", "/#compare"],
+		["/why", "six reasons to use it", "/#why"],
 		["/crew", "for the big jobs, planned for v0.2", "/#crew"],
 		["/desktop", "a native app, planned after the terminal", "/#desktop"],
 		["/faq", "short answers", "/#faq"],
