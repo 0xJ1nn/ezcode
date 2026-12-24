@@ -26,21 +26,21 @@
 <nav aria-label="Main"><a href="#features">Features</a><a class="keep" href="/docs/">Docs</a><a href="#why">Why ez</a><a href="#sponsor">Sponsor</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
 </div></header>
 
-<nav class="rail" aria-label="Sections"><a href="#fix">Demo</a><a href="#sessions">Tabs</a><a href="#server">Server</a><a href="#layout">Layout</a><a href="#features">Features</a><a href="#rust">Speed</a><a href="#why">Why ez</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a><a href="#sponsor">Sponsor</a></nav>
+<nav class="rail" aria-label="Sections"><a href="#fix">Demo</a><a href="#sessions">Tabs</a><a href="#server">Background</a><a href="#layout">Layout</a><a href="#features">Features</a><a href="#rust">Speed</a><a href="#why">Why ez</a><a href="#crew">Crew</a><a href="#desktop">Desktop</a><a href="#sponsor">Sponsor</a></nav>
 
 <main id="main">
 <section class="hero wrap" data-stop="0">
 <h1><span>Speed to</span> <span>do more.</span></h1>
 <p class="pitch">The fast, lightweight coding CLI that’s packed with features.</p>
 <p class="lead">Work on several tasks at once, each in its own tab. Review every change, rewind your files and chat when something goes wrong, and steer the model while it works. Next up: a crew that shares out the big jobs.</p>
-<div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="#fix">See it work</a></div>
+<div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="#fix">See it in action</a></div>
 <p class="state">Free and open source. First release on the way.</p>
 </section>
 
 <section class="wrap" id="fix" data-stop="1">
 <div class="shell split">
-<div class="intro"><h2>Watch it fix a bug.</h2>
-<p class="lead">ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and you decide what it may run.</p></div>
+<div class="intro"><h2>See it in action.</h2>
+<p class="lead">Report a bug in plain words. ezCODE reads your project, finds the cause, changes the code and runs your tests. You see every step, and you decide what it may run.</p></div>
 <div class="term" data-clip="fix"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is asked to make orders of exactly 50.00 ship free. It reads the project, changes one line, adds a test and runs all three, which pass. A second tab documents another module meanwhile. Then both changed files are approved in the diff." style="--cols:112;--rows:32;--lh:20"></pre></div>
 </div>
 </section>
@@ -50,7 +50,6 @@
 <div class="intro">
 <h2>A task in every tab.</h2>
 <p class="lead">Fix a bug in one tab while tests get written in the next. All of them work at the same time, and each tab shows whether it is working, needs you or is done.</p>
-<p class="note">Tabs in one project share one copy of the files, so give them tasks that touch different ones.</p>
 </div>
 <div class="term" data-clip="sessions"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: three sessions in three tabs, each working on a different task at the same time." style="--cols:112;--rows:32;--lh:18"></pre></div>
 </div>
@@ -60,7 +59,7 @@
 <div class="shell split">
 <div class="intro"><h2>Quit. It finishes the job.</h2>
 <p class="lead">Leave during a task and ez asks whether to finish it in the background or stop it. Choose the background, and the result is there when you open ez again.</p>
-<ul class="ways"><li>Starts by itself, and ends when no window is open and nothing is running</li><li>Opens no network port: windows connect through a socket only your user can open</li><li>Open one session in two terminals, and both show the same conversation</li></ul>
+<ul class="ways"><li>Nothing to set up: it starts and stops by itself</li><li>It stays on your computer and opens no network port</li><li>Open one session in two terminals and follow it in both</li></ul>
 <a class="more" href="/docs/sessions#background">How it works</a></div>
 <div class="term" data-clip="server"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: ez is quit while it runs the tests. It asks what to do, the session keeps running in the background, ez server lists it, and when ez opens again the answer is there." style="--cols:112;--rows:32;--lh:18"></pre></div>
 </div>
@@ -70,7 +69,7 @@
 <div class="shell split">
 <div class="intro"><h2>The layout follows your terminal.</h2>
 <p class="lead">In a narrow window you see only the conversation. With more room, ez puts the plan and the changed files beside it, and then your other sessions.</p>
-<ul class="ways"><li><code>--layout auto|compact|wide</code> sets it yourself</li><li><kbd>alt+b</kbd> and <kbd>alt+s</kbd> show or hide each side</li><li>Tabs, bar, token count, tool calls and thinking each have several styles, in Settings or <a href="/docs/config#styles">config.jsonc</a></li></ul></div>
+<ul class="ways"><li>Prefer one layout? Start with <code>--layout compact</code> or <code>wide</code></li><li><kbd>alt+b</kbd> and <kbd>alt+s</kbd> show or hide the side panels</li><li>Pick a style for the tabs, the bottom bar, tool calls and more. <a href="/docs/config#styles">All styles</a></li></ul></div>
 <div class="term" data-clip="layout"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording: the side panels open and close, then Settings changes the style of the tabs and of the tool calls, and the session is drawn the new way." style="--cols:112;--rows:32;--lh:18"></pre></div>
 </div>
 </section>
@@ -84,8 +83,8 @@
 <button type="button" role="tab" data-pick="diff"><b>See every change</b><span>Go through the diff file by file. Approve a file, or send it back with a note.</span></button>
 <button type="button" role="tab" data-pick="rewind"><b>Undo a wrong turn</b><span>Rewind the files and the conversation together. You see what will be undone before you confirm.</span></button>
 <button type="button" role="tab" data-pick="steer"><b>Steer it while it works</b><span>Queue your next message, slip it in before the next step, or stop the step and say it now.</span></button>
-<button type="button" role="tab" data-pick="modes"><b>Set how much it may do</b><span>Ask waits for your yes before each edit, new file, command, commit, web page or file with secrets. Build edits freely and, on macOS, runs commands in a sandbox. Auto never asks: the model checks what Build would ask, except the web. Bypass has neither checks nor sandbox.</span></button>
-<button type="button" role="tab" data-pick="models"><b>Switch models as you go</b><span>Search all of them as you type, with prices where they are known. Your conversation carries on with the new one.</span></button>
+<button type="button" role="tab" data-pick="modes"><b>Set how much it may do</b><span>Four modes, from Ask, which checks with you before each change, to Bypass, which never stops to ask. Switch at any time.</span></button>
+<button type="button" role="tab" data-pick="models"><b>Switch models as you go</b><span>Type to search every model you can use. Your conversation carries on with the new one.</span></button>
 <button type="button" role="tab" data-pick="script"><b>Use it in your scripts</b><span>ez -p runs one task and prints the answer. ez --json streams every event, one per line.</span></button>
 </div>
 <div class="term" data-clip="diff" id="feature" role="tabpanel"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="" style="--cols:112;--rows:32;--lh:16"></pre></div>
@@ -93,13 +92,13 @@
 <dl class="facts three">
 <div><dt>Bring your setup</dt><dd><code>ez import</code> turns your slash commands from Claude Code, Codex, opencode and Cursor into skills. ez reads your AGENTS.md or CLAUDE.md as it is.</dd></div>
 <div><dt>Sandbox on macOS</dt><dd>Commands can change only your project and temporary folders. In Build, ez asks before a command reaches a new network host.</dd></div>
-<div><dt>Config with comments</dt><dd>Settings live in <code>config.jsonc</code>, and ez keeps your comments when it changes one. <code>ez schema</code> prints the JSON Schema for your editor.</dd></div>
+<div><dt>Settings in one file</dt><dd>Your settings live in <code>config.jsonc</code>, and ez keeps the comments you write there. <code>ez schema</code> helps your editor complete and check the file.</dd></div>
 </dl>
 <div class="also">
 <h3>Also on board</h3>
 <ul><li>Screenshots and images in your messages</li><li>Web search and page reading</li><li>Git, from status to commit</li><li>Long sessions, compacted automatically</li><li>Token and cost counts</li><li>Thinking effort, from off to max</li><li>/commands, @files and !shell</li></ul>
 <h3>Coming next</h3>
-<ul class="soon"><li><b>v0.2</b> Agentic Crew, the sandbox on Linux, checks before work is called done, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li><li><b>v1.0</b> Windows on par, a tested list of terminals with tmux and SSH, a CI action, a frozen config schema</li></ul>
+<ul class="soon"><li><b>v0.2</b> Agentic Crew, the sandbox on Linux, automatic code checks, Plan mode, MCP</li><li><b>v0.3</b> Optional memory, schedules, browser use</li><li><b>v0.4</b> Themes, plugins, editor support</li><li><b>v1.0</b> Windows, tested support for tmux and SSH, a CI action, a stable config format</li></ul>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
 </div>
 </div>
@@ -153,10 +152,10 @@
 <dl class="facts three">
 <div><dt>Light enough to leave open</dt><dd>35&nbsp;MB of memory while it waits for you. The five other tools we measured take 85 to 415&nbsp;MB.</dd></div>
 <div><dt>Undo that covers commands</dt><dd>Rewind takes back what ez edited and what its commands changed in your project, together with the chat.</dd></div>
-<div><dt>It finishes without you</dt><dd>Quit during a task and let it run on. The result is there when you open ez again.</dd></div>
+<div><dt>It works while you’re away</dt><dd>Quit during a task and let it run on. The result is there when you open ez again.</dd></div>
 <div><dt>Your key, your provider</dt><dd>Prompts go straight to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>
 <div><dt>No account, no telemetry</dt><dd>Add a provider key and start. ez does not report what you do, and the docs list <a href="/docs/privacy">every address it contacts</a>.</dd></div>
-<div><dt>All of it is open</dt><dd>MIT licensed, with one version that everyone gets.</dd></div>
+<div><dt>All of it is open</dt><dd>MIT licensed. There is no paid version.</dd></div>
 </dl>
 </div>
 </section>
@@ -180,12 +179,12 @@
 
 <section class="wrap" id="sponsor" data-stop="10">
 <div class="shell">
-<div class="intro"><h2>MIT, and nothing held back for money.</h2>
-<p class="lead">ezCODE has one version, and everyone gets all of it. It needs no account and sends no telemetry. It is built and maintained by <a href="https://github.com/0xJ1nn">0xJ1nn</a>. Sponsorship goes to three things:</p></div>
+<div class="intro"><h2>Help build ezCODE.</h2>
+<p class="lead">ezCODE is free and open source, built and maintained by <a href="https://github.com/0xJ1nn">0xJ1nn</a>. Sponsors help pay for three things:</p></div>
 <dl class="facts three">
-<div><dt>Development</dt><dd>Building what is on the <a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">roadmap</a>, and improving what is there.</dd></div>
-<div><dt>Signing and builds</dt><dd>Code-signing certificates, CI and the machines the benchmarks run on.</dd></div>
-<div><dt>Maintenance</dt><dd>Time for issues, reviews, security fixes and releases.</dd></div>
+<div><dt>Development</dt><dd>New features from the <a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">roadmap</a>, and improvements to what is there.</dd></div>
+<div><dt>Signing and builds</dt><dd>Code-signing certificates, automated tests and release builds.</dd></div>
+<div><dt>Maintenance</dt><dd>Time for bug reports, reviews and security fixes.</dd></div>
 </dl>
 <div class="acts"><a class="btn main" href="https://github.com/sponsors/0xJ1nn">Sponsor on GitHub</a><a class="btn" href="https://github.com/0xJ1nn/ezcode/blob/main/CONTRIBUTING.md">Contribute code</a></div>
 </div>
@@ -196,20 +195,19 @@
 <h2>Before you board.</h2>
 <div class="qa">
 <details><summary>How do I try it today?</summary><p>Build it from source on macOS or Linux, with git and <a href="https://rustup.rs">rustup</a>: clone the repository and run <code>cargo install --locked --path crates/ez</code> in it. <a href="/docs/#install">The steps</a>. For a message when v0.1 is out, choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a>.</p></details>
-<details><summary>Can I sign in with my Claude or ChatGPT plan?</summary><p>No. ezCODE works with API keys, so you pay your provider for the tokens you use. A local model from Ollama or LM Studio needs no key and costs nothing to run.</p></details>
-<details><summary>Where does it run?</summary><p>v0.1 is for macOS and Linux. Windows comes on par by v1.0.</p></details>
-<details><summary>Does it work in tmux, over SSH and in CI?</summary><p>ez is a terminal program, so you can start it in tmux or in an SSH session. A tested list of terminals, with tmux and SSH, is planned for v1.0. For CI there are <code>ez -p</code>, which prints one answer, and <code>ez --json</code>, which streams events. <a href="/docs/scripting">Scripting</a></p></details>
-<details><summary>Who decides what it may run?</summary><p>You do. <b>Ask</b> waits for your yes before every edit, new file, shell command and commit, before it searches the web or opens a page, and before it reads a file with secrets. <b>Build</b> edits your project and runs commands in a sandbox. It asks before a command leaves the sandbox or reaches a new network host, before the web, before reading secrets, and before editing sensitive files such as <code>.git</code>, <code>.vscode</code> or <code>.envrc</code>. <b>Auto</b> never asks: the model checks what Build would ask, except the web, which it uses without a check. <b>Bypass</b> has no checks and no sandbox. The sandbox works on macOS. On Linux, Build asks before each command, and Auto runs them with your own rights. Your <code>deny</code> rules hold in all four. <a href="/docs/modes">Modes and approvals</a></p></details>
-<details><summary>What does rewind take back?</summary><p>What ez and its commands did to the files of your project, and every message after the point you pick. It leaves alone files that git ignores, anything outside the project, files you or another program changed since, what another tab changed, and files that changed while commands ran in two tabs at once. <a href="/docs/sessions#rewind">More on rewind</a></p></details>
-<details><summary>Are the recordings real?</summary><p>They show ez itself, running in a terminal. The model’s replies are scripted, so that each recording plays the same way every time.</p></details>
-<details><summary>How can I contribute?</summary><p>Pick a task card marked <code>ready</code> in <a href="https://github.com/0xJ1nn/ezcode/tree/main/docs/tasks">docs/tasks</a>, or report a bug in the <a href="https://github.com/0xJ1nn/ezcode/issues">issues</a>. <a href="https://github.com/0xJ1nn/ezcode/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> has the rules, which are short.</p></details>
-<details><summary>How can I sponsor it?</summary><p>Through <a href="https://github.com/sponsors/0xJ1nn">GitHub Sponsors</a>, once or every month. The money goes to development, to signing and builds, and to maintenance.</p></details>
+<details><summary>What does it cost?</summary><p>ezCODE is free. You pay your provider for the tokens you use, with your own API key; Claude and ChatGPT subscriptions do not work with it. A local model in Ollama or LM Studio costs nothing to run.</p></details>
+<details><summary>Where does it run?</summary><p>On macOS and Linux. Windows is planned by v1.0.</p></details>
+<details><summary>Can I use it in scripts and in CI?</summary><p>Yes. <code>ez -p</code> prints one answer and exits, and <code>ez --json</code> streams every event. <a href="/docs/scripting">Scripting</a></p></details>
+<details><summary>Who decides what it may run?</summary><p>You do. <b>Ask</b> checks with you before each change. <b>Build</b> edits your project and runs commands in a sandbox, and asks before anything that goes further. <b>Auto</b> never asks: the model checks what Build would ask you, except the web. <b>Bypass</b> checks nothing and has no sandbox. The sandbox works on macOS; on Linux, Build asks before each command. Your deny rules hold in all four. <a href="/docs/modes">Modes and approvals</a></p></details>
+<details><summary>What does rewind take back?</summary><p>What ez and its commands did to the files of your project, and every message after the point you pick. Files you changed yourself since then stay as you left them. <a href="/docs/sessions#rewind">What it leaves alone</a></p></details>
+<details><summary>Are the recordings real?</summary><p>Yes, they show ez itself. The model’s replies are scripted, so that each recording plays the same way every time.</p></details>
+<details><summary>How can I contribute?</summary><p>Report a bug, or open an <a href="https://github.com/0xJ1nn/ezcode/issues">issue</a> for a feature you want to build. <a href="https://github.com/0xJ1nn/ezcode/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> shows how to start.</p></details>
 </div>
 </div>
 </section>
 
 <section class="wrap end" id="install" data-stop="12">
-<h2>Build it today.</h2>
+<h2>Try it today.</h2>
 <div class="steps"><pre><code>git clone https://github.com/0xJ1nn/ezcode.git
 cd ezcode
 cargo install --locked --path crates/ez</code></pre>

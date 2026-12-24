@@ -67,7 +67,7 @@ Then open a project and run `ez`. The first run walks you through setup, and the
 
 ## What comes next
 
-- **v0.2:** a crew for bigger jobs, with a lead and named members who each have their own model, tools and rules. Also the sandbox on Linux, Plan mode and MCP.
+- **v0.2:** Agentic Crew for bigger jobs, with a lead and named members who each have their own model, tools and rules. Also the sandbox on Linux, Plan mode and MCP.
 - **v0.3:** optional memory, schedules and browser use.
 - **v0.4:** themes, plugins and editor support.
 - **After the terminal:** a desktop app for macOS, Windows and Linux that shares live sessions with it. Mobile comes later.
@@ -80,7 +80,7 @@ Start with [`CONTRIBUTING.md`](CONTRIBUTING.md). [`docs/architecture.md`](docs/a
 
 ## Support the project
 
-ezCODE is MIT licensed, and nothing is held back for money. It is built and maintained by [0xJ1nn](https://github.com/0xJ1nn). [Sponsorship on GitHub](https://github.com/sponsors/0xJ1nn) goes to development, to signing and builds, and to maintenance time.
+ezCODE is free and open source, with no paid version. It is built and maintained by [0xJ1nn](https://github.com/0xJ1nn). [Sponsors](https://github.com/sponsors/0xJ1nn) help pay for development, signing and builds, and maintenance.
 
 ## License
 

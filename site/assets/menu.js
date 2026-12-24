@@ -5,9 +5,9 @@ const GITHUB = "https://github.com/0xJ1nn/ezcode";
 const PLACES = [
 	["This site", [
 		["/home", "the front page", "/"],
-		["/demo", "watch it fix a bug", "/#fix"],
+		["/demo", "see it in action", "/#fix"],
 		["/tabs", "a task in every tab", "/#sessions"],
-		["/server", "quit, and it finishes the job", "/#server"],
+		["/background", "quit, and it finishes the job", "/#server"],
 		["/layout", "panels, widths and styles", "/#layout"],
 		["/features", "review, rewind, steering and more", "/#features"],
 		["/speed", "start time, memory and disk, measured", "/#rust"],
