@@ -44,7 +44,7 @@ cargo install --locked --path crates/ez</code></pre>
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
 ez</code></pre>
-<p>The first run opens a short setup. You can go through it again at any time with <code>/setup</code>.</p>
+<p>The first run shows a quick start, where you can begin at once or choose <b>customize</b> to go through setup. <code>/setup</code> opens setup at any time.</p>
 
 <h2 id="model">Pick a model</h2>
 <p>ez does not choose a model for you. Your first message opens the model picker and waits while you choose. If the provider needs a key, ez asks for it and keeps it in your system keychain.</p>
@@ -53,7 +53,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>A new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox on macOS, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>

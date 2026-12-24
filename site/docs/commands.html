@@ -44,7 +44,7 @@
 <tr><td><code>/login</code></td><td>Add a provider key</td><td><kbd>alt+l</kbd></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/build</code></td><td>Edit freely, ask to leave the sandbox</td><td><kbd>shift+tab</kbd></td></tr>
-<tr><td><code>/auto</code></td><td>ez never asks. Commands run in the sandbox, and the model checks what Build would ask you</td><td><kbd>shift+tab</kbd></td></tr>
+<tr><td><code>/auto</code></td><td>ez never asks. The model checks what Build would ask you, except web searches and pages. On macOS, commands run in the sandbox</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/bypass</code></td><td>ez never asks. Commands run without the sandbox and without checks</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/skill-name</code></td><td>Open a <a href="/docs/tools#skills">skill</a> yourself</td><td></td></tr>
 <tr><td><code>/settings</code></td><td>Every setting</td><td><kbd>alt+,</kbd></td></tr>
@@ -62,7 +62,7 @@
 <thead><tr><th>Command</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>ez</code></td><td>Opens ez in this folder</td></tr>
-<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply</td></tr>
+<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply. <code>--print</code> is the long form</td></tr>
 <tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event</td></tr>
 <tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain and tools</td></tr>
 <tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
@@ -81,7 +81,7 @@
 <tr><td><code>--effort &lt;off|low|medium|high|xhigh|max&gt;</code></td><td>How hard the model thinks</td></tr>
 <tr><td><code>--mode &lt;ask|build|auto|bypass&gt;</code></td><td>Start in this mode</td></tr>
 <tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session on the screen. <code>-p</code>, <code>--json</code> and <code>ez setup</code> ignore it</td></tr>
-<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow everything that ez would ask about</td></tr>
+<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow what ez would ask about, until the turn has read a web page. With <code>ez import</code>, skip the question</td></tr>
 <tr><td><code>--layout &lt;auto|compact|wide&gt;</code></td><td>How the screen is arranged</td></tr>
 <tr><td><code>--look &lt;void|paper|mono|term16&gt;</code></td><td>Dark, light, mono, or your terminal's own 16 colours</td></tr>
 <tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>All animations, fewer, or none</td></tr>

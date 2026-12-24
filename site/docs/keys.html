@@ -24,7 +24,7 @@
 <main id="main">
 <div class="cover"><div>
 <h1>Keys</h1>
-<p>Press ? on an empty prompt to see these in ez.</p>
+<p>Press ? on an empty prompt for help and the most common shortcuts.</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="prompt">Writing</h2>
@@ -55,7 +55,20 @@
 <tr><td><kbd>shift+tab</kbd></td><td>Next mode: Ask, Build, Auto, Bypass</td></tr>
 <tr><td><kbd>page up</kbd> <kbd>page down</kbd></td><td>Scroll</td></tr>
 </tbody></table></div>
-<h2 id="go">Going places</h2>
+<h2 id="answer">Answering</h2>
+<p>Type the letter and press <kbd>enter</kbd>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Letter</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>y</code></td><td>Allow this once</td></tr>
+<tr><td><code>a</code></td><td>Allow exactly this until the turn ends</td></tr>
+<tr><td><code>n</code></td><td>Refuse</td></tr>
+<tr><td><code>d</code></td><td>Show all of a long command or edit</td></tr>
+<tr><td><code>r</code></td><td>After an error that can be retried: try again</td></tr>
+<tr><td><code>m</code></td><td>After an error that can be retried: pick another model</td></tr>
+</tbody></table></div>
+<p><a href="/docs/modes#answer">Modes and approvals</a> explains the answers.</p>
+<h2 id="go">Navigation</h2>
 <div class="scroll"><table>
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>
 <tbody>
@@ -81,12 +94,20 @@
 <tr><td><kbd>alt+d</kbd></td><td>Doctor</td></tr>
 <tr><td><kbd>?</kbd> or <kbd>f1</kbd></td><td>Help</td></tr>
 </tbody></table></div>
+<h2 id="find">In the search</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>enter</kbd> or <kbd>down</kbd></td><td>Next match</td></tr>
+<tr><td><kbd>shift+enter</kbd> or <kbd>up</kbd></td><td>Previous match</td></tr>
+<tr><td><kbd>esc</kbd></td><td>Close the search</td></tr>
+</tbody></table></div>
 <h2 id="diff">Reviewing changes</h2>
 <div class="scroll"><table>
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><kbd>a</kbd></td><td>Approve the file, or take that back</td></tr>
-<tr><td><kbd>b</kbd></td><td>Send the file back with a note</td></tr>
+<tr><td><kbd>a</kbd></td><td>Mark the file as approved, or remove the mark. The file itself does not change</td></tr>
+<tr><td><kbd>b</kbd></td><td>Write to the model about the file</td></tr>
 <tr><td><kbd>tab</kbd></td><td>Next file</td></tr>
 <tr><td><kbd>s</kbd></td><td>One or two columns</td></tr>
 <tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next or previous change</td></tr>

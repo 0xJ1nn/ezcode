@@ -43,7 +43,7 @@
 <p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
 
 <h2 id="shell">Commands</h2>
-<p>In Build and Auto, a command runs in the <a href="/docs/modes#sandbox">sandbox</a>. It runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
+<p>On macOS, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. On Linux, which has no sandbox yet, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
 
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
@@ -54,7 +54,7 @@
 <tr><td>The project</td><td><code>.ez/skills</code>, <code>.agents/skills</code>, <code>.claude/skills</code>, <code>.opencode/skills</code>, <code>.cursor/skills</code></td></tr>
 <tr><td>Yours, in every project</td><td><code>~/.config/ezcode/skills</code>, <code>~/.agents/skills</code>, <code>~/.claude/skills</code>, <code>~/.config/opencode/skills</code>, <code>~/.cursor/skills</code></td></tr>
 </tbody></table></div>
-<p><code>ez import</code> turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. Only you can start them, with <code>/</code> and their name.</p>
+<p><code>ez import</code> turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. ez does not list them for the model. You start them with <code>/</code> and their name.</p>
 <p>A skill gives itself no rights. What it asks for goes through the same questions and the same sandbox.</p>
 <h2 id="yours">Your own commands</h2>
 <p>Start a prompt with <code>!</code> to run a command yourself. The model sees the command and what it printed.</p>
