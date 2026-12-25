@@ -12,6 +12,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
 - While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
+- A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)

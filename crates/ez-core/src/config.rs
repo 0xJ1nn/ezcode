@@ -212,7 +212,10 @@ impl Config {
 
     /// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.
     pub fn load(user_path: Option<&Path>, project_dir: &Path) -> Result<Loaded, ConfigError> {
-        let mut merged = serde_json::to_value(Self::default()).unwrap_or_default();
+        let mut merged = serde_json::to_value(Self::default()).map_err(|error| ConfigError::Parse {
+            path: "the defaults".to_owned(),
+            message: error.to_string(),
+        })?;
         let mut last = "the defaults".to_owned();
         if let Some(path) = user_path
             && path.exists()
