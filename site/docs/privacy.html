@@ -26,7 +26,6 @@
 <div class="cover"><div>
 <h1>Privacy</h1>
 <p>What leaves your machine, where it goes, and what stays on your disk.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="network">What ez contacts</h2>
@@ -34,9 +33,11 @@
 <thead><tr><th>Address</th><th>When</th><th>What it gets</th></tr></thead>
 <tbody>
 <tr><td>Your provider</td><td>Every turn</td><td>The conversation, with the files and output the model has read</td></tr>
-<tr><td><code>models.dev</code></td><td>Each time ez opens its screen</td><td>A plain request for the public list of models and prices</td></tr>
+<tr><td><code>models.dev</code></td><td>When ez starts, if its copy of the list is more than 24 hours old</td><td>A plain request for the public list of models and prices</td></tr>
 <tr><td><code>mcp.exa.ai</code></td><td>When the model searches the web</td><td>The search words</td></tr>
-<tr><td><code>github.com</code></td><td>When you run <code>ez update</code></td><td>A request for the newest release and its file, with the version of your ez</td></tr>
+<tr><td><code>localhost:11434</code> and <code>localhost:1234</code></td><td>Each time ez opens its screen</td><td>A request to Ollama and LM Studio on your own computer for the models they have. If you set another address for one of them, ez asks there</td></tr>
+<tr><td><code>api.github.com</code></td><td>When you run <code>ez update</code></td><td>A request for the newest release, with the version of your ez</td></tr>
+<tr><td><code>github.com</code>, which sends the download on to GitHub's file servers</td><td>When <code>ez update</code> finds a newer release</td><td>A request for the file, with the version of your ez</td></tr>
 <tr><td>Any web page</td><td>When the model fetches it</td><td>A plain request for the page</td></tr>
 </tbody></table></div>
 <p>ezCODE has no account, no telemetry and no cloud service. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after you allow the site or, in Auto, after the model checks it. A command outside the sandbox can reach every site.</p>
@@ -47,10 +48,11 @@
 <thead><tr><th>Where</th><th>What</th></tr></thead>
 <tbody>
 <tr><td><code>~/.local/state/ezcode/sessions</code></td><td>Your sessions as JSONL, including attached images, with copies of changed files for rewind</td></tr>
-<tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port</td></tr>
+<tr><td><code>~/.local/state/ezcode/sessions/shadow</code></td><td>A git repository for each project, named <code>&lt;hash&gt;.git</code>, with copies of the project's files. Rewind uses it to see what a command changed. Your own repository is not touched. These copies stay when you delete a session</td></tr>
+<tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its lock file, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port of its own. While a command runs in the sandbox, ez opens a temporary port on 127.0.0.1 for it, which other computers cannot reach</td></tr>
 <tr><td><code>~/.config/ezcode</code></td><td>Your configuration</td></tr>
-<tr><td><code>~/.cache/ezcode</code></td><td>The list of models</td></tr>
-<tr><td>The temporary folder of your system</td><td>Images you attached with <kbd>ctrl+v</kbd>, as <code>ez-*.png</code>. Only your user account can read them. ez does not delete them</td></tr>
+<tr><td><code>~/.cache/ezcode</code></td><td>The list of models in <code>catalog-3.json</code>, and your local models in <code>local.json</code></td></tr>
+<tr><td>The temporary folder of your system</td><td>Images you attached with <kbd>ctrl+v</kbd>, as <code>ez-*.png</code>. Only your user account can read them. Also the full text of long command output, in <code>ezcode-shell-*</code>. ez does not delete these files</td></tr>
 <tr><td>System keychain</td><td>Provider keys you added in ez</td></tr>
 </tbody></table></div>
 <p>If <code>XDG_STATE_HOME</code>, <code>XDG_CONFIG_HOME</code> or <code>XDG_CACHE_HOME</code> is set, it replaces <code>~/.local/state</code>, <code>~/.config</code> or <code>~/.cache</code>. Sessions are not encrypted, and they contain what the model read. Protect the folder as you protect the project. Delete a session with <kbd>alt+x</kbd> in <code>/sessions</code>.</p>

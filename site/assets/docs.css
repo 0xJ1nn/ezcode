@@ -10,7 +10,6 @@
 .cover div{position:relative;z-index:1;max-width:min(24em,62%)}
 .cover h1{font-size:clamp(44px,5.4vw,80px);letter-spacing:-.045em;line-height:.94}
 .cover p{margin-top:16px;font-size:20px;line-height:1.45;text-wrap:pretty}
-.cover .state{font-size:15px;margin-top:10px;color:#DADADD}
 article{max-width:760px;padding-top:12px}
 article h2{font-size:34px;letter-spacing:-.03em;line-height:1.1;margin:60px 0 14px;scroll-margin-top:100px}
 article h3{font-size:21px;letter-spacing:-.015em;line-height:1.25;margin:32px 0 8px}
