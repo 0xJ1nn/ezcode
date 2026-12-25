@@ -48,6 +48,10 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)
 - `ez` reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)
 - `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. (#206)
+- A command in the sandbox no longer runs when its network proxy cannot start; the tool reports the failure instead.
+- Stopping a git operation also ends its hooks and the processes they started.
+- Web pages whose content type names HTML in capital letters are converted to Markdown, and search replies whose event data spans several lines are read whole.
+- The note on shortened command output counts the lines that were left out correctly.
 
 ### The terminal
 
