@@ -114,7 +114,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 - `ez doctor` says what to do in a terminal that does not report 24-bit colour. (#266)
 - `ez -p` prints one reply and exits. `ez --json` prints events, one JSON object per line. (#91)
-
 - `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
 - `--no-session` runs `-p` or `--json` without saving a session log, and `-r` or `--resume` continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.
 - Each subcommand has its own help such as `ez doctor --help`; `--help` and `--version` work anywhere, and `-p` and `--json` cannot be combined.
@@ -124,7 +123,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Network and update errors include the underlying cause.
 - Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
 - Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
-Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
 - `ez doctor` lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as `info`, not a warning. (#91)
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
@@ -132,3 +130,5 @@ Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.m
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+
+Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
