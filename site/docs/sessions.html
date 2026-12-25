@@ -26,7 +26,6 @@
 <div class="cover"><div>
 <h1>Sessions</h1>
 <p>A session is one conversation about one project. Run several at once and come back to them later.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="tabs">Several at once</h2>
@@ -70,7 +69,7 @@
 <p>Press <kbd>esc</kbd> twice or type <code>/rewind</code>, then pick a message to go back to. Before you confirm, ez shows which files go back and how many turns are hidden.</p>
 <p>Rewind takes back what ez and its commands did to the files of the project, and the messages after that point. It works after a restart too. It does not take back:</p>
 <ul>
-<li>files that git ignores;</li>
+<li>what a command did to files that git ignores, to files over 10 MB, or to folders such as <code>node_modules</code> and <code>target</code>;</li>
 <li>anything outside the project;</li>
 <li>a file you or another program changed since. ez leaves that file alone;</li>
 <li>what the session in another tab or window changed;</li>

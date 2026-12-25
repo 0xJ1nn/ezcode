@@ -25,8 +25,7 @@
 <main id="main">
 <div class="cover"><div>
 <h1>Keys</h1>
-<p>Press ? on an empty prompt to see these in ez.</p>
-<p class="state">For v0.1</p>
+<p>Press ? on an empty prompt for help and the most common shortcuts.</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="prompt">Writing</h2>
@@ -35,9 +34,11 @@
 <tbody>
 <tr><td><kbd>enter</kbd></td><td>Send</td></tr>
 <tr><td><kbd>shift+enter</kbd> or <kbd>ctrl+j</kbd></td><td>New line</td></tr>
-<tr><td><kbd>up</kbd> <kbd>down</kbd></td><td>Earlier prompts</td></tr>
+<tr><td><kbd>up</kbd> <kbd>down</kbd></td><td>Move between lines, then to earlier prompts</td></tr>
+<tr><td><kbd>left</kbd> <kbd>right</kbd></td><td>Move the cursor</td></tr>
 <tr><td><kbd>tab</kbd></td><td>Complete a command or a file name</td></tr>
-<tr><td><kbd>ctrl+a</kbd> <kbd>ctrl+e</kbd></td><td>Start or end of the prompt</td></tr>
+<tr><td><kbd>home</kbd> <kbd>end</kbd>, or <kbd>ctrl+a</kbd> <kbd>ctrl+e</kbd></td><td>Start or end of the prompt</td></tr>
+<tr><td><kbd>backspace</kbd> <kbd>delete</kbd></td><td>Delete the character before or after the cursor</td></tr>
 <tr><td><kbd>ctrl+w</kbd></td><td>Delete the word before the cursor</td></tr>
 <tr><td><kbd>ctrl+u</kbd></td><td>Clear the prompt</td></tr>
 <tr><td><code>/</code> first</td><td>Commands</td></tr>
@@ -50,12 +51,25 @@
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><kbd>esc</kbd></td><td>Stop</td></tr>
-<tr><td><kbd>alt+enter</kbd></td><td>Steer: the model reads your message before its next step</td></tr>
+<tr><td><kbd>alt+enter</kbd></td><td>Steer: the model reads your message before its next step. If <a href="/docs/config"><code>while_working</code></a> is <code>steer</code>, <kbd>enter</kbd> steers and this key queues</td></tr>
 <tr><td><kbd>ctrl+g</kbd></td><td>Steer now: stops the step first</td></tr>
 <tr><td><kbd>shift+tab</kbd></td><td>Next mode: Ask, Build, Auto, Bypass</td></tr>
 <tr><td><kbd>page up</kbd> <kbd>page down</kbd></td><td>Scroll</td></tr>
 </tbody></table></div>
-<h2 id="go">Going places</h2>
+<h2 id="answer">Answering</h2>
+<p>Type the letter and press <kbd>enter</kbd>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Letter</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>y</code></td><td>Allow this once</td></tr>
+<tr><td><code>a</code></td><td>Allow exactly this until the turn ends</td></tr>
+<tr><td><code>n</code></td><td>Refuse</td></tr>
+<tr><td><code>d</code></td><td>Show all of a long command or edit</td></tr>
+<tr><td><code>r</code></td><td>After an error that can be retried: try again</td></tr>
+<tr><td><code>m</code></td><td>After an error that can be retried: pick another model</td></tr>
+</tbody></table></div>
+<p><a href="/docs/modes#answer">Modes and approvals</a> explains the answers.</p>
+<h2 id="go">Navigation</h2>
 <div class="scroll"><table>
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>
 <tbody>
@@ -80,6 +94,35 @@
 <tr><td><kbd>alt+o</kbd></td><td>Setup</td></tr>
 <tr><td><kbd>alt+d</kbd></td><td>Doctor</td></tr>
 <tr><td><kbd>?</kbd> or <kbd>f1</kbd></td><td>Help</td></tr>
+</tbody></table></div>
+<h2 id="find">In the search</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>enter</kbd> or <kbd>down</kbd></td><td>Next match</td></tr>
+<tr><td><kbd>shift+enter</kbd> or <kbd>up</kbd></td><td>Previous match</td></tr>
+<tr><td><kbd>esc</kbd></td><td>Close the search</td></tr>
+</tbody></table></div>
+<h2 id="diff">Reviewing changes</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>a</kbd></td><td>Mark the file as approved, or remove the mark. The file itself does not change</td></tr>
+<tr><td><kbd>b</kbd></td><td>Write to the model about the file</td></tr>
+<tr><td><kbd>tab</kbd></td><td>Next file</td></tr>
+<tr><td><kbd>s</kbd></td><td>One or two columns</td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>Next or previous change</td></tr>
+<tr><td><kbd>up</kbd> <kbd>down</kbd></td><td>Scroll by a line</td></tr>
+<tr><td><kbd>space</kbd> or <kbd>page down</kbd>, <kbd>page up</kbd></td><td>Scroll by a page</td></tr>
+<tr><td><kbd>home</kbd> <kbd>end</kbd></td><td>Start or end of the file</td></tr>
+</tbody></table></div>
+<h2 id="sessions">In the list of sessions</h2>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>enter</kbd></td><td>Resume</td></tr>
+<tr><td><kbd>alt+f</kbd></td><td>Fork: continue in a copy</td></tr>
+<tr><td><kbd>alt+x</kbd></td><td>Delete, after asking once more. A session that is open in a tab cannot be deleted</td></tr>
 </tbody></table></div>
 <h2 id="leave">Leaving</h2>
 <p><kbd>ctrl+c</kbd> clears the prompt. If the prompt is empty, it stops the turn. If no turn is running, press it twice to quit. To quit without stopping the turn first, type <code>/quit</code>. If a session is still running, ez <a href="/docs/sessions#background">asks what to do with it</a>. Your sessions are saved.</p>
