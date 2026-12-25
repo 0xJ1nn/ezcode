@@ -16,6 +16,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
+- A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
+- Tokens written to a provider's prompt cache are counted and priced.
 
 ### Sessions
 
