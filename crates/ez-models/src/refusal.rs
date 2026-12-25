@@ -1,10 +1,15 @@
 //! What to tell the user when a provider refuses a request, in the provider's own words.
 
+use std::time::Duration;
+
 use reqwest::Response;
 use serde_json::Value;
+use tokio::time::timeout;
 
 /// Enough for any reason; the rest of a long page is not one.
-const MOST_BYTES: usize = 16 * 1024;
+const MOST_BYTES: usize = 64 * 1024;
+/// How long a provider may take to say why it refused a request.
+const WAIT: Duration = Duration::from_secs(30);
 const MOST_LETTERS: usize = 300;
 
 /// A request the provider did not take.
@@ -23,11 +28,15 @@ pub(crate) async fn refusal(provider: &str, key: &str, response: &mut Response) 
         return None;
     }
     let mut body = Vec::new();
-    while body.len() < MOST_BYTES
-        && let Ok(Some(chunk)) = response.chunk().await
-    {
-        body.extend_from_slice(&chunk);
-    }
+    let reading = async {
+        while body.len() < MOST_BYTES
+            && let Ok(Some(chunk)) = response.chunk().await
+        {
+            let room = MOST_BYTES - body.len();
+            body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        }
+    };
+    let _ = timeout(WAIT, reading).await;
     Some(explain(provider, key, status.as_u16(), &String::from_utf8_lossy(&body)))
 }
 
