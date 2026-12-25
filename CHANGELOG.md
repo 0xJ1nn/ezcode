@@ -12,7 +12,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
 - While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
-- On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.
 - A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
@@ -22,6 +21,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `/effort` leaves the setting unchanged and says so when the model has no effort levels.
 - A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
 - `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set.
+- On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.
 
 ### Sessions
 
@@ -36,16 +36,16 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Work the queue from the keyboard: `alt+q` focuses it when the prompt is empty, the arrow keys pick a message, and `s`, `n`, `e` and `x` steer, steer now, edit or drop it.
 - `/commit` says there is nothing to commit when the session has not changed any files.
 - Session list summaries read saved logs whose JSON fields are separated by spaces.
+- `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
+- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
 - Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.
 - On screens that hide the prompt, such as `/login` and `/settings`, keys no longer change what you were writing.
 - On Home, the arrow keys stop at the last session shown.
 - A damaged session log says which file and line cannot be read instead of opening as an empty session; an incomplete last line from a crash is skipped.
 - The next message in a session repairs a half-written last line in its log, and concurrent saves no longer glue events together.
-- A session that cannot be opened keeps its waiting messages.
+- A session that cannot be opened says why, keeps its waiting messages and gives back what you wrote.
 - Forking a session refuses itself or an existing session, and a failed fork leaves no new session behind.
 - The session list picks up a log that was replaced in place.
-- `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
-- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
 
 ### Changes to your files
 
@@ -90,14 +90,14 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 - The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
 - The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
-- Turning mouse support on or off in `/settings` takes effect right away, also after `--no-mouse`, and the terminal leaves mouse reporting off on exit.
-- The wheel no longer scrolls a session that has no conversation yet.
 - Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
 - Help shows the key beside each command on its Commands tab and every shortcut group on its Shortcuts tab; both tabs scroll in small windows.
 - Help, `/usage` and `/doctor` scroll in an 80x24 window, and `/loaders` moves between all its animations with the arrow keys.
 - Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
 - The `/login` key editor shows save and cancel in its footer, and a toast clears its whole box.
 - Monochrome context and usage bars draw a distinct track, long rewind path lines are clipped at the dialog edge, and an empty new session no longer mentions resuming.
+- Turning mouse support on or off in `/settings` takes effect right away, also after `--no-mouse`, and the terminal leaves mouse reporting off on exit.
+- The wheel no longer scrolls a session that has no conversation yet.
 
 ### Scripts and upkeep
 
@@ -108,6 +108,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
 - `--no-session` runs `-p` or `--json` without saving a session log, and `-r` or `--resume` continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.
@@ -118,5 +119,4 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Network and update errors include the underlying cause.
 - Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
 - Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
-
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
