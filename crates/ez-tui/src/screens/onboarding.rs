@@ -167,7 +167,8 @@ fn draw_model_choices(buf: &mut Buffer, at: (u16, u16, u16, u16), state: &mut Ap
     }];
     rows.extend(picker_rows(state));
     state.selected = state.selected.min(rows.len() - 1);
-    draw_search(buf, Rect::new(left, y, 44.min(width), 1), &rows, state, pal);
+    let row = Rect::new(left, y, 44.min(width), 1);
+    draw_search(buf, (row, left + width), &rows, state, pal);
     y += 2;
     let place = Rect::new(left - 2, y, width, foot.saturating_sub(y + 1));
     draw_rows(buf, place, &rows, state, pal, "setup");

@@ -10,6 +10,7 @@ use futures_core::Stream;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, timeout_at};
 
+use crate::http::describe;
 use crate::refusal::refusal;
 use crate::reply::ReplyDecoder;
 
@@ -46,7 +47,7 @@ async fn run<D: ReplyDecoder>(
     mut decoder: D,
     sender: mpsc::Sender<Event>,
 ) {
-    let unread = |error: reqwest::Error| format!("{provider} could not be read: {error}");
+    let unread = |error: reqwest::Error| format!("{provider} could not be read: {}", describe(&error));
     let silent = |limit: Duration| format!("{provider} sent nothing for {} minutes", limit.as_secs() / 60);
     let mut limit = BEGINNING;
     let mut until = Instant::now() + limit;

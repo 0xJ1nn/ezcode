@@ -231,6 +231,24 @@ fn a_fork_that_fails_leaves_no_target_behind() {
 }
 
 #[test]
+fn opening_a_log_that_cannot_be_read_refuses_and_leaves_it_alone() {
+    let dir = folder("refuse-bad-log");
+    let Ok(store) = SessionStore::open(&dir) else { return };
+    let text = format!("{}not json\n{}", event_line("first"), event_line("last"));
+    assert!(std::fs::write(store.log_path("s-1"), &text).is_ok());
+    let opened = store.open_log("s-1");
+    assert!(opened.is_err(), "{opened:?}");
+    let Err(error) = opened else { return };
+    let message = error.to_string();
+    assert!(message.contains("s-1.jsonl") && message.contains("line 2"), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(store.log_path("s-1")).ok().as_deref(),
+        Some(text.as_str())
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn load_names_a_line_it_cannot_read() {
     let dir = folder("bad-line");
     let Ok(store) = SessionStore::open(&dir) else { return };

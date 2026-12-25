@@ -61,7 +61,7 @@
 <tr><td><code>context_window</code></td><td>Tokens the model can hold; applies to the configured model only</td><td>From the model list</td></tr>
 <tr><td><code>providers</code></td><td>Per-provider settings, by provider name. A provider entry wins over the top-level <code>base_url</code> and <code>context_window</code></td><td>Empty</td></tr>
 <tr><td><code>providers.&lt;name&gt;.base_url</code></td><td>Address of that provider's endpoint</td><td>The catalog's own</td></tr>
-<tr><td><code>providers.&lt;name&gt;.format</code></td><td><code>chat</code>, <code>responses</code>, <code>anthropic</code>, <code>gemini</code>, <code>mistral</code>, <code>bedrock</code></td><td>The catalog's own, else <code>chat</code>. <code>openai</code> at an address of your own is <code>chat</code></td></tr>
+<tr><td><code>providers.&lt;name&gt;.format</code></td><td><code>chat</code>, <code>responses</code>, <code>anthropic</code>, <code>gemini</code>, <code>mistral</code>, <code>bedrock</code></td><td>The catalog's own, else <code>chat</code>. <code>openai</code> with an address of your own uses <code>chat</code> unless set</td></tr>
 <tr><td><code>providers.&lt;name&gt;.key_env</code></td><td>Name of the environment variable that holds that provider's key</td><td>The provider's standard variable</td></tr>
 <tr><td><code>providers.&lt;name&gt;.models.&lt;id&gt;.context_window</code></td><td>Tokens that model can hold</td><td>From the model list</td></tr>
 <tr><td><code>providers.&lt;name&gt;.models.&lt;id&gt;.max_output</code></td><td>Most tokens that model may write in one reply</td><td>From the model list</td></tr>

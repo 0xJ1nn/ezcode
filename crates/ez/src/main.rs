@@ -29,11 +29,11 @@ use std::process::ExitCode;
 use anyhow::Context;
 use ez_core::{Config, Loaded};
 use ez_models::ModelEntry;
-use ez_protocol::ModelId;
+use ez_protocol::{Event, ModelId};
 use ez_tui::app::TuiEnd;
-use ez_tui::{AppState, Screen, run_tui_with_bridge};
+use ez_tui::{AppState, Screen, SessionAction, UiAction, run_tui_with_bridge};
 
-use crate::args::{CliAction, CliArgs, ServerAction, parse_args};
+use crate::args::{CliAction, CliArgs, ServerAction, apply_overrides, parse_args};
 use crate::commands::DoctorOutcome;
 use crate::import::Consent;
 
@@ -151,7 +151,8 @@ fn run_headless(args: CliArgs, prompt: String, mode: headless::Output) -> anyhow
     if !ignored.is_empty() {
         output::error_line(&format!("ez: {}", ignored_note(&ignored)));
     }
-    apply_overrides(&mut cfg, &args);
+    let resumed_model = resume.as_ref().and_then(resumed_model);
+    apply_overrides(&mut cfg, &args, resumed_model.as_ref());
     let model_override = args.model.as_ref().map(|_| ModelId {
         provider: cfg.provider.clone(),
         id: cfg.model.clone(),
@@ -166,21 +167,18 @@ fn run_headless(args: CliArgs, prompt: String, mode: headless::Output) -> anyhow
         no_session: args.no_session,
         resume: resume.as_ref(),
         model_override,
+        effort: args.effort,
     }))?;
     Ok(Outcome::Done)
 }
 
 fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
     let cwd = current_folder()?;
-    let Loaded {
-        config: mut cfg,
-        ignored,
-    } = Config::load(Config::user_path().as_deref(), &cwd)?;
+    let Loaded { config: cfg, ignored } = Config::load(Config::user_path().as_deref(), &cwd)?;
     if !ignored.is_empty() {
         output::error_line(&format!("ez: {}", ignored_note(&ignored)));
     }
     let saved = cfg.clone();
-    apply_overrides(&mut cfg, &args);
     if matches!(args.action, CliAction::Setup) {
         launch_tui(Launch {
             start: Screen::Onboarding,
@@ -189,6 +187,7 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
             cwd: &cwd,
             resume_id: None,
             ignored: &ignored,
+            args: &args,
         })?;
     } else {
         let start = if args.resume.is_some() {
@@ -203,8 +202,9 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
             cfg,
             saved,
             cwd: &cwd,
-            resume_id: args.resume,
+            resume_id: args.resume.clone(),
             ignored: &ignored,
+            args: &args,
         })?;
     }
     Ok(Outcome::Done)
@@ -236,43 +236,14 @@ fn ignored_note(keys: &[&str]) -> String {
     )
 }
 
-fn apply_overrides(cfg: &mut Config, args: &CliArgs) {
-    if let Some(model_str) = &args.model {
-        if let Some((provider, id)) = model_str.split_once('/') {
-            if cfg.provider != provider {
-                cfg.base_url = None;
-                cfg.context_window = None;
-            }
-            cfg.provider = provider.to_owned();
-            cfg.model = id.to_owned();
+fn resumed_model(resume: &headless::Resume) -> Option<ModelId> {
+    resume.events.iter().rev().find_map(|event| {
+        if let Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } = event {
+            Some(model.clone())
         } else {
-            cfg.model = model_str.clone();
+            None
         }
-    }
-    if let Some(address) = &args.base_url {
-        cfg.providers.entry(cfg.provider.clone()).or_default().base_url = Some(address.clone());
-    }
-    if let Some(name) = &args.key_env {
-        cfg.providers.entry(cfg.provider.clone()).or_default().key_env = Some(name.clone());
-    }
-    if let Some(mode) = args.mode {
-        cfg.permissions.mode = mode;
-    }
-    if let Some(effort) = args.effort {
-        cfg.effort = effort;
-    }
-    if let Some(layout) = args.layout {
-        cfg.layout = layout;
-    }
-    if let Some(look) = args.look {
-        cfg.look = look;
-    }
-    if let Some(motion) = args.motion {
-        cfg.motion = motion;
-    }
-    if args.no_mouse {
-        cfg.mouse = false;
-    }
+    })
 }
 
 /// What the screen opens with.
@@ -283,23 +254,31 @@ struct Launch<'a> {
     cwd: &'a Path,
     resume_id: Option<String>,
     ignored: &'a [&'static str],
+    args: &'a CliArgs,
 }
 
 fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     if !has_terminal() {
         anyhow::bail!("this needs a terminal; to run one prompt without it, use ez -p \"<prompt>\"");
     }
-    if let Some(id) = &launch.resume_id {
-        headless::load_session(id)?;
-    }
     let Launch {
         start,
-        cfg,
+        mut cfg,
         saved,
         cwd,
         resume_id,
         ignored,
+        args,
     } = launch;
+    let resumed_model = match &resume_id {
+        Some(id) => resumed_model(&headless::load_session(id)?),
+        None => None,
+    };
+    apply_overrides(&mut cfg, args, resumed_model.as_ref());
+    let model_override = args.model.as_ref().map(|_| ModelId {
+        provider: cfg.provider.clone(),
+        id: cfg.model.clone(),
+    });
     let mut state = AppState::new(
         start,
         ez_tui::kit::tilde(&cwd.display().to_string()),
@@ -355,6 +334,9 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.view.branch = branch::branch(cwd);
     if let Some(id) = &resume_id {
         state.open_session(id);
+        if let Some(model) = model_override {
+            state.push_action(UiAction::Session(id.clone(), SessionAction::SwitchModel(model)));
+        }
     }
     if !ignored.is_empty() {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));

@@ -9,7 +9,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use ez_core::config::Config;
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, LogError, Session, SessionStore, TurnEnd, visible_text};
-use ez_models::{Catalog, default_catalog_cache_path, local_address};
+use ez_models::{Catalog, Effort, Provider, Thinking, default_catalog_cache_path, local_address};
 use ez_protocol::{Event, ModelId, ToolResult};
 use ez_tools::Environment;
 use tokio_util::sync::CancellationToken;
@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use crate::model_servers::models_here;
 use crate::output;
 use crate::provider_key::find_key;
-use crate::providers::{Configured, connect};
+use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::{session_setup, skills_for};
 
@@ -58,44 +58,16 @@ pub(crate) struct Request<'a> {
     pub(crate) resume: Option<&'a Resume>,
     /// A model chosen on the command line, which wins over the resumed session's model.
     pub(crate) model_override: Option<ModelId>,
+    /// The effort chosen on the command line, when it was.
+    pub(crate) effort: Option<Effort>,
 }
 
 const CATALOG_WAIT: Duration = Duration::from_secs(5);
 
-/// A signal that ended the run, with the exit code a shell expects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Interrupted {
-    /// SIGINT or Ctrl-C.
-    Interrupt,
-    /// SIGTERM.
-    Terminate,
-    /// The number of a signal that closed the screen.
-    Screen(i32),
-}
+mod signals;
 
-impl Interrupted {
-    /// The conventional process exit code for this signal.
-    pub(crate) fn exit_code(self) -> u8 {
-        match self {
-            Self::Interrupt => 130,
-            Self::Terminate => 143,
-            Self::Screen(number) => u8::try_from(128 + number).unwrap_or(1),
-        }
-    }
-}
-
-impl std::fmt::Display for Interrupted {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("stopped")
-    }
-}
-
-impl std::error::Error for Interrupted {}
-
-/// The exit code to use when a headless run was stopped by a signal.
-pub(crate) fn interrupted_code(error: &anyhow::Error) -> Option<u8> {
-    error.downcast_ref::<Interrupted>().map(|signal| signal.exit_code())
-}
+use signals::start_watcher;
+pub(crate) use signals::{Interrupted, interrupted_code};
 
 /// Loads a saved session's events and working folder for headless resume.
 pub(crate) fn load_session(id: &str) -> Result<Resume> {
@@ -138,16 +110,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
         Arc::clone(&broken),
         Arc::clone(&fatal),
     );
-    let store = if request.no_session {
-        None
-    } else {
-        match ez_core::session_log::default_sessions_dir() {
-            Some(dir) => Some(
-                SessionStore::open(dir).map_err(|error| anyhow!("cannot open the saved sessions folder: {error}"))?,
-            ),
-            None => None,
-        }
-    };
+    let store = session_store(request.no_session)?;
     let id = request
         .resume
         .map_or_else(ez_core::clock::new_session_id, |resume| resume.id.clone());
@@ -159,23 +122,33 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let model = request.model_override.clone().unwrap_or_else(|| session.model.clone());
     let env = Environment::current();
     let configured = Configured::new(request.cfg);
-    // The key can wait for the user to open the keychain.
-    let found = async {
-        (
-            catalog_for(request.cfg, &model).await,
-            find_key(&model.provider, &configured, &env).await,
-        )
+    let provider = match connect_model(request.cfg, &model, &configured, &env, &cancel).await {
+        Some(Ok(provider)) => provider,
+        Some(Err(error)) => return Err(error),
+        None => return Err(stopped(&signal)),
     };
-    let (catalog, key) = tokio::select! {
-        found = found => found,
-        () = cancel.cancelled() => return Err(stopped(&signal)),
-    };
-    let provider = connect(&model, &configured, &catalog, &env, key)?;
-    // Only now, so a session keeps its model when the new one cannot be used.
-    if request.resume.is_some() && model != session.model {
-        session.switch_model(model);
-    } else {
-        session.model = model;
+    if let Some(model) = request.model_override.clone() {
+        if request.resume.is_some() && model != session.model {
+            session.switch_model(model);
+        } else {
+            session.model = model;
+        }
+    }
+    if let Some(wanted) = request.effort
+        && request.output == Output::Text
+    {
+        let name = if model.id.is_empty() {
+            "this model"
+        } else {
+            model.id.as_str()
+        };
+        match provider.limits().thinks.ask(wanted) {
+            Thinking::Unsaid => output::error_line(&format!("effort not changed: {name} has no effort levels")),
+            Thinking::On { level: Some(level), .. } if level != wanted => {
+                output::error_line(&format!("{name} thinks at {}", level.name()));
+            }
+            Thinking::On { .. } | Thinking::Off => {}
+        }
     }
     let tools = BuiltinTools::new(skills_for(request.cwd), env);
     let end = if request.allow_trusted {
@@ -187,6 +160,73 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
             .run_turn(request.prompt, &provider, &tools, &DenyAllGate, cancel)
             .await
     };
+    let finish = Finish {
+        request,
+        signal: &signal,
+        watcher,
+        printer,
+        broken: &broken,
+        fatal: &fatal,
+    };
+    finish_headless(session, end, finish).await
+}
+
+fn session_store(no_session: bool) -> Result<Option<SessionStore>> {
+    if no_session {
+        return Ok(None);
+    }
+    match ez_core::session_log::default_sessions_dir() {
+        Some(dir) => {
+            Ok(Some(SessionStore::open(dir).map_err(|error| {
+                anyhow!("cannot open the saved sessions folder: {error}")
+            })?))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Finds the provider's catalog entry and key, then connects it. `None` when the user stopped it.
+async fn connect_model(
+    cfg: &Config,
+    model: &ModelId,
+    configured: &Configured,
+    env: &Environment,
+    cancel: &CancellationToken,
+) -> Option<Result<Connected>> {
+    // The key can wait for the user to open the keychain.
+    let found = async {
+        (
+            catalog_for(cfg, model).await,
+            find_key(&model.provider, configured, env).await,
+        )
+    };
+    tokio::select! {
+        found = found => {
+            let (catalog, key) = found;
+            Some(connect(model, configured, &catalog, env, key))
+        }
+        () = cancel.cancelled() => None,
+    }
+}
+
+struct Finish<'a> {
+    request: Request<'a>,
+    signal: &'a Mutex<Option<Interrupted>>,
+    watcher: tokio::task::JoinHandle<()>,
+    printer: tokio::task::JoinHandle<()>,
+    broken: &'a AtomicBool,
+    fatal: &'a Mutex<Option<String>>,
+}
+
+async fn finish_headless(mut session: Session, end: TurnEnd, finish: Finish<'_>) -> Result<()> {
+    let Finish {
+        request,
+        signal,
+        watcher,
+        printer,
+        broken,
+        fatal,
+    } = finish;
     watcher.abort();
     let _ = watcher.await;
     if let Some(error) = session.take_save_error() {
@@ -212,7 +252,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
             }
             Ok(())
         }
-        TurnEnd::Stopped => Err(stopped(&signal)),
+        TurnEnd::Stopped => Err(stopped(signal)),
         TurnEnd::Failed(message) => bail!("{message}"),
     }
 }
@@ -284,57 +324,6 @@ fn tool_error(event: &Event) -> Option<String> {
     } else {
         None
     }
-}
-
-type SignalWatcher = (tokio::task::JoinHandle<()>, Arc<Mutex<Option<Interrupted>>>);
-
-fn start_watcher(cancel: &CancellationToken) -> SignalWatcher {
-    let seen = Arc::new(Mutex::new(None));
-    // Taken here and not in the task, so no ctrl+c comes before it.
-    #[cfg(unix)]
-    let task = {
-        use tokio::signal::unix::{SignalKind, signal};
-        let taken = (signal(SignalKind::interrupt()), signal(SignalKind::terminate()));
-        tokio::spawn(watch_signals(taken, cancel.clone(), Arc::clone(&seen)))
-    };
-    #[cfg(not(unix))]
-    let task = tokio::spawn(watch_signals(cancel.clone(), Arc::clone(&seen)));
-    (task, seen)
-}
-
-#[cfg(unix)]
-type Taken = std::io::Result<tokio::signal::unix::Signal>;
-
-#[cfg(unix)]
-async fn watch_signals(taken: (Taken, Taken), cancel: CancellationToken, seen: Arc<Mutex<Option<Interrupted>>>) {
-    let (Ok(mut interrupt), Ok(mut terminate)) = taken else {
-        return;
-    };
-    loop {
-        let signal = tokio::select! {
-            _ = interrupt.recv() => Interrupted::Interrupt,
-            _ = terminate.recv() => Interrupted::Terminate,
-        };
-        record_signal(&seen, &cancel, signal);
-    }
-}
-
-#[cfg(not(unix))]
-async fn watch_signals(cancel: CancellationToken, seen: Arc<Mutex<Option<Interrupted>>>) {
-    while tokio::signal::ctrl_c().await.is_ok() {
-        record_signal(&seen, &cancel, Interrupted::Interrupt);
-    }
-}
-
-fn record_signal(seen: &Mutex<Option<Interrupted>>, cancel: &CancellationToken, signal: Interrupted) {
-    let mut held = seen.lock().unwrap_or_else(PoisonError::into_inner);
-    if held.is_some() {
-        // A second signal means the user does not want to wait for the turn to wind down.
-        std::process::exit(i32::from(signal.exit_code()));
-    }
-    *held = Some(signal);
-    drop(held);
-    cancel.cancel();
 }
 
 #[cfg(test)]

@@ -37,6 +37,12 @@ pub(crate) fn store_result(
 ) -> Result<(), SecretError> {
     if !output.status.success() {
         let explained = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        if ["Error spawning command line", "Cannot autolaunch"]
+            .iter()
+            .any(|about| explained.contains(about))
+        {
+            return Err(no_keyring(account));
+        }
         let message = if explained.is_empty() {
             no_keyring_message(account)
         } else {
@@ -175,6 +181,23 @@ mod tests {
             told.contains("no keyring is running") && told.contains("MISTRAL_API_KEY"),
             "{told}"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_store_that_cannot_start_dbus_is_like_a_missing_keyring() {
+        let missing = store_result("ez-test", Ok(()), &output(1, ""))
+            .err()
+            .map(|error| error.to_string());
+        for stderr in [
+            "secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n",
+            "Error spawning command line “dbus-launch --autolaunch=abc”: Failed to execute child process\n",
+        ] {
+            let told = store_result("ez-test", Ok(()), &output(1, stderr))
+                .err()
+                .map(|error| error.to_string());
+            assert_eq!(told, missing, "{stderr}");
+        }
     }
 
     #[cfg(unix)]

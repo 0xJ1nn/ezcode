@@ -1,11 +1,14 @@
 //! Opening sessions whose log cannot be read or was never written.
 
+use std::os::unix::fs::PermissionsExt;
+
 use ez_core::PermissionMode;
-use ez_protocol::Event;
+use ez_protocol::{Event, ModelId};
 use ez_tui::store::Standing;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use serde_json::json;
 
+use crate::prompt;
 use crate::support::{Fallible, Home, Window};
 
 fn opens(window: &mut Window, id: &str) -> Fallible<(Vec<Event>, Standing)> {
@@ -95,4 +98,96 @@ fn a_live_session_without_a_log_opens_without_a_toast() -> Fallible {
     assert!(events.is_empty());
     assert_eq!(standing.mode, PermissionMode::Ask);
     Ok(())
+}
+
+#[test]
+fn the_window_that_asked_gets_its_message_and_key_question_back() -> Fallible {
+    let home = Home::new("origin-window")?;
+    let tool = home.root.join("bin/secret-tool");
+    std::fs::write(&tool, "#!/bin/sh\nexit 1\n")?;
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))?;
+    let _server = home.server()?;
+    let mut first = home.window()?;
+    let mut second = home.window()?;
+    first.tell("s-1", SessionAction::SetMode(PermissionMode::Ask))?;
+    second.tell(
+        "s-1",
+        SessionAction::SwitchModel(ModelId {
+            provider: "anthropic".to_owned(),
+            id: "claude-test".to_owned(),
+        }),
+    )?;
+    second.tell("s-1", SessionAction::Prompt("hello".to_owned()))?;
+    let text = second.until(|update| match update {
+        UiUpdate::GiveBack(id, text) if id == "s-1" => Some(text),
+        _ => None,
+    })?;
+    assert_eq!(text, "hello");
+    let provider = second.until(|update| match update {
+        UiUpdate::NoKey {
+            session_id, provider, ..
+        } if session_id == "s-1" => Some(provider),
+        _ => None,
+    })?;
+    assert_eq!(provider, "anthropic");
+    let seen = first.waiting();
+    assert!(
+        !seen.iter().any(|update| {
+            let text = update.to_string();
+            text.contains("GiveBack") || text.contains("NoKey")
+        }),
+        "{seen:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_broken_log_closes_its_tab_and_never_gets_appended_to() -> Fallible {
+    let home = Home::new("broken-close")?;
+    let sessions = home.root.join("state/ezcode/sessions");
+    std::fs::create_dir_all(&sessions)?;
+    let path = sessions.join("s-1.jsonl");
+    std::fs::write(&path, "{not json}\n")?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    window.act(&UiAction::Open("s-1".to_owned()))?;
+    let (text, sub, error) = window.until(|update| match update {
+        UiUpdate::Toast { text, sub, error } => Some((text, sub, error)),
+        _ => None,
+    })?;
+    assert_eq!((text.as_str(), error), ("cannot open session", true));
+    let sub = sub.ok_or("no reason shown")?;
+    assert!(sub.contains("s-1.jsonl"), "{sub}");
+    let closed = window.until(|update| match update {
+        UiUpdate::CloseTab(id) => Some(id),
+        _ => None,
+    })?;
+    assert_eq!(closed, "s-1");
+    window.tell("s-1", SessionAction::Prompt("hello".to_owned()))?;
+    window.until(|update| matches!(update, UiUpdate::GiveBack(..)).then_some(()))?;
+    assert_eq!(std::fs::read_to_string(&path)?, "{not json}\n");
+    assert!(home.model.asked_nothing());
+    Ok(())
+}
+
+#[test]
+fn a_window_brings_its_address_to_a_session_that_is_open() -> Fallible {
+    let (home, elsewhere) = (Home::new("address-old")?, Home::new("address-new")?);
+    let _server = home.server()?;
+    let mut first = home.window()?;
+    first.tell("s-1", prompt("hello"))?;
+    home.model.asked()?.begin("from the old")?.end("")?;
+    first.hears("from the old")?;
+
+    let mut config = home.config();
+    config.base_url = Some(elsewhere.model.address.clone());
+    let mut second = home.window_with(&config)?;
+    second.act(&UiAction::Open("s-1".to_owned()))?;
+    second.tell("s-1", prompt("and now"))?;
+    elsewhere.model.asked()?.begin("from the new")?.end("")?;
+    second.hears("from the new")?;
+
+    first.tell("s-2", prompt("another one"))?;
+    home.model.asked()?.begin("still the old")?.end("")?;
+    first.hears("still the old")
 }

@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::catalog::{Catalog, ModelEntry, SavedCatalog};
 use crate::effort::Thinks;
+use crate::http::describe;
 use crate::local::local_address;
 use crate::providers::{ProviderEntry, format_for_npm, trusted_address};
 
@@ -200,12 +201,12 @@ impl Catalog {
             .connect_timeout(CONNECT)
             .timeout(TOTAL)
             .build()
-            .map_err(|e| format!("http client error: {e}"))?;
+            .map_err(|e| format!("http client error: {}", describe(&e)))?;
         let mut resp = client
             .get(url)
             .send()
             .await
-            .map_err(|e| format!("catalog request failed: {e}"))?;
+            .map_err(|e| format!("catalog request failed: {}", describe(&e)))?;
         if !resp.status().is_success() {
             return Err(format!("catalog request returned HTTP {}", resp.status()));
         }
@@ -216,7 +217,7 @@ impl Catalog {
         while let Some(piece) = resp
             .chunk()
             .await
-            .map_err(|e| format!("cannot read catalog body: {e}"))?
+            .map_err(|e| format!("cannot read catalog body: {}", describe(&e)))?
         {
             if body.len().saturating_add(piece.len()) > MAX_BODY {
                 return Err(format!("catalog body is larger than {MAX_BODY} bytes"));

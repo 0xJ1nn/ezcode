@@ -128,8 +128,10 @@ pub struct HitTarget {
 pub struct AppState {
     /// Active screen.
     pub screen: Screen,
-    /// Screen to go back to when an overlay closes; Home when it was opened from Home.
-    pub return_screen: Option<Screen>,
+    /// Screens to go back to, oldest first. Empty on Home and Session.
+    pub back: Vec<Screen>,
+    /// Where setup returns when it ends.
+    pub setup_return: Option<Screen>,
     /// Scroll offset in rows for scrollable pages (Help, Usage, Doctor).
     pub page_scroll: usize,
     /// The selected queued message while the queue dock has keyboard focus.
@@ -247,7 +249,8 @@ impl AppState {
             mode_menu: None,
             default_mode: PermissionMode::Build,
             screen,
-            return_screen: None,
+            back: Vec::new(),
+            setup_return: None,
             page_scroll: 0,
             queue_focus: None,
             look: Look::Void,

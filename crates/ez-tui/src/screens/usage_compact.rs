@@ -61,8 +61,8 @@ pub(super) fn draw(buf: &mut Buffer, page: Rect, state: &mut AppState, turns: &[
     scrollbar(
         buf,
         page.right().saturating_sub(1),
-        page.y,
-        vp.view as u16,
+        page.y + 1,
+        vp.view.saturating_sub(2) as u16,
         metrics,
         pal,
     );

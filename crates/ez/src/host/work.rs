@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::host::live::Live;
-use crate::host::{SharedCatalog, lock};
+use crate::host::{SharedCatalog, WindowId, lock};
 use crate::provider_key::find_key;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
@@ -20,9 +20,9 @@ const KEYCHAIN_WAIT: Duration = Duration::from_secs(2);
 
 /// What keeps a session busy.
 pub(super) enum Work {
-    Prompt(String),
-    Again,
-    Compact,
+    Prompt { text: String, from: Option<WindowId> },
+    Again { from: Option<WindowId> },
+    Compact { from: Option<WindowId> },
 }
 
 /// What a session works with.
@@ -77,7 +77,7 @@ async fn do_work(
     cancel: CancellationToken,
 ) -> Option<String> {
     match work {
-        Work::Prompt(text) => {
+        Work::Prompt { text, .. } => {
             match named_skill(&text, tools.skills()) {
                 Some(input) => {
                     session
@@ -91,11 +91,11 @@ async fn do_work(
             }
             None
         }
-        Work::Again => {
+        Work::Again { .. } => {
             session.continue_turn(provider, tools, live, cancel).await;
             None
         }
-        Work::Compact => match session.compact(provider, tools, cancel).await {
+        Work::Compact { .. } => match session.compact(provider, tools, cancel).await {
             CompactEnd::Done => None,
             CompactEnd::Nothing => Some("there is nothing to sum up yet".to_owned()),
             CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),

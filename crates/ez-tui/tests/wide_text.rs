@@ -145,3 +145,37 @@ fn wide_titles_and_tabs_keep_the_text_after_them() {
         "{tabs}"
     );
 }
+
+#[test]
+fn hidden_characters_never_reach_the_terminal() {
+    let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}";
+    let model = ModelId {
+        provider: "fake".to_owned(),
+        id: "scripted".to_owned(),
+    };
+    let mut state = AppState::new(Screen::Session, "~/demo", model);
+    state.look = Look::Void;
+    state.view.id = "s-1".to_owned();
+    state.view.transcript = vec![TranscriptItem::Reply {
+        at: "14:02".to_owned(),
+        text: format!("AAA\u{202e}\u{61c}XYZ {family}"),
+    }];
+    let backend = ratatui::backend::TestBackend::new(120, 40);
+    let mut terminal = ratatui::Terminal::new(backend).expect("terminal opens");
+    terminal
+        .draw(|frame| {
+            let area = frame.area();
+            ez_tui::screens::render(frame.buffer_mut(), area, &mut state);
+        })
+        .expect("frame draws");
+    let buffer = terminal.backend().buffer();
+    assert!(
+        !buffer
+            .content
+            .iter()
+            .any(|cell| cell.symbol().chars().any(ez_core::is_hidden)),
+        "a hidden character reached a cell"
+    );
+    let shown: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
+    assert!(shown.contains(family), "joined emoji was split: {shown:?}");
+}

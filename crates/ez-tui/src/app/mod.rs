@@ -289,6 +289,7 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
                 view.transcript.push(TranscriptItem::note(text));
             }
         }
+        UiUpdate::CloseTab(id) => state.close_unopened(&id),
         UiUpdate::Toast { text, sub, error } => state.toast = Some((text, sub, error)),
     }
 }

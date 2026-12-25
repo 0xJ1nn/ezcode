@@ -16,8 +16,16 @@ pub(crate) enum DiskContent {
     Unreadable,
 }
 
-/// Reads a file, telling absence apart from a read error.
+/// Reads a regular file, telling absence apart from a read error.
 pub(crate) fn disk_content(path: &Path) -> DiskContent {
+    let metadata = match std::fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => return DiskContent::Absent,
+        Err(_) => return DiskContent::Unreadable,
+    };
+    if !metadata.is_file() {
+        return DiskContent::Unreadable;
+    }
     match std::fs::read(path) {
         Ok(content) => DiskContent::Present(content),
         Err(error) if error.kind() == ErrorKind::NotFound => DiskContent::Absent,

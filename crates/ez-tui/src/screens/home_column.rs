@@ -6,7 +6,7 @@ use ez_motion::{Frame, Tone};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Beam, Travel, put_center, put_right, put_segs, put_str, render_motion_frame};
+use crate::kit::{Beam, Travel, clip, put_center, put_right, put_segs, put_str, render_motion_frame};
 use crate::prompt;
 use crate::prompt::wrap::cells;
 use crate::screens::session_rows::{Detail, draw_row};
@@ -62,10 +62,20 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
         meta.push((" · ".to_owned(), pal.line()));
         meta.push((part, pal.dim()));
     }
-    let meta_len: u16 = meta.iter().map(|(t, _)| cells(t) as u16).sum();
-    let meta_x = area.x + (width.saturating_sub(meta_len)) / 2;
-    put_segs(buf, meta_x, y, width, &meta);
-    state.add_hit(Rect::new(meta_x, y, meta_len, 1), "header:folder");
+    let meta_len: usize = meta.iter().map(|(t, _)| cells(t)).sum();
+    let meta_x = if meta_len > usize::from(width) {
+        let joined: String = meta.iter().map(|(text, _)| text.as_str()).collect();
+        put_segs(buf, area.x, y, width, &[(clip(&joined, usize::from(width)), pal.dim())]);
+        area.x
+    } else {
+        let meta_x = area.x + (width.saturating_sub(meta_len as u16)) / 2;
+        put_segs(buf, meta_x, y, width, &meta);
+        meta_x
+    };
+    state.add_hit(
+        Rect::new(meta_x, y, meta_len.min(usize::from(width)) as u16, 1),
+        "header:folder",
+    );
     y += 2;
     prompt::draw(buf, mx, y + prompt_h - 1, mw, state, pal, show_sessions);
     y += prompt_h + 1;

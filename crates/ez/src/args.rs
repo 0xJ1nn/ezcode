@@ -1,7 +1,8 @@
 //! Command-line argument parsing for the `ez` binary (no extra parser dependency).
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{Config, LayoutMode, Look, Motion, PermissionMode};
 use ez_models::Effort;
+use ez_protocol::ModelId;
 
 use crate::output::HELP_GENERAL;
 
@@ -52,7 +53,7 @@ pub enum ServerAction {
 pub struct CliArgs {
     /// Selected action.
     pub action: CliAction,
-    /// Optional `provider/model` override.
+    /// Optional model override: `provider/id`, or an id of the configured provider.
     pub model: Option<String>,
     /// Optional address override for this run's model provider.
     pub base_url: Option<String>,
@@ -86,6 +87,52 @@ pub use parse::parse_args;
 /// Prints concise usage help.
 pub fn help_text() -> &'static str {
     HELP_GENERAL
+}
+
+/// Applies this run's flags to the loaded configuration.
+pub(crate) fn apply_overrides(cfg: &mut Config, args: &CliArgs, resumed: Option<&ModelId>) {
+    if let Some(model_str) = &args.model {
+        if let Some((provider, id)) = model_str.split_once('/') {
+            if cfg.provider != provider {
+                cfg.base_url = None;
+                cfg.context_window = None;
+            }
+            cfg.provider = provider.to_owned();
+            cfg.model = id.to_owned();
+        } else {
+            cfg.model = model_str.clone();
+        }
+    }
+    let provider = if args.model.is_some() {
+        cfg.provider.clone()
+    } else {
+        resumed.map_or_else(|| cfg.provider.clone(), |model| model.provider.clone())
+    };
+    let named = !provider.is_empty();
+    if let Some(address) = args.base_url.as_ref().filter(|_| named) {
+        cfg.providers.entry(provider.clone()).or_default().base_url = Some(address.clone());
+    }
+    if let Some(name) = args.key_env.as_ref().filter(|_| named) {
+        cfg.providers.entry(provider).or_default().key_env = Some(name.clone());
+    }
+    if let Some(mode) = args.mode {
+        cfg.permissions.mode = mode;
+    }
+    if let Some(effort) = args.effort {
+        cfg.effort = effort;
+    }
+    if let Some(layout) = args.layout {
+        cfg.layout = layout;
+    }
+    if let Some(look) = args.look {
+        cfg.look = look;
+    }
+    if let Some(motion) = args.motion {
+        cfg.motion = motion;
+    }
+    if args.no_mouse {
+        cfg.mouse = false;
+    }
 }
 
 #[cfg(test)]
@@ -167,6 +214,12 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_model_id_keeps_the_configured_provider() {
+        let parsed = parse(&["--model", "my-model", "-p", "hi"]);
+        assert!(parsed.is_ok_and(|args| args.model.as_deref() == Some("my-model")));
+    }
+
+    #[test]
     fn a_refused_key_is_not_repeated() {
         let said = parse(&["--api-key=secret"]).err().unwrap_or_default();
         assert!(!said.contains("secret"), "{said}");
@@ -190,6 +243,10 @@ mod tests {
             (&["--model="], "needs provider/model"),
             (&["--model", ""], "needs provider/model"),
             (&["--model", "a/b", "--model", "c/d"], "may only be given once"),
+            (&["--model", "lab/"], "provider/id"),
+            (&["--model", "/model"], "provider/id"),
+            (&["--model", "/"], "provider/id"),
+            (&["-m", "lab/"], "provider/id"),
             (&["-r", "a", "--resume=b"], "may only be given once"),
             (&["-p", ""], "needs a prompt string"),
             (&["-p", "  "], "needs a prompt string"),

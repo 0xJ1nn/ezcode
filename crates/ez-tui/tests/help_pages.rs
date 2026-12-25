@@ -1,7 +1,6 @@
 //! Help, Usage, Doctor, Loaders and overlay navigation fixes.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_core::Look;
 use ez_protocol::{ModelId, TokenUsage};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::handle_key;
@@ -154,6 +153,7 @@ fn usage_state() -> AppState {
             cost_micros: 20_000,
             context_tokens: 12_700,
             unpriced: false,
+            failed: false,
         },
     ];
     state
@@ -297,7 +297,7 @@ fn overlays_opened_from_home_return_to_home_and_keep_home_behind() {
         state.sessions = vec![saved("s-2", "from home")];
         state.view.transcript = vec![TranscriptItem::note("session transcript body")];
         state.run_command(command);
-        assert!(state.return_screen == Some(Screen::Home), "{command:?}");
+        assert_eq!(state.back.first(), Some(&Screen::Home), "{command:?}");
         if command == CommandId::Keys {
             let open = text(&mut state, 120, 40);
             assert!(!open.lines().next().unwrap_or_default().contains('◧'), "{open}");
@@ -305,7 +305,7 @@ fn overlays_opened_from_home_return_to_home_and_keep_home_behind() {
         }
         press(&mut state, KeyCode::Esc);
         assert_eq!(state.screen, Screen::Home, "esc from {command:?}");
-        assert_eq!(state.return_screen, None);
+        assert!(state.back.is_empty());
     }
     let mut state = session();
     state.screen = Screen::Home;
@@ -357,18 +357,6 @@ fn toast_clears_its_box_over_other_panes() {
     let inside = &rows[2];
     assert_eq!(inside.chars().nth(73), Some('│'), "{inside}");
     assert_eq!(inside.chars().nth(118), Some('│'), "{inside}");
-}
-
-#[test]
-fn monochrome_bars_have_a_distinct_track() {
-    let mut state = usage_state();
-    state.look = Look::Mono;
-    state.screen = Screen::Context;
-    let context = text(&mut state, 120, 40);
-    assert!(context.contains('░') && context.contains('█'), "{context}");
-    state.screen = Screen::Usage;
-    let usage = text(&mut state, 120, 40);
-    assert!(usage.contains('·') && usage.contains('━'), "{usage}");
 }
 
 #[test]

@@ -166,13 +166,18 @@ fn a_link_is_the_file_it_leads_to() {
 fn build_asks_before_it_changes_what_runs_later() {
     let build = PermissionRules::default();
     let project = Path::new("/tmp/project");
+    for path in ["./x/../.git/config", ".GIT/config", "sub/.envrc"] {
+        let decision = on_path(&build, project, "write", path);
+        assert!(matches!(decision, Decision::Ask(_)), "{path} gave {decision:?}");
+        assert!(
+            matches!(on_path(&build, project, "read", path), Decision::Ask(_)),
+            "{path}"
+        );
+    }
     for path in [
         ".git/hooks/pre-commit",
-        "./x/../.git/config",
-        ".GIT/config",
         ".ez/config.jsonc",
         ".vscode/tasks.json",
-        "sub/.envrc",
         ".zshrc",
     ] {
         let decision = on_path(&build, project, "write", path);

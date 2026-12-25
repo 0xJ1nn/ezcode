@@ -3,7 +3,9 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Pane, ScrollMetrics, Segs, button, fill, pad, put_center, put_segs, put_str, scrollbar, wrap_text};
+use crate::kit::{
+    Pane, ScrollMetrics, Segs, button, clip, fill, pad, put_center, put_segs, put_str, scrollbar, wrap_text,
+};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::screens::scroll_page;
 use crate::store::AppState;
@@ -110,8 +112,8 @@ fn draw_groups_stacked(buf: &mut Buffer, area: Rect, state: &mut AppState, check
     scrollbar(
         buf,
         area.right().saturating_sub(1),
-        area.y,
-        vp.view as u16,
+        area.y + 1,
+        vp.view.saturating_sub(2) as u16,
         metrics,
         pal,
     );
@@ -238,6 +240,7 @@ fn draw_check(buf: &mut Buffer, area: Rect, check: &Check, lines: &[String], pal
     let (mark, hue) = sign(check.2);
     let fine = hue == Hue::Ok;
     let detail = if fine { pal.dim() } else { pal.fg(pal.hue_color(hue)) };
+    let room = area.width.saturating_sub(22);
     for ((index, line), y) in lines.iter().enumerate().zip(area.y..area.bottom()) {
         if index == 0 {
             let name = [
@@ -246,7 +249,8 @@ fn draw_check(buf: &mut Buffer, area: Rect, check: &Check, lines: &[String], pal
             ];
             put_segs(buf, area.x, y, area.width, &name);
         }
-        put_str(buf, area.x + 22, y, area.width.saturating_sub(22), line, detail);
+        let text = clip(line, usize::from(room));
+        put_str(buf, area.x + 22, y, room, &text, detail);
     }
 }
 

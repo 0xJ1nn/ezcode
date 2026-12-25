@@ -2,7 +2,7 @@
 
 use ratatui::style::Modifier;
 
-use super::paint::{arg_room, counts, mark_char, result_segs, styled, surface_color};
+use super::paint::{arg_room, counts, fit_line, mark_char, result_segs, styled, surface_color};
 use crate::kit::{Block, Line, clip, lr};
 use crate::styles::DrawCtx;
 use crate::styles::tools::{ToolLook, ToolView};
@@ -33,9 +33,10 @@ impl ToolLook for Badges {
             pad: 0,
             from: 0,
         })];
+        let room = usize::from(width.saturating_sub(4));
         for line in &view.lines {
             out.push(Block::Line(Line {
-                segs: styled(line, view.hue, pal),
+                segs: fit_line(styled(line, view.hue, pal), room, pal),
                 bg: surface_color(line.bg, pal).or(Some(pal.s1.into())),
                 pad: 2,
                 from: 0,

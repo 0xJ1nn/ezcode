@@ -40,6 +40,20 @@ impl AppState {
         self.push_action(UiAction::Open(id.to_owned()));
     }
 
+    /// Closes the tab of a session the host could not open.
+    pub fn close_unopened(&mut self, id: &str) {
+        if self.view.id == id {
+            if self.close_tab().is_none() {
+                let (cwd, model) = self.start.clone();
+                self.view = SessionView::new(cwd, model, self.default_mode);
+                self.open_screen(Screen::Home);
+            }
+            self.queue_focus = None;
+        } else {
+            self.tabs.remove(id);
+        }
+    }
+
     /// Closes the tab on screen. A session at work is not cut off by a click.
     pub fn close_session(&mut self) {
         if self.view.is_busy() {
@@ -87,13 +101,13 @@ impl AppState {
     pub fn open_setup(&mut self) {
         let target = match self.screen {
             Screen::Intro | Screen::QuickStart => Screen::QuickStart,
-            Screen::Onboarding => self.return_screen.unwrap_or(Screen::Home),
-            Screen::Palette => self.return_screen.unwrap_or(Screen::Session),
+            Screen::Onboarding => self.setup_return.unwrap_or(Screen::Home),
+            Screen::Palette => self.back.last().copied().unwrap_or(Screen::Session),
             other => other,
         };
         self.close_login();
         self.key_awaited = false;
-        self.return_screen = Some(target);
+        self.setup_return = Some(target);
         self.screen = Screen::Onboarding;
         self.page_scroll = 0;
         self.queue_focus = None;

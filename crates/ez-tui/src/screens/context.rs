@@ -90,9 +90,13 @@ fn draw_whole(buf: &mut Buffer, area: Rect, parts: &[Part], state: &AppState, pa
     let right = [(state.model_name(), pal.cyan())];
     let inner = Pane::new(Hue::Acc, &title).right(&right).draw(buf, area, pal);
     let mut words = vec![(fmt_short(used), pal.ink_bold())];
-    if let (Some(share), Some(window)) = (state.context_share(), window) {
-        words.push((format!("  {} full", fmt_percent(share)), pal.text()));
-        words.push((format!("   {} free", fmt_short(window.saturating_sub(used))), pal.dim()));
+    match (state.context_share(), window) {
+        (Some(share), Some(window)) => {
+            words.push((format!("  {} full", fmt_percent(share)), pal.text()));
+            words.push((format!("   {} free", fmt_short(window.saturating_sub(used))), pal.dim()));
+        }
+        (_, None) => words.push(("  window not known".to_owned(), pal.dim())),
+        _ => {}
     }
     put_segs(buf, inner.x + 1, inner.y, inner.width, &words);
     let bar = Rect::new(
@@ -107,7 +111,10 @@ fn draw_whole(buf: &mut Buffer, area: Rect, parts: &[Part], state: &AppState, pa
         pal.rule
     };
     fill_cells(buf, bar, if pal.is_lit() { '█' } else { '░' }, |_| track);
-    let whole = window.unwrap_or(used).max(used).max(1);
+    let Some(window) = window else {
+        return;
+    };
+    let whole = window.max(used).max(1);
     let mut x = bar.x;
     for part in parts {
         let cells = (part.tokens as f64 / whole as f64 * f64::from(bar.width)).round() as u16;

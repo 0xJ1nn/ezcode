@@ -6,7 +6,7 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use ez_core::{Config, visible_text};
+use ez_core::{Config, holds_secrets, visible_text};
 use ez_skills::{find_skills, skill_folders, split_head};
 use ez_tui::commands::find_slash;
 use ez_tui::kit::tilde;
@@ -136,18 +136,40 @@ fn find(places: &Places) -> Found {
     let mut names: BTreeSet<String> = known.into_iter().map(|skill| skill.name).collect();
     let mut found = Found::default();
     for folder in project_folders(&places.cwd, home) {
+        let root = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
         for (tool, commands) in PROJECT {
-            found.add(tool, &folder.join(commands), &folder.join(".ez/skills"), &mut names);
+            found.add(
+                tool,
+                &folder.join(commands),
+                &folder.join(".ez/skills"),
+                &mut names,
+                Where::Project(&root),
+            );
         }
         found.look_for_the_rest(folder);
     }
     if let (Some(home), Some(config)) = (home, config) {
         for (tool, commands) in HOME {
-            found.add(tool, &home.join(commands), &config.join("skills"), &mut names);
+            found.add(
+                tool,
+                &home.join(commands),
+                &config.join("skills"),
+                &mut names,
+                Where::Home,
+            );
         }
         found.look_for_the_rest(home);
     }
     found
+}
+
+/// Where a command file comes from, and what links there may lead to.
+#[derive(Clone, Copy)]
+enum Where<'a> {
+    /// A project folder, whose files and destinations must stay below it.
+    Project(&'a Path),
+    /// The user's home folder, where links to dotfiles stay allowed.
+    Home,
 }
 
 /// From `cwd` up to the repository's top, without the home folder.
@@ -159,8 +181,33 @@ fn project_folders<'a>(cwd: &'a Path, home: Option<&'a Path>) -> impl Iterator<I
 }
 
 impl Found {
-    fn add(&mut self, tool: &'static str, commands: &Path, skills: &Path, names: &mut BTreeSet<String>) {
-        for from in markdown_files(commands, DEPTH) {
+    fn add(
+        &mut self,
+        tool: &'static str,
+        commands: &Path,
+        skills: &Path,
+        names: &mut BTreeSet<String>,
+        place: Where<'_>,
+    ) {
+        let files = match place {
+            Where::Project(root) if !commands.canonicalize().is_ok_and(|real| real.starts_with(root)) => Vec::new(),
+            Where::Project(root) => project_markdown_files(commands, root, DEPTH),
+            Where::Home => markdown_files(commands, DEPTH),
+        };
+        for from in files {
+            let Ok(real) = from.canonicalize() else {
+                continue;
+            };
+            // A link to anything but Markdown could name a file with keys.
+            let is_markdown = real.extension().is_some_and(|kind| kind == "md");
+            if !is_markdown || holds_secrets(&real.to_string_lossy()) {
+                continue;
+            }
+            if let Where::Project(root) = place
+                && !real.starts_with(root)
+            {
+                continue;
+            }
             let name = name_of(from.strip_prefix(commands).unwrap_or(&from));
             let Some(text) = std::fs::read_to_string(&from)
                 .ok()
@@ -169,6 +216,12 @@ impl Found {
                 continue;
             };
             let folder = skills.join(&name);
+            if let Where::Project(root) = place
+                && !destination_inside(root, &folder)
+            {
+                self.taken.push((name, "its destination is outside the project"));
+                continue;
+            }
             if find_slash(&format!("/{name}")).is_some() {
                 self.taken.push((name, "ez has a command with this name"));
             } else if !names.insert(name.clone()) || folder.exists() {
@@ -204,6 +257,43 @@ fn markdown_files(folder: &Path, depth: usize) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+fn project_markdown_files(folder: &Path, root: &Path, depth: usize) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut paths: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
+    paths.sort();
+    let mut files = Vec::new();
+    for path in paths {
+        if path.is_dir() && depth > 0 {
+            if path.canonicalize().is_ok_and(|real| real.starts_with(root)) {
+                files.extend(project_markdown_files(&path, root, depth - 1));
+            }
+        } else if path.is_file() && path.extension().is_some_and(|kind| kind == "md") {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// True when the nearest existing folder of `destination` is still below `root`.
+fn destination_inside(root: &Path, destination: &Path) -> bool {
+    let mut current = destination.to_path_buf();
+    loop {
+        if let Ok(real) = current.canonicalize() {
+            return real.starts_with(root);
+        }
+        if std::fs::symlink_metadata(&current).is_ok() {
+            return false;
+        }
+        let Some(parent) = current.parent() else {
+            return false;
+        };
+        if parent == current {
+            return false;
+        }
+        current = parent.to_path_buf();
+    }
 }
 
 /// `front/new page.md` becomes `front-new-page`: the letters a skill's name can have.

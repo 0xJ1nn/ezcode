@@ -1,6 +1,7 @@
 //! Opens a session that was left, with what was still waiting in it.
 
 use std::path::PathBuf;
+use std::sync::PoisonError;
 
 use ez_core::{LogError, SessionStore};
 use ez_protocol::Event;
@@ -19,6 +20,12 @@ pub(super) fn load(store: Option<&SessionStore>, id: &str) -> Result<Option<Vec<
 }
 
 impl Host {
+    /// Tells the window its session could not be opened, and closes the tab it opened for it.
+    pub(super) fn unopened(&self, window: WindowId, id: &str, error: &str) {
+        self.toast(window, "cannot open session", Some(error.to_owned()), true);
+        self.send(window, UiUpdate::CloseTab(id.to_owned()));
+    }
+
     /// Opens a session in the folder it worked in, not in the window's.
     pub(super) fn open(&mut self, window: WindowId, id: &str) {
         let Some(from) = self.windows.get_mut(&window) else {
@@ -32,8 +39,13 @@ impl Host {
         if let Some(slot) = self.sessions.get(id) {
             let log = || load(self.store.as_ref(), id).map(Option::unwrap_or_default);
             match slot.live.join(window, from.updates.clone(), kept.draft, log) {
-                Ok(_) => drop(self.shelf.take(id)),
-                Err(error) => self.toast(window, "cannot open session", Some(error.to_string()), true),
+                Ok(_) => {
+                    // It goes on with the address and key variable of the window that opened it last.
+                    let given = from.configured.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    *slot.configured.lock().unwrap_or_else(PoisonError::into_inner) = given;
+                    self.shelf.take(id);
+                }
+                Err(error) => self.unopened(window, id, &error.to_string()),
             }
             return;
         }
@@ -42,7 +54,7 @@ impl Host {
             // Its messages are still to be sent, so it begins now.
             Ok(None) if !kept.queue.is_empty() => Vec::new(),
             Ok(None) => return self.show_draft(window, id, kept.draft),
-            Err(error) => return self.toast(window, "cannot open session", Some(error.to_string()), true),
+            Err(error) => return self.unopened(window, id, &error.to_string()),
         };
         let folder = events.iter().find_map(|event| {
             let Event::SessionStarted { cwd, .. } = event else {
@@ -53,8 +65,8 @@ impl Host {
         let left_in = Some(kept.cwd).filter(|cwd| events.is_empty() && !cwd.as_os_str().is_empty());
         let folder = folder.or(left_in).unwrap_or_else(|| from.start.cwd.clone());
         if !folder.is_dir() {
-            let gone = Some(format!("{} is gone", folder.display()));
-            return self.toast(window, "cannot open session", gone, true);
+            let gone = format!("{} is gone", folder.display());
+            return self.unopened(window, id, &gone);
         }
         let beginning = Beginning {
             id,
@@ -151,5 +163,17 @@ mod tests {
         let waiting = host.sessions.get("s-1").map(|slot| slot.live.queue());
         assert_eq!(waiting, Some(vec!["next".to_owned()]));
         let _ = std::fs::remove_dir_all(cwd);
+    }
+
+    #[test]
+    fn a_status_question_does_not_end_a_host_waiting_for_its_first_window() {
+        let (own, _inbox) = mpsc::unbounded_channel();
+        let mut host = Host::new(own, None);
+        host.store = None;
+        let (reply, _status) = tokio::sync::oneshot::channel();
+        host.take(Msg::Status(reply));
+        assert!(!host.is_over());
+        host.take(Msg::Look);
+        assert!(host.is_over());
     }
 }

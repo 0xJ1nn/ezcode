@@ -279,3 +279,34 @@ fn dropping_the_stream_stops_reading_a_refusal() {
     assert!(done);
     assert_eq!(was_closed.recv_timeout(Duration::from_secs(5)), Ok(0));
 }
+
+#[test]
+fn a_failed_request_says_its_cause_without_the_address_query() {
+    let Some(listener) = TcpListener::bind("127.0.0.1:0").ok() else {
+        return;
+    };
+    let Ok(address) = listener.local_addr() else {
+        return;
+    };
+    drop(listener);
+    let Some(runtime) = runtime() else { return };
+    let message = runtime.block_on(async {
+        let base = format!("http://{address}/v1?api_key=secret-value");
+        let Ok(provider) = OpenAiChat::new("local", base, "") else {
+            return String::new();
+        };
+        let mut stream = Box::pin(provider.stream(request()));
+        while let Some(event) = next_event(&mut stream).await {
+            if let Event::SessionError { message, .. } = event {
+                return message;
+            }
+        }
+        String::new()
+    });
+    assert!(message.contains("could not be read"), "{message}");
+    assert!(message.to_lowercase().contains("connection refused"), "{message}");
+    assert!(
+        !message.contains("secret-value") && !message.contains("api_key"),
+        "{message}"
+    );
+}

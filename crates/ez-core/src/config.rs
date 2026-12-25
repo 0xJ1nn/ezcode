@@ -11,7 +11,7 @@ use thiserror::Error;
 use crate::jsonc::strip_jsonc;
 use crate::jsonc_edit::set;
 use crate::project_config::keep_safe;
-use crate::provider_config::{ProviderConfig, refuse_key_literals};
+use crate::provider_config::{ProviderConfig, refuse_bad_key_env, refuse_key_literals};
 use crate::styles::StyleChoices;
 
 /// Visual theme selection for the terminal UI.
@@ -234,6 +234,7 @@ impl Config {
         {
             let user = parse_jsonc_file(path)?;
             refuse_key_literals(&user, path)?;
+            refuse_bad_key_env(&user, path)?;
             merge_objects(&mut merged, user);
             last = path.display().to_string();
         }
@@ -243,6 +244,7 @@ impl Config {
             ignored = keep_safe(&mut project, &merged);
             // Only what is left counts: a project's providers are ignored, whatever they hold.
             refuse_key_literals(&project, &project_path)?;
+            refuse_bad_key_env(&project, &project_path)?;
             merge_objects(&mut merged, project);
             last = project_path.display().to_string();
         }

@@ -65,35 +65,51 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
             "›ez  this page needs a larger window",
             pal.dim(),
         );
-        return;
+    } else {
+        match state.screen {
+            Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
+            Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),
+            Screen::Onboarding => onboarding::draw_onboarding(buf, area, state, pal),
+            Screen::Home => home_intro::draw_home(buf, area, state, pal),
+            Screen::Session => session::draw_session(buf, area, state, pal),
+            Screen::Palette => dialogs::draw_palette(buf, area, state, pal),
+            Screen::Models => models::draw_models(buf, area, state, pal),
+            Screen::Login => login::draw_login(buf, area, state, pal),
+            Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
+            Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
+            Screen::Diff => diff::draw_diff(buf, area, state, pal),
+            Screen::Usage => usage::draw_usage(buf, area, state, pal),
+            Screen::Context => context::draw_context(buf, area, state, pal),
+            Screen::Settings => settings::draw_settings(buf, area, state, pal),
+            Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
+            Screen::Keys => help::draw_help(buf, area, state, pal),
+            Screen::Doctor => doctor::draw_doctor(buf, area, state, pal),
+            Screen::Quit => quit::draw_quit(buf, area, state, pal),
+            Screen::ExitRecap => recap::draw_exit_recap(buf, area, state, pal),
+        }
+        if let Some((msg, sub, is_err)) = state.toast.clone() {
+            let (mark, style) = if is_err {
+                ("✗ ", pal.err())
+            } else {
+                ("✓ ", pal.ok())
+            };
+            toast(buf, area, mark, style, &msg, sub.as_deref(), pal);
+        }
     }
-    match state.screen {
-        Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
-        Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),
-        Screen::Onboarding => onboarding::draw_onboarding(buf, area, state, pal),
-        Screen::Home => home_intro::draw_home(buf, area, state, pal),
-        Screen::Session => session::draw_session(buf, area, state, pal),
-        Screen::Palette => dialogs::draw_palette(buf, area, state, pal),
-        Screen::Models => models::draw_models(buf, area, state, pal),
-        Screen::Login => login::draw_login(buf, area, state, pal),
-        Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
-        Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
-        Screen::Diff => diff::draw_diff(buf, area, state, pal),
-        Screen::Usage => usage::draw_usage(buf, area, state, pal),
-        Screen::Context => context::draw_context(buf, area, state, pal),
-        Screen::Settings => settings::draw_settings(buf, area, state, pal),
-        Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
-        Screen::Keys => help::draw_help(buf, area, state, pal),
-        Screen::Doctor => doctor::draw_doctor(buf, area, state, pal),
-        Screen::Quit => quit::draw_quit(buf, area, state, pal),
-        Screen::ExitRecap => recap::draw_exit_recap(buf, area, state, pal),
-    }
-    if let Some((msg, sub, is_err)) = state.toast.clone() {
-        let (mark, style) = if is_err {
-            ("✗ ", pal.err())
+    clear_hidden(buf);
+}
+
+/// Takes hidden or reordering characters out of every cell of a finished frame.
+fn clear_hidden(buf: &mut Buffer) {
+    for cell in &mut buf.content {
+        if !cell.symbol().chars().any(ez_core::is_hidden) {
+            continue;
+        }
+        let symbol: String = cell.symbol().chars().filter(|ch| !ez_core::is_hidden(*ch)).collect();
+        if symbol.is_empty() {
+            cell.set_symbol(" ");
         } else {
-            ("✓ ", pal.ok())
-        };
-        toast(buf, area, mark, style, &msg, sub.as_deref(), pal);
+            cell.set_symbol(&symbol);
+        }
     }
 }

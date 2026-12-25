@@ -115,3 +115,18 @@ fn the_builtin_table_wins_over_a_list_entry_with_the_same_id() {
         Some("https://api.openai.com/v1")
     );
 }
+
+#[test]
+fn a_failed_catalog_request_says_its_cause_without_the_query() -> Fallible {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?;
+    drop(listener);
+    let url = format!("http://{address}/api.json?key=secret-value");
+    let mut catalog = Catalog::builtin();
+    let result = runtime()?.block_on(catalog.refresh_from_url(&url, None));
+    let said = result.err().unwrap_or_default();
+    assert!(said.contains("catalog request failed"), "{said}");
+    assert!(said.to_lowercase().contains("connection refused"), "{said}");
+    assert!(!said.contains("secret-value") && !said.contains("key="), "{said}");
+    Ok(())
+}

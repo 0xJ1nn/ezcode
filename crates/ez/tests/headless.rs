@@ -210,3 +210,54 @@ fn a_second_ctrl_c_ends_at_once() -> Fallible {
     drop(reply);
     Ok(())
 }
+
+#[test]
+fn headless_effort_says_when_the_model_has_no_levels() -> Fallible {
+    let home = Home::new("headless-level-none")?;
+    let (printed, _) = answered(&home, &["-p", "--effort", "high", "hi"], "ok")?;
+    assert!(printed.status.success(), "{}", String::from_utf8_lossy(&printed.stderr));
+    assert_eq!(String::from_utf8_lossy(&printed.stdout), "ok\n");
+    let err = String::from_utf8_lossy(&printed.stderr);
+    assert!(
+        err.contains("effort not changed") && err.contains("scripted has no effort levels"),
+        "{err}"
+    );
+    let (events, _) = answered(&home, &["--json", "--effort", "high", "hi"], "ok")?;
+    assert!(events.status.success(), "{}", String::from_utf8_lossy(&events.stderr));
+    assert!(
+        !String::from_utf8_lossy(&events.stderr).contains("effort"),
+        "{}",
+        String::from_utf8_lossy(&events.stderr)
+    );
+    let out = String::from_utf8_lossy(&events.stdout);
+    assert!(out.lines().all(|line| line.starts_with('{')), "{out}");
+    assert!(!out.contains("effort"), "{out}");
+    Ok(())
+}
+
+#[test]
+fn headless_effort_says_when_the_model_takes_another_level() -> Fallible {
+    let home = Home::new("headless-level-next")?;
+    let catalog = serde_json::json!({
+        "models": [{
+            "provider": "lab",
+            "id": "scripted",
+            "label": "Scripted",
+            "context_window": 128000,
+            "local": false,
+            "supports_tools": true,
+            "thinks": { "levels": ["low", "high", "max"], "can_stop": false, "budget": false }
+        }],
+        "providers": []
+    });
+    std::fs::write(
+        home.root.join("cache/ezcode/catalog-4.json"),
+        serde_json::to_vec(&catalog)?,
+    )?;
+    let (printed, _) = answered(&home, &["-p", "--effort", "medium", "hi"], "ok")?;
+    assert!(printed.status.success(), "{}", String::from_utf8_lossy(&printed.stderr));
+    assert_eq!(String::from_utf8_lossy(&printed.stdout), "ok\n");
+    let err = String::from_utf8_lossy(&printed.stderr);
+    assert!(err.contains("scripted thinks at high"), "{err}");
+    Ok(())
+}

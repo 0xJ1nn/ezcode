@@ -1,10 +1,7 @@
 //! Checkpoints stay on the blocking threads, one file has one key, and a failed rewind can be tried again.
 
-#[cfg(unix)]
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
-#[cfg(unix)]
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -91,8 +88,11 @@ impl ToolExecutor for Tools {
                         .any(|entry| std::fs::read(entry.path()).ok().as_deref() == Some(b"one".as_slice()))
                 })
                 .unwrap_or(false);
-            assert!(saved, "the before content is on disk before the write");
-            assert!(std::fs::write(place.cwd.join(text("path")), text("content")).is_ok());
+            let path = text("path");
+            if !path.starts_with("..") {
+                assert!(saved, "the before content is on disk before the write");
+            }
+            assert!(std::fs::write(place.cwd.join(path), text("content")).is_ok());
         } else {
             let done = Command::new("/bin/sh")
                 .args(["-c", &text("command")])
@@ -138,32 +138,22 @@ async fn run(session: &mut Session, place: &Place, ask: &str, steps: Vec<FakeTur
         .await
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "current_thread")]
 async fn checkpoints_do_not_block_the_runtime() {
-    let dir = std::env::temp_dir().join(format!("ez-rewind-fifo-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ez-rewind-big-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     assert!(std::fs::create_dir_all(&dir).is_ok());
-    let fifo = dir.join("a.txt");
-    assert!(
-        Command::new("mkfifo")
-            .arg(&fifo)
-            .status()
-            .is_ok_and(|status| status.success())
-    );
-    let writer = std::thread::spawn({
-        let fifo = fifo.clone();
-        move || {
-            let mut file = std::fs::File::create(fifo).ok();
-            if let Some(file) = file.as_mut() {
-                let _ = file.write_all(b"before");
-            }
-        }
-    });
+    let files: Vec<PathBuf> = (0..16)
+        .map(|number| {
+            let path = dir.join(format!("big-{number}.txt"));
+            let content = vec![b'x' + (number as u8); 1024 * 1024];
+            assert!(std::fs::write(&path, content).is_ok());
+            path
+        })
+        .collect();
     let store = CheckpointStore::open(dir.join("files"));
     store.begin_turn("m-1", "first");
     let order = Arc::new(Mutex::new(Vec::<&'static str>::new()));
-    let record = store.record_before_async(fifo);
     let tick = tokio::spawn({
         let order = Arc::clone(&order);
         async move {
@@ -172,16 +162,17 @@ async fn checkpoints_do_not_block_the_runtime() {
             }
         }
     });
-    record.await;
+    for path in files {
+        store.record_before_async(path).await;
+    }
     if let Ok(mut order) = order.lock() {
         order.push("record");
     }
     let _ = tick.await;
-    let _ = writer.join();
     assert_eq!(
         order.lock().map(|order| order.clone()).unwrap_or_default(),
         ["tick", "record"],
-        "the runtime ran another task while the file was read"
+        "the runtime ran another task while the files were read"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }

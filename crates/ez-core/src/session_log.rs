@@ -168,9 +168,13 @@ impl SessionStore {
         self.dir.join("shadow")
     }
 
-    /// Opens the log of a session for writing, at its end.
+    /// Opens the log of a session for writing, at its end. Refuses one that cannot be read.
     pub fn open_log(&self, session_id: &str) -> Result<SessionLog, LogError> {
         check_id(session_id)?;
+        match self.load(session_id) {
+            Ok(_) | Err(LogError::Missing(_)) => {}
+            Err(error) => return Err(error),
+        }
         let path = self.log_path(session_id);
         let mut options = OpenOptions::new();
         options.create(true).truncate(false).read(true).write(true);

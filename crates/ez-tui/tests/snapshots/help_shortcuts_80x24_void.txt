@@ -7,7 +7,7 @@
  │ ⏎           send                                                           │ 
  │ ⇧⏎          new line                                                       │ 
  │ ↑ ↓         earlier prompts                                                │ 
- │ tab         complete a command                                             │ 
+ │ tab         complete a command or a file name                              │ 
  │ ^a / ^e     start or end of the line                                       │ 
  │ ^w          delete the word before                                         │ 
  │ ^u          clear the line                                                 │ 

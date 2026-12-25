@@ -85,6 +85,8 @@ pub enum TranscriptItem {
         context_tokens: u64,
         /// Whether any reply in this turn had no known price.
         unpriced: bool,
+        /// Whether the turn ended with an error.
+        failed: bool,
     },
 }
 

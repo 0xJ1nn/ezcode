@@ -3,7 +3,7 @@
 use ez_core::Motion;
 use ratatui::style::{Modifier, Style};
 
-use super::paint::{arg_room, churn, counts, mark_char, styled, surface_color};
+use super::paint::{arg_room, churn, counts, fit_line, mark_char, styled, surface_color};
 use crate::kit::{Beam, Block, Line, Segs, Travel, clip, lr, seg_len};
 use crate::styles::DrawCtx;
 use crate::styles::tools::{ToolLook, ToolView};
@@ -40,18 +40,21 @@ impl ToolLook for Tree {
         }
         let plain_line = |segs, bg: Option<_>, from| Block::Line(Line { segs, bg, pad: 0, from });
         let mut out = vec![plain_line(head(left, right, view, usize::from(width), ctx), None, 0)];
+        let room = usize::from(width).saturating_sub(4);
         let result = view.result.iter().map(|result| {
             let style = match view.hue {
                 Hue::Err => pal.err(),
                 _ if pal.is_lit() => pal.fg(color),
                 _ => pal.dim(),
             };
-            (vec![(result.clone(), style)], None)
+            (fit_line(vec![(result.clone(), style)], room, pal), None)
         });
-        let lines = view
-            .lines
-            .iter()
-            .map(|line| (styled(line, view.hue, pal), surface_color(line.bg, pal)));
+        let lines = view.lines.iter().map(|line| {
+            (
+                fit_line(styled(line, view.hue, pal), room, pal),
+                surface_color(line.bg, pal),
+            )
+        });
         let branch = if pal.is_lit() {
             pal.fg(pal.glow(view.hue, 0.55))
         } else {

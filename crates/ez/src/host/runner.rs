@@ -17,7 +17,7 @@ use crate::branch::branch;
 use crate::changes_view::file_diffs;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
-use crate::host::{SharedCatalog, SharedConfigured};
+use crate::host::{SharedCatalog, SharedConfigured, Told};
 use crate::provider_key::NoKey;
 use crate::providers::NoAddress;
 use crate::rewind_view::rewind_points;
@@ -34,7 +34,7 @@ pub(super) struct Runner {
     /// Whether the queue waits because the last message of it could not be sent.
     held: bool,
     /// Actions that came during a turn and have to wait for its end.
-    later: VecDeque<SessionAction>,
+    later: VecDeque<Told>,
 }
 
 impl Runner {
@@ -58,7 +58,7 @@ impl Runner {
     }
 
     /// Works until nobody holds the session any more.
-    pub(super) async fn run(mut self, mut actions: mpsc::UnboundedReceiver<SessionAction>) {
+    pub(super) async fn run(mut self, mut actions: mpsc::UnboundedReceiver<Told>) {
         let skills = skill_rows(self.tools.skills());
         self.live.send(&UiUpdate::Skills(Some(self.session.id.clone()), skills));
         let mut worked = false;
@@ -69,43 +69,51 @@ impl Runner {
             if actions.is_closed() && actions.is_empty() {
                 // The host has what is left of the queue. Whatever else was put off is still done.
                 self.held = true;
-                self.later.retain(|action| !is_work(action));
+                self.later.retain(|told| !is_work(&told.action));
             }
-            let action = match self.next() {
-                Some(action) => action,
+            let told = match self.next() {
+                Some(told) => told,
                 None => {
                     self.live.rest(&actions, std::mem::take(&mut worked));
                     match actions.recv().await {
-                        Some(action) => action,
+                        Some(told) => told,
                         None => return,
                     }
                 }
             };
-            worked |= is_work(&action);
-            self.take(action, &mut actions).await;
+            worked |= is_work(&told.action);
+            self.take(told, &mut actions).await;
         }
     }
 
     /// What was put off comes first, then the queue.
-    fn next(&mut self) -> Option<SessionAction> {
-        self.later.pop_front().or_else(|| {
-            let text = (!self.held).then(|| self.live.next_queued()).flatten()?;
-            Some(SessionAction::from_message(text))
+    fn next(&mut self) -> Option<Told> {
+        if let Some(told) = self.later.pop_front() {
+            return Some(told);
+        }
+        if self.held {
+            return None;
+        }
+        let (window, text) = self.live.next_queued()?;
+        Some(Told {
+            window,
+            action: SessionAction::from_message(text),
         })
     }
 
-    async fn take(&mut self, action: SessionAction, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
+    async fn take(&mut self, told: Told, actions: &mut mpsc::UnboundedReceiver<Told>) {
+        let Told { window, action } = told;
         match action {
             // Steering without a turn to steer is just a message.
             SessionAction::Prompt(text) | SessionAction::Steer(text) | SessionAction::SteerNow(text) => {
-                self.work(Work::Prompt(text), actions).await;
+                self.work(Work::Prompt { text, from: window }, actions).await;
             }
-            SessionAction::Queue(text) => self.live.enqueue(text),
+            SessionAction::Queue(text) => self.live.enqueue(window, text),
             SessionAction::Unqueue(text) => self.live.unqueue(&text),
             SessionAction::Run(command) => self.run_own(&command, actions).await,
             SessionAction::ListFiles => self.files().send_files(),
-            SessionAction::Retry => self.work(Work::Again, actions).await,
-            SessionAction::Compact => self.work(Work::Compact, actions).await,
+            SessionAction::Retry => self.work(Work::Again { from: window }, actions).await,
+            SessionAction::Compact => self.work(Work::Compact { from: window }, actions).await,
             SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
             SessionAction::SetSandbox(on) => self.session.controls().set_sandbox(on),
             SessionAction::SetEffort(effort) => self.session.controls().set_effort(effort),
@@ -133,7 +141,7 @@ impl Runner {
         }
     }
 
-    async fn work(&mut self, work: Work, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
+    async fn work(&mut self, work: Work, actions: &mut mpsc::UnboundedReceiver<Told>) {
         let cancel = CancellationToken::new();
         let controls = self.session.controls();
         let files = self.files();
@@ -149,27 +157,42 @@ impl Runner {
         let turn = begin(&mut self.session, work, &means, cancel.clone());
         let mut turn = Box::pin(turn);
         let mut open = true;
+        // The window that sent the last note, for the ones the turn does not read any more.
+        let mut steered = None;
         let end = loop {
             tokio::select! {
                 end = &mut turn => break end,
-                action = actions.recv(), if open => match action {
-                    Some(SessionAction::Cancel) => cancel.cancel(),
-                    Some(SessionAction::StopAll) => {
+                told = actions.recv(), if open => match told {
+                    Some(Told {
+                        action: SessionAction::Cancel,
+                        ..
+                    }) => cancel.cancel(),
+                    Some(Told { action: SessionAction::StopAll, .. }) => {
                         cancel.cancel();
                         stop_waiting(&mut self.later, &live);
                     }
-                    Some(SessionAction::Approve(number, reply)) => live.answer(number, reply),
+                    Some(Told { action: SessionAction::Approve(number, reply), .. }) => {
+                        live.answer(number, reply);
+                    }
                     // Sent from a window that did not know yet that a turn runs.
-                    Some(SessionAction::Prompt(text) | SessionAction::Queue(text)) => live.enqueue(text),
-                    Some(SessionAction::Unqueue(text)) => live.unqueue(&text),
+                    Some(Told { window, action: SessionAction::Prompt(text) | SessionAction::Queue(text) }) => {
+                        live.enqueue(window, text);
+                    }
+                    Some(Told { action: SessionAction::Unqueue(text), .. }) => live.unqueue(&text),
                     // Asked while a turn runs, this shows the changes as they are made.
-                    Some(SessionAction::ListChanges) => files.send_changes(),
-                    Some(SessionAction::ListFiles) => files.send_files(),
-                    Some(SessionAction::Steer(text)) => controls.steer(text),
-                    Some(SessionAction::SteerNow(text)) => controls.steer_now(text),
-                    Some(SessionAction::SetSandbox(on)) => controls.set_sandbox(on),
-                    Some(SessionAction::SetEffort(effort)) => controls.set_effort(effort),
-                    Some(SessionAction::SetMode(mode)) => {
+                    Some(Told { action: SessionAction::ListChanges, .. }) => files.send_changes(),
+                    Some(Told { action: SessionAction::ListFiles, .. }) => files.send_files(),
+                    Some(Told { window, action: SessionAction::Steer(text) }) => {
+                        steered = window;
+                        controls.steer(text);
+                    }
+                    Some(Told { window, action: SessionAction::SteerNow(text) }) => {
+                        steered = window;
+                        controls.steer_now(text);
+                    }
+                    Some(Told { action: SessionAction::SetSandbox(on), .. }) => controls.set_sandbox(on),
+                    Some(Told { action: SessionAction::SetEffort(effort), .. }) => controls.set_effort(effort),
+                    Some(Told { action: SessionAction::SetMode(mode), .. }) => {
                         controls.set_mode(mode);
                         live.recheck();
                     }
@@ -189,7 +212,10 @@ impl Runner {
         });
         let late = controls.take_notes();
         if !late.is_empty() {
-            self.later.push_front(SessionAction::Prompt(late.join("\n\n")));
+            self.later.push_front(Told {
+                window: steered,
+                action: SessionAction::Prompt(late.join("\n\n")),
+            });
         }
         let unsaved = self.session.take_save_error();
         let unsaved = unsaved.map(|error| format!("this session is no longer saved: {error}"));
@@ -199,7 +225,7 @@ impl Runner {
     }
 
     /// Runs the user's own command. It needs no provider, and can be stopped like a turn.
-    async fn run_own(&mut self, command: &str, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
+    async fn run_own(&mut self, command: &str, actions: &mut mpsc::UnboundedReceiver<Told>) {
         let cancel = CancellationToken::new();
         let files = self.files();
         let mut run = Box::pin(self.session.run_command(command, &self.tools, cancel.clone()));
@@ -207,16 +233,18 @@ impl Runner {
         loop {
             tokio::select! {
                 () = &mut run => break,
-                action = actions.recv(), if open => match action {
-                    Some(SessionAction::Cancel) => cancel.cancel(),
-                    Some(SessionAction::StopAll) => {
+                told = actions.recv(), if open => match told {
+                    Some(Told { action: SessionAction::Cancel, .. }) => cancel.cancel(),
+                    Some(Told { action: SessionAction::StopAll, .. }) => {
                         cancel.cancel();
                         stop_waiting(&mut self.later, &self.live);
                     }
-                    Some(SessionAction::ListChanges) => files.send_changes(),
-                    Some(SessionAction::ListFiles) => files.send_files(),
-                    Some(SessionAction::Prompt(text) | SessionAction::Queue(text)) => self.live.enqueue(text),
-                    Some(SessionAction::Unqueue(text)) => self.live.unqueue(&text),
+                    Some(Told { action: SessionAction::ListChanges, .. }) => files.send_changes(),
+                    Some(Told { action: SessionAction::ListFiles, .. }) => files.send_files(),
+                    Some(Told { window, action: SessionAction::Prompt(text) | SessionAction::Queue(text) }) => {
+                        self.live.enqueue(window, text);
+                    }
+                    Some(Told { action: SessionAction::Unqueue(text), .. }) => self.live.unqueue(&text),
                     Some(later) => self.later.push_back(later),
                     None => {
                         open = false;
@@ -238,8 +266,12 @@ impl Runner {
 
     /// Gives the message back that could not be sent, and says why unless the user stopped it.
     fn not_begun(&self, work: Work, why: Option<anyhow::Error>) {
-        if let Work::Prompt(text) = work {
-            self.live.give_back(text);
+        let (text, from) = match work {
+            Work::Prompt { text, from } => (Some(text), from),
+            Work::Again { from } | Work::Compact { from } => (None, from),
+        };
+        if let Some(text) = text {
+            self.live.give_back(from, text);
         }
         let Some(why) = why else {
             return;
@@ -248,11 +280,14 @@ impl Runner {
         let no_address = why.downcast_ref::<NoAddress>().map(|error| &error.provider);
         let no_key = why.downcast_ref::<NoKey>().map(|error| &error.provider);
         match no_address.or(no_key) {
-            Some(provider) => self.live.send_one(UiUpdate::NoKey {
-                session_id,
-                provider: provider.clone(),
-                message,
-            }),
+            Some(provider) => self.live.send_one(
+                from,
+                UiUpdate::NoKey {
+                    session_id,
+                    provider: provider.clone(),
+                    message,
+                },
+            ),
             None => self.live.send(&UiUpdate::Event(Event::SessionError {
                 session_id,
                 message,
@@ -276,8 +311,8 @@ const fn is_work(action: &SessionAction) -> bool {
 }
 
 /// Forgets the work that waits for the end of what runs now.
-fn stop_waiting(later: &mut VecDeque<SessionAction>, live: &Live) {
-    later.retain(|action| !is_work(action));
+fn stop_waiting(later: &mut VecDeque<Told>, live: &Live) {
+    later.retain(|told| !is_work(&told.action));
     live.clear_queue();
 }
 

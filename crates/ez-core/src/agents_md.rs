@@ -13,7 +13,7 @@ pub struct AgentsFile {
 }
 
 /// The names an instruction file goes by. In one folder the first that is there counts.
-const NAMES: [&str; 6] = [
+pub(crate) const NAMES: [&str; 6] = [
     "AGENTS.md",
     "CLAUDE.md",
     ".claude/CLAUDE.md",

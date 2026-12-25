@@ -20,6 +20,15 @@ impl Tabs {
     pub(super) fn hidden_mut(&mut self) -> impl Iterator<Item = &mut SessionView> {
         self.before.iter_mut().chain(&mut self.after)
     }
+
+    /// Removes a hidden session with this id.
+    pub(super) fn remove(&mut self, id: &str) -> Option<SessionView> {
+        if let Some(at) = self.before.iter().position(|view| view.id == id) {
+            return Some(self.before.remove(at));
+        }
+        let at = self.after.iter().position(|view| view.id == id)?;
+        Some(self.after.remove(at))
+    }
 }
 
 impl AppState {

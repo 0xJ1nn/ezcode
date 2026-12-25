@@ -4,7 +4,7 @@ use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{button, put_center, put_segs, put_str, render_motion_frame};
+use crate::kit::{button, clip, put_center, put_segs, put_str, render_motion_frame};
 use crate::modes;
 use crate::prompt;
 use crate::screens::header::{draw_header, draw_keys};
@@ -46,7 +46,7 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         area,
         &[
             ("⏎", "start", "key:start"),
-            ("c", "customize", "key:setup"),
+            ("/setup", "customize", "key:setup"),
             ("^c", "quit", "key:quit"),
         ],
         state,
@@ -60,7 +60,7 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         render_motion_frame(buf, area.x + area.width.saturating_sub(26) / 2, y, &frame, pal);
         y += 9;
     }
-    let ready = format!("ez is ready in {}", state.view.cwd);
+    let ready = clip(&format!("ez is ready in {}", state.view.cwd), usize::from(area.width));
     put_center(buf, area.x, area.width, y, &[(&ready, pal.ink_bold())]);
     y += 2;
     let model_text = if state.view.model.id.is_empty() {
@@ -75,7 +75,8 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         ("look", look_label(state.look)),
     ] {
         put_str(buf, mx + 2, y, 14, k, pal.dim());
-        put_str(buf, mx + 16, y, mw.saturating_sub(18), v, pal.ink());
+        let room = usize::from(mw.saturating_sub(18));
+        put_str(buf, mx + 16, y, room as u16, &clip(v, room), pal.ink());
         if k == "model" {
             state.add_hit(Rect::new(mx + 2, y, mw.saturating_sub(4), 1), "bar:model");
         }

@@ -130,6 +130,8 @@ pub enum UiUpdate {
     Left(Vec<String>),
     /// A line for the transcript of the session with this id.
     Notice(String, String),
+    /// The session with this id could not be opened; close its tab.
+    CloseTab(String),
     /// What the session with this id changed.
     Changes(String, Vec<FileDiff>),
     /// The files of the project the session with this id works in.

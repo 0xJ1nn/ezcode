@@ -106,7 +106,8 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
                 "-y" => args.yes = true,
                 "-m" => {
                     once(args.model.is_some(), token)?;
-                    args.model = Some(take_value(token, None, raw, &mut i, "provider/model")?);
+                    let value = take_value(token, None, raw, &mut i, "provider/model")?;
+                    args.model = Some(model_value(value)?);
                 }
                 "-r" => {
                     once(args.resume.is_some(), token)?;
@@ -158,7 +159,8 @@ fn long(
         "dry-run" => set_flag(dry_run, token, inline)?,
         "model" => {
             once(args.model.is_some(), token)?;
-            args.model = Some(value(i, "provider/model")?);
+            let value = value(i, "provider/model")?;
+            args.model = Some(model_value(value)?);
         }
         "base-url" => {
             once(args.base_url.is_some(), token)?;
@@ -268,6 +270,13 @@ fn once(taken: bool, token: &str) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+fn model_value(value: String) -> Result<String, String> {
+    if value.split('/').any(str::is_empty) {
+        return Err("`--model` needs provider/id with both parts, or a bare id".to_owned());
+    }
+    Ok(value)
 }
 
 fn take_value(flag: &str, inline: Option<&str>, raw: &[String], i: &mut usize, needs: &str) -> Result<String, String> {

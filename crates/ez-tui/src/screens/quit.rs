@@ -20,12 +20,15 @@ pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
     let (count, choices) = (running.len(), state.leaving_choices());
     // The sessions have a free row below them.
     let gap = usize::from(count > 0);
-    let room = usize::from(area.height).saturating_sub(2 + OTHER_ROWS + gap + choices.len());
+    let dialog_width = 72_u16.min(area.width.saturating_sub(2)).max(16);
+    let tall = 2 + OTHER_ROWS + gap + count.min(1) + 2 * choices.len();
+    let stack = dialog_width.saturating_sub(4) < 64 && usize::from(area.height) >= tall;
+    let extra = if stack { choices.len() } else { 0 };
+    let room = usize::from(area.height).saturating_sub(2 + OTHER_ROWS + gap + choices.len() + extra);
     let listed = count.min(room);
-    let height = (listed + gap + choices.len() + OTHER_ROWS) as u16;
+    let height = (listed + gap + choices.len() + OTHER_ROWS + extra) as u16;
     let dialog = center_dialog(buf, area, (72, height), ("quit ez?", Hue::Warn), pal);
     let words = Rect::new(dialog.x + 1, dialog.y, dialog.width.saturating_sub(2), dialog.height);
-
     let headline = match count {
         0 => "All sessions have finished.".to_owned(),
         1 => "1 session is still running.".to_owned(),
@@ -43,14 +46,14 @@ pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
         y += 1;
     }
     y += gap as u16;
-
     let picked = state.leaving_index();
     let mut hits = Vec::new();
     for (index, choice) in choices.iter().enumerate() {
-        let row = Rect::new(dialog.x, y, dialog.width, 1);
         if y >= dialog.bottom() {
             break;
         }
+        let row_height = 1 + u16::from(stack);
+        let row = Rect::new(dialog.x, y, dialog.width, row_height);
         let ink = if index == picked {
             select_row(buf, row.x, y, row.width, pal);
             pal.ink_bold()
@@ -59,9 +62,14 @@ pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
         };
         let (label, outcome) = words_of(*choice, count);
         put_str(buf, words.x, y, words.width, label, ink);
-        put_str(buf, words.x + 30, y, words.width.saturating_sub(30), outcome, pal.dim());
+        if stack {
+            put_str(buf, words.x, y + 1, words.width, outcome, pal.dim());
+            y += 2;
+        } else {
+            put_str(buf, words.x + 30, y, words.width.saturating_sub(30), outcome, pal.dim());
+            y += 1;
+        }
         hits.push((row, format!("quit:{index}")));
-        y += 1;
     }
     for (row, target) in hits {
         state.add_hit(row, target);

@@ -2,7 +2,7 @@
 
 use ratatui::style::Modifier;
 
-use super::paint::{arg_room, counts, mark_char, result_segs, styled, surface_color};
+use super::paint::{arg_room, counts, fit_line, mark_char, result_segs, styled, surface_color};
 use crate::kit::{Block, Line, clip, lr};
 use crate::styles::DrawCtx;
 use crate::styles::tools::{ToolLook, ToolView};
@@ -29,9 +29,10 @@ impl ToolLook for Cards {
             pad: 1,
             from: 0,
         })];
+        let room = usize::from(width.saturating_sub(6));
         for line in &view.lines {
             out.push(Block::Line(Line {
-                segs: styled(line, view.hue, pal),
+                segs: fit_line(styled(line, view.hue, pal), room, pal),
                 bg: surface_color(line.bg, pal).or(Some(pal.faint(view.hue).into())),
                 pad: 3,
                 from: 0,
