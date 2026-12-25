@@ -46,6 +46,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)
 - `ez` reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)
 - `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. (#206)
+- Skills marked `disable-model-invocation: true` are only for you: the model is not told about them, and the `skill` tool does not open them for it.
+- The `skill` tool stops when you stop a turn, refuses a `SKILL.md` over 10 MB, and leaves out files your rules close.
 
 ### The terminal
 
