@@ -14,6 +14,7 @@ pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('s') => state.run_command(CommandId::Sessions),
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
         KeyCode::Char('f') => state.run_command(CommandId::Find),
+        KeyCode::Char('j' | 'a' | 'e' | 'w' | 'u') if !prompt_screen(state.screen) => {}
         KeyCode::Char('j') => state.insert_input("\n"),
         KeyCode::Char('a') => state.view.input_cursor = 0,
         KeyCode::Char('e') => state.view.input_cursor = state.view.input.chars().count(),

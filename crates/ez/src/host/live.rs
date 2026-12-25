@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use ez_core::{ApprovalGate, ApprovalReply, PermissionMode, Question};
+use ez_core::{ApprovalGate, ApprovalReply, LogError, PermissionMode, Question};
 use ez_protocol::{Event, MemberState};
 use ez_tui::store::{PendingApproval, Standing};
 use ez_tui::{SessionAction, UiUpdate};
@@ -22,6 +22,8 @@ pub(super) struct Live {
     pub(super) id: String,
     host: mpsc::UnboundedSender<Msg>,
     state: Mutex<State>,
+    /// Held while the changes of the session are read and sent.
+    pub(super) sending_changes: Mutex<()>,
 }
 
 struct State {
@@ -65,6 +67,7 @@ impl Live {
             id,
             host,
             state: Mutex::new(state),
+            sending_changes: Mutex::new(()),
         }
     }
 
@@ -73,10 +76,16 @@ impl Live {
     }
 
     /// Shows the session in a window: everything so far, then whatever comes.
-    pub(super) fn join(&self, window: WindowId, updates: Updates, draft: String, log: impl FnOnce() -> Vec<Event>) {
+    pub(super) fn join(
+        &self,
+        window: WindowId,
+        updates: Updates,
+        draft: String,
+        log: impl FnOnce() -> Result<Vec<Event>, LogError>,
+    ) -> Result<(), LogError> {
         let mut state = self.lock();
         // An event is in the log before it gets here, so the log holds what was sent, or more.
-        let mut events = log();
+        let mut events = log()?;
         events.truncate(state.sent);
         let standing = Standing {
             turn_ms: state.turn_started.map(|at| at.elapsed().as_millis() as u64),
@@ -91,6 +100,7 @@ impl Live {
             standing,
         });
         state.add(window, updates);
+        Ok(())
     }
 
     /// Shows a session that has said nothing yet in the window that started it.

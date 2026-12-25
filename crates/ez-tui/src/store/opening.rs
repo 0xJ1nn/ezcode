@@ -61,9 +61,14 @@ impl AppState {
     pub fn keep_drafts(&mut self) {
         let mut changed = Vec::new();
         for view in std::iter::once(&mut self.view).chain(self.tabs.hidden_mut()) {
-            if view.input != view.input_kept {
-                view.input_kept.clone_from(&view.input);
-                changed.push(UiAction::Draft(view.id.clone(), paste::open(&view.input, &view.pastes)));
+            let kept = view.history_idx.and(view.history_draft.as_ref());
+            let (text, pastes) = match kept {
+                Some((draft, pastes)) => (draft.as_str(), pastes.as_slice()),
+                None => (view.input.as_str(), view.pastes.as_slice()),
+            };
+            if text != view.input_kept {
+                view.input_kept = text.to_owned();
+                changed.push(UiAction::Draft(view.id.clone(), paste::open(text, pastes)));
             }
         }
         self.pending_actions.extend(changed);
@@ -136,6 +141,8 @@ impl SessionView {
         self.input = old.input;
         self.input_kept = old.input_kept;
         self.input_cursor = old.input_cursor;
+        self.history_idx = old.history_idx;
+        self.history_draft = old.history_draft;
         self.pastes = old.pastes;
         self.project_files = old.project_files;
         self.skills = old.skills;

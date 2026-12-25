@@ -23,7 +23,7 @@ impl AppState {
         let byte_idx = char_to_byte(&self.view.input, self.view.input_cursor);
         self.view.input.insert_str(byte_idx, text);
         self.view.input_cursor += text.chars().count();
-        self.history_idx = None;
+        self.end_recall();
         self.reset_slash_ui();
     }
 
@@ -60,6 +60,7 @@ impl AppState {
         self.view.input.replace_range(start..end, "");
         self.view.input_cursor -= 1;
         self.forget_pastes(&removed);
+        self.end_recall();
         self.reset_slash_ui();
     }
 
@@ -74,18 +75,17 @@ impl AppState {
         let removed = self.view.input[start..end].to_owned();
         self.view.input.replace_range(start..end, "");
         self.forget_pastes(&removed);
+        self.end_recall();
         self.reset_slash_ui();
     }
 
     /// Deletes the word immediately before `input_cursor`.
     pub fn delete_word_back(&mut self) {
         let chars: Vec<char> = self.view.input.chars().collect();
-        let mut cur = self.view.input_cursor.min(chars.len());
-        while cur > 0 && chars[cur - 1].is_whitespace() {
-            cur -= 1;
-        }
-        while cur > 0 && !chars[cur - 1].is_whitespace() {
-            cur -= 1;
+        let at = self.view.input_cursor.min(chars.len());
+        let cur = word_start(&chars, at);
+        if cur == at {
+            return;
         }
         let start = char_to_byte(&self.view.input, cur);
         let end = char_to_byte(&self.view.input, self.view.input_cursor);
@@ -93,6 +93,7 @@ impl AppState {
         self.view.input.replace_range(start..end, "");
         self.view.input_cursor = cur;
         self.forget_pastes(&removed);
+        self.end_recall();
         self.reset_slash_ui();
     }
 
@@ -101,7 +102,7 @@ impl AppState {
         self.view.input.clear();
         self.view.input_cursor = 0;
         self.view.pastes.clear();
-        self.history_idx = None;
+        self.end_recall();
         self.reset_slash_ui();
     }
 
@@ -121,24 +122,32 @@ impl AppState {
         if self.input_history.is_empty() {
             return;
         }
-        let next = match self.history_idx {
-            None => self.input_history.len() - 1,
+        let next = match self.view.history_idx {
+            None => {
+                self.view.history_draft = Some((self.view.input.clone(), self.view.pastes.clone()));
+                self.input_history.len() - 1
+            }
             Some(idx) => idx.saturating_sub(1),
         };
-        self.history_idx = Some(next);
+        self.view.history_idx = Some(next);
         self.replace_with_history(next);
     }
 
-    /// Advances forward in `input_history` on `Down`, clearing when past the latest entry.
+    /// Advances forward in `input_history` on `Down`, giving the draft back past the latest entry.
     pub fn history_next(&mut self) {
-        let Some(idx) = self.history_idx else {
+        let Some(idx) = self.view.history_idx else {
             return;
         };
         if idx + 1 >= self.input_history.len() {
-            self.clear_input();
+            let (draft, pastes) = self.view.history_draft.take().unwrap_or_default();
+            self.view.input = draft;
+            self.view.pastes = pastes;
+            self.view.input_cursor = self.view.input.chars().count();
+            self.view.history_idx = None;
+            self.reset_slash_ui();
         } else {
             let next = idx + 1;
-            self.history_idx = Some(next);
+            self.view.history_idx = Some(next);
             self.replace_with_history(next);
         }
     }
@@ -152,7 +161,14 @@ impl AppState {
         self.view.input = next;
         self.view.input_cursor = caret;
         self.view.pastes.retain(|tag| tag.token != token);
+        self.end_recall();
         self.reset_slash_ui();
+    }
+
+    /// What was recalled from the history is now the user's own text.
+    pub(crate) fn end_recall(&mut self) {
+        self.view.history_idx = None;
+        self.view.history_draft = None;
     }
 
     fn replace_with_history(&mut self, idx: usize) {
@@ -175,6 +191,25 @@ impl AppState {
         self.view.slash_pick = 0;
         self.view.slash_closed = false;
     }
+}
+
+/// Deletes the last word of `text`, with no cursor in the field.
+pub fn delete_last_word(text: &mut String) {
+    let chars: Vec<char> = text.chars().collect();
+    let start = word_start(&chars, chars.len());
+    let byte = char_to_byte(text, start);
+    text.truncate(byte);
+}
+
+fn word_start(chars: &[char], end: usize) -> usize {
+    let mut cur = end;
+    while cur > 0 && chars[cur - 1].is_whitespace() {
+        cur -= 1;
+    }
+    while cur > 0 && !chars[cur - 1].is_whitespace() {
+        cur -= 1;
+    }
+    cur
 }
 
 /// Converts a character offset into a UTF-8 byte index clamped to `s.len()`.

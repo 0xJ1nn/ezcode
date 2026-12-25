@@ -4,6 +4,7 @@
 //! is in this process or at the other end of a socket makes no difference here.
 
 mod live;
+mod opening;
 mod runner;
 mod sessions;
 mod shelf;
@@ -321,25 +322,28 @@ mod tests {
 
     use super::{Configured, Host, Msg, Start, Window};
 
-    #[tokio::test]
-    async fn a_session_that_ends_as_its_window_closes_is_left_for_the_next_one() {
-        let (own, mut inbox) = mpsc::unbounded_channel();
-        let mut host = Host::new(own, None);
-        host.store = None;
-        let cwd = std::env::temp_dir();
-        let window = Window {
+    pub(super) fn window(cwd: &std::path::Path) -> Window {
+        Window {
             start: Start {
                 cfg: Config::default(),
                 saved: Config::default(),
-                cwd: cwd.clone(),
+                cwd: cwd.to_owned(),
                 env: Environment::current(),
                 opens_left: true,
             },
             configured: Configured::new(&Config::default()),
             updates: mpsc::unbounded_channel().0,
             drafts: HashMap::new(),
-        };
-        host.windows.insert(0, window);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_as_its_window_closes_is_left_for_the_next_one() {
+        let (own, mut inbox) = mpsc::unbounded_channel();
+        let mut host = Host::new(own, None);
+        host.store = None;
+        let cwd = std::env::temp_dir();
+        host.windows.insert(0, window(&cwd));
         let run = SessionAction::Run("true".to_owned());
         host.take(Msg::Act(0, UiAction::Session("s-1".to_owned(), run)));
         let mut rested = inbox.recv().await;

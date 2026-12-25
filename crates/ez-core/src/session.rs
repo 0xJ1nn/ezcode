@@ -98,11 +98,7 @@ impl Session {
         if let Some(model) = events.iter().rev().find_map(model_of) {
             session.model = model;
         }
-        session.cut_off = events
-            .iter()
-            .rev()
-            .find_map(state_of)
-            .is_some_and(|state| state != MemberState::Idle);
+        session.cut_off = events.iter().rev().find_map(under_way).unwrap_or(false);
         session.last_message = events.iter().filter_map(message_number).max().unwrap_or(0);
         session
     }
@@ -114,13 +110,14 @@ impl Session {
                 text: setup.system_prompt,
             });
         }
+        let cwd = setup.cwd.canonicalize().unwrap_or(setup.cwd);
         let checkpoints = match &setup.log {
             Some(log) if crate::session_log::valid_id(&setup.id) => CheckpointStore::open(log.files_dir(&setup.id)),
             _ => CheckpointStore::default(),
         };
         Self {
             id: setup.id,
-            cwd: setup.cwd,
+            cwd,
             model: setup.model,
             messages,
             checkpoints,
@@ -157,23 +154,46 @@ impl Session {
     }
 
     /// Goes back to the end of `turn`: files, conversation and all. 0 is the start of the session.
-    /// Returns false, having changed nothing, when there is no later turn.
-    pub fn rewind(&mut self, turn: u64) -> bool {
+    /// Returns false without changing anything when there is no later turn. If a file cannot be put back,
+    /// other files may already have been restored, while the conversation and checkpoints stay; returns false then too.
+    pub async fn rewind(&mut self, turn: u64) -> bool {
         let turns = self.checkpoints.turns();
         let later = turns.iter().find(|point| point.turn > turn);
         let Some(message_id) = later.map(|point| point.message_id.clone()) else {
             return false;
         };
-        let changes = self.checkpoints.changes_since(turn);
-        let edits: Vec<_> = changes
-            .iter()
-            .map(|change| self.neighbours.edit(&change.path))
-            .collect();
-        let outcome = self.checkpoints.rewind(turn);
-        drop(edits);
+        let changes = self.checkpoints.changes_since_async(turn).await;
+        let neighbours = self.neighbours.clone();
+        let paths: Vec<PathBuf> = changes.iter().map(|change| change.path.clone()).collect();
+        let edits =
+            tokio::task::spawn_blocking(move || paths.iter().map(|path| neighbours.edit(path)).collect::<Vec<_>>())
+                .await
+                .unwrap_or_default();
+        let outcome = self.checkpoints.rewind_async(turn).await;
+        let _ = tokio::task::spawn_blocking(move || drop(edits)).await;
         let names = |paths: Vec<PathBuf>| -> Vec<String> {
             let short = |path: &PathBuf| path.strip_prefix(&self.cwd).unwrap_or(path).display().to_string();
             paths.iter().map(short).collect()
+        };
+        let failure = match &outcome {
+            None => Some("could not rewind; try rewinding again".to_owned()),
+            Some(outcome) if outcome.failed.is_empty() => None,
+            Some(outcome) => Some(format!(
+                "could not put back {}; try rewinding again",
+                names(outcome.failed.clone()).join(", ")
+            )),
+        };
+        if let Some(message) = failure {
+            self.emit(Event::SessionError {
+                session_id: self.id.clone(),
+                message,
+                retryable: false,
+            });
+            self.emit_files().await;
+            return false;
+        }
+        let Some(outcome) = outcome else {
+            return false;
         };
         let event = Event::SessionRewound {
             session_id: self.id.clone(),
@@ -183,7 +203,7 @@ impl Session {
             kept: names(outcome.kept),
         };
         self.emit(event);
-        self.emit_files();
+        self.emit_files().await;
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.extend(messages_from_events(&self.record));
@@ -191,7 +211,7 @@ impl Session {
         true
     }
 
-    pub(crate) fn begin_turn(&mut self, text: &str, images: Vec<Arc<Image>>) {
+    pub(crate) async fn begin_turn(&mut self, text: &str, images: Vec<Arc<Image>>) {
         self.controls.forget_always();
         self.get_shadow_ready();
         self.read_a_page = false;
@@ -209,7 +229,7 @@ impl Session {
             self.emit_status(MemberState::Idle);
         }
         let message_id = self.say(text, images);
-        self.checkpoints.begin_turn(message_id, label(text));
+        self.checkpoints.begin_turn_async(message_id, label(text)).await;
     }
 
     /// Adds a message from the user to the conversation and returns its id.
@@ -268,7 +288,7 @@ impl Session {
 
     /// Looks at the files before a command, to see later what it did to them. `None` in a session without a log.
     pub(crate) async fn begin_command(&self) -> Option<RunningCommand> {
-        let root = self.cwd.canonicalize().ok()?;
+        let root = self.cwd.clone();
         self.neighbours.command(root, self.look()).await
     }
 
@@ -294,8 +314,8 @@ impl Session {
         };
         let changes = command.changes(shadow, after).await;
         if !changes.is_empty() {
-            self.checkpoints.record_changes(changes);
-            self.emit_files();
+            self.checkpoints.record_changes_async(changes).await;
+            self.emit_files().await;
         }
     }
 
@@ -305,8 +325,8 @@ impl Session {
     }
 
     /// Tells what the session changed so far.
-    pub(crate) fn emit_files(&mut self) {
-        let files = changed_files(&self.checkpoints, &self.cwd);
+    pub(crate) async fn emit_files(&mut self) {
+        let files = changed_files(&self.checkpoints, &self.cwd).await;
         self.emit(Event::FilesChanged {
             session_id: self.id.clone(),
             files,
@@ -334,9 +354,11 @@ fn model_of(event: &Event) -> Option<ModelId> {
     }
 }
 
-fn state_of(event: &Event) -> Option<MemberState> {
+/// Whether a turn runs after this event. `None` when the event does not tell.
+fn under_way(event: &Event) -> Option<bool> {
     match event {
-        Event::Status { state, .. } => Some(*state),
+        Event::MessageUser { .. } => Some(true),
+        Event::Status { state, .. } => Some(*state != MemberState::Idle),
         _ => None,
     }
 }

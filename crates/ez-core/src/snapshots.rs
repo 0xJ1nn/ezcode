@@ -4,10 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
 use crate::checkpoint::{Checkpoint, FileSnapshot, TurnMark};
+
+static TEMP: AtomicU64 = AtomicU64::new(0);
 
 /// A directory with one `turn-N.json` per turn and one file per distinct content.
 #[derive(Debug, Clone)]
@@ -50,9 +53,14 @@ impl Snapshots {
             files,
             shared: shared.map(|(path, _)| path.clone()).collect(),
         };
-        let text = serde_json::to_string(&record).map_err(std::io::Error::other)?;
-        let path = self.record(point.mark.turn);
-        let temp = path.with_extension("tmp");
+        self.write(&self.record(point.mark.turn), &record)
+    }
+
+    fn write(&self, path: &Path, record: &impl Serialize) -> std::io::Result<()> {
+        let text = serde_json::to_string(record).map_err(std::io::Error::other)?;
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let unique = TEMP.fetch_add(1, Ordering::Relaxed);
+        let temp = path.with_file_name(format!("{name}.tmp-{}-{unique}", std::process::id()));
         std::fs::write(&temp, text)?;
         std::fs::rename(temp, path)
     }
@@ -127,5 +135,34 @@ impl Snapshots {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stale_temporary_name_does_not_stop_a_save() {
+        let dir = std::env::temp_dir().join(format!("ez-snapshots-tmp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // `with_extension("tmp")` would write to `turn-1.tmp` for every turn.
+        assert!(std::fs::create_dir_all(dir.join("turn-1.tmp")).is_ok());
+        let snapshots = Snapshots::new(dir.clone());
+        let mark = TurnMark {
+            turn: 1,
+            message_id: "m-1".to_owned(),
+            label: "one".to_owned(),
+        };
+        assert!(
+            snapshots
+                .save(&Checkpoint {
+                    mark,
+                    files: BTreeMap::new()
+                })
+                .is_ok()
+        );
+        assert_eq!(snapshots.load().len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

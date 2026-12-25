@@ -1,22 +1,23 @@
 //! What going back to each turn would do, in the words the screen shows.
 
-use ez_core::{FileChange, Session};
+use std::path::Path;
+
+use ez_core::{CheckpointStore, FileChange};
 use ez_tools::diff::line_changes;
 use ez_tui::store::{FileEffect, RewindPoint};
 
 /// Every turn the session can go back to, oldest first, starting with 0 for its start.
-pub(crate) fn rewind_points(session: &Session) -> Vec<RewindPoint> {
+pub(crate) fn rewind_points(checkpoints: &CheckpointStore, cwd: &Path) -> Vec<RewindPoint> {
     let point = |turn: u64, label: &str| RewindPoint {
         turn,
         label: label.to_owned(),
-        files: session
-            .checkpoints
+        files: checkpoints
             .changes_since(turn)
             .iter()
-            .map(|change| (name(session, change), effect(change)))
+            .map(|change| (name(cwd, change), effect(change)))
             .collect(),
     };
-    let turns = session.checkpoints.turns();
+    let turns = checkpoints.turns();
     if turns.is_empty() {
         return Vec::new();
     }
@@ -25,8 +26,8 @@ pub(crate) fn rewind_points(session: &Session) -> Vec<RewindPoint> {
         .collect()
 }
 
-fn name(session: &Session, change: &FileChange) -> String {
-    let path = change.path.strip_prefix(&session.cwd).unwrap_or(&change.path);
+fn name(cwd: &Path, change: &FileChange) -> String {
+    let path = change.path.strip_prefix(cwd).unwrap_or(&change.path);
     path.display().to_string()
 }
 

@@ -128,6 +128,26 @@ fn stop_and_quit_stops_each_running_session_and_keeps_what_was_queued() {
 }
 
 #[test]
+fn stop_and_quit_keeps_the_queue_when_an_old_message_is_recalled() {
+    let mut state = working();
+    if let Some(first) = state.session_mut("s-1") {
+        first.input = "an old message".to_owned();
+        first.history_idx = Some(0);
+        first.history_draft = Some(("half a sent".to_owned(), Vec::new()));
+    }
+    state.run_command(CommandId::Quit);
+    press(&mut state, KeyCode::Down);
+    press(&mut state, KeyCode::Enter);
+    state.keep_drafts();
+    let draft = "half a sent\n\nthen the docs\n\nand the changelog".to_owned();
+    assert!(
+        state
+            .pending_actions
+            .contains(&UiAction::Draft("s-1".to_owned(), draft))
+    );
+}
+
+#[test]
 fn staying_changes_nothing() {
     let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
     for key in [KeyEvent::from(KeyCode::Esc), ctrl_c] {

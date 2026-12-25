@@ -11,7 +11,7 @@ use std::io::{self, BufWriter, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use crossterm::event::{EnableBracketedPaste, EnableMouseCapture, Event as TermEvent, MouseEventKind};
+use crossterm::event::{EnableBracketedPaste, Event as TermEvent, MouseEventKind};
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode};
 use crossterm::{execute, queue};
 use ez_core::images::mention;
@@ -26,7 +26,7 @@ use crate::screens::recap::format_exit_recap;
 use crate::screens::render;
 use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
 pub use signals::TuiEnd;
-use terminal::TerminalGuard;
+use terminal::{MouseCapture, TerminalGuard};
 
 /// Room for a whole frame, so the terminal gets it in one piece.
 const FRAME_BYTES: usize = 256 * 1024;
@@ -42,32 +42,25 @@ pub struct TuiBridge {
 }
 
 /// Runs the full-screen TUI connected to a live session worker via [`TuiBridge`].
-pub fn run_tui_with_bridge(state: &mut AppState, bridge: TuiBridge, enable_mouse: bool) -> io::Result<TuiEnd> {
-    run_tui_with_bridge_on_signal(state, bridge, enable_mouse, signals::end_signals())
+pub fn run_tui_with_bridge(state: &mut AppState, bridge: TuiBridge) -> io::Result<TuiEnd> {
+    run_tui_with_bridge_on_signal(state, bridge, signals::end_signals())
 }
 
 /// Runs the TUI until it quits or `signal` yields the number of a signal that ends it.
-pub fn run_tui_with_bridge_on_signal<F>(
-    state: &mut AppState,
-    bridge: TuiBridge,
-    enable_mouse: bool,
-    signal: F,
-) -> io::Result<TuiEnd>
+pub fn run_tui_with_bridge_on_signal<F>(state: &mut AppState, bridge: TuiBridge, signal: F) -> io::Result<TuiEnd>
 where
     F: Future<Output = i32> + Send + 'static,
 {
     enable_raw_mode()?;
-    let mouse_on = enable_mouse && state.mouse_enabled;
-    let guard = TerminalGuard::new(mouse_on);
+    let guard = TerminalGuard;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
-    if mouse_on {
-        execute!(stdout, EnableMouseCapture)?;
-    }
+    let mut mouse = MouseCapture::new();
+    mouse.sync(state.mouse_enabled, &mut stdout)?;
     let backend = Lean::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
     let mut terminal = Terminal::new(backend)?;
     let started = Instant::now();
-    let result = event_loop(&mut terminal, state, bridge, started, signal);
+    let result = event_loop(&mut terminal, state, bridge, started, signal, &mut mouse);
     drop(terminal);
     drop(guard);
     match result? {
@@ -82,6 +75,7 @@ fn event_loop<F>(
     bridge: TuiBridge,
     started: Instant,
     signal: F,
+    mouse: &mut MouseCapture,
 ) -> io::Result<Option<i32>>
 where
     F: Future<Output = i32> + Send + 'static,
@@ -97,6 +91,7 @@ where
             return Ok(Some(number));
         }
         state.keep_drafts();
+        mouse.sync(state.mouse_enabled, terminal.backend_mut())?;
         flush_actions(state, &bridge.actions);
         if shown.expire(state) {
             pace.input();
@@ -318,7 +313,44 @@ mod tests {
     use ez_protocol::ModelId;
 
     use super::*;
+    use crate::preferences::PREFERENCES;
     use crate::store::Screen;
+
+    #[test]
+    fn mouse_capture_follows_the_preference() {
+        let mut state = AppState::new(
+            Screen::Settings,
+            "/work",
+            ModelId {
+                provider: "fake".to_owned(),
+                id: "scripted".to_owned(),
+            },
+        );
+        state.mouse_enabled = false;
+        let mouse = PREFERENCES
+            .iter()
+            .find(|pref| pref.name == "mouse")
+            .map(|pref| pref.change);
+        let Some(change) = mouse else {
+            return;
+        };
+        let mut out = Vec::new();
+        let mut capture = MouseCapture::new();
+        assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
+        assert!(out.is_empty(), "starting off sends nothing");
+
+        change(&mut state);
+        assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
+        assert_eq!(String::from_utf8_lossy(&out).matches("\x1b[?1000h").count(), 1);
+
+        out.clear();
+        assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
+        assert!(out.is_empty(), "an unchanged preference sends nothing");
+
+        change(&mut state);
+        assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
+        assert_eq!(String::from_utf8_lossy(&out).matches("\x1b[?1000l").count(), 1);
+    }
 
     #[test]
     fn a_signal_hands_over_an_unsent_draft() {

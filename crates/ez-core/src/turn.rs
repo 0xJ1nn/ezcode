@@ -80,7 +80,7 @@ impl Session {
         G: ApprovalGate,
     {
         let images = attached(user_text, &self.cwd).await;
-        self.begin_turn(user_text, images);
+        self.begin_turn(user_text, images).await;
         self.continue_turn(provider, tools, gate, cancel).await
     }
 

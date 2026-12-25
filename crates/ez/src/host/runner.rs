@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use ez_core::{CheckpointStore, Session};
 use ez_protocol::Event;
@@ -111,11 +111,20 @@ impl Runner {
             SessionAction::SwitchModel(model) => self.session.switch_model(model),
             SessionAction::ListChanges => self.files().send_changes(),
             SessionAction::ListRewind => {
-                let points = rewind_points(&self.session);
-                self.live.send(&UiUpdate::RewindPoints(self.session.id.clone(), points));
+                let (id, cwd, checkpoints, live) = (
+                    self.session.id.clone(),
+                    self.session.cwd.clone(),
+                    self.session.checkpoints.clone(),
+                    Arc::clone(&self.live),
+                );
+                let _ = tokio::task::spawn_blocking(move || {
+                    let points = rewind_points(&checkpoints, &cwd);
+                    live.send(&UiUpdate::RewindPoints(id, points));
+                })
+                .await;
             }
             SessionAction::RewindTo(turn) => {
-                self.session.rewind(turn);
+                self.session.rewind(turn).await;
             }
             SessionAction::StopAll => self.live.clear_queue(),
             // The turn they were meant for has ended.
@@ -286,8 +295,18 @@ impl Files {
     }
 
     fn send_changes(&self) {
-        let files = file_diffs(&self.checkpoints, &self.cwd);
-        self.live.send(&UiUpdate::Changes(self.id.clone(), files));
+        let (id, cwd, checkpoints, live) = (
+            self.id.clone(),
+            self.cwd.clone(),
+            self.checkpoints.clone(),
+            Arc::clone(&self.live),
+        );
+        tokio::task::spawn_blocking(move || {
+            // Read and sent in one go, so an older look at the files never replaces a newer one.
+            let _sending = live.sending_changes.lock().unwrap_or_else(PoisonError::into_inner);
+            let files = file_diffs(&checkpoints, &cwd);
+            live.send(&UiUpdate::Changes(id, files));
+        });
     }
 }
 

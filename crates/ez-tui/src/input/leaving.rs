@@ -5,6 +5,7 @@ use ez_protocol::MemberState;
 
 use crate::commands::CommandId;
 use crate::input::actions::open_setup_step;
+use crate::input::prompt_screen;
 use crate::store::{AppState, Leaving, Screen, SessionAction};
 
 /// Presses of `^c`, or of escape, that belong together.
@@ -26,7 +27,8 @@ pub(super) fn handle_quit_key(state: &mut AppState, key: KeyEvent) {
 
 /// `^c` clears what is written, then stops the turn, then quits when pressed again.
 pub(super) fn handle_interrupt(state: &mut AppState) {
-    if !state.view.input.is_empty() {
+    state.key_awaited = false;
+    if prompt_screen(state.screen) && !state.view.input.is_empty() {
         state.clear_input();
         return;
     }
@@ -63,6 +65,7 @@ pub(super) fn handle_escape(state: &mut AppState) {
         open_setup_step(state, state.tab - 1);
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
         state.go_back();
+        state.key_awaited = false;
     } else if state.screen == Screen::Session && state.view.input.is_empty() {
         let twice = state
             .escaped_ms

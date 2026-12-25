@@ -266,7 +266,7 @@ fn escape_on_a_key_forgets_what_was_typed() {
 
     state.login_editing = true;
     press(&mut state, KeyCode::Char('d'));
-    press(&mut state, KeyCode::F(1));
+    state.open_screen(Screen::Keys);
     assert_eq!(state.screen, Screen::Keys);
     assert!(state.login_input.is_empty() && !state.login_editing);
 }

@@ -64,7 +64,7 @@ impl ToolExecutor for LongCommand<'_> {
         let mut other = self.other.lock().await;
         match &self.meanwhile {
             Meanwhile::Calls(call) => turn(&mut other, call.clone(), &Tools).await,
-            Meanwhile::Rewinds => assert!(other.rewind(0)),
+            Meanwhile::Rewinds => assert!(other.rewind(0).await),
         }
         sh(self.rest, &place).await;
         ToolResult::Ok { output: json!("") }
@@ -192,10 +192,10 @@ async fn what_another_session_writes_during_a_command_is_not_the_commands() {
     };
     turn(&mut first, shell("echo mine > mine.txt"), &command).await;
     assert_eq!(changed(&first), [file("late.txt", false), file("mine.txt", false)]);
-    assert!(first.rewind(0));
+    assert!(first.rewind(0).await);
     assert_eq!(place.read("theirs.txt").as_deref(), Some("theirs"));
     assert_eq!((place.read("mine.txt"), place.read("late.txt")), (None, None));
-    assert!(second.lock().await.rewind(0));
+    assert!(second.lock().await.rewind(0).await);
     assert_eq!(
         place.read("theirs.txt"),
         None,
@@ -215,7 +215,7 @@ async fn an_earlier_change_does_not_make_a_later_one_of_another_session_its_own(
         rest: "true",
     };
     turn(&mut first, shell("true"), &command).await;
-    assert!(first.rewind(0));
+    assert!(first.rewind(0).await);
     assert_eq!(place.read("keep.txt").as_deref(), Some("theirs"));
 }
 
@@ -232,7 +232,7 @@ async fn a_file_the_command_and_another_session_changed_stays() {
     };
     turn(&mut first, shell("echo mine > both.txt"), &command).await;
     assert_eq!(changed(&first), [file("both.txt", true)]);
-    assert!(first.rewind(0));
+    assert!(first.rewind(0).await);
     assert_eq!(place.read("both.txt").as_deref(), Some("theirsmore\n"));
 }
 
@@ -255,12 +255,12 @@ async fn a_file_that_changed_while_two_commands_ran_stays_also_after_a_restart()
         file("theirs.txt", true),
     ];
     assert_eq!(changed(&first), expected);
-    assert!(first.rewind(0));
+    assert!(first.rewind(0).await);
     assert_eq!((place.read("mine.txt"), place.read("late.txt")), (None, None));
     assert_eq!(place.read("theirs.txt").as_deref(), Some("theirs\n"));
     let mut second = place.reopened("second");
     assert_eq!(changed(&second), [file("theirs.txt", true)]);
-    assert!(second.rewind(0));
+    assert!(second.rewind(0).await);
     assert_eq!(place.read("theirs.txt").as_deref(), Some("theirs\n"));
 }
 
@@ -290,7 +290,7 @@ async fn what_changed_before_and_after_two_commands_overlapped_is_taken_back() {
     tokio::join!(one, other);
     assert_eq!(changed(&first), [file("before.txt", false), file("during.txt", true)]);
     assert_eq!(changed(&second), [file("after.txt", false), file("during.txt", true)]);
-    assert!(first.rewind(0) && second.rewind(0));
+    assert!(first.rewind(0).await && second.rewind(0).await);
     assert_eq!((place.read("before.txt"), place.read("after.txt")), (None, None));
     assert_eq!(place.read("during.txt").as_deref(), Some("x\n"));
 }
@@ -323,7 +323,7 @@ async fn what_another_session_takes_back_during_a_command_is_not_the_commands() 
     };
     turn(&mut first, shell("echo mine > mine.txt"), &command).await;
     assert_eq!(changed(&first), [file("mine.txt", false)]);
-    assert!(first.rewind(0));
+    assert!(first.rewind(0).await);
     assert_eq!(place.read("keep.txt").as_deref(), Some("keep"));
 }
 
@@ -333,6 +333,6 @@ async fn commands_one_after_another_are_each_taken_back() {
     let (mut first, mut second) = (place.session("first"), place.session("second"));
     turn(&mut first, shell("echo mine > mine.txt"), &Tools).await;
     turn(&mut second, shell("echo theirs > theirs.txt"), &Tools).await;
-    assert!(first.rewind(0) && second.rewind(0));
+    assert!(first.rewind(0).await && second.rewind(0).await);
     assert_eq!((place.read("mine.txt"), place.read("theirs.txt")), (None, None));
 }

@@ -118,3 +118,117 @@ fn up_and_down_walk_through_earlier_prompts() {
     press(&mut state, KeyCode::Down);
     assert!(state.view.input.is_empty());
 }
+
+#[test]
+fn history_recall_keeps_the_unsent_draft() {
+    let mut state = state();
+    for prompt in ["first", "second"] {
+        type_text(&mut state, prompt);
+        press(&mut state, KeyCode::Enter);
+    }
+    type_text(&mut state, "unsent draft");
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "second");
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.view.input, "second");
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.view.input, "unsent draft");
+    assert_eq!(state.view.history_idx, None);
+}
+
+#[test]
+fn editing_or_sending_a_recalled_prompt_ends_the_recall() {
+    let mut state = state();
+    type_text(&mut state, "first");
+    press(&mut state, KeyCode::Enter);
+    type_text(&mut state, "draft");
+
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+    type_text(&mut state, "!");
+    assert_eq!(state.view.history_idx, None);
+    assert_eq!(state.view.history_draft, None);
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.view.input, "first!");
+
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.history_idx, None);
+    assert_eq!(state.view.history_draft, None);
+    assert!(state.view.input.is_empty());
+}
+
+#[test]
+fn picking_a_file_in_a_recalled_prompt_ends_the_recall() {
+    let mut state = state();
+    type_text(&mut state, "read @lib");
+    press(&mut state, KeyCode::Enter);
+    state.view.project_files = vec!["src/lib.rs".to_owned()];
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "read @lib");
+    press(&mut state, KeyCode::Tab);
+    assert_eq!(state.view.input, "read @src/lib.rs ");
+    assert_eq!(state.view.history_idx, None);
+}
+
+#[test]
+fn deleting_a_word_with_nothing_to_delete_keeps_the_recall() {
+    let mut state = state();
+    type_text(&mut state, "first");
+    press(&mut state, KeyCode::Enter);
+    type_text(&mut state, "draft");
+
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+    press(&mut state, KeyCode::Home);
+    ctrl(&mut state, 'w');
+    assert_eq!(state.view.input, "first");
+    assert_eq!(state.view.history_idx, Some(0));
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.view.input, "draft");
+}
+
+#[test]
+fn history_recall_keeps_the_draft_for_the_host() {
+    let mut state = state();
+    type_text(&mut state, "first");
+    press(&mut state, KeyCode::Enter);
+    type_text(&mut state, "unsent draft");
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+
+    state.keep_drafts();
+    assert!(
+        state
+            .pending_actions
+            .contains(&UiAction::Draft(state.view.id.clone(), "unsent draft".to_owned()))
+    );
+}
+
+#[test]
+fn history_recall_belongs_to_the_session_in_the_tab() {
+    let mut state = state();
+    type_text(&mut state, "first");
+    press(&mut state, KeyCode::Enter);
+    type_text(&mut state, "draft in a");
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+    let first_tab = state.view.id.clone();
+
+    state.new_session();
+    type_text(&mut state, "draft in b");
+    press(&mut state, KeyCode::Up);
+    assert_eq!(state.view.input, "first");
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.view.input, "draft in b");
+
+    state.show_tab(0);
+    assert_eq!(state.view.id, first_tab);
+    assert_eq!(state.view.history_idx, Some(0));
+    assert_eq!(state.view.input, "first");
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.view.input, "draft in a");
+}

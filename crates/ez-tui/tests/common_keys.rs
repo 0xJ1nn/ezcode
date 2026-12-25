@@ -1,8 +1,8 @@
 //! The keys and signs people know from other command lines.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use ez_protocol::{Event, MemberState, ModelId};
-use ez_tui::input::handle_key;
+use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 
 mod frame;
@@ -132,4 +132,40 @@ fn a_bang_runs_a_command_and_waits_for_a_running_turn() {
         SessionAction::from_message("! git status".to_owned()),
         SessionAction::Run("git status".to_owned())
     );
+}
+
+#[test]
+fn the_wheel_only_scrolls_where_something_scrolls() {
+    let mut state = session();
+    let wheel = |state: &mut AppState, kind| {
+        handle_mouse(
+            state,
+            MouseEvent {
+                kind,
+                column: 5,
+                row: 5,
+                modifiers: KeyModifiers::NONE,
+            },
+        );
+    };
+    for screen in [
+        Screen::Home,
+        Screen::Settings,
+        Screen::Login,
+        Screen::Models,
+        Screen::Keys,
+    ] {
+        state.screen = screen;
+        wheel(&mut state, MouseEventKind::ScrollUp);
+        assert_eq!(state.view.scroll, 0, "{screen:?} has no transcript");
+    }
+    state.screen = Screen::Session;
+    state.view.transcript.clear();
+    wheel(&mut state, MouseEventKind::ScrollUp);
+    assert_eq!(state.view.scroll, 0, "an empty session shows Home");
+    state.view.transcript.push(TranscriptItem::note("ready"));
+    wheel(&mut state, MouseEventKind::ScrollUp);
+    assert_eq!(state.view.scroll, 3);
+    wheel(&mut state, MouseEventKind::ScrollDown);
+    assert_eq!(state.view.scroll, 0);
 }

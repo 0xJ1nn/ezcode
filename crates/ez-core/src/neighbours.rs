@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crate::checkpoint::FileSnapshot;
+use crate::checkpoint::{FileSnapshot, normal_key};
 use crate::shadow::{Shadow, Tree};
 
 /// The work of all sessions of one store, as far as a command that still runs needs it. A clone is the same list.
@@ -79,17 +79,18 @@ struct Meanwhile {
 }
 
 impl Neighbours {
-    /// Tells the others that a file is about to change.
+    /// Tells the others that a file is about to change. Call off the runtime; it reads the file.
     pub(crate) fn edit(&self, path: &Path) -> RunningEdit {
+        let path = normal_key(path);
         let edit = FileEdit {
             path: path.to_path_buf(),
-            before: std::fs::read(path).ok(),
+            before: std::fs::read(&path).ok(),
             after: None,
         };
         RunningEdit {
             neighbours: self.clone(),
             began: self.lock().begin(What::Edit(edit)),
-            path: path.to_path_buf(),
+            path,
         }
     }
 
@@ -170,7 +171,8 @@ impl RunningCommand {
             {
                 return false;
             }
-            change.shared =
+            // A link stays shared: what git keeps of it is a name and not a content.
+            change.shared |=
                 first.is_some() || unclear.contains(path) || unclear_below.iter().any(|root| path.starts_with(root));
             true
         });

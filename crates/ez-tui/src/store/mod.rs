@@ -168,8 +168,8 @@ pub struct AppState {
     pub prompt_wrap_width: u16,
     /// Previously submitted prompts for `↑`/`↓` recall.
     pub input_history: Vec<String>,
-    /// Active recall index inside `input_history` (`None` when typing fresh text).
-    pub history_idx: Option<usize>,
+    /// Number of session rows drawn on Home.
+    pub home_rows: usize,
     /// Command palette / search query string.
     pub query: String,
     /// Selected row index inside lists and dialogs.
@@ -260,7 +260,7 @@ impl AppState {
             viewport_height: 24,
             prompt_wrap_width: 68,
             input_history: Vec::new(),
-            history_idx: None,
+            home_rows: 0,
             query: String::new(),
             selected: 0,
             tab: 0,
@@ -361,7 +361,12 @@ impl AppState {
             _ if self.screen == Screen::Home => self.return_screen = Some(Screen::Home),
             _ => {}
         }
-        self.forget_typed_key();
+        if matches!(screen, Screen::Home | Screen::Session) {
+            self.query.clear();
+        }
+        if screen != Screen::Login {
+            self.forget_typed_key();
+        }
         self.screen = screen;
         self.page_scroll = 0;
         self.queue_focus = None;
