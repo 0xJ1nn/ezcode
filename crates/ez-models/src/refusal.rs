@@ -73,10 +73,10 @@ fn without_key(reason: &str, key: &str) -> String {
     reason
         .split_whitespace()
         .map(|word| {
-            let short = (word.contains("...") || word.contains('…'))
+            let short = ["...", "…", "**"].iter().any(|gap| word.contains(gap))
                 && word
                     .split("...")
-                    .flat_map(|part| part.split('…'))
+                    .flat_map(|part| part.split(['…', '*']))
                     .map(|part| part.trim_matches(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '-'))
                     .any(|part| part.len() >= 4 && key.contains(part));
             if word.contains(key) || short { "…" } else { word }
@@ -160,6 +160,17 @@ mod tests {
             !shortened.message.contains("demo-key") && !shortened.message.contains("7890"),
             "{}",
             shortened.message
+        );
+        let starred = explain(
+            "openai",
+            "demo-key-1234567890",
+            401,
+            r#"{"error":{"message":"Incorrect API key provided: demo-key*******7890."}}"#,
+        );
+        assert!(
+            !starred.message.contains("demo-key") && !starred.message.contains("7890"),
+            "{}",
+            starred.message
         );
     }
 
