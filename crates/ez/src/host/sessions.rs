@@ -131,9 +131,15 @@ impl Host {
             retryable: false,
         };
         self.send(window, UiUpdate::Event(error));
-        if let SessionAction::Prompt(text) = action {
-            self.send(window, UiUpdate::GiveBack(id.to_owned(), text));
-        }
+        let written = match action {
+            SessionAction::Prompt(text)
+            | SessionAction::Queue(text)
+            | SessionAction::Steer(text)
+            | SessionAction::SteerNow(text) => text,
+            SessionAction::Run(command) => format!("!{command}"),
+            _ => return,
+        };
+        self.send(window, UiUpdate::GiveBack(id.to_owned(), written));
     }
 
     /// Starts the runner of a session, with the settings and the environment of a window.

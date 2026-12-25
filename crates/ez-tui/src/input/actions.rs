@@ -170,10 +170,7 @@ pub(super) fn handle_login_edit(state: &mut AppState, key: KeyEvent) {
         (true, KeyCode::Char('w')) => delete_last_word(&mut state.login_input),
         (true, KeyCode::Char('a' | 'e' | 'v'))
         | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
-        (_, KeyCode::Esc) | (true, KeyCode::Char('c')) => {
-            state.close_login();
-            state.key_awaited = false;
-        }
+        (_, KeyCode::Esc) | (true, KeyCode::Char('c')) => state.forget_typed_key(),
         (_, KeyCode::Enter) => save_login_key(state),
         (_, KeyCode::Backspace) => {
             state.login_input.pop();

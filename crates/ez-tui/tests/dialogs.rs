@@ -344,7 +344,8 @@ fn a_click_away_from_the_key_form_drops_the_typed_key() {
             modifiers: KeyModifiers::NONE,
         };
         handle_mouse(&mut state, click);
-        assert_ne!(state.screen, Screen::Login, "{target}");
+        // Leaving the form shows the providers again, as escape does.
+        assert_eq!(state.screen == Screen::Login, target == "key:back", "{target}");
         assert!(state.login_input.is_empty() && !state.login_editing, "{target}");
         assert!(!state.key_awaited, "{target}");
     }
