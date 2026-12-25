@@ -1,9 +1,9 @@
 //! What the keys of each dialog ask the host to do.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::Look;
 use ez_protocol::ModelId;
-use ez_tui::input::handle_key;
+use ez_tui::input::{handle_key, handle_mouse, handle_paste};
 use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 
 fn session() -> AppState {
@@ -77,6 +77,10 @@ fn interactive_dialogs_emit_expected_actions() {
 
 fn press(state: &mut AppState, code: KeyCode) {
     handle_key(state, KeyEvent::from(code));
+}
+
+fn ctrl(state: &mut AppState, ch: char) {
+    handle_key(state, KeyEvent::new(KeyCode::Char(ch), KeyModifiers::CONTROL));
 }
 
 fn write(state: &mut AppState, text: &str) {
@@ -163,4 +167,185 @@ fn a_switch_names_the_model_before_it() {
         id: String::new(),
     });
     assert_eq!(said(&mut state), "using deepseek/deepseek-flash");
+}
+
+#[test]
+fn login_keys_never_reach_the_prompt_and_close_clears_the_field() {
+    let mut state = session();
+    (state.screen, state.login_editing, state.key_awaited) = (Screen::Login, true, true);
+    for ch in "sk-live- abcdef".chars() {
+        press(&mut state, KeyCode::Char(ch));
+    }
+    ctrl(&mut state, 'w');
+    assert_eq!(state.login_input, "sk-live- ");
+    ctrl(&mut state, 'u');
+    assert!(state.login_input.is_empty());
+
+    handle_paste(&mut state, "sk-abc\r\ndef");
+    assert_eq!(state.login_input, "sk-abcdef");
+    ctrl(&mut state, 'v');
+    for code in [
+        KeyCode::Left,
+        KeyCode::Right,
+        KeyCode::Home,
+        KeyCode::End,
+        KeyCode::F(1),
+    ] {
+        press(&mut state, code);
+    }
+    ctrl(&mut state, 'a');
+    ctrl(&mut state, 'e');
+    ctrl(&mut state, 's');
+    ctrl(&mut state, 'n');
+    handle_key(&mut state, KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT));
+    assert_eq!(state.login_input, "sk-abcdef");
+    assert!(state.view.input.is_empty());
+    assert!(state.input_history.is_empty());
+    assert!(state.pending_actions.is_empty());
+    assert!(state.toast.is_none());
+    assert!(state.view.transcript.is_empty());
+    assert_eq!(state.screen, Screen::Login);
+
+    press(&mut state, KeyCode::Esc);
+    assert!(!state.login_editing && !state.key_awaited && state.login_input.is_empty());
+
+    state.login_editing = true;
+    press(&mut state, KeyCode::Char('x'));
+    ctrl(&mut state, 'c');
+    assert!(!state.login_editing && state.login_input.is_empty());
+    assert!(state.view.input.is_empty() && state.toast.is_none());
+}
+
+#[test]
+fn login_submit_with_no_provider_closes_form() {
+    let mut state = session();
+    (state.screen, state.login_editing) = (Screen::Login, true);
+    state.selected = state.providers().len();
+    state.login_input = "sk-orphan".to_owned();
+    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(!state.login_editing);
+    assert!(state.login_input.is_empty());
+    assert!(state.pending_actions.is_empty());
+}
+
+#[test]
+fn key_awaited_survives_an_empty_enter_and_a_provider_click() {
+    let mut state = session();
+    let id = state.view.id.clone();
+    state.needs_key(id.clone(), "anthropic", "No API key for `anthropic`.".to_owned());
+    assert!(state.key_awaited && state.login_editing);
+
+    press(&mut state, KeyCode::Enter);
+    assert!(!state.login_editing);
+    assert!(state.key_awaited, "an empty enter still waits for the key");
+
+    state.add_hit(ratatui::layout::Rect::new(0, 0, 10, 1), "login:row:1");
+    handle_mouse(
+        &mut state,
+        MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 1,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        },
+    );
+    assert_eq!(state.selected, 1);
+    assert!(state.key_awaited, "picking another row still waits for the key");
+
+    press(&mut state, KeyCode::Enter);
+    assert!(state.login_editing && state.key_awaited);
+    press(&mut state, KeyCode::Esc);
+    assert!(!state.login_editing && !state.key_awaited);
+
+    state.screen = Screen::Session;
+    state.needs_key(id.clone(), "anthropic", "No API key for `anthropic`.".to_owned());
+    assert!(state.login_editing && state.key_awaited);
+    ctrl(&mut state, 'c');
+    assert!(!state.login_editing && !state.key_awaited);
+
+    for leave in [
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+    ] {
+        state.screen = Screen::Session;
+        state.needs_key(id.clone(), "anthropic", "No API key for `anthropic`.".to_owned());
+        press(&mut state, KeyCode::Enter);
+        assert!(!state.login_editing && state.key_awaited);
+        handle_key(&mut state, leave);
+        assert!(!state.key_awaited, "{leave:?} on the list no longer waits for the key");
+    }
+}
+
+#[test]
+fn typing_on_the_provider_list_reaches_neither_the_form_nor_the_prompt() {
+    let mut state = session();
+    state.insert_input("draft");
+    (state.screen, state.selected) = (Screen::Login, 2);
+    handle_key(&mut state, KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
+    handle_key(&mut state, KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    handle_paste(&mut state, "sk-secret");
+    for letter in ['a', 'j', 'u', 'w', 'c'] {
+        ctrl(&mut state, letter);
+    }
+    let mode = state.view.mode;
+    for code in [
+        KeyCode::Delete,
+        KeyCode::Left,
+        KeyCode::Home,
+        KeyCode::PageUp,
+        KeyCode::BackTab,
+    ] {
+        press(&mut state, code);
+    }
+    assert_eq!((state.view.input.as_str(), state.view.input_cursor), ("draft", 5));
+    assert_eq!((state.view.mode, state.view.scroll), (mode, 0));
+    assert!(!state.login_editing);
+    assert_eq!(state.selected, 2);
+    state.toast = None;
+    assert!(state.toast.is_none());
+    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(state.login_editing);
+}
+
+#[test]
+fn typing_on_a_screen_without_a_prompt_leaves_the_draft_alone() {
+    let mut state = session();
+    state.insert_input("draft");
+    for screen in [
+        Screen::Settings,
+        Screen::Usage,
+        Screen::Context,
+        Screen::Doctor,
+        Screen::Diff,
+        Screen::Loaders,
+    ] {
+        state.screen = screen;
+        for code in [KeyCode::Char('x'), KeyCode::Backspace, KeyCode::Delete, KeyCode::Enter] {
+            press(&mut state, code);
+        }
+        handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
+        handle_paste(&mut state, "pasted");
+        ctrl(&mut state, 'u');
+        assert_eq!(state.view.input, "draft", "{screen:?}");
+    }
+}
+
+#[test]
+fn a_click_away_from_the_key_form_drops_the_typed_key() {
+    for target in ["key:back", "key:keys", "header:needs"] {
+        let mut state = session();
+        (state.screen, state.login_editing, state.key_awaited) = (Screen::Login, true, true);
+        state.login_input = "sk-secret".to_owned();
+        state.add_hit(ratatui::layout::Rect::new(3, 3, 5, 1), target);
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 4,
+            row: 3,
+            modifiers: KeyModifiers::NONE,
+        };
+        handle_mouse(&mut state, click);
+        assert_ne!(state.screen, Screen::Login, "{target}");
+        assert!(state.login_input.is_empty() && !state.login_editing, "{target}");
+        assert!(!state.key_awaited, "{target}");
+    }
 }

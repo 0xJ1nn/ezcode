@@ -7,6 +7,7 @@ use ez_protocol::{MemberState, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use crate::checkpoint::normal_key;
 use crate::gate::{ApprovalGate, ApprovalReply};
 use crate::history::STOPPED;
 use crate::permissions::{CallCheck, Decision, check_permission, check_site};
@@ -46,10 +47,18 @@ impl Session {
             Verdict::Refused(why) => return refused(why),
         };
         let tracked = tracked_file(&self.cwd, &call.name, &call.input);
-        if let Some(path) = &tracked {
-            self.checkpoints.record_before(path);
-        }
-        let edit = tracked.as_deref().map(|path| self.neighbours.edit(path));
+        let edit = if let Some(path) = tracked.clone() {
+            let (checkpoints, neighbours) = (self.checkpoints.clone(), self.neighbours.clone());
+            tokio::task::spawn_blocking(move || {
+                let path = normal_key(&path);
+                checkpoints.record_before(&path);
+                neighbours.edit(&path)
+            })
+            .await
+            .ok()
+        } else {
+            None
+        };
         let name = call.name;
         let command_run = if name == "shell" {
             self.begin_command().await
@@ -70,12 +79,12 @@ impl Session {
             }
         };
         drop(running);
-        drop(edit);
+        let _ = tokio::task::spawn_blocking(move || drop(edit)).await;
         self.note_changes(command_run).await;
         self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
         if let Some(path) = &tracked {
-            self.checkpoints.record_after(path);
-            self.emit_files();
+            self.checkpoints.record_after_async(path.clone()).await;
+            self.emit_files().await;
         }
         result
     }

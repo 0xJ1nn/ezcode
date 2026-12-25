@@ -97,9 +97,14 @@ impl AppState {
     }
 
     /// Closes the key entry form and drops what was typed in it.
-    pub(crate) fn forget_typed_key(&mut self) {
+    pub fn close_login(&mut self) {
         self.login_input.clear();
         self.login_editing = false;
+    }
+
+    /// The same when the user leaves the page, so no session waits for the key any more.
+    pub(crate) fn forget_typed_key(&mut self) {
+        self.close_login();
         self.key_awaited = false;
     }
 
@@ -110,7 +115,7 @@ impl AppState {
             Some(place) if self.view.id == session_id && self.screen == Screen::Session => {
                 self.open_screen(Screen::Login);
                 self.selected = place;
-                self.login_input.clear();
+                self.close_login();
                 self.login_editing = true;
                 self.key_awaited = true;
                 self.look_for_keys();

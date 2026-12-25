@@ -50,7 +50,8 @@ impl Place {
         let root = std::env::temp_dir().join(format!("ez-ignored-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         assert!(std::fs::create_dir_all(root.join("proj")).is_ok());
-        Self(root)
+        // On a Mac the folder for temporary files is behind a link.
+        Self(root.canonicalize().unwrap_or(root))
     }
 
     fn root(&self) -> PathBuf {
@@ -145,7 +146,7 @@ async fn an_edit_of_an_ignored_file_is_undone_and_no_script_of_the_project_runs(
     change(&mut session, script).await;
     assert_eq!(place.file("ignored.txt").as_deref(), Some("new"));
 
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!(place.file("ignored.txt").as_deref(), Some("old"));
     assert_eq!(place.file("build/out.txt"), None);
     assert_eq!(
@@ -173,7 +174,7 @@ async fn a_folder_without_a_repository_still_tracks_every_change() {
         changed,
         vec![place.root().join("ignored.txt"), place.root().join("tracked.txt")]
     );
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!(place.file("ignored.txt").as_deref(), Some("old"));
     assert_eq!(place.file("tracked.txt"), None);
 }

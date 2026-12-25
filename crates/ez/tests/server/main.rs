@@ -4,6 +4,7 @@
 #[cfg(target_os = "linux")]
 mod keyring;
 mod screen;
+mod sessions;
 mod support;
 
 use std::os::unix::fs::PermissionsExt;
@@ -365,7 +366,6 @@ fn print_mode_needs_no_server() -> Fallible {
     assert!(!home.socket().exists());
     Ok(())
 }
-
 #[test]
 fn an_image_goes_to_the_model_and_not_to_the_windows() -> Fallible {
     let home = Home::new("image")?;

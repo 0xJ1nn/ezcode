@@ -1,12 +1,16 @@
 //! A checkpoint per turn: which files it changed, and what they held before and after.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ez_protocol::Event;
+use ez_protocol::{Event, MemberState};
 
+use crate::checkpoint_key::own_key;
+use crate::checkpoint_put_back::{DiskContent, disk_content, put_back};
 use crate::snapshots::Snapshots;
+
+pub(crate) use crate::checkpoint_key::normal_key;
 
 /// One file as a turn found it and as the turn left it. `None` means there was no file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,8 +60,10 @@ pub struct FileChange {
 pub struct RewindOutcome {
     /// Files put back as they were.
     pub restored: Vec<PathBuf>,
-    /// Files left alone because they changed outside the session, or could not be written.
+    /// Files left alone because they changed outside the session.
     pub kept: Vec<PathBuf>,
+    /// Files that could not be put back, so nothing was forgotten.
+    pub failed: Vec<PathBuf>,
 }
 
 /// The checkpoints of one session, oldest first. A clone is the same list, so the screen can ask what
@@ -90,6 +96,14 @@ impl CheckpointStore {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Starts the next turn on a blocking thread and returns its number.
+    pub(crate) async fn begin_turn_async(&self, message_id: String, label: String) -> u64 {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.begin_turn(message_id, label))
+            .await
+            .unwrap_or(0)
+    }
+
     /// Starts the next turn and returns its number.
     pub fn begin_turn(&self, message_id: impl Into<String>, label: impl Into<String>) -> u64 {
         let mut inner = self.lock();
@@ -107,13 +121,17 @@ impl CheckpointStore {
         turn
     }
 
-    /// Makes a checkpoint without files for each message of a session that has none on disk.
+    /// Makes a checkpoint without files for each message that began a turn in a session that has none on disk.
     pub(crate) fn adopt(&self, events: &[Event]) {
+        let mut active = false;
         for event in events {
             match event {
-                Event::MessageUser { message_id, text, .. } => {
+                Event::MessageUser { message_id, text, .. } if !active => {
                     self.begin_turn(message_id.clone(), label(text));
+                    active = true;
                 }
+                // A note that steers a running turn is a MessageUser too; an idle status marks the turn border.
+                Event::Status { state, .. } => active = *state != MemberState::Idle,
                 Event::SessionRewound { turn, .. } => {
                     self.rewind(*turn);
                 }
@@ -122,32 +140,55 @@ impl CheckpointStore {
         }
     }
 
+    /// Notes what a file holds just before the current turn changes it, on a blocking thread.
+    pub async fn record_before_async(&self, path: PathBuf) {
+        let store = self.clone();
+        let _ = tokio::task::spawn_blocking(move || store.record_before(&path)).await;
+    }
+
     /// Notes what a file holds just before the current turn changes it.
     pub fn record_before(&self, path: &Path) {
+        let path = normal_key(path);
         let mut inner = self.lock();
         let Some(point) = inner.points.last_mut() else {
             return;
         };
-        point.files.entry(path.to_path_buf()).or_insert_with(|| {
-            let content = std::fs::read(path).ok();
-            FileSnapshot {
-                before: content.clone(),
-                after: content,
-                shared: false,
-            }
+        let content = match disk_content(&path) {
+            DiskContent::Absent => None,
+            DiskContent::Present(content) => Some(content),
+            // A folder, or a file that is closed to ez. There is nothing to put back.
+            DiskContent::Unreadable => return,
+        };
+        point.files.entry(path).or_insert_with(|| FileSnapshot {
+            before: content.clone(),
+            after: content,
+            shared: false,
         });
         // On disk before the change is made, so a crash in between can still be undone.
         inner.save();
     }
 
+    /// Notes what the file holds now that the turn changed it, on a blocking thread.
+    pub async fn record_after_async(&self, path: PathBuf) {
+        let store = self.clone();
+        let _ = tokio::task::spawn_blocking(move || store.record_after(&path)).await;
+    }
+
     /// Notes what the file holds now that the turn changed it.
     pub fn record_after(&self, path: &Path) {
+        let path = normal_key(path);
         let mut inner = self.lock();
-        let file = inner.points.last_mut().and_then(|point| point.files.get_mut(path));
+        let file = inner.points.last_mut().and_then(|point| point.files.get_mut(&path));
         if let Some(file) = file {
-            file.after = std::fs::read(path).ok();
+            file.after = std::fs::read(&path).ok();
             inner.save();
         }
+    }
+
+    /// Notes files a command changed, on a blocking thread.
+    pub(crate) async fn record_changes_async(&self, changes: Vec<(PathBuf, FileSnapshot)>) {
+        let store = self.clone();
+        let _ = tokio::task::spawn_blocking(move || store.record_changes(changes)).await;
     }
 
     /// Notes files a command changed, with what they held before and after it.
@@ -157,6 +198,7 @@ impl CheckpointStore {
             return;
         };
         for (path, change) in changes {
+            let path = own_key(&path);
             match point.files.get_mut(&path) {
                 Some(file) => {
                     file.after = change.after;
@@ -175,21 +217,45 @@ impl CheckpointStore {
         self.lock().points.iter().map(|point| point.mark.clone()).collect()
     }
 
+    /// The files that differ because of the turns after `turn`, compared with what is on disk now, on a blocking thread.
+    pub async fn changes_since_async(&self, turn: u64) -> Vec<FileChange> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.changes_since(turn))
+            .await
+            .unwrap_or_default()
+    }
+
     /// The files that differ because of the turns after `turn`, compared with what is on disk now.
     pub fn changes_since(&self, turn: u64) -> Vec<FileChange> {
         self.lock().changes_since(turn)
     }
 
+    /// Puts files back as they were at the end of `turn` on a blocking thread and forgets the turns after it.
+    /// `None` when the blocking task failed, in which case nothing was forgotten.
+    pub async fn rewind_async(&self, turn: u64) -> Option<RewindOutcome> {
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || store.rewind(turn)).await.ok()
+    }
+
     /// Puts files back as they were at the end of `turn` and forgets the turns after it.
     pub fn rewind(&self, turn: u64) -> RewindOutcome {
         let mut inner = self.lock();
+        let (changes, unreadable) = inner.changes_since_detail(turn);
         let mut outcome = RewindOutcome::default();
-        for change in inner.changes_since(turn) {
-            if !change.changed_outside && put_back(&change).is_ok() {
-                outcome.restored.push(change.path);
+        for change in changes {
+            let dealt_with = if unreadable.contains(&change.path) {
+                &mut outcome.failed
+            } else if change.changed_outside {
+                &mut outcome.kept
+            } else if put_back(&change).is_ok() {
+                &mut outcome.restored
             } else {
-                outcome.kept.push(change.path);
-            }
+                &mut outcome.failed
+            };
+            dealt_with.push(change.path);
+        }
+        if !outcome.failed.is_empty() {
+            return outcome;
         }
         if let Some(disk) = &inner.disk {
             for point in inner.points.iter().filter(|point| point.mark.turn > turn) {
@@ -203,6 +269,10 @@ impl CheckpointStore {
 
 impl Inner {
     fn changes_since(&self, turn: u64) -> Vec<FileChange> {
+        self.changes_since_detail(turn).0
+    }
+
+    fn changes_since_detail(&self, turn: u64) -> (Vec<FileChange>, BTreeSet<PathBuf>) {
         let mut found: BTreeMap<&PathBuf, FileChange> = BTreeMap::new();
         for point in self.points.iter().filter(|point| point.mark.turn > turn) {
             for (path, file) in &point.files {
@@ -216,14 +286,34 @@ impl Inner {
                 change.after.clone_from(&file.after);
             }
         }
-        found
+        let mut unreadable = BTreeSet::new();
+        let changes = found
             .into_values()
-            .map(|change| FileChange {
-                changed_outside: change.changed_outside || std::fs::read(&change.path).ok() != change.after,
-                ..change
+            .filter_map(|mut change| {
+                let disk = match disk_content(&change.path) {
+                    // A link to nothing is there, although it cannot be read.
+                    DiskContent::Absent if change.path.is_symlink() => {
+                        change.changed_outside = true;
+                        return Some(change);
+                    }
+                    DiskContent::Absent => None,
+                    DiskContent::Present(content) => Some(content),
+                    DiskContent::Unreadable if change.before == change.after && !change.changed_outside => return None,
+                    DiskContent::Unreadable if change.changed_outside => return Some(change),
+                    DiskContent::Unreadable => {
+                        change.changed_outside = true;
+                        unreadable.insert(change.path.clone());
+                        return Some(change);
+                    }
+                };
+                if disk == change.before {
+                    return None;
+                }
+                change.changed_outside |= disk != change.after;
+                (change.before != change.after || change.changed_outside).then_some(change)
             })
-            .filter(|change| change.before != change.after || change.changed_outside)
-            .collect()
+            .collect();
+        (changes, unreadable)
     }
 
     fn save(&self) {
@@ -242,16 +332,4 @@ pub(crate) fn label(text: &str) -> String {
         .chars()
         .take(60)
         .collect()
-}
-
-fn put_back(change: &FileChange) -> std::io::Result<()> {
-    match &change.before {
-        Some(content) => {
-            if let Some(parent) = change.path.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::write(&change.path, content)
-        }
-        None => std::fs::remove_file(&change.path),
-    }
 }

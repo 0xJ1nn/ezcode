@@ -125,7 +125,7 @@ async fn deleting_changing_and_creating_are_taken_back() {
     ];
     let expected = expected.map(|(path, kind)| (path.to_owned(), kind)).to_vec();
     assert_eq!(last_files(), Some(expected));
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!(last_files(), Some(Vec::new()), "nothing is listed as changed any more");
     assert_eq!(read(&root, "src/a.txt").as_deref(), Some("one\ntwo\n"));
     assert_eq!(read(&root, "src/b.txt").as_deref(), Some("bee"));
@@ -143,7 +143,7 @@ async fn each_turn_is_taken_back_by_itself_and_the_users_own_changes_stay() {
     turn(&mut session, "echo first > keep.txt").await;
     turn(&mut session, "echo second > keep.txt && echo x > src/b.txt").await;
     assert!(std::fs::write(root.join("src/b.txt"), "mine").is_ok());
-    assert!(session.rewind(1));
+    assert!(session.rewind(1).await);
     assert_eq!(read(&root, "keep.txt").as_deref(), Some("first\n"));
     assert_eq!(read(&root, "src/b.txt").as_deref(), Some("mine"));
 }
@@ -163,6 +163,34 @@ async fn a_repository_of_the_project_is_left_alone() {
     turn(&mut session, "echo x > keep.txt").await;
     assert_eq!(git(&["status", "--porcelain"]), before);
     assert_eq!(git(&["count-objects"]).split(' ').next(), Some("0"));
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!(read(&root, "keep.txt").as_deref(), Some("keep"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_that_a_command_removed_or_made_does_not_become_a_text_file() {
+    let place = Place::new("links");
+    let root = place.root();
+    assert!(std::os::unix::fs::symlink("keep.txt", root.join("old-link")).is_ok());
+    let mut session = place.session(EventBus::default());
+    turn(
+        &mut session,
+        "rm old-link && ln -s missing.txt new-link && echo x > new.txt",
+    )
+    .await;
+    let changes = session.checkpoints.changes_since(0);
+    let outside = |name: &str| {
+        let change = changes.iter().find(|change| change.path == root.join(name));
+        change.map(|change| change.changed_outside)
+    };
+    assert_eq!((outside("old-link"), outside("new-link")), (Some(true), Some(true)));
+    assert!(session.rewind(0).await);
+    assert_eq!(
+        read(&root, "old-link"),
+        None,
+        "the name in the link is not a text to put back"
+    );
+    assert!(root.join("new-link").is_symlink());
+    assert_eq!(read(&root, "new.txt"), None);
 }

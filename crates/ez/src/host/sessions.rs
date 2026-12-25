@@ -7,7 +7,6 @@ use ez_core::clock::new_session_id;
 use ez_core::config::Config;
 use ez_core::{EventBus, LogError, Session, Setting};
 use ez_protocol::Event;
-use ez_tui::store::Standing;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
@@ -38,13 +37,13 @@ impl Slot {
 }
 
 /// What a session begins with.
-struct Beginning<'a> {
-    id: &'a str,
-    folder: &'a Path,
-    events: Vec<Event>,
-    queue: Vec<String>,
+pub(super) struct Beginning<'a> {
+    pub(super) id: &'a str,
+    pub(super) folder: &'a Path,
+    pub(super) events: Vec<Event>,
+    pub(super) queue: Vec<String>,
     /// What was being written for it, when it is opened and not new.
-    draft: Option<String>,
+    pub(super) draft: Option<String>,
 }
 
 impl Host {
@@ -109,63 +108,8 @@ impl Host {
         }
     }
 
-    /// Opens a session in the folder it worked in, not in the window's.
-    fn open(&mut self, window: WindowId, id: &str) {
-        let Some(from) = self.windows.get_mut(&window) else {
-            return;
-        };
-        let updates = from.updates.clone();
-        let kept = self.shelf.take(id).unwrap_or_default();
-        if !kept.draft.is_empty() {
-            from.drafts.insert(id.to_owned(), kept.draft.clone());
-        }
-        let load = || self.store.as_ref().map(|store| store.load(id));
-        if let Some(slot) = self.sessions.get(id) {
-            let log = || load().and_then(Result::ok).unwrap_or_default();
-            return slot.live.join(window, updates, kept.draft, log);
-        }
-        let events = match load() {
-            Some(Ok(events)) => events,
-            // Something was written for it, and nothing was sent.
-            _ if !kept.draft.is_empty() => {
-                let standing = Standing {
-                    mode: from.start.cfg.permissions.mode,
-                    draft: kept.draft,
-                    ..Standing::default()
-                };
-                let _ = updates.send(UiUpdate::Replay {
-                    session_id: id.to_owned(),
-                    events: Vec::new(),
-                    standing,
-                });
-                return;
-            }
-            Some(Err(error)) => return self.toast(window, "cannot open session", Some(error.to_string()), true),
-            None => return,
-        };
-        let folder = events.iter().find_map(|event| {
-            let Event::SessionStarted { cwd, .. } = event else {
-                return None;
-            };
-            Some(PathBuf::from(cwd))
-        });
-        let folder = folder.unwrap_or_else(|| from.start.cwd.clone());
-        if !folder.is_dir() {
-            let gone = Some(format!("{} is gone", folder.display()));
-            return self.toast(window, "cannot open session", gone, true);
-        }
-        let beginning = Beginning {
-            id,
-            folder: &folder,
-            events,
-            queue: kept.queue,
-            draft: Some(kept.draft),
-        };
-        self.begin(window, beginning);
-    }
-
     /// Starts the runner of a session, with the settings and the environment of a window.
-    fn begin(&mut self, window: WindowId, beginning: Beginning<'_>) {
+    pub(super) fn begin(&mut self, window: WindowId, beginning: Beginning<'_>) {
         let Some(from) = self.windows.get(&window) else {
             return;
         };
@@ -199,7 +143,9 @@ impl Host {
         };
         // Before the runner starts: it may have a queue to send, and the window must not miss any of it.
         match draft {
-            Some(draft) => live.join(window, updates.clone(), draft, || events),
+            Some(draft) => {
+                let _ = live.join(window, updates.clone(), draft, || Ok(events));
+            }
             None => live.begin(window, updates.clone()),
         }
         let runner = Runner::new(
@@ -261,12 +207,12 @@ impl Host {
         for (id, draft) in left.drafts.into_iter().filter(|(_, draft)| !draft.is_empty()) {
             // Nothing was ever sent in it, so no list of sessions leads back to it.
             let saved = self.store.as_ref().is_some_and(|store| store.log_path(&id).exists());
-            let kept = Kept {
+            let mut kept = self.shelf.take(&id).unwrap_or_else(|| Kept {
                 cwd: left.start.cwd.clone(),
-                draft,
-                queue: Vec::new(),
                 opens: !saved,
-            };
+                ..Kept::default()
+            });
+            kept.draft = draft;
             self.shelf.put(id, kept);
         }
     }
@@ -368,7 +314,7 @@ impl Host {
         }
     }
 
-    fn toast(&self, window: WindowId, text: &str, sub: Option<String>, error: bool) {
+    pub(super) fn toast(&self, window: WindowId, text: &str, sub: Option<String>, error: bool) {
         let text = text.to_owned();
         self.send(window, UiUpdate::Toast { text, sub, error });
     }

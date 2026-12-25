@@ -254,7 +254,7 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
     assert_eq!(gone.as_deref(), Some("there is no session `s-2`"));
     assert_eq!(store.list().len(), 1);
 
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!(std::fs::read_to_string(&target).ok().as_deref(), Some("before"));
 
     let _ = std::fs::remove_dir_all(root);

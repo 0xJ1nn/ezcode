@@ -61,6 +61,10 @@ pub struct SessionView {
     pub slash_closed: bool,
     /// Character cursor offset inside `input`.
     pub input_cursor: usize,
+    /// Active recall index inside `input_history` (`None` when typing fresh text).
+    pub history_idx: Option<usize>,
+    /// Unsent draft kept while walking through `input_history`, with its paste tags.
+    pub history_draft: Option<(String, Vec<PasteTag>)>,
     /// Prompts queued while a turn is running.
     pub queued: Vec<String>,
     /// The model's own list of steps.
@@ -139,6 +143,8 @@ impl SessionView {
             slash_pick: 0,
             slash_closed: false,
             input_cursor: 0,
+            history_idx: None,
+            history_draft: None,
             queued: Vec::new(),
             todo: Vec::new(),
             files: Vec::new(),
