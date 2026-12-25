@@ -132,11 +132,9 @@ impl Host {
         };
         self.send(window, UiUpdate::Event(error));
         let written = match action {
-            SessionAction::Prompt(text)
-            | SessionAction::Queue(text)
-            | SessionAction::Steer(text)
-            | SessionAction::SteerNow(text) => text,
+            SessionAction::Prompt(text) => text,
             SessionAction::Run(command) => format!("!{command}"),
+            // The window still shows what it queued.
             _ => return,
         };
         self.send(window, UiUpdate::GiveBack(id.to_owned(), written));

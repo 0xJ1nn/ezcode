@@ -60,6 +60,13 @@ fn a_broken_log_is_shown_even_when_a_draft_was_left() -> Fallible {
         UiUpdate::GiveBack(_, text) => (text == "hello").then_some(()),
         _ => None,
     })?;
+    window.tell("s-1", SessionAction::Queue("later".to_owned()))?;
+    window.tell("s-1", SessionAction::Run("ls".to_owned()))?;
+    let given = window.until(|update| match update {
+        UiUpdate::GiveBack(_, text) => Some(text),
+        _ => None,
+    })?;
+    assert_eq!(given, "!ls");
     assert_eq!(std::fs::read_to_string(sessions.join("s-1.jsonl"))?, "{not json}\n");
     Ok(())
 }
