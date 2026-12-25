@@ -104,6 +104,8 @@ fn history_events() -> Vec<Valid> {
                 session_id: "s-1".to_owned(),
                 summary: "We added retries.".to_owned(),
                 kept: 2,
+                prompt: None,
+                prompt_images: Vec::new(),
             },
         },
         Valid {

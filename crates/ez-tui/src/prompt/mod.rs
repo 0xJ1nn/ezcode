@@ -16,7 +16,7 @@ use ratatui::layout::Rect;
 
 use crate::kit::{Depth, Pane, ScrollMetrics, fill, put_right, put_segs, put_str, scrollbar, tint_rect};
 use crate::prompt::text::Painter;
-use crate::prompt::wrap::{Wrapped, move_vertical, wrap};
+use crate::prompt::wrap::{Wrapped, cells, move_vertical, wrap};
 use crate::store::AppState;
 use crate::styles::bar;
 use crate::theme::{Hue, Palette};
@@ -191,7 +191,7 @@ fn draw_prompt_foot(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         put_str(buf, x + 2, foot_y, 1, " ", pal.text());
         if width > 4 {
             for (text, style) in segs {
-                let len = text.chars().count() as u16;
+                let len = cells(&text) as u16;
                 if cx + len > x + width - 2 {
                     break;
                 }

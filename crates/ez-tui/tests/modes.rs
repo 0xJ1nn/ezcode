@@ -155,3 +155,47 @@ fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
     let sub = state.toast.as_ref().and_then(|toast| toast.1.clone());
     assert_eq!(sub.as_deref(), Some("deepseek-v4-pro thinks at max"));
 }
+
+#[test]
+fn effort_on_a_toggle_only_model_goes_between_off_and_the_default() {
+    let mut state = session();
+    state.catalog.merge(vec![ez_models::ModelEntry {
+        provider: "fake".to_owned(),
+        id: "scripted".to_owned(),
+        label: "Scripted".to_owned(),
+        context_window: 1_000,
+        input_per_million: None,
+        output_per_million: None,
+        cache_read_per_million: None,
+        cache_write_per_million: None,
+        local: false,
+        supports_tools: true,
+        max_input: None,
+        reads_images: None,
+        max_output: None,
+        thinks: ez_models::Thinks {
+            levels: Vec::new(),
+            can_stop: true,
+            budget: false,
+        },
+    }]);
+    state.effort = ez_models::Effort::Off;
+    state.run_command(ez_tui::commands::CommandId::Effort);
+    assert_eq!(state.effort, ez_models::Effort::Medium);
+    assert_eq!(
+        state.pending_actions,
+        [UiAction::Save(vec![ez_core::Setting::Effort(
+            ez_models::Effort::Medium
+        )])]
+    );
+    state.pending_actions.clear();
+    state.run_command(ez_tui::commands::CommandId::Effort);
+    assert_eq!(state.effort, ez_models::Effort::Off);
+    assert_eq!(
+        state.pending_actions,
+        [UiAction::Save(vec![ez_core::Setting::Effort(ez_models::Effort::Off)])]
+    );
+    state.effort = ez_models::Effort::Low;
+    state.run_command(ez_tui::commands::CommandId::Effort);
+    assert_eq!(state.effort, ez_models::Effort::Off);
+}

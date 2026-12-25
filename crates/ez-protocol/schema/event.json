@@ -433,6 +433,20 @@
           "default": 0,
           "minimum": 0
         },
+        "prompt": {
+          "description": "The newest prompt kept word for word before those last messages, when it was not among them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt_images": {
+          "description": "Images that belonged to that kept prompt.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Image"
+          }
+        },
         "session_id": {
           "description": "The session that was compacted.",
           "type": "string"

@@ -40,7 +40,7 @@ pub(super) fn render_item(
         TranscriptItem::Tool { .. } => {
             blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
         }
-        TranscriptItem::Notice { mark, text } => {
+        TranscriptItem::Notice { mark, text, .. } => {
             let sign = |sign: &str, hue: Hue| {
                 let lit = if pal.is_lit() {
                     format!(" {sign} ")

@@ -106,7 +106,7 @@ fn draw_whole(buf: &mut Buffer, area: Rect, parts: &[Part], state: &AppState, pa
     } else {
         pal.rule
     };
-    fill_cells(buf, bar, |_| track);
+    fill_cells(buf, bar, if pal.is_lit() { '█' } else { '░' }, |_| track);
     let whole = window.unwrap_or(used).max(used).max(1);
     let mut x = bar.x;
     for part in parts {
@@ -115,7 +115,7 @@ fn draw_whole(buf: &mut Buffer, area: Rect, parts: &[Part], state: &AppState, pa
         // A cell of the track between two parts keeps them apart.
         let shown = if cells > 2 { cells - 1 } else { cells };
         let own = pal.hue_color(part.hue);
-        fill_cells(buf, Rect { x, width: shown, ..bar }, |at| {
+        fill_cells(buf, Rect { x, width: shown, ..bar }, '█', |at| {
             if pal.is_lit() {
                 mix(own, pal.bg, 0.1 + 0.35 * at)
             } else {
@@ -126,13 +126,13 @@ fn draw_whole(buf: &mut Buffer, area: Rect, parts: &[Part], state: &AppState, pa
     }
 }
 
-/// Fills cells with full blocks. `color` gets how far along each cell is, 0 to 1.
-fn fill_cells(buf: &mut Buffer, area: Rect, color: impl Fn(f32) -> ratatui::style::Color) {
+/// Fills cells with `glyph`. `color` gets how far along each cell is, 0 to 1.
+fn fill_cells(buf: &mut Buffer, area: Rect, glyph: char, color: impl Fn(f32) -> ratatui::style::Color) {
     for x in area.left()..area.right() {
         let at = f32::from(x - area.x) / f32::from(area.width.max(1));
         for y in area.top()..area.bottom() {
             if let Some(cell) = buf.cell_mut((x, y)) {
-                cell.set_char('█').fg = color(at);
+                cell.set_char(glyph).fg = color(at);
             }
         }
     }

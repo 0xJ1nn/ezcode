@@ -1,24 +1,24 @@
  ◧   ›ez   demo                                                               ◨ 
  ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
-╭│                                                                            │╮
-││  Commands   Shortcuts                                                      ││
-││                                                                            ││
-││   ▌search commands                                                         ││
-││                                                                            ││
-││ commands         open the command palette                                  ││
-││ /rewind          undo files and chat to a turn                             ││
-││ /models          pick a model or provider                                  ││
-││ /new             start a fresh session                                     ││
-││ /sessions        pick a past session                                       ││
-││ find in session  find in the transcript                                    ││
-││ /compact         summarise to free context                                 ││
-││ /diff            review all changes                                        ││
-││ /commit          commit with a good message                                ││
-││ cycle mode       go to the next mode                                       ││
-││ /ask             ask before every change                                   ││
-││ /build           edit, ask to leave the sandbox                            ││
-╰│ /auto            never ask, in a sandbox                                   │╯
-╭│                                                                            │╮
-││ ↓ 14 more                                                                  ││
-╰╰────────────────────────────────────────────────────────────────────────────╯╯
+ │                                                                            │ 
+ │  Commands   Shortcuts                                                      │ 
+ │                                                                            │ 
+ │   ▌search commands                                                         │ 
+ │                                                                            │ 
+ │ commands        ^p        open the command palette                         │ 
+ │ /rewind         esc esc   undo files and chat to a turn                    │ 
+ │ /models         alt+p     pick a model or provider                         │ 
+ │ /new            ^n        start a fresh session                            │ 
+ │ /sessions       ^s        pick a past session                              │ 
+ │ find in session ^f        find in the transcript                           │ 
+ │ next tab        alt+right go to the next session tab                       │ 
+ │ previous tab    alt+left  go to the previous session tab                   │ 
+ │ close tab       alt+w     close this session tab                           │ 
+ │ /compact        alt+c     summarise to free context                        │ 
+ │ /diff           alt+v     review all changes                               │ 
+ │ /commit         alt+k     commit with a good message                       │ 
+ │ cycle mode      shift+tab go to the next mode                              │ 
+ │                                                                            │ 
+ │ ↓ 17 more                                                                  │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
                                                             / commands   ? help 

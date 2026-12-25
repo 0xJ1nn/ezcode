@@ -1,5 +1,6 @@
 //! One line for everything the screen waits for, so it sleeps until something happens.
 
+use std::future::Future;
 use std::io;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
@@ -17,10 +18,15 @@ pub(super) enum Wake {
     Host(Box<UiUpdate>),
     /// The terminal can no longer be read.
     Lost(io::Error),
+    /// A signal that ends the screen, with its number.
+    Signal(i32),
 }
 
-/// Starts listening to the terminal and to the session worker.
-pub(super) fn listen(mut updates: UnboundedReceiver<UiUpdate>) -> io::Result<Receiver<Wake>> {
+/// Starts listening to the terminal, the session worker and the ending signals.
+pub(super) fn listen<F>(mut updates: UnboundedReceiver<UiUpdate>, signal: F) -> io::Result<Receiver<Wake>>
+where
+    F: Future<Output = i32> + Send + 'static,
+{
     let (tx, rx) = channel();
     let host = tx.clone();
     thread::Builder::new().name("ez-host".to_owned()).spawn(move || {
@@ -30,15 +36,17 @@ pub(super) fn listen(mut updates: UnboundedReceiver<UiUpdate>) -> io::Result<Rec
             }
         }
     })?;
+    let keys = tx.clone();
     thread::Builder::new().name("ez-keys".to_owned()).spawn(move || {
         loop {
             let wake = event::read().map_or_else(Wake::Lost, Wake::Term);
             let lost = matches!(wake, Wake::Lost(_));
-            if tx.send(wake).is_err() || lost {
+            if keys.send(wake).is_err() || lost {
                 return;
             }
         }
     })?;
+    super::signals::watch(signal, tx)?;
     Ok(rx)
 }
 
@@ -52,7 +60,7 @@ impl Wake {
                 !typed || !(key.modifiers - KeyModifiers::SHIFT).is_empty()
             }
             Self::Term(TermEvent::Mouse(mouse)) => matches!(mouse.kind, MouseEventKind::Down(_)),
-            _ => false,
+            Self::Term(_) | Self::Host(_) | Self::Lost(_) | Self::Signal(_) => false,
         }
     }
 }

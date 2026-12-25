@@ -199,7 +199,14 @@ pub enum ConfigError {
 impl Config {
     /// Generates the JSON Schema for editor completion of `config.jsonc`.
     pub fn json_schema() -> serde_json::Value {
-        schemars::schema_for!(Config).to_value()
+        let mut schema = schemars::schema_for!(Config).to_value();
+        if let Some(properties) = schema.get_mut("properties").and_then(serde_json::Value::as_object_mut) {
+            properties.insert(
+                "$schema".to_owned(),
+                serde_json::json!({ "type": "string", "format": "uri" }),
+            );
+        }
+        schema
     }
 
     /// Returns the default user config path (`~/.config/ezcode/config.jsonc`).
@@ -224,8 +231,7 @@ impl Config {
             last = path.display().to_string();
         }
         let mut ignored = Vec::new();
-        let project_path = project_dir.join(".ez").join("config.jsonc");
-        if project_path.exists() {
+        if let Some(project_path) = project_config_path(project_dir) {
             let mut project = parse_jsonc_file(&project_path)?;
             ignored = keep_safe(&mut project, &merged);
             merge_objects(&mut merged, project);
@@ -267,10 +273,31 @@ fn parse_jsonc_file(path: &Path) -> Result<serde_json::Value, ConfigError> {
         source,
     })?;
     let clean = strip_jsonc(&raw);
-    serde_json::from_str(&clean).map_err(|error| ConfigError::Parse {
+    let mut value: serde_json::Value = serde_json::from_str(&clean).map_err(|error| ConfigError::Parse {
         path: path.display().to_string(),
         message: error.to_string(),
-    })
+    })?;
+    if let Some(object) = value.as_object_mut()
+        && let Some(schema) = object.remove("$schema")
+        && !schema.is_string()
+    {
+        return Err(ConfigError::Parse {
+            path: path.display().to_string(),
+            message: "`$schema` must be a string".to_owned(),
+        });
+    }
+    Ok(value)
+}
+
+/// The nearest `.ez/config.jsonc` from `cwd` up to the repository's top, or only `cwd` outside one.
+fn project_config_path(cwd: &Path) -> Option<PathBuf> {
+    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let mut folders: Vec<&Path> = cwd.ancestors().collect();
+    folders.truncate(top.map_or(1, |at| at + 1));
+    folders
+        .into_iter()
+        .map(|dir| dir.join(".ez").join("config.jsonc"))
+        .find(|path| path.exists())
 }
 
 fn merge_objects(base: &mut serde_json::Value, overlay: serde_json::Value) {

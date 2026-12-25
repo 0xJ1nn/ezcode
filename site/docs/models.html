@@ -38,10 +38,10 @@
 <pre><code>ez --model anthropic/claude-sonnet-5-5</code></pre>
 
 <h2 id="effort">Set how hard it thinks</h2>
-<p>Models think at medium effort. Change it with <kbd>alt+t</kbd> or <code>/effort</code>, from off to max. If the model lacks the level you pick, it gets the next one up, or else its highest, and ez tells you.</p>
+<p>Models think at medium effort. Change it with <kbd>alt+t</kbd> or <code>/effort</code>, from off to max. If the model lacks the level you pick, it gets the next one up, or else its highest, and ez tells you. A model with no effort levels leaves the setting unchanged and ez says so.</p>
 
 <h2 id="keys">Add a key</h2>
-<p>Type <code>/login</code>, pick the provider and paste its key. ez keeps it in the macOS keychain, or through <code>secret-tool</code> on Linux, and does not show it again. A Linux without a keyring uses the environment variable instead. If there is no key in the keychain, ez looks for an environment variable.</p>
+<p>Type <code>/login</code>, pick the provider and paste its key. ez keeps it in the macOS keychain, or through <code>secret-tool</code> on Linux, and does not show it again. On Linux install <code>libsecret-tools</code> (Debian/Ubuntu) or <code>libsecret</code> (Fedora/Arch) for <code>secret-tool</code>. A Linux without a keyring uses the environment variable instead. If there is no key in the keychain, ez looks for an environment variable.</p>
 <div class="scroll"><table>
 <thead><tr><th>Provider</th><th>Name in ez</th><th>Environment variable</th></tr></thead>
 <tbody>
@@ -61,7 +61,7 @@
 <h2 id="local">Local models</h2>
 <p>Start Ollama or the server of LM Studio, then start ez. The model picker lists the models that are installed there. ez asks for them each time it starts, at <code>localhost:11434</code> for Ollama and <code>localhost:1234</code> for LM Studio. The list needs LM Studio 0.4.0 or newer.</p>
 <pre><code>ez --model ollama/qwen3-coder:30b</code></pre>
-<p>A local server can load a model with a shorter context than the model supports. For coding tools, <a href="https://docs.ollama.com/context-length">Ollama recommends</a> at least 64,000 tokens. Set the context length in Ollama or LM Studio. If ez shows a different size, set <code>context_window</code> in the <a href="/docs/config">config</a>.</p>
+<p>A local server can load a model with a shorter context than the model supports. For coding tools, <a href="https://docs.ollama.com/context-length">Ollama recommends</a> at least 64,000 tokens. Set the context length in Ollama or LM Studio. If ez shows a different size, set <code>context_window</code> in the <a href="/docs/config">config</a>; a configured value takes precedence over the model list.</p>
 
 <h2 id="server">Any other server</h2>
 <p>A server that speaks the OpenAI chat format works through <code>base_url</code>. Pick any name for the provider.</p>

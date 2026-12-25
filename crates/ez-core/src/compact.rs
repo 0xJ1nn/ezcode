@@ -46,7 +46,7 @@ impl Session {
         cancel: CancellationToken,
     ) -> CompactEnd {
         self.emit_status(MemberState::Thinking);
-        let end = self.sum_up(provider, tools, &cancel, self.messages.len()).await;
+        let end = self.sum_up(provider, tools, &cancel, self.messages.len(), None).await;
         self.emit_status(MemberState::Idle);
         end
     }
@@ -58,28 +58,73 @@ impl Session {
         tools: &T,
         cancel: &CancellationToken,
     ) -> CompactEnd {
-        // A model of unknown size may be too small to keep anything.
-        let keep = provider.limits().compact_at.map_or(0, |limit| KEEP.min(limit / 4));
+        // The newest prompt always stays word for word, even when tool messages after it fill the budget.
+        let compact_at = provider.limits().compact_at;
+        let keep = compact_at.map_or(0, |limit| KEEP.min(limit / 4));
+        let latest = latest_prompt(&self.messages);
         let from = recent(&self.messages, keep);
-        // So little would be won that the conversation would be full again at once.
-        if estimate(&self.messages[..from]) < keep {
+        let total = self.messages.len();
+        let (tail_from, prompt) = match latest {
+            Some(at) if from > at => {
+                let end = at + prompt_block(&self.messages, at);
+                (from.max(end), Some(at..end))
+            }
+            _ => (from, None),
+        };
+        let kept = |index: usize| {
+            prompt
+                .as_ref()
+                .is_some_and(|range: &std::ops::Range<usize>| range.contains(&index))
+                || index >= tail_from
+        };
+        let summarized: u64 = self
+            .messages
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !kept(*index))
+            .map(|(_, message)| estimate(std::slice::from_ref(message)))
+            .sum();
+        if summarized < keep || (tail_from == total && prompt.is_none()) {
             return CompactEnd::Nothing;
         }
-        self.sum_up(provider, tools, cancel, from).await
+        self.sum_up(provider, tools, cancel, tail_from, prompt).await
     }
 
-    /// Puts a summary in the place of the messages before `from`.
+    /// Puts a summary in the place of the conversation outside the prompt and the trailing messages.
     async fn sum_up<P: Provider, T: ToolExecutor>(
         &mut self,
         provider: &P,
         tools: &T,
         cancel: &CancellationToken,
-        from: usize,
+        tail_from: usize,
+        prompt: Option<std::ops::Range<usize>>,
     ) -> CompactEnd {
-        let replied = |message: &Message| matches!(message, Message::Model { .. });
-        if !self.messages[..from].iter().any(replied) {
+        let kept_at = |index: usize| prompt.as_ref().is_some_and(|range| range.contains(&index)) || index >= tail_from;
+        let mut kept = Vec::new();
+        let mut replied = false;
+        for (index, message) in self.messages.iter().enumerate() {
+            if kept_at(index) {
+                kept.push(message.clone());
+            } else if matches!(message, Message::Model { .. }) {
+                replied = true;
+            }
+        }
+        if !replied {
             return CompactEnd::Nothing;
         }
+        let kept_prompt = prompt.and_then(|range| match self.messages.get(range.start) {
+            Some(Message::User { text }) => {
+                let mut images = Vec::new();
+                for message in &self.messages[range] {
+                    if let Message::Image(image) = message {
+                        images.push(image.clone());
+                    }
+                }
+                Some((text.clone(), images))
+            }
+            _ => None,
+        });
+        let tail_kept = self.messages.len().saturating_sub(tail_from);
         let mut messages = self.messages.clone();
         messages.push(Message::User { text: ASK.to_owned() });
         let mut asked = self.ask_for_summary(provider, tools, cancel, messages.clone()).await;
@@ -97,14 +142,16 @@ impl Session {
         if summary.is_empty() {
             return CompactEnd::Failed("the model wrote no summary; nothing changed".to_owned());
         }
-        let kept = self.messages.split_off(from);
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.push(summary_message(&summary));
+        let (prompt, prompt_images) = kept_prompt.map_or((None, Vec::new()), |(text, images)| (Some(text), images));
         self.emit(Event::SessionCompacted {
             session_id: self.id.clone(),
             summary,
-            kept: kept.len() as u64,
+            kept: tail_kept as u64,
+            prompt,
+            prompt_images,
         });
         self.messages.extend(kept);
         self.counted = None;
@@ -136,6 +183,29 @@ impl Session {
         })
         .await
     }
+}
+
+/// Where the newest message the user wrote starts, not the summary the model's words went into.
+fn latest_prompt(messages: &[Message]) -> Option<usize> {
+    let summary = messages
+        .iter()
+        .position(|message| !matches!(message, Message::System { .. }))
+        .filter(|&at| matches!(&messages[at], Message::User { text } if text.starts_with(LEAD)));
+    messages
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|&(at, message)| Some(at) != summary && matches!(message, Message::User { .. }))
+        .map(|(at, _)| at)
+        .or(summary)
+}
+
+/// The newest prompt and the images that belong to it, which stay together.
+fn prompt_block(messages: &[Message], at: usize) -> usize {
+    1 + messages[at + 1..]
+        .iter()
+        .take_while(|message| matches!(message, Message::Image(_)))
+        .count()
 }
 
 /// Where the last messages begin that have at most `keep` tokens. A tool result stays with its call, and an

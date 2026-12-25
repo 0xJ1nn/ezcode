@@ -49,12 +49,14 @@ pub(super) fn parts(state: &AppState) -> Vec<Part> {
         tokens,
         hue,
     };
+    let summary = state.view.context_summary_tokens;
     let instructions = "ez, AGENTS.md and the tools".to_owned();
-    let rest = state.view.context_tokens.saturating_sub(known);
+    let rest = state.view.context_tokens.saturating_sub(known + summary);
     let mut parts = vec![
         part("tools ran", count(results.0, "call", "calls"), results.1, Hue::Cyan),
         part("replies", count(said.0, "reply", "replies"), said.1, Hue::Acc),
         part("you", count(asked.0, "message", "messages"), asked.1, Hue::Vio),
+        part("summary", "compacted conversation".to_owned(), summary, Hue::Rose),
         part("instructions", instructions, rest, Hue::Warn),
     ];
     parts.retain(|part| part.tokens > 0);

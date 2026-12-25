@@ -108,15 +108,23 @@ fn context_is_the_last_reply_and_cost_is_all_of_them() {
 }
 
 #[test]
-fn after_compacting_the_context_is_not_known_until_the_next_reply() {
+fn after_compacting_the_context_shows_the_summary_until_the_next_reply() {
     let mut state = session("anthropic", "claude-sonnet-5-5");
     replied(&mut state, 900_000, 0, 1_000);
+    let summary = "We counted.";
     state.apply_event(Event::SessionCompacted {
         session_id: "s-1".to_owned(),
-        summary: "We counted.".to_owned(),
+        summary: summary.to_owned(),
         kept: 0,
+        prompt: None,
+        prompt_images: Vec::new(),
     });
-    assert_eq!(state.context_share(), None);
+    let tokens = (summary.len() as u64).div_ceil(4);
+    assert_eq!(
+        (state.view.context_summary_tokens, state.view.context_tokens),
+        (tokens, tokens)
+    );
+    assert!(state.context_share().is_some());
     replied(&mut state, 10_000, 0, 0);
     assert_eq!(state.view.context_tokens, 10_000);
 }

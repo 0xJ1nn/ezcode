@@ -150,10 +150,11 @@ fn draw_effect(
     )]);
     line(&[]);
     line(&[("stays".to_owned(), pal.dim())]);
-    line(&[(
-        format!("  files git ignores, anything outside {}", state.view.cwd),
-        pal.ink(),
-    )]);
+    let stays = clip(
+        &format!("  files git ignores, anything outside {}", state.view.cwd),
+        usize::from(area.width),
+    );
+    line(&[(stays, pal.ink())]);
     line(&[]);
     let label = format!("rewind to {}", place(point.turn));
     let y = y.min(area.bottom().saturating_sub(1));

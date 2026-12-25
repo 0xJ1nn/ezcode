@@ -5,6 +5,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
 use crate::kit::put_str;
+use crate::prompt::wrap::cells;
 use crate::store::{AppState, Send};
 use crate::theme::Palette;
 
@@ -27,7 +28,7 @@ pub(super) fn draw(buf: &mut Buffer, edge: Rect, state: &mut AppState, pal: Pale
         let (word, target, hue) = label(send);
         parts.push((format!("  {word}"), target, hue.add_modifier(bold)));
     }
-    let total: usize = parts.iter().map(|(text, ..)| text.chars().count()).sum();
+    let total: usize = parts.iter().map(|(text, ..)| cells(text)).sum();
     let mut x = edge.right().saturating_sub(total as u16 + 3);
     x = put_str(buf, x, edge.y, 1, " ", pal.text());
     for (text, target, style) in parts {

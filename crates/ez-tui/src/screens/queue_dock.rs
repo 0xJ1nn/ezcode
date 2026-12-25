@@ -5,7 +5,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{clip, put_right, put_segs};
+use crate::kit::{clip, put_right, put_segs, select_row};
+use crate::prompt::wrap::cells;
 use crate::store::AppState;
 use crate::theme::Palette;
 
@@ -29,44 +30,108 @@ pub(super) fn draw(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     }
     let steering = state.view.steering.clone();
     let queued = state.view.queued.clone();
-    let head = [("queued", pal.dim()), (" · sent when the turn ends", pal.line())];
     if !queued.is_empty() {
-        put_segs(buf, area.x, area.y, area.width.saturating_sub(24), &head);
+        state.queue_focus = state.queue_focus.map(|index| index.min(queued.len().saturating_sub(1)));
+    } else {
+        state.queue_focus = None;
     }
-    draw_choice(buf, area, state, pal);
+    let focus = state.queue_focus;
+    draw_header(buf, area, state, &queued, focus, pal);
     let mut y = area.y + 1;
-    for text in steering.iter().take(SHOWN) {
+    let steering_cap = if focus.is_some() && !queued.is_empty() {
+        SHOWN.saturating_sub(1)
+    } else {
+        SHOWN
+    };
+    let steering_shown = steering.len().min(steering_cap);
+    for text in steering.iter().take(steering_shown) {
         let room = usize::from(area.width.saturating_sub(26));
         let segs = [("↳  ".to_owned(), pal.warn()), (first_line(text, room), pal.text())];
         put_segs(buf, area.x, y, area.width, &segs);
         put_right(buf, area.right(), y, &[("read before the next step", pal.dim())]);
         y += 1;
     }
-    let room = SHOWN.saturating_sub(steering.len());
-    for (index, text) in queued.iter().take(room).enumerate() {
+    let room = SHOWN.saturating_sub(steering_shown);
+    let rows = Rect::new(area.x, y, area.width, room as u16);
+    draw_queued(buf, area, state, &queued, rows, focus, pal);
+}
+
+fn draw_header(
+    buf: &mut Buffer,
+    area: Rect,
+    state: &mut AppState,
+    queued: &[String],
+    focus: Option<usize>,
+    pal: Palette,
+) {
+    if queued.is_empty() {
+        draw_choice(buf, area, state, pal);
+        return;
+    }
+    if focus.is_some() {
+        let hint = [
+            ("queue actions", pal.acc_bold()),
+            ("  ↑↓ pick  s steer  n steer now  e edit  x drop  esc done", pal.dim()),
+        ];
+        put_segs(buf, area.x, area.y, area.width, &hint);
+        return;
+    }
+    let head = [
+        ("queued", pal.dim()),
+        (" · sent when the turn ends", pal.line()),
+        ("   alt+q actions", pal.dim()),
+    ];
+    put_segs(buf, area.x, area.y, area.width.saturating_sub(24), &head);
+    draw_choice(buf, area, state, pal);
+}
+
+fn draw_queued(
+    buf: &mut Buffer,
+    area: Rect,
+    state: &mut AppState,
+    queued: &[String],
+    rows: Rect,
+    focus: Option<usize>,
+    pal: Palette,
+) {
+    let room = usize::from(rows.height);
+    let mut y = rows.y;
+    let first = focus.map_or(0, |index| index.saturating_sub(room.saturating_sub(1)));
+    for (offset, text) in queued.iter().skip(first).take(room).enumerate() {
+        let index = first + offset;
+        let selected = focus == Some(index);
         let actions: [(&str, Style, &str); 4] = [
             ("steer", pal.warn(), "steer"),
             ("steer now", pal.warn().add_modifier(Modifier::BOLD), "now"),
             ("edit", pal.dim(), "edit"),
             ("×", pal.dim(), "drop"),
         ];
-        let width: usize = actions.iter().map(|(word, ..)| word.chars().count() + 2).sum::<usize>() - 2;
+        let width: usize = actions.iter().map(|(word, ..)| cells(word) + 2).sum::<usize>() - 2;
         let mut x = area.right().saturating_sub(width as u16);
-        let left = usize::from(x.saturating_sub(area.x + 5));
+        let row_x = if selected {
+            select_row(buf, area.x, y, area.width, pal);
+            area.x + 2
+        } else {
+            area.x
+        };
+        let left = usize::from(x.saturating_sub(row_x + 5));
+        let text_style = if selected { pal.ink_bold() } else { pal.text() };
         let segs = [
             (format!("{}  ", index + 1), pal.line()),
-            (first_line(text, left), pal.text()),
+            (first_line(text, left), text_style),
         ];
-        put_segs(buf, area.x, y, area.width, &segs);
+        put_segs(buf, row_x, y, area.width.saturating_sub(row_x - area.x), &segs);
         for (word, style, action) in actions {
-            let len = word.chars().count() as u16;
+            let len = cells(word) as u16;
             put_segs(buf, x, y, len, &[(word, style)]);
             state.add_hit(Rect::new(x, y, len, 1), format!("queue:{action}:{index}"));
             x += len + 2;
         }
         y += 1;
     }
-    let hidden = (steering.len() + queued.len()).saturating_sub(SHOWN);
+    let visible = area.y + 1..y;
+    let lines_shown = visible.count();
+    let hidden = (state.view.steering.len() + queued.len()).saturating_sub(lines_shown);
     if hidden > 0 {
         put_segs(
             buf,

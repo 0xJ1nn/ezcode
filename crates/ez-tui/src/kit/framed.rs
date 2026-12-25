@@ -7,6 +7,7 @@ use ratatui::style::{Color, Modifier, Style};
 
 use crate::kit::light::Wash;
 use crate::kit::{put_right, put_segs, put_str};
+use crate::prompt::wrap::cells;
 use crate::theme::Palette;
 
 /// Drawing context for framed panes.
@@ -80,7 +81,7 @@ fn draw_title(ctx: &mut FrameCtx, x: u16, cy: u16, width: u16, spec: &FrameSpec)
     let mut title: Vec<(String, Style)> = vec![(" ".to_owned(), pal.text())];
     title.extend(spec.title.iter().cloned());
     title.push((" ".to_owned(), pal.text()));
-    let right_len: usize = spec.right.iter().map(|(t, _)| t.chars().count()).sum();
+    let right_len: usize = spec.right.iter().map(|(t, _)| cells(t)).sum();
     let reserved = if right_len > 0 { right_len + 2 } else { 0 };
     let avail = usize::from(width).saturating_sub(6 + reserved);
     put_segs(ctx.buf, x + 2, cy, avail as u16, &title);

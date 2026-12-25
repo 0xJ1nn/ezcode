@@ -2,6 +2,7 @@
 
 use ratatui::layout::Rect;
 
+use crate::prompt::wrap::cells;
 use crate::styles::DrawCtx;
 use crate::styles::bar::{BarLook, Dial, draw_words_at};
 
@@ -28,7 +29,7 @@ pub(super) fn words_rects(mut x: u16, y: u16, dials: &[Dial]) -> Vec<(Rect, &'st
         if index > 0 {
             x += 5;
         }
-        let width = dial.label.chars().count() as u16;
+        let width = cells(&dial.label) as u16;
         rects.push((Rect::new(x, y, width, 1), dial.id));
         x += width;
     }

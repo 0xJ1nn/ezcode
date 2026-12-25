@@ -8,6 +8,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::kit::{fill, put_right, put_segs, put_str};
+use crate::prompt::wrap::cells;
 use crate::theme::{Hue, Palette};
 
 /// How far forward a pane stands.
@@ -100,7 +101,7 @@ impl<'a> Pane<'a> {
                 put_str(buf, x, area.y, 1, " ", pal.text());
             }
         }
-        let len = self.right.iter().map(|(text, _)| text.chars().count()).sum::<usize>() as u16;
+        let len = self.right.iter().map(|(text, _)| cells(text)).sum::<usize>() as u16;
         if len > 0 && len + 6 < area.width {
             let end = area.right() - 3;
             put_str(buf, end - len - 1, area.y, 1, " ", pal.text());

@@ -15,23 +15,23 @@
                       │   new session                                                        ^n  ┃                      
                       │   sessions                                                           ^s  ┃                      
                       │   find in session                                                    ^f  ┃                      
+                      │   next tab                                                    alt+right  ┃                      
+                      │   previous tab                                                 alt+left  ┃                      
+                      │   close tab                                                       alt+w  ┃                      
                       │   compact context                                                 alt+c  ┃                      
                       │   review changes                                                  alt+v  ┃                      
                       │   commit                                                          alt+k  ┃                      
                       │   cycle mode                                                  shift+tab  ┃                      
                       │   ask mode                                                               ┃                      
-                      │   build mode                                                             ┃                      
-                      │   auto mode                                                              ┃                      
-                      │   bypass mode                                                            ┃                      
-                      │                                                                          ┃                      
+                      │   build mode                                                             │                      
+                      │   auto mode                                                              │                      
+                      │   bypass mode                                                            │                      
+                      │                                                                          │                      
                       │ models                                                                   │                      
                       │   thinking effort                                                 alt+t  │                      
                       │   log in to a provider                                            alt+l  │                      
                       │   usage                                                           alt+u  │                      
-                      │                                                                          │                      
-                      │ view                                                                     │                      
-                      │   home                                                            alt+h  │                      
-            ╭─────────│   context                                                         alt+x  │─────────╮            
+            ╭─────────│                                                                          │─────────╮            
             │ ez › ▌as╰──────────────────────────────────────────────────────────────────────────╯         │            
             ╰─ Build · no model yet ───────────────────────────────────────────────────────────────────────╯            
                                                                                                                         

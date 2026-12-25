@@ -196,7 +196,14 @@ fn instructions_cannot_be_a_link_to_a_private_file() {
     assert!(load_agents_md(&[], &project).is_empty());
     let _ = std::fs::remove_file(&link);
     assert!(std::os::unix::fs::symlink(shared, &link).is_ok());
-    assert_eq!(load_agents_md(&[], &project)[0].content, "shared rules");
+    assert!(
+        load_agents_md(&[], &project).is_empty(),
+        "a link out of the project is not instructions, even as Markdown"
+    );
+    let _ = std::fs::remove_file(&link);
+    let inside = folder.file("project/docs/RULES.md", "inside rules");
+    assert!(std::os::unix::fs::symlink(inside, &link).is_ok());
+    assert_eq!(load_agents_md(&[], &project)[0].content, "inside rules");
 }
 
 #[test]

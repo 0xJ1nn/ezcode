@@ -32,7 +32,7 @@ impl AppState {
         if own_command(&text).is_none() && self.needs_model(&text) {
             return;
         }
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
         self.view.scroll = 0;
         if !self.view.is_busy() {
             self.tell(SessionAction::from_message(text));
@@ -68,15 +68,18 @@ impl AppState {
     }
 
     /// Takes a queued message back into the prompt. What is being written there is not thrown away.
-    pub fn edit_queued(&mut self, index: usize) {
+    pub fn edit_queued(&mut self, index: usize) -> bool {
         if !self.view.input.is_empty() {
             let hint = Some("send or clear what you are writing first".to_owned());
             self.toast = Some(("the prompt is in use".to_owned(), hint, true));
-            return;
+            return false;
         }
         if let Some(text) = self.unqueue(index) {
+            self.queue_focus = None;
             self.insert_paste(&text);
+            return true;
         }
+        false
     }
 
     /// Takes a message out of the queue.

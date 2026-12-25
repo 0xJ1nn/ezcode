@@ -29,6 +29,7 @@
 <article>
 <h2 id="tabs">Several at once</h2>
 <p>Press <kbd>ctrl+n</kbd> or type <code>/new</code> to start another session. Each session has its own tab. When you switch to another tab, a turn that is running continues. The tab shows whether its session is working, needs your answer or is done. Every session has its own queue and its own unsent text.</p>
+<p>Switch tabs with <kbd>alt+right</kbd> for the next and <kbd>alt+left</kbd> for the previous; both wrap around. Close the current tab with <kbd>alt+w</kbd>, or pick these commands in the <kbd>ctrl+p</kbd> palette. A tab whose session is still working is not closed; ez says so and asks you to stop it first. Closing the last tab returns to Home.</p>
 <p>Sessions in the same project change the same copy of the files. Give them tasks that need different files.</p>
 
 <h2 id="working">While it works</h2>
@@ -40,7 +41,7 @@
 <tr><td>Steer</td><td>Before its next step</td><td><kbd>alt+enter</kbd></td></tr>
 <tr><td>Steer now</td><td>At once; the current step is stopped</td><td><kbd>ctrl+g</kbd></td></tr>
 </tbody></table></div>
-<p>Queued messages wait above the prompt, where you can edit, steer or remove them. If you would rather steer with <kbd>enter</kbd>, set <code>while_working</code> to <code>steer</code> in the <a href="/docs/config">configuration</a>. <kbd>alt+enter</kbd> then queues.</p>
+<p>Queued messages wait above the prompt, where you can edit, steer or remove them. With queued messages waiting and an empty prompt, press <kbd>alt+q</kbd> to work the queue from the keyboard. <kbd>up</kbd> and <kbd>down</kbd> pick a message; <code>s</code> steers it, <code>n</code> steers it now, <code>e</code> moves it into the prompt to edit, and <code>x</code> or <kbd>delete</kbd> drops it. <kbd>esc</kbd> or <kbd>alt+q</kbd> leaves the queue. If you would rather steer with <kbd>enter</kbd>, set <code>while_working</code> to <code>steer</code> in the <a href="/docs/config">configuration</a>. <kbd>alt+enter</kbd> then queues.</p>
 
 <h2 id="images">Attach an image</h2>
 <p>A message can contain PNG, JPEG, GIF and WebP images. There are three ways to attach one:</p>
@@ -65,10 +66,10 @@
 </tbody></table></div>
 
 <h2 id="rewind">Rewind</h2>
-<p>Press <kbd>esc</kbd> twice or type <code>/rewind</code>, then pick a message to go back to. Before you confirm, ez shows which files go back and how many turns are hidden.</p>
+<p>Press <kbd>esc</kbd> twice or type <code>/rewind</code>. The list opens on the current session; pick an earlier message to go back to, so pressing <kbd>enter</kbd> at once does nothing. Before you confirm, ez shows which files go back and how many turns are hidden. After a rewind, usage, cost and the context bar match the turns that remain.</p>
 <p>Rewind takes back what ez and its commands did to the files of the project, and the messages after that point. It works after a restart too. It does not take back:</p>
 <ul>
-<li>what a command did to files that git ignores, to files over 10 MB, or to folders such as <code>node_modules</code> and <code>target</code>;</li>
+<li>changes to files that git ignores, made by a command, to files over 10 MB, or to folders such as <code>node_modules</code> and <code>target</code>;</li>
 <li>anything outside the project;</li>
 <li>a file you or another program changed since. ez leaves that file alone;</li>
 <li>what the session in another tab or window changed;</li>
@@ -76,7 +77,8 @@
 </ul>
 <h2 id="compact">Compact a long session</h2>
 <p>Every message, file and command output takes space in the model's context. The bar under the prompt shows how full it is, and <code>/context</code> shows what fills it.</p>
-<p>When the context is almost full, ez compacts the session automatically: the model writes a summary, the summary replaces the older messages in the context, and the turn continues. The most recent messages stay word for word. The full conversation stays on your screen and in the saved session.</p>
+<p>When the context is almost full, ez compacts the session automatically: the model writes a summary, the summary replaces the older messages in the context, and the turn continues. The most recent messages stay word for word. Your newest prompt always stays word for word, even when it alone is longer than the budget kept for recent messages; the older conversation is summarized instead. The full conversation stays on your screen and in the saved session.</p>
+<p>After compacting, the context bar and <code>/context</code> count the summary, which <code>/context</code> lists as <code>summary</code>.</p>
 <ul>
 <li>ez usually compacts when 75% to 90% of the context is used. The exact point depends on how long the model's replies can be and on the longest input the provider accepts.</li>
 <li>If a provider rejects a request because the conversation is too long, ez compacts the session and sends the request again.</li>

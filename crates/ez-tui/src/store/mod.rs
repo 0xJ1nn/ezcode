@@ -124,6 +124,12 @@ pub struct HitTarget {
 pub struct AppState {
     /// Active screen.
     pub screen: Screen,
+    /// Screen to go back to when an overlay closes; Home when it was opened from Home.
+    pub return_screen: Option<Screen>,
+    /// Scroll offset in rows for scrollable pages (Help, Usage, Doctor).
+    pub page_scroll: usize,
+    /// The selected queued message while the queue dock has keyboard focus.
+    pub queue_focus: Option<usize>,
     /// Active colour palette look.
     pub look: Look,
     /// Motion intensity preference.
@@ -236,6 +242,9 @@ impl AppState {
             mode_menu: None,
             default_mode: PermissionMode::Build,
             screen,
+            return_screen: None,
+            page_scroll: 0,
+            queue_focus: None,
             look: Look::Void,
             motion: Motion::Full,
             layout_mode: LayoutMode::Auto,
@@ -343,6 +352,29 @@ impl AppState {
             rect,
             target: target.into(),
         });
+    }
+
+    /// Shows `screen`, keeping Home as the place an overlay returns to.
+    pub fn open_screen(&mut self, screen: Screen) {
+        match screen {
+            Screen::Home | Screen::Session => self.return_screen = None,
+            _ if self.screen == Screen::Home => self.return_screen = Some(Screen::Home),
+            _ => {}
+        }
+        self.forget_typed_key();
+        self.screen = screen;
+        self.page_scroll = 0;
+        self.queue_focus = None;
+    }
+
+    /// Closes an overlay and goes back to where it was opened from.
+    pub fn go_back(&mut self) {
+        self.forget_typed_key();
+        let target = self.return_screen.take().unwrap_or(Screen::Session);
+        self.screen = target;
+        self.query.clear();
+        self.page_scroll = 0;
+        self.queue_focus = None;
     }
 
     /// Finds the topmost hit target containing `(col, row)`.

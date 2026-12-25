@@ -32,11 +32,15 @@ pub(crate) fn provider_label(name: &str) -> &str {
 /// Renders the Login and provider credential screen.
 pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
-    let keys = [
-        ("↑↓", "move", "key:move"),
-        ("⏎", "add key", ADD),
-        ("esc", "back", "key:back"),
-    ];
+    let keys = if state.login_editing {
+        [("⏎", "save", ADD), ("esc", "cancel", "key:back"), ("", "", "")]
+    } else {
+        [
+            ("↑↓", "move", "key:move"),
+            ("⏎", "add key", ADD),
+            ("esc", "back", "key:back"),
+        ]
+    };
     draw_keys(buf, area, &keys, state, pal);
     let page = Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(2));
     let providers = state.providers();

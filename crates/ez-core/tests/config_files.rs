@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ez_core::{Config, Look, PermissionMode, Setting};
+use ez_core::{Config, ConfigError, LayoutMode, Look, PermissionMode, Setting};
 
 struct Files {
     root: PathBuf,
@@ -112,4 +112,145 @@ fn a_linked_config_stays_a_link() {
     save(&Config::default(), Setting::Mouse(false), &files.user());
     assert!(std::fs::symlink_metadata(files.user()).is_ok_and(|meta| meta.is_symlink()));
     assert!(std::fs::read_to_string(&real).is_ok_and(|text| text.contains("mouse")));
+}
+
+struct Root(PathBuf);
+
+impl Root {
+    fn new(tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("ez-config-tree-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::create_dir_all(&root);
+        Self(root)
+    }
+
+    fn put(&self, path: &str, text: &str) {
+        let path = self.0.join(path);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        assert!(std::fs::write(path, text).is_ok());
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn project_config(cwd: &Path) -> Result<Config, ConfigError> {
+    Config::load(None, cwd).map(|loaded| loaded.config)
+}
+
+#[test]
+fn a_project_config_is_found_up_to_the_repository_top() {
+    let root = Root::new("nearest");
+    root.put("repo/.git/HEAD", "");
+    root.put("repo/.ez/config.jsonc", "{ \"look\": \"paper\", \"layout\": \"wide\" }");
+    root.put("repo/src/app/file.txt", "");
+    let from_sub = project_config(&root.0.join("repo/src/app"));
+    assert_eq!(from_sub.ok().map(|cfg| cfg.look), Some(Look::Paper));
+
+    root.put("repo/src/.ez/config.jsonc", "{ \"look\": \"term16\" }");
+    let nearest = project_config(&root.0.join("repo/src/app"));
+    assert_eq!(
+        nearest.ok().map(|cfg| (cfg.look, cfg.layout)),
+        Some((Look::Term16, LayoutMode::Auto)),
+        "the nearest config wins and the root one is not merged under it"
+    );
+
+    root.put("repo/src/app/.ez/config.jsonc", "{ \"look\": \"mono\" }");
+    let cwd = project_config(&root.0.join("repo/src/app"));
+    assert_eq!(cwd.ok().map(|cfg| cfg.look), Some(Look::Mono));
+}
+
+#[test]
+fn a_config_outside_the_repository_scope_is_not_read() {
+    let root = Root::new("scope");
+    root.put(".ez/config.jsonc", "{ \"look\": \"paper\" }");
+    root.put("repo/.git/HEAD", "");
+    root.put("repo/src/file.txt", "");
+    assert_eq!(
+        project_config(&root.0.join("repo/src")).ok().map(|cfg| cfg.look),
+        Some(Look::Void),
+        "the repository top is the end of the walk"
+    );
+
+    root.put("plain/nested/file.txt", "");
+    assert_eq!(
+        project_config(&root.0.join("plain/nested")).ok().map(|cfg| cfg.look),
+        Some(Look::Void),
+        "outside a repository only the folder itself counts"
+    );
+    root.put("plain/nested/.ez/config.jsonc", "{ \"look\": \"mono\" }");
+    assert_eq!(
+        project_config(&root.0.join("plain/nested")).ok().map(|cfg| cfg.look),
+        Some(Look::Mono)
+    );
+}
+
+#[test]
+fn a_git_file_also_marks_the_repository_top() {
+    let root = Root::new("gitfile");
+    root.put(".ez/config.jsonc", "{ \"look\": \"paper\" }");
+    root.put("checkout/.git", "gitdir: /somewhere/else\n");
+    root.put("checkout/.ez/config.jsonc", "{ \"look\": \"term16\" }");
+    root.put("checkout/sub/deep/file.txt", "");
+    assert_eq!(
+        project_config(&root.0.join("checkout/sub/deep"))
+            .ok()
+            .map(|cfg| cfg.look),
+        Some(Look::Term16)
+    );
+    root.put("other/.git", "gitdir: /somewhere/else\n");
+    root.put("other/sub/file.txt", "");
+    assert_eq!(
+        project_config(&root.0.join("other/sub")).ok().map(|cfg| cfg.look),
+        Some(Look::Void),
+        "a parent above the file's repository top is not read"
+    );
+}
+
+#[test]
+fn a_schema_key_loads_and_stays_in_the_file() {
+    let root = Root::new("schema");
+    let user = root.0.join("user.jsonc");
+    let original = "{\n  \"$schema\": \"https://example.test/ez.schema.json\",\n  \"look\": \"paper\"\n}\n";
+    assert!(std::fs::write(&user, original).is_ok());
+    let project = root.0.join("proj");
+    assert!(std::fs::create_dir_all(project.join(".ez")).is_ok());
+    assert!(
+        std::fs::write(
+            project.join(".ez/config.jsonc"),
+            "{ \"$schema\": \"https://example.test/ez.schema.json\", \"mouse\": false }"
+        )
+        .is_ok()
+    );
+    let loaded = Config::load(Some(&user), &project);
+    assert_eq!(
+        loaded
+            .as_ref()
+            .ok()
+            .map(|found| (found.config.look, found.config.mouse)),
+        Some((Look::Paper, false))
+    );
+    if let Ok(loaded) = loaded {
+        save(&loaded.config, Setting::Timestamps(false), &user);
+    }
+    let saved = std::fs::read_to_string(&user).unwrap_or_default();
+    assert!(
+        saved.contains("\"$schema\": \"https://example.test/ez.schema.json\""),
+        "{saved}"
+    );
+    assert!(saved.contains("\"timestamps\": false"), "{saved}");
+    assert_eq!(
+        Config::json_schema()["properties"]["$schema"]["type"].as_str(),
+        Some("string")
+    );
+
+    let bad = root.0.join("bad.jsonc");
+    assert!(std::fs::write(&bad, "{ \"$schema\": 1 }").is_ok());
+    let error = Config::load(Some(&bad), &project);
+    assert!(matches!(error, Err(ConfigError::Parse { .. })), "{error:?}");
 }

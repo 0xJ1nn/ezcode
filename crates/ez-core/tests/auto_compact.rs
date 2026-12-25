@@ -154,11 +154,31 @@ async fn a_turn_goes_on_after_compacting_and_a_call_keeps_its_result() {
         say(&mut session, "read", &model).await,
         TurnEnd::Done("done".to_owned())
     );
-    assert!(matches!(
-        session.messages.as_slice(),
-        [Message::User { .. }, Message::Model { calls, .. }, Message::Tool { call_id, .. }, Message::Model { .. }]
-            if calls[0].call_id == *call_id
-    ));
+    let kept = &session.messages;
+    assert!(
+        kept.iter()
+            .any(|message| matches!(message, Message::User { text } if text == "read")),
+        "the newest prompt stays word for word: {kept:?}"
+    );
+    let calls: Vec<&str> = kept
+        .iter()
+        .filter_map(|message| match message {
+            Message::Model { calls, .. } => calls.first().map(|call| call.call_id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let results: Vec<&str> = kept
+        .iter()
+        .filter_map(|message| match message {
+            Message::Tool { call_id, .. } => Some(call_id.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        calls.iter().any(|call_id| results.contains(call_id)),
+        "a kept tool call keeps its result: {kept:?}"
+    );
+    assert!(matches!(kept.last(), Some(Message::Model { .. })));
     let events = drain(&mut events);
     assert_eq!(messages_from_events(&events), session.messages);
     let idle = |event: &&Event| {
@@ -190,6 +210,11 @@ async fn a_request_the_provider_finds_too_long_is_sent_again_after_compacting() 
     let asked = model.asked();
     assert_eq!(asked.len(), 4);
     assert!(user(&asked[3][0]).ends_with("We met."));
+    assert!(
+        matches!(asked[3].last(), Some(Message::User { text }) if text == "next"),
+        "the newest prompt stays word for word even when the model size is unknown: {:?}",
+        asked[3]
+    );
 }
 
 #[tokio::test]
@@ -201,6 +226,66 @@ async fn a_conversation_that_stays_too_long_ends_the_turn() {
     let end = say(&mut session, "next", &model).await;
     assert!(matches!(end, TurnEnd::Failed(message) if message.contains("too long")));
     assert_eq!(model.asked().len(), 4);
+}
+
+#[tokio::test]
+async fn a_newest_prompt_too_long_to_keep_stays_word_for_word() {
+    let (mut session, _events) = open();
+    let model = Model::new(Some(1_000), vec![reply(1_000), text("old summed."), text("done")]);
+    say(&mut session, "first", &model).await;
+    let long = format!("{} MARKER", "x".repeat(4_000));
+    assert_eq!(say(&mut session, &long, &model).await, TurnEnd::Done("done".to_owned()));
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3, "the first request, the summary and the next request");
+    assert!(
+        matches!(asked[1].last(), Some(Message::User { text }) if text.contains("Sum up this conversation")),
+        "the summary was asked for"
+    );
+    assert!(
+        asked[2]
+            .iter()
+            .any(|message| matches!(message, Message::User { text } if *text == long)),
+        "the newest prompt is still word for word: {:?}",
+        asked[2]
+    );
+    assert!(user(&asked[2][0]).ends_with("old summed."));
+    assert!(
+        asked[2].iter().all(|message| user(message) != "first"),
+        "the old prompt was summarized"
+    );
+}
+
+#[tokio::test]
+async fn a_small_newest_prompt_stays_with_a_tool_result_larger_than_the_room() {
+    let (mut session, mut events) = open();
+    let model = Model::new(Some(1_000), vec![call(), text("We read."), text("done")]);
+    assert_eq!(
+        say(&mut session, "read", &model).await,
+        TurnEnd::Done("done".to_owned())
+    );
+    assert!(
+        session
+            .messages
+            .iter()
+            .any(|message| matches!(message, Message::User { text } if text == "read")),
+        "the small newest prompt stays word for word: {:?}",
+        session.messages
+    );
+    assert_eq!(messages_from_events(&drain(&mut events)), session.messages);
+}
+
+#[tokio::test]
+async fn a_long_prompt_with_only_a_little_history_is_not_summarized() {
+    let (mut session, _events) = open();
+    let model = Model::new(Some(1_000), vec![reply(100), text("done")]);
+    say(&mut session, "first", &model).await;
+    let long = "y".repeat(4_000);
+    assert_eq!(say(&mut session, &long, &model).await, TurnEnd::Done("done".to_owned()));
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2, "nothing worth summarizing, so no summary request");
+    assert_eq!(user(&asked[1][0]), "first");
+    assert!(matches!(&asked[1][1], Message::Model { .. }));
+    assert!(matches!(asked[1].last(), Some(Message::User { text }) if *text == long));
 }
 
 #[tokio::test]

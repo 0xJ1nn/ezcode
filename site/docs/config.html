@@ -34,7 +34,7 @@
 <tr><td><code>~/.config/ezcode/config.jsonc</code></td><td>You, in every project</td></tr>
 <tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
-<p>Both are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments.</p>
+<p>A project's <code>.ez/config.jsonc</code> is found from the folder where you start ez up to the top of the repository, marked by <code>.git</code> as a folder or a file. The nearest file wins. Outside a repository, only the folder you start in is checked. Both files are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments and any <code>$schema</code> line.</p>
 <p>A project cannot set <code>base_url</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it can change <code>permissions.mode</code> only to <code>ask</code>. Its <code>permissions.deny</code> rules are added to yours. ez says so when it ignores something.</p>
 
 <h2 id="example">An example</h2>
@@ -55,7 +55,7 @@
 <tr><td><code>provider</code></td><td>A name from <a href="/docs/models">Models</a>, or your own with <code>base_url</code></td><td>None</td></tr>
 <tr><td><code>model</code></td><td>The model's id at that provider</td><td>None</td></tr>
 <tr><td><code>base_url</code></td><td>Address of the server</td><td>The provider's own</td></tr>
-<tr><td><code>context_window</code></td><td>Tokens the model can hold</td><td>From the model list</td></tr>
+<tr><td><code>context_window</code></td><td>Tokens the model can hold. A value set here wins over the model list</td><td>From the model list</td></tr>
 <tr><td><code>effort</code></td><td><code>off</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td><td><code>medium</code></td></tr>
 <tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code>, <code>bypass</code></td><td><code>build</code></td></tr>
 <tr><td><code>permissions.sandbox</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
@@ -99,7 +99,7 @@
 </tbody></table></div>
 
 <h2 id="schema">Schema</h2>
-<p><code>ez schema</code> prints a JSON Schema that editors can use to complete and check the file.</p>
+<p><code>ez schema</code> prints a JSON Schema that editors can use to complete and check the file. Both configuration files can name it with a <code>$schema</code> string, which ez accepts, keeps when it saves a setting and includes in <code>ez schema</code> output. A non-string <code>$schema</code> is an error.</p>
 </article>
 </main>
 <nav id="toc" aria-label="On this page"></nav>

@@ -96,12 +96,19 @@ impl AppState {
         }
     }
 
+    /// Closes the key entry form and drops what was typed in it.
+    pub(crate) fn forget_typed_key(&mut self) {
+        self.login_input.clear();
+        self.login_editing = false;
+        self.key_awaited = false;
+    }
+
     /// Asks for the key a session needs. Whoever is busy elsewhere finds the reason in the session instead.
     pub fn needs_key(&mut self, session_id: String, provider: &str, message: String) {
         let place = self.providers().iter().position(|(name, _)| name == provider);
         match place {
             Some(place) if self.view.id == session_id && self.screen == Screen::Session => {
-                self.screen = Screen::Login;
+                self.open_screen(Screen::Login);
                 self.selected = place;
                 self.login_input.clear();
                 self.login_editing = true;
@@ -135,7 +142,7 @@ impl AppState {
         }
         let hint = Some("your message waits in the prompt".to_owned());
         self.toast = Some(("pick a model first".to_owned(), hint, false));
-        self.screen = Screen::Models;
+        self.open_screen(Screen::Models);
         self.tab = 0;
         self.selected = 0;
         self.query.clear();

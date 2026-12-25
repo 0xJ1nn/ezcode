@@ -1,24 +1,24 @@
  ◧   ›ez   demo                                                               ◨ 
  ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
-╭│                                                                            │╮
-││  Commands   Shortcuts                                                      ││
-││                                                                            ││
-││ typing                                                                     ││
-││ ⏎         send                                                             ││
-││ ⇧⏎        new line                                                         ││
-││ ↑ ↓       earlier prompts                                                  ││
-││ tab       complete a command                                               ││
-││                                                                            ││
-││ working                                                                    ││
-││ esc       stop                                                             ││
-││ esc esc   rewind to a turn                                                 ││
-││ ⇧⇥        next mode: Ask, Build, Auto, Bypass                              ││
-││ alt+⏎     steer the turn, or queue                                         ││
-││ ^g        steer it now                                                     ││
-││                                                                            ││
-││ starting a prompt with                                                     ││
-╰│ /         commands                                                         │╯
-╭│ @         a file                                                           │╮
-││                                                                            ││
-╰╰────────────────────────────────────────────────────────────────────────────╯╯
+ │                                                                            │ 
+ │  Commands   Shortcuts                                                      │ 
+ │                                                                            │ 
+ │ typing                                                                     │ 
+ │ ⏎           send                                                           │ 
+ │ ⇧⏎          new line                                                       │ 
+ │ ↑ ↓         earlier prompts                                                │ 
+ │ tab         complete a command                                             │ 
+ │ ^a / ^e     start or end of the line                                       │ 
+ │ ^w          delete the word before                                         │ 
+ │ ^u          clear the line                                                 │ 
+ │                                                                            │ 
+ │ working                                                                    │ 
+ │ esc         stop                                                           │ 
+ │ esc esc     rewind to a turn                                               │ 
+ │ ⇧⇥          next mode: Ask, Build, Auto, Bypass                            │ 
+ │ alt+⏎       steer the turn, or queue                                       │ 
+ │ ^g          steer it now                                                   │ 
+ │ alt+q       queue actions: steer, edit, drop                               │ 
+ │ ↓ 38 more                                                                  │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
                                                             / commands   ? help 

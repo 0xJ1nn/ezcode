@@ -5,6 +5,7 @@ use ratatui::layout::Rect;
 
 use crate::commands::{CommandId, find_slash, slash_matches};
 use crate::prompt::popup::{self, Popup};
+use crate::prompt::wrap::cells;
 use crate::store::AppState;
 use crate::theme::{Hue, Palette};
 
@@ -81,7 +82,7 @@ pub(super) fn draw(buf: &mut Buffer, prompt: Rect, state: &mut AppState, pal: Pa
     if found.is_empty() {
         return;
     }
-    let longest = found.iter().map(|entry| entry.name.chars().count()).max().unwrap_or(0);
+    let longest = found.iter().map(|entry| cells(entry.name)).max().unwrap_or(0);
     let popup = Popup {
         title: "commands",
         hue: Hue::Vio,

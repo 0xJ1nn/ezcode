@@ -50,10 +50,22 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
                 let kept = events[..at].iter().position(|event| starts(event, message_id));
                 out = messages_from_events(&events[..kept.unwrap_or(at)]);
             }
-            Event::SessionCompacted { summary, kept, .. } => {
+            Event::SessionCompacted {
+                summary,
+                kept,
+                prompt,
+                prompt_images,
+                ..
+            } => {
                 reply.close(&mut out);
-                let kept = out.len().saturating_sub(*kept as usize);
-                out.splice(..kept, [summary_message(summary)]);
+                let tail = out.split_off(out.len().saturating_sub(*kept as usize));
+                out.clear();
+                out.push(summary_message(summary));
+                if let Some(prompt) = prompt {
+                    out.push(Message::User { text: prompt.clone() });
+                    out.extend(prompt_images.iter().cloned().map(Message::Image));
+                }
+                out.extend(tail);
             }
             Event::SessionStarted { .. }
             | Event::ThinkingDelta { .. }

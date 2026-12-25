@@ -4,6 +4,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::put_str;
+use crate::prompt::wrap::cells;
 use crate::styles::DrawCtx;
 use crate::styles::bar::{BarLook, Dial};
 use crate::theme::{Hue, Palette};
@@ -30,7 +31,7 @@ impl BarLook for Chips {
     fn dial_rects(&self, mut x: u16, y: u16, dials: &[Dial], _width: u16) -> Vec<(Rect, &'static str)> {
         let mut rects = Vec::new();
         for dial in dials {
-            let width = dial.label.chars().count() as u16 + 5;
+            let width = cells(&dial.label) as u16 + 5;
             rects.push((Rect::new(x, y, width, 1), dial.id));
             x += width;
         }

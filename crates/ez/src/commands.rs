@@ -9,6 +9,8 @@ use ez_core::secrets::{KeychainStore, SecretStore};
 use ez_tools::Environment;
 use ez_tui::theme::Capabilities;
 
+use crate::output;
+
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
 pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, String)> {
     let caps = Capabilities::detect();
@@ -117,19 +119,36 @@ fn flag(ok: bool) -> &'static str {
     if ok { "pass" } else { "warn" }
 }
 
+/// Whether a doctor report had any failing row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoctorOutcome {
+    /// Every row passed or warned.
+    Healthy,
+    /// At least one row failed.
+    Failed,
+}
+
 /// Prints a formatted `ez doctor` report to stdout.
-pub fn print_doctor(cwd: &Path) -> Result<()> {
+pub fn print_doctor(cwd: &Path) -> Result<DoctorOutcome> {
+    let mut failed = false;
     for (group, name, status, detail) in collect_doctor_rows(cwd) {
         let mark = match status {
             "pass" => "OK",
             "warn" => "WARN",
-            _ => "FAIL",
+            _ => {
+                failed = true;
+                "FAIL"
+            }
         };
         if detail.is_empty() {
-            println!("{group:<10} {mark:<4} {name}");
+            output::line(&format!("{group:<10} {mark:<4} {name}"))?;
         } else {
-            println!("{group:<10} {mark:<4} {name:<20} {detail}");
+            output::line(&format!("{group:<10} {mark:<4} {name:<20} {detail}"))?;
         }
     }
-    Ok(())
+    Ok(if failed {
+        DoctorOutcome::Failed
+    } else {
+        DoctorOutcome::Healthy
+    })
 }

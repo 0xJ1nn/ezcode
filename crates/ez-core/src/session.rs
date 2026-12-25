@@ -114,9 +114,10 @@ impl Session {
                 text: setup.system_prompt,
             });
         }
-        let checkpoints = setup.log.as_ref().map_or_else(CheckpointStore::default, |log| {
-            CheckpointStore::open(log.files_dir(&setup.id))
-        });
+        let checkpoints = match &setup.log {
+            Some(log) if crate::session_log::valid_id(&setup.id) => CheckpointStore::open(log.files_dir(&setup.id)),
+            _ => CheckpointStore::default(),
+        };
         Self {
             id: setup.id,
             cwd: setup.cwd,

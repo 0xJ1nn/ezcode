@@ -46,7 +46,35 @@ pub fn draw_sessions(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pa
         let y = inner.y + inner.height / 2;
         put_center(buf, inner.x, inner.width, y, &[(words, pal.ink())]);
         if side > 0 {
-            Pane::new(Hue::Acc, &[]).draw(buf, Rect::new(left.right(), page.y, side, page.height), pal);
+            let place = Rect::new(left.right(), page.y, side, page.height);
+            let detail = Pane::new(Hue::Acc, &[]).draw(buf, place, pal);
+            if state.sessions.is_empty() {
+                put_center(
+                    buf,
+                    detail.x,
+                    detail.width,
+                    detail.y + detail.height / 2,
+                    &[(words, pal.dim())],
+                );
+            } else {
+                put_center(
+                    buf,
+                    detail.x,
+                    detail.width,
+                    detail.y + detail.height / 2,
+                    &[(words, pal.dim())],
+                );
+                let hint = "Try a different search.";
+                if detail.height > 3 {
+                    put_center(
+                        buf,
+                        detail.x,
+                        detail.width,
+                        detail.y + detail.height / 2 + 1,
+                        &[(hint, pal.line())],
+                    );
+                }
+            }
         }
         return;
     };

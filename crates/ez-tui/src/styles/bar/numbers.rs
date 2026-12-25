@@ -4,6 +4,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::kit::{fmt_percent, fmt_short, gauge, put_str};
+use crate::prompt::wrap::cells;
 use crate::store::AppState;
 use crate::styles::DrawCtx;
 use crate::theme::Hue;
@@ -28,7 +29,7 @@ pub(super) fn draw(ctx: &mut DrawCtx, state: &AppState, y: u16, from: u16) -> Ve
     let mut x = edge.saturating_sub(width(&parts) as u16).max(from);
     let mut hits = Vec::new();
     for (text, style, target) in parts {
-        let len = text.chars().count() as u16;
+        let len = cells(&text) as u16;
         put_str(ctx.buf, x, y, len, &text, style);
         if let Some(target) = target {
             hits.push((Rect::new(x, y, len, 1), target));
@@ -39,7 +40,7 @@ pub(super) fn draw(ctx: &mut DrawCtx, state: &AppState, y: u16, from: u16) -> Ve
 }
 
 fn width(parts: &[Part]) -> usize {
-    parts.iter().map(|(text, ..)| text.chars().count()).sum()
+    parts.iter().map(|(text, ..)| cells(text)).sum()
 }
 
 fn build(ctx: &DrawCtx, state: &AppState, level: u8) -> Vec<Part> {

@@ -245,6 +245,12 @@ pub enum Event {
         /// How many of the last messages it still has word for word, after the summary.
         #[serde(default)]
         kept: u64,
+        /// The newest prompt kept word for word before those last messages, when it was not among them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt: Option<String>,
+        /// Images that belonged to that kept prompt.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        prompt_images: Vec<Arc<Image>>,
     },
     /// The session talks to another model from its next request on.
     #[serde(rename = "model.switched")]

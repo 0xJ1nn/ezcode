@@ -5,11 +5,12 @@ use ez_motion::loaders::braille;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::lines::Segs;
+use crate::prompt::wrap::{cells, graphemes};
 use crate::theme::Palette;
 
-/// Total character width of styled runs.
+/// Total display width of styled runs.
 pub fn seg_len(segs: &[(String, Style)]) -> usize {
-    segs.iter().map(|(text, _)| text.chars().count()).sum()
+    segs.iter().map(|(text, _)| cells(text)).sum()
 }
 
 /// Left and right runs on one line, with a gap of at least one cell between them.
@@ -20,30 +21,46 @@ pub fn lr(mut left: Segs, right: Segs, width: usize, pal: Palette) -> Segs {
     left
 }
 
-/// Clips text to `n` characters, adding an ellipsis when it does not fit.
+/// Clips text to `n` terminal cells, adding an ellipsis when it does not fit.
 pub fn clip(text: &str, n: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= n {
-        text.to_owned()
-    } else if n < 2 {
-        String::new()
-    } else {
-        let mut out: String = chars[..n - 1].iter().collect();
-        out.push('…');
-        out
+    if cells(text) <= n {
+        return text.to_owned();
     }
+    if n < 2 {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for (glyph, width) in graphemes(text) {
+        if used + width > n - 1 {
+            break;
+        }
+        out.push_str(glyph);
+        used += width;
+    }
+    out.push('…');
+    out
 }
 
-/// Pads or truncates text to exactly `n` characters.
+/// Pads or truncates text to exactly `n` terminal cells.
 pub fn pad(text: &str, n: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() >= n {
-        chars[..n].iter().collect()
-    } else {
-        let mut out = text.to_owned();
-        out.push_str(&" ".repeat(n - chars.len()));
-        out
+    let width = cells(text);
+    if width >= n {
+        let mut out = String::new();
+        let mut used = 0;
+        for (glyph, glyph_width) in graphemes(text) {
+            if used + glyph_width > n {
+                break;
+            }
+            out.push_str(glyph);
+            used += glyph_width;
+        }
+        out.push_str(&" ".repeat(n.saturating_sub(used)));
+        return out;
     }
+    let mut out = text.to_owned();
+    out.push_str(&" ".repeat(n - width));
+    out
 }
 
 /// Formats a token count with a `k` suffix from 1000 up.

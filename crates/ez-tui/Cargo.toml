@@ -15,7 +15,7 @@ ez-protocol = { path = "../ez-protocol" }
 ratatui = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio = { workspace = true, features = ["rt", "signal", "sync", "time"] }
 
 [lints]
 workspace = true

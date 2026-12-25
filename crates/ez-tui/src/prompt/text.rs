@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::prompt::PromptLayout;
-use crate::prompt::wrap::char_width;
+use crate::prompt::wrap::graphemes;
 use crate::theme::Palette;
 
 /// Paints into the prompt's text area and never outside it.
@@ -27,28 +27,29 @@ impl Painter<'_> {
                 break;
             };
             let y = self.area.y + visible as u16;
-            let chars: Vec<char> = line.chars().collect();
             let tokens = lay.tokens.get(*start..).unwrap_or_default();
-            self.line(y, &chars, tokens, &mut tags);
+            self.line(y, line, tokens, &mut tags);
             if index == lay.wrapped.row {
-                self.caret(y, lay.wrapped.col as u16, &chars);
+                self.caret(y, lay.wrapped.col as u16, line);
             }
         }
         tags
     }
 
-    fn line(&mut self, y: u16, chars: &[char], tokens: &[Option<char>], tags: &mut Vec<(Rect, char)>) {
-        let named = names(chars);
+    fn line(&mut self, y: u16, line: &str, tokens: &[Option<char>], tags: &mut Vec<(Rect, char)>) {
+        let chars: Vec<char> = line.chars().collect();
+        let named = names(&chars);
         let mut x = self.area.x;
-        for (index, ch) in chars.iter().enumerate() {
-            let width = char_width(*ch).max(1) as u16;
-            let token = tokens.get(index).copied().flatten();
+        let mut at = 0usize;
+        for (glyph, width) in graphemes(line) {
+            let width = width.max(1) as u16;
+            let token = tokens.get(at).copied().flatten();
             let style = match token {
                 Some(_) => self.pal.cyan().bg(self.pal.s3),
-                None if named[index] => self.pal.cyan(),
+                None if named.get(at).copied().unwrap_or(false) => self.pal.cyan(),
                 None => self.pal.ink(),
             };
-            self.cell(x, y, *ch, width, style);
+            self.cell(x, y, glyph, width, style);
             if let Some(token) = token {
                 match tags.last_mut() {
                     Some((rect, last)) if *last == token && rect.y == y && rect.right() == x => rect.width += width,
@@ -56,32 +57,36 @@ impl Painter<'_> {
                 }
             }
             x = x.saturating_add(width);
+            at += glyph.chars().count();
         }
     }
 
     /// The caret: a bar where nothing is written, the character itself reversed where something is.
-    fn caret(&mut self, y: u16, column: u16, chars: &[char]) {
+    fn caret(&mut self, y: u16, column: u16, line: &str) {
         let mut at = 0u16;
-        let under = chars.iter().find(|ch| {
-            let here = at == column;
-            at += char_width(**ch).max(1) as u16;
-            here
-        });
+        let mut under = None;
+        for (glyph, width) in graphemes(line) {
+            if at == column {
+                under = Some((glyph, width.max(1) as u16));
+                break;
+            }
+            at = at.saturating_add(width as u16);
+        }
         let x = self.area.x.saturating_add(column);
         match under {
-            Some(ch) if !ch.is_whitespace() => {
-                self.cell(x, y, *ch, char_width(*ch).max(1) as u16, self.pal.acc_rev());
+            Some((glyph, width)) if !glyph.trim().is_empty() => {
+                self.cell(x, y, glyph, width, self.pal.acc_rev());
             }
-            _ => self.cell(x, y, '▌', 1, self.pal.acc()),
+            _ => self.cell(x, y, "▌", 1, self.pal.acc()),
         }
     }
 
-    fn cell(&mut self, x: u16, y: u16, ch: char, width: u16, style: Style) {
+    fn cell(&mut self, x: u16, y: u16, glyph: &str, width: u16, style: Style) {
         for step in 0..width {
             if x + step < self.area.right()
                 && let Some(cell) = self.buf.cell_mut((x + step, y))
             {
-                cell.set_char(if step == 0 { ch } else { ' ' }).set_style(style);
+                cell.set_symbol(if step == 0 { glyph } else { " " }).set_style(style);
             }
         }
     }
