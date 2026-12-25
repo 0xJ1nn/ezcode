@@ -4,8 +4,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{Pane, put_str, select_row, wash};
+use crate::kit::{Pane, clip, put_str, select_row, wash};
 use crate::preferences::PREFERENCES;
+use crate::prompt::wrap::cells;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{ELEMENTS, Element};
@@ -70,7 +71,8 @@ fn draw_preferences(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         put_str(buf, inner.x + VALUES, y, room, value, pal.acc_bold());
         if step > 1 {
             let room = inner.width.saturating_sub(2);
-            put_str(buf, inner.x + 1, y + 1, room, preference.note, pal.dim());
+            let note = clip(preference.note, usize::from(room));
+            put_str(buf, inner.x + 1, y + 1, room, &note, pal.dim());
         }
         let row = Rect::new(inner.x, y, inner.width, step.min(2));
         state.add_hit(row, format!("setting:{index}"));
@@ -145,7 +147,7 @@ fn draw_element_choice(
     put_str(buf, inner.x + 1, y, 14, element.name(), name);
     for (position, (label, _)) in options.iter().enumerate() {
         let text = format!(" {label} ");
-        let width = text.chars().count() as u16;
+        let width = cells(&text) as u16;
         if x + width >= inner.right() && y + 1 < inner.bottom() {
             x = left;
             y += 1;
@@ -165,7 +167,8 @@ fn draw_element_choice(
     {
         y += 1;
         let room = inner.right().saturating_sub(left + 1);
-        put_str(buf, left + 1, y, room, note, pal.dim());
+        let note = clip(note, usize::from(room));
+        put_str(buf, left + 1, y, room, &note, pal.dim());
     }
     y
 }

@@ -1,0 +1,75 @@
+//! Writing to the terminal without panicking when the reader has gone away.
+
+use std::io::{self, Write};
+
+use anyhow::Error;
+
+/// Writes one line of text to stdout.
+pub(crate) fn line(text: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{text}")?;
+    out.flush()
+}
+
+/// Writes text to stdout without adding a newline.
+pub(crate) fn text(text: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    out.flush()
+}
+
+/// Flushes stdout, such as before reading an answer from the user.
+pub(crate) fn flush() -> io::Result<()> {
+    io::stdout().lock().flush()
+}
+
+/// Writes one line to stderr, ignoring a closed or broken error stream too.
+pub(crate) fn error_line(text: &str) {
+    let mut err = io::stderr().lock();
+    let _ = err.write_all(text.as_bytes());
+    let _ = err.write_all(b"\n");
+    let _ = err.flush();
+}
+
+/// Whether an error came from a reader that closed its end of a pipe. A network error can have the same cause
+/// deeper down, and is one to report.
+pub(crate) fn is_broken_pipe(error: &Error) -> bool {
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|io| io.kind() == io::ErrorKind::BrokenPipe)
+}
+
+/// The general `ez --help` text.
+pub(crate) const HELP_GENERAL: &str = "ez — open-source AI coding CLI built in Rust\n\nUsage:\n  ez [options]                        Open the full-screen terminal UI\n  ez -p [options] [--] [prompt...]    Run one turn headlessly and print text\n  ez --json [options] [--] [prompt...]\n                                      Run one turn headlessly and stream JSONL events\n  ez doctor                           Check terminal, config, keychain, and tools\n  ez setup                            Open setup\n  ez import [--dry-run] [--yes]       Import slash commands of other coding tools, or list them\n  ez update                           Install the newest release\n  ez server [stop|run]                 Show the background server's status, stop it, or start it\n  ez schema                           Print the config.jsonc JSON Schema\n\n  A prompt is the positional words joined by spaces, or standard input when no\n  words are given and standard input is not a terminal. Use -- before a prompt\n  that starts with a hyphen. Value options also accept --option=value.\n\nOptions:\n  -p, --print                         Print one headless reply as text\n  --json                              Stream one headless turn as JSONL events\n  -m, --model <provider/id|id>        Override model; a bare id keeps the configured provider\n  --base-url <url>                    Address for this run's model provider\n  --key-env <NAME>                    Environment variable that holds this run's key\n  --mode <ask|build|auto|bypass>      Override permission mode\n  --effort <off|low|medium|high|xhigh|max>\n                                      How hard the model thinks (medium unless changed)\n  --layout <auto|compact|wide>        Override adaptive layout\n  --look <void|paper|mono|term16>     Override colour look\n  --motion <full|calm|off>            Override loader motion\n  -r, --resume <session-id>           Resume an earlier session\n  --no-session                        Do not save this headless session\n  --no-mouse                          Disable terminal mouse capture\n  -y, --yes                           Allow trusted actions once in headless mode and import\n  -V, --version                       Print version\n  -h, --help                          Print this help\n";
+
+/// Help for `ez doctor`.
+pub(crate) const HELP_DOCTOR: &str =
+    "Usage:\n  ez doctor\n\nCheck terminal, config, keychain, git, and provider keys. Exits 1 if any row fails.\n";
+/// Help for `ez setup`.
+pub(crate) const HELP_SETUP: &str = "Usage:\n  ez setup [options]\n\nOpen the guided setup screen at its first step. The steps are Provider, Model, Look, Permissions, Motion and Ready. Needs a terminal.\n";
+/// Help for `ez import`.
+pub(crate) const HELP_IMPORT: &str = "Usage:\n  ez import [--dry-run] [--yes]\n\nBring slash commands from Claude Code, Codex, opencode and Cursor over as ez skills.\n--dry-run lists them without writing; --yes imports without asking.\n";
+/// Help for `ez update`.
+pub(crate) const HELP_UPDATE: &str =
+    "Usage:\n  ez update\n\nInstall the newest release in place of the running program.\n";
+/// Help for `ez server`.
+pub(crate) const HELP_SERVER: &str =
+    "Usage:\n  ez server [stop|run]\n\nShow the background server's status, stop it, or run it in the foreground.\n";
+/// Help for `ez schema`.
+pub(crate) const HELP_SCHEMA: &str = "Usage:\n  ez schema\n\nPrint the JSON Schema for config.jsonc.\n";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reader_that_left_is_told_apart_from_a_network_that_broke() {
+        let broken = || io::Error::from(io::ErrorKind::BrokenPipe);
+        assert!(is_broken_pipe(&Error::from(broken())));
+        assert!(is_broken_pipe(&Error::from(broken()).context("cannot print")));
+        let network = io::Error::new(io::ErrorKind::ConnectionAborted, broken());
+        assert!(!is_broken_pipe(
+            &Error::from(network).context("cannot reach the provider")
+        ));
+    }
+}

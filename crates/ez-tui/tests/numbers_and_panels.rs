@@ -90,9 +90,30 @@ fn nothing_is_claimed_before_the_first_reply_or_about_an_unknown_model() {
     assert!(known.contains("10% 4.2k   75% cache"), "{known}");
 }
 
+/// Puts the model of `session("anthropic", ..)` in the list, which starts empty.
+fn list_the_model(state: &mut AppState) {
+    state.catalog.merge(vec![ModelEntry {
+        provider: "anthropic".to_owned(),
+        id: "claude-sonnet-5-5".to_owned(),
+        label: "Claude Sonnet 5.5".to_owned(),
+        context_window: 1_000_000,
+        input_per_million: Some(2.0),
+        output_per_million: Some(10.0),
+        cache_read_per_million: Some(0.1),
+        cache_write_per_million: Some(2.5),
+        local: false,
+        supports_tools: true,
+        max_input: None,
+        reads_images: None,
+        max_output: Some(128_000),
+        thinks: ez_models::Thinks::default(),
+    }]);
+}
+
 #[test]
 fn context_is_the_last_reply_and_cost_is_all_of_them() {
     let mut state = session("anthropic", "claude-sonnet-5-5");
+    list_the_model(&mut state);
     replied(&mut state, 1_000, 0, 1_000);
     let first = state.view.cost_usd;
     replied(&mut state, 100, 2_000, 100);
@@ -108,15 +129,24 @@ fn context_is_the_last_reply_and_cost_is_all_of_them() {
 }
 
 #[test]
-fn after_compacting_the_context_is_not_known_until_the_next_reply() {
+fn after_compacting_the_context_shows_the_summary_until_the_next_reply() {
     let mut state = session("anthropic", "claude-sonnet-5-5");
+    list_the_model(&mut state);
     replied(&mut state, 900_000, 0, 1_000);
+    let summary = "We counted.";
     state.apply_event(Event::SessionCompacted {
         session_id: "s-1".to_owned(),
-        summary: "We counted.".to_owned(),
+        summary: summary.to_owned(),
         kept: 0,
+        prompt: None,
+        prompt_images: Vec::new(),
     });
-    assert_eq!(state.context_share(), None);
+    let tokens = (summary.len() as u64).div_ceil(4);
+    assert_eq!(
+        (state.view.context_summary_tokens, state.view.context_tokens),
+        (tokens, tokens)
+    );
+    assert!(state.context_share().is_some());
     replied(&mut state, 10_000, 0, 0);
     assert_eq!(state.view.context_tokens, 10_000);
 }

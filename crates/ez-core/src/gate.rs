@@ -23,6 +23,16 @@ pub enum ApprovalReply {
 pub trait ApprovalGate: Send + Sync {
     /// Requests a decision from the active surface (`ez-tui` prompt or CLI flag).
     fn approve(&self, question: &Question) -> impl std::future::Future<Output = ApprovalReply> + Send;
+
+    /// Whether `approve` waits for the user's answer. A gate that decides by itself returns false.
+    fn asks_user(&self) -> bool {
+        true
+    }
+
+    /// What the model is told when this gate refused an action on `target`.
+    fn denial(&self, target: &str) -> String {
+        format!("the user said no to {target}")
+    }
 }
 
 /// Default gate that automatically denies any action needing approval (used in headless mode).
@@ -32,6 +42,14 @@ pub struct DenyAllGate;
 impl ApprovalGate for DenyAllGate {
     async fn approve(&self, _question: &Question) -> ApprovalReply {
         ApprovalReply::Deny
+    }
+
+    fn asks_user(&self) -> bool {
+        false
+    }
+
+    fn denial(&self, target: &str) -> String {
+        format!("not run: headless mode cannot ask for approval (pass --yes to allow trusted actions): {target}")
     }
 }
 
@@ -46,5 +64,33 @@ impl ApprovalGate for AllowTrustedGate {
         } else {
             ApprovalReply::AllowOnce
         }
+    }
+
+    fn asks_user(&self) -> bool {
+        false
+    }
+
+    fn denial(&self, target: &str) -> String {
+        format!("not run: the user must approve {target} (untrusted after a web page or protected path)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AllowTrustedGate, ApprovalGate, DenyAllGate};
+
+    #[test]
+    fn a_gate_that_decides_by_itself_does_not_claim_the_user_answered() {
+        assert!(!DenyAllGate.asks_user());
+        assert!(!AllowTrustedGate.asks_user());
+        let blind = DenyAllGate.denial("npm install");
+        assert!(blind.contains("headless mode cannot ask for approval"), "{blind}");
+        assert!(blind.contains("npm install") && blind.contains("--yes"), "{blind}");
+        let untrusted = AllowTrustedGate.denial("read .env");
+        assert!(untrusted.contains("the user must approve"), "{untrusted}");
+        assert!(
+            untrusted.contains("read .env") && untrusted.contains("untrusted"),
+            "{untrusted}"
+        );
     }
 }

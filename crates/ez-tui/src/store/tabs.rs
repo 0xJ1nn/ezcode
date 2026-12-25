@@ -1,6 +1,6 @@
 //! The open sessions, one per tab. The one on screen is `AppState::view`; the rest wait here.
 
-use crate::store::{AppState, SessionView};
+use crate::store::{AppState, Screen, SessionView};
 
 /// The sessions behind the one on screen, in tab order.
 #[derive(Debug, Clone, Default)]
@@ -19,6 +19,15 @@ impl Tabs {
 
     pub(super) fn hidden_mut(&mut self) -> impl Iterator<Item = &mut SessionView> {
         self.before.iter_mut().chain(&mut self.after)
+    }
+
+    /// Removes a hidden session with this id.
+    pub(super) fn remove(&mut self, id: &str) -> Option<SessionView> {
+        if let Some(at) = self.before.iter().position(|view| view.id == id) {
+            return Some(self.before.remove(at));
+        }
+        let at = self.after.iter().position(|view| view.id == id)?;
+        Some(self.after.remove(at))
     }
 }
 
@@ -50,12 +59,35 @@ impl AppState {
             self.tabs.before.push(shown);
         }
         self.view.done_unseen = false;
+        self.queue_focus = None;
+    }
+
+    /// Moves to the next open tab, wrapping around. Does nothing with only one tab.
+    pub fn next_tab(&mut self) {
+        self.cycle_tab(1);
+    }
+
+    /// Moves to the previous open tab, wrapping around. Does nothing with only one tab.
+    pub fn previous_tab(&mut self) {
+        self.cycle_tab(-1);
+    }
+
+    fn cycle_tab(&mut self, step: isize) {
+        let count = self.sessions_open().count();
+        if count < 2 {
+            return;
+        }
+        let current = self.tabs.current() as isize;
+        let next = (current + step + count as isize) as usize % count;
+        self.show_tab(next);
+        self.open_screen(Screen::Session);
     }
 
     /// Opens a session in a new last tab and shows it. A tab nobody has used is taken over.
     pub fn open_tab(&mut self, view: SessionView) {
         if self.view.is_empty() && self.view.input.is_empty() {
             self.view = view;
+            self.queue_focus = None;
             return;
         }
         self.tabs.after.push(view);

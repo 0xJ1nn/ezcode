@@ -6,6 +6,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::kit::{Beam, Travel, age, clip, put_right, put_str, select_row, tilde};
+use crate::prompt::wrap::cells;
 use crate::store::{AppState, SavedSession};
 use crate::styles::tabs::mark;
 use crate::theme::{Hue, Palette};
@@ -43,7 +44,7 @@ pub(super) fn draw_row(
         Detail::Folder => vec![(format!("{folder}  "), pal.line())],
     };
     meta.push((when.0, when.1));
-    let used: usize = meta.iter().map(|(text, _)| text.chars().count()).sum();
+    let used: usize = meta.iter().map(|(text, _)| cells(text)).sum();
     let room = usize::from(row.width).saturating_sub(used + 5);
     let ink = if picked { pal.ink_bold() } else { pal.text() };
     let end = put_str(buf, row.x + 3, row.y, row.width, &clip(&saved.title, room), ink);
@@ -97,7 +98,7 @@ pub(super) fn draw_row_pair(
     }
     put_str(buf, row.x + 1, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
     let when = standing(state, saved, pal);
-    let room = usize::from(row.width).saturating_sub(when.0.chars().count() + 6);
+    let room = usize::from(row.width).saturating_sub(cells(&when.0) + 6);
     let ink = if picked { pal.ink_bold() } else { pal.text() };
     put_str(buf, row.x + 3, row.y, row.width, &clip(&saved.title, room), ink);
     put_right(buf, right, row.y, &[when]);
@@ -106,7 +107,7 @@ pub(super) fn draw_row_pair(
     } else {
         format!("{} turns", saved.turns)
     };
-    let room = usize::from(row.width).saturating_sub(turns.chars().count() + 6);
+    let room = usize::from(row.width).saturating_sub(cells(&turns) + 6);
     let about = clip(&format!("{}  {}", tilde(&saved.folder), saved.model), room);
     put_str(buf, row.x + 3, row.y + 1, row.width, &about, pal.dim());
     put_right(buf, right, row.y + 1, &[(turns, pal.dim())]);

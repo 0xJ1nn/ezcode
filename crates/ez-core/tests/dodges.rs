@@ -166,13 +166,18 @@ fn a_link_is_the_file_it_leads_to() {
 fn build_asks_before_it_changes_what_runs_later() {
     let build = PermissionRules::default();
     let project = Path::new("/tmp/project");
+    for path in ["./x/../.git/config", ".GIT/config", "sub/.envrc"] {
+        let decision = on_path(&build, project, "write", path);
+        assert!(matches!(decision, Decision::Ask(_)), "{path} gave {decision:?}");
+        assert!(
+            matches!(on_path(&build, project, "read", path), Decision::Ask(_)),
+            "{path}"
+        );
+    }
     for path in [
         ".git/hooks/pre-commit",
-        "./x/../.git/config",
-        ".GIT/config",
         ".ez/config.jsonc",
         ".vscode/tasks.json",
-        "sub/.envrc",
         ".zshrc",
     ] {
         let decision = on_path(&build, project, "write", path);
@@ -196,7 +201,14 @@ fn instructions_cannot_be_a_link_to_a_private_file() {
     assert!(load_agents_md(&[], &project).is_empty());
     let _ = std::fs::remove_file(&link);
     assert!(std::os::unix::fs::symlink(shared, &link).is_ok());
-    assert_eq!(load_agents_md(&[], &project)[0].content, "shared rules");
+    assert!(
+        load_agents_md(&[], &project).is_empty(),
+        "a link out of the project is not instructions, even as Markdown"
+    );
+    let _ = std::fs::remove_file(&link);
+    let inside = folder.file("project/docs/RULES.md", "inside rules");
+    assert!(std::os::unix::fs::symlink(inside, &link).is_ok());
+    assert_eq!(load_agents_md(&[], &project)[0].content, "inside rules");
 }
 
 #[test]

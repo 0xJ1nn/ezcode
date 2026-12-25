@@ -220,3 +220,33 @@ impl ReplyDecoder for AnthropicDecoder {
         &mut self.reply
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::AnthropicMessages;
+    use crate::effort::Effort;
+    use crate::provider::{Limits, Request};
+    use ez_protocol::ModelId;
+
+    #[test]
+    fn a_v1_base_address_does_not_double_the_version() {
+        let request = Request {
+            session_id: "s".to_owned(),
+            message_id: "m".to_owned(),
+            model: ModelId {
+                provider: "anthropic".to_owned(),
+                id: "claude-sonnet-5-5".to_owned(),
+            },
+            messages: Vec::new(),
+            tools: Vec::new(),
+            effort: Effort::Medium,
+            limits: Limits::default(),
+        };
+        let provider = AnthropicMessages::new("anthropic", "https://api.anthropic.com/v1", "key");
+        let Ok(provider) = provider else { return };
+        let built = provider.build_request(&request).build();
+        assert!(built.is_ok());
+        let url = built.ok().map(|request| request.url().to_string());
+        assert_eq!(url.as_deref(), Some("https://api.anthropic.com/v1/messages"));
+    }
+}

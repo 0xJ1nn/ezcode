@@ -3,15 +3,18 @@
 use std::fmt::{self, Formatter};
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use serde::Deserializer;
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, Visitor};
+use serde::{Deserializer, Serialize};
 use serde_json::Value;
 
-use crate::catalog::{Catalog, ModelEntry};
+use crate::catalog::{Catalog, ModelEntry, SavedCatalog};
 use crate::effort::Thinks;
+use crate::http::describe;
 use crate::local::local_address;
+use crate::providers::{ProviderEntry, format_for_npm, trusted_address};
 
 /// Default URL serving the live `models.dev` model catalog JSON.
 pub const MODELS_DEV_URL: &str = "https://models.dev/api.json";
@@ -19,30 +22,56 @@ pub const MODELS_DEV_URL: &str = "https://models.dev/api.json";
 /// How long a saved copy is used before it is fetched again.
 const KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Returns the default cache path (`~/.cache/ezcode/catalog-3.json`). The number goes up when an entry changes.
+/// How long the catalog request may take to connect.
+const CONNECT: Duration = Duration::from_secs(10);
+
+/// How long the whole catalog request may take.
+const TOTAL: Duration = Duration::from_secs(60);
+
+/// The largest catalog body ez accepts.
+const MAX_BODY: usize = 64 * 1024 * 1024;
+
+/// Returns the default cache path (`~/.cache/ezcode/catalog-4.json`). The number goes up when an entry changes.
 pub fn default_catalog_cache_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join("ezcode").join("catalog-3.json"))
+    Some(base.join("ezcode").join("catalog-4.json"))
+}
+
+/// The models and providers read from a `models.dev` document.
+struct ParsedCatalog {
+    models: Vec<ModelEntry>,
+    providers: Vec<ProviderEntry>,
 }
 
 /// Parses the `models.dev` provider-keyed JSON document into [`ModelEntry`] records.
 ///
 /// The document is large and most of it is not needed, so each model is read, kept or dropped before the next one.
 pub fn parse_models_dev_json(raw: &str) -> Result<Vec<ModelEntry>, String> {
-    let mut entries = Vec::new();
+    parse_list(raw).map(|list| list.models)
+}
+
+fn parse_list(raw: &str) -> Result<ParsedCatalog, String> {
+    let mut out = ParsedCatalog {
+        models: Vec::new(),
+        providers: Vec::new(),
+    };
     let mut reader = serde_json::Deserializer::from_str(raw);
-    let read = Providers(&mut entries).deserialize(&mut reader);
+    let read = Providers(&mut out).deserialize(&mut reader);
     read.map_err(|e| format!("invalid models.dev JSON: {e}"))?;
-    Ok(entries)
+    reader.end().map_err(|e| format!("invalid models.dev JSON: {e}"))?;
+    Ok(out)
 }
 
 /// The whole document: providers by name.
-struct Providers<'a>(&'a mut Vec<ModelEntry>);
+struct Providers<'a>(&'a mut ParsedCatalog);
 
-/// One provider, of which only `models` is read.
-struct Provider<'a>(&'a mut Vec<ModelEntry>, String);
+/// One provider, of which `models`, `api`, `npm` and `name` are read.
+struct Provider<'a> {
+    out: &'a mut ParsedCatalog,
+    id: String,
+}
 
 /// The models of one provider, by name.
 struct Models<'a>(&'a mut Vec<ModelEntry>, String);
@@ -65,7 +94,7 @@ impl<'de> Visitor<'de> for Providers<'_> {
             if local_address(&name).is_some() {
                 map.next_value::<IgnoredAny>()?;
             } else {
-                map.next_value_seed(Provider(self.0, name))?;
+                map.next_value_seed(Provider { out: self.0, id: name })?;
             }
         }
         Ok(())
@@ -85,13 +114,28 @@ impl<'de> Visitor<'de> for Provider<'_> {
         out.write_str("a provider")
     }
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        let mut api = None;
+        let mut npm = None;
+        let mut name = None;
         while let Some(field) = map.next_key::<String>()? {
-            if field == "models" {
-                map.next_value_seed(Models(self.0, self.1.clone()))?;
-            } else {
-                map.next_value::<IgnoredAny>()?;
+            match field.as_str() {
+                "models" => map.next_value_seed(Models(&mut self.out.models, self.id.clone()))?,
+                "api" => api = map.next_value::<Option<String>>()?,
+                "npm" => npm = map.next_value::<Option<String>>()?,
+                "name" => name = map.next_value::<Option<String>>()?,
+                _ => {
+                    map.next_value::<IgnoredAny>()?;
+                }
             }
         }
+        let id = provider_id(&self.id).to_owned();
+        let name = name.unwrap_or_else(|| id.clone());
+        self.out.providers.push(ProviderEntry {
+            id,
+            name,
+            address: api.as_deref().and_then(trusted_address),
+            format: format_for_npm(npm.as_deref().unwrap_or("")),
+        });
         Ok(())
     }
 }
@@ -116,13 +160,13 @@ impl<'de> Visitor<'de> for Models<'_> {
     }
 }
 
-fn entry(provider: &str, id: String, meta: &Value) -> ModelEntry {
+fn provider_id(name: &str) -> &str {
     // The list has its own name for the provider that ez calls `bedrock`.
-    let provider = if provider == "amazon-bedrock" {
-        "bedrock"
-    } else {
-        provider
-    };
+    if name == "amazon-bedrock" { "bedrock" } else { name }
+}
+
+fn entry(provider: &str, id: String, meta: &Value) -> ModelEntry {
+    let provider = provider_id(provider);
     let price = |name: &str| meta.get("cost").and_then(|cost| cost.get(name)).and_then(Value::as_f64);
     let limit = |name: &str| {
         meta.get("limit")
@@ -154,48 +198,84 @@ impl Catalog {
     /// Fetches `url` (default [`MODELS_DEV_URL`]), caches parsed entries at `cache_path`, and merges them.
     pub async fn refresh_from_url(&mut self, url: &str, cache_path: Option<&Path>) -> Result<usize, String> {
         let client = reqwest::Client::builder()
+            .connect_timeout(CONNECT)
+            .timeout(TOTAL)
             .build()
-            .map_err(|e| format!("http client error: {e}"))?;
-        let resp = client
+            .map_err(|e| format!("http client error: {}", describe(&e)))?;
+        let mut resp = client
             .get(url)
             .send()
             .await
-            .map_err(|e| format!("catalog request failed: {e}"))?;
+            .map_err(|e| format!("catalog request failed: {}", describe(&e)))?;
         if !resp.status().is_success() {
             return Err(format!("catalog request returned HTTP {}", resp.status()));
         }
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| format!("cannot read catalog body: {e}"))?;
-        let parsed = parse_models_dev_json(&body)?;
-        let count = parsed.len();
-        if let Some(path) = cache_path {
-            save(path, &parsed);
+        if resp.content_length().is_some_and(|len| len > MAX_BODY as u64) {
+            return Err(format!("catalog body is larger than {MAX_BODY} bytes"));
         }
-        self.merge(parsed);
+        let mut body = Vec::new();
+        while let Some(piece) = resp
+            .chunk()
+            .await
+            .map_err(|e| format!("cannot read catalog body: {}", describe(&e)))?
+        {
+            if body.len().saturating_add(piece.len()) > MAX_BODY {
+                return Err(format!("catalog body is larger than {MAX_BODY} bytes"));
+            }
+            body.extend_from_slice(&piece);
+        }
+        let body = String::from_utf8(body).map_err(|e| format!("catalog body is not UTF-8: {e}"))?;
+        let parsed = parse_list(&body)?;
+        let count = parsed.models.len();
+        let saved = SavedCatalog {
+            models: parsed.models,
+            providers: parsed.providers,
+        };
+        let saved = if let Some(path) = cache_path.map(Path::to_path_buf) {
+            tokio::task::spawn_blocking(move || {
+                save(&path, &saved);
+                saved
+            })
+            .await
+            .map_err(|e| format!("cannot save catalog: {e}"))?
+        } else {
+            saved
+        };
+        self.merge(saved.models);
+        self.merge_providers(saved.providers);
+        self.is_listed = true;
         Ok(count)
     }
 
     /// Refreshes the catalog from [`MODELS_DEV_URL`] when the copy at `cache_path` is missing or a day old.
     /// Returns whether anything was fetched.
     pub async fn refresh(&mut self, cache_path: Option<&Path>) -> Result<bool, String> {
-        if cache_path.is_some_and(is_fresh) {
-            return Ok(false);
+        // A copy that could not be read is fetched again. Every window asks, so the file is not read here to find out.
+        if let Some(path) = cache_path.filter(|_| self.is_listed).map(Path::to_path_buf) {
+            let fresh = tokio::task::spawn_blocking(move || is_fresh(&path))
+                .await
+                .unwrap_or(false);
+            if fresh {
+                return Ok(false);
+            }
         }
         self.refresh_from_url(MODELS_DEV_URL, cache_path).await.map(|_| true)
     }
 }
 
-/// Saves the entries piece by piece, and puts them in place only when they are complete.
-pub(crate) fn save(path: &Path, entries: &[ModelEntry]) {
+static SAVES: AtomicUsize = AtomicUsize::new(0);
+
+/// Saves `value` piece by piece, and puts it in place only when it is complete.
+pub(crate) fn save<T: Serialize>(path: &Path, value: &T) {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let part = path.with_extension(format!("{}.part", std::process::id()));
+    // Two windows can save at the same time.
+    let turn = SAVES.fetch_add(1, Ordering::Relaxed);
+    let part = path.with_extension(format!("{}-{turn}.part", std::process::id()));
     let written = std::fs::File::create(&part).and_then(|file| {
         let mut file = BufWriter::new(file);
-        serde_json::to_writer(&mut file, entries)?;
+        serde_json::to_writer(&mut file, value)?;
         file.flush()
     });
     if written.and_then(|()| std::fs::rename(&part, path)).is_err() {
@@ -210,83 +290,4 @@ fn is_fresh(path: &Path) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{is_fresh, parse_models_dev_json, save};
-    use crate::catalog::Catalog;
-
-    #[test]
-    fn a_missing_copy_is_not_fresh_and_a_new_one_is() {
-        let path = std::env::temp_dir().join(format!("ez-catalog-{}", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        assert!(!is_fresh(&path));
-        assert!(std::fs::write(&path, "[]").is_ok());
-        assert!(is_fresh(&path));
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn parses_models_dev_shape_without_inventing_prices() {
-        let sample = r#"{
-            "anthropic": {
-                "models": {
-                    "claude-sonnet-5-5": {
-                        "name": "Claude Sonnet 5.5",
-                        "limit": { "context": 1000000, "output": 128000 },
-                        "reasoning_options": [{ "type": "effort", "values": ["low", "medium", "high"] }],
-                        "cost": { "input": 2.0, "output": 10.0, "cache_read": 0.2 },
-                        "modalities": { "input": ["text", "image"] },
-                        "tool_call": true
-                    }
-                }
-            },
-            "amazon-bedrock": { "models": { "anthropic.claude-sonnet-5-5": {} } },
-            "openrouter": {
-                "models": {
-                    "qwen3-coder": {
-                        "name": "Qwen3 Coder",
-                        "limit": { "context": 262144, "input": 200000 }
-                    }
-                }
-            }
-        }"#;
-        let parsed = parse_models_dev_json(sample).unwrap_or_default();
-        assert_eq!(parsed.len(), 3);
-        assert!(parsed.iter().any(|e| e.provider == "bedrock"));
-        let claude = parsed.iter().find(|e| e.id == "claude-sonnet-5-5");
-        assert_eq!(claude.and_then(|e| e.input_per_million), Some(2.0));
-        assert_eq!(claude.map(|e| e.context_window), Some(1_000_000));
-        assert_eq!(claude.and_then(|e| e.max_output), Some(128_000));
-        assert_eq!(claude.and_then(|e| e.reads_images), Some(true));
-        assert_eq!(claude.map(|e| e.thinks.levels.len()), Some(3));
-        let qwen = parsed.iter().find(|e| e.id == "qwen3-coder");
-        assert_eq!(qwen.and_then(|e| e.input_per_million), None);
-        assert_eq!(qwen.and_then(|e| e.max_input), Some(200_000));
-        assert_eq!(qwen.and_then(|e| e.reads_images), None);
-    }
-
-    #[test]
-    fn a_saved_list_reads_back_the_same() {
-        let folder = std::env::temp_dir().join(format!("ez-catalog-saved-{}", std::process::id()));
-        assert!(std::fs::create_dir_all(&folder).is_ok());
-        let path = folder.join("list.json");
-        let mut catalog = Catalog::builtin();
-        save(&path, &catalog.entries.values().cloned().collect::<Vec<_>>());
-        let read = Catalog::load(Some(&path), None);
-        assert_eq!(read.entries, catalog.entries);
-        assert_eq!(std::fs::read_dir(&folder).map(Iterator::count).ok(), Some(1));
-        let copy = catalog.clone();
-        catalog.merge(Vec::new());
-        assert_eq!(copy.entries, catalog.entries);
-        let _ = std::fs::remove_dir_all(folder);
-    }
-
-    #[test]
-    fn parts_that_are_not_needed_are_passed_over_and_a_broken_document_is_an_error() {
-        let sample = r#"{ "a": { "doc": { "models": 1 }, "models": { "m": { "limit": null, "cost": "free" } }, "env": [1] },
-            "b": { "name": "no models" } }"#;
-        let parsed = parse_models_dev_json(sample).unwrap_or_default();
-        assert_eq!(parsed.iter().map(|e| e.label.as_str()).collect::<Vec<_>>(), ["m"]);
-        assert!(parse_models_dev_json("[]").is_err());
-        assert!(parse_models_dev_json(r#"{ "a": { "models": { "m": {} "#).is_err());
-    }
-}
+mod tests;

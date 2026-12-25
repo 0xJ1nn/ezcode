@@ -5,11 +5,12 @@ use ez_motion::loaders::braille;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::lines::Segs;
+use crate::prompt::wrap::{cells, graphemes};
 use crate::theme::Palette;
 
-/// Total character width of styled runs.
+/// Total display width of styled runs.
 pub fn seg_len(segs: &[(String, Style)]) -> usize {
-    segs.iter().map(|(text, _)| text.chars().count()).sum()
+    segs.iter().map(|(text, _)| cells(text)).sum()
 }
 
 /// Left and right runs on one line, with a gap of at least one cell between them.
@@ -20,30 +21,46 @@ pub fn lr(mut left: Segs, right: Segs, width: usize, pal: Palette) -> Segs {
     left
 }
 
-/// Clips text to `n` characters, adding an ellipsis when it does not fit.
+/// Clips text to `n` terminal cells, adding an ellipsis when it does not fit.
 pub fn clip(text: &str, n: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= n {
-        text.to_owned()
-    } else if n < 2 {
-        String::new()
-    } else {
-        let mut out: String = chars[..n - 1].iter().collect();
-        out.push('…');
-        out
+    if cells(text) <= n {
+        return text.to_owned();
     }
+    if n < 2 {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for (glyph, width) in graphemes(text) {
+        if used + width > n - 1 {
+            break;
+        }
+        out.push_str(glyph);
+        used += width;
+    }
+    out.push('…');
+    out
 }
 
-/// Pads or truncates text to exactly `n` characters.
+/// Pads or truncates text to exactly `n` terminal cells.
 pub fn pad(text: &str, n: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() >= n {
-        chars[..n].iter().collect()
-    } else {
-        let mut out = text.to_owned();
-        out.push_str(&" ".repeat(n - chars.len()));
-        out
+    let width = cells(text);
+    if width >= n {
+        let mut out = String::new();
+        let mut used = 0;
+        for (glyph, glyph_width) in graphemes(text) {
+            if used + glyph_width > n {
+                break;
+            }
+            out.push_str(glyph);
+            used += glyph_width;
+        }
+        out.push_str(&" ".repeat(n.saturating_sub(used)));
+        return out;
     }
+    let mut out = text.to_owned();
+    out.push_str(&" ".repeat(n - width));
+    out
 }
 
 /// Formats a token count with a `k` suffix from 1000 up.
@@ -94,15 +111,26 @@ pub fn wrap_segs(segs: &[(String, Style)], width: usize, indent: usize, pal: Pal
     for (text, style) in segs {
         for token in split_runs(text) {
             // A word longer than a line goes on in the next one; cut off, it would be lost.
-            let letters: Vec<char> = token.chars().collect();
-            words.extend(letters.chunks(limit).map(|part| (part.iter().collect(), *style)));
+            let mut part = String::new();
+            let mut part_width = 0usize;
+            for (glyph, glyph_width) in graphemes(&token) {
+                if !part.is_empty() && part_width + glyph_width > limit {
+                    words.push((std::mem::take(&mut part), *style));
+                    part_width = 0;
+                }
+                part.push_str(glyph);
+                part_width += glyph_width;
+            }
+            if !part.is_empty() {
+                words.push((part, *style));
+            }
         }
     }
     let mut lines: Vec<Segs> = Vec::new();
     let mut cur: Segs = Vec::new();
     let mut used = 0usize;
     for (word, style) in words {
-        let len = word.chars().count();
+        let len = cells(&word);
         if word.chars().all(char::is_whitespace) {
             if used > 0 {
                 cur.push((" ".to_owned(), pal.text()));

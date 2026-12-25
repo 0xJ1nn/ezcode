@@ -149,6 +149,7 @@ pub fn sample_token_view() -> TokenView {
         cost: Some("$0.01".to_owned()),
         split: [320, 1200, 380],
         p: 0.5,
+        failed: false,
     }
 }
 

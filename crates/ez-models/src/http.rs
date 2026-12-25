@@ -1,5 +1,6 @@
 //! The HTTP client every provider is called with.
 
+use std::error::Error as StdError;
 use std::time::Duration;
 
 use reqwest::redirect::Policy;
@@ -13,4 +14,24 @@ pub(crate) fn client() -> Result<reqwest::Client, reqwest::Error> {
         .connect_timeout(CONNECT_TIMEOUT)
         .redirect(Policy::none())
         .build()
+}
+
+/// Describes a failed request with its causes, without the address and its query.
+pub(crate) fn describe(error: &reqwest::Error) -> String {
+    let part = |error: &dyn StdError| {
+        let text = error.to_string();
+        match text.find(" for url (") {
+            Some(at) => text[..at].to_owned(),
+            None => text,
+        }
+    };
+    let mut parts = vec![part(error)];
+    let mut source = error.source();
+    while let Some(cause) = source {
+        parts.push(part(cause));
+        source = cause.source();
+    }
+    parts.retain(|text| !text.is_empty());
+    parts.dedup();
+    parts.join(": ")
 }

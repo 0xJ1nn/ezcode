@@ -23,6 +23,7 @@ use tokio::sync::mpsc;
 use crate::clipboard::{copy, save_image};
 use crate::commands::collect_doctor_rows;
 use crate::host::{Host, Msg, Start, Updates};
+use crate::saved_keys::remember_key;
 
 /// How long a window that closes waits to hand over what it still has.
 const LAST_WORDS: Duration = Duration::from_secs(2);
@@ -44,12 +45,21 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
             errands.push(match action {
                 UiAction::Copy(text) => std::thread::spawn(move || copy(&text)),
                 UiAction::PasteImage => std::thread::spawn(move || paste_image(&updates)),
-                UiAction::RerunDoctor => std::thread::spawn(move || check_up(&cwd, &updates)),
-                UiAction::SaveKey { provider, key } => std::thread::spawn(move || {
-                    if save_key(&provider, &key, &updates) {
-                        check_up(&cwd, &updates);
-                    }
-                }),
+                UiAction::RerunDoctor => {
+                    let link = Arc::clone(&link);
+                    std::thread::spawn(move || check_up(&cwd, &updates));
+                    link.pass(UiAction::RerunDoctor);
+                    continue;
+                }
+                UiAction::SaveKey { provider, key } => {
+                    let link = Arc::clone(&link);
+                    std::thread::spawn(move || {
+                        if save_key(&provider, &key, &updates) {
+                            check_up(&cwd, &updates);
+                            link.pass(UiAction::RerunDoctor);
+                        }
+                    })
+                }
                 action => {
                     link.pass(action);
                     continue;
@@ -83,11 +93,12 @@ fn check_up(cwd: &Path, updates: &Updates) {
 /// Puts a key into the keychain, which asks the user in front of this window.
 fn save_key(provider: &str, key: &str, updates: &Updates) -> bool {
     let (text, sub, error) = match KeychainStore.set(provider, key) {
-        Ok(()) => (
-            format!("saved {provider} key"),
-            "stored in OS keychain".to_owned(),
-            false,
-        ),
+        Ok(()) => {
+            // Without the note the key still works. Only the list of providers may not show it.
+            let _ = remember_key(provider);
+            let sub = "stored in OS keychain".to_owned();
+            (format!("saved {provider} key"), sub, false)
+        }
         Err(SecretError::Backend { message, .. }) => (format!("{provider} key not saved"), message, true),
     };
     let sub = Some(sub);

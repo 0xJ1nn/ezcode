@@ -16,10 +16,10 @@ pub fn visible_text(text: &str) -> String {
     shown
 }
 
-/// Control characters, and the ones that reorder text or take no room. Joiners stay: scripts and emoji need them.
-fn is_hidden(ch: char) -> bool {
+/// True for control characters and the ones that reorder text or take no room. Joiners stay: scripts and emoji need them.
+pub fn is_hidden(ch: char) -> bool {
     (ch.is_control() && !matches!(ch, '\n' | '\t'))
-        || matches!(ch, '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+        || matches!(ch, '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
 }
 
 #[cfg(test)]

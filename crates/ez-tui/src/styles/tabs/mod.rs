@@ -11,6 +11,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
 use crate::kit::{clip, fill, put_str, spin_glyph};
+use crate::prompt::wrap::cells;
 use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
@@ -123,6 +124,20 @@ pub static STYLES: Styles<TabsStyle, dyn TabLook> = Styles {
     set: |choices, choice| choices.tabs = choice,
 };
 
+/// The tabs with their titles shortened, the open one last, until they fit in `room` or can get no shorter.
+fn clipped(style: &dyn TabLook, mut tabs: Vec<Tab>, room: u16) -> Vec<Tab> {
+    let mut max = 28usize;
+    while max > 7 && layout_width(style, &tabs, max, style.gap()) > usize::from(room) {
+        max -= 1;
+    }
+    for tab in &mut tabs {
+        let limit = if tab.cur { 28 } else { max };
+        tab.text = clip(&tab.text, limit);
+        tab.len = cells(&tab.text) as u16;
+    }
+    tabs
+}
+
 fn view(state: &AppState) -> Vec<Tab> {
     let current = state.tabs.current();
     state
@@ -133,7 +148,7 @@ fn view(state: &AppState) -> Vec<Tab> {
             Tab {
                 index,
                 id: open.id.clone(),
-                len: open.title.chars().count() as u16,
+                len: cells(&open.title) as u16,
                 text: open.title.clone(),
                 cur: index == current,
                 n: index + 1,
@@ -177,25 +192,30 @@ pub(crate) fn doing(open: &SessionView) -> Doing {
 pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16) {
     let style = STYLES.look(&state.styles);
     let gap = style.gap();
-    let mut tabs = view(state);
-    let room = width.saturating_sub(9);
-    let mut max = 28usize;
-    while max > 7 && layout_width(style, &tabs, max, gap) > usize::from(room) {
-        max -= 1;
-    }
-    for tab in &mut tabs {
-        let limit = if tab.cur { 28 } else { max };
-        tab.text = clip(&tab.text, limit);
-        tab.len = tab.text.chars().count() as u16;
-    }
+    let mut tabs = clipped(style, view(state), width.saturating_sub(9));
     fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.canvas());
-    let mut cx = x + 2;
-    let mut hidden = 0usize;
-    for tab in &mut tabs {
+    let end = x.saturating_add(width).saturating_sub(6);
+    let current = tabs.iter().position(|tab| tab.cur);
+    let reserved = current.map_or(0, |index| style.size(&tabs[index]).saturating_add(gap));
+    let (mut cx, mut hidden, mut before_done, mut after_full) = (x + 2, 0usize, false, false);
+    for (index, tab) in tabs.iter_mut().enumerate() {
         let size = style.size(tab);
-        if hidden > 0 || cx.saturating_add(size) > x + width.saturating_sub(6) {
+        let before = current.is_some_and(|cur| index < cur);
+        let open = if before { !before_done } else { !after_full };
+        let reserve = if before { reserved } else { 0 };
+        let fits = tab.cur || open && cx.saturating_add(size).saturating_add(reserve) <= end;
+        if !fits {
             hidden += 1;
+            if before {
+                before_done = true
+            } else {
+                after_full = true
+            }
             continue;
+        }
+        if tab.cur {
+            before_done = true;
+            after_full = false
         }
         tab.x = cx;
         tab.y = y;
@@ -228,7 +248,7 @@ fn layout_width(style: &dyn TabLook, tabs: &[Tab], max: usize, gap: u16) -> usiz
         .map(|tab| {
             let limit = if tab.cur { 28 } else { max };
             let text = clip(&tab.text, limit);
-            let len = text.chars().count() as u16;
+            let len = cells(&text) as u16;
             let sized = Tab {
                 text,
                 len,

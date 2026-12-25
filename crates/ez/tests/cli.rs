@@ -1,6 +1,6 @@
 //! Process contract tests for the `ez` CLI binary.
 
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// Runs `ez` with the given arguments and returns stdout, stderr, and exit code.
 fn ez(arguments: &[&str]) -> Result<(String, String, Option<i32>), String> {
@@ -72,6 +72,47 @@ fn doctor_says_that_no_keyring_runs_and_asks_it_only_once() -> std::io::Result<(
 }
 
 #[test]
+fn doctor_asks_a_server_on_this_computer_without_its_key() -> std::io::Result<()> {
+    use std::io::{BufRead, BufReader, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let address = server.local_addr()?;
+    let request = std::thread::spawn(move || -> std::io::Result<String> {
+        let (mut stream, _) = server.accept()?;
+        let head: Vec<String> = BufReader::new(stream.try_clone()?)
+            .lines()
+            .map_while(Result::ok)
+            .take_while(|line| !line.is_empty())
+            .collect();
+        let body = r#"{"data":[{"id":"small"}]}"#;
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        )?;
+        Ok(head.join("\n"))
+    });
+    let home = std::env::temp_dir().join(format!("ez-doctor-{}", std::process::id()));
+    std::fs::create_dir_all(home.join("ezcode"))?;
+    let config = format!(r#"{{"providers":{{"acme":{{"base_url":"http://{address}/v1","key_env":"ACME_TEST"}}}}}}"#);
+    std::fs::write(home.join("ezcode/config.jsonc"), config)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+        .arg("doctor")
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("ACME_TEST", "a-secret-key")
+        .output()?;
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    std::fs::remove_dir_all(&home)?;
+    assert!(said.contains("acme"), "{said}");
+    let head = request
+        .join()
+        .map_err(|_| std::io::Error::other("the server failed"))??;
+    assert!(head.starts_with("GET /v1/models"), "{head}");
+    assert!(!head.contains("a-secret-key"), "{head}");
+    Ok(())
+}
+
+#[test]
 fn help_doctor_and_schema_exit_zero() {
     let help = ez(&["--help"]);
     assert!(help.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("ez -p")));
@@ -121,15 +162,22 @@ fn a_broken_config_keeps_neither_version_nor_doctor_from_running() {
     let _ = std::fs::create_dir_all(home.join("ezcode"));
     assert!(std::fs::write(home.join("ezcode/config.jsonc"), "{ \"look\": ").is_ok());
     let run = |arg: &str| {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_ez"))
+        let output = Command::new(env!("CARGO_BIN_EXE_ez"))
             .arg(arg)
+            .stdin(Stdio::null())
             .env("XDG_CONFIG_HOME", &home)
-            .output();
-        assert!(output.is_ok(), "{output:?}");
-        output.map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+            .output()
+            .ok()?;
+        Some((
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            output.status.code(),
+        ))
     };
-    assert!(run("--version").is_ok_and(|text| text.starts_with("ez ")));
-    assert!(run("--help").is_ok_and(|text| text.contains("Usage")));
-    assert!(run("doctor").is_ok_and(|text| text.contains("invalid config")));
+    assert!(run("--version").is_some_and(|(text, code)| code == Some(0) && text.starts_with("ez ")));
+    assert!(run("--help").is_some_and(|(text, code)| code == Some(0) && text.contains("Usage")));
+    assert!(run("doctor").is_some_and(|(text, code)| code == Some(1) && text.contains("invalid config")));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[path = "cli/network.rs"]
+mod network;

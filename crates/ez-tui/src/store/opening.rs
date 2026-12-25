@@ -11,7 +11,7 @@ use crate::store::{AppState, Screen, SessionAction, SessionView, Standing, Trans
 impl AppState {
     /// Starts working. The quick start has been seen, so it does not come again.
     pub fn leave_quick_start(&mut self) {
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
         self.onboarded = true;
         self.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
     }
@@ -24,12 +24,12 @@ impl AppState {
             view.branch.clone_from(&self.view.branch);
         }
         self.open_tab(view);
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
     }
 
     /// Shows a saved session: its tab when it is open, a new tab when it is not.
     pub fn open_session(&mut self, id: &str) {
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
         let open = self.sessions_open().position(|view| view.id == id);
         if let Some(index) = open {
             self.show_tab(index);
@@ -38,6 +38,20 @@ impl AppState {
         let (cwd, model) = self.start.clone();
         self.open_tab(SessionView::with_id(id.to_owned(), cwd, model, self.default_mode));
         self.push_action(UiAction::Open(id.to_owned()));
+    }
+
+    /// Closes the tab of a session the host could not open.
+    pub fn close_unopened(&mut self, id: &str) {
+        if self.view.id == id {
+            if self.close_tab().is_none() {
+                let (cwd, model) = self.start.clone();
+                self.view = SessionView::new(cwd, model, self.default_mode);
+                self.open_screen(Screen::Home);
+            }
+            self.queue_focus = None;
+        } else {
+            self.tabs.remove(id);
+        }
     }
 
     /// Closes the tab on screen. A session at work is not cut off by a click.
@@ -51,8 +65,9 @@ impl AppState {
         if self.close_tab().is_none() {
             let (cwd, model) = self.start.clone();
             self.view = SessionView::new(cwd, model, self.default_mode);
-            self.screen = Screen::Home;
+            self.open_screen(Screen::Home);
         }
+        self.queue_focus = None;
         self.push_action(UiAction::Close(closed));
     }
 
@@ -60,9 +75,14 @@ impl AppState {
     pub fn keep_drafts(&mut self) {
         let mut changed = Vec::new();
         for view in std::iter::once(&mut self.view).chain(self.tabs.hidden_mut()) {
-            if view.input != view.input_kept {
-                view.input_kept.clone_from(&view.input);
-                changed.push(UiAction::Draft(view.id.clone(), paste::open(&view.input, &view.pastes)));
+            let kept = view.history_idx.and(view.history_draft.as_ref());
+            let (text, pastes) = match kept {
+                Some((draft, pastes)) => (draft.as_str(), pastes.as_slice()),
+                None => (view.input.as_str(), view.pastes.as_slice()),
+            };
+            if text != view.input_kept {
+                view.input_kept = text.to_owned();
+                changed.push(UiAction::Draft(view.id.clone(), paste::open(text, pastes)));
             }
         }
         self.pending_actions.extend(changed);
@@ -79,7 +99,18 @@ impl AppState {
 
     /// Opens setup at its first step, with the present choices picked.
     pub fn open_setup(&mut self) {
+        let target = match self.screen {
+            Screen::Intro | Screen::QuickStart => Screen::QuickStart,
+            Screen::Onboarding => self.setup_return.unwrap_or(Screen::Home),
+            Screen::Palette => self.back.last().copied().unwrap_or(Screen::Session),
+            other => other,
+        };
+        self.close_login();
+        self.key_awaited = false;
+        self.setup_return = Some(target);
         self.screen = Screen::Onboarding;
+        self.page_scroll = 0;
+        self.queue_focus = None;
         open_setup_step(self, 0);
     }
 
@@ -135,6 +166,8 @@ impl SessionView {
         self.input = old.input;
         self.input_kept = old.input_kept;
         self.input_cursor = old.input_cursor;
+        self.history_idx = old.history_idx;
+        self.history_draft = old.history_draft;
         self.pastes = old.pastes;
         self.project_files = old.project_files;
         self.skills = old.skills;

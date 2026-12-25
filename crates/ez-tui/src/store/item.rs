@@ -61,6 +61,8 @@ pub enum TranscriptItem {
         mark: Mark,
         /// Notice message.
         text: String,
+        /// Size of the summary this notice records, or 0 for other notices.
+        summary_tokens: u64,
     },
     /// Recoverable or fatal error row.
     Error {
@@ -79,6 +81,12 @@ pub enum TranscriptItem {
         usage: TokenUsage,
         /// Turn cost in micro-dollars.
         cost_micros: u64,
+        /// Size of the conversation after the turn's last reply, in tokens.
+        context_tokens: u64,
+        /// Whether any reply in this turn had no known price.
+        unpriced: bool,
+        /// Whether the turn ended with an error.
+        failed: bool,
     },
 }
 
@@ -99,6 +107,7 @@ impl TranscriptItem {
         Self::Notice {
             mark: Mark::Note,
             text: text.into(),
+            summary_tokens: 0,
         }
     }
 }

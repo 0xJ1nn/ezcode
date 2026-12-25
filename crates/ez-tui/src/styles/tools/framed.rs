@@ -43,7 +43,7 @@ impl ToolLook for Framed {
             fill: Some(pal.faint(view.hue).into()),
             title: head,
             right,
-            rows: frame_rows(view, pal),
+            rows: frame_rows(view, width, pal),
             sweep: view.run.then(|| pal.hue_color(view.hue)),
         })]
     }

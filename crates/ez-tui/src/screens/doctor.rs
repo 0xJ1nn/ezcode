@@ -3,8 +3,11 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Pane, Segs, button, pad, put_center, put_segs, put_str, wrap_text};
+use crate::kit::{
+    Pane, ScrollMetrics, Segs, button, clip, fill, pad, put_center, put_segs, put_str, scrollbar, wrap_text,
+};
 use crate::screens::header::{draw_header, draw_keys};
+use crate::screens::scroll_page;
 use crate::store::AppState;
 use crate::theme::{Hue, Palette};
 
@@ -37,13 +40,117 @@ pub fn draw_doctor(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         state.add_hit(Rect::new(x, y, end - x, 1), RERUN);
     }
     let rest = Rect::new(page.x, page.y + 5, page.width, page.height - 5);
-    draw_groups(buf, rest, &checks, pal);
+    if area.width >= 100 && area.height >= 34 {
+        state.page_scroll = 0;
+        draw_groups(buf, rest, &checks, pal);
+        return;
+    }
+    draw_groups_stacked(buf, rest, state, &checks, pal);
+}
+
+fn grouped(checks: &[Check]) -> Vec<(&str, Vec<&Check>)> {
+    let mut groups: Vec<(&str, Vec<&Check>)> = Vec::new();
+    for check in checks {
+        match groups.iter_mut().find(|(name, _)| *name == check.0) {
+            Some((_, list)) => list.push(check),
+            None => groups.push((&check.0, vec![check])),
+        }
+    }
+    groups
+}
+
+const CALM: [Hue; 4] = [Hue::Cyan, Hue::Vio, Hue::Acc, Hue::Rose];
+
+fn about_text() -> &'static str {
+    "Your terminal, the config file, the keychain, git, and whether each provider has a key. \
+     Nothing leaves this computer."
+}
+
+fn stacked_height(checks: &[Check], width: u16) -> u16 {
+    let groups = grouped(checks);
+    let mut total = 0u16;
+    for (_, list) in &groups {
+        let rows: u16 = list
+            .iter()
+            .map(|check| found(check, width.saturating_sub(26)).len() as u16)
+            .sum();
+        total += rows + 2;
+    }
+    let lines = wrap_text(about_text(), usize::from(width.saturating_sub(4))).len() as u16;
+    total + lines + 3
+}
+
+fn draw_groups_stacked(buf: &mut Buffer, area: Rect, state: &mut AppState, checks: &[Check], pal: Palette) {
+    let total = usize::from(stacked_height(checks, area.width));
+    let vp = scroll_page::begin(state, area, total);
+    if vp.view == 0 {
+        return;
+    }
+    let height = total.max(vp.view) as u16;
+    let mut virtual_page = Buffer::empty(Rect::new(0, 0, area.width, height));
+    fill(&mut virtual_page, Rect::new(0, 0, area.width, height), pal.canvas());
+    let mut y = 0u16;
+    let groups = grouped(checks);
+    for ((name, list), calm) in groups.iter().zip(CALM.iter().cycle()) {
+        let rows: u16 = list
+            .iter()
+            .map(|check| found(check, area.width.saturating_sub(26)).len() as u16)
+            .sum();
+        let pane_area = Rect::new(0, y, area.width, rows + 2);
+        draw_group_pane(&mut virtual_page, pane_area, name, list, *calm, pal);
+        y += rows + 2;
+    }
+    let lines = wrap_text(about_text(), usize::from(area.width.saturating_sub(4)));
+    let about_area = Rect::new(0, y, area.width, lines.len() as u16 + 3);
+    draw_about_pane(&mut virtual_page, about_area, &lines, pal);
+    scroll_page::copy_rows(buf, area, &virtual_page, vp);
+    let metrics = ScrollMetrics {
+        total,
+        view: vp.view,
+        off: vp.off,
+    };
+    scrollbar(
+        buf,
+        area.right().saturating_sub(1),
+        area.y + 1,
+        vp.view.saturating_sub(2) as u16,
+        metrics,
+        pal,
+    );
+    scroll_page::draw_footer(buf, area, vp, total, pal);
+}
+
+fn draw_group_pane(buf: &mut Buffer, area: Rect, name: &str, list: &[&Check], calm: Hue, pal: Palette) {
+    let worst = list.iter().map(|check| sign(check.2).1).find(|hue| *hue == Hue::Err);
+    let title = [(name, pal.ink_bold())];
+    let inner = Pane::new(worst.unwrap_or(calm), &title).draw(buf, area, pal);
+    let mut y = inner.y;
+    for check in list {
+        let lines = found(check, area.width.saturating_sub(26));
+        let room = inner.bottom().saturating_sub(y).min(lines.len() as u16);
+        draw_check(
+            buf,
+            Rect::new(inner.x + 1, y, inner.width.saturating_sub(2), room),
+            check,
+            &lines,
+            pal,
+        );
+        y += lines.len() as u16;
+    }
+}
+
+fn draw_about_pane(buf: &mut Buffer, area: Rect, lines: &[String], pal: Palette) {
+    let title = [("what this looks at", pal.ink_bold())];
+    let inner = Pane::new(Hue::Acc, &title).draw(buf, area, pal);
+    for (line, y) in lines.iter().zip(inner.y + 1..inner.bottom()) {
+        put_str(buf, inner.x + 1, y, inner.width.saturating_sub(2), line, pal.dim());
+    }
 }
 
 fn draw_summary(buf: &mut Buffer, inner: Rect, checks: &[Check], pal: Palette) {
     let count = |status: &str| checks.iter().filter(|check| check.2 == status).count();
-    let (fine, better) = (count("pass"), count("warn"));
-    let broken = checks.len() - fine - better;
+    let (fine, better, neutral) = (count("pass"), count("warn"), count("info"));
+    let broken = checks.len() - fine - better - neutral;
     let mut words: Segs = checks
         .iter()
         .map(|check| ("■".to_owned(), pal.fg(pal.hue_color(sign(check.2).1))))
@@ -51,6 +158,9 @@ fn draw_summary(buf: &mut Buffer, inner: Rect, checks: &[Check], pal: Palette) {
     words.push((format!("   {fine} fine"), pal.ok()));
     if better > 0 {
         words.push((format!("   {better} could be better"), pal.warn()));
+    }
+    if neutral > 0 {
+        words.push((format!("   {neutral} no key yet"), pal.dim()));
     }
     if broken > 0 {
         words.push((format!("   {broken} to fix"), pal.err()));
@@ -62,20 +172,14 @@ fn sign(status: &str) -> (&'static str, Hue) {
     match status {
         "pass" => ("✓", Hue::Ok),
         "warn" => ("!", Hue::Warn),
+        "info" => ("·", Hue::Cyan),
         _ => ("✗", Hue::Err),
     }
 }
 
 /// The groups in columns, each under the shorter one so far. A group with a problem takes its colour.
 fn draw_groups(buf: &mut Buffer, area: Rect, checks: &[Check], pal: Palette) {
-    const CALM: [Hue; 4] = [Hue::Cyan, Hue::Vio, Hue::Acc, Hue::Rose];
-    let mut groups: Vec<(&str, Vec<&Check>)> = Vec::new();
-    for check in checks {
-        match groups.iter_mut().find(|(name, _)| *name == check.0) {
-            Some((_, list)) => list.push(check),
-            None => groups.push((&check.0, vec![check])),
-        }
-    }
+    let groups = grouped(checks);
     let count = if area.width < 100 { 1 } else { 2 };
     let width = area.width / count;
     let mut tops = vec![area.y; usize::from(count)];
@@ -136,6 +240,7 @@ fn draw_check(buf: &mut Buffer, area: Rect, check: &Check, lines: &[String], pal
     let (mark, hue) = sign(check.2);
     let fine = hue == Hue::Ok;
     let detail = if fine { pal.dim() } else { pal.fg(pal.hue_color(hue)) };
+    let room = area.width.saturating_sub(22);
     for ((index, line), y) in lines.iter().enumerate().zip(area.y..area.bottom()) {
         if index == 0 {
             let name = [
@@ -144,7 +249,8 @@ fn draw_check(buf: &mut Buffer, area: Rect, check: &Check, lines: &[String], pal
             ];
             put_segs(buf, area.x, y, area.width, &name);
         }
-        put_str(buf, area.x + 22, y, area.width.saturating_sub(22), line, detail);
+        let text = clip(line, usize::from(room));
+        put_str(buf, area.x + 22, y, room, &text, detail);
     }
 }
 
@@ -162,10 +268,8 @@ fn draw_about(buf: &mut Buffer, area: Rect, width: u16, tops: &[u16], pal: Palet
     if area.bottom().saturating_sub(top) < 6 {
         return;
     }
-    let text = "Your terminal, the config file, the keychain, git, and whether each provider has a key. \
-                Nothing leaves this computer.";
     let room = width.saturating_sub(4);
-    let lines = wrap_text(text, usize::from(room));
+    let lines = wrap_text(about_text(), usize::from(room));
     let height = (lines.len() as u16 + 4).min(area.bottom() - top);
     let title = [("what this looks at", pal.ink_bold())];
     let inner = Pane::new(Hue::Acc, &title).draw(buf, Rect::new(x, top, width, height), pal);

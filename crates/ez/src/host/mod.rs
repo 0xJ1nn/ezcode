@@ -4,6 +4,7 @@
 //! is in this process or at the other end of a socket makes no difference here.
 
 mod live;
+mod opening;
 mod runner;
 mod sessions;
 mod shelf;
@@ -11,11 +12,11 @@ mod work;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use ez_core::SessionStore;
 use ez_core::config::Config;
-use ez_models::{Catalog, default_catalog_cache_path, installed_models};
+use ez_models::{Catalog, default_catalog_cache_path};
 use ez_tools::Environment;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use serde::{Deserialize, Serialize};
@@ -26,11 +27,18 @@ pub(crate) use crate::host::live::Updates;
 use crate::host::runner::skill_rows;
 use crate::host::sessions::Slot;
 use crate::host::shelf::Shelf;
+use crate::model_servers::{configured_models, models_here, wanting_keys};
 use crate::providers::Configured;
 use crate::tui_session::skills_for;
 
 /// Tells the windows apart.
 pub(crate) type WindowId = u64;
+
+/// Something a window asked a session to do, and the window that asked when one did.
+pub(super) struct Told {
+    pub(super) window: Option<WindowId>,
+    pub(super) action: SessionAction,
+}
 
 /// What a window starts from.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +61,10 @@ impl Start {
         // The next session starts with the model picked last, but always in the mode of the config:
         // working without questions is chosen for one session, not for all that follow.
         if let UiAction::Session(_, SessionAction::SwitchModel(model)) = action {
+            if self.cfg.provider != model.provider {
+                self.cfg.base_url = None;
+                self.cfg.context_window = None;
+            }
             self.cfg.provider = model.provider.clone();
             self.cfg.model = model.id.clone();
         } else if let UiAction::Save(settings) = action {
@@ -124,11 +136,14 @@ enum Phase {
     Stopped,
 }
 
+/// The provider settings a window and its sessions work with.
+type SharedConfigured = Arc<Mutex<Configured>>;
+
 /// One open window.
 struct Window {
     start: Start,
-    /// What the config said about its model when the window opened.
-    configured: Configured,
+    /// What the config said about its model when the window opened. Its sessions share it.
+    configured: SharedConfigured,
     updates: Updates,
     /// What is written in it and not sent, by session.
     drafts: HashMap<String, String>,
@@ -142,6 +157,8 @@ pub(crate) struct Host {
     store: Option<SessionStore>,
     /// What is known about models, refreshed in the background.
     catalog: SharedCatalog,
+    /// Whether no window has come yet and the first-call timer has not rung.
+    awaiting_first_window: bool,
     own: mpsc::UnboundedSender<Msg>,
     tasks: JoinSet<()>,
 }
@@ -159,6 +176,7 @@ impl Host {
                 default_catalog_cache_path().as_deref(),
                 None,
             ))),
+            awaiting_first_window: true,
             own,
             tasks: JoinSet::new(),
         }
@@ -199,14 +217,14 @@ impl Host {
                 let _ = reply.send(self.status());
             }
             Msg::MakeWay { program, understood } => self.phase = Phase::MakingWay { program, understood },
-            Msg::Look => {}
+            Msg::Look => self.awaiting_first_window = false,
             Msg::Stop => self.phase = Phase::Stopped,
         }
     }
 
     fn is_over(&self) -> bool {
         match self.phase {
-            Phase::Serving => self.windows.is_empty() && !self.is_at_work(true),
+            Phase::Serving => !self.awaiting_first_window && self.windows.is_empty() && !self.is_at_work(true),
             Phase::MakingWay { understood, .. } => !self.is_at_work(understood),
             Phase::Stopped => true,
         }
@@ -220,6 +238,7 @@ impl Host {
     }
 
     fn join(&mut self, id: WindowId, start: Start, updates: Updates) {
+        self.awaiting_first_window = false;
         let skills = skill_rows(&skills_for(&start.cwd));
         let _ = updates.send(UiUpdate::Skills(None, skills));
         // Before any session: what one cost is worked out as its events are read.
@@ -231,15 +250,16 @@ impl Host {
             }
         }
         let window = Window {
-            configured: Configured::new(&start.cfg),
+            configured: Arc::new(Mutex::new(Configured::new(&start.cfg))),
             start,
             updates,
             drafts: HashMap::new(),
         };
         let cfg = window.start.cfg.clone();
+        let env = window.start.env.clone();
         self.windows.insert(id, window);
         self.list_sessions();
-        self.refresh_catalog(cfg);
+        self.refresh_catalog(cfg, env);
     }
 
     /// Sends the saved sessions to every window. Reading them all can take a moment.
@@ -256,8 +276,17 @@ impl Host {
         });
     }
 
+    /// Asks again for the models of this window's providers, after a provider or its key changed.
+    pub(super) fn refresh_catalog_for(&self, window: WindowId) {
+        let Some(window) = self.windows.get(&window) else {
+            return;
+        };
+        let (cfg, env) = (window.start.cfg.clone(), window.start.env.clone());
+        self.refresh_catalog(cfg, env);
+    }
+
     /// Asks for the local models first: that takes no longer than the servers on this computer do.
-    fn refresh_catalog(&self, cfg: Config) {
+    fn refresh_catalog(&self, cfg: Config, env: Environment) {
         let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
         tokio::spawn(async move {
             let cache = default_catalog_cache_path();
@@ -266,8 +295,8 @@ impl Host {
                     let _ = window.send(UiUpdate::Catalog(catalog.clone()));
                 }
             };
-            let own = cfg.base_url.as_deref().map(|address| (cfg.provider.as_str(), address));
-            let installed = installed_models(own).await;
+            let installed = models_here(&cfg).await;
+            let wanting = wanting_keys(&cfg, &installed).await;
             if write(&shared).set_local(installed, cache.as_deref()) {
                 tell(lock(&shared).clone());
             }
@@ -278,6 +307,13 @@ impl Host {
                 catalog.set_local(local, None);
                 *write(&shared) = catalog.clone();
                 tell(catalog);
+            }
+            // Last, since their keys can be behind a keychain that waits for its password.
+            if !wanting.is_empty() {
+                let installed = configured_models(&cfg, &env, &wanting).await;
+                if write(&shared).set_local(installed, cache.as_deref()) {
+                    tell(lock(&shared).clone());
+                }
             }
         });
     }
@@ -313,6 +349,7 @@ fn config_for(start: &Start, folder: &Path) -> Config {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
 
     use ez_core::config::Config;
     use ez_tools::Environment;
@@ -321,25 +358,28 @@ mod tests {
 
     use super::{Configured, Host, Msg, Start, Window};
 
+    pub(super) fn window(cwd: &std::path::Path) -> Window {
+        Window {
+            start: Start {
+                cfg: Config::default(),
+                saved: Config::default(),
+                cwd: cwd.to_owned(),
+                env: Environment::current(),
+                opens_left: true,
+            },
+            configured: Arc::new(Mutex::new(Configured::new(&Config::default()))),
+            updates: mpsc::unbounded_channel().0,
+            drafts: HashMap::new(),
+        }
+    }
+
     #[tokio::test]
     async fn a_session_that_ends_as_its_window_closes_is_left_for_the_next_one() {
         let (own, mut inbox) = mpsc::unbounded_channel();
         let mut host = Host::new(own, None);
         host.store = None;
         let cwd = std::env::temp_dir();
-        let window = Window {
-            start: Start {
-                cfg: Config::default(),
-                saved: Config::default(),
-                cwd: cwd.clone(),
-                env: Environment::current(),
-                opens_left: true,
-            },
-            configured: Configured::new(&Config::default()),
-            updates: mpsc::unbounded_channel().0,
-            drafts: HashMap::new(),
-        };
-        host.windows.insert(0, window);
+        host.windows.insert(0, window(&cwd));
         let run = SessionAction::Run("true".to_owned());
         host.take(Msg::Act(0, UiAction::Session("s-1".to_owned(), run)));
         let mut rested = inbox.recv().await;

@@ -6,12 +6,15 @@ use ez_motion::{Frame, Tone};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Beam, Travel, put_center, put_right, put_segs, put_str, render_motion_frame};
+use crate::kit::{Beam, Travel, clip, put_center, put_right, put_segs, put_str, render_motion_frame};
 use crate::prompt;
+use crate::prompt::wrap::cells;
 use crate::screens::session_rows::{Detail, draw_row};
-use crate::store::{AppState, SavedSession};
+use crate::store::{AppState, SavedSession, Screen};
 use crate::styles::bar;
 use crate::theme::{Hue, Palette, mix, ramp};
+
+const HOME_SESSION_ROWS: usize = 6;
 
 /// Draws Home's column; an empty session uses the same column without the sessions list.
 pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette, show_sessions: bool) {
@@ -23,10 +26,11 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     let bar_rows = bar::STYLES.look(&state.styles).rows(width);
     let bottom = area.bottom().saturating_sub(1 + bar_rows);
     let sessions: Vec<SavedSession> = if show_sessions {
-        state.sessions.iter().take(6).cloned().collect()
+        state.sessions.iter().take(HOME_SESSION_ROWS).cloned().collect()
     } else {
         Vec::new()
     };
+    state.home_rows = 0;
     let prompt_h = prompt::height(state, mw, height);
     let list_h = if sessions.is_empty() {
         0
@@ -58,12 +62,22 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
         meta.push((" · ".to_owned(), pal.line()));
         meta.push((part, pal.dim()));
     }
-    let meta_len: u16 = meta.iter().map(|(t, _)| t.chars().count() as u16).sum();
-    let meta_x = area.x + (width.saturating_sub(meta_len)) / 2;
-    put_segs(buf, meta_x, y, width, &meta);
-    state.add_hit(Rect::new(meta_x, y, meta_len, 1), "header:folder");
+    let meta_len: usize = meta.iter().map(|(t, _)| cells(t)).sum();
+    let meta_x = if meta_len > usize::from(width) {
+        let joined: String = meta.iter().map(|(text, _)| text.as_str()).collect();
+        put_segs(buf, area.x, y, width, &[(clip(&joined, usize::from(width)), pal.dim())]);
+        area.x
+    } else {
+        let meta_x = area.x + (width.saturating_sub(meta_len as u16)) / 2;
+        put_segs(buf, meta_x, y, width, &meta);
+        meta_x
+    };
+    state.add_hit(
+        Rect::new(meta_x, y, meta_len.min(usize::from(width)) as u16, 1),
+        "header:folder",
+    );
     y += 2;
-    prompt::draw(buf, mx, y + prompt_h - 1, mw, state, pal, true);
+    prompt::draw(buf, mx, y + prompt_h - 1, mw, state, pal, show_sessions);
     y += prompt_h + 1;
     if sessions.is_empty() {
         if show_sessions && state.sessions_read {
@@ -90,6 +104,12 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     state.add_hit(Rect::new((mx + mw).saturating_sub(14), y, 12, 1), "header:folder");
     y += 1;
     let room = bottom.saturating_sub(y) as usize;
+    let shown = sessions.iter().take(room).count();
+    state.home_rows = shown;
+    // Behind a dialog the picked row is the dialog's.
+    if show_sessions && state.screen == Screen::Home {
+        state.selected = state.selected.min(shown.saturating_sub(1));
+    }
     let detail = if narrow { Detail::Age } else { Detail::Folder };
     for (idx, saved) in sessions.iter().take(room).enumerate() {
         let row = Rect::new(mx + 1, y + idx as u16, mw.saturating_sub(2), 1);

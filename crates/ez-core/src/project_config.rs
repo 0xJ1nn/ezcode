@@ -14,6 +14,9 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
     if keys.remove("base_url").is_some_and(|url| !url.is_null()) {
         ignored.push("base_url");
     }
+    if keys.remove("providers").is_some_and(|providers| !providers.is_null()) {
+        ignored.push("providers");
+    }
     if keys
         .get("provider")
         .is_some_and(|provider| Some(provider) != user.get("provider"))
@@ -35,24 +38,7 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
         {
             ignored.push("permissions.sandbox");
         }
-        let rank = |mode: &str| match mode {
-            "ask" => Some(0u8),
-            "build" => Some(1),
-            "auto" => Some(2),
-            "bypass" => Some(3),
-            _ => None,
-        };
-        let user_rank = match user.pointer("/permissions/mode") {
-            None => rank("build"),
-            Some(mode) => mode.as_str().and_then(rank),
-        };
-        let loosens = permissions.get("mode").is_some_and(|mode| {
-            let Some(project_rank) = mode.as_str().and_then(rank) else {
-                return true;
-            };
-            user_rank.is_none_or(|user_rank| project_rank > user_rank)
-        });
-        if loosens {
+        if loosens(permissions.get("mode"), user) {
             permissions.remove("mode");
             ignored.push("permissions.mode");
         }
@@ -63,6 +49,28 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
         }
     }
     ignored
+}
+
+/// Whether a project's mode asks less than the user's own. One ez does not know counts as less careful.
+fn loosens(mode: Option<&Value>, user: &Value) -> bool {
+    let Some(mode) = mode else {
+        return false;
+    };
+    let rank = |mode: &str| match mode {
+        "ask" => Some(0u8),
+        "build" => Some(1),
+        "auto" => Some(2),
+        "bypass" => Some(3),
+        _ => None,
+    };
+    let user_rank = match user.pointer("/permissions/mode") {
+        None => rank("build"),
+        Some(mode) => mode.as_str().and_then(rank),
+    };
+    let Some(project_rank) = mode.as_str().and_then(rank) else {
+        return true;
+    };
+    user_rank.is_none_or(|user_rank| project_rank > user_rank)
 }
 
 #[cfg(test)]

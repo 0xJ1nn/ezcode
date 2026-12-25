@@ -7,13 +7,13 @@ use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use ez_core::{ApprovalGate, ApprovalReply, PermissionMode, Question};
+use ez_core::{ApprovalGate, ApprovalReply, LogError, PermissionMode, Question};
 use ez_protocol::{Event, MemberState};
 use ez_tui::store::{PendingApproval, Standing};
 use ez_tui::{SessionAction, UiUpdate};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::host::{Msg, WindowId};
+use crate::host::{Msg, Told, WindowId};
 
 /// Where the news for one window goes.
 pub(crate) type Updates = mpsc::UnboundedSender<UiUpdate>;
@@ -22,6 +22,8 @@ pub(super) struct Live {
     pub(super) id: String,
     host: mpsc::UnboundedSender<Msg>,
     state: Mutex<State>,
+    /// Held while the changes of the session are read and sent.
+    pub(super) sending_changes: Mutex<()>,
 }
 
 struct State {
@@ -32,8 +34,14 @@ struct State {
     turn_started: Option<Instant>,
     asked: u64,
     question: Option<Open>,
-    queue: VecDeque<String>,
+    queue: VecDeque<Waiting>,
     mode: PermissionMode,
+}
+
+/// A message waiting to be sent, and the window that sent it.
+struct Waiting {
+    text: String,
+    from: Option<WindowId>,
 }
 
 /// A question nobody has answered yet.
@@ -58,13 +66,14 @@ impl Live {
             turn_started: None,
             asked: 0,
             question: None,
-            queue: queue.into(),
+            queue: queue.into_iter().map(|text| Waiting { text, from: None }).collect(),
             mode,
         };
         Self {
             id,
             host,
             state: Mutex::new(state),
+            sending_changes: Mutex::new(()),
         }
     }
 
@@ -73,15 +82,21 @@ impl Live {
     }
 
     /// Shows the session in a window: everything so far, then whatever comes.
-    pub(super) fn join(&self, window: WindowId, updates: Updates, draft: String, log: impl FnOnce() -> Vec<Event>) {
+    pub(super) fn join(
+        &self,
+        window: WindowId,
+        updates: Updates,
+        draft: String,
+        log: impl FnOnce() -> Result<Vec<Event>, LogError>,
+    ) -> Result<(), LogError> {
         let mut state = self.lock();
         // An event is in the log before it gets here, so the log holds what was sent, or more.
-        let mut events = log();
+        let mut events = log()?;
         events.truncate(state.sent);
         let standing = Standing {
             turn_ms: state.turn_started.map(|at| at.elapsed().as_millis() as u64),
             ask: state.question.as_ref().map(|open| open.ask.clone()),
-            queue: state.queue.iter().cloned().collect(),
+            queue: state.queue.iter().map(|waiting| waiting.text.clone()).collect(),
             mode: state.mode,
             draft,
         };
@@ -91,6 +106,7 @@ impl Live {
             standing,
         });
         state.add(window, updates);
+        Ok(())
     }
 
     /// Shows a session that has said nothing yet in the window that started it.
@@ -129,22 +145,25 @@ impl Live {
     }
 
     pub(super) fn queue(&self) -> Vec<String> {
-        self.lock().queue.iter().cloned().collect()
+        self.lock().queue.iter().map(|waiting| waiting.text.clone()).collect()
     }
 
     /// Hands an action to the runner. From here on the session is at work.
-    pub(super) fn tell(&self, runner: &mpsc::UnboundedSender<SessionAction>, action: SessionAction) {
+    pub(super) fn tell(&self, runner: &mpsc::UnboundedSender<Told>, window: WindowId, action: SessionAction) {
         let mut state = self.lock();
         if let SessionAction::SetMode(mode) = action {
             state.mode = mode;
             state.send(&UiUpdate::Mode(self.id.clone(), mode));
         }
         state.at_work = true;
-        let _ = runner.send(action);
+        let _ = runner.send(Told {
+            window: Some(window),
+            action,
+        });
     }
 
     /// Lets the session rest, unless something came in the meantime.
-    pub(super) fn rest(&self, actions: &mpsc::UnboundedReceiver<SessionAction>, worked: bool) {
+    pub(super) fn rest(&self, actions: &mpsc::UnboundedReceiver<Told>, worked: bool) {
         let mut state = self.lock();
         if actions.is_empty() && state.at_work {
             state.at_work = false;
@@ -178,27 +197,28 @@ impl Live {
         self.lock().send(update);
     }
 
-    /// Gives a message that could not be sent back to whoever may still be there.
-    pub(super) fn give_back(&self, text: String) {
+    /// Gives a message that could not be sent back to the window that sent it, or another that still
+    /// shows the session.
+    pub(super) fn give_back(&self, from: Option<WindowId>, text: String) {
         let mut state = self.lock();
-        if !state.send_one(UiUpdate::GiveBack(self.id.clone(), text.clone())) {
-            state.queue.push_front(text);
+        if !state.send_one(from, UiUpdate::GiveBack(self.id.clone(), text.clone())) {
+            state.queue.push_front(Waiting { text, from });
         }
     }
 
-    /// Sends news to one of the windows that show the session.
-    pub(super) fn send_one(&self, update: UiUpdate) {
-        self.lock().send_one(update);
+    /// Sends news to the window that sent it, or another that still shows the session.
+    pub(super) fn send_one(&self, from: Option<WindowId>, update: UiUpdate) {
+        self.lock().send_one(from, update);
     }
 
-    pub(super) fn enqueue(&self, text: String) {
-        self.change_queue(|queue| queue.push_back(text));
+    pub(super) fn enqueue(&self, from: Option<WindowId>, text: String) {
+        self.change_queue(|queue| queue.push_back(Waiting { text, from }));
     }
 
     /// Takes a message out of the queue, unless it was sent already.
     pub(super) fn unqueue(&self, text: &str) {
         self.change_queue(|queue| {
-            if let Some(at) = queue.iter().position(|waiting| waiting == text) {
+            if let Some(at) = queue.iter().position(|waiting| waiting.text == text) {
                 queue.remove(at);
             }
         });
@@ -208,16 +228,17 @@ impl Live {
         self.change_queue(VecDeque::clear);
     }
 
-    pub(super) fn next_queued(&self) -> Option<String> {
+    pub(super) fn next_queued(&self) -> Option<(Option<WindowId>, String)> {
         self.change_queue(VecDeque::pop_front)
+            .map(|waiting| (waiting.from, waiting.text))
     }
 
-    fn change_queue<T>(&self, change: impl FnOnce(&mut VecDeque<String>) -> T) -> T {
+    fn change_queue<T>(&self, change: impl FnOnce(&mut VecDeque<Waiting>) -> T) -> T {
         let mut state = self.lock();
         let before = state.queue.len();
         let result = change(&mut state.queue);
         if state.queue.len() != before {
-            let queue = state.queue.iter().cloned().collect();
+            let queue = state.queue.iter().map(|waiting| waiting.text.clone()).collect();
             state.send(&UiUpdate::Queue(self.id.clone(), queue));
         }
         result
@@ -252,9 +273,21 @@ impl State {
         }
     }
 
-    /// Sends to the first window that is still there. Returns whether there was one.
-    fn send_one(&self, mut update: UiUpdate) -> bool {
-        for (_, updates) in &self.windows {
+    /// Sends to the window that sent it when it is still there, else to the first one that is.
+    /// Returns whether there was one.
+    fn send_one(&self, to: Option<WindowId>, mut update: UiUpdate) -> bool {
+        if let Some(id) = to
+            && let Some((_, updates)) = self.windows.iter().find(|(window, _)| *window == id)
+        {
+            match updates.send(update) {
+                Ok(()) => return true,
+                Err(mpsc::error::SendError(unsent)) => update = unsent,
+            }
+        }
+        for (id, updates) in &self.windows {
+            if Some(*id) == to {
+                continue;
+            }
             match updates.send(update) {
                 Ok(()) => return true,
                 // This window closed a moment ago.

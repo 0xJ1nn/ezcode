@@ -1,19 +1,22 @@
 //! Connects the configured provider: its address, its key and the API format it speaks.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::pin::Pin;
 
 use anyhow::{Result, anyhow, bail};
+use ez_core::ProviderConfig;
 use ez_core::config::Config;
 use ez_core::secrets::KeychainStore;
 use ez_models::{
-    AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
-    Provider, Request, compact_at, local_address,
+    AnthropicMessages, ApiFormat, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat,
+    OpenAiResponses, Provider, Request, compact_at,
 };
 use ez_protocol::{Event, ModelId};
 use ez_tools::{Environment, NO_CLIENT};
 use futures_core::Stream;
-use tokio::sync::oneshot;
+
+use crate::provider_key::{NoKey, required_key};
 
 /// A provider ready to answer, and what its model can do.
 pub(crate) struct Connected {
@@ -56,6 +59,7 @@ pub(crate) struct Configured {
     model: ModelId,
     base_url: Option<String>,
     context_window: Option<u64>,
+    providers: BTreeMap<String, ProviderConfig>,
 }
 
 impl Configured {
@@ -67,41 +71,46 @@ impl Configured {
             },
             base_url: cfg.base_url.clone(),
             context_window: cfg.context_window,
+            providers: cfg.providers.clone(),
         }
+    }
+
+    /// Takes in the address the user just gave a provider.
+    pub(crate) fn set_address(&mut self, provider: &str, address: &str) {
+        self.providers.entry(provider.to_owned()).or_default().base_url = Some(address.to_owned());
+    }
+
+    /// The configured key variable of a provider, when it has one.
+    pub(crate) fn key_env(&self, provider: &str) -> Option<&str> {
+        self.providers.get(provider).and_then(|entry| entry.key_env.as_deref())
+    }
+
+    /// The address the user gave a provider.
+    pub(crate) fn address(&self, provider: &str) -> Option<&str> {
+        let entry = self.providers.get(provider).and_then(|entry| entry.base_url.as_deref());
+        let legacy = self.base_url.as_deref().filter(|_| self.model.provider == provider);
+        let given = |address: &&str| !address.trim().is_empty();
+        entry.filter(given).or_else(|| legacy.filter(given))
     }
 }
 
-/// There is no key for a provider that needs one.
+/// There is no address for a provider whose catalog entry has none.
 #[derive(Debug)]
-pub(crate) struct NoKey {
+pub(crate) struct NoAddress {
     pub(crate) provider: String,
 }
 
-impl fmt::Display for NoKey {
+impl fmt::Display for NoAddress {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(out, "No API key for `{}`. Add one with /login", self.provider)?;
-        match KeychainStore::env_var_for(&self.provider) {
-            Some(variable) => write!(out, ", or export {variable}."),
-            None => out.write_str("."),
-        }
+        write!(
+            out,
+            "ez does not know where {} is; set providers.{}.base_url in config.jsonc, or pass --base-url <url>",
+            self.provider, self.provider
+        )
     }
 }
 
-impl std::error::Error for NoKey {}
-
-/// The key of a provider, from the keychain or `env`. The keychain can first ask the user for its password, so
-/// this can take as long as they do.
-pub(crate) async fn find_key(provider: &str, env: &Environment) -> Option<String> {
-    // The servers ez knows on this computer take none.
-    if local_address(provider).is_some() {
-        return None;
-    }
-    let (provider, env) = (provider.to_owned(), env.clone());
-    let (answer, asked) = oneshot::channel();
-    // A thread of its own: a runtime waits for its blocking tasks when it ends, and nobody waits for this.
-    std::thread::spawn(move || answer.send(KeychainStore.resolve_provider_key(&provider, |name| env.get(name))));
-    asked.await.ok().flatten()
-}
+impl std::error::Error for NoAddress {}
 
 /// Connects the provider of `model` with the key [`find_key`] found.
 pub(crate) fn connect(
@@ -111,115 +120,103 @@ pub(crate) fn connect(
     env: &Environment,
     key: Option<String>,
 ) -> Result<Connected> {
-    let same = configured.model.provider == model.provider;
-    let base_url = configured.base_url.as_deref().filter(|_| same);
+    let (address, format) = target(model, configured, catalog)?;
     let mut limits = catalog.limits(model);
-    if let Some(window) = configured.context_window
-        && configured.model == *model
-        // A server on this computer may tell what its model can hold at most, not what it is set to.
-        && (catalog.get(model).is_none() || local_address(&model.provider).is_some())
-    {
+    let entry = configured.providers.get(&model.provider);
+    let spec = entry.and_then(|provider| provider.models.get(&model.id));
+    if let Some(max_output) = spec.and_then(|model| model.max_output) {
+        limits.max_output = Some(max_output);
+        limits.compact_at = catalog.compact_at(model, limits.max_output);
+    }
+    let own_window = spec.and_then(|model| model.context_window).filter(|window| *window > 0);
+    let old_window = (configured.model == *model)
+        .then_some(configured.context_window)
+        .flatten()
+        .filter(|window| *window > 0);
+    if let Some(window) = own_window.or(old_window) {
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
-    Ok(Connected {
-        adapter: adapter(&model.provider, base_url, env, key)?,
-        limits,
-    })
+    let adapter = adapter(&model.provider, address.as_deref(), format, env, key).map_err(|mut error| {
+        if let Some(no_key) = error.downcast_mut::<NoKey>() {
+            no_key.variable = KeychainStore::variable(&model.provider, configured.key_env(&model.provider));
+        }
+        error
+    })?;
+    Ok(Connected { adapter, limits })
 }
 
-fn adapter(provider: &str, base_url: Option<&str>, env: &Environment, key: Option<String>) -> Result<Adapter> {
+/// Resolves where a model answers and which format it speaks.
+fn target(model: &ModelId, configured: &Configured, catalog: &Catalog) -> Result<(Option<String>, ApiFormat)> {
+    let provider = model.provider.as_str();
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");
     }
-    let key = required_key(provider, base_url, key)?;
-    let at = |default: &'static str| base_url.unwrap_or(default).to_owned();
-    let refused = |_: reqwest::Error| anyhow!(NO_CLIENT);
-    Ok(match provider {
-        "anthropic" => Adapter::Anthropic(
-            AnthropicMessages::new("anthropic", at("https://api.anthropic.com"), key).map_err(refused)?,
-        ),
-        "google" | "gemini" => Adapter::Gemini(
-            GoogleGemini::new("google", at("https://generativelanguage.googleapis.com"), key).map_err(refused)?,
-        ),
-        // OpenAI's older chat format takes no tools from a model that thinks. Other servers speak only that one.
-        "openai" | "openai-responses" if provider == "openai-responses" || base_url.is_none() => {
-            Adapter::Responses(OpenAiResponses::new("openai", at("https://api.openai.com/v1"), key).map_err(refused)?)
+    let entry = configured.providers.get(provider);
+    let user_base = configured.address(provider);
+    let listed = catalog.provider(if provider == "openai-responses" {
+        "openai"
+    } else {
+        provider
+    });
+    let address = user_base
+        .map(str::to_owned)
+        .or_else(|| listed.and_then(|entry| entry.address.clone()));
+    let format = if let Some(format) = entry.and_then(|settings| settings.format) {
+        format
+    } else if provider == "openai-responses" {
+        ApiFormat::Responses
+    } else if provider == "openai" && user_base.is_some() {
+        ApiFormat::Chat
+    } else {
+        listed.map(|entry| entry.format).unwrap_or(ApiFormat::Chat)
+    };
+    if address.is_none() && format != ApiFormat::Bedrock {
+        return Err(NoAddress {
+            provider: provider.to_owned(),
         }
-        "mistral" => Adapter::Mistral(MistralChat::new(at("https://api.mistral.ai/v1"), key).map_err(refused)?),
-        "bedrock" => {
+        .into());
+    }
+    Ok((address, format))
+}
+
+fn adapter(
+    provider: &str,
+    address: Option<&str>,
+    format: ApiFormat,
+    env: &Environment,
+    key: Option<String>,
+) -> Result<Adapter> {
+    if provider.is_empty() {
+        bail!("no model picked; use /models, or --model provider/model");
+    }
+    let at = match (address, format) {
+        (Some(address), _) => address.to_owned(),
+        (None, ApiFormat::Bedrock) => String::new(),
+        (None, _) => {
+            return Err(NoAddress {
+                provider: provider.to_owned(),
+            }
+            .into());
+        }
+    };
+    let key = required_key(provider, format, &at, key)?;
+    let refused = |_: reqwest::Error| anyhow!(NO_CLIENT);
+    Ok(match format {
+        ApiFormat::Anthropic => Adapter::Anthropic(AnthropicMessages::new(provider, at, key).map_err(refused)?),
+        ApiFormat::Gemini => Adapter::Gemini(GoogleGemini::new(provider, at, key).map_err(refused)?),
+        ApiFormat::Responses => Adapter::Responses(OpenAiResponses::new(provider, at, key).map_err(refused)?),
+        ApiFormat::Chat => Adapter::Chat(OpenAiChat::new(provider, at, key).map_err(refused)?),
+        ApiFormat::Mistral => Adapter::Mistral(MistralChat::new(at, key).map_err(refused)?),
+        ApiFormat::Bedrock => {
             let region = env.get("AWS_REGION").unwrap_or("us-east-1").to_owned();
             let bedrock = BedrockConverse::new(region, key).map_err(refused)?;
-            Adapter::Bedrock(match base_url {
+            Adapter::Bedrock(match address {
                 Some(base) => bedrock.with_base_url(base.to_owned()),
                 None => bedrock,
             })
         }
-        other => {
-            let Some(base) = base_url.or_else(|| chat_address(other)) else {
-                return Err(nowhere(other));
-            };
-            Adapter::Chat(OpenAiChat::new(other, base, key).map_err(refused)?)
-        }
     })
 }
 
-fn nowhere(provider: &str) -> anyhow::Error {
-    anyhow!("ez does not know where {provider} is; set base_url in config.jsonc")
-}
-
-/// Where the known providers that speak the Chat Completions format answer.
-fn chat_address(provider: &str) -> Option<&'static str> {
-    match provider {
-        "openrouter" => Some("https://openrouter.ai/api/v1"),
-        "deepseek" => Some("https://api.deepseek.com/v1"),
-        _ => local_address(provider),
-    }
-}
-
-fn required_key(provider: &str, base_url: Option<&str>, key: Option<String>) -> Result<String> {
-    if let Some(key) = key {
-        return Ok(key);
-    }
-    let local = local_address(provider).is_some()
-        || base_url.is_some_and(|url| url.contains("127.0.0.1") || url.contains("localhost"));
-    if local {
-        return Ok(String::new());
-    }
-    if base_url.is_none() && KeychainStore::env_var_for(provider).is_none() {
-        return Err(nowhere(provider));
-    }
-    let provider = provider.to_owned();
-    Err(NoKey { provider }.into())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::{NoKey, adapter};
-    use ez_tools::Environment;
-
-    #[test]
-    fn an_unknown_provider_never_gets_another_ones_address() {
-        let env = Environment::default();
-        let missing = adapter("nobody-knows-this", None, &env, None)
-            .err()
-            .map(|error| error.to_string());
-        assert!(missing.is_some_and(|text| text.contains("does not know where nobody-knows-this is")));
-        assert!(adapter("nobody-knows-this", Some("http://127.0.0.1:9/v1"), &env, None).is_ok());
-        assert!(adapter("ollama", None, &env, None).is_ok());
-    }
-
-    #[test]
-    fn a_known_address_without_a_key_says_which_provider_needs_one() {
-        let refused = adapter(
-            "nobody-knows-this",
-            Some("https://models.invalid/v1"),
-            &Environment::default(),
-            None,
-        );
-        let missing = refused.err().and_then(|error| error.downcast::<NoKey>().ok());
-        assert_eq!(
-            missing.map(|error| error.provider).as_deref(),
-            Some("nobody-knows-this")
-        );
-    }
-}
+mod tests;

@@ -2,48 +2,60 @@
 
 pub mod actions;
 mod answers;
+mod connect;
 mod diff;
 mod find;
+mod keys;
 mod leaving;
+mod pages;
+mod paste;
 mod pointer;
+mod queue;
 
 pub use actions::osc52_sequence;
+pub use paste::handle_paste;
 pub use pointer::handle_mouse;
 
-use std::path::Path;
-
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_core::images::{is_image, mention, words};
 
 use crate::commands::{CommandId, find_slash};
-use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt};
+use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt, pick_first_found};
+use crate::input::connect::handle_connect_key;
 use crate::input::find::handle_find_key;
-use crate::input::leaving::{handle_escape, handle_interrupt, handle_quit_key};
+use crate::input::leaving::{handle_escape, handle_quit_key};
+use crate::input::paste::{is_text_filter_screen, search};
 use crate::modes::MODES;
 use crate::prompt::{self, files, slash};
-use crate::store::{AppState, Screen, Send, SessionAction, UiAction};
+use crate::store::{AppState, Screen, Send, SessionAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if state.screen == Screen::Intro {
-        state.screen = Screen::QuickStart;
+        state.open_setup();
         return;
     }
     if state.screen == Screen::Quit {
         handle_quit_key(state, key);
         return;
     }
+    if state.connect.is_some() {
+        handle_connect_key(state, key);
+        return;
+    }
     if handle_mode_menu(state, key) {
         return;
     }
+    if queue::handle_queue_key(state, key) {
+        return;
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
-        handle_control_key(state, key);
+        keys::handle_control_key(state, key);
         return;
     }
     if key.modifiers.contains(KeyModifiers::ALT) {
         // The Sessions screen has its own use for some of these.
         if state.screen != Screen::Sessions || !handle_session_alt(state, key) {
-            handle_alt_key(state, key);
+            keys::handle_alt_key(state, key);
         }
         return;
     }
@@ -53,7 +65,14 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if state.screen == Screen::Diff && diff::handle_diff_key(state, key) {
         return;
     }
+    if pages::handle_page_key(state, key) {
+        return;
+    }
     if handle_slash_key(state, key) || handle_file_key(state, key) {
+        return;
+    }
+    // The prompt is hidden on the other screens, so nothing there may change it.
+    if !prompt_screen(state.screen) && is_prompt_key(key.code) {
         return;
     }
     match key.code {
@@ -78,16 +97,22 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Backspace => {
             if is_text_filter_screen(state) {
                 state.query.pop();
-            } else {
+                pick_first_found(state);
+                if state.screen == Screen::Keys {
+                    state.page_scroll = 0;
+                }
+            } else if prompt_screen(state.screen) {
                 state.backspace_input();
             }
         }
-        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) => state.insert_input("\n"),
+        KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) && prompt_screen(state.screen) => {
+            state.insert_input("\n");
+        }
         KeyCode::Enter => handle_enter(state, Send::by_choice(state.while_working)[0]),
         KeyCode::Char(ch) => {
             if is_text_filter_screen(state) {
                 search(state, &ch.to_string());
-            } else {
+            } else if prompt_screen(state.screen) {
                 state.insert_input(&ch.to_string());
                 ask_for_files(state);
             }
@@ -113,63 +138,6 @@ fn handle_mode_menu(state: &mut AppState, key: KeyEvent) -> bool {
         }
     }
     true
-}
-
-fn handle_control_key(state: &mut AppState, key: KeyEvent) {
-    match key.code {
-        KeyCode::Char('c') => handle_interrupt(state),
-        KeyCode::Char('p') => state.run_command(CommandId::Palette),
-        KeyCode::Char('s') => state.run_command(CommandId::Sessions),
-        KeyCode::Char('n') => state.run_command(CommandId::NewSession),
-        KeyCode::Char('f') => state.run_command(CommandId::Find),
-        KeyCode::Char('j') => state.insert_input("\n"),
-        KeyCode::Char('a') => state.view.input_cursor = 0,
-        KeyCode::Char('e') => state.view.input_cursor = state.view.input.chars().count(),
-        KeyCode::Char('w') => state.delete_word_back(),
-        KeyCode::Char('u') => state.clear_input(),
-        KeyCode::Char('g') => send_other(state, Send::SteerNow),
-        KeyCode::Char('v') if prompt_screen(state.screen) => state.pending_actions.push(UiAction::PasteImage),
-        _ => {}
-    }
-}
-
-fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
-    let command = match key.code {
-        KeyCode::Char('p') => CommandId::Models,
-        KeyCode::Char('b') => CommandId::ToggleLeft,
-        KeyCode::Char('c') => CommandId::Compact,
-        KeyCode::Char('k') => CommandId::Commit,
-        KeyCode::Char('v') => CommandId::Diff,
-        KeyCode::Char('s') => CommandId::ToggleRight,
-        KeyCode::Char('u') => CommandId::Usage,
-        KeyCode::Char('x') => CommandId::Context,
-        KeyCode::Char('g') => CommandId::Loaders,
-        KeyCode::Char('d') => CommandId::Doctor,
-        KeyCode::Char('o') => CommandId::Setup,
-        KeyCode::Char('h') => CommandId::Home,
-        KeyCode::Char('l') => CommandId::Login,
-        KeyCode::Char('t') => CommandId::Effort,
-        KeyCode::Char(',') => CommandId::Settings,
-        KeyCode::Enter => {
-            send_other(state, Send::by_choice(state.while_working)[1]);
-            return;
-        }
-        _ => return,
-    };
-    state.run_command(command);
-}
-
-/// Sends what is written in another way than Enter does. With nothing written, it is the first queued
-/// message that goes.
-fn send_other(state: &mut AppState, how: Send) {
-    if !prompt_screen(state.screen) {
-        return;
-    }
-    if state.view.input.trim().is_empty() {
-        state.push_queued(0, how);
-    } else {
-        handle_enter(state, how);
-    }
 }
 
 fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
@@ -199,7 +167,8 @@ fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
             state.view.input = text;
             state.view.input_cursor = state.view.input.chars().count();
             state.view.pastes.clear();
-            state.history_idx = None;
+            state.view.history_idx = None;
+            state.view.history_draft = None;
             state.view.slash_pick = 0;
             state.view.slash_closed = false;
             true
@@ -251,9 +220,18 @@ fn run_backtab(state: &mut AppState) {
     if state.screen == Screen::Keys {
         state.tab = (state.tab + 1) % 2;
         state.query.clear();
+        state.page_scroll = 0;
         return;
     }
-    state.run_command(CommandId::CycleMode);
+    if prompt_screen(state.screen) {
+        state.run_command(CommandId::CycleMode);
+    }
+}
+
+fn clamp_home_selection(state: &mut AppState) {
+    if state.screen == Screen::Home {
+        state.selected = state.selected.min(state.home_rows.saturating_sub(1));
+    }
 }
 
 fn handle_up(state: &mut AppState) {
@@ -267,6 +245,7 @@ fn handle_up(state: &mut AppState) {
         }
     }
     state.selected = state.selected.saturating_sub(1);
+    clamp_home_selection(state);
 }
 
 fn handle_down(state: &mut AppState) {
@@ -280,13 +259,20 @@ fn handle_down(state: &mut AppState) {
         }
     }
     state.selected = state.selected.saturating_add(1);
+    clamp_home_selection(state);
 }
 
-fn prompt_screen(screen: Screen) -> bool {
+/// Whether a key does nothing but move in the prompt or the conversation, or edit the prompt.
+fn is_prompt_key(code: KeyCode) -> bool {
+    use KeyCode::{Delete, End, Home, Left, PageDown, PageUp, Right};
+    matches!(code, Left | Right | Home | End | Delete | PageUp | PageDown)
+}
+
+pub(super) fn prompt_screen(screen: Screen) -> bool {
     matches!(screen, Screen::Session | Screen::Home | Screen::QuickStart)
 }
 
-fn handle_enter(state: &mut AppState, how: Send) {
+pub(super) fn handle_enter(state: &mut AppState, how: Send) {
     if state.screen == Screen::Palette {
         let filtered = crate::commands::filter_commands(&state.query);
         if let Some(cmd) = filtered.get(state.selected) {
@@ -298,12 +284,13 @@ fn handle_enter(state: &mut AppState, how: Send) {
         advance_onboarding(state);
         return;
     }
+    if !prompt_screen(state.screen) {
+        return;
+    }
     if state.screen == Screen::QuickStart {
         state.leave_quick_start();
     }
-    if prompt_screen(state.screen)
-        && let Some(cmd) = slash::selected(state)
-    {
+    if let Some(cmd) = slash::selected(state) {
         let (name, command) = (cmd.name.to_owned(), cmd.command);
         state.choose(&name, command);
         return;
@@ -334,55 +321,4 @@ fn handle_enter(state: &mut AppState, how: Send) {
         return;
     }
     state.send(text, how);
-}
-
-fn is_text_filter_screen(state: &AppState) -> bool {
-    matches!(state.screen, Screen::Palette | Screen::Sessions | Screen::Models)
-        || (state.screen == Screen::Keys && state.tab == 0)
-}
-
-/// Adds to what is searched for. In the model picker that is always a model, whatever tab is open.
-fn search(state: &mut AppState, text: &str) {
-    if state.screen == Screen::Models && state.tab % 3 != 1 {
-        state.tab = 1;
-        state.selected = 0;
-    }
-    state.query.push_str(text);
-}
-
-/// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
-pub fn handle_paste(state: &mut AppState, text: &str) {
-    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    if state.screen == Screen::Quit || (state.screen == Screen::Keys && state.tab != 0) {
-        return;
-    }
-    if state.screen == Screen::Login && state.login_editing {
-        let single_line: String = normalized.chars().filter(|ch| *ch != '\n').collect();
-        state.login_input.push_str(&single_line);
-        return;
-    }
-    if state.find.is_some() && state.screen == Screen::Session {
-        let line = normalized.replace('\n', " ");
-        state.find_for(|query| query.push_str(&line));
-        return;
-    }
-    if is_text_filter_screen(state) {
-        let single_line: String = normalized.chars().filter(|ch| *ch != '\n').collect();
-        search(state, &single_line);
-        return;
-    }
-    match dropped_images(&normalized) {
-        Some(mentions) => state.insert_input(&mentions),
-        None => state.insert_paste(&normalized),
-    }
-}
-
-/// The mentions for a paste that is only paths of image files, which is what a terminal pastes for dropped files.
-fn dropped_images(text: &str) -> Option<String> {
-    let text = text.trim();
-    let there = |path: &String| is_image(path) && Path::new(path).is_absolute() && Path::new(path).is_file();
-    let unquoted = text.trim_matches(['\'', '"']).to_owned();
-    let paths = if there(&unquoted) { vec![unquoted] } else { words(text) };
-    let dropped = !paths.is_empty() && paths.iter().all(there);
-    dropped.then(|| paths.iter().map(|path| mention(path) + " ").collect())
 }

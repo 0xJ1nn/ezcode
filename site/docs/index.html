@@ -32,6 +32,7 @@
 <li>macOS or Linux. The program is about 10 MB, or 13 MB on Linux for Intel and AMD.</li>
 <li>An API key from a <a href="/docs/models">provider</a>, or a local model in Ollama or LM Studio.</li>
 <li><code>git</code>, to get the source, and for commits and rewind.</li>
+<li>On Linux, <code>secret-tool</code> from <code>libsecret-tools</code> or <code>libsecret</code> to save keys with <code>/login</code>; without a keyring, use the provider's API key variable.</li>
 </ul>
 
 <h2 id="install">Install</h2>
@@ -44,10 +45,11 @@ cargo install --locked --path crates/ez</code></pre>
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
 ez</code></pre>
-<p>The first run shows a quick start, where you can begin at once or choose <b>customize</b> to go through setup. <code>/setup</code> opens setup at any time.</p>
+<p>The first run opens with the intro, then setup at its first step, Provider. Pick a provider or another server and add its key, or leave Later picked to choose later. Setup then goes on to the model, look, permissions, motion and ready, and after setup comes the quick start. Esc goes back one step; at the first step it goes on to the quick start, and setup does not ask again.</p>
+<p><code>/setup</code> opens the same steps at any time and returns to where you were when it finishes or you leave it.</p>
 
 <h2 id="model">Pick a model</h2>
-<p>ez does not choose a model for you. Your first message opens the model picker and waits while you choose. If the provider needs a key, ez asks for it and keeps it in your system keychain.</p>
+<p>ez does not choose a model for you. Your first message opens the model picker, one searchable list of models, and waits while you choose. If the provider needs a key, ez opens its key form; if ez does not know its address, it asks for the address first, and keeps the key in your system keychain.</p>
 <p>To change the model later, press <kbd>alt+p</kbd> or type <code>/models</code>. You can do that in the middle of a session.</p>
 
 <h2 id="ask">Ask for a change</h2>
@@ -64,14 +66,14 @@ ez</code></pre>
 <p>Type <code>/diff</code> to read every change. Press <kbd>esc</kbd> twice to open <a href="/docs/sessions#rewind">rewind</a> and take a turn back. When you are happy, type <code>/commit</code> to ask the model to commit the changes.</p>
 
 <h2 id="rules">Give it your house rules</h2>
-<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads the first of these that is there: <code>CLAUDE.md</code>, <code>.claude/CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>, <code>.github/copilot-instructions.md</code>.</p>
+<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads the first of these that is there: <code>CLAUDE.md</code>, <code>.claude/CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>, <code>.github/copilot-instructions.md</code>. A linked instruction file is read only when its link leads to another instruction or Markdown file inside the project.</p>
 <p>Rules for all your projects go in <code>~/.config/ezcode/AGENTS.md</code>. Without that file, ez reads the first of these that is there: <code>~/.claude/CLAUDE.md</code>, <code>~/.codex/AGENTS.md</code>, <code>~/.config/opencode/AGENTS.md</code>, <code>~/.gemini/GEMINI.md</code>.</p>
 
 <h2 id="pages">All pages</h2>
 <ul class="pages">
 <li><a href="/docs/sessions"><b>Sessions</b><span>Tabs, queue, steer, rewind, compact</span></a></li>
 <li><a href="/docs/modes"><b>Modes and approvals</b><span>Ask, Build, Auto, Bypass and the sandbox</span></a></li>
-<li><a href="/docs/models"><b>Models</b><span>Providers, keys and local models</span></a></li>
+<li><a href="/docs/models"><b>Models</b><span>Searchable models, keys and local models</span></a></li>
 <li><a href="/docs/tools"><b>Tools</b><span>What the model can do</span></a></li>
 <li><a href="/docs/commands"><b>Commands</b><span>Every slash command and flag</span></a></li>
 <li><a href="/docs/keys"><b>Keys</b><span>Every shortcut</span></a></li>

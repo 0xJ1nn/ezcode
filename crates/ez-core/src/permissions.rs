@@ -5,8 +5,10 @@ use std::path::{Component, Path, PathBuf};
 use ez_sandbox::RUNS_LATER;
 use serde_json::{Value, json};
 
+use crate::agents_md::NAMES;
 use crate::command_parts::command_parts;
 use crate::command_spellings::spellings;
+use crate::command_words::{could_match, is_open};
 use crate::config::{PermissionMode, PermissionRules};
 use crate::question::Question;
 
@@ -46,10 +48,8 @@ pub struct CallCheck<'a> {
 /// Evaluates whether a tool call should proceed, ask, or be refused.
 pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decision {
     let targets = targets(call);
-    if let Some(target) = targets.iter().find(|target| is_denied(rules, call.name, target)) {
-        return Decision::Deny {
-            reason: format!("blocked by deny rule for `{} {target}`", call.name),
-        };
+    if let Some(reason) = targets.iter().find_map(|target| denial(rules, call.name, target)) {
+        return Decision::Deny { reason };
     }
     if rules.mode == PermissionMode::Bypass {
         return Decision::Allow;
@@ -71,6 +71,13 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
         "read" | "search" | "skill" | "todo" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
+        "edit" | "write"
+            if targets
+                .iter()
+                .any(|path| holds_secrets(path) || is_instruction_file(path)) =>
+        {
+            ask()
+        }
         "edit" | "write" if works_alone && !targets.iter().any(|path| runs_later(path)) => Decision::Allow,
         "shell" | "git" if works_alone && call.sandbox && !leaves_sandbox(call.input) => Decision::Fenced,
         "web" if rules.mode == PermissionMode::Auto => Decision::Allow,
@@ -116,8 +123,16 @@ pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
 /// Names of files that hold keys and passwords, for the read tool and the sandbox.
 const SECRET_NAMES: [&str; 6] = [".env", ".env.*", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"];
 
-/// Names of certificates and their keys. Only the read tool asks about them: builds and tests work with such files.
-const CERTIFICATE_NAMES: [&str; 3] = ["*.pem", "*.key", "*.p8"];
+/// Names of files with keys that builds and tests work with. Only the file tools ask about them.
+const ASKED_NAMES: [&str; 7] = [
+    "*.pem",
+    "*.key",
+    "*.p8",
+    ".git-credentials",
+    ".npmrc",
+    ".pypirc",
+    ".envrc",
+];
 
 /// Names of `.env` files that hold no values and stay readable.
 const COPY_NAMES: [&str; 4] = [".env*.example", ".env*.sample", ".env*.template", ".env*.dist"];
@@ -169,10 +184,41 @@ pub fn closed_patterns(rules: &PermissionRules) -> ClosedPatterns {
 
 /// True for a file that is there to hold keys and passwords, going by its name.
 pub fn holds_secrets(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
-    let mut closed = SECRET_NAMES.iter().chain(&CERTIFICATE_NAMES);
-    closed.any(|pattern| wildcard_match(pattern, &name))
-        && !COPY_NAMES.iter().any(|pattern| wildcard_match(pattern, &name))
+    let lower = path.to_ascii_lowercase().replace('\\', "/");
+    let mut folders: Vec<&str> = lower.split('/').collect();
+    let name = folders.pop().unwrap_or_default();
+    if COPY_NAMES.iter().any(|pattern| wildcard_match(pattern, name)) {
+        return false;
+    }
+    SECRET_NAMES
+        .iter()
+        .chain(&ASKED_NAMES)
+        .any(|pattern| wildcard_match(pattern, name))
+        || (name == "credentials.toml" && folders.contains(&".cargo"))
+        || (matches!(name, "config" | "config.worktree") && folders.contains(&".git"))
+}
+
+/// True for a file that the next turn of a model or tool obeys as instructions.
+fn is_instruction_file(path: &str) -> bool {
+    let path = path.to_ascii_lowercase().replace('\\', "/");
+    NAMES.iter().any(|name| {
+        let name = name.to_ascii_lowercase();
+        path == name || path.ends_with(&format!("/{name}"))
+    })
+}
+
+/// Why a call is refused, when it is.
+fn denial(rules: &PermissionRules, name: &str, target: &str) -> Option<String> {
+    if is_denied(rules, name, target) {
+        return Some(format!("blocked by deny rule for `{name} {target}`"));
+    }
+    let hidden = (name == "shell").then(|| hidden_denial(rules, target)).flatten()?;
+    Some(format!(
+        "the deny rule `{hidden}` may cover `{target}`: it runs something that cannot be read ahead, such as a \
+         variable, a substitution, a pattern or piped text. Write the command out, with quotes around \
+         variables \
+         and `./` in front of patterns."
+    ))
 }
 
 /// A command is refused when any command inside it is, however it is written.
@@ -184,6 +230,27 @@ fn is_denied(rules: &PermissionRules, name: &str, target: &str) -> bool {
         && spellings(target)
             .iter()
             .any(|command| matches_any(&rules.deny, name, command))
+}
+
+/// The rule for a command that could cover this one once the shell has filled in what it leaves open. A rule that
+/// begins with `*` could cover anything, so it only counts for what is written.
+fn hidden_denial<'r>(rules: &'r PermissionRules, target: &str) -> Option<&'r str> {
+    let open: Vec<String> = spellings(target)
+        .into_iter()
+        .filter(|command| is_open(command))
+        .collect();
+    let commands = rules.deny.iter().filter(|rule| !is_for_another_tool(rule));
+    commands.map(String::as_str).find(|rule| {
+        let rule = rule.strip_prefix("shell ").unwrap_or(rule);
+        !rule.starts_with('*') && open.iter().any(|command| could_match(rule, command))
+    })
+}
+
+fn is_for_another_tool(rule: &str) -> bool {
+    rule.split(' ').next().is_some_and(|first| first.contains("://"))
+        || ["edit ", "read ", "search ", "skill ", "todo ", "web ", "write "]
+            .iter()
+            .any(|tool| rule.starts_with(tool))
 }
 
 /// A command is allowed when it is written out in a rule, or when every command inside it is allowed.
@@ -227,15 +294,20 @@ fn targets(call: CallCheck<'_>) -> Vec<String> {
 
 /// Where a path leads once links are followed and names are spelled as they are on disk.
 fn real_path(cwd: &Path, path: &str) -> Option<String> {
+    let real = real_path_of(cwd, path)?;
+    let root = cwd.canonicalize().ok()?;
+    Some(project_path(&root, &real.display().to_string()))
+}
+
+/// The full path a path leads to, resolving links in its folders and any existing tail.
+pub(crate) fn real_path_of(cwd: &Path, path: &str) -> Option<PathBuf> {
     let whole = cwd.join(path);
     // The last parts of a path to write may not exist yet.
     let known = whole
         .ancestors()
         .find_map(|part| Some((part, part.canonicalize().ok()?)));
     let (part, real) = known?;
-    let real = real.join(whole.strip_prefix(part).ok()?);
-    let root = cwd.canonicalize().ok()?;
-    Some(project_path(&root, &real.display().to_string()))
+    Some(real.join(whole.strip_prefix(part).ok()?))
 }
 
 /// True when any part of the path is one of those files or folders.

@@ -110,10 +110,7 @@ fn help_describes_ctrl_c_accurately() {
     let mut state = new_state(Screen::Keys);
     state.tab = 1;
     let text = render_text(&mut state, 120, 40);
-    assert!(
-        text.contains("clear the prompt, stop a turn, or press twice to leave"),
-        "{text}"
-    );
+    assert!(text.contains("clear, stop, or twice to leave"), "{text}");
     assert!(!text.contains("clear, then stop, then quit"), "{text}");
 }
 

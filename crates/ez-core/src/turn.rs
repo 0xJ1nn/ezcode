@@ -14,7 +14,7 @@ use crate::compact::CompactEnd;
 use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::gate::ApprovalGate;
-use crate::history::{STOPPED, answer_open_calls};
+use crate::history::{STOPPED, answer_open_calls, open_calls};
 use crate::images::{attached, readable};
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
@@ -80,7 +80,7 @@ impl Session {
         G: ApprovalGate,
     {
         let images = attached(user_text, &self.cwd).await;
-        self.begin_turn(user_text, images);
+        self.begin_turn(user_text, images).await;
         self.continue_turn(provider, tools, gate, cancel).await
     }
 
@@ -97,6 +97,7 @@ impl Session {
         T: ToolExecutor,
         G: ApprovalGate,
     {
+        self.repair_cut_off();
         let mut said: Vec<String> = Vec::new();
         loop {
             // The step begins before the notes are read, so a note that comes in between stops it.
@@ -231,6 +232,21 @@ impl Session {
             sites,
             from_user: false,
         }
+    }
+
+    /// Ends a turn a crash left open: every call without a result gets one, and the turn closes.
+    pub(crate) fn repair_cut_off(&mut self) {
+        if !std::mem::take(&mut self.cut_off) {
+            return;
+        }
+        for call_id in open_calls(&self.record) {
+            self.emit(Event::ToolResultEvent {
+                session_id: self.id.clone(),
+                call_id,
+                result: refused(STOPPED.to_owned()),
+            });
+        }
+        self.emit_status(MemberState::Idle);
     }
 
     /// Gives every call that did not run a result that says so.
