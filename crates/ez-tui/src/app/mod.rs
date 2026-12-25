@@ -233,6 +233,9 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             if let Some(view) = state.session_mut(&id) {
                 view.queued = queue;
             }
+            if state.view.queued.is_empty() {
+                state.queue_focus = None;
+            }
         }
         UiUpdate::Mode(id, mode) => {
             if let Some(view) = state.session_mut(&id) {

@@ -96,6 +96,13 @@ impl AppState {
         }
     }
 
+    /// Closes the key entry form and drops what was typed in it.
+    pub(crate) fn forget_typed_key(&mut self) {
+        self.login_input.clear();
+        self.login_editing = false;
+        self.key_awaited = false;
+    }
+
     /// Asks for the key a session needs. Whoever is busy elsewhere finds the reason in the session instead.
     pub fn needs_key(&mut self, session_id: String, provider: &str, message: String) {
         let place = self.providers().iter().position(|(name, _)| name == provider);

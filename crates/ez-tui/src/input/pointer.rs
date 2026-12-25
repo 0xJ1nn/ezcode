@@ -225,7 +225,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
             state.open_screen(Screen::Session);
             state.view.scroll = 0;
         }
-        "key:back" => state.go_back(),
+        "key:back" => handle_escape(state),
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
         "key:setup" => state.open_setup(),

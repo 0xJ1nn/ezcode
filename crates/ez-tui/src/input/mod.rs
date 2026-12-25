@@ -312,9 +312,12 @@ fn search(state: &mut AppState, text: &str) {
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
 pub fn handle_paste(state: &mut AppState, text: &str) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    if state.view.queued.is_empty() {
+        state.queue_focus = None;
+    }
     if state.screen == Screen::Quit
         || (state.screen == Screen::Keys && state.tab != 0)
-        || (state.screen == Screen::Session && state.queue_focus.is_some() && !state.view.queued.is_empty())
+        || (state.screen == Screen::Session && state.queue_focus.is_some())
     {
         return;
     }

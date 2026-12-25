@@ -361,6 +361,7 @@ impl AppState {
             _ if self.screen == Screen::Home => self.return_screen = Some(Screen::Home),
             _ => {}
         }
+        self.forget_typed_key();
         self.screen = screen;
         self.page_scroll = 0;
         self.queue_focus = None;
@@ -368,6 +369,7 @@ impl AppState {
 
     /// Closes an overlay and goes back to where it was opened from.
     pub fn go_back(&mut self) {
+        self.forget_typed_key();
         let target = self.return_screen.take().unwrap_or(Screen::Session);
         self.screen = target;
         self.query.clear();

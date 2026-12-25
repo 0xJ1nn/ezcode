@@ -259,10 +259,14 @@ fn escape_on_a_key_forgets_what_was_typed() {
     let mut state = session();
     state.screen = Screen::Login;
     state.login_editing = true;
-    for letter in "demo".chars() {
-        press(&mut state, KeyCode::Char(letter));
-    }
+    press(&mut state, KeyCode::Char('d'));
     press(&mut state, KeyCode::Esc);
     assert!(state.login_input.is_empty() && !state.login_editing);
     assert_eq!(state.screen, Screen::Login);
+
+    state.login_editing = true;
+    press(&mut state, KeyCode::Char('d'));
+    press(&mut state, KeyCode::F(1));
+    assert_eq!(state.screen, Screen::Keys);
+    assert!(state.login_input.is_empty() && !state.login_editing);
 }
