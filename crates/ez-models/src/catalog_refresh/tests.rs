@@ -12,8 +12,10 @@ fn a_missing_copy_is_not_fresh_and_a_new_one_is() {
     };
     save(&path, &saved);
     assert!(is_fresh(&path));
+    assert!(Catalog::load(Some(&path), None).is_listed);
     assert!(std::fs::write(&path, "[]").is_ok());
-    assert!(!is_fresh(&path), "an old or broken copy is fetched again");
+    let broken = Catalog::load(Some(&path), None);
+    assert!(!broken.is_listed, "an old or broken copy is fetched again");
     let _ = std::fs::remove_file(&path);
 }
 

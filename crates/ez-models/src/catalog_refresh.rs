@@ -242,13 +242,15 @@ impl Catalog {
         };
         self.merge(saved.models);
         self.merge_providers(saved.providers);
+        self.is_listed = true;
         Ok(count)
     }
 
     /// Refreshes the catalog from [`MODELS_DEV_URL`] when the copy at `cache_path` is missing or a day old.
     /// Returns whether anything was fetched.
     pub async fn refresh(&mut self, cache_path: Option<&Path>) -> Result<bool, String> {
-        if let Some(path) = cache_path.map(Path::to_path_buf) {
+        // A copy that could not be read is fetched again. Every window asks, so the file is not read here to find out.
+        if let Some(path) = cache_path.filter(|_| self.is_listed).map(Path::to_path_buf) {
             let fresh = tokio::task::spawn_blocking(move || is_fresh(&path))
                 .await
                 .unwrap_or(false);
@@ -280,16 +282,10 @@ pub(crate) fn save<T: Serialize>(path: &Path, value: &T) {
     }
 }
 
-/// Whether the saved copy is recent enough and readable: prices and models change by the day, not by the hour.
+/// Whether the saved copy is recent enough: prices and models change by the day, not by the hour.
 fn is_fresh(path: &Path) -> bool {
-    let recent = std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < KEEP));
-    recent
-        && std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<SavedCatalog>(&text).ok())
-            .is_some()
+    let written = std::fs::metadata(path).and_then(|meta| meta.modified());
+    written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < KEEP))
 }
 
 #[cfg(test)]

@@ -136,6 +136,8 @@ pub struct Catalog {
     pub providers: Arc<BTreeMap<String, ProviderEntry>>,
     /// Keys of models a configured server named, kept apart from the list.
     pub(crate) configured: Arc<BTreeSet<String>>,
+    /// Whether the list itself is here, read from the saved copy or fetched.
+    pub(crate) is_listed: bool,
 }
 
 impl Catalog {
@@ -148,6 +150,7 @@ impl Catalog {
         {
             catalog.merge(saved.models);
             catalog.merge_providers(saved.providers);
+            catalog.is_listed = true;
         }
         if let Some(path) = cache_path {
             catalog.load_local(path);
@@ -167,6 +170,7 @@ impl Catalog {
             entries: Arc::new(BTreeMap::new()),
             providers: Arc::new(providers),
             configured: Arc::new(BTreeSet::new()),
+            is_listed: false,
         }
     }
 
