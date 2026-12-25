@@ -43,6 +43,8 @@ pub struct SessionView {
     pub cost_usd: f64,
     /// Transcript entries shown in order.
     pub transcript: Vec<TranscriptItem>,
+    /// Whether the last transcript error came from a missing provider key.
+    pub key_error: bool,
     /// Scroll offset measured in lines up from bottom.
     pub scroll: usize,
     /// Current prompt editor buffer.
@@ -124,6 +126,7 @@ impl SessionView {
             usage: none,
             cost_usd: 0.0,
             transcript: Vec::new(),
+            key_error: false,
             scroll: 0,
             input: String::new(),
             input_kept: String::new(),

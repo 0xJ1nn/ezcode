@@ -3,7 +3,7 @@
 use ez_protocol::MemberState;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Modifier;
+use ratatui::style::{Modifier, Style};
 
 use crate::kit::{fill, keycap, put_right, put_segs, put_str, wash};
 use crate::layout::SizeTier;
@@ -71,42 +71,45 @@ fn draw_words(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
     if let Some(branch) = &state.view.branch {
         put_str(buf, x, area.y, branch.chars().count() as u16, branch, pal.vio());
     }
-    let mut right: Vec<(String, ratatui::style::Style)> = Vec::new();
+    draw_right(buf, area, state, pal);
+}
+
+fn draw_right(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
+    const ERROR: &str = " ✗ error ";
     let has_error = matches!(state.view.transcript.last(), Some(TranscriptItem::Error { .. }));
+    let needs = state.sessions_open().filter(|open| open.needs_you()).count();
+    let needs_label = (needs > 0).then(|| {
+        let word = if needs > 1 { "need you" } else { "needs you" };
+        format!(" ● {needs} {word} ")
+    });
+    let error_w = if has_error { ERROR.chars().count() as u16 } else { 0 };
+    let gap_w = if has_error { 1 } else { 0 };
+    let needs_w = needs_label.as_ref().map_or(0, |label| label.chars().count() as u16);
+    let mut right: Vec<(String, Style)> = Vec::new();
     if has_error {
-        let text = if tier == SizeTier::Narrow {
-            " ✗ error "
-        } else {
-            " ✗ provider error "
-        };
         right.push((
-            text.to_owned(),
+            ERROR.to_owned(),
             pal.err().add_modifier(Modifier::BOLD).bg(pal.tint(Hue::Err)),
         ));
         right.push((" ".to_owned(), pal.text()));
     }
-    let needs = state.sessions_open().filter(|open| open.needs_you()).count();
-    if needs > 0 {
-        let word = if needs > 1 { "need you" } else { "needs you" };
-        let label = format!(" ● {needs} {word} ");
+    if let Some(label) = needs_label {
         right.push((label, pal.acc_rev().add_modifier(Modifier::BOLD)));
     }
-    let right_len = right.iter().map(|(t, _)| t.chars().count()).sum::<usize>() as u16;
-    put_right(buf, area.x + area.width, area.y, &right);
+    let end = area.x + area.width;
+    put_right(buf, end, area.y, &right);
+    let mut x = end.saturating_sub(error_w + gap_w + needs_w);
     if has_error {
-        state.add_hit(
-            Rect::new(
-                (area.x + area.width).saturating_sub(right_len),
-                area.y,
-                18.min(right_len),
-                1,
-            ),
-            "models:login",
-        );
+        let target = if state.view.key_error {
+            "models:login"
+        } else {
+            "key:latest"
+        };
+        state.add_hit(Rect::new(x, area.y, error_w, 1), target);
+        x = x.saturating_add(error_w).saturating_add(gap_w);
     }
     if needs > 0 {
-        let start = (area.x + area.width).saturating_sub(right_len);
-        state.add_hit(Rect::new(start, area.y, right_len, 1), "header:needs");
+        state.add_hit(Rect::new(x, area.y, needs_w, 1), "header:needs");
     }
 }
 

@@ -111,11 +111,17 @@ impl AppState {
                 // Sending began a turn, and there will be none.
                 self.view.member_state = MemberState::Idle;
             }
-            _ => self.apply_event(Event::SessionError {
-                session_id,
-                message,
-                retryable: false,
-            }),
+            _ => {
+                let id = session_id.clone();
+                self.apply_event(Event::SessionError {
+                    session_id,
+                    message,
+                    retryable: false,
+                });
+                if let Some(view) = self.session_mut(&id) {
+                    view.key_error = true;
+                }
+            }
         }
     }
 

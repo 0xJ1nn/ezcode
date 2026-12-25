@@ -62,6 +62,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Replies and questions carry no name while a session has one member. (#253)
 - A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
+- The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
+- The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
 
 ### Scripts and upkeep
 
