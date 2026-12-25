@@ -1,6 +1,6 @@
 //! Process contract tests for the `ez` CLI binary.
 
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// Runs `ez` with the given arguments and returns stdout, stderr, and exit code.
 fn ez(arguments: &[&str]) -> Result<(String, String, Option<i32>), String> {
@@ -121,15 +121,22 @@ fn a_broken_config_keeps_neither_version_nor_doctor_from_running() {
     let _ = std::fs::create_dir_all(home.join("ezcode"));
     assert!(std::fs::write(home.join("ezcode/config.jsonc"), "{ \"look\": ").is_ok());
     let run = |arg: &str| {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_ez"))
+        let output = Command::new(env!("CARGO_BIN_EXE_ez"))
             .arg(arg)
+            .stdin(Stdio::null())
             .env("XDG_CONFIG_HOME", &home)
-            .output();
-        assert!(output.is_ok(), "{output:?}");
-        output.map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+            .output()
+            .ok()?;
+        Some((
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            output.status.code(),
+        ))
     };
-    assert!(run("--version").is_ok_and(|text| text.starts_with("ez ")));
-    assert!(run("--help").is_ok_and(|text| text.contains("Usage")));
-    assert!(run("doctor").is_ok_and(|text| text.contains("invalid config")));
+    assert!(run("--version").is_some_and(|(text, code)| code == Some(0) && text.starts_with("ez ")));
+    assert!(run("--help").is_some_and(|(text, code)| code == Some(0) && text.contains("Usage")));
+    assert!(run("doctor").is_some_and(|(text, code)| code == Some(1) && text.contains("invalid config")));
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[path = "cli/network.rs"]
+mod network;

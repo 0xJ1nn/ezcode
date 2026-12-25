@@ -21,6 +21,7 @@ mod queue_dock;
 pub mod quit;
 pub mod recap;
 pub mod rewind;
+mod scroll_page;
 pub mod session;
 mod session_rows;
 pub mod settings;
@@ -29,6 +30,7 @@ pub mod transcript_approval;
 mod transcript_items;
 pub mod transcript_view;
 pub mod usage;
+mod usage_compact;
 
 pub use drawn::DrawnItems;
 use ratatui::buffer::Buffer;

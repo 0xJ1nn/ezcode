@@ -34,7 +34,7 @@
 - **Use your own key and provider.** Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter and Amazon Bedrock. Ollama and LM Studio for local models, or any server that speaks the OpenAI chat format. You can switch models mid-session.
 - **Direct connection to your provider.** Prompts and code go directly to the provider you chose, and with a local model they stay on your machine. There is no account and no telemetry. [Every address it contacts](https://get-ezcode.pages.dev/docs/privacy)
 - **Works with your setup.** It reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot, and the skills you have in Claude Code, opencode or Cursor.
-- **Automate with scripts.** `ez -p` prints one reply and exits. `ez --json` streams events, one JSON object per line.
+- **Automate with scripts.** `ez -p "<prompt>"` prints one reply and exits; when no prompt is given on the command line, ez reads it from standard input. `ez --json "<prompt>"` streams events, one JSON object per line.
 
 ## Fast and light
 

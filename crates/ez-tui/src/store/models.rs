@@ -101,7 +101,7 @@ impl AppState {
         let place = self.providers().iter().position(|(name, _)| name == provider);
         match place {
             Some(place) if self.view.id == session_id && self.screen == Screen::Session => {
-                self.screen = Screen::Login;
+                self.open_screen(Screen::Login);
                 self.selected = place;
                 self.login_input.clear();
                 self.login_editing = true;
@@ -135,7 +135,7 @@ impl AppState {
         }
         let hint = Some("your message waits in the prompt".to_owned());
         self.toast = Some(("pick a model first".to_owned(), hint, false));
-        self.screen = Screen::Models;
+        self.open_screen(Screen::Models);
         self.tab = 0;
         self.selected = 0;
         self.query.clear();

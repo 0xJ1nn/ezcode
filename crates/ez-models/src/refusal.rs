@@ -49,11 +49,7 @@ fn explain(provider: &str, key: &str, status: u16, body: &str) -> Refusal {
     let reason = reason(body);
     if let Some(reason) = &reason {
         // Some providers repeat the key they were given.
-        let reason = if key.trim().is_empty() {
-            reason.clone()
-        } else {
-            reason.replace(key.trim(), "…")
-        };
+        let reason = without_key(reason, key);
         message.push_str(": ");
         message.push_str(&reason);
     }
@@ -66,6 +62,27 @@ fn explain(provider: &str, key: &str, status: u16, body: &str) -> Refusal {
         message,
         retryable: matches!(status, 408 | 429 | 500..=599) && !out_of_money,
     }
+}
+
+/// Removes the key and the shortened forms some providers quote back (for example `sk-ab...12`).
+fn without_key(reason: &str, key: &str) -> String {
+    let key = key.trim();
+    if key.is_empty() {
+        return reason.to_owned();
+    }
+    reason
+        .split_whitespace()
+        .map(|word| {
+            let short = (word.contains("...") || word.contains('…'))
+                && word
+                    .split("...")
+                    .flat_map(|part| part.split('…'))
+                    .map(|part| part.trim_matches(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '-'))
+                    .any(|part| part.len() >= 4 && key.contains(part));
+            if word.contains(key) || short { "…" } else { word }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The reason in an error body: a JSON message where providers put one, or a short plain text.
@@ -133,6 +150,17 @@ mod tests {
                 .starts_with("the openai key was refused (HTTP 401); check the key")
         );
         assert!(!refusal.retryable);
+        let shortened = explain(
+            "openrouter",
+            "demo-key-1234567890",
+            401,
+            r#"{"error":{"message":"Incorrect API key provided: demo-key...7890."}}"#,
+        );
+        assert!(
+            !shortened.message.contains("demo-key") && !shortened.message.contains("7890"),
+            "{}",
+            shortened.message
+        );
     }
 
     #[test]

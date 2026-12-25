@@ -3,15 +3,18 @@
 use ez_core::{LayoutMode, Look, Motion, PermissionMode};
 use ez_models::Effort;
 
+use crate::output::HELP_GENERAL;
+
 /// Top-level command chosen by the user on the command line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum CliAction {
     /// Launch the full-screen terminal UI (default when no subcommand or prompt flag is passed).
+    #[default]
     Tui,
     /// Print `ez <version>` and exit 0.
     Version,
-    /// Print help text and exit 0.
-    Help,
+    /// Print this help text and exit 0.
+    Help(&'static str),
     /// Run a single prompt headlessly and print the reply text.
     Print(String),
     /// Run a single prompt headlessly and stream JSONL `ez-protocol` events.
@@ -40,12 +43,12 @@ pub enum ServerAction {
     Status,
     /// End it.
     Stop,
-    /// Be the server. `ez` starts itself this way; it is not in the help.
+    /// Be the server. `ez` starts itself this way; `ez server --help` lists it too.
     Run,
 }
 
 /// Parsed CLI options and chosen action.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CliArgs {
     /// Selected action.
     pub action: CliAction,
@@ -67,159 +70,108 @@ pub struct CliArgs {
     pub yes: bool,
     /// Optional session id to resume.
     pub resume: Option<String>,
+    /// Do not save the headless session log.
+    pub no_session: bool,
 }
 
-/// Parses raw arguments (excluding `argv[0]`).
-pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
-    let mut args = CliArgs {
-        action: CliAction::Tui,
-        model: None,
-        mode: None,
-        effort: None,
-        layout: None,
-        look: None,
-        motion: None,
-        no_mouse: false,
-        yes: false,
-        resume: None,
-    };
-    let mut i = 0usize;
-    while i < raw.len() {
-        let item = raw[i].as_str();
-        match item {
-            "--version" | "-V" => {
-                args.action = CliAction::Version;
-                return Ok(args);
-            }
-            "--help" | "-h" => {
-                args.action = CliAction::Help;
-                return Ok(args);
-            }
-            "--no-mouse" => args.no_mouse = true,
-            "--yes" | "-y" => args.yes = true,
-            "-p" | "--print" => {
-                i += 1;
-                let prompt = raw.get(i).ok_or_else(|| format!("{item} needs a prompt string"))?;
-                args.action = CliAction::Print(prompt.clone());
-            }
-            "--json" => {
-                i += 1;
-                let prompt = raw.get(i).ok_or_else(|| "--json needs a prompt string".to_owned())?;
-                args.action = CliAction::Json(prompt.clone());
-            }
-            "--model" | "-m" => {
-                i += 1;
-                let val = raw.get(i).ok_or_else(|| format!("{item} needs provider/model"))?;
-                args.model = Some(val.clone());
-            }
-            "--mode" => {
-                i += 1;
-                let val = raw
-                    .get(i)
-                    .ok_or_else(|| "--mode needs ask, build, auto or bypass".to_owned())?;
-                args.mode = Some(match val.as_str() {
-                    "ask" => PermissionMode::Ask,
-                    "build" => PermissionMode::Build,
-                    "auto" => PermissionMode::Auto,
-                    "bypass" => PermissionMode::Bypass,
-                    other => return Err(format!("unknown mode `{other}`; use ask, build, auto or bypass")),
-                });
-            }
-            "--effort" => {
-                i += 1;
-                let names = Effort::ALL.map(Effort::name).join(", ");
-                let val = raw.get(i).ok_or_else(|| format!("--effort needs one of {names}"))?;
-                let effort = Effort::from_name(val);
-                args.effort = Some(effort.ok_or_else(|| format!("unknown effort `{val}`; use one of {names}"))?);
-            }
-            "--layout" => {
-                i += 1;
-                let val = raw
-                    .get(i)
-                    .ok_or_else(|| "--layout needs auto, compact, or wide".to_owned())?;
-                args.layout = Some(match val.as_str() {
-                    "auto" => LayoutMode::Auto,
-                    "compact" => LayoutMode::Compact,
-                    "wide" => LayoutMode::Wide,
-                    other => return Err(format!("unknown layout `{other}`; use auto, compact, or wide")),
-                });
-            }
-            "--look" => {
-                i += 1;
-                let val = raw
-                    .get(i)
-                    .ok_or_else(|| "--look needs void, paper, mono, or term16".to_owned())?;
-                args.look = Some(match val.as_str() {
-                    "void" => Look::Void,
-                    "paper" => Look::Paper,
-                    "mono" => Look::Mono,
-                    "term16" => Look::Term16,
-                    other => return Err(format!("unknown look `{other}`; use void, paper, mono, or term16")),
-                });
-            }
-            "--motion" => {
-                i += 1;
-                let val = raw
-                    .get(i)
-                    .ok_or_else(|| "--motion needs full, calm, or off".to_owned())?;
-                args.motion = Some(match val.as_str() {
-                    "full" => Motion::Full,
-                    "calm" => Motion::Calm,
-                    "off" => Motion::Off,
-                    other => return Err(format!("unknown motion `{other}`; use full, calm, or off")),
-                });
-            }
-            "-r" | "--resume" => {
-                i += 1;
-                let val = raw.get(i).ok_or_else(|| format!("{item} needs a session id"))?;
-                args.resume = Some(val.clone());
-            }
-            "doctor" if i == 0 => args.action = CliAction::Doctor,
-            "update" if i == 0 => args.action = CliAction::Update,
-            "setup" if i == 0 => args.action = CliAction::Setup,
-            "import" if i == 0 => args.action = CliAction::Import { dry_run: false },
-            "--dry-run" if matches!(args.action, CliAction::Import { .. }) => {
-                args.action = CliAction::Import { dry_run: true };
-            }
-            "server" if i == 0 => args.action = CliAction::Server(ServerAction::Status),
-            "stop" if i == 1 && matches!(args.action, CliAction::Server(_)) => {
-                args.action = CliAction::Server(ServerAction::Stop);
-            }
-            "run" if i == 1 && matches!(args.action, CliAction::Server(_)) => {
-                args.action = CliAction::Server(ServerAction::Run);
-            }
-            "schema" if i == 0 => args.action = CliAction::Schema,
-            other => return Err(format!("unknown argument `{other}`; run `ez --help`")),
-        }
-        i += 1;
-    }
-    Ok(args)
-}
+mod parse;
+
+pub use parse::parse_args;
 
 /// Prints concise usage help.
 pub fn help_text() -> &'static str {
-    "ez — open-source AI coding CLI built in Rust\n\n\
-Usage:\n  \
-  ez [options]                    Open the full-screen terminal UI\n  \
-  ez -p \"<prompt>\"                Run one turn headlessly and print text\n  \
-  ez --json \"<prompt>\"            Run one turn and stream JSONL events\n  \
-  ez doctor                       Check terminal, config, keychain, and tools\n  \
-  ez setup                        Open setup\n  \
-  ez import [--dry-run] [--yes]   Import the slash commands of other coding tools, or list them\n  \
-  ez update                       Install the newest release\n  \
-  ez server [stop]                Show the status of the background server, or stop it\n  \
-  ez schema                       Print the config.jsonc JSON Schema\n\n\
-Options:\n  \
-  -m, --model <provider/id>       Override model\n  \
-  --mode <ask|build|auto|bypass>  Override permission mode\n  \
-  --effort <off|low|medium|high|xhigh|max>\n                                  \
-  How hard the model thinks (medium unless changed)\n  \
-  --layout <auto|compact|wide>    Override adaptive layout\n  \
-  --look <void|paper|mono|term16> Override colour look\n  \
-  --motion <full|calm|off>        Override loader motion\n  \
-  -r, --resume <session-id>       Resume an earlier session\n  \
-  --no-mouse                      Disable terminal mouse capture\n  \
-  -y, --yes                       Allow trusted actions once in headless mode\n  \
-  -V, --version                   Print version\n  \
-  -h, --help                      Print this help\n"
+    HELP_GENERAL
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(raw: &[&str]) -> Result<CliArgs, String> {
+        parse_args(&raw.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn parses_flags_and_subcommands_in_any_order() {
+        let action = |raw: &[&str]| parse(raw).map(|args| args.action);
+        assert_eq!(action(&["-p", "hello"]), Ok(CliAction::Print("hello".to_owned())));
+        assert_eq!(action(&["hello", "-p"]), Ok(CliAction::Print("hello".to_owned())));
+        assert_eq!(
+            action(&["--print", "hi", "there"]),
+            Ok(CliAction::Print("hi there".to_owned()))
+        );
+        assert_eq!(
+            action(&["--json", "--mode=build", "hi"]),
+            Ok(CliAction::Json("hi".to_owned()))
+        );
+        assert_eq!(action(&["--json", "-foo"]), Ok(CliAction::Json("-foo".to_owned())));
+        for word in ["doctor", "update", "setup", "import", "server", "schema", "stop", "run"] {
+            assert_eq!(
+                action(&["-p", word]),
+                Ok(CliAction::Print(word.to_owned())),
+                "a prompt word that names a subcommand"
+            );
+        }
+        assert_eq!(
+            action(&["--json", "explain", "the", "schema", "and", "run", "doctor"]),
+            Ok(CliAction::Json("explain the schema and run doctor".to_owned()))
+        );
+        assert_eq!(
+            action(&["-y", "import", "--dry-run"]),
+            Ok(CliAction::Import { dry_run: true })
+        );
+        assert_eq!(action(&["--mode", "ask", "doctor"]), Ok(CliAction::Doctor));
+        assert_eq!(
+            action(&["doctor", "--help"]),
+            Ok(CliAction::Help(crate::output::HELP_DOCTOR))
+        );
+        assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
+        assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
+        assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
+        let raw = [
+            "--json",
+            "--model=x/y",
+            "--layout=wide",
+            "-r",
+            "id",
+            "--no-session",
+            "--",
+            "--x",
+        ];
+        let parsed = parse(&raw);
+        assert!(parsed.is_ok_and(|args| args.action == CliAction::Json("--x".to_owned())
+            && args.model.as_deref() == Some("x/y")
+            && args.layout.as_ref().is_some_and(|l| *l == ez_core::LayoutMode::Wide)
+            && args.resume.as_deref() == Some("id")
+            && args.no_session));
+    }
+
+    #[test]
+    fn rejects_bad_arguments() {
+        let cases: &[(&[&str], &str)] = &[
+            (&["--not-a-flag"], "unknown argument"),
+            (&["-p", "--json", "hi"], "either -p or --json"),
+            (&["-p", "-p", "hi"], "only be given once"),
+            (&["hi"], "unknown argument"),
+            (&["doctor", "-p", "hi"], "cannot combine"),
+            (&["doctor", "update"], "two subcommands"),
+            (&["--no-session", "doctor"], "only valid with -p"),
+            (&["--dry-run", "doctor"], "only valid with import"),
+            (&["server", "stop", "run"], "takes one of"),
+            (&["run"], "only valid after `server`"),
+            (&["-r"], "needs a session id"),
+            (&["--model"], "needs provider/model"),
+            (&["--model="], "needs provider/model"),
+            (&["--model", ""], "needs provider/model"),
+            (&["--model", "a/b", "--model", "c/d"], "may only be given once"),
+            (&["-r", "a", "--resume=b"], "may only be given once"),
+            (&["-p", ""], "needs a prompt string"),
+            (&["-p", "  "], "needs a prompt string"),
+            (&["--yes=1"], "does not take a value"),
+        ];
+        for (raw, needle) in cases {
+            let said = parse(raw).err().unwrap_or_default();
+            assert!(said.contains(needle), "{raw:?}: {said}");
+        }
+    }
 }

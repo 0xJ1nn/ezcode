@@ -33,6 +33,8 @@ pub struct SessionView {
     pub member_state: MemberState,
     /// Tokens in the conversation as of the last reply.
     pub context_tokens: u64,
+    /// Estimated tokens in the summary that replaced the conversation after compacting.
+    pub context_summary_tokens: u64,
     /// The first transcript item the model still has word for word.
     pub context_from: usize,
     /// Whether some of the usage has no known price.
@@ -79,6 +81,8 @@ pub struct SessionView {
     pub rewind_points: Vec<RewindPoint>,
     /// Whether a turn is running from the UI's point of view.
     pub turn_active: bool,
+    /// Whether the active turn has a reply with no known price.
+    pub turn_unpriced: bool,
     /// Clock reading when the active turn started.
     pub turn_started_ms: Option<u64>,
     /// How long the active turn had run when this window came to it.
@@ -121,6 +125,7 @@ impl SessionView {
             mode,
             member_state: MemberState::Idle,
             context_tokens: 0,
+            context_summary_tokens: 0,
             context_from: 0,
             unpriced: false,
             usage: none,
@@ -144,6 +149,7 @@ impl SessionView {
             pending_approval: None,
             rewind_points: Vec::new(),
             turn_active: false,
+            turn_unpriced: false,
             turn_started_ms: None,
             turn_ran_ms: 0,
             speed: Speed::default(),

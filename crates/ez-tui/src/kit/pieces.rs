@@ -4,6 +4,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{Pane, Segs, columns, gauge, put_segs, put_str};
+use crate::prompt::wrap::cells;
 use crate::theme::{Hue, Palette, mix};
 
 /// The style of a fact's name: quiet, leaning towards the hue of its pane.
@@ -17,7 +18,7 @@ fn fact_name(hue: Hue, pal: Palette) -> ratatui::style::Style {
 
 /// Facts under each other: the name of each, and its value beside it. Returns the next free row.
 pub fn facts(buf: &mut Buffer, area: Rect, rows: &[(&str, Segs)], hue: Hue, pal: Palette) -> u16 {
-    let names = rows.iter().map(|(name, _)| name.chars().count()).max().unwrap_or(0) as u16 + 2;
+    let names = rows.iter().map(|(name, _)| cells(name)).max().unwrap_or(0) as u16 + 2;
     let mut y = area.y;
     for (name, value) in rows {
         if y >= area.bottom() {

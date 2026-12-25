@@ -36,6 +36,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         (Screen::Keys, KeyCode::Tab) => {
             state.tab = (state.tab + 1) % 2;
             state.query.clear();
+            state.page_scroll = 0;
             true
         }
         (Screen::Keys, KeyCode::Char(_) | KeyCode::Backspace) if state.tab != 0 => true,
@@ -119,7 +120,7 @@ pub fn advance_onboarding(state: &mut AppState) {
                 Setting::Motion(state.motion),
                 Setting::Onboarded(true),
             ]));
-            state.screen = Screen::Home;
+            state.open_screen(Screen::Home);
             state.selected = 0;
             return;
         }
@@ -183,7 +184,7 @@ fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
                 });
                 state.toast = Some((format!("saving {provider} key"), Some("OS keychain".to_owned()), false));
                 if std::mem::take(&mut state.key_awaited) {
-                    state.screen = Screen::Session;
+                    state.open_screen(Screen::Session);
                 }
             }
         }
@@ -223,7 +224,11 @@ pub(super) fn toggle_setting(state: &mut AppState) {
         save_setting(state, Setting::Styles(state.styles.clone()));
         return;
     };
+    let before = state.effort;
     let setting = (preference.change)(state);
+    if matches!(setting, Setting::Effort(_)) && state.effort == before {
+        return;
+    }
     save_setting(state, setting);
 }
 
@@ -240,14 +245,14 @@ pub(super) fn activate_model_selection(state: &mut AppState) {
         },
         1 => state.models_found().get(state.selected).map(|entry| entry.model_id()),
         _ => {
-            state.screen = Screen::Login;
+            state.open_screen(Screen::Login);
             return;
         }
     };
     if let Some(model) = picked {
         apply_model_switch(state, model);
         state.query.clear();
-        state.screen = Screen::Session;
+        state.open_screen(Screen::Session);
     }
 }
 
@@ -279,7 +284,7 @@ pub(super) fn activate_rewind(state: &mut AppState) {
         let turn = point.turn;
         state.tell(SessionAction::RewindTo(turn));
     }
-    state.screen = Screen::Session;
+    state.open_screen(Screen::Session);
 }
 
 fn activate_session_resume(state: &mut AppState) {

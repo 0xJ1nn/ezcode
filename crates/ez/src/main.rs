@@ -9,6 +9,7 @@ mod headless;
 mod host;
 mod import;
 mod link;
+mod output;
 mod providers;
 mod rewind_view;
 mod saved_sessions;
@@ -19,125 +20,193 @@ mod tui_session;
 mod update;
 
 use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use anyhow::Context;
 use ez_core::{Config, Loaded};
 use ez_models::ModelEntry;
 use ez_protocol::ModelId;
+use ez_tui::app::TuiEnd;
 use ez_tui::{AppState, Screen, run_tui_with_bridge};
 
-use crate::args::{CliAction, ServerAction, help_text, parse_args};
+use crate::args::{CliAction, CliArgs, ServerAction, parse_args};
+use crate::commands::DoctorOutcome;
 use crate::import::Consent;
 
+/// How a run ended, when the process should exit without an error message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    /// Exit 0.
+    Done,
+    /// Exit 1 after printing the failing report.
+    Failed,
+}
+
 fn main() -> ExitCode {
-    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let raw = match std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string())
+        .collect::<Result<Vec<_>, _>>()
+    {
+        Ok(raw) => raw,
+        Err(_) => {
+            output::error_line("ez: arguments must be valid UTF-8");
+            return ExitCode::from(2);
+        }
+    };
     let parsed = match parse_args(&raw) {
         Ok(parsed) => parsed,
         Err(message) => {
-            eprintln!("ez: {message}");
+            output::error_line(&format!("ez: {message}"));
             return ExitCode::from(2);
         }
     };
     match run(parsed) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("ez: {}", ez_core::visible_text(&error.to_string()));
-            ExitCode::FAILURE
-        }
+        Ok(Outcome::Done) => ExitCode::SUCCESS,
+        Ok(Outcome::Failed) => ExitCode::FAILURE,
+        Err(error) => report(error),
     }
 }
 
-fn run(args: args::CliArgs) -> anyhow::Result<()> {
-    let cwd = std::env::current_dir()?;
-    // These need no config, so a mistake in it does not keep them from running.
-    match &args.action {
-        CliAction::Version => println!("ez {}", env!("CARGO_PKG_VERSION")),
-        CliAction::Help => print!("{}", help_text()),
-        CliAction::Schema => println!("{}", serde_json::to_string_pretty(&Config::json_schema())?),
-        CliAction::Doctor => return commands::print_doctor(&cwd),
-        CliAction::Update => println!("{}", tokio::runtime::Runtime::new()?.block_on(update::update())?),
+fn report(error: anyhow::Error) -> ExitCode {
+    if let Some(code) = headless::interrupted_code(&error) {
+        return ExitCode::from(code);
+    }
+    if output::is_broken_pipe(&error) {
+        return ExitCode::SUCCESS;
+    }
+    output::error_line(&format!("ez: {}", ez_core::visible_text(&format!("{error:#}"))));
+    ExitCode::FAILURE
+}
+
+fn current_folder() -> anyhow::Result<PathBuf> {
+    std::env::current_dir().context("cannot read the current folder")
+}
+
+fn run(args: CliArgs) -> anyhow::Result<Outcome> {
+    match args.action.clone() {
+        CliAction::Version => {
+            output::line(&format!("ez {}", env!("CARGO_PKG_VERSION")))?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Help(text) => {
+            output::text(text)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Schema => {
+            output::line(&serde_json::to_string_pretty(&Config::json_schema())?)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Doctor => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            let outcome = commands::print_doctor(&cwd)?;
+            Ok(match outcome {
+                DoctorOutcome::Healthy => Outcome::Done,
+                DoctorOutcome::Failed => Outcome::Failed,
+            })
+        }
+        CliAction::Update => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            let said = runtime.block_on(update::update())?;
+            output::line(&said)?;
+            Ok(Outcome::Done)
+        }
         CliAction::Import { dry_run } => {
+            let cwd = current_folder()?;
             let consent = match (dry_run, args.yes) {
                 (true, _) => Consent::DryRun,
                 (false, true) => Consent::Given,
                 (false, false) => Consent::Ask,
             };
-            return import::import(&import::Places::of(cwd), consent);
+            import::import(&import::Places::of(cwd), consent)?;
+            Ok(Outcome::Done)
         }
-        CliAction::Server(wanted) => return run_server(*wanted),
-        CliAction::Print(_) | CliAction::Json(_) | CliAction::Setup | CliAction::Tui => {
-            return run_with_config(args, &cwd);
+        CliAction::Server(wanted) => {
+            run_server(wanted)?;
+            Ok(Outcome::Done)
         }
+        CliAction::Print(prompt) => run_headless(args, prompt, headless::Output::Text),
+        CliAction::Json(prompt) => run_headless(args, prompt, headless::Output::Events),
+        CliAction::Setup | CliAction::Tui => run_tui(args),
     }
-    Ok(())
 }
 
-fn run_with_config(args: args::CliArgs, cwd: &std::path::Path) -> anyhow::Result<()> {
+fn run_headless(args: CliArgs, prompt: String, mode: headless::Output) -> anyhow::Result<Outcome> {
+    let resume = match &args.resume {
+        Some(id) => Some(headless::load_session(id)?),
+        None => None,
+    };
+    let cwd = match &resume {
+        Some(resume) => resume.cwd.clone(),
+        None => current_folder()?,
+    };
     let Loaded {
         config: mut cfg,
         ignored,
-    } = Config::load(Config::user_path().as_deref(), cwd)?;
+    } = Config::load(Config::user_path().as_deref(), &cwd)?;
     if !ignored.is_empty() {
-        eprintln!("ez: {}", ignored_note(&ignored));
+        output::error_line(&format!("ez: {}", ignored_note(&ignored)));
+    }
+    apply_overrides(&mut cfg, &args);
+    let model_override = args.model.as_ref().map(|_| ModelId {
+        provider: cfg.provider.clone(),
+        id: cfg.model.clone(),
+    });
+    let runtime = tokio::runtime::Runtime::new()?;
+    runtime.block_on(headless::run_headless(headless::Request {
+        cfg: &cfg,
+        cwd: &cwd,
+        prompt: &prompt,
+        output: mode,
+        allow_trusted: args.yes,
+        no_session: args.no_session,
+        resume: resume.as_ref(),
+        model_override,
+    }))?;
+    Ok(Outcome::Done)
+}
+
+fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
+    let cwd = current_folder()?;
+    let Loaded {
+        config: mut cfg,
+        ignored,
+    } = Config::load(Config::user_path().as_deref(), &cwd)?;
+    if !ignored.is_empty() {
+        output::error_line(&format!("ez: {}", ignored_note(&ignored)));
     }
     let saved = cfg.clone();
     apply_overrides(&mut cfg, &args);
-    match args.action {
-        CliAction::Version
-        | CliAction::Help
-        | CliAction::Schema
-        | CliAction::Doctor
-        | CliAction::Update
-        | CliAction::Import { .. }
-        | CliAction::Server(_) => Ok(()),
-        CliAction::Print(prompt) => {
-            let rt = tokio::runtime::Runtime::new()?;
-            rt.block_on(headless::run_headless(
-                &cfg,
-                cwd,
-                &prompt,
-                headless::Output::Text,
-                args.yes,
-            ))
-        }
-        CliAction::Json(prompt) => {
-            let rt = tokio::runtime::Runtime::new()?;
-            rt.block_on(headless::run_headless(
-                &cfg,
-                cwd,
-                &prompt,
-                headless::Output::Events,
-                args.yes,
-            ))
-        }
-        CliAction::Setup => launch_tui(Launch {
+    if matches!(args.action, CliAction::Setup) {
+        launch_tui(Launch {
             start: Screen::Onboarding,
             cfg,
             saved,
-            cwd,
+            cwd: &cwd,
             mouse: !args.no_mouse,
             resume_id: None,
             ignored: &ignored,
-        }),
-        CliAction::Tui => {
-            let start = if args.resume.is_some() {
-                Screen::Session
-            } else if cfg.onboarded {
-                Screen::Home
-            } else {
-                Screen::Intro
-            };
-            launch_tui(Launch {
-                start,
-                cfg,
-                saved,
-                cwd,
-                mouse: !args.no_mouse,
-                resume_id: args.resume,
-                ignored: &ignored,
-            })
-        }
+        })?;
+    } else {
+        let start = if args.resume.is_some() {
+            Screen::Session
+        } else if cfg.onboarded {
+            Screen::Home
+        } else {
+            Screen::Intro
+        };
+        launch_tui(Launch {
+            start,
+            cfg,
+            saved,
+            cwd: &cwd,
+            mouse: !args.no_mouse,
+            resume_id: args.resume,
+            ignored: &ignored,
+        })?;
     }
+    Ok(Outcome::Done)
 }
 
 #[cfg(unix)]
@@ -166,7 +235,7 @@ fn ignored_note(keys: &[&str]) -> String {
     )
 }
 
-fn apply_overrides(cfg: &mut Config, args: &args::CliArgs) {
+fn apply_overrides(cfg: &mut Config, args: &CliArgs) {
     if let Some(model_str) = &args.model {
         if let Some((provider, id)) = model_str.split_once('/') {
             if cfg.provider != provider {
@@ -203,7 +272,7 @@ struct Launch<'a> {
     start: Screen,
     cfg: Config,
     saved: Config,
-    cwd: &'a std::path::Path,
+    cwd: &'a Path,
     mouse: bool,
     resume_id: Option<String>,
     ignored: &'a [&'static str],
@@ -212,6 +281,9 @@ struct Launch<'a> {
 fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     if !has_terminal() {
         anyhow::bail!("this needs a terminal; to run one prompt without it, use ez -p \"<prompt>\"");
+    }
+    if let Some(id) = &launch.resume_id {
+        headless::load_session(id)?;
     }
     let Launch {
         start,
@@ -282,11 +354,16 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         env: ez_tools::Environment::current(),
         opens_left: start == Screen::Home,
     });
-    let recap = run_tui_with_bridge(&mut state, bridge, mouse)?;
-    print!("{recap}");
+    let end = run_tui_with_bridge(&mut state, bridge, mouse);
+    if let Ok(TuiEnd::Quit(recap)) = &end {
+        output::text(recap)?;
+    }
     // The screen is gone; what the user did last still reaches the sessions before the shell comes back.
     let _ = link.join();
-    Ok(())
+    match end? {
+        TuiEnd::Quit(_) => Ok(()),
+        TuiEnd::Signal(number) => Err(headless::Interrupted::Screen(number).into()),
+    }
 }
 
 /// Whether there is a screen to draw on and a keyboard to read. Keys can come from the terminal even when

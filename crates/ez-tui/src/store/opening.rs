@@ -11,7 +11,7 @@ use crate::store::{AppState, Screen, SessionAction, SessionView, Standing, Trans
 impl AppState {
     /// Starts working. The quick start has been seen, so it does not come again.
     pub fn leave_quick_start(&mut self) {
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
         self.onboarded = true;
         self.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
     }
@@ -24,12 +24,12 @@ impl AppState {
             view.branch.clone_from(&self.view.branch);
         }
         self.open_tab(view);
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
     }
 
     /// Shows a saved session: its tab when it is open, a new tab when it is not.
     pub fn open_session(&mut self, id: &str) {
-        self.screen = Screen::Session;
+        self.open_screen(Screen::Session);
         let open = self.sessions_open().position(|view| view.id == id);
         if let Some(index) = open {
             self.show_tab(index);
@@ -51,8 +51,9 @@ impl AppState {
         if self.close_tab().is_none() {
             let (cwd, model) = self.start.clone();
             self.view = SessionView::new(cwd, model, self.default_mode);
-            self.screen = Screen::Home;
+            self.open_screen(Screen::Home);
         }
+        self.queue_focus = None;
         self.push_action(UiAction::Close(closed));
     }
 
@@ -79,7 +80,7 @@ impl AppState {
 
     /// Opens setup at its first step, with the present choices picked.
     pub fn open_setup(&mut self) {
-        self.screen = Screen::Onboarding;
+        self.open_screen(Screen::Onboarding);
         open_setup_step(self, 0);
     }
 

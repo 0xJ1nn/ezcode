@@ -48,9 +48,30 @@ pub enum LogError {
     /// No session with this id was saved.
     #[error("there is no session `{0}`")]
     Missing(String),
+    /// The session id is not a safe name inside the sessions folder.
+    #[error("invalid session id `{0}`")]
+    InvalidId(String),
     /// Serialization error while encoding an event line.
     #[error("cannot encode session event: {0}")]
     Encode(String),
+}
+
+/// True when `id` can name a log inside the sessions folder without leaving it.
+pub(crate) fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('.')
+        && !id.contains("..")
+        && id
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+}
+
+fn check_id(id: &str) -> Result<(), LogError> {
+    if valid_id(id) {
+        Ok(())
+    } else {
+        Err(LogError::InvalidId(id.to_owned()))
+    }
 }
 
 /// Returns the default directory storing session JSONL logs.
@@ -126,6 +147,7 @@ impl SessionStore {
 
     /// Opens the log of a session for writing, at its end.
     pub fn open_log(&self, session_id: &str) -> Result<SessionLog, LogError> {
+        check_id(session_id)?;
         let path = self.log_path(session_id);
         let file = OpenOptions::new().create(true).append(true).open(&path);
         let file = file.map_err(|source| LogError::Io {
@@ -137,6 +159,7 @@ impl SessionStore {
 
     /// Loads every valid event from `session_id`'s log in order.
     pub fn load(&self, session_id: &str) -> Result<Vec<Event>, LogError> {
+        check_id(session_id)?;
         let path = self.log_path(session_id);
         let file = fs::File::open(&path).map_err(|source| match source.kind() {
             ErrorKind::NotFound => LogError::Missing(session_id.to_owned()),
@@ -164,6 +187,8 @@ impl SessionStore {
 
     /// Copies the events of `source_id` into a new session `target_id`.
     pub fn fork(&self, source_id: &str, target_id: &str) -> Result<PathBuf, LogError> {
+        check_id(source_id)?;
+        check_id(target_id)?;
         let io = |source: std::io::Error| LogError::Io {
             path: self.log_path(target_id).display().to_string(),
             source,
@@ -185,6 +210,7 @@ impl SessionStore {
 
     /// Deletes a session's log and the file contents kept for it.
     pub fn delete(&self, session_id: &str) -> Result<(), LogError> {
+        check_id(session_id)?;
         let _ = fs::remove_dir_all(self.files_dir(session_id));
         let path = self.log_path(session_id);
         if path.exists() {
@@ -226,11 +252,7 @@ impl SessionStore {
 
 /// What only the lines a summary needs hold. Reading just those is what keeps a long list fast. Inside a
 /// text the quotes would be escaped, so no message can pass for one.
-const TOLD: [&str; 3] = [
-    r#""type":"session.started""#,
-    r#""type":"message.user""#,
-    r#""type":"model.switched""#,
-];
+const TOLD: [&str; 3] = [r#""session.started""#, r#""message.user""#, r#""model.switched""#];
 
 fn summarize_log(path: &Path) -> Option<SessionSummary> {
     let id = path.file_stem()?.to_string_lossy().into_owned();

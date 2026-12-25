@@ -4,6 +4,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::put_str;
+use crate::prompt::wrap::cells;
 use crate::styles::DrawCtx;
 use crate::styles::bar::words::words_rects;
 use crate::styles::bar::{BarLook, Dial, draw_words_at};
@@ -31,7 +32,7 @@ impl BarLook for Labels {
                 None => pal.ink(),
             };
             put(ctx, x + 1, y, &dial.label, style);
-            let width = dial.label.chars().count().max(dial.id.chars().count()) as u16;
+            let width = cells(&dial.label).max(cells(dial.id)) as u16;
             x += width + 4;
         }
         x
@@ -44,7 +45,7 @@ impl BarLook for Labels {
         let mut rects = Vec::new();
         let mut cx = x;
         for dial in dials {
-            let w = dial.label.chars().count().max(dial.id.chars().count()) as u16 + 4;
+            let w = cells(&dial.label).max(cells(dial.id)) as u16 + 4;
             rects.push((Rect::new(cx, y - 1, w, 2), dial.id));
             cx += w;
         }

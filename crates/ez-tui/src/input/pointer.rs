@@ -22,6 +22,8 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
     match mouse.kind {
         MouseEventKind::ScrollUp if state.screen == Screen::Diff => scroll(state, -3),
         MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
+        MouseEventKind::ScrollUp if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_sub(3),
+        MouseEventKind::ScrollDown if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_add(3),
         MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
         MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
         MouseEventKind::Down(_) => {
@@ -49,6 +51,7 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
                 if let Ok(tab) = rest.parse::<usize>() {
                     state.tab = tab % 2;
                     state.query.clear();
+                    state.page_scroll = 0;
                 }
                 return;
             }
@@ -60,6 +63,10 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         }
         _ => {}
     }
+}
+
+fn scrolls_page(state: &AppState) -> bool {
+    matches!(state.screen, Screen::Keys | Screen::Usage | Screen::Doctor)
 }
 
 fn handle_custom_mouse(state: &mut AppState, target: &str) {
@@ -159,7 +166,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     if let Some(rest) = target.strip_prefix("tab:") {
         if let Ok(index) = rest.parse::<usize>() {
             state.show_tab(index);
-            state.screen = Screen::Session;
+            state.open_screen(Screen::Session);
         }
         return;
     }
@@ -209,16 +216,16 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         if let Some(index) = waiting {
             state.show_tab(index);
         }
-        state.screen = Screen::Session;
+        state.open_screen(Screen::Session);
         return;
     }
     match target {
         // The error in the header leads here from every screen.
         "key:latest" => {
-            state.screen = Screen::Session;
+            state.open_screen(Screen::Session);
             state.view.scroll = 0;
         }
-        "key:back" => state.screen = Screen::Session,
+        "key:back" => state.go_back(),
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
         "key:setup" => state.open_setup(),
@@ -259,7 +266,7 @@ fn handle_queue(state: &mut AppState, target: &str) {
     match action {
         "steer" => state.push_queued(index, Send::Steer),
         "now" => state.push_queued(index, Send::SteerNow),
-        "edit" => state.edit_queued(index),
+        "edit" => drop(state.edit_queued(index)),
         "drop" => drop(state.unqueue(index)),
         _ => {}
     }

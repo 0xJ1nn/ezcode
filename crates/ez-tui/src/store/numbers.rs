@@ -14,7 +14,12 @@ impl AppState {
     }
 
     fn window_of(&self, view: &SessionView) -> Option<u64> {
-        let size = self.catalog.get(&view.model)?.context_window;
+        let own = self
+            .own_model
+            .as_ref()
+            .filter(|entry| entry.model_id() == view.model && entry.context_window > 0)
+            .map(|entry| entry.context_window);
+        let size = own.or_else(|| self.catalog.get(&view.model).map(|entry| entry.context_window))?;
         (size > 0).then_some(size)
     }
 

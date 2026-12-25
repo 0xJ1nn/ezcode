@@ -29,34 +29,51 @@
 <article>
 <h2 id="print">Print the reply</h2>
 <pre><code>ez -p "What decides the price of an order?"</code></pre>
-<p>ez runs one turn in the current folder, prints what the model said and exits.</p>
+<p>ez runs one turn in the current folder, prints what the model said and exits. Only the model's reply goes to standard output; tool errors and refusals go to standard error. <code>--print</code> is the long form of <code>-p</code>.</p>
+<p>The prompt can be one quoted argument, several words, or standard input when no words are given on the command line. Trailing line endings from standard input are removed.</p>
+<pre><code>printf 'What decides the price of an order?' | ez -p
+ez -p Fix the failing test
+ez -p -- "-v is not a flag"</code></pre>
+<p><code>--</code> ends option parsing, so a prompt that starts with a hyphen works. Options can appear before or after the prompt, and value options also accept <code>--option=value</code>. <code>-p</code> and <code>--json</code> cannot be combined, and each can be given once.</p>
+<p>By default ez saves the session so you can resume it later. Add <code>--no-session</code> to run without saving a log:</p>
+<pre><code>ez -p --no-session "What decides the price of an order?"</code></pre>
 <p>To attach an image, write <code>@</code> and its path in the prompt:</p>
 <pre><code>ez -p "What is wrong in @screenshot.png?"</code></pre>
 
+<h2 id="resume">Resume a saved session</h2>
+<p>Use <code>-r</code> or <code>--resume</code> with a session id to continue that session headlessly. ez loads its history and uses the folder where it worked, not the folder you run the command from:</p>
+<pre><code>ez -r &lt;session-id&gt; -p "Follow up on that change"</code></pre>
+<p>The same works with <code>--json</code>. A missing session, or one whose folder is gone, exits 1 with the reason on standard error. <code>ez setup</code> ignores <code>-r</code>.</p>
+
 <h2 id="yes">Allow actions</h2>
-<p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about. In Build mode it still edits files in the project. On macOS it also runs commands in the <a href="/docs/modes#sandbox">sandbox</a>; on Linux, which has no sandbox yet, it refuses them. Add <code>--yes</code> to allow what it would ask for:</p>
+<p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about and says that headless mode cannot ask and that <code>--yes</code> allows trusted actions. It does not report a <code>needs_you</code> status, because no one is asked. In Build mode it still edits files in the project. On macOS it also runs commands in the <a href="/docs/modes#sandbox">sandbox</a>; on Linux, which has no sandbox yet, it refuses them. Add <code>--yes</code> to allow what it would ask for:</p>
 <pre><code>ez --yes -p "Run the tests and fix what fails."</code></pre>
 <p>A command that has to leave the sandbox then runs with your own rights, and so does every command on Linux. Use <code>--yes</code> only where you would run any command yourself. Your <a href="/docs/modes#rules">deny rules</a> still hold, and once the turn has read a web page, ez refuses such requests again. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
 
 <h2 id="json">Stream events</h2>
 <pre><code>ez --json "What decides the price of an order?"</code></pre>
-<p>This prints one JSON object per line as things happen. Each has a <code>type</code>:</p>
+<p>This prints one JSON object per line as things happen, and standard output carries only those JSON lines; warnings go to standard error and a failed tool appears as an error in its <code>tool.result</code> event. Each object has a <code>type</code>:</p>
 <pre><code>{"type":"session.started","session_id":"…","cwd":"…","model":{…},"at":"…"}
 {"type":"message.user","session_id":"…","message_id":"m-1","text":"…"}
 {"type":"status","session_id":"…","member":"solo","state":"thinking"}
 {"type":"message.delta","session_id":"…","message_id":"m-2","text":"Three"}</code></pre>
-<p>With <code>jq</code> you can pick what you need, such as the reply on its own:</p>
+<p>For a simple one-reply run, use <code>jq</code> to pick the reply on its own:</p>
 <pre><code>ez --json "…" | jq -rj 'select(.type == "message.delta").text'</code></pre>
+<p>A turn that calls tools can produce more than one reply. Each reply has its own <code>message_id</code>, so <code>message.delta</code> lines from earlier replies also arrive. To take only the final reply, group the deltas by <code>message_id</code> and keep the last group; the example above assumes one reply.</p>
 
 <h2 id="exit">Exit codes</h2>
 <div class="scroll"><table>
 <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td><code>0</code></td><td>The turn finished</td></tr>
-<tr><td><code>1</code></td><td>It failed; the reason is on stderr</td></tr>
+<tr><td><code>0</code></td><td>The turn finished, or the reader of standard output closed the pipe</td></tr>
+<tr><td><code>1</code></td><td>It failed; the reason, including the underlying cause of a network or update error, is on stderr</td></tr>
 <tr><td><code>2</code></td><td>ez did not understand the arguments</td></tr>
+<tr><td><code>130</code></td><td>The turn was stopped by Ctrl-C or SIGINT</td></tr>
+<tr><td><code>143</code></td><td>The turn was stopped by SIGTERM</td></tr>
 </tbody></table></div>
 <p><code>0</code> means that the model finished its turn. It does not mean that your tests pass; check that in the script.</p>
+<p>Ctrl-C or SIGTERM stops a headless turn cleanly and exits <code>130</code> or <code>143</code>. In JSON mode ez emits a <code>turn.stopped</code> event before exiting, and a second signal exits immediately. When the program reading standard output exits early, as in <code>ez --json "…" | head</code>, ez stops quietly and exits 0.</p>
+<p><code>ez doctor</code> exits 1 when any check fails and 0 when the rest only warn; the failing reason is on standard output.</p>
 </article>
 </main>
 <nav id="toc" aria-label="On this page"></nav>

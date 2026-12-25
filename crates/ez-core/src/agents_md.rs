@@ -42,14 +42,26 @@ pub fn user_instructions() -> Vec<PathBuf> {
 /// Loads the user's instructions, the first of `user_files` that is there, and then the project's: one file
 /// per folder, from the repository's top down to `cwd`.
 pub fn load_agents_md(user_files: &[PathBuf], cwd: &Path) -> Vec<AgentsFile> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    load_agents_md_in(user_files, cwd, home.as_deref())
+}
+
+fn load_agents_md_in(user_files: &[PathBuf], cwd: &Path, home: Option<&Path>) -> Vec<AgentsFile> {
     let mut files: Vec<AgentsFile> = user_files.iter().find_map(|path| load(path)).into_iter().collect();
-    let mut folders = instruction_folders(cwd);
+    let mut folders = instruction_folders(cwd, home);
     folders.reverse();
-    let top = folders.first().and_then(|dir| dir.canonicalize().ok());
+    let project = folders
+        .iter()
+        .find(|dir| dir.join(".git").exists() && home != Some(dir.as_path()))
+        .map_or(cwd, PathBuf::as_path);
+    let root = (Some(project) != home).then(|| project.canonicalize().ok()).flatten();
     for dir in folders {
+        let in_project = root
+            .as_ref()
+            .is_some_and(|root| dir.canonicalize().is_ok_and(|dir| dir.starts_with(root)));
         let found = NAMES.iter().find_map(|name| {
             let candidate = dir.join(name);
-            load(&candidate).filter(|_| stays(&candidate, top.as_deref()))
+            load(&candidate).filter(|_| stays(&candidate, root.as_deref(), in_project))
         });
         // The user's own file can lie on the way, when the project is below it.
         files.extend(found.filter(|found| files.iter().all(|known| known.path != found.path)));
@@ -66,22 +78,62 @@ fn load(path: &Path) -> Option<AgentsFile> {
 }
 
 /// The folders to look in, nearest first: up to the repository's top or home, and only `cwd` outside both.
-fn instruction_folders(cwd: &Path) -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+fn instruction_folders(cwd: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     let folders: Vec<PathBuf> = cwd.ancestors().map(Path::to_path_buf).collect();
     let top = folders
         .iter()
-        .position(|dir| dir.join(".git").exists() || home.as_ref() == Some(dir));
+        .position(|dir| dir.join(".git").exists() || home == Some(dir.as_path()));
     folders.into_iter().take(top.map_or(1, |at| at + 1)).collect()
 }
 
-/// False for a link that leaves the project for anything but Markdown: a clone could name a private file.
-fn stays(file: &Path, top: Option<&Path>) -> bool {
+/// False when a link can leave the project, or when an ancestor file is a link at all.
+fn stays(file: &Path, root: Option<&Path>, in_project: bool) -> bool {
     let Ok(real) = file.canonicalize() else {
         return false;
     };
-    real.is_file()
-        && (top.is_some_and(|top| real.starts_with(top)) || real.extension().is_some_and(|kind| kind == "md"))
+    if !real.is_file() {
+        return false;
+    }
+    if in_project {
+        return root.is_some_and(|root| real.starts_with(root));
+    }
+    std::fs::symlink_metadata(file).is_ok_and(|meta| meta.file_type().is_file())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_in_a_project_below_home_cannot_leave_the_project() {
+        let base = std::env::temp_dir().join(format!("ez-agents-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let project = home.join("project");
+        assert!(std::fs::create_dir_all(&project).is_ok());
+        assert!(std::fs::write(home.join("secret.md"), "PRIVATE").is_ok());
+        assert!(std::fs::write(home.join("AGENTS.md"), "home rules").is_ok());
+        let link = project.join("AGENTS.md");
+        assert!(std::os::unix::fs::symlink(home.join("secret.md"), &link).is_ok());
+        let loaded = load_agents_md_in(&[], &project, Some(&home));
+        let texts: Vec<&str> = loaded.iter().map(|file| file.content.as_str()).collect();
+        assert_eq!(texts, ["home rules"], "a link out of the project is ignored");
+        let _ = std::fs::remove_file(&link);
+        assert!(std::fs::write(&link, "project rules").is_ok());
+        let loaded = load_agents_md_in(&[], &project, Some(&home));
+        let texts: Vec<&str> = loaded.iter().map(|file| file.content.as_str()).collect();
+        assert_eq!(texts, ["home rules", "project rules"]);
+
+        assert!(std::fs::create_dir_all(home.join(".git")).is_ok());
+        assert!(std::fs::remove_file(&link).is_ok());
+        assert!(std::os::unix::fs::symlink(home.join("secret.md"), &link).is_ok());
+        let loaded = load_agents_md_in(&[], &project, Some(&home));
+        assert!(
+            loaded.iter().all(|file| !file.content.contains("PRIVATE")),
+            "a home repository does not make a project link safe"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
 
 /// Formats the loaded files into a single system prompt block.

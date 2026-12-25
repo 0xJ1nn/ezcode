@@ -18,6 +18,9 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
 - A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
 - Tokens written to a provider's prompt cache are counted and priced.
+- `/effort` leaves the setting unchanged and says so when the model has no effort levels.
+- A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
+- `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set.
 
 ### Sessions
 
@@ -28,6 +31,12 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Every session is saved on your computer. Resume, fork or delete one from `/sessions`. (#94, #176)
 - When you quit during a turn, choose whether it continues in the background or stops. The next `ez` in the project shows the result. Two terminals can show one session. (#138, #193)
 - `ez` compacts a long conversation before it fills the model's context, and the turn continues. `/compact` does it at any time. (#92, #195)
+- Move between session tabs with `alt+right` and `alt+left`, wrapping around, and close a tab with `alt+w`. These are in the command palette too; a tab that is still working is not closed.
+- Work the queue from the keyboard: `alt+q` focuses it when the prompt is empty, the arrow keys pick a message, and `s`, `n`, `e` and `x` steer, steer now, edit or drop it.
+- `/commit` says there is nothing to commit when the session has not changed any files.
+- Session list summaries read saved logs whose JSON fields are separated by spaces.
+- `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
+- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
 
 ### Changes to your files
 
@@ -43,6 +52,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
 - Commands in the sandbox can reach a site by its IPv6 address, with or without a port.
+- A project's `.ez/config.jsonc` is found from the folder where you start `ez` up to the repository root, with `.git` as a folder or file marking the top; outside a repository only the current folder is checked.
 
 ### Tools
 
@@ -56,6 +66,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - The note on shortened command output counts the lines that were left out correctly.
 - Skills marked `disable-model-invocation: true` are only for you: the model is not told about them, and the `skill` tool does not open them for it.
 - The `skill` tool stops when you stop a turn, refuses a `SKILL.md` over 10 MB, and leaves out files your rules close.
+- A linked instruction file such as `AGENTS.md` is read only when its link resolves inside the project.
 
 ### The terminal
 
@@ -66,6 +77,12 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 - The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
 - The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
+- Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
+- Help shows the key beside each command on its Commands tab and every shortcut group on its Shortcuts tab; both tabs scroll in small windows.
+- Help, `/usage` and `/doctor` scroll in an 80x24 window, and `/loaders` moves between all its animations with the arrow keys.
+- Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
+- The `/login` key editor shows save and cancel in its footer, and a toast clears its whole box.
+- Monochrome context and usage bars draw a distinct track, long rewind path lines are clipped at the dialog edge, and an empty new session no longer mentions resuming.
 
 ### Scripts and upkeep
 
@@ -78,3 +95,13 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
+- `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
+- `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
+- `--no-session` runs `-p` or `--json` without saving a session log, and `-r` or `--resume` continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.
+- Each subcommand has its own help such as `ez doctor --help`; `--help` and `--version` work anywhere, and `-p` and `--json` cannot be combined.
+- In `-p` only the model's reply goes to standard output, with tool errors and refusals on standard error; `--json` writes only JSON lines to standard output. Headless refusals say that headless mode cannot ask and point to `--yes`, and no `needs_you` status is reported when no one is asked.
+- Ctrl-C or SIGTERM stops a headless turn cleanly with exit code 130 or 143, emits `turn.stopped` in JSON mode, and a second signal exits at once. Closing the reader of standard output stops quietly with exit code 0.
+- SIGTERM or SIGHUP while the screen is open restores the terminal and exits with 128 plus the signal number, and a panic restores the terminal too.
+- Network and update errors include the underlying cause.
+- Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
+- Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.

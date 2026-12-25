@@ -6,6 +6,7 @@ use ratatui::style::Modifier;
 
 use crate::kit::{Pane, put_str, select_row, wash};
 use crate::preferences::PREFERENCES;
+use crate::prompt::wrap::cells;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
 use crate::styles::{ELEMENTS, Element};
@@ -145,7 +146,7 @@ fn draw_element_choice(
     put_str(buf, inner.x + 1, y, 14, element.name(), name);
     for (position, (label, _)) in options.iter().enumerate() {
         let text = format!(" {label} ");
-        let width = text.chars().count() as u16;
+        let width = cells(&text) as u16;
         if x + width >= inner.right() && y + 1 < inner.bottom() {
             x = left;
             y += 1;

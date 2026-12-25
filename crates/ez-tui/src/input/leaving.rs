@@ -60,7 +60,7 @@ pub(super) fn handle_escape(state: &mut AppState) {
     } else if state.screen == Screen::Onboarding && state.tab > 0 {
         open_setup_step(state, state.tab - 1);
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
-        state.screen = Screen::Session;
+        state.go_back();
     } else if state.screen == Screen::Session && state.view.input.is_empty() {
         let twice = state
             .escaped_ms
