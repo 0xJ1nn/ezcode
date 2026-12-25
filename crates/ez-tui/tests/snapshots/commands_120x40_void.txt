@@ -19,10 +19,10 @@
                       │   review changes                                                  alt+v  ┃                      
                       │   commit                                                          alt+k  ┃                      
                       │   cycle mode                                                  shift+tab  ┃                      
-                      │   ask mode                                                    shift+tab  ┃                      
-                      │   build mode                                                  shift+tab  ┃                      
-                      │   auto mode                                                   shift+tab  ┃                      
-                      │   bypass mode                                                 shift+tab  ┃                      
+                      │   ask mode                                                               ┃                      
+                      │   build mode                                                             ┃                      
+                      │   auto mode                                                              ┃                      
+                      │   bypass mode                                                            ┃                      
                       │                                                                          ┃                      
                       │ models                                                                   │                      
                       │   thinking effort                                                 alt+t  │                      
