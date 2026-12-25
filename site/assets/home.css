@@ -45,11 +45,6 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .race .us dd{font-size:24px}
 .race .us dd::before{background:var(--acc);height:34px}
 
-.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px clamp(24px,4vw,64px);padding-top:clamp(24px,3vw,40px);border-top:1px solid var(--line)}
-.nums div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:10px}
-.nums dd{font:500 clamp(40px,4.4vw,68px)/.9 var(--font-display);letter-spacing:-.045em}
-.nums small{font-size:.42em;letter-spacing:-.02em;color:var(--mut)}
-.nums dt{color:#DADADD;max-width:15em;line-height:1.4}
 .how summary{cursor:pointer;width:fit-content;padding:10px 0}
 .how summary:hover{color:var(--ink)}
 .how{color:var(--mut);font-size:16px}
@@ -62,12 +57,17 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .picks button:hover{color:var(--ink)}
 .picks [aria-selected=true]{grid-template-rows:auto 1fr;color:var(--ink)}
 .picks [aria-selected=true] span{opacity:1;padding:8px 0 4px}
+.ways{list-style:none;padding:0;display:grid;gap:12px;color:#DADADD}
+.ways li{padding-top:12px;border-top:1px solid var(--line)}
 .also{display:grid;grid-template-columns:minmax(150px,.3fr) minmax(0,1fr);gap:28px 40px;padding-top:clamp(24px,3vw,40px);border-top:1px solid var(--line)}
 .also h3{font-size:22px;letter-spacing:-.02em;line-height:1.5}
 .also ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 34px;font-size:18px}
 .also .soon{display:grid;gap:8px;color:#DADADD}
 .soon b{display:inline-block;width:3.4em;font:500 16px var(--font-mono);color:var(--acc)}
 .also .more{grid-column:2;justify-self:start}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:28px clamp(24px,4vw,64px)}
+.pair>div{display:grid;gap:22px;align-content:start}
+.pair .race .us dd::before{height:26px}
 
 .qa details{border-bottom:1px solid var(--line)}
 .qa summary{display:flex;justify-content:space-between;gap:20px;align-items:center;list-style:none;cursor:pointer;padding:22px 0;font:500 clamp(20px,1.8vw,26px)/1.25 var(--font-display);letter-spacing:-.02em}
@@ -76,15 +76,17 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .qa [open] summary::after{content:"\2212"}
 .qa p{padding:0 48px 26px 0;color:#DADADD;font-size:18px;max-width:42em}
 
-.makers{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.18em .72em;font:500 clamp(25px,2.7vw,42px)/1.15 var(--font-display);letter-spacing:-.03em}
-.makers li:last-child{color:var(--mut)}
 .facts{padding-top:clamp(24px,3vw,40px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px clamp(24px,3vw,48px)}
+.facts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .facts dt{font:500 24px/1.2 var(--font-display);letter-spacing:-.02em;margin-bottom:10px}
 .facts dd{color:#DADADD}
 .faq .shell{grid-template-columns:.45fr 1fr}
 .qa details:last-child{border:0}
 .end{min-height:104svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}
 .end h2{font-size:clamp(52px,10vw,168px)}
+.steps{max-width:100%;padding:20px 24px;border:1px solid rgba(255,255,255,.13);border-radius:14px;background:rgba(5,5,7,.9);text-align:left}
+.steps pre{margin:0;font:16px/1.7 var(--font-mono);overflow-x:auto}
+.steps p{margin-top:14px;color:#DADADD;font-size:17px}
 
 @media(max-width:1000px){
 .hero.wrap{justify-content:flex-end;padding-bottom:130px}
@@ -92,7 +94,8 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .stage,.faq .shell{grid-template-columns:1fr}
 .stage .term{order:-1}
 .intro{grid-template-columns:1fr}
-.facts{grid-template-columns:1fr 1fr}
+.facts,.facts.three{grid-template-columns:1fr 1fr}
+.pair{grid-template-columns:1fr}
 }
 @media(max-width:640px){
 h1{font-size:clamp(58px,19.4vw,112px)}
@@ -106,7 +109,9 @@ main .open{align-items:end;padding-bottom:12vh}
 .race div{grid-template-columns:1fr;gap:4px}
 .race div+div{margin-top:8px}
 .race dd::before{height:18px}
-.nums,.facts,.also{grid-template-columns:1fr}
+.facts,.facts.three,.also{grid-template-columns:1fr}
 .also .more{grid-column:1}
 .also ul{font-size:17px}
+.steps{padding:18px 14px}
+.steps pre{font-size:clamp(10px,3.05vw,16px)}
 }

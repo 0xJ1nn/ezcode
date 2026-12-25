@@ -104,3 +104,19 @@ fn enter_goes_back_but_never_to_where_the_session_is() {
     );
     assert_eq!(state.screen, Screen::Session);
 }
+
+#[test]
+fn the_edges_of_the_session_never_stand_against_the_dialog() {
+    let mut state = session();
+    state.view.rewind_points = vec![point(0, "", &[]), point(1, "add billing webhooks", &[])];
+    state.screen = Screen::Rewind;
+    for width in [46, 80, 112, 120] {
+        let rows = frame::rows(&mut state, width, 32);
+        let dialog = rows
+            .iter()
+            .filter(|row| row.contains("─ rewind ─") || row.contains("turns  "));
+        for row in dialog {
+            assert!(row.starts_with(" ") && row.ends_with(' '), "at {width} columns: {row}");
+        }
+    }
+}

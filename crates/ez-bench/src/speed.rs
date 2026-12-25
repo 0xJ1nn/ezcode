@@ -119,7 +119,7 @@ fn measure(home: &Home) -> Result<[Measured; 4]> {
 }
 
 /// In milliseconds. One slow run says more about the computer than about `ez`.
-fn median(mut times: Vec<Duration>) -> f64 {
+pub(crate) fn median(mut times: Vec<Duration>) -> f64 {
     times.sort();
     times[times.len() / 2].as_secs_f64() * 1000.0
 }
@@ -131,7 +131,7 @@ fn total(processes: &[u32], of: fn(u32) -> Result<f64>) -> Result<f64> {
 /// What Activity Monitor shows. `ps` leaves out memory that macOS has compressed, so its number falls when the
 /// computer is short of memory.
 #[cfg(target_os = "macos")]
-fn memory_mb(pid: u32) -> Result<f64> {
+pub(crate) fn memory_mb(pid: u32) -> Result<f64> {
     let said = Command::new("/usr/bin/footprint")
         .args(["--format", "bytes", "-p", &pid.to_string()])
         .output()?;
@@ -144,7 +144,7 @@ fn memory_mb(pid: u32) -> Result<f64> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn memory_mb(pid: u32) -> Result<f64> {
+pub(crate) fn memory_mb(pid: u32) -> Result<f64> {
     Ok(ps("rss=", pid)?.parse::<f64>()? * 1024.0 / 1_000_000.0)
 }
 
@@ -189,7 +189,7 @@ impl Home {
         let config =
             json!({"onboarded": true, "provider": "lab", "model": "lab-1", "base_url": "http://127.0.0.1:9/v1"});
         std::fs::write(root.join("config/ezcode/config.jsonc"), config.to_string())?;
-        std::fs::write(root.join("cache/ezcode/catalog-2.json"), serde_json::to_vec(&models())?)?;
+        std::fs::write(root.join("cache/ezcode/catalog-3.json"), serde_json::to_vec(&models())?)?;
         std::fs::write(
             root.join(format!("state/ezcode/sessions/{SESSION}.jsonl")),
             long_session(&root.join("work"))?,

@@ -11,10 +11,10 @@
 │      39  +  if (await seen(evt.id)) return ok()                                       │                               
 │      40  +  await remember(evt.id)                                                    │                               
 │                                                                                       │                               
-│ ● solo   builder                                                                14:02 │                               
+│                                                                                 14:02 │                               
 │ Each webhook now stores its event id before mutating state.                           │                               
 │                                                                                       │                               
-│ ╭─ ● solo   builder   needs you ────────────────────────────────────────────────────╮ │                               
+│ ╭─ ● needs you ─────────────────────────────────────────────────────────────────────╮ │                               
 │ │ wants to run  cargo test                                                          │ │                               
 │ │ in ~/checkout                                                                     │ │                               
 │ │                                                                                   │ │                               

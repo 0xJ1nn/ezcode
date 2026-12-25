@@ -8,8 +8,7 @@
 <link rel="canonical" href="https://get-ezcode.pages.dev/docs/tools">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/docs.css">
 </head>
@@ -26,26 +25,25 @@
 <div class="cover"><div>
 <h1>Tools</h1>
 <p>What the model can do in your project, and the limits on each tool.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="list">The list</h2>
 <div class="scroll"><table>
 <thead><tr><th>Tool</th><th>What it does</th><th>Limits</th></tr></thead>
 <tbody>
-<tr><td><code>read</code></td><td>Reads a text file with line numbers</td><td>2,000 lines at a time; files up to 10 MB</td></tr>
-<tr><td><code>search</code></td><td>Finds text or files, and respects <code>.gitignore</code></td><td>200 matches or 500 paths</td></tr>
+<tr><td><code>read</code></td><td>Reads a text file with line numbers</td><td>2,000 lines unless the model asks for another number; longer lines are cut at 2,000 characters; files up to 10 MB; no binary files, which are those with a zero byte in the first 8 KB</td></tr>
+<tr><td><code>search</code></td><td>Finds text or files, and respects <code>.gitignore</code></td><td>200 matches or 500 paths; longer lines are cut at 300 characters</td></tr>
 <tr><td><code>edit</code></td><td>Replaces exact pieces of a file and shows the diff</td><td>Files inside the project</td></tr>
 <tr><td><code>write</code></td><td>Creates or replaces a text file</td><td>Files inside the project</td></tr>
-<tr><td><code>shell</code></td><td>Runs one command in a real terminal</td><td>2 minutes unless the model asks for more, 10 at most</td></tr>
-<tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask, and in Build where there is no sandbox</td></tr>
-<tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Pages up to 2 MB; 30 seconds</td></tr>
+<tr><td><code>shell</code></td><td>Runs one command in a real terminal</td><td>2 minutes unless the model asks for more, 10 at most. The model gets up to 2,000 lines or 48 KB of the output: the start and the end</td></tr>
+<tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask, and in Build where there is no sandbox. The log shows 20 commits unless the model asks for more, 100 at most</td></tr>
+<tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Pages up to 2 MB; 30 seconds; 5 redirects, all on the same site; 5 search results unless the model asks for more, 20 at most</td></tr>
 <tr><td><code>todo</code></td><td>Keeps a list of steps for longer work</td><td></td></tr>
 </tbody></table></div>
 <p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
 
 <h2 id="shell">Commands</h2>
-<p>In Build and Auto, a command runs in the <a href="/docs/modes#sandbox">sandbox</a>. It runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
+<p>On macOS, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. On Linux, which has no sandbox yet, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
 
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
@@ -56,7 +54,7 @@
 <tr><td>The project</td><td><code>.ez/skills</code>, <code>.agents/skills</code>, <code>.claude/skills</code>, <code>.opencode/skills</code>, <code>.cursor/skills</code></td></tr>
 <tr><td>Yours, in every project</td><td><code>~/.config/ezcode/skills</code>, <code>~/.agents/skills</code>, <code>~/.claude/skills</code>, <code>~/.config/opencode/skills</code>, <code>~/.cursor/skills</code></td></tr>
 </tbody></table></div>
-<p><code>ez import</code> turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. Only you can start them, with <code>/</code> and their name.</p>
+<p><code>ez import</code> turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. ez does not list them for the model. You start them with <code>/</code> and their name.</p>
 <p>A skill gives itself no rights. What it asks for goes through the same questions and the same sandbox.</p>
 <h2 id="yours">Your own commands</h2>
 <p>Start a prompt with <code>!</code> to run a command yourself. The model sees the command and what it printed.</p>
@@ -68,7 +66,7 @@
 
 <footer class="foot"><div class="wrap">
 <span><span class="wm">code<sup>ez</sup></span></span>
-<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/docs.js"></script>
 </body>

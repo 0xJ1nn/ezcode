@@ -8,8 +8,7 @@
 <link rel="canonical" href="https://get-ezcode.pages.dev/docs/">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/docs.css">
 </head>
@@ -26,21 +25,26 @@
 <div class="cover"><div>
 <h1>Start</h1>
 <p>Open a project, pick a model and make your first change.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="need">What you need</h2>
 <ul>
 <li>macOS or Linux. The program is about 10 MB, or 13 MB on Linux for Intel and AMD.</li>
 <li>An API key from a <a href="/docs/models">provider</a>, or a local model in Ollama or LM Studio.</li>
-<li><code>git</code>, for branch names, diffs and commits.</li>
+<li><code>git</code>, to get the source, and for commits and rewind.</li>
 </ul>
-<p>The install command lands on this page with v0.1. Choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a> to hear the moment it ships.</p>
+
+<h2 id="install">Install</h2>
+<p>There is no release yet. Build ez from source with <a href="https://rustup.rs">rustup</a>, which gets the right version of Rust on its own:</p>
+<pre><code>git clone https://github.com/0xJ1nn/ezcode.git
+cd ezcode
+cargo install --locked --path crates/ez</code></pre>
+<p>This puts <code>ez</code> in <code>~/.cargo/bin</code>. To hear about the first release, choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a>.</p>
 
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
 ez</code></pre>
-<p>The first run opens a short setup. You can go through it again at any time with <code>/setup</code>.</p>
+<p>The first run shows a quick start, where you can begin at once or choose <b>customize</b> to go through setup. <code>/setup</code> opens setup at any time.</p>
 
 <h2 id="model">Pick a model</h2>
 <p>ez does not choose a model for you. Your first message opens the model picker and waits while you choose. If the provider needs a key, ez asks for it and keeps it in your system keychain.</p>
@@ -49,7 +53,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>A new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox on macOS, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>
@@ -83,7 +87,7 @@ ez</code></pre>
 
 <footer class="foot"><div class="wrap">
 <span><span class="wm">code<sup>ez</sup></span></span>
-<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/docs.js"></script>
 </body>

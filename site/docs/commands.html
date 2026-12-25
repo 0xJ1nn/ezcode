@@ -8,8 +8,7 @@
 <link rel="canonical" href="https://get-ezcode.pages.dev/docs/commands">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/docs.css">
 </head>
@@ -26,7 +25,6 @@
 <div class="cover"><div>
 <h1>Commands</h1>
 <p>Type / in the prompt, or start ez with a flag.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="slash">In a session</h2>
@@ -41,17 +39,17 @@
 <tr><td><code>/compact</code></td><td>Replaces the messages in the model's context with a summary. ez also <a href="/docs/sessions#compact">does this automatically</a> when the context is almost full</td><td><kbd>alt+c</kbd></td></tr>
 <tr><td><code>/context</code></td><td>See what fills the context</td><td><kbd>alt+x</kbd></td></tr>
 <tr><td><code>/usage</code></td><td>Tokens, cache, cost and time</td><td><kbd>alt+u</kbd></td></tr>
-<tr><td><code>/models</code></td><td>Pick a model or a provider</td><td><kbd>alt+p</kbd></td></tr>
+<tr><td><code>/models</code></td><td>Pick a model or a provider</td><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td></tr>
 <tr><td><code>/effort</code></td><td>How hard the model thinks</td><td><kbd>alt+t</kbd></td></tr>
 <tr><td><code>/login</code></td><td>Add a provider key</td><td><kbd>alt+l</kbd></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/build</code></td><td>Edit freely, ask to leave the sandbox</td><td><kbd>shift+tab</kbd></td></tr>
-<tr><td><code>/auto</code></td><td>ez never asks. Commands run in the sandbox, and the model checks what Build would ask you</td><td><kbd>shift+tab</kbd></td></tr>
+<tr><td><code>/auto</code></td><td>ez never asks. The model checks what Build would ask you, except web searches and pages. On macOS, commands run in the sandbox</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/bypass</code></td><td>ez never asks. Commands run without the sandbox and without checks</td><td><kbd>shift+tab</kbd></td></tr>
 <tr><td><code>/skill-name</code></td><td>Open a <a href="/docs/tools#skills">skill</a> yourself</td><td></td></tr>
 <tr><td><code>/settings</code></td><td>Every setting</td><td><kbd>alt+,</kbd></td></tr>
 <tr><td><code>/loaders</code></td><td>See every loading animation</td><td><kbd>alt+g</kbd></td></tr>
-<tr><td><code>/keys</code></td><td>Help, commands and shortcuts</td><td><kbd>?</kbd></td></tr>
+<tr><td><code>/keys</code></td><td>Help, commands and shortcuts</td><td><kbd>?</kbd> or <kbd>f1</kbd></td></tr>
 <tr><td><code>/setup</code></td><td>Go through setup again</td><td><kbd>alt+o</kbd></td></tr>
 <tr><td><code>/doctor</code></td><td>Check the terminal and the setup</td><td><kbd>alt+d</kbd></td></tr>
 <tr><td><code>/quit</code></td><td>Quits ez. If a session is running, ez <a href="/docs/sessions#background">asks what to do with it</a></td><td><kbd>ctrl+c twice</kbd></td></tr>
@@ -64,12 +62,12 @@
 <thead><tr><th>Command</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>ez</code></td><td>Opens ez in this folder</td></tr>
-<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply</td></tr>
+<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply. <code>--print</code> is the long form</td></tr>
 <tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event</td></tr>
 <tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain and tools</td></tr>
 <tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
 <tr><td><code>ez import</code></td><td>Turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, after a question. <code>--yes</code> skips the question. <code>--dry-run</code> only lists the commands</td></tr>
-<tr><td><code>ez update</code></td><td>Installs the newest release of ez. If Homebrew or npm installed ez, it says so and changes nothing</td></tr>
+<tr><td><code>ez update</code></td><td>Installs the newest release of ez, or says that there is none yet. If Homebrew or npm installed ez, it says so and changes nothing</td></tr>
 <tr><td><code>ez server</code></td><td>Shows the status of the <a href="/docs/sessions#server">background server</a></td></tr>
 <tr><td><code>ez server stop</code></td><td>Stops the background server and any turn that is running</td></tr>
 <tr><td><code>ez schema</code></td><td>Prints the JSON Schema of the configuration</td></tr>
@@ -82,8 +80,8 @@
 <tr><td><code>-m</code>, <code>--model &lt;provider/id&gt;</code></td><td>Use this model</td></tr>
 <tr><td><code>--effort &lt;off|low|medium|high|xhigh|max&gt;</code></td><td>How hard the model thinks</td></tr>
 <tr><td><code>--mode &lt;ask|build|auto|bypass&gt;</code></td><td>Start in this mode</td></tr>
-<tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session</td></tr>
-<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow everything that ez would ask about</td></tr>
+<tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session on the screen. <code>-p</code>, <code>--json</code> and <code>ez setup</code> ignore it</td></tr>
+<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow what ez would ask about, until the turn has read a web page. With <code>ez import</code>, skip the question</td></tr>
 <tr><td><code>--layout &lt;auto|compact|wide&gt;</code></td><td>How the screen is arranged</td></tr>
 <tr><td><code>--look &lt;void|paper|mono|term16&gt;</code></td><td>Dark, light, mono, or your terminal's own 16 colours</td></tr>
 <tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>All animations, fewer, or none</td></tr>
@@ -99,7 +97,7 @@
 
 <footer class="foot"><div class="wrap">
 <span><span class="wm">code<sup>ez</sup></span></span>
-<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/docs.js"></script>
 </body>

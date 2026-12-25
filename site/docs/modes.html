@@ -4,12 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Modes and approvals · ezCODE docs</title>
-<meta name="description" content="What ezCODE may do without asking: Ask, Build and Auto modes, approvals, allow and deny rules.">
+<meta name="description" content="What ezCODE may do without asking: Ask, Build, Auto and Bypass modes, approvals, allow and deny rules.">
 <link rel="canonical" href="https://get-ezcode.pages.dev/docs/modes">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@500;600&family=Funnel+Sans:wght@400;500&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/docs.css">
 </head>
@@ -26,34 +25,34 @@
 <div class="cover"><div>
 <h1>Modes and approvals</h1>
 <p>You decide what ez may do without asking, and what it may never do.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="modes">The four modes</h2>
 <div class="scroll"><table><thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead><tbody>
-<tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
-<tr><td>Build</td><td>The same, plus edits and new files in the project, and commands in the sandbox</td><td>A command that has to leave the sandbox, each new site a command wants to reach, web, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
-<tr><td>Auto</td><td>The same, plus web</td><td>Nothing. What Build would ask you, the model checks</td></tr>
+<tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web searches and pages, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
+<tr><td>Build</td><td>The same, plus edits and new files in the project, and commands in the sandbox</td><td>A command that has to leave the sandbox, each new site a command wants to reach, web searches and pages, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
+<tr><td>Auto</td><td>The same, plus web searches and pages</td><td>Nothing. The model checks what Build would ask you, except web searches and pages, which run without a check</td></tr>
 <tr><td>Bypass</td><td>Everything, without the sandbox and without checks</td><td>Nothing</td></tr>
 </tbody></table></div>
-<p>New sessions start in Build. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
-<p><b>Bypass has no protection.</b> Commands run with your own rights, and nobody checks them first. Use it only where you would run any command yourself.</p>
+<p>New sessions start in Build, unless you choose another mode in setup or <code>/settings</code>. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
+<p><b>Bypass has no sandbox and asks no questions.</b> Commands run with your own rights, and only your <a href="#rules">deny rules</a> can stop them. Use it only where you would run any command yourself.</p>
 <h2 id="sandbox">The sandbox</h2>
-<p>In Build and Auto, a command can change only the project and temporary folders. It cannot read the places where your keys are, and it reaches the network only over HTTP and HTTPS, one site at a time.</p>
+<p>On macOS, Build and Auto run commands in a sandbox. There, a command can change only the project, temporary folders and a cache that ez keeps for it. It cannot open your keychain, folders with keys such as <code>~/.ssh</code> and <code>~/.aws</code>, or files such as <code>.env</code>. It reaches the internet only through ez, which checks each new site.</p>
 <ul>
-<li>The sandbox works on macOS. On Linux there is none yet: Build asks before each command, and in Auto the model checks each one.</li>
+<li>A command receives the environment variables of your terminal, including any provider keys you set there. Keys that you add in ez stay in the keychain.</li>
+<li>On Linux there is no sandbox yet. Build asks before each command. In Auto, the model checks each command, which then runs with your own rights.</li>
 <li>Files that other programs run later, such as <code>.git</code> hooks, stay closed to commands even inside the project.</li>
 <li>Turn it off with <code>permissions.sandbox</code> or in <code>/settings</code>. Build then asks before each command.</li>
 </ul>
 <h2 id="answer">Answer a question</h2>
-<p>When ez needs you, it shows the whole command or edit. Type a letter and press <kbd>enter</kbd>, or click.</p>
+<p>When ez needs you, it shows the command or edit. A long one is cut to six lines, and ez says how many more there are; <code>d</code> shows them all. Type a letter and press <kbd>enter</kbd>, or click.</p>
 <div class="scroll"><table>
 <thead><tr><th>Answer</th><th>What happens</th></tr></thead>
 <tbody>
 <tr><td><code>y</code></td><td>Allow this once</td></tr>
-<tr><td><code>a</code></td><td>Allow exactly this until the turn ends</td></tr>
+<tr><td><code>a</code></td><td>Allow exactly this until the turn ends. Not available once the turn has read a web page</td></tr>
 <tr><td><code>n</code></td><td>Refuse</td></tr>
-<tr><td><code>d</code></td><td>Show the details</td></tr>
+<tr><td><code>d</code></td><td>Show all of it</td></tr>
 <tr><td>Anything longer</td><td>Refuse, and send your words to the model</td></tr>
 </tbody></table></div>
 <p>A letter alone never acts, so starting to type a sentence cannot allow anything.</p>
@@ -77,7 +76,7 @@
 </ul>
 
 <h2 id="project">What a project can change</h2>
-<p>A project can carry its own configuration. It can add deny rules and ask for a more careful mode. It cannot allow commands, loosen the mode or change where requests are sent. If it tries, ez ignores that part and says so.</p>
+<p>A project can carry its own configuration. It can add deny rules, ask for a more careful mode, and choose a provider and a model. It cannot allow commands, loosen the mode, switch the sandbox on or off, or set the address of a provider. If it tries, ez ignores that part and says so.</p>
 </article>
 </main>
 <nav id="toc" aria-label="On this page"></nav>
@@ -85,7 +84,7 @@
 
 <footer class="foot"><div class="wrap">
 <span><span class="wm">code<sup>ez</sup></span></span>
-<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/docs.js"></script>
 </body>

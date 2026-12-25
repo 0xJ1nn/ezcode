@@ -2,7 +2,6 @@
 
 use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, cap_style, primary};
 use crate::prompt::wrap::wrap;
-use crate::screens::transcript_items::role_badge;
 use crate::store::PendingApproval;
 use crate::theme::{Hue, Palette};
 
@@ -54,13 +53,7 @@ const PREVIEW: usize = 6;
 
 /// Draws the open question. Nothing it would do is cut off without saying so.
 pub(super) fn render_approval(blocks: &mut Vec<Block>, ask: &PendingApproval, cwd: &str, width: usize, pal: Palette) {
-    let title = vec![
-        ("● ".to_owned(), pal.acc()),
-        ("solo".to_owned(), pal.ink_bold()),
-        ("  ".to_owned(), pal.text()),
-        (" builder ".to_owned(), role_badge(pal)),
-        ("  needs you".to_owned(), pal.acc_bold()),
-    ];
+    let title = vec![("● ".to_owned(), pal.acc()), ("needs you".to_owned(), pal.acc_bold())];
     let question = &ask.question;
     let verb = format!("wants to {} ", question.verb);
     let indent = verb.chars().count();
