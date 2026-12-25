@@ -39,6 +39,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
+- Commands in the sandbox can reach a site by its IPv6 address, with or without a port.
 
 ### Tools
 

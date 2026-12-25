@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -157,20 +157,18 @@ fn wanted(head: &[u8]) -> Option<Wanted> {
     let mut words = line.split(' ');
     let (method, target, version) = (words.next()?, words.next()?, words.next()?);
     if method == "CONNECT" {
-        let (host, port) = target.rsplit_once(':')?;
+        let (host, port) = split_place(target)?;
         return Some(Wanted {
-            host: plain(host)?,
-            port: port.parse().ok()?,
+            host,
+            port: port?,
             head: None,
         });
     }
     let address = target.strip_prefix("http://")?;
     let end = address.find('/').unwrap_or(address.len());
     let (place, path) = address.split_at(end);
-    let (host, port) = match place.rsplit_once(':') {
-        Some((host, port)) if !port.contains(']') => (host, port.parse().ok()?),
-        _ => (place, 80),
-    };
+    let (host, port) = split_place(place)?;
+    let port = port.unwrap_or(80);
     let path = if path.is_empty() { "/" } else { path };
     // One request per connection: the next one could be for another site.
     let kept = fields.split("\r\n").filter(|field| {
@@ -182,7 +180,7 @@ fn wanted(head: &[u8]) -> Option<Wanted> {
     });
     let kept: String = kept.map(|field| format!("{field}\r\n")).collect();
     Some(Wanted {
-        host: plain(host)?,
+        host,
         port,
         head: Some(
             format!("{method} {path} {version}\r\nHost: {place}\r\nConnection: close\r\n{kept}\r\n").into_bytes(),
@@ -190,10 +188,36 @@ fn wanted(head: &[u8]) -> Option<Wanted> {
     })
 }
 
-/// A host as it is shown and compared: small letters, no brackets, no dot at the end. `None` for anything else.
+/// A host and port as they are shown and compared. A bracketed IPv6 literal loses its brackets and
+/// becomes its plain address, and IPv4-mapped IPv6 becomes IPv4. `None` for anything malformed.
+fn split_place(place: &str) -> Option<(String, Option<u16>)> {
+    if let Some(rest) = place.strip_prefix('[') {
+        let (inside, after) = rest.split_once(']')?;
+        let address = inside.parse::<Ipv6Addr>().ok()?;
+        let host = match address.to_ipv4_mapped() {
+            Some(address) => IpAddr::V4(address).to_string(),
+            None => IpAddr::V6(address).to_string(),
+        };
+        let port = match after {
+            "" => None,
+            _ => Some(after.strip_prefix(':')?.parse::<u16>().ok().filter(|port| *port != 0)?),
+        };
+        return Some((host, port));
+    }
+    let (host, port) = match place.rsplit_once(':') {
+        Some((host, port)) => {
+            let port = port.parse::<u16>().ok().filter(|port| *port != 0)?;
+            (host, Some(port))
+        }
+        None => (place, None),
+    };
+    Some((plain(host)?, port))
+}
+
+/// A name as it is shown and compared: small letters, no dot at the end. `None` for anything else.
 fn plain(host: &str) -> Option<String> {
-    let host = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.');
-    let fits = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | ':');
+    let host = host.trim_end_matches('.');
+    let fits = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_');
     (!host.is_empty() && host.chars().all(fits)).then(|| host.to_ascii_lowercase())
 }
 
@@ -271,6 +295,52 @@ mod tests {
             "x",
         ] {
             assert_eq!(site(odd), None, "{odd}");
+        }
+    }
+
+    #[test]
+    fn spellings_of_a_host_are_read_the_same_way() {
+        let cases = [
+            ("GET http://[::1]/path HTTP/1.1\r\n\r\n", Some(("::1", 80))),
+            (
+                "GET http://[2001:db8::1]:8080/path HTTP/1.1\r\n\r\n",
+                Some(("2001:db8::1", 8080)),
+            ),
+            ("CONNECT [2001:db8::1]:443 HTTP/1.1\r\n\r\n", Some(("2001:db8::1", 443))),
+            ("CONNECT [2001:DB8::1]:443 HTTP/1.1\r\n\r\n", Some(("2001:db8::1", 443))),
+            (
+                "GET http://Registry.NPMJS.org.:8080/x HTTP/1.1\r\n\r\n",
+                Some(("registry.npmjs.org", 8080)),
+            ),
+            (
+                "GET http://[::ffff:127.0.0.1]/path HTTP/1.1\r\n\r\n",
+                Some(("127.0.0.1", 80)),
+            ),
+            (
+                "CONNECT [::ffff:10.0.0.1]:443 HTTP/1.1\r\n\r\n",
+                Some(("10.0.0.1", 443)),
+            ),
+            ("GET http://user@example.com/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://user:pass@example.com:80/path HTTP/1.1\r\n\r\n", None),
+            ("CONNECT user@example.com:443 HTTP/1.1\r\n\r\n", None),
+            ("GET http://[fe80::1%25eth0]/path HTTP/1.1\r\n\r\n", None),
+            ("CONNECT [fe80::1%eth0]:443 HTTP/1.1\r\n\r\n", None),
+            ("GET http://[::1/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://::1]/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://[[::1]]/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://[::1]:/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://[::1]x/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://[::1]:0/path HTTP/1.1\r\n\r\n", None),
+            ("GET http://2001:db8::1/path HTTP/1.1\r\n\r\n", None),
+            ("CONNECT [2001:db8::1:443 HTTP/1.1\r\n\r\n", None),
+            ("CONNECT 2001:db8::1:443 HTTP/1.1\r\n\r\n", None),
+            ("CONNECT [2001:db8::1] HTTP/1.1\r\n\r\n", None),
+            ("CONNECT example.com HTTP/1.1\r\n\r\n", None),
+            ("CONNECT example.com:0 HTTP/1.1\r\n\r\n", None),
+        ];
+        for (head, expected) in cases {
+            let expected = expected.map(|(host, port)| (host.to_owned(), port));
+            assert_eq!(site(head), expected, "{head}");
         }
     }
 
