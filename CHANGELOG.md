@@ -19,6 +19,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
 - Tokens written to a provider's prompt cache are counted and priced.
 - `/effort` leaves the setting unchanged and says so when the model has no effort levels.
+- A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
+- `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set.
 - On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.
 - `ez` asks the server you set with `base_url` which models it has, and `/models` lists them.
 - Configure any provider under `providers` in `config.jsonc` with its address, API format, key variable and model limits. A project cannot set `providers`, and a key written in the file is refused with the way to add one. (#91)
@@ -27,8 +29,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `/models` is one searchable list of models, sorted by provider and id, with `in use` beside the current one. (#91)
 - Type `provider/model` to use a model that is not listed. (#91)
 - `/login` lists every provider and local server alphabetically with a search field, marks saved keys and local servers that need none, and takes `another server…` for a name, address and optional key. It saves the address under `providers.<name>.base_url`, puts the key in the keychain, and asks the server for its models. A provider without a known address asks for it first.
-- A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
-- `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set.
 
 ### Sessions
 
@@ -124,6 +124,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Network and update errors include the underlying cause.
 - Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
 - Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
+Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
 - `ez doctor` lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as `info`, not a warning. (#91)
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
@@ -131,4 +132,3 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
-Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
