@@ -49,6 +49,18 @@ fn a_broken_log_is_shown_even_when_a_draft_was_left() -> Fallible {
     assert_eq!((text.as_str(), error), ("cannot open session", true));
     let sub = sub.ok_or("no reason shown")?;
     assert!(sub.contains("s-1.jsonl") && sub.contains("line 1"), "{sub}");
+
+    window.tell("s-1", crate::prompt("hello"))?;
+    let message = window.until(|update| match update {
+        UiUpdate::Event(Event::SessionError { message, .. }) => Some(message),
+        _ => None,
+    })?;
+    assert!(message.contains("s-1.jsonl"), "{message}");
+    window.until(|update| match update {
+        UiUpdate::GiveBack(_, text) => (text == "hello").then_some(()),
+        _ => None,
+    })?;
+    assert_eq!(std::fs::read_to_string(sessions.join("s-1.jsonl"))?, "{not json}\n");
     Ok(())
 }
 

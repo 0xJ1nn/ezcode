@@ -108,12 +108,14 @@ impl Shadow {
             .git(&["ls-files", "-z", "-m", "-o", "-d", "--exclude-standard"], None)
             .await?;
         let paths = listed.split(|byte| *byte == 0).filter(|path| !path.is_empty());
-        let mut changed = Vec::new();
+        let (mut changed, mut gone) = (Vec::new(), Vec::new());
         let mut folders = HashMap::new();
         for path in paths {
             let name = std::str::from_utf8(path).ok();
-            // These went when their folder became a link, which is in the list itself.
+            // These went when their folder became a link. git would refuse to look behind it.
             if name.is_some_and(|name| self.is_behind_link(Path::new(name), &mut folders)) {
+                gone.extend_from_slice(path);
+                gone.push(0);
                 continue;
             }
             let small = name
@@ -124,6 +126,10 @@ impl Shadow {
                 changed.extend_from_slice(path);
                 changed.push(0);
             }
+        }
+        if !gone.is_empty() {
+            let remove = ["update-index", "-z", "--force-remove", "--stdin"];
+            self.git(&remove, Some(&gone)).await?;
         }
         if !changed.is_empty() {
             // A folder can have become a file or a link, and the other way round.

@@ -95,7 +95,7 @@ impl Host {
             // One with a log goes on from it, and one whose log cannot be read is left alone.
             let events = match load(self.store.as_ref(), id) {
                 Ok(events) => events.unwrap_or_default(),
-                Err(error) => return self.toast(window, "cannot open session", Some(error.to_string()), true),
+                Err(error) => return self.refuse(window, id, action, error.to_string()),
             };
             let saved = events.iter().find_map(|event| match event {
                 Event::SessionStarted { cwd, .. } => Some(PathBuf::from(cwd)),
@@ -103,8 +103,7 @@ impl Host {
             });
             let folder = saved.unwrap_or(current);
             if !folder.is_dir() {
-                let gone = Some(format!("{} is gone", folder.display()));
-                return self.toast(window, "cannot open session", gone, true);
+                return self.refuse(window, id, action, format!("{} is gone", folder.display()));
             }
             let beginning = Beginning {
                 id,
@@ -120,6 +119,20 @@ impl Host {
                 slot.live.begin(window, updates);
             }
             slot.tell(action);
+        }
+    }
+
+    /// Says in the session why nothing came of an action, and gives back what was written.
+    fn refuse(&self, window: WindowId, id: &str, action: SessionAction, message: String) {
+        let session_id = id.to_owned();
+        let error = Event::SessionError {
+            session_id,
+            message,
+            retryable: false,
+        };
+        self.send(window, UiUpdate::Event(error));
+        if let SessionAction::Prompt(text) = action {
+            self.send(window, UiUpdate::GiveBack(id.to_owned(), text));
         }
     }
 
