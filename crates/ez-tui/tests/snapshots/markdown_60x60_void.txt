@@ -1,7 +1,7 @@
  ◧   ›ez   checkout                                       ◨ 
   · new session ×    +                                      
 ╭━━━━━━━━━━━━━━━━━──────────────────────────────── turn 1 ─╮
-│ ● solo   builder                                         │
+│                                                          │
 │ Fixes                                                    │
 │                                                          │
 │ Two bugs, both in cart.py:                               │
