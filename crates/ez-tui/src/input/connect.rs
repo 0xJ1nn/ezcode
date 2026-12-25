@@ -46,7 +46,7 @@ pub(super) fn advance_provider(state: &mut AppState) {
         ProviderRow::Later => crate::input::actions::open_setup_step(state, 1),
         ProviderRow::NewServer => state.open_new_server(),
         ProviderRow::Provider(name) => {
-            if state.provider_is_local(&name) {
+            if state.takes_no_key(&name) {
                 state.open_setup_model(&name);
             } else {
                 state.open_provider_form(&name);

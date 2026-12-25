@@ -137,8 +137,8 @@ fn draw_provider_side(
     state: &mut AppState,
     pal: Palette,
 ) {
-    let local = state.provider_is_local(name);
-    let about = if local { LOCAL } else { KEYCHAIN };
+    let no_key = state.takes_no_key(name);
+    let about = if no_key { LOCAL } else { KEYCHAIN };
     let mut y = draw_text(buf, inner.x + 1, y, width, inner.bottom(), about, pal);
     if y >= inner.bottom() {
         return;
@@ -149,7 +149,7 @@ fn draw_provider_side(
     let line = format!("address  {}", without_login(&address));
     put_str(buf, inner.x + 1, y, width, &line, pal.dim());
     y += 2;
-    if state.takes_no_key(name) || y >= inner.bottom() {
+    if no_key || y >= inner.bottom() {
         return;
     }
     let word = if state.has_key(name) == Some(true) {

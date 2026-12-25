@@ -170,7 +170,7 @@ impl AppState {
     pub fn provider_status(&self, name: &str) -> Option<&'static str> {
         if self.has_key(name) == Some(true) {
             Some("key saved")
-        } else if self.provider_is_local(name) {
+        } else if self.takes_no_key(name) {
             Some("no key needed")
         } else {
             None
