@@ -85,7 +85,12 @@ fn trim_bytes(text: &str) -> Trimmed<'_> {
     let head_end = floor_char_boundary(text, HEAD_BYTES);
     let tail_start = ceil_char_boundary(text, text.len().saturating_sub(TAIL_BYTES)).max(head_end);
     let head = &text[..head_end];
-    let tail = &text[tail_start..];
+    // A cut just before a line break shows nothing of that line.
+    let cut = &text[tail_start..];
+    let tail = cut
+        .strip_prefix("\r\n")
+        .or_else(|| cut.strip_prefix('\n'))
+        .unwrap_or(cut);
     let mut body = String::with_capacity(head.len() + tail.len());
     body.push_str(head);
     body.push_str(tail);
@@ -223,5 +228,43 @@ mod tests {
         let path = PathBuf::from(&trimmed[start..end]);
         assert_eq!(std::fs::read_to_string(&path).ok().as_deref(), Some(full.as_str()));
         let _ = std::fs::remove_file(path);
+    }
+
+    #[tokio::test]
+    async fn line_trimming_counts_omitted_lines_with_and_without_a_final_newline() {
+        let with: String = (1..=MAX_LINES + 500).map(|n| format!("line-{n}\n")).collect();
+        for full in [with.clone(), with.trim_end_matches('\n').to_owned()] {
+            let trimmed = trim_for_model(full.clone()).await;
+            assert!(trimmed.contains("[output truncated: 500 lines /"), "{trimmed}");
+            remove_saved(&trimmed);
+        }
+    }
+
+    #[tokio::test]
+    async fn byte_trimming_counts_omitted_lines_when_cutting_inside_a_line() {
+        let with: String = (1..=1_000).map(|n| format!("{n:059}\n")).collect();
+        // HEAD_BYTES lands 48 bytes into line 205, TAIL_BYTES 36 bytes into line 386.
+        for full in [with.clone(), with.trim_end_matches('\n').to_owned()] {
+            let trimmed = trim_for_model(full.clone()).await;
+            assert!(trimmed.contains("[output truncated: 180 lines /"), "{trimmed}");
+            remove_saved(&trimmed);
+        }
+    }
+
+    #[tokio::test]
+    async fn byte_trimming_does_not_count_a_line_it_only_shows_the_end_of() {
+        let full: String = (1..=300).map(|n| format!("{n:0190}\n")).collect();
+        let trimmed = trim_for_model(full).await;
+        assert!(trimmed.contains("[output truncated: 42 lines /"), "{trimmed}");
+        remove_saved(&trimmed);
+    }
+
+    fn remove_saved(text: &str) {
+        let marker = "full output saved to ";
+        let Some(start) = text.find(marker).map(|i| i + marker.len()) else {
+            return;
+        };
+        let end = text[start..].find(']').map(|i| start + i).unwrap_or(start);
+        let _ = std::fs::remove_file(&text[start..end]);
     }
 }
