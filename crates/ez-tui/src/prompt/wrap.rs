@@ -59,9 +59,7 @@ pub fn graphemes(text: &str) -> Vec<(&str, usize)> {
             if next == '\u{200D}' {
                 chars.next();
                 end = at + next.len_utf8();
-                if let Some((after_at, after)) = chars.next()
-                    && !after.is_control()
-                {
+                if let Some((after_at, after)) = chars.next_if(|(_, after)| !after.is_control()) {
                     end = after_at + after.len_utf8();
                     width = width.max(char_width(after)).max(2);
                 }
@@ -244,6 +242,14 @@ mod tests {
         let w = wrap("", 0, 10);
         assert_eq!(w.lines, vec![String::new()]);
         assert_eq!((w.row, w.col), (0, 0));
+    }
+
+    #[test]
+    fn a_line_end_after_a_joiner_is_kept() {
+        let text = "a\u{200D}\nbc";
+        let whole: String = graphemes(text).iter().map(|(part, _)| *part).collect();
+        assert_eq!(whole, text);
+        assert_eq!(widths(text), [1, 0, 0, 1, 1]);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
 use ez_core::Setting;
-use ez_models::Thinking;
+use ez_models::{Effort, Thinking};
 
 use crate::commands::CommandId;
 use crate::layout::{Side, SizeTier};
@@ -33,11 +33,11 @@ impl AppState {
     }
 
     /// Goes on to the next level, and says what the model on screen makes of it. Refuses models with no
-    /// effort levels instead of saving an effort they ignore.
+    /// effort choices instead of saving an effort they ignore.
     pub fn change_effort(&mut self) -> bool {
         let model = self.view.model.clone();
-        let asked = self.catalog.limits(&model).thinks.ask(self.effort);
-        if matches!(asked, Thinking::Unsaid) {
+        let thinks = self.catalog.limits(&model).thinks;
+        if thinks.levels.is_empty() && !thinks.budget && !thinks.can_stop {
             let name = if model.id.is_empty() {
                 "this model".to_owned()
             } else {
@@ -50,8 +50,16 @@ impl AppState {
             ));
             return false;
         }
-        self.effort = self.effort.next();
-        let asked = match self.catalog.limits(&model).thinks.ask(self.effort) {
+        if thinks.levels.is_empty() && !thinks.budget {
+            self.effort = if self.effort == Effort::Off {
+                Effort::default()
+            } else {
+                Effort::Off
+            };
+        } else {
+            self.effort = self.effort.next();
+        }
+        let asked = match thinks.ask(self.effort) {
             Thinking::On { level: Some(level), .. } if level != self.effort => {
                 Some(format!("{} thinks at {}", model.id, level.name()))
             }

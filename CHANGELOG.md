@@ -93,6 +93,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+
+Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
 - `--no-session` runs `-p` or `--json` without saving a session log, and `-r` or `--resume` continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.
@@ -103,5 +105,3 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Network and update errors include the underlying cause.
 - Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
 - Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
-
-Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
