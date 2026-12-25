@@ -31,13 +31,12 @@ pub(crate) fn error_line(text: &str) {
     let _ = err.flush();
 }
 
-/// Whether an error came from a reader that closed its end of a pipe.
+/// Whether an error came from a reader that closed its end of a pipe. A network error can have the same cause
+/// deeper down, and is one to report.
 pub(crate) fn is_broken_pipe(error: &Error) -> bool {
-    error.chain().any(|cause| {
-        cause
-            .downcast_ref::<io::Error>()
-            .is_some_and(|io| io.kind() == io::ErrorKind::BrokenPipe)
-    })
+    error
+        .downcast_ref::<io::Error>()
+        .is_some_and(|io| io.kind() == io::ErrorKind::BrokenPipe)
 }
 
 /// The general `ez --help` text.
@@ -58,3 +57,19 @@ pub(crate) const HELP_SERVER: &str =
     "Usage:\n  ez server [stop|run]\n\nShow the background server's status, stop it, or run it in the foreground.\n";
 /// Help for `ez schema`.
 pub(crate) const HELP_SCHEMA: &str = "Usage:\n  ez schema\n\nPrint the JSON Schema for config.jsonc.\n";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reader_that_left_is_told_apart_from_a_network_that_broke() {
+        let broken = || io::Error::from(io::ErrorKind::BrokenPipe);
+        assert!(is_broken_pipe(&Error::from(broken())));
+        assert!(is_broken_pipe(&Error::from(broken()).context("cannot print")));
+        let network = io::Error::new(io::ErrorKind::ConnectionAborted, broken());
+        assert!(!is_broken_pipe(
+            &Error::from(network).context("cannot reach the provider")
+        ));
+    }
+}

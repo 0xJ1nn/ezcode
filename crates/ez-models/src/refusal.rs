@@ -73,7 +73,7 @@ fn without_key(reason: &str, key: &str) -> String {
     reason
         .split_whitespace()
         .map(|word| {
-            let short = ["...", "…", "**"].iter().any(|gap| word.contains(gap))
+            let short = ["...", "…", "*"].iter().any(|gap| word.contains(gap))
                 && word
                     .split("...")
                     .flat_map(|part| part.split(['…', '*']))
@@ -171,6 +171,13 @@ mod tests {
             r#"{"error":{"message":"Incorrect API key provided: de...890."}}"#,
         );
         assert!(!brief.message.contains("890"), "{}", brief.message);
+        let one_star = explain(
+            "openai",
+            "demo-key-1234567890",
+            401,
+            r#"{"error":{"message":"Incorrect API key provided: demo-key*7890."}}"#,
+        );
+        assert!(!one_star.message.contains("7890"), "{}", one_star.message);
         let starred = explain(
             "openai",
             "demo-key-1234567890",

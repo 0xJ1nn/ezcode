@@ -55,10 +55,8 @@ fn load_agents_md_in(user_files: &[PathBuf], cwd: &Path, home: Option<&Path>) ->
         .find(|dir| dir.join(".git").exists() && home != Some(dir.as_path()))
         .map_or(cwd, PathBuf::as_path);
     let root = (Some(project) != home).then(|| project.canonicalize().ok()).flatten();
-    for dir in folders {
-        let in_project = root
-            .as_ref()
-            .is_some_and(|root| dir.canonicalize().is_ok_and(|dir| dir.starts_with(root)));
+    for dir in &folders {
+        let in_project = root.is_some() && dir.starts_with(project);
         let found = NAMES.iter().find_map(|name| {
             let candidate = dir.join(name);
             stays(&candidate, root.as_deref(), in_project)
@@ -112,6 +110,25 @@ fn is_instructions(real: &Path) -> bool {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_leads_out_of_the_project_gives_no_instructions() {
+        let base = std::env::temp_dir().join(format!("ez-agents-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (project, private) = (base.join("project"), base.join("private"));
+        assert!(std::fs::create_dir_all(project.join(".git")).is_ok());
+        assert!(std::fs::create_dir_all(&private).is_ok());
+        assert!(std::fs::write(private.join("AGENTS.md"), "PRIVATE").is_ok());
+        assert!(std::fs::write(project.join("AGENTS.md"), "rules").is_ok());
+        let notes = project.join("notes");
+        assert!(std::os::unix::fs::symlink(&private, &notes).is_ok());
+        let read: Vec<String> = load_agents_md_in(&[], &notes, None)
+            .into_iter()
+            .map(|file| file.content)
+            .collect();
+        assert_eq!(read, ["rules"]);
+        let _ = std::fs::remove_dir_all(base);
+    }
 
     #[test]
     fn a_link_in_a_project_below_home_cannot_leave_the_project() {
