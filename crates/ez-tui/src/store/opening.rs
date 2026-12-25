@@ -158,6 +158,7 @@ impl SessionView {
             }
         }
         if std::mem::take(&mut self.turn_active) {
+            self.key_error = false;
             self.transcript.push(TranscriptItem::Error {
                 message: "this turn was cut off when ez ended".to_owned(),
                 retryable: true,

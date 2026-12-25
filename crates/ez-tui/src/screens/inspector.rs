@@ -182,7 +182,7 @@ fn draw_now(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) ->
     } else {
         let failed = matches!(state.view.transcript.last(), Some(TranscriptItem::Error { .. }));
         let (label, style) = if failed {
-            ("provider error", pal.err())
+            ("error", pal.err())
         } else {
             ("your turn", pal.dim())
         };

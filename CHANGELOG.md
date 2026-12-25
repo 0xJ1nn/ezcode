@@ -12,9 +12,12 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
 - While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
+- A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
+- A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
+- Tokens written to a provider's prompt cache are counted and priced.
 
 ### Sessions
 
@@ -39,6 +42,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
+- Commands in the sandbox can reach a site by its IPv6 address, with or without a port.
 
 ### Tools
 
@@ -46,6 +50,10 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)
 - `ez` reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)
 - `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. (#206)
+- A command in the sandbox no longer runs when its network proxy cannot start; the tool reports the failure instead.
+- Stopping a git operation also ends its hooks and the processes they started.
+- Web pages whose content type names HTML in capital letters are converted to Markdown, and search replies whose event data spans several lines are read whole.
+- The note on shortened command output counts the lines that were left out correctly.
 - Skills marked `disable-model-invocation: true` are only for you: the model is not told about them, and the `skill` tool does not open them for it.
 - The `skill` tool stops when you stop a turn, refuses a `SKILL.md` over 10 MB, and leaves out files your rules close.
 
@@ -56,6 +64,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Replies and questions carry no name while a session has one member. (#253)
 - A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
+- The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
+- The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
 
 ### Scripts and upkeep
 

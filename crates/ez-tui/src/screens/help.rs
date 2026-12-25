@@ -34,7 +34,10 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "starting a prompt with",
         &[("/", "commands"), ("@", "a file"), ("!", "a shell command of yours")],
     ),
-    ("leaving", &[("^c", "clear, then stop, then quit")]),
+    (
+        "leaving",
+        &[("^c", "clear the prompt, stop a turn, or press twice to leave")],
+    ),
 ];
 
 /// Renders the Help dialog with Commands and Shortcuts tabs.

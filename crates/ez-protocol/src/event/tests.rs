@@ -302,6 +302,11 @@ fn every_event_refuses_an_invalid_value() {
             "missing field `cache_read_tokens`",
         ),
         (
+            r#"{"type":"reply.kept","session_id":"s-1","message_id":2,"model":{"provider":"google","id":"g"},"reply":[1]}"#,
+            "reply.kept",
+            "invalid type",
+        ),
+        (
             r#"{"type":"status","session_id":"s-1","member":"builder","state":"busy"}"#,
             "status",
             "unknown variant `busy`",
@@ -330,6 +335,26 @@ fn every_event_refuses_an_invalid_value() {
             r#"{"type":"turn.stopped"}"#,
             "turn.stopped",
             "missing field `session_id`",
+        ),
+        (
+            r#"{"type":"session.rewound","session_id":"s-1","turn":"3","message_id":"m-9","restored":[],"kept":[]}"#,
+            "session.rewound",
+            "invalid type",
+        ),
+        (
+            r#"{"type":"session.compacted","session_id":"s-1","summary":"We added retries.","kept":"two"}"#,
+            "session.compacted",
+            "invalid type",
+        ),
+        (
+            r#"{"type":"model.switched","session_id":"s-1","model":"gpt-5"}"#,
+            "model.switched",
+            "invalid type",
+        ),
+        (
+            r#"{"type":"files.changed","session_id":"s-1","files":[{"path":"a.rs","kind":"renamed","added":3,"removed":0}]}"#,
+            "files.changed",
+            "unknown variant `renamed`",
         ),
     ];
     for (json, path, message) in cases {

@@ -4,7 +4,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::commands::{CommandGroup, CommandSpec, filter_commands};
+use crate::commands::{CommandGroup, CommandId, CommandSpec, filter_commands};
 use crate::kit::{
     Depth, Pane, ScrollMetrics, dim_backdrop, field, fill, put_center, put_right, put_str, scrollbar, select_row,
 };
@@ -105,7 +105,10 @@ pub fn draw_palette(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
                 }
                 let ink = if picked { pal.ink_bold() } else { pal.ink() };
                 put_str(buf, inner.x + 3, y, inner.width.saturating_sub(18), command.label, ink);
-                put_right(buf, place.right() - 1, y, &[(command.key, pal.dim())]);
+                // Shift+tab goes to the next mode, not to a certain one.
+                if !matches!(command.id, CommandId::SetMode(_)) {
+                    put_right(buf, place.right() - 1, y, &[(command.key, pal.dim())]);
+                }
                 state.add_hit(place, format!("command:{index}"));
             }
         }

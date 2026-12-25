@@ -7,6 +7,8 @@ pub mod edit;
 pub mod environment;
 pub mod git;
 mod html_md;
+#[cfg(unix)]
+mod process_group;
 mod project;
 pub mod project_files;
 pub mod read;

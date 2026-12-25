@@ -235,6 +235,7 @@ impl SessionView {
                 self.finish_thinking(now.tick_ms);
                 self.pending_approval = None;
                 self.finish_turn(now);
+                self.key_error = false;
                 self.transcript.push(TranscriptItem::Error { message, retryable });
                 self.member_state = MemberState::Idle;
             }
