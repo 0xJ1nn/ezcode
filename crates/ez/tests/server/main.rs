@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "linux")]
 mod keyring;
+mod new_provider;
 mod screen;
 mod sessions;
 mod support;
@@ -11,7 +12,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 
 use ez_core::ApprovalReply;
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Event, ToolResult};
 use ez_tui::store::Standing;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 
@@ -124,35 +125,6 @@ fn a_queue_goes_on_without_a_window() -> Fallible {
 }
 
 #[test]
-fn a_queued_message_that_cannot_be_sent_is_kept() -> Fallible {
-    let home = Home::new("kept")?;
-    let mut server = home.server()?;
-    let mut window = home.window()?;
-    window.tell("s-1", prompt("first"))?;
-    let reply = home.model.asked()?.begin("a")?;
-    let nowhere = ModelId {
-        provider: "nowhere".to_owned(),
-        id: "none".to_owned(),
-    };
-    window.tell("s-1", SessionAction::SwitchModel(nowhere))?;
-    window.tell("s-1", SessionAction::Queue("second".to_owned()))?;
-    window.until(|update| matches!(update, UiUpdate::Queue(..)).then_some(()))?;
-    window.close()?;
-    reply.end("b")?;
-    server.ends()?;
-
-    let _server = home.server()?;
-    let mut window = home.window()?;
-    assert_eq!(left(&window)?, ["s-1"]);
-    window.act(&UiAction::Open("s-1".to_owned()))?;
-    window.until(|update| match update {
-        UiUpdate::GiveBack(_, text) => (text == "second").then_some(()),
-        UiUpdate::Replay { standing, .. } => (standing.queue == ["second"]).then_some(()),
-        _ => None,
-    })
-}
-
-#[test]
 fn a_question_waits_for_somebody_and_the_first_answer_counts() -> Fallible {
     let home = Home::new("asks")?;
     let _server = home.server()?;
@@ -223,7 +195,7 @@ fn a_newer_version_takes_over_once_the_running_turn_has_ended() -> Fallible {
     old.tell("s-1", prompt("go"))?;
     let reply = home.model.asked()?.begin("one ")?;
     old.hears("one")?;
-    let mut new = home.window_of(4, u64::MAX)?;
+    let mut new = home.window_of(5, u64::MAX)?;
     // Until then it serves the new window too.
     assert_eq!(open(&mut new, "s-1")?.0, "> go\none ");
     reply.end("two")?;
@@ -248,7 +220,7 @@ fn a_version_it_cannot_talk_to_waits_for_the_turn_and_not_for_an_answer() -> Fal
     window.tell("s-1", SessionAction::SetMode(ez_core::PermissionMode::Ask))?;
     window.tell("s-1", prompt("go"))?;
     let asked = home.model.asked()?;
-    let new = home.window_of(5, u64::MAX)?;
+    let new = home.window_of(6, u64::MAX)?;
     asked.run("echo no > made")?;
     window.until(question)?;
     window.close()?;

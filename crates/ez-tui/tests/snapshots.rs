@@ -2,6 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::{LayoutMode, Look, PermissionMode, Question};
+use ez_models::ModelEntry;
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
@@ -49,6 +50,22 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
             id: "claude-sonnet-5-5".to_owned(),
         },
     );
+    state.catalog.merge(vec![ModelEntry {
+        provider: "anthropic".to_owned(),
+        id: "claude-sonnet-5-5".to_owned(),
+        label: "Claude Sonnet 5.5".to_owned(),
+        context_window: 1_000_000,
+        input_per_million: Some(2.0),
+        output_per_million: Some(10.0),
+        cache_read_per_million: Some(0.1),
+        cache_write_per_million: Some(2.5),
+        local: false,
+        supports_tools: true,
+        max_input: None,
+        reads_images: None,
+        max_output: Some(128_000),
+        thinks: ez_models::Thinks::default(),
+    }]);
     state.look = look;
     state.tick_ms = 1200;
     state.view.title = "billing webhooks".to_owned();

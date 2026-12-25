@@ -2,6 +2,7 @@
 
 pub mod actions;
 mod answers;
+mod connect;
 mod diff;
 mod find;
 mod keys;
@@ -18,7 +19,8 @@ pub use pointer::handle_mouse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::commands::{CommandId, find_slash};
-use crate::input::actions::{advance_onboarding, handle_login_edit, handle_screen_key, handle_session_alt};
+use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt, pick_first_found};
+use crate::input::connect::handle_connect_key;
 use crate::input::find::handle_find_key;
 use crate::input::leaving::{handle_escape, handle_quit_key};
 use crate::input::paste::{is_text_filter_screen, search};
@@ -29,15 +31,15 @@ use crate::store::{AppState, Screen, Send, SessionAction};
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if state.screen == Screen::Intro {
-        state.screen = Screen::QuickStart;
+        state.open_setup();
         return;
     }
     if state.screen == Screen::Quit {
         handle_quit_key(state, key);
         return;
     }
-    if state.screen == Screen::Login && state.login_editing {
-        handle_login_edit(state, key);
+    if state.connect.is_some() {
+        handle_connect_key(state, key);
         return;
     }
     if handle_mode_menu(state, key) {
@@ -95,6 +97,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Backspace => {
             if is_text_filter_screen(state) {
                 state.query.pop();
+                pick_first_found(state);
                 if state.screen == Screen::Keys {
                     state.page_scroll = 0;
                 }

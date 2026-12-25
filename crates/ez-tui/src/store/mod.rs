@@ -3,12 +3,14 @@
 pub mod actions;
 mod changes;
 mod commands;
+pub mod connect;
 mod events;
 mod find;
 pub mod input_buf;
 mod item;
 mod leaving;
 pub(crate) mod models;
+mod navigation;
 mod numbers;
 mod opening;
 mod rewind;
@@ -31,7 +33,9 @@ pub use tabs::Tabs;
 pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, WhileWorking};
+use std::collections::BTreeMap;
+
+use ez_core::{LayoutMode, Look, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking};
 use ez_models::{Catalog, Effort, ModelEntry};
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
@@ -150,6 +154,10 @@ pub struct AppState {
     pub panels: Panels,
     /// The configured model, when no catalog knows it.
     pub own_model: Option<ModelEntry>,
+    /// Per-provider settings from the user's config, by name.
+    pub provider_configs: BTreeMap<String, ProviderConfig>,
+    /// The open connect form, when a provider is being added or given an address.
+    pub connect: Option<connect::ConnectForm>,
     /// The session on screen.
     pub view: SessionView,
     /// The other open sessions, and the order of their tabs.
@@ -224,8 +232,6 @@ pub struct AppState {
     pub styles: StyleChoices,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
-    /// True while typing a provider key on the Login screen.
-    pub login_editing: bool,
     /// Whether a session waits for that key.
     pub key_awaited: bool,
     /// Pending side-effect actions drained by the terminal event loop.
@@ -234,10 +240,9 @@ pub struct AppState {
 
 impl AppState {
     /// Creates an initial state ready to render on the chosen starting screen.
-    pub fn new(screen: Screen, cwd: impl Into<String>, model: ModelId) -> Self {
-        let cwd = cwd.into();
+    pub fn new(screen: Screen, cwd: impl AsRef<str>, model: ModelId) -> Self {
         Self {
-            view: SessionView::new(cwd.clone(), model.clone(), PermissionMode::Build),
+            view: SessionView::new(cwd.as_ref().to_owned(), model.clone(), PermissionMode::Build),
             tabs: Tabs::default(),
             mode_menu: None,
             default_mode: PermissionMode::Build,
@@ -255,6 +260,8 @@ impl AppState {
             escaped_ms: None,
             panels: Panels::default(),
             own_model: None,
+            provider_configs: BTreeMap::new(),
+            connect: None,
             tick_ms: 0,
             viewport_width: 80,
             viewport_height: 24,
@@ -274,7 +281,7 @@ impl AppState {
             sessions_read: false,
             now_unix: 0,
             utc_offset: 0,
-            start: (cwd.clone(), model.clone()),
+            start: (cwd.as_ref().to_owned(), model.clone()),
             hits: Vec::new(),
             should_quit: false,
             background: false,
@@ -288,7 +295,6 @@ impl AppState {
             onboarded: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
-            login_editing: false,
             key_awaited: false,
             pending_actions: Vec::new(),
         }
@@ -344,55 +350,5 @@ impl AppState {
     /// Queues a `UiAction` for the host worker to execute.
     pub fn push_action(&mut self, action: UiAction) {
         self.pending_actions.push(action);
-    }
-
-    /// Registers one clickable rectangle for pointer hit-testing.
-    pub fn add_hit(&mut self, rect: Rect, target: impl Into<String>) {
-        self.hits.push(HitTarget {
-            rect,
-            target: target.into(),
-        });
-    }
-
-    /// Shows `screen`, keeping Home as the place an overlay returns to.
-    pub fn open_screen(&mut self, screen: Screen) {
-        match screen {
-            Screen::Home | Screen::Session => self.return_screen = None,
-            _ if self.screen == Screen::Home => self.return_screen = Some(Screen::Home),
-            _ => {}
-        }
-        if matches!(screen, Screen::Home | Screen::Session) {
-            self.query.clear();
-        }
-        if screen != Screen::Login {
-            self.forget_typed_key();
-        }
-        self.screen = screen;
-        self.page_scroll = 0;
-        self.queue_focus = None;
-    }
-
-    /// Closes an overlay and goes back to where it was opened from.
-    pub fn go_back(&mut self) {
-        self.forget_typed_key();
-        let target = self.return_screen.take().unwrap_or(Screen::Session);
-        self.screen = target;
-        self.query.clear();
-        self.page_scroll = 0;
-        self.queue_focus = None;
-    }
-
-    /// Finds the topmost hit target containing `(col, row)`.
-    pub fn hit_at(&self, col: u16, row: u16) -> Option<&str> {
-        self.hits
-            .iter()
-            .rev()
-            .find(|hit| {
-                col >= hit.rect.x
-                    && col < hit.rect.x.saturating_add(hit.rect.width)
-                    && row >= hit.rect.y
-                    && row < hit.rect.y.saturating_add(hit.rect.height)
-            })
-            .map(|hit| hit.target.as_str())
     }
 }

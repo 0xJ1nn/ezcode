@@ -1,15 +1,19 @@
 //! Subcommand implementations: `doctor`, `import` and `update`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::Result;
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
+use ez_models::{Catalog, ModelEntry, default_catalog_cache_path};
 use ez_tools::Environment;
 use ez_tui::theme::Capabilities;
 
+use crate::model_servers::models_here;
 use crate::output;
+use crate::saved_keys::saved_keys;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
 pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, String)> {
@@ -57,13 +61,15 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         ),
     ];
     let cfg_path = Config::user_path();
-    let cfg_res = Config::load(cfg_path.as_deref(), cwd);
+    let loaded = Config::load(cfg_path.as_deref(), cwd);
     rows.push((
         "setup".to_owned(),
         "config".to_owned(),
-        if cfg_res.is_ok() { "pass" } else { "fail" },
-        match cfg_res {
-            Ok(_) => cfg_path.map_or_else(|| "defaults".to_owned(), |p| p.display().to_string()),
+        if loaded.is_ok() { "pass" } else { "fail" },
+        match &loaded {
+            Ok(_) => cfg_path
+                .as_ref()
+                .map_or_else(|| "defaults".to_owned(), |p| p.display().to_string()),
             Err(err) => err.to_string(),
         },
     ));
@@ -89,30 +95,66 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         git.unwrap_or_else(|| "not found".to_owned()),
     ));
     let env = Environment::current();
-    for provider in [
-        "anthropic",
-        "openai",
-        "openrouter",
-        "google",
-        "deepseek",
-        "mistral",
-        "bedrock",
-    ] {
-        // One that does not answer takes its time to say so, so it is asked only once.
-        let key = if has_keychain {
-            KeychainStore.resolve_provider_key(provider, |name| env.get(name))
-        } else {
-            KeychainStore::key_in_env(provider, |name| env.get(name))
-        };
-        let ready = key.is_some();
-        rows.push((
-            "models".to_owned(),
-            provider.to_owned(),
-            if ready { "pass" } else { "warn" },
-            if ready { "configured" } else { "no key set" }.to_owned(),
-        ));
-    }
+    let cfg = loaded.map(|loaded| loaded.config).unwrap_or_default();
+    rows.extend(model_rows(&cfg, &env, has_keychain));
     rows
+}
+
+fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(String, String, &'static str, String)> {
+    let user: BTreeSet<String> = cfg.providers.keys().cloned().chain(saved_keys()).collect();
+    let current = (!cfg.provider.is_empty()).then(|| cfg.provider.clone());
+    let mut names = BTreeSet::new();
+    let cached = Catalog::load(default_catalog_cache_path().as_deref(), None);
+    for entry in cached.providers.values() {
+        let key_env = cfg
+            .providers
+            .get(&entry.id)
+            .and_then(|provider| provider.key_env.as_deref());
+        if KeychainStore::key_in_env_with(&entry.id, key_env, |name| env.get(name)).is_some() {
+            names.insert(entry.id.clone());
+        }
+    }
+    names.extend(user.iter().cloned());
+    if let Some(provider) = &current {
+        names.insert(provider.clone());
+    }
+    let mut keys = BTreeMap::new();
+    for name in &names {
+        let key_env = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
+        let key = if has_keychain && (user.contains(name) || current.as_deref() == Some(name.as_str())) {
+            KeychainStore.resolve_provider_key_with(name, key_env, |name| env.get(name))
+        } else {
+            KeychainStore::key_in_env_with(name, key_env, |name| env.get(name))
+        };
+        keys.insert(name.clone(), key);
+    }
+    let answering: BTreeSet<String> = ask_servers(cfg).into_iter().map(|entry| entry.provider).collect();
+    names.extend(answering.iter().cloned());
+    names
+        .into_iter()
+        .map(|name| {
+            let has_key = keys.get(&name).is_some_and(Option::is_some);
+            let (status, detail) = match (has_key, answering.contains(&name)) {
+                (true, _) => ("pass", "configured"),
+                (false, true) => ("pass", "answering"),
+                (false, false) => ("info", "no key yet"),
+            };
+            ("models".to_owned(), name, status, detail.to_owned())
+        })
+        .collect()
+}
+
+/// The models of the servers nearby. The runtime of `/doctor` cannot be waited on, so this has its own.
+fn ask_servers(cfg: &Config) -> Vec<ModelEntry> {
+    let cfg = cfg.clone();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+        runtime
+            .map(|runtime| runtime.block_on(models_here(&cfg)))
+            .unwrap_or_default()
+    })
+    .join()
+    .unwrap_or_default()
 }
 
 fn flag(ok: bool) -> &'static str {
@@ -135,6 +177,7 @@ pub fn print_doctor(cwd: &Path) -> Result<DoctorOutcome> {
         let mark = match status {
             "pass" => "OK",
             "warn" => "WARN",
+            "info" => "INFO",
             _ => {
                 failed = true;
                 "FAIL"

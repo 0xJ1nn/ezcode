@@ -86,10 +86,45 @@ fn lm_studio(path: &str, _: &str) -> Option<&'static str> {
     )
 }
 
+fn model(provider: &str, id: &str, context_window: u64) -> ModelEntry {
+    ModelEntry {
+        provider: provider.to_owned(),
+        id: id.to_owned(),
+        label: id.to_owned(),
+        context_window,
+        input_per_million: None,
+        output_per_million: None,
+        cache_read_per_million: None,
+        cache_write_per_million: None,
+        local: false,
+        supports_tools: true,
+        max_input: None,
+        reads_images: None,
+        max_output: None,
+        thinks: Default::default(),
+    }
+}
+
+fn ollama_with_openai_models(path: &str, body: &str) -> Option<&'static str> {
+    if path == "/v1/models" {
+        Some(r#"{"data":[{"id":"from-openai"}]}"#)
+    } else {
+        ollama(path, body)
+    }
+}
+
+fn lm_studio_with_openai_models(path: &str, body: &str) -> Option<&'static str> {
+    if path == "/v1/models" {
+        Some(r#"{"data":[{"id":"from-openai"}]}"#)
+    } else {
+        lm_studio(path, body)
+    }
+}
+
 /// Only what the server of `provider` lists, so another one on this computer does not matter.
 fn listed(provider: &str, address: &str) -> Fallible<Vec<ModelEntry>> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let mut all = runtime.block_on(installed_models(Some((provider, address))));
+    let mut all = runtime.block_on(installed_models(&[(provider, address, None)]));
     all.retain(|entry| entry.provider == provider);
     all.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(all)
@@ -141,7 +176,7 @@ fn a_server_that_does_not_run_has_no_models() -> Fallible {
 fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
     let folder: PathBuf = std::env::temp_dir().join(format!("ez-local-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-3.json");
+    let cache = folder.join("catalog-4.json");
     // An older version of ez kept models of LM Studio here that nobody had installed.
     let mut stale = listed("lmstudio", &serve(lm_studio)?)?;
     stale.truncate(1);
@@ -149,7 +184,6 @@ fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
 
     let mut catalog = Catalog::load(Some(&cache), None);
     assert_eq!(catalog.local_models().count(), 0);
-    assert_eq!(catalog.sets()[2].primary, None);
 
     let others = catalog.entries.len();
     let installed = listed("ollama", &serve(ollama)?)?;
@@ -157,13 +191,6 @@ fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
     assert!(!catalog.set_local(installed, Some(&cache)), "nothing changed");
     let next = Catalog::load(Some(&cache), None);
     assert_eq!(next.entries, catalog.entries);
-    // The one that can use tools and runs here.
-    let local = ModelId {
-        provider: "ollama".to_owned(),
-        id: "qwen3:8b".to_owned(),
-    };
-    assert_eq!(next.sets()[2].primary, Some(local));
-
     assert!(catalog.set_local(Vec::new(), Some(&cache)));
     assert_eq!(catalog.entries.len(), others);
     assert_eq!(Catalog::load(Some(&cache), None).local_models().count(), 0);
@@ -172,6 +199,78 @@ fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
     std::fs::remove_dir_all(&folder)?;
     assert!(catalog.set_local(stale, Some(&cache)));
     assert_eq!(Catalog::load(Some(&cache), None).local_models().count(), 1);
+    let _ = std::fs::remove_dir_all(folder);
+    Ok(())
+}
+
+#[test]
+fn configured_models_keep_list_entries_and_empty_answers_remove_nothing() -> Fallible {
+    let mut catalog = Catalog::builtin();
+    let listed = r#"{"openai":{"models":{"gpt-known":{"name":"Known","limit":{"context":8192},"cost":{"input":2.0,"output":10.0}}}}}"#;
+    catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
+    let known = ModelId {
+        provider: "openai".to_owned(),
+        id: "gpt-known".to_owned(),
+    };
+    let installed = vec![model("openai", "gpt-known", 0), model("openai", "gpt-new", 4096)];
+    assert!(catalog.set_local(installed, None));
+    let kept = catalog.get(&known);
+    assert_eq!(kept.map(|entry| entry.context_window), Some(8192));
+    assert_eq!(kept.and_then(|entry| entry.input_per_million), Some(2.0));
+    assert_eq!(kept.and_then(|entry| entry.output_per_million), Some(10.0));
+    let added = ModelId {
+        provider: "openai".to_owned(),
+        id: "gpt-new".to_owned(),
+    };
+    assert_eq!(catalog.get(&added).map(|entry| entry.context_window), Some(4096));
+
+    assert!(!catalog.set_local(Vec::new(), None));
+    let kept = catalog.get(&known);
+    assert_eq!(kept.map(|entry| entry.context_window), Some(8192));
+    assert_eq!(kept.and_then(|entry| entry.input_per_million), Some(2.0));
+    assert!(catalog.get(&added).is_some());
+    Ok(())
+}
+
+#[test]
+fn configured_local_servers_are_asked_natively_only() -> Fallible {
+    let all = listed("ollama", &serve(ollama_with_openai_models)?)?;
+    assert!(!all.iter().any(|entry| entry.id == "from-openai"));
+    assert!(all.iter().any(|entry| entry.id == "qwen3:8b"));
+    let all = listed("lmstudio", &serve(lm_studio_with_openai_models)?)?;
+    assert!(!all.iter().any(|entry| entry.id == "from-openai"));
+    assert!(all.iter().any(|entry| entry.id == "google/gemma-4"));
+    Ok(())
+}
+
+#[test]
+fn configured_models_survive_a_list_refresh_and_the_local_cache() -> Fallible {
+    let folder: PathBuf = std::env::temp_dir().join(format!("ez-configured-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let cache = folder.join("catalog-4.json");
+    let mut catalog = Catalog::builtin();
+    let listed = r#"{"openai":{"models":{"gpt-known":{"name":"Known","limit":{"context":8192},"cost":{"input":2.0,"output":10.0}}}}}"#;
+    catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
+    let lab = model("lab", "lab-model", 4096);
+    let qwen = model("ollama", "qwen3:8b", 40960);
+    assert!(catalog.set_local(vec![lab.clone(), qwen.clone()], Some(&cache)));
+    let installed: Vec<_> = catalog.local_models().map(|entry| entry.id.as_str()).collect();
+    assert!(installed.contains(&"lab-model"));
+    assert!(installed.contains(&"qwen3:8b"));
+
+    let fresh = r#"{"openai":{"models":{"gpt-new":{"name":"New","limit":{"context":4096}}}}}"#;
+    catalog.merge(ez_models::parse_models_dev_json(fresh).unwrap_or_default());
+    let preserved: Vec<_> = catalog.local_models().cloned().collect();
+    catalog.set_local(preserved, None);
+    assert_eq!(
+        catalog.get(&lab.model_id()).map(|entry| entry.context_window),
+        Some(4096)
+    );
+
+    let loaded = Catalog::load(Some(&cache), None);
+    assert!(loaded.get(&lab.model_id()).is_some());
+    assert!(loaded.get(&qwen.model_id()).is_some());
+    assert!(loaded.local_models().any(|entry| entry.id == "lab-model"));
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
 }

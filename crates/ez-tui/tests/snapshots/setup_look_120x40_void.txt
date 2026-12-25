@@ -1,4 +1,4 @@
- ›ez setup                                                   ● Look  ○ Model  ○ Permissions  ○ Motion  ○ Ready   1 of 5 
+ ›ez setup                                       ● Provider  ● Model  ● Look  ○ Permissions  ○ Motion  ○ Ready   3 of 6 
                                                                                                                         
                                                                       ╭─ preview ───────────────────────── ez light ─╮  
                                                                       │                                              │  
@@ -35,6 +35,6 @@
                                                                       │ › add billing webhooks                       │  
                                                                       │ ● edit billing/webhooks.ts  +18 −4           │  
                                                                       │                                              │  
-     ⏎ next ›                                                         ╰──────────────────────────────────────────────╯  
+     ⏎ next ›     esc  back                                           ╰──────────────────────────────────────────────╯  
                                                                                                                         
   ⏎  next   esc  back   ↑↓  choose                                                                               ? help 

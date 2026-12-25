@@ -9,9 +9,12 @@ mod headless;
 mod host;
 mod import;
 mod link;
+mod model_servers;
 mod output;
+mod provider_key;
 mod providers;
 mod rewind_view;
+mod saved_keys;
 mod saved_sessions;
 #[cfg(unix)]
 mod server;
@@ -238,12 +241,19 @@ fn apply_overrides(cfg: &mut Config, args: &CliArgs) {
         if let Some((provider, id)) = model_str.split_once('/') {
             if cfg.provider != provider {
                 cfg.base_url = None;
+                cfg.context_window = None;
             }
             cfg.provider = provider.to_owned();
             cfg.model = id.to_owned();
         } else {
             cfg.model = model_str.clone();
         }
+    }
+    if let Some(address) = &args.base_url {
+        cfg.providers.entry(cfg.provider.clone()).or_default().base_url = Some(address.clone());
+    }
+    if let Some(name) = &args.key_env {
+        cfg.providers.entry(cfg.provider.clone()).or_default().key_env = Some(name.clone());
     }
     if let Some(mode) = args.mode {
         cfg.permissions.mode = mode;
@@ -304,6 +314,13 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.mouse_enabled = cfg.mouse;
     state.timestamps = cfg.timestamps;
     state.onboarded = cfg.onboarded;
+    state.provider_configs = cfg.providers.clone();
+    if let Some(address) = cfg.base_url.as_deref().filter(|address| !address.trim().is_empty())
+        && !cfg.provider.is_empty()
+    {
+        let entry = state.provider_configs.entry(cfg.provider.clone()).or_default();
+        entry.base_url.get_or_insert_with(|| address.to_owned());
+    }
     state.styles = cfg.styles.clone();
     state.view.mode = cfg.permissions.mode;
     state.now_unix = ez_core::clock::unix_secs();

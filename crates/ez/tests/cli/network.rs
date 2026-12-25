@@ -17,7 +17,11 @@ impl Home {
         for part in ["work", "config/ezcode", "cache/ezcode", "state"] {
             std::fs::create_dir_all(dir.join(part))?;
         }
-        std::fs::write(dir.join("cache/ezcode/catalog-3.json"), "{}")?;
+        // A fresh copy, so that no run asks for the list of models.
+        std::fs::write(
+            dir.join("cache/ezcode/catalog-4.json"),
+            r#"{"models":[],"providers":[]}"#,
+        )?;
         Ok(Self(dir))
     }
     fn write_config(&self, base_url: &str, mode: &str) -> std::io::Result<()> {

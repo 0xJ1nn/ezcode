@@ -89,11 +89,7 @@ impl AppState {
                 self.selected = 0;
                 self.tell(SessionAction::ListRewind);
             }
-            CommandId::Models => {
-                self.open_screen(Screen::Models);
-                self.tab = 0;
-                self.look_for_keys();
-            }
+            CommandId::Models => self.open_models(),
             CommandId::Effort => {
                 if self.change_effort() {
                     self.push_action(UiAction::Save(vec![Setting::Effort(self.effort)]));
