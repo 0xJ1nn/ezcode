@@ -34,6 +34,12 @@ use crate::tui_session::skills_for;
 /// Tells the windows apart.
 pub(crate) type WindowId = u64;
 
+/// Something a window asked a session to do, and the window that asked when one did.
+pub(super) struct Told {
+    pub(super) window: Option<WindowId>,
+    pub(super) action: SessionAction,
+}
+
 /// What a window starts from.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct Start {
@@ -151,6 +157,8 @@ pub(crate) struct Host {
     store: Option<SessionStore>,
     /// What is known about models, refreshed in the background.
     catalog: SharedCatalog,
+    /// Whether no window has come yet and the first-call timer has not rung.
+    awaiting_first_window: bool,
     own: mpsc::UnboundedSender<Msg>,
     tasks: JoinSet<()>,
 }
@@ -168,6 +176,7 @@ impl Host {
                 default_catalog_cache_path().as_deref(),
                 None,
             ))),
+            awaiting_first_window: true,
             own,
             tasks: JoinSet::new(),
         }
@@ -208,14 +217,14 @@ impl Host {
                 let _ = reply.send(self.status());
             }
             Msg::MakeWay { program, understood } => self.phase = Phase::MakingWay { program, understood },
-            Msg::Look => {}
+            Msg::Look => self.awaiting_first_window = false,
             Msg::Stop => self.phase = Phase::Stopped,
         }
     }
 
     fn is_over(&self) -> bool {
         match self.phase {
-            Phase::Serving => self.windows.is_empty() && !self.is_at_work(true),
+            Phase::Serving => !self.awaiting_first_window && self.windows.is_empty() && !self.is_at_work(true),
             Phase::MakingWay { understood, .. } => !self.is_at_work(understood),
             Phase::Stopped => true,
         }
@@ -229,6 +238,7 @@ impl Host {
     }
 
     fn join(&mut self, id: WindowId, start: Start, updates: Updates) {
+        self.awaiting_first_window = false;
         let skills = skill_rows(&skills_for(&start.cwd));
         let _ = updates.send(UiUpdate::Skills(None, skills));
         // Before any session: what one cost is worked out as its events are read.

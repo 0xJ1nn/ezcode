@@ -75,9 +75,7 @@ fn without_key(reason: &str, key: &str) -> String {
         .map(|word| {
             let short = ["...", "…", "*"].iter().any(|gap| word.contains(gap))
                 && word
-                    .split("...")
-                    .flat_map(|part| part.split(['…', '*']))
-                    .map(|part| part.trim_matches(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '-'))
+                    .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '-')
                     .any(|part| {
                         let end = part.len() >= 2 && (key.starts_with(part) || key.ends_with(part));
                         end || (part.len() >= 4 && key.contains(part))
@@ -171,6 +169,13 @@ mod tests {
             r#"{"error":{"message":"Incorrect API key provided: de...890."}}"#,
         );
         assert!(!brief.message.contains("890"), "{}", brief.message);
+        let named = explain(
+            "openrouter",
+            "demo-key-1234567890",
+            401,
+            r#"{"error":{"message":"Bad request: key=demo-key...(redacted)"}}"#,
+        );
+        assert!(!named.message.contains("demo-key"), "{}", named.message);
         let one_star = explain(
             "openai",
             "demo-key-1234567890",

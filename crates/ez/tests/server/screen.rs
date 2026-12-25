@@ -15,7 +15,7 @@ use crate::support::{Fallible, Home};
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// A terminal with ez in it.
-struct Terminal {
+pub(super) struct Terminal {
     child: Box<dyn Child + Send + Sync>,
     keys: Box<dyn Write + Send>,
     output: Receiver<Vec<u8>>,
@@ -24,7 +24,17 @@ struct Terminal {
 }
 
 impl Terminal {
-    fn open(home: &Home, program: &Path) -> Fallible<Self> {
+    pub(super) fn open(home: &Home, program: &Path) -> Fallible<Self> {
+        Self::open_with(home, program, &[], &[], "scripted")
+    }
+
+    pub(super) fn open_with(
+        home: &Home,
+        program: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+        shows: &str,
+    ) -> Fallible<Self> {
         let size = PtySize {
             rows: 40,
             cols: 120,
@@ -32,8 +42,14 @@ impl Terminal {
         };
         let pair = native_pty_system().openpty(size)?;
         let mut command = CommandBuilder::new(program);
+        for arg in args {
+            command.arg(arg);
+        }
         command.env_clear();
         for (name, value) in home.variables() {
+            command.env(name, value);
+        }
+        for (name, value) in env {
             command.env(name, value);
         }
         command.cwd(home.work());
@@ -56,12 +72,12 @@ impl Terminal {
             _master: pair.master,
         };
         // Keys pressed before ez has the terminal are changed on their way.
-        terminal.shows("scripted")?;
+        terminal.shows(shows)?;
         Ok(terminal)
     }
 
     /// Waits until the screen shows this.
-    fn shows(&mut self, text: &str) -> Fallible {
+    pub(super) fn shows(&mut self, text: &str) -> Fallible {
         let until = Instant::now() + PATIENCE;
         while !self.grid.text().contains(text) {
             let more = self
@@ -73,7 +89,7 @@ impl Terminal {
         Ok(())
     }
 
-    fn send(&mut self, message: &str) -> Fallible {
+    pub(super) fn send(&mut self, message: &str) -> Fallible {
         self.keys.write_all(message.as_bytes())?;
         self.shows(message)?;
         self.keys.write_all(b"\r")?;
@@ -89,7 +105,7 @@ impl Terminal {
     }
 
     /// Closes the terminal with ez still in it.
-    fn close(mut self) -> Fallible {
+    pub(super) fn close(mut self) -> Fallible {
         self.child.kill()?;
         self.child.wait()?;
         Ok(())
@@ -182,7 +198,7 @@ fn line(row: &BTreeMap<u16, char>) -> String {
     (1..=120).map(|column| row.get(&column).unwrap_or(&' ')).collect()
 }
 
-fn this() -> &'static Path {
+pub(super) fn this() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_ez"))
 }
 

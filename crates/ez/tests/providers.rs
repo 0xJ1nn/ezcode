@@ -309,6 +309,50 @@ fn help_lists_the_address_and_key_variable_flags() -> Result<(), String> {
 }
 
 #[test]
+fn flags_for_a_resumed_session_apply_to_its_own_provider() -> Result<(), String> {
+    let first = Listener::start().map_err(|error| error.to_string())?;
+    let second = Listener::start().map_err(|error| error.to_string())?;
+    let place = Place::new("resume-flags");
+    place.config(&format!(
+        r#"{{"provider":"lab","model":"old","base_url":"{}"}}"#,
+        first.address
+    ));
+    let (out, err, code) = text(&place.ez(&["-p", "hi"], &[])?);
+    assert_eq!((out.as_str(), code), ("pong\n", Some(0)), "{err}");
+    let id = std::fs::read_dir(place.0.join("state/ezcode/sessions"))
+        .map_err(|error| error.to_string())?
+        .flatten()
+        .find_map(|entry| {
+            let path = entry.path();
+            (path.extension().is_some_and(|kind| kind == "jsonl"))
+                .then(|| path.file_stem().map(|stem| stem.to_string_lossy().into_owned()))
+                .flatten()
+        })
+        .ok_or_else(|| "no session log".to_owned())?;
+    place.config(r#"{"provider":"other","model":"x"}"#);
+    let output = place.ez(
+        &[
+            "-p",
+            "--no-session",
+            "-r",
+            &id,
+            "--base-url",
+            &second.address,
+            "--key-env",
+            "FLAG_KEY",
+            "again",
+        ],
+        &[("FLAG_KEY", "flag-secret")],
+    )?;
+    let (out, err, code) = text(&output);
+    assert_eq!((out.as_str(), code), ("pong\n", Some(0)), "{err}");
+    let question = second.question()?;
+    assert_eq!(question.path, "/v1/chat/completions");
+    assert_eq!(question.authorization.as_deref(), Some("Bearer flag-secret"));
+    Ok(())
+}
+
+#[test]
 fn doctor_shows_a_saved_key_of_a_provider_that_is_not_in_use() -> Result<(), String> {
     let place = Place::new("saved-key");
     place.file("bin/secret-tool", "#!/bin/sh\necho a-key\n");

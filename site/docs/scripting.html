@@ -44,7 +44,7 @@ ez -p -- "-v is not a flag"</code></pre>
 <h2 id="resume">Resume a saved session</h2>
 <p>Use <code>-r</code> or <code>--resume</code> with a session id to continue that session headlessly. ez loads its history and uses the folder where it worked, not the folder you run the command from:</p>
 <pre><code>ez -r &lt;session-id&gt; -p "Follow up on that change"</code></pre>
-<p>The same works with <code>--json</code>. A missing session, or one whose folder is gone, exits 1 with the reason on standard error. <code>ez setup</code> ignores <code>-r</code>.</p>
+<p>The same works with <code>--json</code>. A resumed <code>--json</code> run has no <code>session.started</code> line, and every event carries the session's id. A missing session, or one whose folder is gone, exits 1 with the reason on standard error. <code>ez setup</code> ignores <code>-r</code>.</p>
 
 <h2 id="yes">Allow actions</h2>
 <p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about and says that headless mode cannot ask and that <code>--yes</code> allows trusted actions. It does not report a <code>needs_you</code> status, because no one is asked. In Build mode it still edits files in the project. On macOS it also runs commands in the <a href="/docs/modes#sandbox">sandbox</a>; on Linux, which has no sandbox yet, it refuses them. Add <code>--yes</code> to allow what it would ask for:</p>
@@ -53,7 +53,8 @@ ez -p -- "-v is not a flag"</code></pre>
 
 <h2 id="json">Stream events</h2>
 <pre><code>ez --json "What decides the price of an order?"</code></pre>
-<p>This prints one JSON object per line as things happen, and standard output carries only those JSON lines; warnings go to standard error and a failed tool appears as an error in its <code>tool.result</code> event. Each object has a <code>type</code>:</p>
+<p>This prints one JSON object per line as things happen, and standard output carries only those JSON lines; warnings go to standard error and a failed tool appears as an error in its <code>tool.result</code> event. Every event carries the session's id. Each object has a <code>type</code>:</p>
+<p>A failed call that may work again is tried three more times, after 1, 3 and 8 seconds. In <code>--json</code> mode each wait appears as a <code>session.retrying</code> event.</p>
 <pre><code>{"type":"session.started","session_id":"…","cwd":"…","model":{…},"at":"…"}
 {"type":"message.user","session_id":"…","message_id":"m-1","text":"…"}
 {"type":"status","session_id":"…","member":"solo","state":"thinking"}

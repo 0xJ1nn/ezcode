@@ -67,7 +67,7 @@
 
 <h2 id="rewind">Rewind</h2>
 <p>Press <kbd>esc</kbd> twice or type <code>/rewind</code>. The list opens on the current session; pick an earlier message to go back to, so pressing <kbd>enter</kbd> at once does nothing. Before you confirm, ez shows which files go back and how many turns are hidden. After a rewind, usage, cost and the context bar match the turns that remain.</p>
-<p>Rewind takes back what ez and its commands did to the files of the project, and the messages after that point. It works after a restart too. It does not take back:</p>
+<p>Rewind takes back what ez and its commands did to the files of the project, and the messages after that point. It works after a restart too. A file changed by someone else while a command of ez runs counts as changed by that command, and the rewind dialog lists every file before anything is put back. Changes of a command that was running when ez itself was killed cannot be taken back. It does not take back:</p>
 <ul>
 <li>changes to files that git ignores, made by a command, to files over 10 MB, or to folders such as <code>node_modules</code> and <code>target</code>;</li>
 <li>anything outside the project;</li>

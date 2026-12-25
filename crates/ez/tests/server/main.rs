@@ -4,6 +4,7 @@
 #[cfg(target_os = "linux")]
 mod keyring;
 mod new_provider;
+mod resume_ui;
 mod screen;
 mod sessions;
 mod support;
@@ -195,7 +196,7 @@ fn a_newer_version_takes_over_once_the_running_turn_has_ended() -> Fallible {
     old.tell("s-1", prompt("go"))?;
     let reply = home.model.asked()?.begin("one ")?;
     old.hears("one")?;
-    let mut new = home.window_of(5, u64::MAX)?;
+    let mut new = home.window_of(6, u64::MAX)?;
     // Until then it serves the new window too.
     assert_eq!(open(&mut new, "s-1")?.0, "> go\none ");
     reply.end("two")?;
@@ -220,7 +221,7 @@ fn a_version_it_cannot_talk_to_waits_for_the_turn_and_not_for_an_answer() -> Fal
     window.tell("s-1", SessionAction::SetMode(ez_core::PermissionMode::Ask))?;
     window.tell("s-1", prompt("go"))?;
     let asked = home.model.asked()?;
-    let new = home.window_of(6, u64::MAX)?;
+    let new = home.window_of(7, u64::MAX)?;
     asked.run("echo no > made")?;
     window.until(question)?;
     window.close()?;
@@ -367,5 +368,20 @@ fn an_image_goes_to_the_model_and_not_to_the_windows() -> Fallible {
         _ => None,
     })?;
     assert_eq!((live, replayed), (0, 0));
+    Ok(())
+}
+
+#[test]
+fn asking_for_status_before_a_window_does_not_end_the_server() -> Fallible {
+    let home = Home::new("status-first")?;
+    let mut server = home.server()?;
+    let status = home.run(&["server"])?;
+    assert!(status.contains("no sessions"), "{status}");
+    let mut window = home.window()?;
+    window.tell("s-1", prompt("hi"))?;
+    home.model.asked()?.begin("ok")?.end("")?;
+    window.hears("ok")?;
+    window.close()?;
+    server.ends()?;
     Ok(())
 }

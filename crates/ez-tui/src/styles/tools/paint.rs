@@ -4,6 +4,7 @@ use ratatui::style::{Modifier, Style};
 
 use crate::kit::{FrameRow, Segs, Wash, seg_len, spin_glyph, squares};
 use crate::markdown::code_line;
+use crate::prompt::wrap::graphemes;
 use crate::styles::DrawCtx;
 use crate::styles::tools::{Mark, Surface, Tone, ToolLine, ToolView};
 use crate::theme::{Hue, Palette};
@@ -56,12 +57,47 @@ pub(crate) fn surface_color(surface: Option<Surface>, pal: Palette) -> Option<Wa
     })
 }
 
-/// Converts view lines into framed rows.
-pub(crate) fn frame_rows(view: &ToolView, pal: Palette) -> Vec<FrameRow> {
+/// Clips styled runs to `width` cells, ending with an ellipsis when cut.
+pub(crate) fn fit_line(segs: Segs, width: usize, pal: Palette) -> Segs {
+    if seg_len(&segs) <= width {
+        return segs;
+    }
+    if width == 0 {
+        return Vec::new();
+    }
+    let limit = width - 1;
+    let mut out: Segs = Vec::new();
+    let mut used = 0usize;
+    let mut tail = pal.dim();
+    'outer: for (text, style) in segs {
+        let mut part = String::new();
+        for (glyph, glyph_width) in graphemes(&text) {
+            if used + glyph_width > limit {
+                if !part.is_empty() {
+                    out.push((part, style));
+                }
+                tail = style;
+                break 'outer;
+            }
+            part.push_str(glyph);
+            used += glyph_width;
+        }
+        if !part.is_empty() {
+            tail = style;
+            out.push((part, style));
+        }
+    }
+    out.push(("…".to_owned(), tail));
+    out
+}
+
+/// Converts view lines into framed rows that fit `width`.
+pub(crate) fn frame_rows(view: &ToolView, width: u16, pal: Palette) -> Vec<FrameRow> {
+    let room = usize::from(width.saturating_sub(4));
     view.lines
         .iter()
         .map(|line| FrameRow {
-            segs: styled(line, view.hue, pal),
+            segs: fit_line(styled(line, view.hue, pal), room, pal),
             bg: surface_color(line.bg, pal),
         })
         .collect()

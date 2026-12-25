@@ -263,16 +263,17 @@ fn escape_on_a_key_forgets_what_was_typed() {
         state.selected = 1;
         press(state, KeyCode::Enter);
         assert!(state.connect.is_some());
+        state.key_awaited = true;
     };
     form(&mut state);
     press(&mut state, KeyCode::Char('d'));
     press(&mut state, KeyCode::Esc);
-    assert!(state.login_input.is_empty() && state.connect.is_none());
+    assert!(state.login_input.is_empty() && state.connect.is_none() && !state.key_awaited);
     assert_eq!(state.screen, Screen::Login);
 
     form(&mut state);
     press(&mut state, KeyCode::Char('d'));
     state.open_screen(Screen::Keys);
     assert_eq!(state.screen, Screen::Keys);
-    assert!(state.login_input.is_empty() && state.connect.is_none());
+    assert!(state.login_input.is_empty() && state.connect.is_none() && !state.key_awaited);
 }

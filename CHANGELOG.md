@@ -18,9 +18,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
 - A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
 - Tokens written to a provider's prompt cache are counted and priced.
-- `/effort` leaves the setting unchanged and says so when the model has no effort levels.
 - A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
-- `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set.
+- `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set. The screen and compaction use the same number, also for a per-model provider limit.
 - On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.
 - `ez` asks the server you set with `base_url` which models it has, and `/models` lists them.
 - Configure any provider under `providers` in `config.jsonc` with its address, API format, key variable and model limits. A project cannot set `providers`, and a key written in the file is refused with the way to add one. (#91)
@@ -29,6 +28,12 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `/models` is one searchable list of models, sorted by provider and id, with `in use` beside the current one. (#91)
 - Type `provider/model` to use a model that is not listed. (#91)
 - `/login` lists every provider and local server alphabetically with a search field, marks saved keys and local servers that need none, and takes `another server…` for a name, address and optional key. It saves the address under `providers.<name>.base_url`, puts the key in the keychain, and asks the server for its models. A provider without a known address asks for it first.
+- A keychain that cannot start dbus-launch is reported like a missing keyring, without the launcher's raw error text.
+- A `key_env` that is not a valid environment variable name is refused, without repeating its value.
+- `--base-url` and `--key-env` also apply to the provider of a resumed session's model, and `--model` switches the model of a session resumed in the terminal UI.
+- `--model` accepts a bare model id that keeps the configured provider, and refuses an empty provider or model part.
+- `/effort` leaves the setting unchanged and says so when the model has no effort levels, and switches a model that only turns thinking on and off between off and the default level.
+- `--effort` with `-p` says on standard error when the model has no effort levels or takes another level.
 
 ### Sessions
 
@@ -44,7 +49,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.
 - On screens that hide the prompt, such as `/login` and `/settings`, keys no longer change what you were writing.
 - On Home, the arrow keys stop at the last session shown.
-- A damaged session log says which file and line cannot be read instead of opening as an empty session; an incomplete last line from a crash is skipped.
+- A damaged session log says which file and line cannot be read instead of opening as an empty session; an incomplete last line from a crash is skipped. Nothing is added to a log that cannot be read.
 - The next message in a session repairs a half-written last line in its log, and concurrent saves no longer glue events together.
 - A session that cannot be opened says why, keeps its waiting messages and gives back what you wrote.
 - Forking a session refuses itself or an existing session, and a failed fork leaves no new session behind.
@@ -54,6 +59,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `/commit` says there is nothing to commit when the session has not changed any files.
 - Session list summaries read saved logs whose JSON fields are separated by spaces.
 - `max_output` of a model in the config also counts when `ez` works out how much room to leave for a reply before it compacts.
+- With one session open in two windows, a message that could not be sent and its key question go to the window that sent it.
+- Resuming after a crash in the middle of a tool call and trying again keeps each reply and its tool result in order.
 
 ### Changes to your files
 
@@ -63,6 +70,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A project opened through a symlink or `..` tracks one file under one path, whether a tool or a command changed it.
 - A link to a file in the project shares that file's checkpoint, so writing through the link and the file itself rewinds as one change.
 - Rewind after a restart counts only messages that began a turn, so a note that steers a running turn does not shift where you go back to.
+- Rewind counts a file changed by someone else while a command runs as that command's change, lists every file before restoring anything, and cannot take back a command that was running when ez itself was killed.
 
 ### Permissions
 
@@ -74,6 +82,14 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
 - Commands in the sandbox can reach a site by its IPv6 address, with or without a port.
 - A project's `.ez/config.jsonc` is found from the folder where you start `ez` up to the repository root, with `.git` as a folder or file marking the top; outside a repository only the current folder is checked.
+- Editing or writing a file with secrets asks first in Build and Auto, as reading one does.
+- More files count as secrets, including `.git-credentials`, `.npmrc`, `.pypirc`, `.envrc`, `.cargo/credentials.toml` and git `config` files; builds keep reading them, and search passes them over.
+- Editing or writing an instruction file such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` or `.github/copilot-instructions.md` asks first in Build and Auto.
+- Deny rules find commands behind quotes, wrappers and scripts given to a shell. A command that leaves open what it runs, as with a variable or text piped into a shell, is refused when a deny rule may cover it, and the model is asked to write it out.
+- `ez import` skips command files or destinations that lead outside a project or hold secrets; links in the home folder stay allowed unless they lead to secrets.
+- Rewind records no change for a write outside the project and does not block on a folder, pipe or device in the project.
+- A web call that ends in an error still ends what the rules allow until the next message.
+- Hidden or reordering characters from replies, tool output and diffs no longer reach the terminal.
 
 ### Tools
 
@@ -109,6 +125,20 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - The first run opens the intro, then setup at its first step, then the quick start; escaping setup goes on to the quick start and does not ask again. `/setup` returns to where you were.
 - The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
 - The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
+- Escape steps back through screens opened from a session one at a time, such as help opened from usage.
+- Replies in Chinese, Japanese or Korean, and replies with emoji, wrap by terminal cell so nothing runs past the pane or is lost in prose, lists, tables or code.
+- An empty new session still shows the tab strip while other sessions are open.
+- A tab strip that does not fit always draws the current tab, marked and closable, and counts the hidden ones.
+- Hint lines show every key that works, including tab to change a setting, r to run doctor checks again, and /setup on the quick start screen.
+- A long line of tool output ends with an ellipsis instead of being cut without a sign.
+- The context screen leaves its bar empty and says window not known when the model's window is unknown.
+- The queue dock counts hidden messages as above or below, and its focused hint keeps every key at narrow widths.
+- The quit dialog puts each outcome under its choice on narrow screens, and the diff action row keeps every button at 60 columns.
+- A failed turn closes with a cross instead of a check mark, keeping its time and tokens.
+- Scrollbars no longer cover the corners of panes on the usage and doctor screens.
+- Long text on the quick start, Home, model picker, help, settings, doctor and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.
+- Find keeps its match count and escape hint beside a long query.
+- Help says tab completes a command or a file name.
 
 ### Scripts and upkeep
 
@@ -130,5 +160,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+- Asking for the server's status before a window connects no longer ends the background server.
+- A `--model` override on a resumed headless session is saved only after its provider and key are ready, so a failed override leaves the saved model unchanged.
+- Provider request errors include the underlying cause, such as a refused connection, a certificate or a name that was not found, without printing a key or an address query.
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

@@ -63,6 +63,7 @@ fn worked_in(look: Look) -> AppState {
             cost_micros: 20_000,
             context_tokens: 12_700,
             unpriced: false,
+            failed: false,
         },
     ];
     state.sessions = vec![SavedSession {

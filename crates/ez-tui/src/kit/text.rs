@@ -111,15 +111,26 @@ pub fn wrap_segs(segs: &[(String, Style)], width: usize, indent: usize, pal: Pal
     for (text, style) in segs {
         for token in split_runs(text) {
             // A word longer than a line goes on in the next one; cut off, it would be lost.
-            let letters: Vec<char> = token.chars().collect();
-            words.extend(letters.chunks(limit).map(|part| (part.iter().collect(), *style)));
+            let mut part = String::new();
+            let mut part_width = 0usize;
+            for (glyph, glyph_width) in graphemes(&token) {
+                if !part.is_empty() && part_width + glyph_width > limit {
+                    words.push((std::mem::take(&mut part), *style));
+                    part_width = 0;
+                }
+                part.push_str(glyph);
+                part_width += glyph_width;
+            }
+            if !part.is_empty() {
+                words.push((part, *style));
+            }
         }
     }
     let mut lines: Vec<Segs> = Vec::new();
     let mut cur: Segs = Vec::new();
     let mut used = 0usize;
     for (word, style) in words {
-        let len = word.chars().count();
+        let len = cells(&word);
         if word.chars().all(char::is_whitespace) {
             if used > 0 {
                 cur.push((" ".to_owned(), pal.text()));

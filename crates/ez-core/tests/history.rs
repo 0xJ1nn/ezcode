@@ -8,7 +8,7 @@ use ez_core::{
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, FileKind, MemberState, ModelId, ToolResult};
+use ez_protocol::{Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -324,4 +324,74 @@ async fn a_turn_that_was_cut_off_ends_before_the_next_message() {
         let ends = std::iter::from_fn(|| events.try_recv().ok()).filter(idle).count();
         assert_eq!(ends, 2, "each of the two turns ends once");
     }
+}
+
+#[tokio::test]
+async fn a_resumed_call_cut_off_by_a_crash_has_its_result_saved_and_stays_in_order() {
+    let place = Place::new("cut-call");
+    let Some(store) = place.store() else { return };
+    let events = [
+        Event::MessageUser {
+            session_id: "s-1".to_owned(),
+            message_id: "m-1".to_owned(),
+            text: "go".to_owned(),
+            images: Vec::new(),
+        },
+        Event::ToolCall {
+            session_id: "s-1".to_owned(),
+            call_id: "c-1".to_owned(),
+            name: "write".to_owned(),
+            input: json!({ "path": "a.txt", "content": "1" }),
+        },
+        Event::MessageDone {
+            session_id: "s-1".to_owned(),
+            message_id: "m-1".to_owned(),
+            usage: TokenUsage {
+                input_tokens: 0,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+            truncated: false,
+        },
+    ];
+    if let Ok(mut log) = store.open_log("s-1") {
+        for event in &events {
+            assert!(log.append(event).is_ok());
+        }
+    }
+    let loaded = store.load("s-1").unwrap_or_default();
+    let mut session = Session::resume(place.setup(EventBus::default()), &loaded);
+    let provider = FakeProvider::new(vec![FakeTurn::Text(vec!["again".to_owned()])]);
+    let end = session
+        .continue_turn(&provider, &Write, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("again".to_owned()));
+    let logged = store.load("s-1").unwrap_or_default();
+    assert!(
+        logged.iter().any(|event| matches!(
+            event,
+            Event::ToolResultEvent { call_id, result: ToolResult::Error { message }, .. }
+                if call_id == "c-1" && message == ez_core::history::STOPPED
+        )),
+        "{logged:?}"
+    );
+    let resumed = Session::resume(place.setup(EventBus::default()), &logged);
+    let call = resumed.messages.iter().position(
+        |message| matches!(message, Message::Model { calls, .. } if calls.iter().any(|call| call.call_id == "c-1")),
+    );
+    let result = resumed
+        .messages
+        .iter()
+        .position(|message| matches!(message, Message::Tool { call_id, .. } if call_id == "c-1"));
+    let reply = resumed
+        .messages
+        .iter()
+        .position(|message| matches!(message, Message::Model { text, .. } if text == "again"));
+    assert_eq!(result, call.map(|at| at + 1), "{:?}", resumed.messages);
+    assert!(
+        reply.is_some_and(|at| result.is_some_and(|result| at > result)),
+        "{:?}",
+        resumed.messages
+    );
 }

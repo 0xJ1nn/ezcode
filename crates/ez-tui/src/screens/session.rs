@@ -22,7 +22,24 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     let bar_rows = bar::STYLES.look(&state.styles).rows(area.width);
     if state.view.transcript.is_empty() && state.view.pending_approval.is_none() {
         draw_header(buf, area, state, pal);
-        draw_home_column(buf, area, state, pal, false);
+        let tab_rows = tabs::STYLES.look(&state.styles).rows();
+        let mut body = area;
+        if state.sessions_open().count() > 1 {
+            let mut ctx = DrawCtx {
+                buf,
+                pal,
+                width: area.width,
+                tick_ms: state.tick_ms,
+                motion: state.motion,
+            };
+            tabs::draw(&mut ctx, state, area.x, area.y + 1, area.width);
+            body = Rect {
+                y: area.y + 1 + tab_rows,
+                height: area.height.saturating_sub(1 + tab_rows),
+                ..area
+            };
+        }
+        draw_home_column(buf, body, state, pal, false);
         draw_bar(buf, area, state, pal);
         return;
     }
@@ -128,7 +145,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
 
 /// Draws what the dialog sits over, where nothing of it can be clicked.
 pub(crate) fn draw_behind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    if state.return_screen == Some(Screen::Home) {
+    if state.back.first() == Some(&Screen::Home) {
         crate::screens::home_intro::draw_home(buf, area, state, pal);
     } else {
         draw_session(buf, area, state, pal);

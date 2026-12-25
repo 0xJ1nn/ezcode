@@ -71,6 +71,8 @@
 <li>Deny wins over allow, and it holds in every mode, Bypass included.</li>
 <li>In a line with several commands, each one is checked. <code>cargo *</code> does not let <code>cargo test &amp;&amp; rm -r build</code> through.</li>
 <li>Deny rules also apply to commands you run with <code>!</code>.</li>
+<li>A deny rule finds a command behind quotes, wrappers such as <code>sudo</code>, and scripts given to a shell. Where a variable, <code>$(&hellip;)</code>, a choice such as <code>{a,b}</code>, a pattern such as <code>*</code> or text piped into a shell could turn into the command a rule names, ez refuses it and asks the model to write the command out. With <code>git push*</code> denied, <code>git $x</code> and <code>$x/run.sh</code> are refused; <code>git log $x</code> and <code>"$x/run.sh"</code> are not. A pattern may stand for a file whose name begins with a hyphen, so with <code>rm -rf*</code> denied, write <code>rm ./*.o</code> instead of <code>rm *.o</code>.</li>
+<li>A rule that begins with <code>*</code> only counts for what is written. No rule sees into a script file, or into a program that runs others, such as <code>make</code> or <code>python</code>. To be sure, use Ask or the sandbox.</li>
 <li>A path rule holds for the file a link leads to, not only for the link.</li>
 <li>Once a turn has read a web page, allow rules stop covering commands and pages until your next message. A page could be trying to steer the model.</li>
 </ul>

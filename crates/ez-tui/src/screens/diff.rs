@@ -152,20 +152,27 @@ fn draw_row(buf: &mut Buffer, area: Rect, row: &ScreenRow) {
 }
 
 fn draw_buttons(buf: &mut Buffer, x: u16, y: u16, state: &mut AppState, entry: &FileDiff, pal: Palette) {
+    let narrow = buf.area.width < 80;
     let approved = state.view.changes.approved.contains(&entry.file.path);
-    let approve = if approved { "take back approval" } else { "approve file" };
+    let approve = match (approved, narrow) {
+        (true, true) => "take back",
+        (true, false) => "take back approval",
+        (false, true) => "approve",
+        (false, false) => "approve file",
+    };
     let layout = if state.split_diff { "one column" } else { "two columns" };
     let buttons = [
         ("a", approve, "diff:approve"),
-        ("b", "send back", "diff:back"),
-        ("tab", "next file", "diff:next"),
+        ("b", if narrow { "back" } else { "send back" }, "diff:back"),
+        ("tab", if narrow { "next" } else { "next file" }, "diff:next"),
         ("s", layout, "diff:split"),
     ];
+    let gap = if narrow { 1 } else { 2 };
     let mut x = x;
     for (index, (key, label, target)) in buttons.into_iter().enumerate() {
         let end = button(buf, x, y, key, label, index == 0, pal);
         state.add_hit(Rect::new(x, y, end.saturating_sub(x), 1), target);
-        x = end + 2;
+        x = end + gap;
     }
 }
 
