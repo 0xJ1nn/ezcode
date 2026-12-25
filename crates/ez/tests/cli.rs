@@ -39,6 +39,38 @@ fn a_system_without_certificates_is_told_what_to_install() -> Result<(), String>
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn doctor_says_that_no_keyring_runs_and_asks_it_only_once() -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("ez-no-keyring-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let (tool, asked) = (dir.join("secret-tool"), dir.join("asked"));
+    // Fails the way the real one does without a keyring.
+    let script = format!(
+        "#!/bin/sh\necho x >> '{}'\necho 'secret-tool: Timeout was reached' >&2\nexit 1\n",
+        asked.display()
+    );
+    std::fs::write(&tool, script)?;
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+        .arg("doctor")
+        .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+        .env("MISTRAL_API_KEY", "a-key")
+        .output()?;
+    let times = std::fs::read_to_string(&asked)?.lines().count();
+    std::fs::remove_dir_all(&dir)?;
+    let said = String::from_utf8_lossy(&output.stdout);
+    let row = |name: &str| said.lines().find(|line| line.contains(name)).unwrap_or_default();
+    assert!(
+        row(" keychain ").contains("WARN") && said.contains("no keyring is running here"),
+        "{said}"
+    );
+    assert!(row(" mistral ").contains("configured"), "{said}");
+    assert_eq!(times, 1);
+    Ok(())
+}
+
 #[test]
 fn help_doctor_and_schema_exit_zero() {
     let help = ez(&["--help"]);
@@ -49,6 +81,20 @@ fn help_doctor_and_schema_exit_zero() {
 
     let schema = ez(&["schema"]);
     assert!(schema.is_ok_and(|(out, _, code)| code == Some(0) && out.contains("\"properties\"")));
+}
+
+#[test]
+fn a_terminal_that_reports_no_24_bit_colour_gets_the_way_to_use_its_own() -> Result<(), String> {
+    for (colours, helped) in [("", true), ("truecolor", false)] {
+        let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+            .arg("doctor")
+            .env("COLORTERM", colours)
+            .output()
+            .map_err(|error| error.to_string())?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(said.contains("ez --look term16"), helped, "{colours:?} said {said}");
+    }
+    Ok(())
 }
 
 #[test]

@@ -3,10 +3,14 @@
 use std::collections::BTreeMap;
 use std::process::Command;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use thiserror::Error;
 
 const SERVICE_NAME: &str = "ezcode";
+
+/// Whether this process has found no keyring. From then on a key in a variable is used without asking first.
+static NO_KEYRING: AtomicBool = AtomicBool::new(false);
 
 /// Errors returned by a secret store without exposing any stored value.
 #[derive(Debug, Error)]
@@ -79,13 +83,26 @@ impl KeychainStore {
 
     /// Resolves a provider key from the OS keychain first, falling back to its variable in the environment `env` reads.
     pub fn resolve_provider_key<'a>(&self, provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
-        if let Ok(Some(value)) = self.get(provider)
-            && !value.trim().is_empty()
-        {
-            return Some(value);
+        let variable = Self::key_in_env(provider, env);
+        // A keyring that is broken can take half a minute to say so, which is too long before every turn.
+        if variable.is_some() && NO_KEYRING.load(Ordering::Relaxed) {
+            return variable;
         }
-        let env_name = Self::env_var_for(provider)?;
-        env(env_name).filter(|v| !v.trim().is_empty()).map(str::to_owned)
+        match self.get(provider) {
+            Ok(Some(value)) if !value.trim().is_empty() => Some(value),
+            Ok(_) => variable,
+            Err(_) => {
+                NO_KEYRING.store(true, Ordering::Relaxed);
+                variable
+            }
+        }
+    }
+
+    /// The key in the provider's variable alone, without asking the keychain.
+    pub fn key_in_env<'a>(provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
+        env(Self::env_var_for(provider)?)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned)
     }
 }
 
@@ -113,7 +130,7 @@ impl SecretStore for KeychainStore {
                 .output()
                 .map_err(|error| no_secret_tool(account, &error))?;
             if !output.status.success() {
-                return Ok(None);
+                return no_answer(account, &output.stderr);
             }
             let value = String::from_utf8_lossy(&output.stdout).trim_end().to_owned();
             Ok(Some(value).filter(|v| !v.is_empty()))
@@ -182,10 +199,7 @@ impl SecretStore for KeychainStore {
                 message: error.to_string(),
             })?;
             if !status.success() {
-                return Err(SecretError::Backend {
-                    account: account.to_owned(),
-                    message: format!("no keyring is running here{}", or_a_variable(account)),
-                });
+                return Err(no_keyring(account));
             }
             Ok(())
         }
@@ -241,6 +255,25 @@ fn no_secret_tool(account: &str, error: &std::io::Error) -> SecretError {
     }
 }
 
+/// What a failed lookup means. `secret-tool` ends the same way for a key that is not there and for a
+/// keyring that is not there, and only explains the second.
+#[cfg(any(target_os = "linux", test))]
+fn no_answer(account: &str, explained: &[u8]) -> Result<Option<String>, SecretError> {
+    if explained.trim_ascii().is_empty() {
+        Ok(None)
+    } else {
+        Err(no_keyring(account))
+    }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn no_keyring(account: &str) -> SecretError {
+    SecretError::Backend {
+        account: account.to_owned(),
+        message: format!("no keyring is running here{}", or_a_variable(account)),
+    }
+}
+
 /// The way without a keyring, for a provider whose key can come from the environment.
 #[cfg(any(target_os = "linux", test))]
 fn or_a_variable(account: &str) -> String {
@@ -268,7 +301,7 @@ mod tests {
 mod keyring_tests {
     use std::io::{Error, ErrorKind};
 
-    use super::no_secret_tool;
+    use super::{no_answer, no_secret_tool};
 
     #[test]
     fn a_missing_keyring_program_says_what_to_do() {
@@ -279,5 +312,19 @@ mod keyring_tests {
             "{told}"
         );
         assert!(!no_secret_tool("acme", &missing).to_string().contains("or set"));
+    }
+
+    #[test]
+    fn a_missing_keyring_is_not_a_missing_key() {
+        assert!(matches!(no_answer("mistral", b""), Ok(None)));
+        let told = no_answer(
+            "mistral",
+            b"secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n",
+        );
+        let told = told.err().map(|error| error.to_string()).unwrap_or_default();
+        assert!(
+            told.contains("no keyring is running") && told.contains("MISTRAL_API_KEY"),
+            "{told}"
+        );
     }
 }

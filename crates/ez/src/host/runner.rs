@@ -4,21 +4,21 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ez_core::{CheckpointStore, CompactEnd, Session};
+use ez_core::{CheckpointStore, Session};
 use ez_protocol::Event;
 use ez_skills::Skill;
 use ez_tools::Environment;
 use ez_tools::project_files::project_files;
 use ez_tui::{SessionAction, UiUpdate};
-use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
+use crate::host::SharedCatalog;
 use crate::host::live::Live;
-use crate::host::{SharedCatalog, lock};
-use crate::providers::{Configured, Connected, NoKey, connect};
+use crate::host::work::{Means, Work, begin};
+use crate::providers::{Configured, NoKey};
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
@@ -34,13 +34,6 @@ pub(super) struct Runner {
     held: bool,
     /// Actions that came during a turn and have to wait for its end.
     later: VecDeque<SessionAction>,
-}
-
-/// What keeps a session busy.
-enum Work {
-    Prompt(String),
-    Again,
-    Compact,
 }
 
 impl Runner {
@@ -131,24 +124,23 @@ impl Runner {
     }
 
     async fn work(&mut self, work: Work, actions: &mut mpsc::UnboundedReceiver<SessionAction>) {
-        let provider = self.connect();
-        self.held = provider.is_none();
-        let Some(provider) = provider else {
-            if let Work::Prompt(text) = work {
-                self.live.give_back(text);
-            }
-            return;
-        };
         let cancel = CancellationToken::new();
         let controls = self.session.controls();
         let files = self.files();
         let live = Arc::clone(&self.live);
-        let turn = do_work(&mut self.session, work, &provider, &self.tools, &live, cancel.clone());
+        let means = Means {
+            configured: &self.configured,
+            catalog: &self.catalog,
+            tools: &self.tools,
+            env: &self.env,
+            live: &self.live,
+        };
+        let turn = begin(&mut self.session, work, &means, cancel.clone());
         let mut turn = Box::pin(turn);
         let mut open = true;
-        let note = loop {
+        let end = loop {
             tokio::select! {
-                note = &mut turn => break note,
+                end = &mut turn => break end,
                 action = actions.recv(), if open => match action {
                     Some(SessionAction::Cancel) => cancel.cancel(),
                     Some(SessionAction::StopAll) => {
@@ -179,6 +171,11 @@ impl Runner {
             }
         };
         drop(turn);
+        self.held = end.is_err();
+        let note = end.unwrap_or_else(|(work, why)| {
+            self.not_begun(work, why);
+            None
+        });
         let late = controls.take_notes();
         if !late.is_empty() {
             self.later.push_front(SessionAction::Prompt(late.join("\n\n")));
@@ -228,26 +225,26 @@ impl Runner {
         }
     }
 
-    fn connect(&self) -> Option<Connected> {
-        let connected = connect(&self.session.model, &self.configured, &lock(&self.catalog), &self.env);
-        match connected {
-            Ok(connected) => Some(connected),
-            Err(error) => {
-                let (session_id, message) = (self.session.id.clone(), error.to_string());
-                match error.downcast::<NoKey>() {
-                    Ok(NoKey { provider }) => self.live.send_one(UiUpdate::NoKey {
-                        session_id,
-                        provider,
-                        message,
-                    }),
-                    Err(_) => self.live.send(&UiUpdate::Event(Event::SessionError {
-                        session_id,
-                        message,
-                        retryable: false,
-                    })),
-                }
-                None
-            }
+    /// Gives the message back that could not be sent, and says why unless the user stopped it.
+    fn not_begun(&self, work: Work, why: Option<anyhow::Error>) {
+        if let Work::Prompt(text) = work {
+            self.live.give_back(text);
+        }
+        let Some(why) = why else {
+            return;
+        };
+        let (session_id, message) = (self.session.id.clone(), why.to_string());
+        match why.downcast::<NoKey>() {
+            Ok(NoKey { provider }) => self.live.send_one(UiUpdate::NoKey {
+                session_id,
+                provider,
+                message,
+            }),
+            Err(_) => self.live.send(&UiUpdate::Event(Event::SessionError {
+                session_id,
+                message,
+                retryable: false,
+            })),
         }
     }
 }
@@ -294,79 +291,10 @@ impl Files {
     }
 }
 
-/// Does the work, and returns what the user should know about it that no event says.
-async fn do_work(
-    session: &mut Session,
-    work: Work,
-    provider: &Connected,
-    tools: &BuiltinTools,
-    live: &Live,
-    cancel: CancellationToken,
-) -> Option<String> {
-    match work {
-        Work::Prompt(text) => {
-            match named_skill(&text, tools.skills()) {
-                Some(input) => {
-                    session
-                        .call_for_user(&text, "skill", input, tools, cancel.clone())
-                        .await;
-                    session.continue_turn(provider, tools, live, cancel).await;
-                }
-                None => {
-                    session.run_turn(&text, provider, tools, live, cancel).await;
-                }
-            }
-            None
-        }
-        Work::Again => {
-            session.continue_turn(provider, tools, live, cancel).await;
-            None
-        }
-        Work::Compact => match session.compact(provider, tools, cancel).await {
-            CompactEnd::Done => None,
-            CompactEnd::Nothing => Some("there is nothing to sum up yet".to_owned()),
-            CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),
-            CompactEnd::Failed(message) => Some(format!("could not sum up: {message}")),
-        },
-    }
-}
-
-/// The call a message such as `/release 1.2` stands for, when there is a skill of that name.
-fn named_skill(text: &str, skills: &[Skill]) -> Option<Value> {
-    let rest = text.strip_prefix('/')?;
-    let (name, arguments) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-    let skill = skills.iter().find(|skill| skill.name == name)?;
-    Some(json!({ "name": skill.name, "arguments": arguments.trim() }))
-}
-
 /// Skills as the list over the prompt shows them.
 pub(super) fn skill_rows(skills: &[Skill]) -> Vec<(String, String)> {
     let rows = skills
         .iter()
         .map(|skill| (format!("/{}", skill.name), skill.description.clone()));
     rows.collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::named_skill;
-    use ez_skills::Skill;
-    use serde_json::json;
-
-    #[test]
-    fn a_message_that_starts_with_a_skill_opens_it() {
-        let skills = [Skill {
-            name: "release".to_owned(),
-            description: "Ship.".to_owned(),
-            folder: "/s/release".into(),
-            user_only: false,
-        }];
-        let opened = Some(json!({ "name": "release", "arguments": "1.2 now" }));
-        assert_eq!(named_skill("/release 1.2 now", &skills), opened);
-        let bare = Some(json!({ "name": "release", "arguments": "" }));
-        assert_eq!(named_skill("/release", &skills), bare);
-        for text in ["release", "/releases", "/usr/bin/release", "see /release"] {
-            assert_eq!(named_skill(text, &skills), None, "{text}");
-        }
-    }
 }

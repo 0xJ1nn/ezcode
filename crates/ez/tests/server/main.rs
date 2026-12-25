@@ -1,6 +1,8 @@
 //! The background server, as separate processes see it.
 #![cfg(unix)]
 
+#[cfg(target_os = "linux")]
+mod keyring;
 mod screen;
 mod support;
 
