@@ -316,7 +316,10 @@ impl Asked {
     fn read(mut stream: TcpStream) -> Fallible<Option<Self>> {
         let mut reader = BufReader::new(stream.try_clone()?);
         let mut request_line = String::new();
-        reader.read_line(&mut request_line)?;
+        if reader.read_line(&mut request_line)? == 0 {
+            // Closed before it asked anything, as when the server ends while it looks for models.
+            return Ok(None);
+        }
         let (mut length, mut has_key) = (0, false);
         loop {
             let mut line = String::new();
