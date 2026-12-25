@@ -242,3 +242,27 @@ fn queue_focus_steers_edits_drops_and_leaves_with_the_keyboard() {
         Some("the prompt is in use")
     );
 }
+
+#[test]
+fn typing_reaches_the_prompt_once_the_queue_is_empty() {
+    let mut state = working();
+    alt(&mut state, 'q');
+    // As when the session takes the messages itself, or a click drops the last one.
+    state.view.queued.clear();
+    handle_paste(&mut state, "pasted ");
+    press(&mut state, KeyCode::Char('x'));
+    assert_eq!((state.view.input.as_str(), state.queue_focus), ("pasted x", None));
+}
+
+#[test]
+fn escape_on_a_key_forgets_what_was_typed() {
+    let mut state = session();
+    state.screen = Screen::Login;
+    state.login_editing = true;
+    for letter in "demo".chars() {
+        press(&mut state, KeyCode::Char(letter));
+    }
+    press(&mut state, KeyCode::Esc);
+    assert!(state.login_input.is_empty() && !state.login_editing);
+    assert_eq!(state.screen, Screen::Login);
+}

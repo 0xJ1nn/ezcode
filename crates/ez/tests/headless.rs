@@ -98,6 +98,33 @@ fn command_line_model_wins_over_a_saved_session() -> Fallible {
 }
 
 #[test]
+fn a_failed_model_override_leaves_a_resumed_session_on_its_model() -> Fallible {
+    let home = Home::new("headless-model-fail")?;
+    let (first, _) = answered(&home, &["--json", "first"], "one")?;
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let started = String::from_utf8_lossy(&first.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|value| value["type"] == "session.started")
+        .ok_or("no session.started")?;
+    let id = started["session_id"].as_str().ok_or("no session id")?;
+    let log = home.root.join(format!("state/ezcode/sessions/{id}.jsonl"));
+    let before = std::fs::read_to_string(&log)?;
+
+    let output = home
+        .ez(&["-r", id, "--model", "nowhere/model", "--json", "second"])
+        .output()?;
+    assert_eq!(output.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(err.contains("does not know where nowhere is"), "{err}");
+    let after = std::fs::read_to_string(&log)?;
+    assert_eq!(after, before, "a failed model override must not change the log");
+    assert!(!after.contains("nowhere/model"));
+    assert!(home.model.asked_nothing());
+    Ok(())
+}
+
+#[test]
 fn resume_says_when_a_session_does_not_exist() -> Fallible {
     let home = Home::new("headless-missing")?;
     let output = home.ez(&["-r", "s-missing", "-p", "hello"]).output()?;

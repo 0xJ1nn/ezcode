@@ -154,14 +154,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
         Some(resume) => Session::resume(setup, &resume.events),
         None => Session::start(setup),
     };
-    if let Some(model) = request.model_override {
-        if request.resume.is_some() && model != session.model {
-            session.switch_model(model);
-        } else {
-            session.model = model;
-        }
-    }
-    let model = session.model.clone();
+    let model = request.model_override.clone().unwrap_or_else(|| session.model.clone());
     let env = Environment::current();
     // The key can wait for the user to open the keychain.
     let found = async {
@@ -175,6 +168,12 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
         () = cancel.cancelled() => return Err(stopped(&signal)),
     };
     let provider = connect(&model, &Configured::new(request.cfg), &catalog, &env, key)?;
+    // Only now, so a session keeps its model when the new one cannot be used.
+    if request.resume.is_some() && model != session.model {
+        session.switch_model(model);
+    } else {
+        session.model = model;
+    }
     let tools = BuiltinTools::new(skills_for(request.cwd), env);
     let end = if request.allow_trusted {
         session

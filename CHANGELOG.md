@@ -66,7 +66,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - The note on shortened command output counts the lines that were left out correctly.
 - Skills marked `disable-model-invocation: true` are only for you: the model is not told about them, and the `skill` tool does not open them for it.
 - The `skill` tool stops when you stop a turn, refuses a `SKILL.md` over 10 MB, and leaves out files your rules close.
-- A linked instruction file such as `AGENTS.md` is read only when its link resolves inside the project.
+- A linked instruction file such as `AGENTS.md` is read only when its link leads to another instruction or Markdown file inside the project.
 
 ### The terminal
 

@@ -314,7 +314,7 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
     if state.screen == Screen::Quit
         || (state.screen == Screen::Keys && state.tab != 0)
-        || (state.screen == Screen::Session && state.queue_focus.is_some())
+        || (state.screen == Screen::Session && state.queue_focus.is_some() && !state.view.queued.is_empty())
     {
         return;
     }

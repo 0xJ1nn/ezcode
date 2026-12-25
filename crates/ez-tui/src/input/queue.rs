@@ -26,6 +26,10 @@ pub(super) fn toggle_focus(state: &mut AppState) {
 
 /// Handles a key while the queue dock has focus, before typing reaches the prompt.
 pub(super) fn handle_queue_key(state: &mut AppState, key: KeyEvent) -> bool {
+    // The last message may have left the queue by itself or with a click.
+    if state.view.queued.is_empty() {
+        state.queue_focus = None;
+    }
     if state.screen != Screen::Session || state.queue_focus.is_none() {
         return false;
     }

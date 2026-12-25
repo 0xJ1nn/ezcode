@@ -355,11 +355,13 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         opens_left: start == Screen::Home,
     });
     let end = run_tui_with_bridge(&mut state, bridge, mouse);
-    if let Ok(TuiEnd::Quit(recap)) = &end {
-        output::text(recap)?;
-    }
+    let printed = match &end {
+        Ok(TuiEnd::Quit(recap)) => output::text(recap),
+        Ok(TuiEnd::Signal(_)) | Err(_) => Ok(()),
+    };
     // The screen is gone; what the user did last still reaches the sessions before the shell comes back.
     let _ = link.join();
+    printed?;
     match end? {
         TuiEnd::Quit(_) => Ok(()),
         TuiEnd::Signal(number) => Err(headless::Interrupted::Screen(number).into()),
