@@ -11,7 +11,7 @@
 │     │   Fast and cheap                               deepseek/deepseek-flash                                   │      
 │     │   Local only                                   needs Ollama or LM Studio running                         │      
 │     │                                                                                                          │      
-│ ● so│                                                                                                          │      
+│     │                                                                                                          │      
 │ Each│                                                                                                          │      
 │     │                                                                                                          │      
 │ ╭─ ●│                                                                                                          │      
