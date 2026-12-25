@@ -154,7 +154,6 @@ fn text(path: &Path) -> String {
 mod tests {
     use super::profile;
     use crate::Fence;
-    use std::path::PathBuf;
 
     fn at(profile: &str, needle: &str) -> usize {
         profile.find(needle).unwrap_or(usize::MAX)
@@ -296,7 +295,7 @@ mod tests {
             ))
             .unwrap_or(0);
         assert!(readable_allow < readable_key, "{text}");
-        let _ = std::fs::remove_dir_all(PathBuf::from(&root));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(unix)]
