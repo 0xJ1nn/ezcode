@@ -1,5 +1,6 @@
 //! Top-level screen dispatcher rendering any `Screen` into a ratatui buffer.
 
+pub mod connect;
 pub mod context;
 mod context_parts;
 pub mod dialogs;

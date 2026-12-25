@@ -1,16 +1,17 @@
 //! Setup: a few questions, one per step. Every step has an answer picked, so Enter goes through.
 
 use ez_core::{Look, Motion};
-use ez_models::{Catalog, ModelSet};
 use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{Pane, button, clip, fill, put_right, put_segs, put_str, render_motion_frame, select_row, wrap_text};
 use crate::modes::MODES;
+use crate::screens::connect::{draw_setup_provider, draw_side, selected_row};
 use crate::screens::header::draw_keys;
-use crate::screens::models::set_note;
+use crate::screens::models::{PickerRow, draw_rows, draw_search, picker_rows};
 use crate::store::AppState;
+use crate::store::connect::ProviderList;
 use crate::theme::{Hue, Palette, look_label};
 
 /// The looks in the order they are offered.
@@ -21,9 +22,11 @@ pub const MOTIONS: [Motion; 3] = [Motion::Full, Motion::Calm, Motion::Off];
 /// One question of setup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Which provider to use.
+    Provider,
     /// The colours.
     Look,
-    /// The first model set.
+    /// Which model to use.
     Model,
     /// What ez may do without asking.
     Permissions,
@@ -35,7 +38,14 @@ pub enum Step {
 
 impl Step {
     /// Every step in order.
-    pub const ALL: [Self; 5] = [Self::Look, Self::Model, Self::Permissions, Self::Motion, Self::Ready];
+    pub const ALL: [Self; 6] = [
+        Self::Provider,
+        Self::Model,
+        Self::Look,
+        Self::Permissions,
+        Self::Motion,
+        Self::Ready,
+    ];
 
     /// The step at a place; past the end it is the last one.
     pub fn at(index: usize) -> Self {
@@ -44,6 +54,7 @@ impl Step {
 
     const fn name(self) -> &'static str {
         match self {
+            Self::Provider => "Provider",
             Self::Look => "Look",
             Self::Model => "Model",
             Self::Permissions => "Permissions",
@@ -54,11 +65,15 @@ impl Step {
 
     const fn question(self) -> (&'static str, &'static str) {
         match self {
+            Self::Provider => (
+                "Which provider will you use?",
+                "Pick a provider or another server, and add its key. You can change this any time with /login.",
+            ),
             Self::Look => ("How should ez look?", "Change it any time in Settings."),
             Self::Model => (
                 "Which models?",
-                "Take a set, or pick later: your first message then asks. You can switch at any time, also in the \
-                 middle of a session.",
+                "Search by provider/model, or pick later: your first message then asks. You can switch at any time, \
+                 also in the middle of a session.",
             ),
             Self::Permissions => (
                 "What may ez do without asking?",
@@ -70,9 +85,10 @@ impl Step {
     }
 
     /// What can be picked, and a word about each.
-    fn options(self, catalog: &Catalog) -> Vec<(String, String)> {
+    fn options(self) -> Vec<(String, String)> {
         let pair = |name: &str, note: &str| (name.to_owned(), note.to_owned());
         match self {
+            Self::Provider => Vec::new(),
             Self::Look => {
                 let notes = [
                     "the default",
@@ -86,12 +102,7 @@ impl Step {
                     .map(|(look, note)| pair(look_label(*look), note))
                     .collect()
             }
-            Self::Model => {
-                let named = |set: ModelSet| (set.label.clone(), set_note(&set));
-                let mut sets: Vec<_> = catalog.sets().into_iter().map(named).collect();
-                sets.push(pair("Pick later", ""));
-                sets
-            }
+            Self::Model => Vec::new(),
             Self::Permissions => MODES.iter().map(|mode| pair(mode.name, mode.note)).collect(),
             Self::Motion => vec![
                 pair("Full", "the object turns and lights move"),
@@ -114,8 +125,6 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         ("↑↓", "choose", "key:choose"),
     ];
     draw_keys(buf, area, &keys, state, pal);
-    let options = step.options(&state.catalog);
-    state.selected %= options.len();
     let side = if area.width >= 110 { area.width * 2 / 5 } else { 0 };
     let left = area.x + 4;
     let width = area.width.saturating_sub(side + 8);
@@ -129,6 +138,46 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     }
     y += 1;
     let foot = area.bottom().saturating_sub(3);
+    if step == Step::Provider {
+        draw_setup_provider(buf, (left, y, width, foot), state, pal);
+    } else if step == Step::Model {
+        draw_model_choices(buf, (left, y, width, foot), state, pal);
+    } else {
+        draw_options(buf, step, (left, y, width, foot), state, pal);
+    }
+    draw_footer(buf, (left, foot, step), state, pal);
+    if side > 0 {
+        let place = Rect::new(area.right() - side - 2, area.y + 2, side, area.height.saturating_sub(4));
+        if step == Step::Provider {
+            let picked = selected_row(state, ProviderList::Setup);
+            draw_side(buf, place, picked.as_ref(), state, pal);
+        } else {
+            draw_preview(buf, place, step, state, pal);
+        }
+    }
+}
+
+/// The search field and the model list, with "Pick later" first.
+fn draw_model_choices(buf: &mut Buffer, at: (u16, u16, u16, u16), state: &mut AppState, pal: Palette) {
+    let (left, mut y, width, foot) = at;
+    let mut rows = vec![PickerRow {
+        name: "Pick later".to_owned(),
+        model: None,
+        right: "",
+    }];
+    rows.extend(picker_rows(state));
+    state.selected = state.selected.min(rows.len() - 1);
+    draw_search(buf, Rect::new(left, y, 44.min(width), 1), &rows, state, pal);
+    y += 2;
+    let place = Rect::new(left - 2, y, width, foot.saturating_sub(y + 1));
+    draw_rows(buf, place, &rows, state, pal, "setup");
+}
+
+/// The plain list of choices for a step.
+fn draw_options(buf: &mut Buffer, step: Step, at: (u16, u16, u16, u16), state: &mut AppState, pal: Palette) {
+    let (left, y, width, foot) = at;
+    let options = step.options();
+    state.selected %= options.len();
     let gap = if y + options.len() as u16 * 2 < foot { 2 } else { 1 };
     for ((index, (name, note)), y) in options.iter().enumerate().zip((y..foot).step_by(gap)) {
         let picked = index == state.selected;
@@ -148,6 +197,11 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         put_segs(buf, left, y, width.saturating_sub(3), &words);
         state.add_hit(row, format!("setup:{index}"));
     }
+}
+
+/// The button that goes on, and the one that goes back.
+fn draw_footer(buf: &mut Buffer, at: (u16, u16, Step), state: &mut AppState, pal: Palette) {
+    let (left, foot, step) = at;
     let word = if step == Step::Ready { "open ez ›" } else { "next ›" };
     let end = button(buf, left, foot, "⏎", word, true, pal);
     state.add_hit(Rect::new(left, foot, end - left, 1), "key:next");
@@ -155,10 +209,6 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         let from = end + 2;
         let end = button(buf, from, foot, "esc", "back", false, pal);
         state.add_hit(Rect::new(from, foot, end - from, 1), "key:step:back");
-    }
-    if side > 0 {
-        let place = Rect::new(area.right() - side - 2, area.y + 2, side, area.height.saturating_sub(4));
-        draw_preview(buf, place, step, state, pal);
     }
 }
 
@@ -175,8 +225,9 @@ fn draw_steps(buf: &mut Buffer, area: Rect, at: usize, pal: Palette) {
         };
         steps.push((dot.to_owned(), style));
         if area.width >= 80 {
+            let gap = if area.width >= 96 { "  " } else { " " };
             let style = if index == at { pal.ink_bold() } else { pal.dim() };
-            steps.push((format!("{}  ", step.name()), style));
+            steps.push((format!("{}{gap}", step.name()), style));
         }
     }
     steps.push((format!(" {} of {}", at + 1, Step::ALL.len()), pal.dim()));

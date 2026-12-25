@@ -1,0 +1,40 @@
+  ›ez   ~/checkout                                                                                                      
+╭─ providers ───────────────────────────────────────────╮╭─ another server ────────────────────────────────────────────╮
+│  ▌type to search                             19 found ││                                                             │
+│                                                       ││ name                                                        │
+│› another server…                                      ││   lab-1                                                     │
+│  anthropic                                            ││ address                                                     │
+│  bedrock                                              ││   https://models.example/v1▌                                │
+│  cerebras                                             ││ key                                                         │
+│  cohere                                               ││                                                             │
+│  deepinfra                                            ││                                                             │
+│  deepseek                                             ││                                                             │
+│  gemini                                               ││                                                             │
+│  google                                               ││                                                             │
+│  groq                                                 ││                                                             │
+│  lm studio                              no key needed ││                                                             │
+│  mistral                                              ││                                                             │
+│  ollama                                 no key needed ││                                                             │
+│  openai                                               ││                                                             │
+│  openrouter                                           ││                                                             │
+│  perplexity                                           ││                                                             │
+│  togetherai                                           ││                                                             │
+│  venice                                               ││                                                             │
+│  vercel                                               ││                                                             │
+│  xai                                                  ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+╰───────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────────────╯
+  ⏎  next   esc  back                                                                                            ? help 

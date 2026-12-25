@@ -1,0 +1,40 @@
+  ›ez   ~/checkout                                                                                                      
+╭─ providers ───────────────────────────────────────────╮╭─ another server ────────────────────────────────────────────╮
+│  ▌type to search                             19 found ││                                                             │
+│                                                       ││ Add a server with its own name and address. ez saves the    │
+│› another server…                                      ││ address in your config and asks the server for its models.  │
+│  anthropic                                  key saved ││                                                             │
+│  bedrock                                              ││                                                             │
+│  cerebras                                             ││                                                             │
+│  cohere                                               ││                                                             │
+│  deepinfra                                            ││                                                             │
+│  deepseek                                             ││                                                             │
+│  gemini                                               ││                                                             │
+│  google                                               ││                                                             │
+│  groq                                                 ││                                                             │
+│  lm studio                              no key needed ││                                                             │
+│  mistral                                              ││                                                             │
+│  ollama                                 no key needed ││                                                             │
+│  openai                                               ││                                                             │
+│  openrouter                                           ││                                                             │
+│  perplexity                                           ││                                                             │
+│  togetherai                                           ││                                                             │
+│  venice                                               ││                                                             │
+│  vercel                                               ││                                                             │
+│  xai                                                  ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+│                                                       ││                                                             │
+╰───────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────────────╯
+  ↑↓  move   ⏎  add key   esc  back                                                                              ? help 

@@ -35,7 +35,7 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         MouseEventKind::Down(_) => {
             handle_click(state, mouse);
             // A click can leave the form at any time, and what was typed in it is a secret.
-            if state.screen != Screen::Login {
+            if state.screen != Screen::Login && state.screen != Screen::Onboarding {
                 state.close_login();
                 state.key_awaited = false;
             }
@@ -346,23 +346,16 @@ fn handle_turn(state: &mut AppState, action: &str) {
     }
 }
 
-/// A click in the model picker: a tab, a row, or the button.
+/// A click in the model picker: a row, or the button.
 fn handle_models(state: &mut AppState, target: &str) {
-    match target.split_once(':') {
-        Some(("tab", index)) => {
-            state.tab = index.parse().unwrap_or(0);
-            state.selected = 0;
-            state.query.clear();
+    if let Some(index) = target.strip_prefix("row:").and_then(|index| index.parse().ok()) {
+        // The first click picks the row, the next one uses it.
+        if state.selected == index {
+            activate_model_selection(state);
+        } else {
+            state.selected = index;
         }
-        Some(("row", index)) => {
-            let index = index.parse().unwrap_or(0);
-            // The first click picks the row, the next one uses it.
-            if state.selected == index {
-                activate_model_selection(state);
-            } else {
-                state.selected = index;
-            }
-        }
-        _ => activate_model_selection(state),
+    } else {
+        activate_model_selection(state);
     }
 }

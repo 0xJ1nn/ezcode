@@ -1,9 +1,10 @@
 //! Which models and providers there are to pick from.
 
+use std::collections::BTreeSet;
+
 use ez_models::{Catalog, ModelEntry, local_address};
 use ez_protocol::{Event, MemberState};
 
-use crate::input::actions::PROVIDERS;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
 
 /// What stands where a model's name would, while none is picked.
@@ -21,7 +22,8 @@ impl AppState {
         if let Some(own) = &self.own_model {
             let known = self.catalog.get(&own.model_id());
             // A server on this computer may tell what its model can hold at most, not what it is set to.
-            let set = own.context_window > 0 && local_address(&own.provider).is_some();
+            let untold = known.is_some_and(|known| known.context_window == 0);
+            let set = own.context_window > 0 && (untold || local_address(&own.provider).is_some());
             let entry = match known {
                 None => own.clone(),
                 Some(known) if set => ModelEntry {
@@ -34,35 +36,67 @@ impl AppState {
         }
     }
 
-    /// The models that fit what is written in the picker. Every word has to be in the name.
+    /// The models that fit what is written in the picker, by provider and id.
     pub fn models_found(&self) -> Vec<&ModelEntry> {
         matching(&self.catalog, &self.query, &self.offered())
     }
 
-    /// The providers whose models the picker lists, those with a key first. The catalog has hundreds more, and
-    /// `ez` knows no address for them.
+    /// Every provider named in the catalog, the config, or the entries, in alphabetical order.
     pub fn offered(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.providers().into_iter().map(|(name, _)| name).collect();
-        names.sort_by_key(|name| self.has_key(name) != Some(true));
-        names
+        let mut names: BTreeSet<&str> = self.catalog.providers.keys().map(String::as_str).collect();
+        names.extend(self.catalog.entries.values().map(|entry| entry.provider.as_str()));
+        names.extend(self.provider_configs.keys().map(String::as_str));
+        if !self.start.1.provider.is_empty() {
+            names.insert(&self.start.1.provider);
+        }
+        if let Some(own) = &self.own_model {
+            names.insert(&own.provider);
+        }
+        names.into_iter().map(str::to_owned).collect()
     }
 
-    /// What the last check of the setup says about a provider's key. `None` when it was not looked at.
+    /// Has the setup checked, unless it was, to know which providers have a key. `None` when it was not looked at.
     pub fn has_key(&self, provider: &str) -> Option<bool> {
         let mut checks = self.doctor_rows.iter();
         let check = checks.find(|(group, name, ..)| group == "models" && name == provider);
-        check.map(|(_, _, status, _)| *status == "pass")
+        // A server that only answers passes too, without a key.
+        check.map(|(_, _, status, detail)| *status == "pass" && detail == "configured")
     }
 
-    /// The providers a key can be added for: the known ones, and the one in the config.
+    /// The providers a key can be added for, in alphabetical order.
     pub fn providers(&self) -> Vec<(String, &'static str)> {
-        let mut all: Vec<(String, &str)> = PROVIDERS.iter().map(|(name, how)| ((*name).to_owned(), *how)).collect();
-        if let Some(own) = &self.own_model
-            && !all.iter().any(|(name, _)| *name == own.provider)
-        {
-            all.push((own.provider.clone(), "API key, from your config"));
-        }
-        all
+        self.offered()
+            .into_iter()
+            .map(|name| {
+                let how = if self.provider_is_local(&name) {
+                    "local (no key)"
+                } else if (self.provider_configs.contains_key(&name)
+                    || self.own_model.as_ref().is_some_and(|own| own.provider == name))
+                    && !self.catalog.providers.contains_key(&name)
+                {
+                    "API key, from your config"
+                } else {
+                    "API key"
+                };
+                (name, how)
+            })
+            .collect()
+    }
+
+    /// Opens the picker with the current model picked.
+    pub fn open_models(&mut self) {
+        self.open_screen(Screen::Models);
+        self.tab = 0;
+        self.selected = 0;
+        self.query.clear();
+        self.keep_own_model();
+        let current = self.view.model.clone();
+        self.selected = self
+            .models_found()
+            .iter()
+            .position(|entry| entry.model_id() == current)
+            .unwrap_or(0);
+        self.look_for_keys();
     }
 
     /// Has the setup checked, unless it was, to know which providers have a key.
@@ -72,10 +106,9 @@ impl AppState {
         }
     }
 
-    /// Takes what a check of the setup found. Models of a provider with a key move up in the picker, and the
-    /// picked one stays picked.
+    /// Takes what a check of the setup found. The picked model stays picked.
     pub fn checked(&mut self, rows: Vec<(String, String, &'static str, String)>) {
-        let picked = (self.screen == Screen::Models && self.tab == 1)
+        let picked = (self.screen == Screen::Models)
             .then(|| self.models_found().get(self.selected).map(|entry| entry.model_id()))
             .flatten();
         self.doctor_rows = rows;
@@ -96,44 +129,30 @@ impl AppState {
         }
     }
 
-    /// Closes the key entry form and drops what was typed in it.
-    pub fn close_login(&mut self) {
-        self.login_input.clear();
-        self.login_editing = false;
-    }
-
-    /// The same when the user leaves the page, so no session waits for the key any more.
-    pub(crate) fn forget_typed_key(&mut self) {
-        self.close_login();
-        self.key_awaited = false;
-    }
-
-    /// Asks for the key a session needs. Whoever is busy elsewhere finds the reason in the session instead.
+    /// Asks for the key a session needs, and for the address first when there is none. Whoever is busy elsewhere finds the reason in the session instead.
     pub fn needs_key(&mut self, session_id: String, provider: &str, message: String) {
-        let place = self.providers().iter().position(|(name, _)| name == provider);
-        match place {
-            Some(place) if self.view.id == session_id && self.screen == Screen::Session => {
-                self.open_screen(Screen::Login);
-                self.selected = place;
-                self.close_login();
-                self.login_editing = true;
-                self.key_awaited = true;
-                self.look_for_keys();
-                self.toast = None;
-                // Sending began a turn, and there will be none.
-                self.view.member_state = MemberState::Idle;
-            }
-            _ => {
-                let id = session_id.clone();
-                self.apply_event(Event::SessionError {
-                    session_id,
-                    message,
-                    retryable: false,
-                });
-                if let Some(view) = self.session_mut(&id) {
-                    view.key_error = true;
-                }
-            }
+        if self.view.id == session_id && self.screen == Screen::Session {
+            let place = self.providers().iter().position(|(name, _)| name == provider);
+            self.open_screen(Screen::Login);
+            self.query.clear();
+            self.selected = place.map_or(0, |index| index + 1);
+            self.close_login();
+            self.open_provider_form(provider);
+            self.key_awaited = true;
+            self.look_for_keys();
+            self.toast = None;
+            // Sending began a turn, and there will be none.
+            self.view.member_state = MemberState::Idle;
+            return;
+        }
+        let id = session_id.clone();
+        self.apply_event(Event::SessionError {
+            session_id,
+            message,
+            retryable: false,
+        });
+        if let Some(view) = self.session_mut(&id) {
+            view.key_error = true;
         }
     }
 
@@ -147,33 +166,31 @@ impl AppState {
         }
         let hint = Some("your message waits in the prompt".to_owned());
         self.toast = Some(("pick a model first".to_owned(), hint, false));
-        self.open_screen(Screen::Models);
-        self.tab = 0;
-        self.selected = 0;
-        self.query.clear();
-        self.look_for_keys();
+        self.open_models();
         true
     }
 }
 
-/// The entries of these providers whose name has every word of `query` in it, provider by provider. There are
+/// The entries of these providers whose name has every word of `query` in it, by provider and id. There are
 /// thousands, so call it once a frame.
 pub fn matching<'a>(catalog: &'a Catalog, query: &str, providers: &[String]) -> Vec<&'a ModelEntry> {
     let query = query.to_lowercase();
     let words: Vec<&str> = query.split_whitespace().collect();
-    let fits = |entry: &&ModelEntry| {
-        words.is_empty() || {
-            let name = format!("{}/{} {}", entry.provider, entry.id, entry.label).to_lowercase();
-            words.iter().all(|word| name.contains(word))
-        }
-    };
-    let place = |entry: &ModelEntry| providers.iter().position(|name| *name == entry.provider);
+    let allowed: BTreeSet<&str> = providers.iter().map(String::as_str).collect();
     let mut found: Vec<&ModelEntry> = catalog
         .entries
         .values()
-        .filter(|entry| place(entry).is_some())
+        .filter(|entry| allowed.contains(entry.provider.as_str()))
         .collect();
-    found.retain(fits);
-    found.sort_by_key(|entry| place(entry));
+    if !words.is_empty() {
+        found.retain(|entry| {
+            let name = format!("{}/{} {}", entry.provider, entry.id, entry.label).to_lowercase();
+            words.iter().all(|word| name.contains(word))
+        });
+    }
+    let before = |a: &&ModelEntry, b: &&ModelEntry| a.provider.cmp(&b.provider).then_with(|| a.id.cmp(&b.id)).is_le();
+    if !found.iter().is_sorted_by(|a, b| before(a, b)) {
+        found.sort_unstable_by(|a, b| a.provider.cmp(&b.provider).then_with(|| a.id.cmp(&b.id)));
+    }
     found
 }

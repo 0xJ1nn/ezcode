@@ -4,14 +4,11 @@
                                                                          │   your message waits in the prompt         │ 
                                                                          ╰────────────────────────────────────────────╯ 
                                                                                                                         
-      ╭─ model › models ───────────────────────────────────────────────────────────────────────────── esc close ─╮      
-      │  sets   models   providers                                                                               │      
+      ╭─ model ────────────────────────────────────────────────────────────────────────────────────── esc close ─╮      
       │                                                                                                          │      
       │   acme swi▌                                   1 found                                                    │      
       │                                                                                                          │      
-      │                                                price for a million in, and out   context                 │      
-      │   swift-9                                      free                              ━━━━━━━━━━━━━━ 1k       │      
-      │   ● acme                                                                                                 │      
+      │ › acme/swift-9                                                                                           │      
       │                                                                                                          │      
       │                                                                                                          │      
       │                                                                                                          │      
@@ -29,7 +26,10 @@
       │                                                                                                          │      
       │                                                                                                          │      
       │                                                                                                          │      
-      │  ⏎ use   ↑↓ move  tab sets · models · providers                                                          │      
+      │                                                                                                          │      
+      │                                                                                                          │      
+      │                                                                                                          │      
+      │  ⏎ use   ↑↓ move  providers and keys: /login                                                             │      
       │                                                                                                          │      
       ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯      
             │ ez › add billing webhooks▌                                                                   │            

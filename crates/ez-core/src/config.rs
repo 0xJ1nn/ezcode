@@ -1,5 +1,6 @@
 //! JSONC configuration loading, project-over-user merging, and schema generation.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ez_models::Effort;
@@ -10,6 +11,7 @@ use thiserror::Error;
 use crate::jsonc::strip_jsonc;
 use crate::jsonc_edit::set;
 use crate::project_config::keep_safe;
+use crate::provider_config::{ProviderConfig, refuse_key_literals};
 use crate::styles::StyleChoices;
 
 /// Visual theme selection for the terminal UI.
@@ -128,6 +130,8 @@ pub struct Config {
     pub base_url: Option<String>,
     /// How many tokens `model` can hold, for a model the catalog does not know.
     pub context_window: Option<u64>,
+    /// Per-provider addresses, formats, key variables and model limits.
+    pub providers: BTreeMap<String, ProviderConfig>,
     /// Active permission mode and allow/deny rule patterns.
     pub permissions: PermissionRules,
     /// Show the left panel. Without a value, wide windows do.
@@ -156,6 +160,7 @@ impl Default for Config {
             effort: Effort::Medium,
             base_url: None,
             context_window: None,
+            providers: BTreeMap::new(),
             permissions: PermissionRules::default(),
             left_panel: None,
             right_panel: None,
@@ -227,13 +232,17 @@ impl Config {
         if let Some(path) = user_path
             && path.exists()
         {
-            merge_objects(&mut merged, parse_jsonc_file(path)?);
+            let user = parse_jsonc_file(path)?;
+            refuse_key_literals(&user, path)?;
+            merge_objects(&mut merged, user);
             last = path.display().to_string();
         }
         let mut ignored = Vec::new();
         if let Some(project_path) = project_config_path(project_dir) {
             let mut project = parse_jsonc_file(&project_path)?;
             ignored = keep_safe(&mut project, &merged);
+            // Only what is left counts: a project's providers are ignored, whatever they hold.
+            refuse_key_literals(&project, &project_path)?;
             merge_objects(&mut merged, project);
             last = project_path.display().to_string();
         }

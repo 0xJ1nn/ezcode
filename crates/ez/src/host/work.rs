@@ -11,7 +11,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::host::live::Live;
 use crate::host::{SharedCatalog, lock};
-use crate::providers::{Configured, Connected, connect, find_key};
+use crate::provider_key::find_key;
+use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
 
 /// How long the keychain may take before the user is told that a turn waits for it.
@@ -35,7 +36,7 @@ pub(super) struct Means<'a> {
 
 /// Finds the provider's key, and tells the user what a longer wait is for.
 async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
-    let mut finding = Box::pin(find_key(provider, means.env));
+    let mut finding = Box::pin(find_key(provider, means.configured, means.env));
     if let Ok(key) = tokio::time::timeout(KEYCHAIN_WAIT, &mut finding).await {
         return key;
     }

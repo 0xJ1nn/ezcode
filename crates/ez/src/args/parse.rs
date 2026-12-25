@@ -2,9 +2,10 @@
 
 use std::io::{IsTerminal, Read};
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode};
+use ez_core::valid_variable;
 use ez_models::Effort;
 
+use super::values::{parse_layout, parse_look, parse_mode, parse_motion};
 use super::{CliAction, CliArgs, ServerAction, help_text};
 use crate::output::{HELP_DOCTOR, HELP_IMPORT, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE};
 
@@ -159,6 +160,24 @@ fn long(
             once(args.model.is_some(), token)?;
             args.model = Some(value(i, "provider/model")?);
         }
+        "base-url" => {
+            once(args.base_url.is_some(), token)?;
+            args.base_url = Some(value(i, "an address")?);
+        }
+        "key-env" => {
+            once(args.key_env.is_some(), token)?;
+            let name = value(i, "a variable name")?;
+            if !valid_variable(&name) {
+                return Err("--key-env needs the name of an environment variable, such as ACME_API_KEY".to_owned());
+            }
+            args.key_env = Some(name);
+        }
+        "api-key" => {
+            return Err(
+                "--api-key is refused: command-line arguments are visible to other programs; use --key-env <NAME> and put the key in that variable"
+                    .to_owned(),
+            );
+        }
         "mode" => {
             once(args.mode.is_some(), token)?;
             args.mode = Some(parse_mode(&value(i, "ask, build, auto or bypass")?)?);
@@ -191,26 +210,6 @@ fn long(
     }
     Ok(false)
 }
-
-macro_rules! parser {
-    ($name:ident, $ty:ty, $label:literal, $names:literal, $($word:literal => $value:expr),+ $(,)?) => {
-        fn $name(value: &str) -> Result<$ty, String> {
-            match value {
-                $($word => Ok($value),)+
-                other => Err(format!(concat!("unknown ", $label, " `{}`; use ", $names), other)),
-            }
-        }
-    };
-}
-parser!(parse_mode, PermissionMode, "mode", "ask, build, auto or bypass",
-    "ask" => PermissionMode::Ask, "build" => PermissionMode::Build,
-    "auto" => PermissionMode::Auto, "bypass" => PermissionMode::Bypass);
-parser!(parse_layout, LayoutMode, "layout", "auto, compact, or wide",
-    "auto" => LayoutMode::Auto, "compact" => LayoutMode::Compact, "wide" => LayoutMode::Wide);
-parser!(parse_look, Look, "look", "void, paper, mono, or term16",
-    "void" => Look::Void, "paper" => Look::Paper, "mono" => Look::Mono, "term16" => Look::Term16);
-parser!(parse_motion, Motion, "motion", "full, calm, or off",
-    "full" => Motion::Full, "calm" => Motion::Calm, "off" => Motion::Off);
 
 fn validate(args: &CliArgs, words: &[String], dry_run: bool) -> Result<(), String> {
     let output = matches!(args.action, CliAction::Print(_) | CliAction::Json(_));

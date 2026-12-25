@@ -1,12 +1,14 @@
 //! `^c` and escape: closing, stopping and leaving.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ez_core::Setting;
 use ez_protocol::MemberState;
 
 use crate::commands::CommandId;
 use crate::input::actions::open_setup_step;
+use crate::input::connect::go_back_field;
 use crate::input::prompt_screen;
-use crate::store::{AppState, Leaving, Screen, SessionAction};
+use crate::store::{AppState, Leaving, Screen, SessionAction, UiAction};
 
 /// Presses of `^c`, or of escape, that belong together.
 const TWICE_MS: u64 = 2_000;
@@ -56,13 +58,15 @@ pub(super) fn handle_interrupt(state: &mut AppState) {
 
 /// Escape closes what is open, stops the turn, and twice in a row opens rewind.
 pub(super) fn handle_escape(state: &mut AppState) {
-    if state.screen == Screen::Login && state.login_editing {
-        state.forget_typed_key();
+    if state.connect.is_some() {
+        go_back_field(state);
     } else if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
         state.tell(SessionAction::Cancel);
         state.toast = Some(("stopping turn".to_owned(), None, false));
     } else if state.screen == Screen::Onboarding && state.tab > 0 {
         open_setup_step(state, state.tab - 1);
+    } else if state.screen == Screen::Onboarding {
+        leave_setup(state);
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
         state.go_back();
         state.key_awaited = false;
@@ -75,4 +79,21 @@ pub(super) fn handle_escape(state: &mut AppState) {
             state.run_command(CommandId::Rewind);
         }
     }
+}
+
+/// Leaves setup at its first step: the first run goes on to the quick start, later runs go back.
+fn leave_setup(state: &mut AppState) {
+    let target = state.return_screen.take().unwrap_or(Screen::Session);
+    state.key_awaited = false;
+    state.query.clear();
+    state.selected = 0;
+    if target == Screen::QuickStart {
+        if !state.onboarded {
+            state.onboarded = true;
+            state.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
+        }
+        state.open_screen(Screen::QuickStart);
+        return;
+    }
+    state.open_screen(target);
 }

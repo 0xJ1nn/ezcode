@@ -4,12 +4,12 @@
 │                                                                                       │╰─────────────────────────────╯
 │   › Make webhook retries safe.                                                14:02   │                               
 │                                                                                       │                               
-│     ╭─ model › sets ─────────────────────────────────────────────────────────────────────────────── esc close ─╮      
-│ ●  e│  sets   models   providers                                                                               │      
-│   └ │                                                                                                          │      
-│     │ › Best                                         anthropic/claude-sonnet-5-5                       in use  │      
-│     │   Fast and cheap                               deepseek/deepseek-flash                                   │      
-│     │   Local only                                   needs Ollama or LM Studio running                         │      
+│     ╭─ model ────────────────────────────────────────────────────────────────────────────────────── esc close ─╮      
+│ ●  e│                                                                                                          │      
+│   └ │   ▌type to search                             1 found                                                    │      
+│     │                                                                                                          │      
+│     │ › anthropic/claude-sonnet-5-5                                                                    in use  │      
+│     │                                                                                                          │      
 │     │                                                                                                          │      
 │     │                                                                                                          │      
 │ Each│                                                                                                          │      
@@ -29,7 +29,7 @@
 │     │                                                                                                          │      
 │     │                                                                                                          │      
 │     │                                                                                                          │      
-│     │  ⏎ use   ↑↓ move  tab sets · models · providers                                                          │      
+│     │  ⏎ use   ↑↓ move  providers and keys: /login                                                             │      
 │     │                                                                                                          │      
 │     ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯      
 │                                                                                       │                               

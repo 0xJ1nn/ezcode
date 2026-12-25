@@ -29,16 +29,19 @@
 <article>
 <h2 id="doctor">Run the doctor</h2>
 <pre><code>ez doctor</code></pre>
-<p>It checks your terminal, configuration, keychain and <code>git</code>, and lists which providers have a key. It exits 1 when any check fails; warnings still exit 0. In a session, type <code>/doctor</code>.</p>
+<p>It checks your terminal, configuration, keychain and <code>git</code>. It lists, in alphabetical order, the providers that have an environment key, those whose key ez saved in the keychain, those in your <code>providers</code> config, the current provider and the servers on this computer or your network that answer. It sends no key anywhere. A missing key is shown as <code>info</code> (<code>no key yet</code>), not a warning. ez exits 1 when any check fails; warnings and <code>info</code> still exit 0. In a session, type <code>/doctor</code>.</p>
 
 <h2 id="key">“No API key for …”</h2>
-<p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>
+<p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. For a configured provider, <code>key_env</code> names the variable; otherwise it is the one in that table, or the provider's name upper-cased with other characters changed to <code>_</code> and <code>_API_KEY</code> added. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>
 
 <h2 id="keyring">“no keyring is running here” or “secret-tool is missing”</h2>
 <p>On Linux, ez keeps keys in the keyring of your desktop, through <code>secret-tool</code>. Install it with <code>libsecret-tools</code> on Debian/Ubuntu or <code>libsecret</code> on Fedora/Arch. A server you reach over ssh often has no keyring; export the <a href="/docs/models#keys">environment variable</a> of the provider there instead.</p>
 
 <h2 id="base">“ez does not know where … is”</h2>
-<p>ez has no address for this provider. If its name is misspelled in your config, correct it. If it is a server ez does not know, set <a href="/docs/models#server"><code>base_url</code></a> to the server's address.</p>
+<p>ez has no address for this provider. If its name is misspelled in your config, correct it. If it is a server ez does not know, set <code>providers.&lt;name&gt;.base_url</code> in <code>config.jsonc</code>, or pass <code>--base-url &lt;url&gt;</code> for one run. The older top-level <code>base_url</code> still works for the configured provider.</p>
+
+<h2 id="plain-http">“refusing to send the key over plain http”</h2>
+<p>ez will not send a key over <code>http</code> to a host other than <code>localhost</code>, a private network, a link-local address or a name ending in <code>.local</code>. Use an <code>https</code> address, or a local address that needs no key.</p>
 
 <h2 id="certificates">“cannot make secure connections”</h2>
 <p>ez checks every secure connection with the certificates of your system, and it found none. Some small Linux containers have none. Install the package <code>ca-certificates</code>, for example with <code>apt-get install ca-certificates</code> on Debian and Ubuntu, or <code>dnf install ca-certificates</code> on Fedora.</p>

@@ -1,7 +1,7 @@
 //! What a window does with sessions: start, open, close, leave, and change what they work with.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use ez_core::clock::new_session_id;
 use ez_core::config::Config;
@@ -14,12 +14,14 @@ use crate::host::live::Live;
 use crate::host::opening::load;
 use crate::host::runner::Runner;
 use crate::host::shelf::Kept;
-use crate::host::{Host, SessionStatus, Window, WindowId, config_for};
+use crate::host::{Host, SessionStatus, SharedConfigured, Window, WindowId, config_for};
 use crate::tui_session::session_setup;
 
 /// One session that is held: its runner, and what its windows share.
 pub(super) struct Slot {
     pub(super) live: Arc<Live>,
+    /// The provider settings its turns connect with.
+    configured: SharedConfigured,
     runner: mpsc::UnboundedSender<SessionAction>,
     cwd: PathBuf,
     /// Until the host has read that it rests. A turn that ends as its window closes was at work when
@@ -61,7 +63,14 @@ impl Host {
                     window.drafts.insert(id, text);
                 }
             }
-            UiAction::Save(settings) => self.save(window, settings),
+            UiAction::Save(settings) => {
+                let addresses: Vec<(String, String)> = settings.iter().filter_map(new_address).collect();
+                self.save(window, settings);
+                if !addresses.is_empty() {
+                    self.share_addresses(&addresses);
+                    self.refresh_catalog_for(window);
+                }
+            }
             UiAction::ForkSession(id) => {
                 let fork = new_session_id();
                 let result = self.store.as_ref().map(|store| store.fork(&id, &fork));
@@ -79,8 +88,20 @@ impl Host {
                 let result = self.store.as_ref().map(|store| store.delete(&id));
                 self.report(window, result, "session deleted", "cannot delete session");
             }
+            UiAction::RerunDoctor => self.refresh_catalog_for(window),
             // Done in the window's own process, which has the terminal and the keychain at hand.
-            UiAction::Copy(_) | UiAction::PasteImage | UiAction::SaveKey { .. } | UiAction::RerunDoctor => {}
+            UiAction::Copy(_) | UiAction::PasteImage | UiAction::SaveKey { .. } => {}
+        }
+    }
+
+    /// Tells every window and open session where providers are now, as each keeps its own settings.
+    fn share_addresses(&self, addresses: &[(String, String)]) {
+        let windows = self.windows.values().map(|window| &window.configured);
+        for configured in windows.chain(self.sessions.values().map(|slot| &slot.configured)) {
+            let mut configured = configured.lock().unwrap_or_else(PoisonError::into_inner);
+            for (provider, address) in addresses {
+                configured.set_address(provider, address);
+            }
         }
     }
 
@@ -182,7 +203,7 @@ impl Host {
         }
         let runner = Runner::new(
             session,
-            configured.clone(),
+            Arc::clone(configured),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
             start.env.clone(),
@@ -191,6 +212,7 @@ impl Host {
         self.tasks.spawn(runner.run(actions));
         let slot = Slot {
             live,
+            configured: Arc::clone(configured),
             runner: sender,
             cwd: folder.to_path_buf(),
             at_work: true,
@@ -356,4 +378,12 @@ impl Host {
             let _ = window.updates.send(update);
         }
     }
+}
+
+/// The provider and the address a setting gives it.
+fn new_address(setting: &Setting) -> Option<(String, String)> {
+    let Setting::ProviderBaseUrl { provider, base_url } = setting else {
+        return None;
+    };
+    Some((provider.clone(), base_url.clone()))
 }

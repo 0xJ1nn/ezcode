@@ -71,24 +71,28 @@ pub struct KeychainStore;
 
 impl KeychainStore {
     /// Returns the conventional environment variable name for a provider's API key.
-    pub fn env_var_for(provider: &str) -> Option<&'static str> {
-        match provider {
-            "anthropic" => Some("ANTHROPIC_API_KEY"),
-            "openai" => Some("OPENAI_API_KEY"),
-            "openrouter" => Some("OPENROUTER_API_KEY"),
-            "google" | "gemini" => Some("GEMINI_API_KEY"),
-            "deepseek" => Some("DEEPSEEK_API_KEY"),
-            "mistral" => Some("MISTRAL_API_KEY"),
-            "zhipu" => Some("ZHIPU_API_KEY"),
-            "moonshot" => Some("MOONSHOT_API_KEY"),
-            "bedrock" => Some("AWS_BEARER_TOKEN_BEDROCK"),
-            _ => None,
-        }
+    pub fn env_var_for(provider: &str) -> Option<String> {
+        crate::env_key::env_var_for(provider)
+    }
+
+    /// The variable a provider's key is read from, which `key_env` in the config can name.
+    pub fn variable(provider: &str, key_env: Option<&str>) -> Option<String> {
+        crate::env_key::variable(provider, key_env)
     }
 
     /// Resolves a provider key from the OS keychain first, falling back to its variable in the environment `env` reads.
     pub fn resolve_provider_key<'a>(&self, provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
-        let variable = Self::key_in_env(provider, env);
+        self.resolve_provider_key_with(provider, None, env)
+    }
+
+    /// Resolves a provider key with an optional configured variable name, keychain first.
+    pub fn resolve_provider_key_with<'a>(
+        &self,
+        provider: &str,
+        key_env: Option<&str>,
+        env: impl Fn(&str) -> Option<&'a str>,
+    ) -> Option<String> {
+        let variable = Self::key_in_env_with(provider, key_env, env);
         // A keyring that is broken can take half a minute to say so, which is too long before every turn.
         if variable.is_some() && NO_KEYRING.load(Ordering::Relaxed) {
             return variable;
@@ -105,14 +109,45 @@ impl KeychainStore {
 
     /// The key in the provider's variable alone, without asking the keychain.
     pub fn key_in_env<'a>(provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
-        env(Self::env_var_for(provider)?)
-            .filter(|value| !value.trim().is_empty())
-            .map(str::to_owned)
+        Self::key_in_env_with(provider, None, env)
     }
+
+    /// The key in the configured variable, or the provider's variable when none is configured.
+    pub fn key_in_env_with<'a>(
+        provider: &str,
+        key_env: Option<&str>,
+        env: impl Fn(&str) -> Option<&'a str>,
+    ) -> Option<String> {
+        crate::env_key::key_in_env_with(provider, key_env, env)
+    }
+}
+
+/// The keychain account for a provider; the Responses alias shares OpenAI's key.
+fn key_account(provider: &str) -> &str {
+    match provider {
+        "openai-responses" => "openai",
+        other => other,
+    }
+}
+
+/// Refuses account names that a command-line tool could read as an option.
+fn check_account(account: &str) -> Result<(), SecretError> {
+    if account.starts_with('-') {
+        return Err(SecretError::Backend {
+            account: account.to_owned(),
+            message: "an account name cannot start with `-`".to_owned(),
+        });
+    }
+    Ok(())
 }
 
 impl SecretStore for KeychainStore {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
+        let account = key_account(account);
+        // No key can have been saved under such a name, and the keychain itself is fine.
+        if check_account(account).is_err() {
+            return Ok(None);
+        }
         #[cfg(target_os = "macos")]
         {
             let output = Command::new("/usr/bin/security")
@@ -148,6 +183,8 @@ impl SecretStore for KeychainStore {
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
+        let account = key_account(account);
+        check_account(account)?;
         #[cfg(target_os = "macos")]
         {
             use std::io::Write;
@@ -214,6 +251,8 @@ impl SecretStore for KeychainStore {
     }
 
     fn delete(&self, account: &str) -> Result<(), SecretError> {
+        let account = key_account(account);
+        check_account(account)?;
         #[cfg(target_os = "macos")]
         {
             let output = Command::new("/usr/bin/security")
@@ -248,5 +287,19 @@ impl SecretStore for KeychainStore {
             let _ = account;
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KeychainStore, SecretError, SecretStore, check_account};
+
+    #[test]
+    fn an_account_that_starts_with_a_dash_never_reaches_the_keychain() {
+        assert!(matches!(KeychainStore.get("-provider"), Ok(None)));
+        let refused = KeychainStore.set("-provider", "a-key");
+        assert!(matches!(refused, Err(SecretError::Backend { .. })));
+        assert!(check_account("-provider").is_err());
+        assert!(check_account("provider").is_ok());
     }
 }

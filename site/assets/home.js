@@ -64,7 +64,7 @@ const RECORDINGS = {
 	rewind: "The rewind screen lists each message and shows what would be undone. After confirmation, two files and the conversation return to the start.",
 	steer: "A message sent while the model reviews a folder is read before its next step.",
 	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto, Bypass and back to Ask.",
-	models: "The model picker: suggested sets, a search across all models, and the list of providers.",
+	models: "The model picker: one searchable list of models, with the current one marked in use.",
 	script: "ez -p prints an answer in a shell, and ez --json pipes its events into jq.",
 };
 const picks = [...document.querySelectorAll("[data-pick]")];

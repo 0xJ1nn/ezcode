@@ -1,0 +1,24 @@
+  ›ez   checkout                                                                
+╭─ providers ──────────────────────────────────────────────────────────────────╮
+│  ▌type to search                             19 found                        │
+│                                                                              │
+│› another server…                                                             │
+│  anthropic                                                         key saved │
+│  bedrock                                                                     │
+│  cerebras                                                                    │
+│  cohere                                                                      │
+│  deepinfra                                                                   │
+│  deepseek                                                                    │
+│  gemini                                                                      │
+│  google                                                                      │
+│  groq                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ another server ─────────────────────────────────────────────────────────────╮
+│ Add a server with its own name and address. ez saves the address in your     │
+│ config and asks the server for its models.                                   │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move   ⏎  add key   esc  back                                      ? help 

@@ -14,6 +14,7 @@ pub mod compact;
 pub mod config;
 mod context;
 pub mod controls;
+mod env_key;
 pub mod gate;
 pub mod history;
 pub mod images;
@@ -24,6 +25,7 @@ mod neighbours;
 mod own_command;
 pub mod permissions;
 mod project_config;
+mod provider_config;
 pub mod question;
 mod reply;
 pub mod secrets;
@@ -46,8 +48,10 @@ pub use config::{
     Config, ConfigError, LayoutMode, Loaded, Look, Motion, PermissionMode, PermissionRules, WhileWorking,
 };
 pub use controls::Controls;
+pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};
 pub use permissions::{CallCheck, Decision, check_permission, closed_patterns, holds_secrets, is_closed};
+pub use provider_config::{ProviderConfig, ProviderModelConfig};
 pub use question::Question;
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session::{Session, SessionSetup};

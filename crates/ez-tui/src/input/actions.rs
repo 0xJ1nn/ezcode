@@ -1,31 +1,19 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::Setting;
-use ez_models::local_address;
+use ez_models::Catalog;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
+use crate::input::connect::{advance_provider, open_login_selected};
 use crate::modes::{self, MODES};
 use crate::preferences::PREFERENCES;
-use crate::screens::login::provider_label;
+use crate::screens::models::picker_rows;
 use crate::screens::onboarding::{LOOKS, MOTIONS, Step};
-use crate::store::input_buf::delete_last_word;
+use crate::store::connect::ProviderList;
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
-
-/// Providers displayed on the Login and Models screens in consistent order.
-pub const PROVIDERS: &[(&str, &str)] = &[
-    ("anthropic", "API key"),
-    ("openai", "API key"),
-    ("google", "API key"),
-    ("openrouter", "API key"),
-    ("deepseek", "API key"),
-    ("mistral", "API key"),
-    ("bedrock", "AWS bearer token"),
-    ("ollama", "local (no key)"),
-    ("lmstudio", "local (no key)"),
-];
 
 /// Handles interactive screen keys before falling through to prompt typing.
 /// Returns `true` when the key event was consumed.
@@ -47,29 +35,11 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             state.push_action(UiAction::RerunDoctor);
             true
         }
-        // The prompt is hidden here, and what is typed may be a key.
-        (Screen::Login, KeyCode::Char(_) | KeyCode::Backspace) => true,
         (Screen::Login, KeyCode::Enter) => {
-            let providers = state.providers();
-            let picked = providers.get(state.selected).map(|(name, _)| name.as_str());
-            if let Some(name) = picked.filter(|name| local_address(name).is_some()) {
-                state.toast = Some((
-                    format!("{} runs locally", provider_label(name)),
-                    Some("no key needed".to_owned()),
-                    false,
-                ));
-            } else {
-                state.close_login();
-                state.login_editing = true;
-            }
+            open_login_selected(state);
             true
         }
-        (Screen::Models, KeyCode::Tab) => {
-            state.tab = (state.tab + 1) % 3;
-            state.selected = 0;
-            state.query.clear();
-            true
-        }
+        (Screen::Models, KeyCode::Tab) => true,
         (Screen::Models, KeyCode::Enter) => {
             activate_model_selection(state);
             true
@@ -97,12 +67,14 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
 /// Takes what is picked in a step of setup, and goes on to the next one.
 pub fn advance_onboarding(state: &mut AppState) {
     match Step::at(state.tab) {
+        Step::Provider => return advance_provider(state),
         Step::Look => state.look = LOOKS[state.selected % LOOKS.len()],
         Step::Model => {
-            if let Some(set) = state.catalog.sets().get(state.selected) {
-                let Some(model) = set.primary.clone() else {
-                    return needs_local_model(state);
-                };
+            let rows = picker_rows(state);
+            let index = state.selected.min(rows.len());
+            if index > 0
+                && let Some(model) = rows.get(index - 1).and_then(|row| row.model.clone())
+            {
                 apply_model_switch(state, model);
             }
         }
@@ -120,8 +92,10 @@ pub fn advance_onboarding(state: &mut AppState) {
                 Setting::Motion(state.motion),
                 Setting::Onboarded(true),
             ]));
-            state.open_screen(Screen::Home);
+            let target = state.return_screen.take().unwrap_or(Screen::Home);
+            state.open_screen(target);
             state.selected = 0;
+            state.query.clear();
             return;
         }
     }
@@ -130,11 +104,13 @@ pub fn advance_onboarding(state: &mut AppState) {
 
 /// Opens a step of setup with the present choice picked, so Enter all the way through changes nothing.
 pub fn open_setup_step(state: &mut AppState, step: usize) {
+    state.query.clear();
     state.tab = step.min(Step::ALL.len() - 1);
     state.selected = match Step::at(state.tab) {
+        Step::Provider => 0,
         Step::Look => LOOKS.iter().position(|look| *look == state.look).unwrap_or(0),
-        // Which model, and whether to pay, is not for ez to suggest: the step rests on "Pick later".
-        Step::Model => state.catalog.sets().len(),
+        // Enter all the way through setup changes nothing: the step rests on "Pick later".
+        Step::Model => 0,
         Step::Permissions => modes::index_of(state.default_mode),
         Step::Motion => MOTIONS.iter().position(|motion| *motion == state.motion).unwrap_or(0),
         Step::Ready => 0,
@@ -160,44 +136,6 @@ fn picked_session(state: &AppState) -> Option<&SavedSession> {
     let found = found_sessions(state);
     let picked = state.selected.min(found.len().saturating_sub(1));
     state.sessions.get(*found.get(picked)?)
-}
-
-pub(super) fn handle_login_edit(state: &mut AppState, key: KeyEvent) {
-    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
-    let plain = key.modifiers - KeyModifiers::SHIFT == KeyModifiers::NONE;
-    match (ctrl, key.code) {
-        (true, KeyCode::Char('u')) => state.login_input.clear(),
-        (true, KeyCode::Char('w')) => delete_last_word(&mut state.login_input),
-        (true, KeyCode::Char('a' | 'e' | 'v'))
-        | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
-        (_, KeyCode::Esc) | (true, KeyCode::Char('c')) => state.forget_typed_key(),
-        (_, KeyCode::Enter) => save_login_key(state),
-        (_, KeyCode::Backspace) => {
-            state.login_input.pop();
-        }
-        (false, KeyCode::Char(ch)) if plain => state.login_input.push(ch),
-        _ => {}
-    }
-}
-
-fn save_login_key(state: &mut AppState) {
-    let Some(provider) = state.providers().get(state.selected).map(|(name, _)| name.clone()) else {
-        state.close_login();
-        return;
-    };
-    let secret = state.login_input.trim().to_owned();
-    state.close_login();
-    if secret.is_empty() {
-        return;
-    }
-    state.push_action(UiAction::SaveKey {
-        provider: provider.clone(),
-        key: secret,
-    });
-    state.toast = Some((format!("saving {provider} key"), Some("OS keychain".to_owned()), false));
-    if std::mem::take(&mut state.key_awaited) {
-        state.open_screen(Screen::Session);
-    }
 }
 
 pub(super) fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
@@ -243,28 +181,71 @@ fn save_setting(state: &mut AppState, setting: Setting) {
     state.toast = Some(("settings saved".to_owned(), Some("config.jsonc".to_owned()), false));
 }
 
-pub(super) fn activate_model_selection(state: &mut AppState) {
-    let picked = match state.tab % 3 {
-        0 => match state.catalog.sets().get(state.selected) {
-            Some(set) if set.primary.is_none() => return needs_local_model(state),
-            set => set.and_then(|set| set.primary.clone()),
-        },
-        1 => state.models_found().get(state.selected).map(|entry| entry.model_id()),
-        _ => {
-            state.open_screen(Screen::Login);
-            return;
-        }
+/// Picks the first row that fits the search in a list with one.
+pub(crate) fn pick_first_found(state: &mut AppState) {
+    if state.screen == Screen::Login {
+        state.pick_provider_row(ProviderList::Login);
+        return;
+    }
+    if state.screen == Screen::Onboarding && Step::at(state.tab) == Step::Provider {
+        state.pick_provider_row(ProviderList::Setup);
+        return;
+    }
+    let before = match state.screen {
+        Screen::Models => 0,
+        // "Pick later" stands above the models.
+        Screen::Onboarding if Step::at(state.tab) == Step::Model => 1,
+        _ => return,
     };
+    if state.query.trim().is_empty() {
+        state.selected = 0;
+        return;
+    }
+    let written = state.query.trim().to_lowercase();
+    let found = state.models_found();
+    let same = found
+        .iter()
+        .position(|entry| format!("{}/{}", entry.provider, entry.id).to_lowercase() == written);
+    state.selected = before + same.unwrap_or(0);
+}
+
+impl AppState {
+    /// Takes the newest list of models. In setup the picked model stays picked, wherever it is now.
+    pub fn take_catalog(&mut self, catalog: Catalog) {
+        let picking = self.screen == Screen::Onboarding && Step::at(self.tab) == Step::Model;
+        let rows = if picking { picker_rows(self) } else { Vec::new() };
+        // "Pick later" stands above the models.
+        let picked = self
+            .selected
+            .checked_sub(1)
+            .and_then(|at| rows.get(at))
+            .and_then(|row| row.model.clone());
+        self.catalog = catalog;
+        self.keep_own_model();
+        let Some(picked) = picked else {
+            // Nothing could be picked from an empty list, so "Pick later" was nobody's choice.
+            if picking && rows.is_empty() && !self.query.trim().is_empty() {
+                pick_first_found(self);
+            }
+            return;
+        };
+        let now = picker_rows(self)
+            .iter()
+            .position(|row| row.model.as_ref() == Some(&picked));
+        match now {
+            Some(at) => self.selected = at + 1,
+            None => pick_first_found(self),
+        }
+    }
+}
+
+pub(super) fn activate_model_selection(state: &mut AppState) {
+    let picked = picker_rows(state).get(state.selected).and_then(|row| row.model.clone());
     if let Some(model) = picked {
         apply_model_switch(state, model);
         state.query.clear();
         state.open_screen(Screen::Session);
     }
-}
-
-fn needs_local_model(state: &mut AppState) {
-    let hint = "Local only needs Ollama or LM Studio running";
-    state.toast = Some(("no local models".to_owned(), Some(hint.to_owned()), false));
 }
 
 fn apply_model_switch(state: &mut AppState, next: ModelId) {

@@ -257,16 +257,22 @@ fn typing_reaches_the_prompt_once_the_queue_is_empty() {
 #[test]
 fn escape_on_a_key_forgets_what_was_typed() {
     let mut state = session();
-    state.screen = Screen::Login;
-    state.login_editing = true;
+    let form = |state: &mut AppState| {
+        state.open_screen(Screen::Login);
+        state.query = "anthropic".to_owned();
+        state.selected = 1;
+        press(state, KeyCode::Enter);
+        assert!(state.connect.is_some());
+    };
+    form(&mut state);
     press(&mut state, KeyCode::Char('d'));
     press(&mut state, KeyCode::Esc);
-    assert!(state.login_input.is_empty() && !state.login_editing);
+    assert!(state.login_input.is_empty() && state.connect.is_none());
     assert_eq!(state.screen, Screen::Login);
 
-    state.login_editing = true;
+    form(&mut state);
     press(&mut state, KeyCode::Char('d'));
     state.open_screen(Screen::Keys);
     assert_eq!(state.screen, Screen::Keys);
-    assert!(state.login_input.is_empty() && !state.login_editing);
+    assert!(state.login_input.is_empty() && state.connect.is_none());
 }

@@ -54,6 +54,10 @@ pub struct CliArgs {
     pub action: CliAction,
     /// Optional `provider/model` override.
     pub model: Option<String>,
+    /// Optional address override for this run's model provider.
+    pub base_url: Option<String>,
+    /// Optional environment variable name for this run's model provider key.
+    pub key_env: Option<String>,
     /// Optional permission mode override.
     pub mode: Option<PermissionMode>,
     /// Optional override of how hard the model thinks.
@@ -75,6 +79,7 @@ pub struct CliArgs {
 }
 
 mod parse;
+mod values;
 
 pub use parse::parse_args;
 
@@ -147,6 +152,27 @@ mod tests {
     }
 
     #[test]
+    fn a_run_can_name_an_address_and_the_variable_of_its_key() {
+        let parsed = parse(&[
+            "-p",
+            "--base-url=http://localhost:9000/v1",
+            "--key-env",
+            "LAB_KEY",
+            "hi",
+        ]);
+        assert!(
+            parsed.is_ok_and(|args| args.base_url.as_deref() == Some("http://localhost:9000/v1")
+                && args.key_env.as_deref() == Some("LAB_KEY"))
+        );
+    }
+
+    #[test]
+    fn a_refused_key_is_not_repeated() {
+        let said = parse(&["--api-key=secret"]).err().unwrap_or_default();
+        assert!(!said.contains("secret"), "{said}");
+    }
+
+    #[test]
     fn rejects_bad_arguments() {
         let cases: &[(&[&str], &str)] = &[
             (&["--not-a-flag"], "unknown argument"),
@@ -168,6 +194,10 @@ mod tests {
             (&["-p", ""], "needs a prompt string"),
             (&["-p", "  "], "needs a prompt string"),
             (&["--yes=1"], "does not take a value"),
+            (&["--base-url"], "needs an address"),
+            (&["--key-env", "a b"], "name of an environment variable"),
+            (&["--api-key", "secret"], "--key-env"),
+            (&["--api-key=secret"], "--key-env"),
         ];
         for (raw, needle) in cases {
             let said = parse(raw).err().unwrap_or_default();
