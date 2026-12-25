@@ -207,11 +207,7 @@ async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Re
         .env("GIT_PAGER", "cat")
         .env("GIT_TERMINAL_PROMPT", "0")
         .kill_on_drop(true);
-    let output = tokio::select! {
-        biased;
-        () = ctx.cancel.cancelled() => return Err("the call was cancelled".to_owned()),
-        result = cmd.output() => result.map_err(|error| format!("cannot run git: {error}"))?,
-    };
+    let output = run_command(&mut cmd, &ctx.cancel).await?;
     let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !stderr.is_empty() {
@@ -232,4 +228,74 @@ async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Re
         return Err(format!("{}\n[exit code {code}]", trimmed.trim_end()));
     }
     Ok(trimmed)
+}
+
+/// Everything a pipe of git gives until it closes.
+#[cfg(unix)]
+async fn read_all(pipe: Option<impl tokio::io::AsyncRead + Unpin>) -> std::io::Result<Vec<u8>> {
+    use tokio::io::AsyncReadExt;
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes).await?;
+    }
+    Ok(bytes)
+}
+
+/// Runs git in a process group of its own and ends the group when the call does.
+async fn run_command(
+    cmd: &mut Command,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<std::process::Output, String> {
+    #[cfg(unix)]
+    {
+        use crate::process_group::{Group, KILL_GRACE, exited, terminate};
+        use rustix::process::{Pid, Signal};
+        use std::process::Stdio;
+        if cancel.is_cancelled() {
+            return Err("the call was cancelled".to_owned());
+        }
+        cmd.process_group(0);
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|error| format!("cannot run git: {error}"))?;
+        let leader = child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(Pid::from_raw)
+            .ok_or_else(|| "cannot run git: it has no process id".to_owned())?;
+        let group = Group::new(leader);
+        let (out, err) = (child.stdout.take(), child.stderr.take());
+        // Git is reaped only at the end: until then no other group can have its id.
+        let output = async {
+            let output = tokio::try_join!(read_all(out), read_all(err));
+            let _ = exited(leader).await;
+            output
+        };
+        let read = tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                terminate(&group, &mut exited(leader)).await;
+                group.signal(Signal::KILL);
+                Err("the call was cancelled".to_owned())
+            }
+            read = output => read.map_err(|error| format!("cannot run git: {error}")),
+        };
+        // Git may leave its own housekeeping running after a commit, and that has to finish.
+        group.release();
+        let status = tokio::time::timeout(KILL_GRACE, child.wait()).await;
+        let (stdout, stderr) = read?;
+        let status = status
+            .map_err(std::io::Error::from)
+            .flatten()
+            .map_err(|error| format!("cannot run git: {error}"))?;
+        Ok(std::process::Output { status, stdout, stderr })
+    }
+    #[cfg(not(unix))]
+    {
+        let output = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return Err("the call was cancelled".to_owned()),
+            result = cmd.output() => result.map_err(|error| format!("cannot run git: {error}"))?,
+        };
+        Ok(output)
+    }
 }

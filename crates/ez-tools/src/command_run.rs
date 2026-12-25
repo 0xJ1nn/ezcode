@@ -1,13 +1,13 @@
 //! Runs one command in a terminal of its own, keeps what it prints, and ends it with everything it started.
 
 use crate::environment::Environment;
+use crate::process_group::{Exit, Group, terminate};
 use crate::shell_output;
 use crate::sites::Sites;
 use crate::terminal_text::TerminalText;
 use ez_sandbox::Fence;
 use portable_pty::{CommandBuilder, PtyPair, PtySize, native_pty_system};
-use rustix::io::retry_on_intr;
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions, kill_process_group, waitid, waitpid};
+use rustix::process::Pid;
 use std::ffi::OsStr;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
@@ -26,8 +26,6 @@ const OPEN_ATTEMPTS: u32 = 10;
 const OPEN_PAUSE: Duration = Duration::from_millis(10);
 /// How long the rest of the output is read once the command has ended.
 const DRAIN: Duration = Duration::from_millis(500);
-/// How long the group has to end after SIGTERM before SIGKILL.
-const KILL_GRACE: Duration = Duration::from_secs(2);
 /// How often a command that is over its time is looked at while it waits for an answer.
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
 /// What a call returns when the user stopped the turn.
@@ -128,72 +126,6 @@ fn with_note(text: &str, note: &str) -> String {
     format!("{text}\n{note}")
 }
 
-/// Asks the group to end, and kills it if it is still there after two seconds.
-async fn terminate(group: &Group, status: &mut oneshot::Receiver<Exit>) {
-    group.signal(Signal::TERM);
-    if tokio::time::timeout(KILL_GRACE, &mut *status).await.is_ok() {
-        return;
-    }
-    group.signal(Signal::KILL);
-    let _ = tokio::time::timeout(KILL_GRACE, &mut *status).await;
-}
-
-/// How the command ended.
-#[derive(Clone, Copy, Debug)]
-enum Exit {
-    /// It exited by itself with this code.
-    Code(i32),
-    /// A signal ended it.
-    Signal(i32),
-    /// The wait reported nothing we understand.
-    Unknown,
-}
-
-impl Exit {
-    /// The line a failed command ends its output with, or nothing when it succeeded.
-    fn note(self) -> Option<String> {
-        match self {
-            Exit::Code(0) => None,
-            Exit::Code(code) => Some(format!("[exit code {code}]")),
-            Exit::Signal(number) => Some(format!("[{}]", signal_name(number))),
-            Exit::Unknown => Some("[exit status unknown]".to_owned()),
-        }
-    }
-}
-
-/// The name of a signal, such as `SIGTERM`, or its number when it has no name.
-fn signal_name(number: i32) -> String {
-    let Some(named) = Signal::from_named_raw(number) else {
-        return format!("signal {number}");
-    };
-    // Rustix prints a signal as `"Signal::TERM"`, quotes included.
-    let name = format!("{named:?}");
-    format!("SIG{}", name.trim_matches('"').trim_start_matches("Signal::"))
-}
-
-/// The process group a command runs in, killed when the call ends before the command does.
-struct Group {
-    leader: Pid,
-    ended: Arc<Mutex<bool>>,
-}
-
-impl Group {
-    /// Sends a signal to the whole group, unless it has ended already.
-    fn signal(&self, signal: Signal) {
-        // Held across the kill, so the leader cannot be reaped and its id reused in between.
-        let ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
-        if !*ended {
-            let _ = kill_process_group(self.leader, signal);
-        }
-    }
-}
-
-impl Drop for Group {
-    fn drop(&mut self) {
-        self.signal(Signal::KILL);
-    }
-}
-
 /// One run of a command: what it is in, what it printed, and how it ended.
 struct Session {
     group: Group,
@@ -247,9 +179,10 @@ impl Session {
             .ok_or_else(|| format!("cannot start {shell}: it has no process id"))?;
         drop(pair);
         let (output, reader) = read_output(terminal);
-        let (ended, status) = wait_for_exit(leader);
+        let group = Group::new(leader);
+        let status = group.watch();
         Ok(Self {
-            group: Group { leader, ended },
+            group,
             output,
             reader,
             status,
@@ -302,32 +235,6 @@ fn read_output(mut terminal: Box<dyn Read + Send>) -> (Arc<Mutex<TerminalText>>,
         }
     });
     (output, finished)
-}
-
-/// Waits for the leader to exit, kills what is left of its group, then reaps it.
-fn wait_for_exit(leader: Pid) -> (Arc<Mutex<bool>>, oneshot::Receiver<Exit>) {
-    let ended = Arc::new(Mutex::new(false));
-    let (done, finished) = oneshot::channel();
-    std::thread::spawn({
-        let ended = Arc::clone(&ended);
-        move || {
-            // Waiting without reaping keeps the leader's id taken, so the group kill
-            // cannot reach a process that was given that id once it is free.
-            let _ = retry_on_intr(|| waitid(WaitId::Pid(leader), WaitIdOptions::EXITED | WaitIdOptions::NOWAIT));
-            let mut ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
-            let _ = kill_process_group(leader, Signal::KILL);
-            let status = retry_on_intr(|| waitpid(Some(leader), WaitOptions::empty()));
-            *ended = true;
-            drop(ended);
-            let exit = match status {
-                Ok(Some((_, status))) if status.exited() => Exit::Code(status.exit_status().unwrap_or(-1)),
-                Ok(Some((_, status))) if status.signaled() => Exit::Signal(status.terminating_signal().unwrap_or(0)),
-                _ => Exit::Unknown,
-            };
-            let _ = done.send(exit);
-        }
-    });
-    (ended, finished)
 }
 
 /// A program that starts with these variables and no others.
