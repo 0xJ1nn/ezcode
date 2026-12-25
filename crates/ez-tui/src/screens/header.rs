@@ -114,9 +114,8 @@ fn draw_right(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
     }
 }
 
-/// Renders at most three plain-word hint keys and a clickable `? help` on the right.
+/// Renders at most three hint keys and a clickable `? help` on the right.
 pub fn draw_keys(buf: &mut Buffer, area: Rect, items: &[(&str, &str, &str)], state: &mut AppState, pal: Palette) {
-    const PLAIN: &[&str] = &["⏎", "esc", "↑↓", "←→↑↓", "space", "y", "n"];
     let y = area.y + area.height - 1;
     let ground = Rect::new(area.x, y, area.width, 1);
     fill(buf, ground, pal.canvas());
@@ -133,7 +132,7 @@ pub fn draw_keys(buf: &mut Buffer, area: Rect, items: &[(&str, &str, &str)], sta
     let mut x = area.x + 1;
     let mut shown = 0usize;
     for &(key, label, target) in items {
-        if shown >= 3 || !PLAIN.contains(&key) {
+        if shown >= 3 || key.is_empty() {
             continue;
         }
         let short = match label {

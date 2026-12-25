@@ -179,7 +179,15 @@ impl CheckpointStore {
         let mut inner = self.lock();
         let file = inner.points.last_mut().and_then(|point| point.files.get_mut(&path));
         if let Some(file) = file {
-            file.after = std::fs::read(&path).ok();
+            file.after = match disk_content(&path) {
+                DiskContent::Absent => None,
+                DiskContent::Present(content) => Some(content),
+                // What it holds now is not known, so a rewind must not take it for unchanged.
+                DiskContent::Unreadable => {
+                    file.shared = true;
+                    file.after.take()
+                }
+            };
             inner.save();
         }
     }

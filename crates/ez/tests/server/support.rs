@@ -133,12 +133,12 @@ impl Home {
 
     /// Opens a window as this version of ez does.
     pub fn window(&self) -> Fallible<Window> {
-        self.window_of(5, 0)
+        self.window_of(6, 0)
     }
 
     /// Opens a window that was started with this config.
     pub fn window_with(&self, config: &Config) -> Fallible<Window> {
-        self.open(5, 0, config)
+        self.open(6, 0, config)
     }
 
     /// Opens a window of an ez that speaks `wire` and was written at `stamp`.
@@ -157,7 +157,7 @@ impl Home {
         writeln!(stream, "{hello}\n{start}")?;
         let mut lines = BufReader::new(stream.try_clone()?).lines();
         let welcome: Value = serde_json::from_str(&lines.next().ok_or("no welcome")??)?;
-        assert_eq!(welcome["wire"], 5);
+        assert_eq!(welcome["wire"], 6);
         let (sender, news) = channel();
         std::thread::spawn(move || {
             for line in lines.map_while(Result::ok) {
@@ -233,6 +233,15 @@ impl Window {
                 return Ok(news);
             }
         }
+    }
+
+    /// Takes every update that has arrived so far without waiting for another.
+    pub fn waiting(&self) -> Vec<Value> {
+        let mut updates = Vec::new();
+        while let Ok(news) = self.news.try_recv() {
+            updates.push(news);
+        }
+        updates
     }
 
     /// Waits for the first update that `wanted` makes something of.

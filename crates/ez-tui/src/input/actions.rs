@@ -92,8 +92,8 @@ pub fn advance_onboarding(state: &mut AppState) {
                 Setting::Motion(state.motion),
                 Setting::Onboarded(true),
             ]));
-            let target = state.return_screen.take().unwrap_or(Screen::Home);
-            state.open_screen(target);
+            let target = state.setup_return.take().unwrap_or(Screen::Home);
+            state.return_to(target);
             state.selected = 0;
             state.query.clear();
             return;

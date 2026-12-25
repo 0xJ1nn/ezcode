@@ -83,7 +83,7 @@ pub(super) fn handle_escape(state: &mut AppState) {
 
 /// Leaves setup at its first step: the first run goes on to the quick start, later runs go back.
 fn leave_setup(state: &mut AppState) {
-    let target = state.return_screen.take().unwrap_or(Screen::Session);
+    let target = state.setup_return.take().unwrap_or(Screen::Session);
     state.key_awaited = false;
     state.query.clear();
     state.selected = 0;
@@ -92,8 +92,8 @@ fn leave_setup(state: &mut AppState) {
             state.onboarded = true;
             state.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
         }
-        state.open_screen(Screen::QuickStart);
+        state.return_to(Screen::QuickStart);
         return;
     }
-    state.open_screen(target);
+    state.return_to(target);
 }

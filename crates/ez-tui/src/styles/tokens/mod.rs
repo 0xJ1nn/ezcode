@@ -38,6 +38,8 @@ pub struct TokenView {
     pub split: [u64; 3],
     /// Progress from 0 to 1 for the token bar.
     pub p: f64,
+    /// Whether the turn ended with an error.
+    pub failed: bool,
 }
 
 /// Drawing contract for one token style.
@@ -113,15 +115,16 @@ fn end_view(item: &TranscriptItem, acts: bool) -> Option<TokenView> {
         duration_ms,
         usage,
         cost_micros,
+        failed,
         ..
     } = item
     else {
         return None;
     };
-    Some(TokenView {
-        acts,
-        ..build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros)
-    })
+    let mut view = build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros);
+    view.acts = acts;
+    view.failed = *failed;
+    Some(view)
 }
 
 fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage, cost_micros: u64) -> TokenView {
@@ -155,6 +158,7 @@ fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage,
         cost,
         split: [usage.cache_read_tokens, usage.input_tokens, usage.output_tokens],
         p: 0.5,
+        failed: false,
     }
 }
 
@@ -235,7 +239,12 @@ pub(super) fn narrow(width: u16) -> bool {
 
 /// Leading tick and duration for finished lines.
 pub(super) fn done(view: &TokenView, pal: Palette) -> Segs {
-    let mut out = vec![("✓ ".to_owned(), pal.ok())];
+    let mark = if view.failed {
+        ("✗ ", pal.err())
+    } else {
+        ("✓ ", pal.ok())
+    };
+    let mut out = vec![(mark.0.to_owned(), mark.1)];
     if let Some(d) = &view.d {
         out.push((format!("{d}  "), pal.ink()));
     }

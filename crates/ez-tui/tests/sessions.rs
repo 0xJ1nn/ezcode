@@ -160,6 +160,22 @@ fn a_session_at_work_is_not_closed_by_a_click() {
 }
 
 #[test]
+fn a_tab_for_a_session_that_could_not_be_opened_is_closed_again() {
+    let mut state = two();
+    state.open_session("broken");
+    assert_eq!(state.view.id, "broken");
+    state.close_unopened("broken");
+    assert_eq!(state.view.id, "b");
+    assert!(state.sessions_open().all(|view| view.id != "broken"));
+
+    state.open_session("also-broken");
+    state.show_tab(0);
+    state.close_unopened("also-broken");
+    assert!(state.sessions_open().all(|view| view.id != "also-broken"));
+    assert_eq!(state.sessions_open().count(), 2);
+}
+
+#[test]
 fn opening_a_session_twice_shows_the_same_tab() {
     let mut state = two();
     state.sessions = vec![SavedSession {

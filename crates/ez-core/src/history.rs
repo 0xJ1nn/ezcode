@@ -10,6 +10,13 @@ pub const STOPPED: &str = "stopped by the user before it finished";
 
 /// Rebuilds the conversation a session's events describe, ready to send.
 pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
+    let mut messages = said(events);
+    answer_open_calls(&mut messages);
+    messages
+}
+
+/// The conversation as it was left, with the calls of the last reply still open.
+fn said(events: &[Event]) -> Vec<Message> {
     let mut out = Vec::new();
     let mut reply = Reply::default();
     for (at, event) in events.iter().enumerate() {
@@ -20,17 +27,33 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
                 out.push(Message::User { text: text.clone() });
                 out.extend(images.iter().cloned().map(Message::Image));
             }
-            Event::MessageDelta { text, .. } => reply.text.push_str(text),
+            Event::MessageDelta { text, .. } => {
+                if !reply.calls.is_empty() {
+                    reply.close(&mut out);
+                }
+                if reply.is_empty() {
+                    answer_open_calls(&mut out);
+                }
+                reply.text.push_str(text);
+            }
             Event::ToolCall {
                 call_id, name, input, ..
-            } => reply.calls.push(ToolCall {
-                call_id: call_id.clone(),
-                name: name.clone(),
-                input: input.clone(),
-            }),
+            } => {
+                if reply.is_empty() {
+                    answer_open_calls(&mut out);
+                }
+                reply.calls.push(ToolCall {
+                    call_id: call_id.clone(),
+                    name: name.clone(),
+                    input: input.clone(),
+                });
+            }
             Event::ReplyKept {
                 model, reply: whole, ..
             } => {
+                if reply.is_empty() {
+                    answer_open_calls(&mut out);
+                }
                 reply.kept = Some(KeptReply {
                     model: model.clone(),
                     reply: whole.clone(),
@@ -43,6 +66,7 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
                     result: result.clone(),
                 });
             }
+            Event::MessageDone { .. } => reply.close(&mut out),
             // The part that arrived was not kept: the next try asks for the whole reply again.
             Event::SessionError { .. } => reply = Reply::default(),
             Event::SessionRewound { message_id, .. } => {
@@ -69,7 +93,6 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
             }
             Event::SessionStarted { .. }
             | Event::ThinkingDelta { .. }
-            | Event::MessageDone { .. }
             | Event::Status { .. }
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
@@ -78,12 +101,16 @@ pub fn messages_from_events(events: &[Event]) -> Vec<Message> {
         }
     }
     reply.close(&mut out);
-    answer_open_calls(&mut out);
     out
 }
 
 fn starts(event: &Event, id: &str) -> bool {
     matches!(event, Event::MessageUser { message_id, .. } if message_id == id)
+}
+
+/// The calls of the last reply that have no result. The ones before it were answered as it began.
+pub(crate) fn open_calls(events: &[Event]) -> Vec<String> {
+    answer_open_calls(&mut said(events))
 }
 
 /// Gives every call of the last reply that has no result one that says it was stopped, and returns
@@ -122,6 +149,10 @@ struct Reply {
 }
 
 impl Reply {
+    fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.calls.is_empty() && self.kept.is_none()
+    }
+
     fn close(&mut self, out: &mut Vec<Message>) {
         let Reply { text, calls, kept } = std::mem::take(self);
         if !text.is_empty() || !calls.is_empty() {
@@ -132,7 +163,7 @@ impl Reply {
 
 #[cfg(test)]
 mod tests {
-    use super::{STOPPED, messages_from_events};
+    use super::{STOPPED, messages_from_events, open_calls};
     use ez_models::{Message, ToolCall};
     use ez_protocol::{Event, ToolResult};
     use serde_json::json;
@@ -183,6 +214,78 @@ mod tests {
             }
         );
         assert_eq!(messages.len(), 4);
+    }
+
+    fn delta(text: &str) -> Event {
+        Event::MessageDelta {
+            session_id: "s".to_owned(),
+            message_id: "m-2".to_owned(),
+            text: text.to_owned(),
+        }
+    }
+
+    fn done(message_id: &str) -> Event {
+        Event::MessageDone {
+            session_id: "s".to_owned(),
+            message_id: message_id.to_owned(),
+            usage: ez_protocol::TokenUsage {
+                input_tokens: 0,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+            truncated: false,
+        }
+    }
+
+    #[test]
+    fn only_the_calls_of_the_last_reply_are_open() {
+        assert_eq!(open_calls(&[user("go"), call("a"), done("m")]), ["a"]);
+        assert!(open_calls(&[user("go"), call("a"), done("m"), user("again")]).is_empty());
+        assert!(open_calls(&[user("go"), call("a"), done("m"), delta("again"), done("m-2")]).is_empty());
+        assert!(open_calls(&[user("go"), call("a"), result("a")]).is_empty());
+    }
+
+    #[test]
+    fn a_call_without_a_result_is_answered_before_a_new_reply() {
+        for first_done in [false, true] {
+            let mut events = vec![user("go"), call("a")];
+            if first_done {
+                events.push(done("m"));
+            }
+            events.extend([delta("again"), done("m-2")]);
+            let messages = messages_from_events(&events);
+            assert_eq!(messages[0], Message::User { text: "go".to_owned() }, "{first_done}");
+            assert_eq!(
+                messages[1],
+                Message::Model {
+                    text: String::new(),
+                    calls: vec![model_call("a")],
+                    kept: None,
+                },
+                "{first_done}"
+            );
+            assert_eq!(
+                messages[2],
+                Message::Tool {
+                    call_id: "a".to_owned(),
+                    result: ToolResult::Error {
+                        message: STOPPED.to_owned(),
+                    },
+                },
+                "{first_done}"
+            );
+            assert_eq!(
+                messages[3],
+                Message::Model {
+                    text: "again".to_owned(),
+                    calls: Vec::new(),
+                    kept: None,
+                },
+                "{first_done}"
+            );
+            assert_eq!(messages.len(), 4, "{first_done}");
+        }
     }
 
     #[test]

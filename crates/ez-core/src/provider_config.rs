@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::config::ConfigError;
+use crate::env_key::valid_variable;
 
 /// Limits for one model of a configured provider.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -79,6 +80,35 @@ pub(crate) fn refuse_key_literals<'v>(value: &'v serde_json::Value, path: &Path)
             if let Some(field) = find(model) {
                 return Err(refused(field));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a provider key variable name that cannot be an environment variable.
+pub(crate) fn refuse_bad_key_env(value: &serde_json::Value, path: &Path) -> Result<(), ConfigError> {
+    let Some(providers) = value.get("providers").and_then(serde_json::Value::as_object) else {
+        return Ok(());
+    };
+    for (name, provider) in providers {
+        let Some(entry) = provider.as_object() else {
+            continue;
+        };
+        let Some(value) = entry.get("key_env") else {
+            continue;
+        };
+        let valid = match value {
+            serde_json::Value::String(name) => valid_variable(name),
+            serde_json::Value::Null => true,
+            _ => false,
+        };
+        if !valid {
+            return Err(ConfigError::Parse {
+                path: path.display().to_string(),
+                message: format!(
+                    "`providers.{name}.key_env` needs the name of an environment variable, such as ACME_API_KEY"
+                ),
+            });
         }
     }
     Ok(())

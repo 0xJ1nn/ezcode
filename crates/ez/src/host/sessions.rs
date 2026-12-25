@@ -1,7 +1,7 @@
 //! What a window does with sessions: start, open, close, leave, and change what they work with.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::clock::new_session_id;
 use ez_core::config::Config;
@@ -14,15 +14,15 @@ use crate::host::live::Live;
 use crate::host::opening::load;
 use crate::host::runner::Runner;
 use crate::host::shelf::Kept;
-use crate::host::{Host, SessionStatus, SharedConfigured, Window, WindowId, config_for};
+use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId, config_for};
 use crate::tui_session::session_setup;
 
 /// One session that is held: its runner, and what its windows share.
 pub(super) struct Slot {
     pub(super) live: Arc<Live>,
     /// The provider settings its turns connect with.
-    configured: SharedConfigured,
-    runner: mpsc::UnboundedSender<SessionAction>,
+    pub(super) configured: SharedConfigured,
+    runner: mpsc::UnboundedSender<Told>,
     cwd: PathBuf,
     /// Until the host has read that it rests. A turn that ends as its window closes was at work when
     /// the window closed, whichever thread is faster.
@@ -32,10 +32,10 @@ pub(super) struct Slot {
 }
 
 impl Slot {
-    fn tell(&mut self, action: SessionAction) {
+    fn tell(&mut self, window: WindowId, action: SessionAction) {
         self.at_work = true;
         self.stopped = matches!(action, SessionAction::StopAll);
-        self.live.tell(&self.runner, action);
+        self.live.tell(&self.runner, window, action);
     }
 }
 
@@ -111,18 +111,19 @@ impl Host {
             return;
         };
         let updates = from.updates.clone();
+        let current = from.start.cwd.clone();
         if !self.sessions.contains_key(id) {
-            let current = from.start.cwd.clone();
-            // One with a log goes on from it, and one whose log cannot be read is left alone.
-            let events = match load(self.store.as_ref(), id) {
-                Ok(events) => events.unwrap_or_default(),
+            let (events, folder) = match load(self.store.as_ref(), id) {
+                Ok(Some(events)) => {
+                    let saved = events.iter().find_map(|event| match event {
+                        Event::SessionStarted { cwd, .. } => Some(PathBuf::from(cwd)),
+                        _ => None,
+                    });
+                    (events, saved.unwrap_or(current))
+                }
+                Ok(None) => (Vec::new(), current),
                 Err(error) => return self.refuse(window, id, action, error.to_string()),
             };
-            let saved = events.iter().find_map(|event| match event {
-                Event::SessionStarted { cwd, .. } => Some(PathBuf::from(cwd)),
-                _ => None,
-            });
-            let folder = saved.unwrap_or(current);
             if !folder.is_dir() {
                 return self.refuse(window, id, action, format!("{} is gone", folder.display()));
             }
@@ -139,7 +140,7 @@ impl Host {
             if !slot.live.is_shown_in(window) {
                 slot.live.begin(window, updates);
             }
-            slot.tell(action);
+            slot.tell(window, action);
         }
     }
 
@@ -201,9 +202,13 @@ impl Host {
             }
             None => live.begin(window, updates.clone()),
         }
+        // A copy, since another window can bring this session other settings.
+        let own = Arc::new(Mutex::new(
+            configured.lock().unwrap_or_else(PoisonError::into_inner).clone(),
+        ));
         let runner = Runner::new(
             session,
-            Arc::clone(configured),
+            Arc::clone(&own),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
             start.env.clone(),
@@ -212,7 +217,7 @@ impl Host {
         self.tasks.spawn(runner.run(actions));
         let slot = Slot {
             live,
-            configured: Arc::clone(configured),
+            configured: own,
             runner: sender,
             cwd: folder.to_path_buf(),
             at_work: true,
@@ -236,6 +241,7 @@ impl Host {
 
     /// A window closed. What is at work goes on; the rest is on disk.
     pub(super) fn leave(&mut self, window: WindowId) {
+        self.awaiting_first_window = false;
         let Some(mut left) = self.windows.remove(&window) else {
             return;
         };
@@ -343,7 +349,7 @@ impl Host {
             };
             if let Some(action) = follow {
                 for slot in self.sessions.values_mut().filter(|slot| slot.live.is_shown_in(window)) {
-                    slot.tell(action.clone());
+                    slot.tell(window, action.clone());
                 }
             }
             setting.apply(&mut next);
@@ -373,7 +379,7 @@ impl Host {
         self.send(window, UiUpdate::Toast { text, sub, error });
     }
 
-    fn send(&self, window: WindowId, update: UiUpdate) {
+    pub(super) fn send(&self, window: WindowId, update: UiUpdate) {
         if let Some(window) = self.windows.get(&window) {
             let _ = window.updates.send(update);
         }

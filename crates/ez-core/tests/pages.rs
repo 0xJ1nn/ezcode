@@ -82,3 +82,54 @@ async fn a_page_ends_what_the_rules_allow_until_the_next_message() {
     let asked = gate.0.into_inner().unwrap_or_default();
     assert_eq!(asked, [("npm test".to_owned(), true)]);
 }
+
+struct FailedWeb;
+
+impl ToolExecutor for FailedWeb {
+    fn specs(&self) -> Vec<ToolSpec> {
+        Vec::new()
+    }
+
+    async fn execute(&self, name: &str, _input: Value, _place: CallPlace) -> ToolResult {
+        if name == "web" {
+            ToolResult::Error {
+                message: "the site failed".to_owned(),
+            }
+        } else {
+            ToolResult::Ok { output: json!("ran") }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_failed_web_call_still_ends_what_the_rules_allow() {
+    let mut session = Session::start(SessionSetup {
+        id: "s-1".to_owned(),
+        cwd: std::env::temp_dir(),
+        model: ModelId {
+            provider: "fake".to_owned(),
+            id: "scripted".to_owned(),
+        },
+        rules: PermissionRules {
+            sandbox: false,
+            allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
+            ..PermissionRules::default()
+        },
+        effort: ez_models::Effort::Medium,
+        system_prompt: String::new(),
+        bus: EventBus::default(),
+        log: None,
+    });
+    let provider = FakeProvider::new(vec![
+        call("web", json!({ "action": "fetch", "url": "https://docs.rs/serde" })),
+        call("shell", json!({ "command": "npm test" })),
+        FakeTurn::Text(vec!["done".to_owned()]),
+        FakeTurn::Text(vec!["done".to_owned()]),
+    ]);
+    let gate = Yes::default();
+    session
+        .run_turn("read the page", &provider, &FailedWeb, &gate, CancellationToken::new())
+        .await;
+    let asked = gate.0.into_inner().unwrap_or_default();
+    assert_eq!(asked, [("npm test".to_owned(), true)]);
+}

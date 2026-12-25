@@ -68,12 +68,21 @@ fn written_model(state: &AppState) -> Option<ModelId> {
     })
 }
 
-/// The search field and how many of the listed models fit what is written.
-pub(crate) fn draw_search(buf: &mut Buffer, row: Rect, rows: &[PickerRow], state: &AppState, pal: Palette) {
+/// The search field and how many of the listed models fit what is written, no further than `right`.
+pub(crate) fn draw_search(
+    buf: &mut Buffer,
+    (row, right): (Rect, u16),
+    rows: &[PickerRow],
+    state: &AppState,
+    pal: Palette,
+) {
     let listed = |row: &&PickerRow| row.model.is_some() && row.right != AS_WRITTEN;
     let count = rows.iter().filter(listed).count();
     field(buf, row, &state.query, "type to search", pal);
-    put_str(buf, row.right() + 2, row.y, 20, &format!("{count} found"), pal.dim());
+    let x = row.right() + 2;
+    let room = usize::from(right.saturating_sub(x));
+    let count = clip(&format!("{count} found"), room);
+    put_str(buf, x, row.y, room as u16, &count, pal.dim());
 }
 
 /// Draws the picker over the session.
@@ -83,7 +92,7 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
     let inner = center_dialog(buf, area, (108, 28), ("model", Hue::Cyan), pal);
     let rows = picker_rows(state);
     let row = Rect::new(inner.x + 1, inner.y + 1, 44.min(inner.width.saturating_sub(2)), 1);
-    draw_search(buf, row, &rows, state, pal);
+    draw_search(buf, (row, inner.right()), &rows, state, pal);
     let top = inner.y + 3;
     let foot = inner.bottom().saturating_sub(2);
     let place = Rect::new(inner.x, top, inner.width, foot.saturating_sub(top + 1));

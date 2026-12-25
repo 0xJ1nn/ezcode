@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
 use crate::commands::{CommandSpec, filter_commands};
-use crate::kit::{Depth, Pane, dim_backdrop, field, fill, pad, put_center, put_segs, put_str};
+use crate::kit::{Depth, Pane, clip, dim_backdrop, field, fill, pad, put_center, put_segs, put_str};
 use crate::prompt::wrap::cells;
 use crate::screens::scroll_page;
 use crate::screens::session::draw_behind;
@@ -19,7 +19,7 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("⏎", "send"),
             ("⇧⏎", "new line"),
             ("↑ ↓", "earlier prompts"),
-            ("tab", "complete a command"),
+            ("tab", "complete a command or a file name"),
             ("^a / ^e", "start or end of the line"),
             ("^w", "delete the word before"),
             ("^u", "clear the line"),
@@ -184,6 +184,8 @@ fn draw_command_columns(buf: &mut Buffer, d: Rect, list: &[&CommandSpec], rows: 
 }
 
 fn put_command(buf: &mut Buffer, area: Rect, cmd: &CommandSpec, names: usize, keys: usize, pal: Palette) {
+    let room = usize::from(area.width).saturating_sub(names + keys);
+    let description = clip(cmd.description, room);
     put_segs(
         buf,
         area.x,
@@ -192,7 +194,7 @@ fn put_command(buf: &mut Buffer, area: Rect, cmd: &CommandSpec, names: usize, ke
         &[
             (pad(name(cmd), names), pal.cyan()),
             (pad(cmd.key, keys), pal.dim()),
-            (cmd.description.to_owned(), pal.text()),
+            (description, pal.text()),
         ],
     );
 }

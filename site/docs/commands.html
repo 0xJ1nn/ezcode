@@ -70,7 +70,7 @@
 <tr><td><code>ez update</code></td><td>Installs the newest release of ez, or says that there is none yet. If Homebrew or npm installed ez, it says so and changes nothing</td></tr>
 <tr><td><code>ez server</code></td><td>Shows the status of the <a href="/docs/sessions#server">background server</a></td></tr>
 <tr><td><code>ez server stop</code></td><td>Stops the background server and any turn that is running. When none is running, it says so</td></tr>
-<tr><td><code>ez server run</code></td><td>Runs the background server in this terminal; ez normally starts it itself</td></tr>
+<tr><td><code>ez server run</code></td><td>Runs the background server in this terminal; ez normally starts it itself. It ends by itself when no window is open and nothing is at work</td></tr>
 <tr><td><code>ez schema</code></td><td>Prints the JSON Schema of the configuration</td></tr>
 </tbody></table></div>
 <p>Flags can appear in any order, before or after the prompt, and after a subcommand. A subcommand cannot be combined with a prompt. Value options also accept <code>--option=value</code>. <code>-p</code> and <code>--json</code> cannot be combined, and each can be given only once. Each subcommand has its own help, such as <code>ez doctor --help</code>; <code>--help</code> and <code>--version</code> work anywhere.</p>
@@ -82,7 +82,7 @@
 <tbody>
 <tr><td><code>-p</code>, <code>--print</code></td><td>Run one turn headlessly and print the reply as text</td></tr>
 <tr><td><code>--json</code></td><td>Run one turn headlessly and stream every event as a JSON line</td></tr>
-<tr><td><code>-m</code>, <code>--model &lt;provider/id&gt;</code></td><td>Use this model</td></tr>
+<tr><td><code>-m</code>, <code>--model &lt;provider/id|id&gt;</code></td><td>Use this model. <code>provider/id</code> needs both parts; a bare id keeps the configured provider</td></tr>
 <tr><td><code>--base-url &lt;url&gt;</code></td><td>Address for this run's model provider</td></tr>
 <tr><td><code>--key-env &lt;NAME&gt;</code></td><td>Environment variable that holds this run's key</td></tr>
 <tr><td><code>--effort &lt;off|low|medium|high|xhigh|max&gt;</code></td><td>How hard the model thinks</td></tr>

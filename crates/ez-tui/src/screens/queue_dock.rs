@@ -69,10 +69,18 @@ fn draw_header(
         return;
     }
     if focus.is_some() {
-        let hint = [
-            ("queue actions", pal.acc_bold()),
-            ("  ↑↓ pick  s steer  n steer now  e edit  x drop  esc done", pal.dim()),
-        ];
+        let full = "queue actions  ↑↓ pick  s steer  n steer now  e edit  x drop  esc done";
+        let hint = if cells(full) > usize::from(area.width) {
+            vec![
+                ("queue", pal.acc_bold()),
+                ("  ↑↓ pick  s steer  n now  e edit  x drop  esc done", pal.dim()),
+            ]
+        } else {
+            vec![
+                ("queue actions", pal.acc_bold()),
+                ("  ↑↓ pick  s steer  n steer now  e edit  x drop  esc done", pal.dim()),
+            ]
+        };
         put_segs(buf, area.x, area.y, area.width, &hint);
         return;
     }
@@ -95,8 +103,16 @@ fn draw_queued(
     pal: Palette,
 ) {
     let room = usize::from(rows.height);
+    let cap = if focus.is_some() && !queued.is_empty() {
+        SHOWN - 1
+    } else {
+        SHOWN
+    };
+    let steering = state.view.steering.len();
+    let hidden_above = steering.saturating_sub(steering.min(cap));
     let mut y = rows.y;
     let first = focus.map_or(0, |index| index.saturating_sub(room.saturating_sub(1)));
+    let shown = queued.len().saturating_sub(first).min(room);
     for (offset, text) in queued.iter().skip(first).take(room).enumerate() {
         let index = first + offset;
         let selected = focus == Some(index);
@@ -129,18 +145,13 @@ fn draw_queued(
         }
         y += 1;
     }
-    let visible = area.y + 1..y;
-    let lines_shown = visible.count();
-    let hidden = (state.view.steering.len() + queued.len()).saturating_sub(lines_shown);
-    if hidden > 0 {
-        put_segs(
-            buf,
-            area.x,
-            y,
-            area.width,
-            &[(format!("   and {hidden} more"), pal.dim())],
-        );
-    }
+    let more = match (hidden_above + first, queued.len().saturating_sub(first + shown)) {
+        (0, 0) => String::new(),
+        (0, below) => format!("   and {below} more"),
+        (above, 0) => format!("   {above} above"),
+        (above, below) => format!("   {above} above   and {below} more"),
+    };
+    put_segs(buf, area.x, y, area.width, &[(more, pal.dim())]);
 }
 
 /// What Enter does while a turn runs. It is a choice that is kept.

@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::checkpoint::normal_key;
 use crate::gate::{ApprovalGate, ApprovalReply};
 use crate::history::STOPPED;
-use crate::permissions::{CallCheck, Decision, check_permission, check_site};
+use crate::permissions::{CallCheck, Decision, check_permission, check_site, real_path_of};
 use crate::question::Question;
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
@@ -46,18 +46,18 @@ impl Session {
             Verdict::Run { fenced } => fenced,
             Verdict::Refused(why) => return refused(why),
         };
-        let tracked = tracked_file(&self.cwd, &call.name, &call.input);
-        let edit = if let Some(path) = tracked.clone() {
+        let (tracked, edit) = if matches!(call.name.as_str(), "edit" | "write") {
             let (checkpoints, neighbours) = (self.checkpoints.clone(), self.neighbours.clone());
-            tokio::task::spawn_blocking(move || {
-                let path = normal_key(&path);
+            let (cwd, input) = (self.cwd.clone(), call.input.clone());
+            let before = tokio::task::spawn_blocking(move || {
+                let tracked = tracked_file(&cwd, &input)?;
+                let path = normal_key(&tracked);
                 checkpoints.record_before(&path);
-                neighbours.edit(&path)
-            })
-            .await
-            .ok()
+                Some((tracked, neighbours.edit(&path)))
+            });
+            before.await.ok().flatten().unzip()
         } else {
-            None
+            (None, None)
         };
         let name = call.name;
         let command_run = if name == "shell" {
@@ -81,7 +81,7 @@ impl Session {
         drop(running);
         let _ = tokio::task::spawn_blocking(move || drop(edit)).await;
         self.note_changes(command_run).await;
-        self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
+        self.read_a_page |= name == "web";
         if let Some(path) = &tracked {
             self.checkpoints.record_after_async(path.clone()).await;
             self.emit_files().await;
@@ -183,10 +183,26 @@ impl Session {
     }
 }
 
-fn tracked_file(cwd: &Path, name: &str, input: &Value) -> Option<PathBuf> {
-    if !matches!(name, "edit" | "write") {
-        return None;
-    }
+fn tracked_file(cwd: &Path, input: &Value) -> Option<PathBuf> {
     let rel = input.get("path").and_then(Value::as_str)?;
-    Some(cwd.join(rel))
+    let root = cwd.canonicalize().ok()?;
+    // Without `..`, which could lead out again behind a folder that does not exist.
+    let resolved = normal_key(&real_path_of(cwd, rel)?);
+    resolved.starts_with(&root).then_some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use super::tracked_file;
+
+    #[test]
+    fn a_path_that_leads_out_behind_a_missing_folder_is_not_tracked() {
+        let cwd = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(tracked_file(cwd, &json!({ "path": "missing/new.txt" })).is_some());
+        assert_eq!(tracked_file(cwd, &json!({ "path": "missing/../../Cargo.toml" })), None);
+    }
 }

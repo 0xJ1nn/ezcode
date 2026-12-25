@@ -68,11 +68,11 @@ pub struct Session {
     last_message: u64,
     announced: bool,
     /// True when the log ends in the middle of a turn, until the next one begins.
-    cut_off: bool,
+    pub(crate) cut_off: bool,
     /// True once this turn read a web page, whose text may try to steer the model.
     pub(crate) read_a_page: bool,
     /// The events the conversation can be rebuilt from.
-    record: Vec<Event>,
+    pub(crate) record: Vec<Event>,
 }
 
 impl Session {
@@ -224,10 +224,7 @@ impl Session {
                 at: rfc3339_now(),
             });
         }
-        if std::mem::take(&mut self.cut_off) {
-            // Without an end, this message would read as a note left during that turn.
-            self.emit_status(MemberState::Idle);
-        }
+        self.repair_cut_off();
         let message_id = self.say(text, images);
         self.checkpoints.begin_turn_async(message_id, label(text)).await;
     }
