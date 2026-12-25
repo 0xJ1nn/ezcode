@@ -36,17 +36,6 @@ pub struct Skill {
     pub user_only: bool,
 }
 
-impl Skill {
-    /// The text below the head of its `SKILL.md`, as it is now.
-    pub fn body(&self) -> std::io::Result<String> {
-        let text = std::fs::read_to_string(self.folder.join("SKILL.md"))?;
-        Ok(head::split(&text)
-            .map_or(text.as_str(), |(_, body)| body)
-            .trim()
-            .to_owned())
-    }
-}
-
 /// Where skills for `cwd` can be, the one that counts first: from `cwd` up to the repository's top, then the
 /// user's own.
 pub fn skill_folders(cwd: &Path, home: Option<&Path>, config: Option<&Path>) -> Vec<PathBuf> {

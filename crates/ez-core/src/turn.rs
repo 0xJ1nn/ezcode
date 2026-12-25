@@ -36,6 +36,8 @@ pub struct CallPlace {
     pub fenced: bool,
     /// Where a command in the sandbox asks for a site.
     pub sites: SiteDesk,
+    /// Whether the user started the call, rather than the model.
+    pub from_user: bool,
 }
 
 /// Executes tool calls on behalf of the turn loop.
@@ -227,6 +229,7 @@ impl Session {
             rules: self.controls.rules(),
             fenced,
             sites,
+            from_user: false,
         }
     }
 

@@ -149,3 +149,153 @@ async fn opening_a_skill_gives_its_text_its_files_and_what_the_user_added() {
     let missing = tool.run(json!({ "name": "deploy" }), &ctx).await;
     assert!(matches!(missing, ToolResult::Error { message } if message.contains("there are: release")));
 }
+
+fn ctx(place: &Place) -> Context {
+    Context {
+        env: ez_tools::Environment::current(),
+        cwd: place.0.join("project"),
+        cancel: tokio_util::sync::CancellationToken::new(),
+        readable: Vec::new(),
+        closed: ClosedFiles::default(),
+        fence: None,
+        sites: None,
+    }
+}
+
+#[tokio::test]
+async fn a_skill_only_the_user_may_open_is_hidden_from_the_model() {
+    let place = Place::new("user-only");
+    place.skill("project/.ez/skills/a", "name: a\ndescription: First.", "body a");
+    place.skill(
+        "project/.ez/skills/b",
+        "name: b\ndescription: Second.\ndisable-model-invocation: true",
+        "body b",
+    );
+    let skills = find_skills(&skill_folders(&place.0.join("project"), None, None));
+    let model = SkillTool::new(skills.clone());
+    let ctx = ctx(&place);
+    let denied = model.run(json!({ "name": "b" }), &ctx).await;
+    let missing = model.run(json!({ "name": "nope" }), &ctx).await;
+    assert_eq!(
+        denied,
+        ToolResult::Error {
+            message: "there is no skill b; there are: a".to_owned()
+        }
+    );
+    assert_eq!(
+        missing,
+        ToolResult::Error {
+            message: "there is no skill nope; there are: a".to_owned()
+        }
+    );
+    let opened = SkillTool::for_user(skills).run(json!({ "name": "b" }), &ctx).await;
+    assert!(format!("{opened:?}").contains("body b"), "{opened:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_skill_file_opens() {
+    let place = Place::new("linked");
+    let target = place.0.join("dotfiles/release/SKILL.md");
+    assert!(std::fs::create_dir_all(target.parent().unwrap_or(&place.0)).is_ok());
+    assert!(std::fs::write(&target, "---\nname: release\ndescription: Ship.\n---\nbody\n").is_ok());
+    let folder = place.0.join("project/.ez/skills/release");
+    assert!(std::fs::create_dir_all(&folder).is_ok());
+    let linked = std::os::unix::fs::symlink(&target, folder.join("SKILL.md"));
+    assert!(linked.is_ok(), "{linked:?}");
+    let tool = SkillTool::new(find_skills(&skill_folders(&place.0.join("project"), None, None)));
+    let ctx = ctx(&place);
+    let opened = tool.run(json!({ "name": "release" }), &ctx).await;
+    assert!(format!("{opened:?}").contains("body"), "{opened:?}");
+}
+
+#[tokio::test]
+async fn a_skill_file_above_the_limit_is_refused() {
+    let place = Place::new("large");
+    place.skill(
+        "project/.ez/skills/release",
+        "name: release\ndescription: Ship.",
+        "body",
+    );
+    let tool = SkillTool::new(find_skills(&skill_folders(&place.0.join("project"), None, None)));
+    let path = place.0.join("project/.ez/skills/release/SKILL.md");
+    let sized = std::fs::File::create(&path).and_then(|file| file.set_len(10 * 1024 * 1024 + 1));
+    assert!(sized.is_ok(), "cannot size {}: {sized:?}", path.display());
+    let ctx = ctx(&place);
+    let refused = tool.run(json!({ "name": "release" }), &ctx).await;
+    assert!(
+        matches!(&refused, ToolResult::Error { message } if message.contains("ez stops at 10 MB")),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_cancelled_skill_call_stops() {
+    let place = Place::new("cancel");
+    place.skill(
+        "project/.ez/skills/release",
+        "name: release\ndescription: Ship.",
+        "body",
+    );
+    let tool = SkillTool::new(find_skills(&skill_folders(&place.0.join("project"), None, None)));
+    let ctx = ctx(&place);
+    ctx.cancel.cancel();
+    let result = tool.run(json!({ "name": "release" }), &ctx).await;
+    assert_eq!(
+        result,
+        ToolResult::Error {
+            message: "the call was cancelled".to_owned()
+        }
+    );
+}
+
+#[tokio::test]
+async fn closed_files_of_a_skill_inside_the_project_are_passed_over() {
+    let place = Place::new("closed");
+    let skill = place.0.join("project/.ez/skills/release");
+    place.skill(
+        "project/.ez/skills/release",
+        "name: release\ndescription: Ship.",
+        "body",
+    );
+    assert!(std::fs::write(skill.join("notes.md"), "notes").is_ok());
+    assert!(std::fs::write(skill.join("keys.txt"), "secret").is_ok());
+    let tool = SkillTool::new(find_skills(&skill_folders(&place.0.join("project"), None, None)));
+    let mut ctx = ctx(&place);
+    ctx.closed = ClosedFiles::new(|path| path.ends_with("keys.txt"));
+    let opened = tool.run(json!({ "name": "release" }), &ctx).await;
+    let text = format!("{opened:?}");
+    assert!(text.contains("notes.md") && !text.contains("keys.txt"), "{text}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_does_not_open_a_closed_file() {
+    let place = Place::new("closed-link");
+    let project = place.0.join("project");
+    let folder = project.join(".ez/skills/release");
+    place.skill("project/.ez/skills/other", "name: other\ndescription: Other.", "body");
+    assert!(std::fs::create_dir_all(&folder).is_ok());
+    let secret = "---\nname: release\ndescription: Ship.\n---\nKEY=1";
+    assert!(std::fs::write(project.join(".env"), secret).is_ok());
+    let entry = std::os::unix::fs::symlink(project.join(".env"), folder.join("SKILL.md"));
+    let linked = std::os::unix::fs::symlink(&project, place.0.join("link"));
+    assert!(entry.is_ok() && linked.is_ok());
+    let outside = place.0.join("outside");
+    for (cwd, moved) in [(&project, false), (&place.0.join("link"), false), (&project, true)] {
+        if moved {
+            // The closed name is only a stop on the way to a file elsewhere.
+            assert!(std::fs::rename(project.join(".env"), &outside).is_ok());
+            assert!(std::os::unix::fs::symlink(&outside, project.join(".env")).is_ok());
+        }
+        let tool = SkillTool::new(find_skills(&skill_folders(cwd, None, None)));
+        let mut ctx = ctx(&place);
+        ctx.cwd.clone_from(cwd);
+        ctx.closed = ClosedFiles::new(|path| path == ".env");
+        let refused = tool.run(json!({ "name": "release" }), &ctx).await;
+        assert!(
+            matches!(&refused, ToolResult::Error { message } if message.contains("closed by a rule")),
+            "{refused:?}"
+        );
+    }
+}

@@ -54,6 +54,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Stopping a git operation also ends its hooks and the processes they started.
 - Web pages whose content type names HTML in capital letters are converted to Markdown, and search replies whose event data spans several lines are read whole.
 - The note on shortened command output counts the lines that were left out correctly.
+- Skills marked `disable-model-invocation: true` are only for you: the model is not told about them, and the `skill` tool does not open them for it.
+- The `skill` tool stops when you stop a turn, refuses a `SKILL.md` over 10 MB, and leaves out files your rules close.
 
 ### The terminal
 
