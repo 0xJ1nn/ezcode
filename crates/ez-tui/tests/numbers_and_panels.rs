@@ -1,7 +1,7 @@
 //! The numbers under the prompt are true or absent, and the header's buttons move the side panels.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::Setting;
+use ez_core::{LayoutMode, Setting};
 use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId, TokenUsage};
 use ez_tui::input::handle_mouse;
@@ -135,6 +135,62 @@ fn the_header_buttons_turn_the_panels_on_and_off_and_the_choice_is_kept() {
         UiAction::Save(vec![Setting::RightPanel(false)])
     );
     shots::snapshot_screen("panels_left_only", &mut state, 120, 40);
+}
+
+fn visible_panels(state: &mut AppState, width: u16) -> (bool, bool) {
+    let text = frame::rows(state, width, 40).join("\n");
+    (text.contains("╭─ earlier"), text.contains("╭─ now"))
+}
+
+#[test]
+fn side_panels_toggle_cleanly_at_every_width_and_layout() {
+    let cases = [
+        (LayoutMode::Compact, 80, (false, false)),
+        (LayoutMode::Compact, 90, (false, false)),
+        (LayoutMode::Compact, 98, (false, false)),
+        (LayoutMode::Compact, 120, (false, false)),
+        (LayoutMode::Auto, 80, (false, false)),
+        (LayoutMode::Auto, 90, (false, false)),
+        (LayoutMode::Auto, 98, (false, false)),
+        (LayoutMode::Auto, 120, (false, true)),
+        (LayoutMode::Wide, 80, (false, false)),
+        (LayoutMode::Wide, 90, (false, true)),
+        (LayoutMode::Wide, 98, (false, true)),
+        (LayoutMode::Wide, 120, (true, true)),
+    ];
+    for (mode, width, initial) in cases {
+        let mut state = session("fake", "scripted");
+        state.layout_mode = mode;
+        let mut shown = visible_panels(&mut state, width);
+        assert_eq!(shown, initial, "{mode:?} at {width} columns");
+        for left in [true, true, false, false] {
+            let before = shown;
+            click(&mut state, if left { 1 } else { width - 2 });
+            shown = visible_panels(&mut state, width);
+            if left {
+                assert_ne!(shown.0, before.0, "{mode:?} {width} left did not toggle");
+                if width >= 98 {
+                    assert_eq!(shown.1, before.1, "{mode:?} {width} left changed the right panel");
+                }
+            } else {
+                assert_ne!(shown.1, before.1, "{mode:?} {width} right did not toggle");
+                if width >= 98 {
+                    assert_eq!(shown.0, before.0, "{mode:?} {width} right changed the left panel");
+                }
+            }
+            assert!(!(shown.0 && shown.1) || width >= 98, "{mode:?} {width}: {shown:?}");
+            let saved = if left {
+                Setting::LeftPanel(shown.0)
+            } else {
+                Setting::RightPanel(shown.1)
+            };
+            assert_eq!(state.pending_actions.last(), Some(&UiAction::Save(vec![saved])));
+        }
+        assert_eq!(
+            shown, initial,
+            "{mode:?} at {width} columns returns after toggling back"
+        );
+    }
 }
 
 #[test]
