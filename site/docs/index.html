@@ -32,6 +32,7 @@
 <li>macOS or Linux. The program is about 10 MB, or 13 MB on Linux for Intel and AMD.</li>
 <li>An API key from a <a href="/docs/models">provider</a>, or a local model in Ollama or LM Studio.</li>
 <li><code>git</code>, to get the source, and for commits and rewind.</li>
+<li>On Linux, <code>secret-tool</code> from <code>libsecret-tools</code> or <code>libsecret</code> to save keys with <code>/login</code>; without a keyring, use the provider's API key variable.</li>
 </ul>
 
 <h2 id="install">Install</h2>
@@ -64,7 +65,7 @@ ez</code></pre>
 <p>Type <code>/diff</code> to read every change. Press <kbd>esc</kbd> twice to open <a href="/docs/sessions#rewind">rewind</a> and take a turn back. When you are happy, type <code>/commit</code> to ask the model to commit the changes.</p>
 
 <h2 id="rules">Give it your house rules</h2>
-<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads the first of these that is there: <code>CLAUDE.md</code>, <code>.claude/CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>, <code>.github/copilot-instructions.md</code>.</p>
+<p>Write them in a file called <code>AGENTS.md</code>. ez reads every <code>AGENTS.md</code> from the root of the repository down to the folder you opened it in. Where a folder has none, it reads the first of these that is there: <code>CLAUDE.md</code>, <code>.claude/CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code>, <code>.github/copilot-instructions.md</code>. A linked instruction file is read only when its link resolves inside the project.</p>
 <p>Rules for all your projects go in <code>~/.config/ezcode/AGENTS.md</code>. Without that file, ez reads the first of these that is there: <code>~/.claude/CLAUDE.md</code>, <code>~/.codex/AGENTS.md</code>, <code>~/.config/opencode/AGENTS.md</code>, <code>~/.gemini/GEMINI.md</code>.</p>
 
 <h2 id="pages">All pages</h2>

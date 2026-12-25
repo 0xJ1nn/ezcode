@@ -5,7 +5,7 @@ use std::fs::Permissions;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -93,6 +93,31 @@ impl Terminal {
         self.child.kill()?;
         self.child.wait()?;
         Ok(())
+    }
+
+    /// Sends a signal to ez.
+    fn signal(&mut self, name: &str) -> Fallible {
+        let pid = self.child.process_id().ok_or("no pid")?;
+        let status = std::process::Command::new("/bin/kill")
+            .args(["-s", name, &pid.to_string()])
+            .status()?;
+        if !status.success() {
+            return Err(format!("kill -s {name} failed").into());
+        }
+        Ok(())
+    }
+
+    /// Waits for ez to end and returns its status and what the terminal got.
+    fn finish(mut self) -> Fallible<(portable_pty::ExitStatus, Vec<u8>)> {
+        let status = self.child.wait()?;
+        let mut bytes = Vec::new();
+        loop {
+            match self.output.recv_timeout(PATIENCE) {
+                Ok(chunk) => bytes.extend(chunk),
+                Err(RecvTimeoutError::Disconnected) => return Ok((status, bytes)),
+                Err(RecvTimeoutError::Timeout) => return Err("terminal output did not end".into()),
+            }
+        }
     }
 }
 
@@ -291,4 +316,24 @@ fn what_was_copied_outlives_the_terminal() -> Fallible {
     let group: u32 = std::fs::read_to_string(&group)?.trim().parse()?;
     assert_ne!(Some(group), terminal.child.process_id());
     terminal.close()
+}
+
+#[test]
+fn signals_restore_the_terminal_and_exit_with_128_plus_their_number() -> Fallible {
+    for (name, code, tag) in [("TERM", 143, "sigterm"), ("HUP", 129, "sighup")] {
+        let home = Home::new(tag)?;
+        let mut terminal = Terminal::open(&home, this())?;
+        terminal.signal(name)?;
+        let (status, output) = terminal.finish()?;
+        assert_eq!(status.signal(), None, "{name}");
+        assert_eq!(status.exit_code(), code, "{name}");
+        let output = String::from_utf8_lossy(&output);
+        for sequence in ["\x1b[?1049l", "\x1b[?2004l", "\x1b[?25h"] {
+            assert!(output.contains(sequence), "{name}: missing {sequence:?} in {output:?}");
+        }
+        if output.contains("\x1b[?1000h") {
+            assert!(output.contains("\x1b[?1000l"), "{name}: mouse capture was left on");
+        }
+    }
+    Ok(())
 }

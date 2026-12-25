@@ -115,9 +115,8 @@ pub(crate) fn connect(
     let base_url = configured.base_url.as_deref().filter(|_| same);
     let mut limits = catalog.limits(model);
     if let Some(window) = configured.context_window
+        && window > 0
         && configured.model == *model
-        // A server on this computer may tell what its model can hold at most, not what it is set to.
-        && (catalog.get(model).is_none() || local_address(&model.provider).is_some())
     {
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
@@ -194,8 +193,31 @@ fn required_key(provider: &str, base_url: Option<&str>, key: Option<String>) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{NoKey, adapter};
+    use super::{Configured, NoKey, adapter, connect};
+    use ez_core::Config;
+    use ez_models::{Catalog, compact_at};
+    use ez_protocol::ModelId;
     use ez_tools::Environment;
+
+    #[test]
+    fn the_configured_window_counts_for_a_listed_model_too() {
+        let catalog = Catalog::builtin();
+        let model = ModelId {
+            provider: "anthropic".to_owned(),
+            id: "claude-sonnet-5-5".to_owned(),
+        };
+        assert!(catalog.get(&model).is_some());
+        let cfg = Config {
+            provider: model.provider.clone(),
+            model: model.id.clone(),
+            context_window: Some(42_000),
+            ..Config::default()
+        };
+        let key = Some("key".to_owned());
+        let connected = connect(&model, &Configured::new(&cfg), &catalog, &Environment::default(), key);
+        let limits = connected.ok().map(|connected| connected.limits);
+        assert!(limits.is_some_and(|limits| limits.compact_at == compact_at(42_000, None, limits.max_output)));
+    }
 
     #[test]
     fn an_unknown_provider_never_gets_another_ones_address() {

@@ -149,13 +149,18 @@ impl Session {
         gate: &G,
         cancel: &CancellationToken,
     ) -> Option<Verdict> {
-        self.emit_status(MemberState::NeedsYou);
+        let asks = gate.asks_user();
+        if asks {
+            self.emit_status(MemberState::NeedsYou);
+        }
         let reply = tokio::select! {
             biased;
             () = cancel.cancelled() => return Some(Verdict::Refused(STOPPED.to_owned())),
             reply = gate.approve(question) => reply,
         };
-        self.emit_status(MemberState::Tool);
+        if asks {
+            self.emit_status(MemberState::Tool);
+        }
         Some(match reply {
             ApprovalReply::Recheck => return None,
             ApprovalReply::AllowOnce => Verdict::Run { fenced: false },
@@ -163,9 +168,7 @@ impl Session {
                 self.controls.always_allow(question);
                 Verdict::Run { fenced: false }
             }
-            ApprovalReply::AllowAlways | ApprovalReply::Deny => {
-                Verdict::Refused(format!("the user said no to {}", question.target))
-            }
+            ApprovalReply::AllowAlways | ApprovalReply::Deny => Verdict::Refused(gate.denial(&question.target)),
             ApprovalReply::Reply(text) => Verdict::Refused(format!("not run; the user said: {text}")),
         })
     }

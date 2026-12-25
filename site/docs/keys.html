@@ -32,7 +32,8 @@
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><kbd>enter</kbd></td><td>Send</td></tr>
-<tr><td><kbd>shift+enter</kbd> or <kbd>ctrl+j</kbd></td><td>New line</td></tr>
+<tr><td><kbd>shift+enter</kbd></td><td>New line, where your terminal tells it apart from <kbd>enter</kbd>. Use <kbd>ctrl+j</kbd> if yours does not</td></tr>
+<tr><td><kbd>ctrl+j</kbd></td><td>New line, in every terminal</td></tr>
 <tr><td><kbd>up</kbd> <kbd>down</kbd></td><td>Move between lines, then to earlier prompts</td></tr>
 <tr><td><kbd>left</kbd> <kbd>right</kbd></td><td>Move the cursor</td></tr>
 <tr><td><kbd>tab</kbd></td><td>Complete a command or a file name</td></tr>
@@ -55,6 +56,18 @@
 <tr><td><kbd>shift+tab</kbd></td><td>Next mode: Ask, Build, Auto, Bypass</td></tr>
 <tr><td><kbd>page up</kbd> <kbd>page down</kbd></td><td>Scroll</td></tr>
 </tbody></table></div>
+<h2 id="queue">In the queue</h2>
+<p>With queued messages waiting above the prompt and an empty prompt, press <kbd>alt+q</kbd> to focus the queue. The selected message is highlighted and the available actions are shown.</p>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>alt+q</kbd> or <kbd>esc</kbd></td><td>Focus the queue, or leave it</td></tr>
+<tr><td><kbd>up</kbd> <kbd>down</kbd>, <kbd>home</kbd> <kbd>end</kbd></td><td>Pick a queued message</td></tr>
+<tr><td><code>s</code></td><td>Steer: the model reads it before its next step</td></tr>
+<tr><td><code>n</code></td><td>Steer now: stops the current step first</td></tr>
+<tr><td><code>e</code></td><td>Move it into the prompt to edit</td></tr>
+<tr><td><code>x</code> or <kbd>delete</kbd></td><td>Drop it</td></tr>
+</tbody></table></div>
 <h2 id="answer">Answering</h2>
 <p>Type the letter and press <kbd>enter</kbd>.</p>
 <div class="scroll"><table>
@@ -76,6 +89,9 @@
 <tr><td><kbd>ctrl+n</kbd></td><td>New session</td></tr>
 <tr><td><kbd>ctrl+s</kbd></td><td>Sessions</td></tr>
 <tr><td><kbd>ctrl+f</kbd></td><td>Find in the session</td></tr>
+<tr><td><kbd>alt+right</kbd></td><td>Next tab, wrapping around</td></tr>
+<tr><td><kbd>alt+left</kbd></td><td>Previous tab, wrapping around</td></tr>
+<tr><td><kbd>alt+w</kbd></td><td>Close the tab. A session that is working is not closed</td></tr>
 <tr><td><kbd>esc</kbd> <kbd>esc</kbd></td><td>Rewind</td></tr>
 <tr><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td><td>Models</td></tr>
 <tr><td><kbd>alt+t</kbd></td><td>Thinking effort</td></tr>
@@ -94,6 +110,16 @@
 <tr><td><kbd>alt+d</kbd></td><td>Doctor</td></tr>
 <tr><td><kbd>?</kbd> or <kbd>f1</kbd></td><td>Help</td></tr>
 </tbody></table></div>
+<h2 id="pages">Help and long pages</h2>
+<p>Help opens with a Commands tab, where each command shows its key, and a Shortcuts tab. <kbd>tab</kbd> switches between them, and <kbd>esc</kbd> closes Help and returns to Home or the session. Help, <code>/usage</code> and <code>/doctor</code> scroll at any window size:</p>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><kbd>up</kbd> <kbd>down</kbd></td><td>Scroll by a line</td></tr>
+<tr><td><kbd>page up</kbd> <kbd>page down</kbd></td><td>Scroll by a page</td></tr>
+<tr><td><kbd>home</kbd> <kbd>end</kbd></td><td>Start or end</td></tr>
+</tbody></table></div>
+<p>In <code>/loaders</code>, the arrow keys move between loaders, and <kbd>home</kbd> and <kbd>end</kbd> go to the first or last.</p>
 <h2 id="find">In the search</h2>
 <div class="scroll"><table>
 <thead><tr><th>Key</th><th>What it does</th></tr></thead>

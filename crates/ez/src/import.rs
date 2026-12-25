@@ -11,6 +11,8 @@ use ez_skills::{find_skills, skill_folders, split_head};
 use ez_tui::commands::find_slash;
 use ez_tui::kit::tilde;
 
+use crate::output;
+
 /// Where tools keep slash commands as Markdown files: below a project's folder, and below the user's home.
 const PROJECT: [(&str, &str); 4] = [
     ("Claude Code", ".claude/commands"),
@@ -88,7 +90,7 @@ struct Found {
 /// Shows what other tools have, and imports it when `consent` allows.
 pub fn import(places: &Places, consent: Consent) -> anyhow::Result<()> {
     let found = find(places);
-    print!("{}", visible_text(&report(&found, &places.cwd)));
+    output::text(&visible_text(&report(&found, &places.cwd)))?;
     let count = match found.items.len() {
         0 => return Ok(()),
         1 => "1 command".to_owned(),
@@ -100,7 +102,7 @@ pub fn import(places: &Places, consent: Consent) -> anyhow::Result<()> {
             bail!("nothing was imported; add --yes to import without a question")
         }
         Consent::Ask if !agrees(&count)? => {
-            println!("Nothing was imported.");
+            output::line("Nothing was imported.")?;
             return Ok(());
         }
         Consent::Ask | Consent::Given => {}
@@ -108,13 +110,13 @@ pub fn import(places: &Places, consent: Consent) -> anyhow::Result<()> {
     for item in &found.items {
         write(item).with_context(|| format!("cannot write {}", item.folder.display()))?;
     }
-    println!("{count} imported. In ez, type / to see them.");
+    output::line(&format!("{count} imported. In ez, type / to see them."))?;
     Ok(())
 }
 
 fn agrees(count: &str) -> std::io::Result<bool> {
-    print!("\nImport {count}? [y/N] ");
-    std::io::stdout().flush()?;
+    output::text(&format!("\nImport {count}? [y/N] "))?;
+    output::flush()?;
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer)?;
     Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))

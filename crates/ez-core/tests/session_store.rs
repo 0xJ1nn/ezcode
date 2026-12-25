@@ -58,6 +58,102 @@ fn a_log_is_read_again_only_after_it_was_written_to() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+fn spaced(event: &Event) -> String {
+    let Ok(value) = serde_json::to_value(event) else {
+        return String::new();
+    };
+    let Ok(pretty) = serde_json::to_string_pretty(&value) else {
+        return String::new();
+    };
+    pretty
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn a_log_with_spaced_json_is_still_summarized() {
+    let dir = folder("spaced");
+    let store = SessionStore::open(&dir);
+    assert!(store.is_ok());
+    let Ok(store) = store else { return };
+    let events = [
+        Event::SessionStarted {
+            session_id: "s-1".to_owned(),
+            cwd: "/work/here".to_owned(),
+            model: ModelId {
+                provider: "fake".to_owned(),
+                id: "scripted".to_owned(),
+            },
+            at: "2026-01-02T03:04:05Z".to_owned(),
+        },
+        said("first line\nsecond line"),
+        Event::ModelSwitched {
+            session_id: "s-1".to_owned(),
+            model: ModelId {
+                provider: "other".to_owned(),
+                id: "model".to_owned(),
+            },
+        },
+        Event::MessageDelta {
+            session_id: "s-1".to_owned(),
+            message_id: "m-1".to_owned(),
+            text: "ignored".to_owned(),
+        },
+        said("second"),
+    ];
+    let text: String = events.iter().map(|event| format!("{}\n", spaced(event))).collect();
+    assert!(text.contains("\"type\": \"session.started\""), "{text}");
+    assert!(std::fs::write(store.log_path("s-1"), text).is_ok());
+    let listed = store.list();
+    let saved = listed.first();
+    assert_eq!(saved.map(|summary| summary.id.as_str()), Some("s-1"));
+    assert_eq!(saved.map(|summary| summary.title.as_str()), Some("first line"));
+    assert_eq!(saved.map(|summary| summary.cwd.as_str()), Some("/work/here"));
+    assert_eq!(saved.map(|summary| summary.model.as_str()), Some("other/model"));
+    assert_eq!(
+        saved.map(|summary| summary.started_at.as_str()),
+        Some("2026-01-02T03:04:05Z")
+    );
+    assert_eq!(saved.map(|summary| summary.turns), Some(2));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn session_ids_cannot_leave_the_sessions_folder() {
+    let dir = folder("ids");
+    let store = SessionStore::open(&dir);
+    assert!(store.is_ok());
+    let Some(store) = store.ok() else { return };
+    for bad in [
+        "",
+        ".",
+        "..",
+        "../escape",
+        "/tmp/escape",
+        "a/b",
+        "a\\b",
+        ".hidden",
+        "a..b",
+    ] {
+        let open = store.open_log(bad).err().map(|error| error.to_string());
+        let load = store.load(bad).err().map(|error| error.to_string());
+        let delete = store.delete(bad).err().map(|error| error.to_string());
+        let fork = store.fork(bad, "target").err().map(|error| error.to_string());
+        let fork_target = store.fork("source", bad).err().map(|error| error.to_string());
+        for said in [open, load, delete, fork, fork_target].into_iter().flatten() {
+            assert!(said.contains("invalid session id"), "{bad:?}: {said}");
+        }
+    }
+    for good in ["s-1", "session_2", "has.dot"] {
+        assert!(store.open_log(good).is_ok(), "{good}");
+        assert!(store.load(good).is_ok_and(|events| events.is_empty()), "{good}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[tokio::test]
 async fn a_session_that_cannot_be_saved_says_so_once_and_goes_on() {
     let dir = folder("full");

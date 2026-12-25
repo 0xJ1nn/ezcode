@@ -4,8 +4,11 @@ pub mod actions;
 mod answers;
 mod diff;
 mod find;
+mod keys;
 mod leaving;
+mod pages;
 mod pointer;
+mod queue;
 
 pub use actions::osc52_sequence;
 pub use pointer::handle_mouse;
@@ -18,10 +21,10 @@ use ez_core::images::{is_image, mention, words};
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt};
 use crate::input::find::handle_find_key;
-use crate::input::leaving::{handle_escape, handle_interrupt, handle_quit_key};
+use crate::input::leaving::{handle_escape, handle_quit_key};
 use crate::modes::MODES;
 use crate::prompt::{self, files, slash};
-use crate::store::{AppState, Screen, Send, SessionAction, UiAction};
+use crate::store::{AppState, Screen, Send, SessionAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -36,14 +39,17 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if handle_mode_menu(state, key) {
         return;
     }
+    if queue::handle_queue_key(state, key) {
+        return;
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
-        handle_control_key(state, key);
+        keys::handle_control_key(state, key);
         return;
     }
     if key.modifiers.contains(KeyModifiers::ALT) {
         // The Sessions screen has its own use for some of these.
         if state.screen != Screen::Sessions || !handle_session_alt(state, key) {
-            handle_alt_key(state, key);
+            keys::handle_alt_key(state, key);
         }
         return;
     }
@@ -51,6 +57,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         return;
     }
     if state.screen == Screen::Diff && diff::handle_diff_key(state, key) {
+        return;
+    }
+    if pages::handle_page_key(state, key) {
         return;
     }
     if handle_slash_key(state, key) || handle_file_key(state, key) {
@@ -78,6 +87,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Backspace => {
             if is_text_filter_screen(state) {
                 state.query.pop();
+                if state.screen == Screen::Keys {
+                    state.page_scroll = 0;
+                }
             } else {
                 state.backspace_input();
             }
@@ -113,63 +125,6 @@ fn handle_mode_menu(state: &mut AppState, key: KeyEvent) -> bool {
         }
     }
     true
-}
-
-fn handle_control_key(state: &mut AppState, key: KeyEvent) {
-    match key.code {
-        KeyCode::Char('c') => handle_interrupt(state),
-        KeyCode::Char('p') => state.run_command(CommandId::Palette),
-        KeyCode::Char('s') => state.run_command(CommandId::Sessions),
-        KeyCode::Char('n') => state.run_command(CommandId::NewSession),
-        KeyCode::Char('f') => state.run_command(CommandId::Find),
-        KeyCode::Char('j') => state.insert_input("\n"),
-        KeyCode::Char('a') => state.view.input_cursor = 0,
-        KeyCode::Char('e') => state.view.input_cursor = state.view.input.chars().count(),
-        KeyCode::Char('w') => state.delete_word_back(),
-        KeyCode::Char('u') => state.clear_input(),
-        KeyCode::Char('g') => send_other(state, Send::SteerNow),
-        KeyCode::Char('v') if prompt_screen(state.screen) => state.pending_actions.push(UiAction::PasteImage),
-        _ => {}
-    }
-}
-
-fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
-    let command = match key.code {
-        KeyCode::Char('p') => CommandId::Models,
-        KeyCode::Char('b') => CommandId::ToggleLeft,
-        KeyCode::Char('c') => CommandId::Compact,
-        KeyCode::Char('k') => CommandId::Commit,
-        KeyCode::Char('v') => CommandId::Diff,
-        KeyCode::Char('s') => CommandId::ToggleRight,
-        KeyCode::Char('u') => CommandId::Usage,
-        KeyCode::Char('x') => CommandId::Context,
-        KeyCode::Char('g') => CommandId::Loaders,
-        KeyCode::Char('d') => CommandId::Doctor,
-        KeyCode::Char('o') => CommandId::Setup,
-        KeyCode::Char('h') => CommandId::Home,
-        KeyCode::Char('l') => CommandId::Login,
-        KeyCode::Char('t') => CommandId::Effort,
-        KeyCode::Char(',') => CommandId::Settings,
-        KeyCode::Enter => {
-            send_other(state, Send::by_choice(state.while_working)[1]);
-            return;
-        }
-        _ => return,
-    };
-    state.run_command(command);
-}
-
-/// Sends what is written in another way than Enter does. With nothing written, it is the first queued
-/// message that goes.
-fn send_other(state: &mut AppState, how: Send) {
-    if !prompt_screen(state.screen) {
-        return;
-    }
-    if state.view.input.trim().is_empty() {
-        state.push_queued(0, how);
-    } else {
-        handle_enter(state, how);
-    }
 }
 
 fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
@@ -251,6 +206,7 @@ fn run_backtab(state: &mut AppState) {
     if state.screen == Screen::Keys {
         state.tab = (state.tab + 1) % 2;
         state.query.clear();
+        state.page_scroll = 0;
         return;
     }
     state.run_command(CommandId::CycleMode);
@@ -282,11 +238,11 @@ fn handle_down(state: &mut AppState) {
     state.selected = state.selected.saturating_add(1);
 }
 
-fn prompt_screen(screen: Screen) -> bool {
+pub(super) fn prompt_screen(screen: Screen) -> bool {
     matches!(screen, Screen::Session | Screen::Home | Screen::QuickStart)
 }
 
-fn handle_enter(state: &mut AppState, how: Send) {
+pub(super) fn handle_enter(state: &mut AppState, how: Send) {
     if state.screen == Screen::Palette {
         let filtered = crate::commands::filter_commands(&state.query);
         if let Some(cmd) = filtered.get(state.selected) {
@@ -347,13 +303,22 @@ fn search(state: &mut AppState, text: &str) {
         state.tab = 1;
         state.selected = 0;
     }
+    if state.screen == Screen::Keys {
+        state.page_scroll = 0;
+    }
     state.query.push_str(text);
 }
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
 pub fn handle_paste(state: &mut AppState, text: &str) {
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
-    if state.screen == Screen::Quit || (state.screen == Screen::Keys && state.tab != 0) {
+    if state.view.queued.is_empty() {
+        state.queue_focus = None;
+    }
+    if state.screen == Screen::Quit
+        || (state.screen == Screen::Keys && state.tab != 0)
+        || (state.screen == Screen::Session && state.queue_focus.is_some())
+    {
         return;
     }
     if state.screen == Screen::Login && state.login_editing {

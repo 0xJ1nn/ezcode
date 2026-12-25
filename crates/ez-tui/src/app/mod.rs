@@ -2,20 +2,17 @@
 
 mod lean;
 mod pace;
+mod signals;
+mod terminal;
 mod wake;
 
+use std::future::Future;
 use std::io::{self, BufWriter, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use crossterm::event::{
-    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event as TermEvent,
-    MouseEventKind,
-};
-use crossterm::terminal::{
-    BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
-    enable_raw_mode,
-};
+use crossterm::event::{EnableBracketedPaste, EnableMouseCapture, Event as TermEvent, MouseEventKind};
+use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode};
 use crossterm::{execute, queue};
 use ez_core::images::mention;
 use ratatui::Terminal;
@@ -28,6 +25,8 @@ use crate::input::{handle_key, handle_mouse, osc52_sequence};
 use crate::screens::recap::format_exit_recap;
 use crate::screens::render;
 use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
+pub use signals::TuiEnd;
+use terminal::TerminalGuard;
 
 /// Room for a whole frame, so the terminal gets it in one piece.
 const FRAME_BYTES: usize = 256 * 1024;
@@ -43,38 +42,60 @@ pub struct TuiBridge {
 }
 
 /// Runs the full-screen TUI connected to a live session worker via [`TuiBridge`].
-pub fn run_tui_with_bridge(state: &mut AppState, bridge: TuiBridge, enable_mouse: bool) -> io::Result<String> {
+pub fn run_tui_with_bridge(state: &mut AppState, bridge: TuiBridge, enable_mouse: bool) -> io::Result<TuiEnd> {
+    run_tui_with_bridge_on_signal(state, bridge, enable_mouse, signals::end_signals())
+}
+
+/// Runs the TUI until it quits or `signal` yields the number of a signal that ends it.
+pub fn run_tui_with_bridge_on_signal<F>(
+    state: &mut AppState,
+    bridge: TuiBridge,
+    enable_mouse: bool,
+    signal: F,
+) -> io::Result<TuiEnd>
+where
+    F: Future<Output = i32> + Send + 'static,
+{
     enable_raw_mode()?;
+    let mouse_on = enable_mouse && state.mouse_enabled;
+    let guard = TerminalGuard::new(mouse_on);
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
-    let mouse_on = enable_mouse && state.mouse_enabled;
     if mouse_on {
         execute!(stdout, EnableMouseCapture)?;
     }
     let backend = Lean::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
     let mut terminal = Terminal::new(backend)?;
     let started = Instant::now();
-    let result = event_loop(&mut terminal, state, bridge, started);
-    if mouse_on {
-        let _ = execute!(terminal.backend_mut(), DisableMouseCapture);
+    let result = event_loop(&mut terminal, state, bridge, started, signal);
+    drop(terminal);
+    drop(guard);
+    match result? {
+        None => Ok(TuiEnd::Quit(format_exit_recap(state))),
+        Some(number) => Ok(TuiEnd::Signal(number)),
     }
-    let _ = execute!(terminal.backend_mut(), DisableBracketedPaste);
-    let _ = disable_raw_mode();
-    let _ = execute!(terminal.backend_mut(), LeaveAlternateScreen);
-    let _ = terminal.show_cursor();
-    result?;
-    Ok(format_exit_recap(state))
 }
 
-fn event_loop(terminal: &mut Term, state: &mut AppState, bridge: TuiBridge, started: Instant) -> io::Result<()> {
-    let wakes = listen(bridge.updates)?;
+fn event_loop<F>(
+    terminal: &mut Term,
+    state: &mut AppState,
+    bridge: TuiBridge,
+    started: Instant,
+    signal: F,
+) -> io::Result<Option<i32>>
+where
+    F: Future<Output = i32> + Send + 'static,
+{
+    let wakes = listen(bridge.updates, signal)?;
     let mut shown = ShownToast::default();
     let mut pace = Pace::default();
-    let mut held = None;
+    let mut held: Option<Wake> = None;
     loop {
         state.tick_ms = started.elapsed().as_millis() as u64;
         state.now_unix = ez_core::clock::unix_secs();
-        take_in(state, &wakes, &mut held, &mut pace)?;
+        if let Some(number) = take_in(state, &wakes, &mut held, &mut pace, &bridge.actions)? {
+            return Ok(Some(number));
+        }
         state.keep_drafts();
         flush_actions(state, &bridge.actions);
         if shown.expire(state) {
@@ -86,14 +107,14 @@ fn event_loop(terminal: &mut Term, state: &mut AppState, bridge: TuiBridge, star
             pace.drawn(state);
         }
         if state.should_quit {
-            return Ok(());
+            return Ok(None);
         }
         if held.is_none() {
             let wait = pace.wait_ms(state).min(shown.left_ms(state));
             held = match wakes.recv_timeout(Duration::from_millis(wait)) {
                 Ok(wake) => Some(wake),
                 Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(RecvTimeoutError::Disconnected) => return Ok(None),
             };
         }
     }
@@ -110,11 +131,17 @@ fn draw(terminal: &mut Term, state: &mut AppState) -> io::Result<()> {
 }
 
 /// Takes in everything that waits, up to the first thing that needs a fresh frame.
-fn take_in(state: &mut AppState, wakes: &Receiver<Wake>, held: &mut Option<Wake>, pace: &mut Pace) -> io::Result<()> {
+fn take_in(
+    state: &mut AppState,
+    wakes: &Receiver<Wake>,
+    held: &mut Option<Wake>,
+    pace: &mut Pace,
+    actions: &mpsc::UnboundedSender<UiAction>,
+) -> io::Result<Option<i32>> {
     while let Some(wake) = held.take().or_else(|| wakes.try_recv().ok()) {
         if pace.behind() && wake.needs_fresh_frame() {
             *held = Some(wake);
-            return Ok(());
+            return Ok(None);
         }
         match wake {
             Wake::Host(update) => {
@@ -126,10 +153,19 @@ fn take_in(state: &mut AppState, wakes: &Receiver<Wake>, held: &mut Option<Wake>
                     pace.input();
                 }
             }
-            Wake::Lost(error) => return Err(error),
+            Wake::Lost(error) => {
+                state.keep_drafts();
+                flush_actions(state, actions);
+                return Err(error);
+            }
+            Wake::Signal(number) => {
+                state.keep_drafts();
+                flush_actions(state, actions);
+                return Ok(Some(number));
+            }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Handles one terminal event and says whether it can have changed the screen.
@@ -196,6 +232,9 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
         UiUpdate::Queue(id, queue) => {
             if let Some(view) = state.session_mut(&id) {
                 view.queued = queue;
+            }
+            if state.view.queued.is_empty() {
+                state.queue_focus = None;
             }
         }
         UiUpdate::Mode(id, mode) => {
@@ -270,5 +309,43 @@ fn flush_actions(state: &mut AppState, tx: &mpsc::UnboundedSender<UiAction>) {
             let _ = io::stdout().flush();
         }
         let _ = tx.send(action);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use ez_protocol::ModelId;
+
+    use super::*;
+    use crate::store::Screen;
+
+    #[test]
+    fn a_signal_hands_over_an_unsent_draft() {
+        let (actions, mut taken) = mpsc::unbounded_channel();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let model = ModelId {
+            provider: "fake".to_owned(),
+            id: "scripted".to_owned(),
+        };
+        let mut state = AppState::new(Screen::Session, "/work", model);
+        let id = state.view.id.clone();
+        assert!(
+            tx.send(Wake::Term(Event::Key(KeyEvent::new(
+                KeyCode::Char('h'),
+                KeyModifiers::NONE,
+            ))))
+            .is_ok()
+        );
+        assert!(tx.send(Wake::Signal(15)).is_ok());
+        let mut held = None;
+        let mut pace = Pace::default();
+        let result = take_in(&mut state, &rx, &mut held, &mut pace, &actions);
+        assert!(matches!(result, Ok(Some(15))), "{result:?}");
+        let action = taken.try_recv();
+        assert!(
+            matches!(action, Ok(UiAction::Draft(ref got_id, ref text)) if *got_id == id && text == "h"),
+            "{action:?}"
+        );
     }
 }

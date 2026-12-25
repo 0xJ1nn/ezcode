@@ -25,7 +25,7 @@ impl AppState {
             return self.quit();
         }
         self.leaving = self.leaving_choices()[0];
-        self.screen = Screen::Quit;
+        self.open_screen(Screen::Quit);
     }
 
     /// What there is to choose from. The first choice never stops work.
@@ -56,7 +56,7 @@ impl AppState {
                 self.stop_running();
                 self.quit();
             }
-            Leaving::Stay => self.screen = Screen::Session,
+            Leaving::Stay => self.go_back(),
         }
     }
 

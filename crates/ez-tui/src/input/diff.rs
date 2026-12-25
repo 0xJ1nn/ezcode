@@ -64,7 +64,7 @@ fn send_back(state: &mut AppState) {
     let Some(path) = state.view.changes.current().map(|entry| entry.file.path.clone()) else {
         return;
     };
-    state.screen = Screen::Session;
+    state.open_screen(Screen::Session);
     let space = if state.view.input.is_empty() || state.view.input.ends_with(char::is_whitespace) {
         ""
     } else {

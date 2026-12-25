@@ -11,6 +11,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
 use crate::kit::{clip, fill, put_str, spin_glyph};
+use crate::prompt::wrap::cells;
 use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
@@ -133,7 +134,7 @@ fn view(state: &AppState) -> Vec<Tab> {
             Tab {
                 index,
                 id: open.id.clone(),
-                len: open.title.chars().count() as u16,
+                len: cells(&open.title) as u16,
                 text: open.title.clone(),
                 cur: index == current,
                 n: index + 1,
@@ -186,7 +187,7 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
     for tab in &mut tabs {
         let limit = if tab.cur { 28 } else { max };
         tab.text = clip(&tab.text, limit);
-        tab.len = tab.text.chars().count() as u16;
+        tab.len = cells(&tab.text) as u16;
     }
     fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.canvas());
     let mut cx = x + 2;
@@ -228,7 +229,7 @@ fn layout_width(style: &dyn TabLook, tabs: &[Tab], max: usize, gap: u16) -> usiz
         .map(|tab| {
             let limit = if tab.cur { 28 } else { max };
             let text = clip(&tab.text, limit);
-            let len = text.chars().count() as u16;
+            let len = cells(&text) as u16;
             let sized = Tab {
                 text,
                 len,
