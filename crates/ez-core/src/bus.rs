@@ -10,7 +10,8 @@ type Reader = Box<dyn FnMut(&Event) -> bool + Send>;
 /// Publishes `ez-protocol` events to all attached surfaces.
 ///
 /// A reader is called while the event is published. What a session does next, such as asking a
-/// question, therefore always reaches the reader after the events before it.
+/// question, therefore always reaches the reader after the events before it. For the same reason a
+/// reader must not publish or add readers itself: it would wait for its own end.
 #[derive(Clone, Default)]
 pub struct EventBus {
     readers: Arc<Mutex<Vec<Reader>>>,

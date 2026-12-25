@@ -128,3 +128,72 @@ async fn looking_at_a_repository_starts_none_of_its_programs() {
         assert!(!mark.exists(), "{input} started a program");
     }
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelling_a_commit_ends_its_hooks_and_their_children() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("git-cancel-group");
+    init_repo(&dir);
+    dir.file("a.txt", "one\n");
+    run_cmd(&dir.path, &["add", "a.txt"]);
+    let grandchild = dir.path.join("grandchild.txt");
+    let hook = dir.file(
+        ".git/hooks/pre-commit",
+        format!("#!/bin/sh\nsleep 30 &\necho $! > '{}'\nwait\n", grandchild.display()),
+    );
+    let _ = std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755));
+
+    let ctx = context(&dir.path);
+    let cancel = ctx.cancel.clone();
+    let call = tokio::spawn({
+        let ctx = ctx.clone();
+        async move {
+            GitTool
+                .run(json!({ "action": "commit", "message": "cancelled" }), &ctx)
+                .await
+        }
+    });
+    let pid = wait_for_pid(&grandchild).await;
+    cancel.cancel();
+    let result = call.await;
+    assert!(
+        matches!(result, Ok(ez_protocol::ToolResult::Error { ref message }) if message == "the call was cancelled"),
+        "{result:?}"
+    );
+    await_gone(pid).await;
+}
+
+#[cfg(unix)]
+async fn wait_for_pid(path: &Path) -> u32 {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Ok(text) = tokio::fs::read_to_string(path).await
+            && let Ok(pid) = text.trim().parse::<u32>()
+        {
+            return pid;
+        }
+        assert!(Instant::now() < deadline, "no process id in {}", path.display());
+        tokio::task::yield_now().await;
+    }
+}
+
+#[cfg(unix)]
+async fn await_gone(pid: u32) {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let state = tokio::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .await;
+        // One that nobody has reaped yet is gone as well.
+        let gone = |state: String| state.trim().is_empty() || state.starts_with('Z');
+        if state.is_ok_and(|state| gone(String::from_utf8_lossy(&state.stdout).into_owned())) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "process {pid} is still running");
+        tokio::task::yield_now().await;
+    }
+}

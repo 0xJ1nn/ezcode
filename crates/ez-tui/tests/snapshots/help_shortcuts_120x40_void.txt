@@ -24,7 +24,7 @@
 │         │ !         a shell command of yours                                                               │          
 │         │                                                                                                  │          
 │         │ leaving                                                                                          │          
-│         │ ^c        clear, then stop, then quit                                                            │          
+│         │ ^c        clear the prompt, stop a turn, or press twice to leave                                 │          
 │         │                                                                                                  │          
 │         │                                                                                                  │          
 │         │                                                                                                  │          

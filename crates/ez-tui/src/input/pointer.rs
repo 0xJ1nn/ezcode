@@ -213,7 +213,11 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     match target {
-        "key:latest" => state.view.scroll = 0,
+        // The error in the header leads here from every screen.
+        "key:latest" => {
+            state.screen = Screen::Session;
+            state.view.scroll = 0;
+        }
         "key:back" => state.screen = Screen::Session,
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),

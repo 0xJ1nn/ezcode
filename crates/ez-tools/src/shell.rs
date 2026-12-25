@@ -4,10 +4,12 @@ use crate::command_run::{Job, run};
 use crate::project;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
-use ez_sandbox::{Fence, Proxy};
+use ez_sandbox::{AskSite, Fence, Proxy};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
+use std::future::Future;
+use std::io;
 use std::time::Duration;
 
 /// The timeout a command gets when the call names none, in seconds.
@@ -53,6 +55,14 @@ impl Tool for ShellTool {
 }
 
 async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
+    shell_with_proxy(input, ctx, Proxy::start).await
+}
+
+async fn shell_with_proxy<F: Future<Output = io::Result<Proxy>> + Send>(
+    input: Value,
+    ctx: &Context,
+    start_proxy: impl FnOnce(AskSite) -> F,
+) -> Result<String, String> {
     let ShellInput {
         command,
         timeout_seconds,
@@ -71,9 +81,13 @@ async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
     project::check_cancelled(ctx)?;
     // The pty library runs in the home directory when the one it is given is missing.
     let root = project::root(ctx).await?;
-    // The proxy lives as long as the command.
+    // The proxy lives as long as the command, and it must exist before anything runs.
     let proxy = match (&ctx.fence, &ctx.sites) {
-        (Some(_), Some(sites)) => Proxy::start(sites.counted()).await.ok(),
+        (Some(_), Some(sites)) => Some(
+            start_proxy(sites.counted())
+                .await
+                .map_err(|error| format!("cannot start the sandbox network proxy: {error}"))?,
+        ),
         _ => None,
     };
     let fence = ctx.fence.clone().map(|fence| Fence {
@@ -129,4 +143,51 @@ fn hit_the_fence(text: &str) -> bool {
     ]
     .iter()
     .any(|sign| text.contains(sign))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::environment::Environment;
+    use crate::sites::Sites;
+    use crate::tool::ClosedFiles;
+    use serde_json::json;
+    use std::sync::Arc;
+    use tokio_util::sync::CancellationToken;
+
+    #[tokio::test]
+    async fn a_failed_proxy_start_returns_an_error_and_runs_nothing() {
+        let dir = std::env::temp_dir().join(format!("ez-tools-proxy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let marker = dir.join("ran.txt");
+        let ctx = Context {
+            cwd: dir.clone(),
+            cancel: CancellationToken::new(),
+            env: Environment::current(),
+            readable: Vec::new(),
+            closed: ClosedFiles::default(),
+            fence: Some(Fence {
+                root: dir.clone(),
+                home: dir.join("home"),
+                readable: Vec::new(),
+                temporary: Vec::new(),
+                closed: Vec::new(),
+                proxy: None,
+            }),
+            sites: Some(Sites::new(Arc::new(|_| Box::pin(async { true })))),
+        };
+        let command = format!("touch '{}'", marker.display());
+        let result = shell_with_proxy(json!({ "command": command }), &ctx, |_| async {
+            Err(io::Error::other("no port available"))
+        })
+        .await;
+        assert_eq!(
+            result.as_ref().err().map(String::as_str),
+            Some("cannot start the sandbox network proxy: no port available"),
+            "{result:?}"
+        );
+        assert!(!marker.exists(), "the command ran without its proxy");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -21,7 +21,9 @@ use serde_json::Value;
 pub struct BuiltinTools {
     env: Environment,
     web: WebTool,
+    all_skills: Vec<Skill>,
     skill: SkillTool,
+    user_skill: SkillTool,
 }
 
 impl BuiltinTools {
@@ -30,13 +32,15 @@ impl BuiltinTools {
         Self {
             env,
             web: WebTool::default(),
-            skill: SkillTool::new(skills),
+            user_skill: SkillTool::for_user(skills.clone()),
+            skill: SkillTool::new(skills.clone()),
+            all_skills: skills,
         }
     }
 
     /// The skills a session can open.
     pub fn skills(&self) -> &[Skill] {
-        self.skill.skills()
+        &self.all_skills
     }
 }
 
@@ -53,7 +57,7 @@ impl ToolExecutor for BuiltinTools {
         ];
         #[cfg(unix)]
         specs.push(spec_for(&ShellTool));
-        // A tool that opens nothing would only cost tokens.
+        // Also with skills only the user may open: the conversation then holds calls of this tool.
         if !self.skills().is_empty() {
             specs.push(spec_for(&self.skill));
         }
@@ -67,6 +71,7 @@ impl ToolExecutor for BuiltinTools {
             rules,
             fenced,
             sites,
+            from_user,
         } = place;
         let readable: Vec<PathBuf> = self.skills().iter().map(|skill| skill.folder.clone()).collect();
         let fence = fenced.then(|| {
@@ -104,7 +109,13 @@ impl ToolExecutor for BuiltinTools {
             "git" => GitTool.run(input, &ctx).await,
             "web" => self.web.run(input, &ctx).await,
             "todo" => TodoTool.run(input, &ctx).await,
-            "skill" => self.skill.run(input, &ctx).await,
+            "skill" => {
+                if from_user {
+                    self.user_skill.run(input, &ctx).await
+                } else {
+                    self.skill.run(input, &ctx).await
+                }
+            }
             #[cfg(unix)]
             "shell" => ShellTool.run(input, &ctx).await,
             other => ToolResult::Error {
@@ -119,5 +130,66 @@ fn spec_for<T: Tool>(tool: &T) -> ToolSpec {
         name: tool.name().to_owned(),
         description: tool.description().to_owned(),
         input_schema: tool.input_schema(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BuiltinTools;
+    use ez_core::{CallPlace, PermissionRules, SiteDesk, ToolExecutor};
+    use ez_protocol::ToolResult;
+    use ez_skills::Skill;
+    use ez_tools::Environment;
+    use serde_json::json;
+
+    fn place(from_user: bool) -> CallPlace {
+        CallPlace {
+            cwd: std::env::temp_dir(),
+            cancel: tokio_util::sync::CancellationToken::new(),
+            rules: PermissionRules::default(),
+            fenced: false,
+            sites: SiteDesk::closed(),
+            from_user,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_user_skill_opens_for_the_user_and_not_for_the_model() {
+        let nowhere = std::env::temp_dir().join(format!("ez-no-skill-{}", std::process::id()));
+        let skills = [
+            Skill {
+                name: "a".to_owned(),
+                description: "First.".to_owned(),
+                folder: nowhere.clone(),
+                user_only: false,
+            },
+            Skill {
+                name: "b".to_owned(),
+                description: "Second.".to_owned(),
+                folder: nowhere.clone(),
+                user_only: true,
+            },
+        ];
+        let tools = BuiltinTools::new(skills.to_vec(), Environment::current());
+        assert_eq!(tools.skills().len(), 2);
+        assert!(tools.specs().iter().any(|spec| spec.name == "skill"));
+        let model = tools.execute("skill", json!({ "name": "b" }), place(false)).await;
+        let missing = tools.execute("skill", json!({ "name": "nope" }), place(false)).await;
+        assert_eq!(
+            model,
+            ToolResult::Error {
+                message: "there is no skill b; there are: a".to_owned()
+            }
+        );
+        assert_eq!(
+            missing,
+            ToolResult::Error {
+                message: "there is no skill nope; there are: a".to_owned()
+            }
+        );
+        assert!(matches!(
+            tools.execute("skill", json!({ "name": "b" }), place(true)).await,
+            ToolResult::Error { message } if message.contains("cannot read the skill b")
+        ));
     }
 }
