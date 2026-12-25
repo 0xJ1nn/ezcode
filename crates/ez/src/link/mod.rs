@@ -23,6 +23,7 @@ use tokio::sync::mpsc;
 use crate::clipboard::{copy, save_image};
 use crate::commands::collect_doctor_rows;
 use crate::host::{Host, Msg, Start, Updates};
+use crate::saved_keys::remember_key;
 
 /// How long a window that closes waits to hand over what it still has.
 const LAST_WORDS: Duration = Duration::from_secs(2);
@@ -54,16 +55,7 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
                     let link = Arc::clone(&link);
                     std::thread::spawn(move || {
                         if save_key(&provider, &key, &updates) {
-                            let mut rows = collect_doctor_rows(&cwd);
-                            // The config may not name a new provider yet, as the host writes it at the same time.
-                            if !rows
-                                .iter()
-                                .any(|(group, name, ..)| group == "models" && *name == provider)
-                            {
-                                let detail = "configured".to_owned();
-                                rows.push(("models".to_owned(), provider, "pass", detail));
-                            }
-                            let _ = updates.send(UiUpdate::DoctorRows(rows));
+                            check_up(&cwd, &updates);
                             link.pass(UiAction::RerunDoctor);
                         }
                     })
@@ -101,11 +93,12 @@ fn check_up(cwd: &Path, updates: &Updates) {
 /// Puts a key into the keychain, which asks the user in front of this window.
 fn save_key(provider: &str, key: &str, updates: &Updates) -> bool {
     let (text, sub, error) = match KeychainStore.set(provider, key) {
-        Ok(()) => (
-            format!("saved {provider} key"),
-            "stored in OS keychain".to_owned(),
-            false,
-        ),
+        Ok(()) => {
+            // Without the note the key still works. Only the list of providers may not show it.
+            let _ = remember_key(provider);
+            let sub = "stored in OS keychain".to_owned();
+            (format!("saved {provider} key"), sub, false)
+        }
         Err(SecretError::Backend { message, .. }) => (format!("{provider} key not saved"), message, true),
     };
     let sub = Some(sub);

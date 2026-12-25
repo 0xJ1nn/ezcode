@@ -46,7 +46,7 @@ pub(crate) const HELP_GENERAL: &str = "ez — open-source AI coding CLI built in
 pub(crate) const HELP_DOCTOR: &str =
     "Usage:\n  ez doctor\n\nCheck terminal, config, keychain, git, and provider keys. Exits 1 if any row fails.\n";
 /// Help for `ez setup`.
-pub(crate) const HELP_SETUP: &str = "Usage:\n  ez setup [options]\n\nOpen the guided setup screen at its first step, Provider: provider, model, look, permissions, motion. Needs a terminal.\n";
+pub(crate) const HELP_SETUP: &str = "Usage:\n  ez setup [options]\n\nOpen the guided setup screen at its first step. The steps are Provider, Model, Look, Permissions and Motion. Needs a terminal.\n";
 /// Help for `ez import`.
 pub(crate) const HELP_IMPORT: &str = "Usage:\n  ez import [--dry-run] [--yes]\n\nBring slash commands from Claude Code, Codex, opencode and Cursor over as ez skills.\n--dry-run lists them without writing; --yes imports without asking.\n";
 /// Help for `ez update`.

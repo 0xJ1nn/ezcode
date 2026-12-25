@@ -98,15 +98,22 @@ impl Catalog {
                     .map(|(key, _)| key.clone()),
             )
             .collect();
+        let mut listed = self.entries.iter().filter(|(_, entry)| local(&entry.provider));
+        let is_known = listed.all(|(key, entry)| fresh.entries.get(key) == Some(entry))
+            && fresh.entries.iter().all(|(key, entry)| {
+                let known = self.entries.get(key);
+                known == Some(entry) || (known.is_some() && !local(&entry.provider))
+            });
+        // Every window asks as it opens. There are thousands of entries, so they are only copied for a change.
+        if is_known && configured == *self.configured {
+            return false;
+        }
         let mut next = (*self.entries).clone();
         next.retain(|_, entry| !local(&entry.provider));
         for (key, entry) in fresh.entries.iter() {
             if local(&entry.provider) || !next.contains_key(key) {
                 next.insert(key.clone(), entry.clone());
             }
-        }
-        if next == *self.entries && configured == *self.configured {
-            return false;
         }
         if let Some(path) = cache_path {
             let entries: Vec<_> = next

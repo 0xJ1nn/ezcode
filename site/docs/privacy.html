@@ -48,6 +48,7 @@
 <tbody>
 <tr><td><code>~/.local/state/ezcode/sessions</code></td><td>Your sessions as JSONL, including attached images, with copies of changed files for rewind</td></tr>
 <tr><td><code>~/.local/state/ezcode/sessions/shadow</code></td><td>A git repository for each project, named <code>&lt;hash&gt;.git</code>, with copies of the project's files. Rewind uses it to see what a command changed. Your own repository is not touched. These copies stay when you delete a session</td></tr>
+<tr><td><code>~/.local/state/ezcode/saved-keys</code></td><td>The names of the providers whose key is in your keychain, without the keys</td></tr>
 <tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its lock file, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port of its own. While a command runs in the sandbox, ez opens a temporary port on 127.0.0.1 for it, which other computers cannot reach</td></tr>
 <tr><td><code>~/.config/ezcode</code></td><td>Your configuration</td></tr>
 <tr><td><code>~/.cache/ezcode</code></td><td>The list of models in <code>catalog-4.json</code>, and your local models in <code>local.json</code></td></tr>

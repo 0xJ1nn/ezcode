@@ -13,6 +13,7 @@ use ez_tui::theme::Capabilities;
 
 use crate::model_servers::models_here;
 use crate::output;
+use crate::saved_keys::saved_keys;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
 pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, String)> {
@@ -100,7 +101,7 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
 }
 
 fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(String, String, &'static str, String)> {
-    let user: BTreeSet<String> = cfg.providers.keys().cloned().collect();
+    let user: BTreeSet<String> = cfg.providers.keys().cloned().chain(saved_keys()).collect();
     let current = (!cfg.provider.is_empty()).then(|| cfg.provider.clone());
     let mut names = BTreeSet::new();
     let cached = Catalog::load(default_catalog_cache_path().as_deref(), None);

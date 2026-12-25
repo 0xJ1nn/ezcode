@@ -307,3 +307,17 @@ fn help_lists_the_address_and_key_variable_flags() -> Result<(), String> {
     assert!(!out.contains("--api-key"), "{out}");
     Ok(())
 }
+
+#[test]
+fn doctor_shows_a_saved_key_of_a_provider_that_is_not_in_use() -> Result<(), String> {
+    let place = Place::new("saved-key");
+    place.file("bin/secret-tool", "#!/bin/sh\necho a-key\n");
+    place.file("state/ezcode/saved-keys", "anthropic\n");
+    let said = String::from_utf8_lossy(&place.ez(&["doctor"], &[])?.stdout).into_owned();
+    let row = said
+        .lines()
+        .find(|line| line.contains(" anthropic "))
+        .unwrap_or_default();
+    assert!(row.contains("configured"), "{said}");
+    Ok(())
+}

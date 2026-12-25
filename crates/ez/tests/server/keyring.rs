@@ -5,6 +5,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
+use ez_protocol::Event;
 use ez_tui::{SessionAction, UiUpdate};
 
 use crate::prompt;
@@ -17,6 +18,7 @@ fn silent_keyring(home: &Home) -> Fallible<File> {
     assert!(Command::new("mkfifo").arg(&pipe).status()?.success());
     std::fs::write(&tool, format!("#!/bin/sh\nexec cat '{}'\n", pipe.display()))?;
     std::fs::set_permissions(&tool, Permissions::from_mode(0o755))?;
+    note_key(home, "lab")?;
     // Opened both ways, since opening one end alone waits for the other.
     Ok(File::options().read(true).write(true).open(pipe)?)
 }
@@ -29,7 +31,16 @@ fn open_keyring(home: &Home) -> Fallible {
         format!("#!/bin/sh\necho \"$5\" >> '{}'\necho a-key\n", asked.display()),
     )?;
     std::fs::set_permissions(&tool, Permissions::from_mode(0o755))?;
-    Ok(())
+    note_key(home, "lab")
+}
+
+/// Notes that this provider's key is in the keyring, as saving it does.
+fn note_key(home: &Home, provider: &str) -> Fallible {
+    std::fs::create_dir_all(home.root.join("state/ezcode"))?;
+    Ok(std::fs::write(
+        home.root.join("state/ezcode/saved-keys"),
+        format!("{provider}\n"),
+    )?)
 }
 
 fn is_told_to_wait(window: &Window) -> Fallible {
@@ -106,5 +117,36 @@ fn a_server_nearby_that_needs_no_key_is_not_looked_up() -> Fallible {
         window.word()?;
     }
     assert_eq!(std::fs::read_to_string(home.root.join("asked"))?, "lab\n");
+    Ok(())
+}
+
+/// Sends a message to a server nearby that does not answer, and returns the accounts the keyring was asked for.
+fn asked_for_a_turn(home: &Home, with_key: &str) -> Fallible<String> {
+    open_keyring(home)?;
+    note_key(home, with_key)?;
+    let mut config = home.config();
+    config.provider = "quiet".to_owned();
+    config.base_url = Some("http://127.0.0.1:9/v1".to_owned());
+    std::fs::write(
+        home.root.join("config/ezcode/config.jsonc"),
+        serde_json::to_vec(&config)?,
+    )?;
+    let _server = home.server()?;
+    let mut window = home.window_with(&config)?;
+    window.tell("s-1", prompt("hello"))?;
+    window.until(|update| match update {
+        UiUpdate::Event(Event::SessionError { .. }) => Some(()),
+        _ => None,
+    })?;
+    Ok(std::fs::read_to_string(home.root.join("asked")).unwrap_or_default())
+}
+
+#[test]
+fn a_turn_asks_the_keyring_for_a_server_nearby_only_when_it_has_a_key() -> Fallible {
+    let home = Home::new("keyring-turn-none")?;
+    assert!(!asked_for_a_turn(&home, "lab")?.contains("quiet"));
+
+    let home = Home::new("keyring-turn-saved")?;
+    assert!(asked_for_a_turn(&home, "quiet")?.contains("quiet"));
     Ok(())
 }

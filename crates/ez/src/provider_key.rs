@@ -9,6 +9,7 @@ use ez_tools::Environment;
 use tokio::sync::oneshot;
 
 use crate::providers::Configured;
+use crate::saved_keys::saved_keys;
 
 /// There is no key for a provider that needs one.
 #[derive(Debug)]
@@ -34,11 +35,12 @@ impl std::error::Error for NoKey {}
 /// this can take as long as they do.
 pub(crate) async fn find_key(provider: &str, configured: &Configured, env: &Environment) -> Option<String> {
     let key_env = configured.key_env(provider);
-    // The servers ez knows on this computer take no key, unless one is present.
-    if key_env.is_none()
-        && local_address(provider).is_some()
-        && configured.address(provider).is_none_or(is_here)
+    let address = configured.address(provider).or_else(|| local_address(provider));
+    // A server nearby seldom takes a key, so the keychain stays closed unless ez has put one there.
+    if address.is_some_and(is_here)
+        && key_env.is_none()
         && KeychainStore::key_in_env_with(provider, None, |name| env.get(name)).is_none()
+        && !saved_keys().contains(provider)
     {
         return None;
     }

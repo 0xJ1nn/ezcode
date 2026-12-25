@@ -147,8 +147,10 @@ impl AppState {
         if let Some(address) = local_address(name) {
             return Some(address.to_owned());
         }
+        // The same place under a name of its own, for the other API format.
+        let listed = if name == "openai-responses" { "openai" } else { name };
         self.catalog
-            .provider(name)
+            .provider(listed)
             .and_then(|entry| entry.address.as_deref())
             .filter(|address| filled(address))
             .map(|address| address.trim().to_owned())

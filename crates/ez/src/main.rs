@@ -14,6 +14,7 @@ mod output;
 mod provider_key;
 mod providers;
 mod rewind_view;
+mod saved_keys;
 mod saved_sessions;
 #[cfg(unix)]
 mod server;
