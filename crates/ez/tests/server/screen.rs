@@ -1,7 +1,9 @@
 //! ez as a user has it: in a terminal, with a server it starts by itself.
 
 use std::collections::BTreeMap;
+use std::fs::Permissions;
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -78,6 +80,14 @@ impl Terminal {
         Ok(())
     }
 
+    /// Clicks on the first place that shows this.
+    fn click(&mut self, text: &str) -> Fallible {
+        self.shows(text)?;
+        let (row, column) = self.grid.find(text).ok_or("it is gone again")?;
+        write!(self.keys, "\u{1b}[<0;{column};{row}M\u{1b}[<0;{column};{row}m")?;
+        Ok(())
+    }
+
     /// Closes the terminal with ez still in it.
     fn close(mut self) -> Fallible {
         self.child.kill()?;
@@ -133,9 +143,18 @@ impl Grid {
     }
 
     fn text(&self) -> String {
-        let row = |row: &BTreeMap<u16, char>| (1..=120).map(|column| row.get(&column).unwrap_or(&' ')).collect();
-        self.rows.values().map(row).collect::<Vec<String>>().join("\n")
+        self.rows.values().map(line).collect::<Vec<String>>().join("\n")
     }
+
+    /// The row and column where this begins.
+    fn find(&self, text: &str) -> Option<(u16, usize)> {
+        let mut rows = self.rows.iter();
+        rows.find_map(|(row, cells)| line(cells).find(text).map(|before| (*row, before + 1)))
+    }
+}
+
+fn line(row: &BTreeMap<u16, char>) -> String {
+    (1..=120).map(|column| row.get(&column).unwrap_or(&' ')).collect()
 }
 
 fn this() -> &'static Path {
@@ -245,5 +264,31 @@ fn ez_works_without_a_server_too() -> Fallible {
     terminal.send("count")?;
     home.model.asked()?.begin("all ")?.end("seven")?;
     terminal.shows("seven")?;
+    terminal.close()
+}
+
+#[test]
+fn what_was_copied_outlives_the_terminal() -> Fallible {
+    let home = Home::new("held")?;
+    let (tool, group) = (home.root.join("bin/pbcopy"), home.root.join("group"));
+    // On X11 the tool stays to hold the clipboard. The end of a terminal ends every program in the group of ez.
+    let script = format!(
+        "#!/bin/sh\nps -o pgid= -p $$ > '{0}.new'\nmv '{0}.new' '{0}'\n",
+        group.display()
+    );
+    std::fs::write(&tool, script)?;
+    std::fs::set_permissions(&tool, Permissions::from_mode(0o755))?;
+    let mut terminal = Terminal::open(&home, this())?;
+    terminal.send("code")?;
+    home.model.asked()?.begin("```\nlet copied = 42;\n```\n")?.end("")?;
+    terminal.shows("let copied")?;
+    terminal.click("copy")?;
+    let since = Instant::now();
+    while !group.exists() {
+        assert!(since.elapsed() < PATIENCE, "nothing was copied");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let group: u32 = std::fs::read_to_string(&group)?.trim().parse()?;
+    assert_ne!(Some(group), terminal.child.process_id());
     terminal.close()
 }

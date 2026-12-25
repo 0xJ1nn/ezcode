@@ -7,6 +7,7 @@ mod live;
 mod runner;
 mod sessions;
 mod shelf;
+mod work;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

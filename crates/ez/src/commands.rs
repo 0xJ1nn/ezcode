@@ -17,7 +17,12 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
             "terminal".to_owned(),
             "truecolor".to_owned(),
             flag(caps.truecolor),
-            if caps.truecolor { "enabled" } else { "fallback palette" }.to_owned(),
+            if caps.truecolor {
+                "enabled"
+            } else {
+                "not reported by this terminal; if the colours look wrong, use: ez --look term16"
+            }
+            .to_owned(),
         ),
         (
             "terminal".to_owned(),
@@ -61,10 +66,11 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         },
     ));
     let keychain = KeychainStore.get("__probe__");
+    let has_keychain = keychain.is_ok();
     rows.push((
         "setup".to_owned(),
         "keychain".to_owned(),
-        if keychain.is_ok() { "pass" } else { "warn" },
+        if has_keychain { "pass" } else { "warn" },
         match keychain {
             Ok(_) if cfg!(target_os = "macos") => "macOS keychain".to_owned(),
             Ok(_) => "OS keychain".to_owned(),
@@ -90,9 +96,13 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         "mistral",
         "bedrock",
     ] {
-        let ready = KeychainStore
-            .resolve_provider_key(provider, |name| env.get(name))
-            .is_some();
+        // One that does not answer takes its time to say so, so it is asked only once.
+        let key = if has_keychain {
+            KeychainStore.resolve_provider_key(provider, |name| env.get(name))
+        } else {
+            KeychainStore::key_in_env(provider, |name| env.get(name))
+        };
+        let ready = key.is_some();
         rows.push((
             "models".to_owned(),
             provider.to_owned(),
