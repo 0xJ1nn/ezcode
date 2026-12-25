@@ -45,10 +45,11 @@ cargo install --locked --path crates/ez</code></pre>
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
 ez</code></pre>
-<p>The first run shows a quick start, where you can begin at once or choose <b>customize</b> to go through setup. <code>/setup</code> opens setup at any time.</p>
+<p>The first run opens with the intro, then setup at its first step, Provider. Pick a provider or another server and add its key, or leave Later picked to choose later. Setup then goes on to the model, look, permissions and motion, and after setup comes the quick start. Esc goes back one step; at the first step it goes on to the quick start, and setup does not ask again.</p>
+<p><code>/setup</code> opens the same steps at any time and returns to where you were when it finishes or you leave it.</p>
 
 <h2 id="model">Pick a model</h2>
-<p>ez does not choose a model for you. Your first message opens the model picker and waits while you choose. If the provider needs a key, ez asks for it and keeps it in your system keychain.</p>
+<p>ez does not choose a model for you. Your first message opens the model picker, one searchable list of models, and waits while you choose. If the provider needs a key, ez opens its key form; if ez does not know its address, it asks for the address first, and keeps the key in your system keychain.</p>
 <p>To change the model later, press <kbd>alt+p</kbd> or type <code>/models</code>. You can do that in the middle of a session.</p>
 
 <h2 id="ask">Ask for a change</h2>
@@ -72,7 +73,7 @@ ez</code></pre>
 <ul class="pages">
 <li><a href="/docs/sessions"><b>Sessions</b><span>Tabs, queue, steer, rewind, compact</span></a></li>
 <li><a href="/docs/modes"><b>Modes and approvals</b><span>Ask, Build, Auto, Bypass and the sandbox</span></a></li>
-<li><a href="/docs/models"><b>Models</b><span>Providers, keys and local models</span></a></li>
+<li><a href="/docs/models"><b>Models</b><span>Searchable models, keys and local models</span></a></li>
 <li><a href="/docs/tools"><b>Tools</b><span>What the model can do</span></a></li>
 <li><a href="/docs/commands"><b>Commands</b><span>Every slash command and flag</span></a></li>
 <li><a href="/docs/keys"><b>Keys</b><span>Every shortcut</span></a></li>

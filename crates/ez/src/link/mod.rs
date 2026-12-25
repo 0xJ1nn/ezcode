@@ -44,12 +44,30 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
             errands.push(match action {
                 UiAction::Copy(text) => std::thread::spawn(move || copy(&text)),
                 UiAction::PasteImage => std::thread::spawn(move || paste_image(&updates)),
-                UiAction::RerunDoctor => std::thread::spawn(move || check_up(&cwd, &updates)),
-                UiAction::SaveKey { provider, key } => std::thread::spawn(move || {
-                    if save_key(&provider, &key, &updates) {
-                        check_up(&cwd, &updates);
-                    }
-                }),
+                UiAction::RerunDoctor => {
+                    let link = Arc::clone(&link);
+                    std::thread::spawn(move || check_up(&cwd, &updates));
+                    link.pass(UiAction::RerunDoctor);
+                    continue;
+                }
+                UiAction::SaveKey { provider, key } => {
+                    let link = Arc::clone(&link);
+                    std::thread::spawn(move || {
+                        if save_key(&provider, &key, &updates) {
+                            let mut rows = collect_doctor_rows(&cwd);
+                            // The config may not name a new provider yet, as the host writes it at the same time.
+                            if !rows
+                                .iter()
+                                .any(|(group, name, ..)| group == "models" && *name == provider)
+                            {
+                                let detail = "configured".to_owned();
+                                rows.push(("models".to_owned(), provider, "pass", detail));
+                            }
+                            let _ = updates.send(UiUpdate::DoctorRows(rows));
+                            link.pass(UiAction::RerunDoctor);
+                        }
+                    })
+                }
                 action => {
                     link.pass(action);
                     continue;

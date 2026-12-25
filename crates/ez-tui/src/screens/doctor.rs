@@ -147,8 +147,8 @@ fn draw_about_pane(buf: &mut Buffer, area: Rect, lines: &[String], pal: Palette)
 
 fn draw_summary(buf: &mut Buffer, inner: Rect, checks: &[Check], pal: Palette) {
     let count = |status: &str| checks.iter().filter(|check| check.2 == status).count();
-    let (fine, better) = (count("pass"), count("warn"));
-    let broken = checks.len() - fine - better;
+    let (fine, better, neutral) = (count("pass"), count("warn"), count("info"));
+    let broken = checks.len() - fine - better - neutral;
     let mut words: Segs = checks
         .iter()
         .map(|check| ("■".to_owned(), pal.fg(pal.hue_color(sign(check.2).1))))
@@ -156,6 +156,9 @@ fn draw_summary(buf: &mut Buffer, inner: Rect, checks: &[Check], pal: Palette) {
     words.push((format!("   {fine} fine"), pal.ok()));
     if better > 0 {
         words.push((format!("   {better} could be better"), pal.warn()));
+    }
+    if neutral > 0 {
+        words.push((format!("   {neutral} no key yet"), pal.dim()));
     }
     if broken > 0 {
         words.push((format!("   {broken} to fix"), pal.err()));
@@ -167,6 +170,7 @@ fn sign(status: &str) -> (&'static str, Hue) {
     match status {
         "pass" => ("✓", Hue::Ok),
         "warn" => ("!", Hue::Warn),
+        "info" => ("·", Hue::Cyan),
         _ => ("✗", Hue::Err),
     }
 }

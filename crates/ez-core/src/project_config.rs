@@ -14,6 +14,9 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
     if keys.remove("base_url").is_some_and(|url| !url.is_null()) {
         ignored.push("base_url");
     }
+    if keys.remove("providers").is_some_and(|providers| !providers.is_null()) {
+        ignored.push("providers");
+    }
     if keys
         .get("provider")
         .is_some_and(|provider| Some(provider) != user.get("provider"))

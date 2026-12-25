@@ -339,7 +339,12 @@ fn login_footer_switches_to_save_and_cancel_while_editing() {
     let before = frame::rows(&mut state, 120, 40);
     let footer = before.last().cloned().unwrap_or_default();
     assert!(footer.contains("add key"), "{footer}");
-    state.login_editing = true;
+    state.screen = Screen::Session;
+    state.needs_key(
+        state.view.id.clone(),
+        "anthropic",
+        "No API key for `anthropic`.".to_owned(),
+    );
     let editing = frame::rows(&mut state, 120, 40);
     let footer = editing.last().cloned().unwrap_or_default();
     assert!(footer.contains("save") && footer.contains("cancel"), "{footer}");

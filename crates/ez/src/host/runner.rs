@@ -15,17 +15,18 @@ use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
-use crate::host::SharedCatalog;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
-use crate::providers::{Configured, NoKey};
+use crate::host::{SharedCatalog, SharedConfigured};
+use crate::provider_key::NoKey;
+use crate::providers::NoAddress;
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
 
 pub(super) struct Runner {
     session: Session,
-    configured: Configured,
+    configured: SharedConfigured,
     catalog: SharedCatalog,
     tools: BuiltinTools,
     env: Environment,
@@ -39,7 +40,7 @@ pub(super) struct Runner {
 impl Runner {
     pub(super) fn new(
         session: Session,
-        configured: Configured,
+        configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
         env: Environment,
@@ -137,8 +138,9 @@ impl Runner {
         let controls = self.session.controls();
         let files = self.files();
         let live = Arc::clone(&self.live);
+        let configured = self.configured.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let means = Means {
-            configured: &self.configured,
+            configured: &configured,
             catalog: &self.catalog,
             tools: &self.tools,
             env: &self.env,
@@ -243,13 +245,15 @@ impl Runner {
             return;
         };
         let (session_id, message) = (self.session.id.clone(), why.to_string());
-        match why.downcast::<NoKey>() {
-            Ok(NoKey { provider }) => self.live.send_one(UiUpdate::NoKey {
+        let no_address = why.downcast_ref::<NoAddress>().map(|error| &error.provider);
+        let no_key = why.downcast_ref::<NoKey>().map(|error| &error.provider);
+        match no_address.or(no_key) {
+            Some(provider) => self.live.send_one(UiUpdate::NoKey {
                 session_id,
-                provider,
+                provider: provider.clone(),
                 message,
             }),
-            Err(_) => self.live.send(&UiUpdate::Event(Event::SessionError {
+            None => self.live.send(&UiUpdate::Event(Event::SessionError {
                 session_id,
                 message,
                 retryable: false,

@@ -110,8 +110,8 @@ fn a_search_among_the_sessions_does_not_change_what_home_opens() {
 #[test]
 fn a_key_that_is_half_typed_is_gone_when_another_screen_opens() {
     let mut state = AppState::new(Screen::Login, "~/checkout", model());
-    state.login_editing = true;
+    handle_key(&mut state, KeyEvent::from(KeyCode::Enter));
     state.login_input = "half a key".to_owned();
     state.open_session("s-1");
-    assert!(state.login_input.is_empty() && !state.login_editing);
+    assert!(state.login_input.is_empty() && state.connect.is_none());
 }

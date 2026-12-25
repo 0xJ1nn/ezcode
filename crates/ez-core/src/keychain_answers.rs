@@ -160,7 +160,7 @@ mod tests {
             told.contains("install libsecret-tools") && told.contains("ANTHROPIC_API_KEY"),
             "{told}"
         );
-        assert!(!no_secret_tool("acme", &missing).to_string().contains("or set"));
+        assert!(no_secret_tool("acme", &missing).to_string().contains("ACME_API_KEY"));
     }
 
     #[test]

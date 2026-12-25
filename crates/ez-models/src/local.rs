@@ -1,5 +1,6 @@
 //! The models that Ollama and LM Studio have installed, as their servers list them.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,6 +20,9 @@ const LM_STUDIO: &str = "lmstudio";
 /// How long a server has for one answer.
 const WAIT: Duration = Duration::from_secs(2);
 
+/// The largest answer ez reads from a server.
+const MAX_ANSWER: usize = 8 * 1024 * 1024;
+
 /// Where a server the user runs answers, unless the config says otherwise. `None` for every other provider.
 pub fn local_address(provider: &str) -> Option<&'static str> {
     match provider {
@@ -28,46 +32,101 @@ pub fn local_address(provider: &str) -> Option<&'static str> {
     }
 }
 
-/// Asks both servers for their models. `own` is the provider in the config, with its address.
-/// A server that does not answer has none.
-pub async fn installed_models(own: Option<(&str, &str)>) -> Vec<ModelEntry> {
+/// Asks both local servers and the configured servers for their models. Each configured entry is
+/// `(provider, address, optional key)`. A server that does not answer has none.
+pub async fn installed_models(configured: &[(&str, &str, Option<&str>)]) -> Vec<ModelEntry> {
     let Ok(client) = client() else {
         return Vec::new();
     };
     let root = |provider: &str| {
-        let own = own.filter(|(name, _)| *name == provider).map(|(_, address)| address);
+        let own = configured
+            .iter()
+            .find(|(name, _, _)| *name == provider)
+            .map(|(_, address, _)| *address);
         let address = own.or_else(|| local_address(provider)).unwrap_or_default();
         address.trim_end_matches('/').trim_end_matches("/v1").to_owned()
     };
+    let mut asked = JoinSet::new();
+    for (provider, address, key) in configured {
+        if local_address(provider).is_some() {
+            continue;
+        }
+        let client = client.clone();
+        let provider = (*provider).to_owned();
+        let address = (*address).to_owned();
+        let key = key.map(str::to_owned);
+        asked.spawn(async move { openai_models(client, &provider, &address, key.as_deref()).await });
+    }
     let studio = tokio::spawn(lm_studio(client.clone(), root(LM_STUDIO)));
     let mut all = ollama(client, root(OLLAMA)).await;
     all.extend(studio.await.unwrap_or_default());
+    while let Some(list) = asked.join_next().await {
+        all.extend(list.unwrap_or_default());
+    }
     all
 }
 
+/// Whether a server refuses to list its models without a key.
+pub async fn wants_key(address: &str) -> bool {
+    let Ok(client) = client() else {
+        return false;
+    };
+    let asked = client.get(models_url(address)).timeout(WAIT).send().await;
+    asked.is_ok_and(|reply| matches!(reply.status().as_u16(), 401 | 403))
+}
+
+fn models_url(address: &str) -> String {
+    format!("{}/models", address.trim_end_matches('/'))
+}
+
 impl Catalog {
-    /// Puts `installed` in place of the local models known so far, also in the copy next to `cache_path`.
+    /// Replaces the local servers' models and adds missing configured ones, also in the copy next to `cache_path`.
     /// Returns whether that changed anything.
     pub fn set_local(&mut self, installed: Vec<ModelEntry>, cache_path: Option<&Path>) -> bool {
         let mut fresh = Self::default();
         fresh.merge(installed);
-        if self.local_models().eq(fresh.entries.values()) {
+        let local = |provider: &str| local_address(provider).is_some();
+        let configured: BTreeSet<String> = self
+            .configured
+            .iter()
+            .cloned()
+            .chain(
+                fresh
+                    .entries
+                    .iter()
+                    .filter(|(_, entry)| !local(&entry.provider))
+                    .map(|(key, _)| key.clone()),
+            )
+            .collect();
+        let mut next = (*self.entries).clone();
+        next.retain(|_, entry| !local(&entry.provider));
+        for (key, entry) in fresh.entries.iter() {
+            if local(&entry.provider) || !next.contains_key(key) {
+                next.insert(key.clone(), entry.clone());
+            }
+        }
+        if next == *self.entries && configured == *self.configured {
             return false;
         }
         if let Some(path) = cache_path {
-            let entries: Vec<_> = fresh.entries.values().cloned().collect();
+            let entries: Vec<_> = next
+                .iter()
+                .filter(|(key, entry)| local(&entry.provider) || configured.contains(*key))
+                .map(|(_, entry)| entry.clone())
+                .collect();
             save(&local_copy(path), &entries);
         }
-        let entries = Arc::make_mut(&mut self.entries);
-        entries.retain(|_, entry| local_address(&entry.provider).is_none());
-        entries.extend(Arc::unwrap_or_clone(fresh.entries));
+        self.entries = Arc::new(next);
+        self.configured = Arc::new(configured);
         true
     }
 
-    /// The models of Ollama and LM Studio.
+    /// The models of Ollama, LM Studio and configured servers.
     pub fn local_models(&self) -> impl Iterator<Item = &ModelEntry> {
-        let local = |entry: &&ModelEntry| local_address(&entry.provider).is_some();
-        self.entries.values().filter(local)
+        self.entries
+            .iter()
+            .filter(|(key, entry)| local_address(&entry.provider).is_some() || self.configured.contains(*key))
+            .map(|(_, entry)| entry)
     }
 
     /// Reads the local models as they were last listed.
@@ -177,9 +236,41 @@ fn entry(provider: &str, id: String, label: String, local: bool) -> ModelEntry {
     }
 }
 
+async fn openai_models(client: Client, provider: &str, address: &str, key: Option<&str>) -> Vec<ModelEntry> {
+    let mut request = client.get(models_url(address));
+    if let Some(key) = key.filter(|key| !key.trim().is_empty()) {
+        request = request.bearer_auth(key);
+    }
+    let Some(list) = answer(request).await else {
+        return Vec::new();
+    };
+    let data = list.get("data").and_then(Value::as_array).into_iter().flatten();
+    data.filter_map(|model| {
+        let id = model.get("id").and_then(Value::as_str)?;
+        let window = number(model, "/context_length")
+            .or_else(|| number(model, "/max_model_len"))
+            .unwrap_or(0);
+        Some(ModelEntry {
+            context_window: window,
+            ..entry(provider, id.to_owned(), id.to_owned(), false)
+        })
+    })
+    .collect()
+}
+
 async fn answer(request: RequestBuilder) -> Option<Value> {
-    let reply = request.timeout(WAIT).send().await.ok()?.error_for_status().ok()?;
-    serde_json::from_str(&reply.text().await.ok()?).ok()
+    let mut reply = request.timeout(WAIT).send().await.ok()?.error_for_status().ok()?;
+    if reply.content_length().is_some_and(|len| len > MAX_ANSWER as u64) {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(piece) = reply.chunk().await.ok()? {
+        if body.len().saturating_add(piece.len()) > MAX_ANSWER {
+            return None;
+        }
+        body.extend_from_slice(&piece);
+    }
+    serde_json::from_slice(&body).ok()
 }
 
 fn models(list: &Value) -> impl Iterator<Item = &Value> {

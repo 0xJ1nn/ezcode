@@ -36,7 +36,10 @@ impl Home {
             model: Model::new()?,
         };
         // A list of models this fresh is not asked for again.
-        std::fs::write(home.root.join("cache/ezcode/catalog-3.json"), "{}")?;
+        std::fs::write(
+            home.root.join("cache/ezcode/catalog-4.json"),
+            r#"{"models":[],"providers":[]}"#,
+        )?;
         std::fs::write(
             home.root.join("config/ezcode/config.jsonc"),
             serde_json::to_vec(&home.config())?,
@@ -130,14 +133,22 @@ impl Home {
 
     /// Opens a window as this version of ez does.
     pub fn window(&self) -> Fallible<Window> {
-        self.window_of(4, 0)
+        self.window_of(5, 0)
+    }
+
+    /// Opens a window that was started with this config.
+    pub fn window_with(&self, config: &Config) -> Fallible<Window> {
+        self.open(5, 0, config)
     }
 
     /// Opens a window of an ez that speaks `wire` and was written at `stamp`.
     pub fn window_of(&self, wire: u32, stamp: u64) -> Fallible<Window> {
+        self.open(wire, stamp, &self.config())
+    }
+
+    fn open(&self, wire: u32, stamp: u64, config: &Config) -> Fallible<Window> {
         let mut variables = self.variables();
         variables.push(("MARK".to_owned(), "from this window".to_owned()));
-        let config = self.config();
         let start = json!({
             "cfg": config, "saved": config, "cwd": self.work(), "env": variables, "opens_left": true,
         });
@@ -146,7 +157,7 @@ impl Home {
         writeln!(stream, "{hello}\n{start}")?;
         let mut lines = BufReader::new(stream.try_clone()?).lines();
         let welcome: Value = serde_json::from_str(&lines.next().ok_or("no welcome")??)?;
-        assert_eq!(welcome["wire"], 4);
+        assert_eq!(welcome["wire"], 5);
         let (sender, news) = channel();
         std::thread::spawn(move || {
             for line in lines.map_while(Result::ok) {
@@ -278,7 +289,7 @@ impl Model {
         let (sender, asked) = channel();
         std::thread::spawn(move || {
             for stream in listener.incoming().map_while(Result::ok) {
-                if let Ok(request) = Asked::read(stream)
+                if let Ok(Some(request)) = Asked::read(stream)
                     && sender.send(request).is_err()
                 {
                     return;
@@ -302,23 +313,39 @@ impl Model {
 }
 
 impl Asked {
-    fn read(stream: TcpStream) -> Fallible<Self> {
+    fn read(mut stream: TcpStream) -> Fallible<Option<Self>> {
         let mut reader = BufReader::new(stream.try_clone()?);
-        let mut length = 0;
+        let mut request_line = String::new();
+        reader.read_line(&mut request_line)?;
+        let (mut length, mut has_key) = (0, false);
         loop {
             let mut line = String::new();
             reader.read_line(&mut line)?;
             if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
                 length = value.trim().parse()?;
             }
+            has_key |= line.to_ascii_lowercase().starts_with("authorization: bearer a-key");
             if line.trim().is_empty() {
                 break;
             }
         }
         let mut body = vec![0; length];
         reader.read_exact(&mut body)?;
+        if request_line.starts_with("GET ") && request_line.contains("/models") {
+            let (status, body) = if has_key {
+                ("200 OK", r#"{"data":[{"id":"behind-a-key"}]}"#)
+            } else {
+                ("401 Unauthorized", "{}")
+            };
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(format!("{head}{body}").as_bytes())?;
+            return Ok(None);
+        }
         let body = String::from_utf8(body)?;
-        Ok(Self { body, stream })
+        Ok(Some(Self { body, stream }))
     }
 
     /// Begins to answer.

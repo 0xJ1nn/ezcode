@@ -21,6 +21,17 @@ fn silent_keyring(home: &Home) -> Fallible<File> {
     Ok(File::options().read(true).write(true).open(pipe)?)
 }
 
+/// A keyring that knows one key, and notes which accounts it was asked for.
+fn open_keyring(home: &Home) -> Fallible {
+    let (tool, asked) = (home.root.join("bin/secret-tool"), home.root.join("asked"));
+    std::fs::write(
+        &tool,
+        format!("#!/bin/sh\necho \"$5\" >> '{}'\necho a-key\n", asked.display()),
+    )?;
+    std::fs::set_permissions(&tool, Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
 fn is_told_to_wait(window: &Window) -> Fallible {
     window.until(|update| match update {
         UiUpdate::Toast { text, .. } => text.contains("waiting for the OS keychain").then_some(()),
@@ -57,4 +68,43 @@ fn a_session_listens_while_the_keyring_waits_and_goes_on_when_it_answers() -> Fa
     drop(pipe);
     home.model.asked()?.begin("done")?.end("")?;
     window.hears("done")
+}
+
+#[test]
+fn a_server_nearby_that_wants_its_saved_key_lists_its_models() -> Fallible {
+    let home = Home::new("keyring-list")?;
+    open_keyring(&home)?;
+    let _server = home.server()?;
+    let window = home.window()?;
+    // The window is only told that there is a new list, and reads it from this file.
+    let list = home.root.join("cache/ezcode/local.json");
+    while !std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")) {
+        window.word()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_server_nearby_that_needs_no_key_is_not_looked_up() -> Fallible {
+    let home = Home::new("keyring-none")?;
+    open_keyring(&home)?;
+    let mut config = home.config();
+    let at = |address: &str| ez_core::ProviderConfig {
+        base_url: Some(address.to_owned()),
+        ..ez_core::ProviderConfig::default()
+    };
+    // Nothing answers here, so nothing asks for a key.
+    config.providers.insert("quiet".to_owned(), at("http://127.0.0.1:9/v1"));
+    std::fs::write(
+        home.root.join("config/ezcode/config.jsonc"),
+        serde_json::to_vec(&config)?,
+    )?;
+    let _server = home.server()?;
+    let window = home.window_with(&config)?;
+    let list = home.root.join("cache/ezcode/local.json");
+    while !std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")) {
+        window.word()?;
+    }
+    assert_eq!(std::fs::read_to_string(home.root.join("asked"))?, "lab\n");
+    Ok(())
 }

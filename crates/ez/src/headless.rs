@@ -9,13 +9,15 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use ez_core::config::Config;
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, LogError, Session, SessionStore, TurnEnd, visible_text};
-use ez_models::{Catalog, default_catalog_cache_path, installed_models, local_address};
+use ez_models::{Catalog, default_catalog_cache_path, local_address};
 use ez_protocol::{Event, ModelId, ToolResult};
 use ez_tools::Environment;
 use tokio_util::sync::CancellationToken;
 
+use crate::model_servers::models_here;
 use crate::output;
-use crate::providers::{Configured, connect, find_key};
+use crate::provider_key::find_key;
+use crate::providers::{Configured, connect};
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::{session_setup, skills_for};
 
@@ -156,18 +158,19 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     };
     let model = request.model_override.clone().unwrap_or_else(|| session.model.clone());
     let env = Environment::current();
+    let configured = Configured::new(request.cfg);
     // The key can wait for the user to open the keychain.
     let found = async {
         (
             catalog_for(request.cfg, &model).await,
-            find_key(&model.provider, &env).await,
+            find_key(&model.provider, &configured, &env).await,
         )
     };
     let (catalog, key) = tokio::select! {
         found = found => found,
         () = cancel.cancelled() => return Err(stopped(&signal)),
     };
-    let provider = connect(&model, &Configured::new(request.cfg), &catalog, &env, key)?;
+    let provider = connect(&model, &configured, &catalog, &env, key)?;
     // Only now, so a session keeps its model when the new one cannot be used.
     if request.resume.is_some() && model != session.model {
         session.switch_model(model);
@@ -219,12 +222,7 @@ async fn catalog_for(cfg: &Config, model: &ModelId) -> Catalog {
     let mut catalog = Catalog::load(cache.as_deref(), None);
     let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref())).await;
     if local_address(&model.provider).is_some() {
-        let own = cfg
-            .base_url
-            .as_deref()
-            .filter(|_| cfg.provider == model.provider)
-            .map(|address| (model.provider.as_str(), address));
-        catalog.set_local(installed_models(own).await, cache.as_deref());
+        catalog.set_local(models_here(cfg).await, cache.as_deref());
     }
     catalog
 }

@@ -4,7 +4,10 @@ use std::path::Path;
 
 use ez_core::images::{is_image, mention, words};
 
+use crate::input::actions::pick_first_found;
+use crate::input::connect::paste_connect;
 use crate::input::prompt_screen;
+use crate::screens::onboarding::Step;
 use crate::store::{AppState, Screen};
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
@@ -19,11 +22,8 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
     {
         return;
     }
-    if state.screen == Screen::Login {
-        // Before the field is open a pasted key would land in the hidden prompt and its saved draft.
-        if state.login_editing {
-            state.login_input.extend(normalized.chars().filter(|ch| *ch != '\n'));
-        }
+    if state.connect.is_some() {
+        paste_connect(state, &normalized);
         return;
     }
     if state.find.is_some() && state.screen == Screen::Session {
@@ -47,20 +47,20 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
 
 /// Screens whose keys and pastes narrow a list instead of editing the prompt.
 pub(super) fn is_text_filter_screen(state: &AppState) -> bool {
-    matches!(state.screen, Screen::Palette | Screen::Sessions | Screen::Models)
-        || (state.screen == Screen::Keys && state.tab == 0)
+    matches!(
+        state.screen,
+        Screen::Palette | Screen::Sessions | Screen::Models | Screen::Login
+    ) || (state.screen == Screen::Keys && state.tab == 0)
+        || (state.screen == Screen::Onboarding && matches!(Step::at(state.tab), Step::Model | Step::Provider))
 }
 
-/// Adds to what is searched for. In the model picker that is always a model, whatever tab is open.
+/// Adds to what is searched for.
 pub(super) fn search(state: &mut AppState, text: &str) {
-    if state.screen == Screen::Models && state.tab % 3 != 1 {
-        state.tab = 1;
-        state.selected = 0;
-    }
     if state.screen == Screen::Keys {
         state.page_scroll = 0;
     }
     state.query.push_str(text);
+    pick_first_found(state);
 }
 
 /// The mentions for a paste that is only paths of image files, which is what a terminal pastes for dropped files.

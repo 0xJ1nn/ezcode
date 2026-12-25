@@ -139,11 +139,11 @@ pub enum UiUpdate {
     Skills(Option<String>, Vec<(String, String)>),
     /// A message the session with this id could not send.
     GiveBack(String, String),
-    /// The session with this id needs a key for its provider.
+    /// The session with this id needs a key for its provider, or first an address.
     NoKey {
         /// The session's id.
         session_id: String,
-        /// The provider it has no key for.
+        /// The provider it cannot reach yet.
         provider: String,
         /// The same, as the session says it when there is no place to ask for the key.
         message: String,

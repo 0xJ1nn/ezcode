@@ -37,6 +37,7 @@ ez -p -- "-v is not a flag"</code></pre>
 <p><code>--</code> ends option parsing, so a prompt that starts with a hyphen works. Options can appear before or after the prompt, and value options also accept <code>--option=value</code>. <code>-p</code> and <code>--json</code> cannot be combined, and each can be given once.</p>
 <p>By default ez saves the session so you can resume it later. Add <code>--no-session</code> to run without saving a log:</p>
 <pre><code>ez -p --no-session "What decides the price of an order?"</code></pre>
+<p>For a server of your own, <code>--base-url &lt;url&gt;</code> sets the address for this run and <code>--key-env &lt;NAME&gt;</code> names the environment variable that holds its key. No flag takes a key itself: <code>--api-key</code> is refused because arguments are visible to other programs.</p>
 <p>To attach an image, write <code>@</code> and its path in the prompt:</p>
 <pre><code>ez -p "What is wrong in @screenshot.png?"</code></pre>
 

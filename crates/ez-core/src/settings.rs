@@ -38,6 +38,13 @@ pub enum Setting {
     WhileWorking(WhileWorking),
     /// Whether setup has been finished.
     Onboarded(bool),
+    /// The address of one provider, saved under `providers.<name>.base_url`.
+    ProviderBaseUrl {
+        /// Provider identifier.
+        provider: String,
+        /// Address of the provider's endpoint.
+        base_url: String,
+    },
 }
 
 impl Setting {
@@ -65,6 +72,9 @@ impl Setting {
             Self::RightPanel(on) => config.right_panel = Some(on),
             Self::WhileWorking(choice) => config.while_working = choice,
             Self::Onboarded(done) => config.onboarded = done,
+            Self::ProviderBaseUrl { provider, base_url } => {
+                config.providers.entry(provider).or_default().base_url = Some(base_url);
+            }
         }
     }
 }

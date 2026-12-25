@@ -83,7 +83,6 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
 
     state.own_model = Some(entry("swift-9"));
     state.catalog.merge(vec![entry("swift-9")]);
-    press(&mut state, KeyCode::Tab);
     write(&mut state, "acme swi");
     shots::snapshot_screen("models_search", &mut state, 120, 40);
     press(&mut state, KeyCode::Enter);
@@ -109,7 +108,6 @@ fn every_model_in_a_long_list_can_be_reached_and_clicked() {
         state.catalog.merge(vec![entry(&id)]);
     }
     state.screen = Screen::Models;
-    state.tab = 1;
     write(&mut state, "acme");
     for _ in 0..500 {
         press(&mut state, KeyCode::Down);
@@ -123,7 +121,7 @@ fn every_model_in_a_long_list_can_be_reached_and_clicked() {
 }
 
 #[test]
-fn only_models_that_can_be_used_are_listed_and_those_with_a_key_come_first() {
+fn the_model_list_is_alphabetical_and_keys_do_not_reorder_it() {
     let mut state = fresh();
     let from = |provider: &str| ModelEntry {
         provider: provider.to_owned(),
@@ -137,12 +135,12 @@ fn only_models_that_can_be_used_are_listed_and_those_with_a_key_come_first() {
         let found = state.models_found();
         found.iter().map(|entry| entry.provider.clone()).collect::<Vec<_>>()
     };
-    assert_eq!(listed(&state), ["openai", "mistral", "bedrock"]);
+    assert_eq!(listed(&state), ["acme", "bedrock", "mistral", "openai"]);
     let key = ("models".to_owned(), "mistral".to_owned(), "pass", String::new());
-    (state.screen, state.tab) = (Screen::Models, 1);
+    (state.screen, state.tab, state.selected) = (Screen::Models, 0, 2);
     state.checked(vec![key]);
-    assert_eq!(listed(&state), ["mistral", "openai", "bedrock"]);
-    assert_eq!(state.selected, 1, "the picked model stays picked");
+    assert_eq!(listed(&state), ["acme", "bedrock", "mistral", "openai"]);
+    assert_eq!(state.selected, 2, "the picked model stays picked");
 }
 
 #[test]
@@ -174,7 +172,7 @@ fn the_quick_starts_buttons_do_what_they_say() {
     assert_eq!(state.screen, Screen::Onboarding);
     press(&mut state, KeyCode::Enter);
     let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("● Pick later"), "{step}");
+    assert!(step.contains("› Pick later"), "{step}");
 
     let mut state = fresh();
     write(&mut state, "/setup");
@@ -186,9 +184,17 @@ fn the_quick_starts_buttons_do_what_they_say() {
 fn a_provider_from_the_config_can_get_its_key_here() {
     let mut state = fresh();
     state.own_model = Some(entry("swift-9"));
+    state.provider_configs.insert(
+        "acme".to_owned(),
+        ez_core::ProviderConfig {
+            base_url: Some("https://acme.test/v1".to_owned()),
+            ..Default::default()
+        },
+    );
     state.screen = Screen::Login;
-    let last = state.providers().len() - 1;
-    click(&mut state, &format!("login:row:{last}"));
+    let row = state.providers().iter().position(|(name, _)| name == "acme");
+    assert!(row.is_some());
+    click(&mut state, &format!("login:row:{}", row.unwrap_or_default() + 1));
     press(&mut state, KeyCode::Enter);
     write(&mut state, "k1");
     press(&mut state, KeyCode::Enter);
@@ -232,9 +238,10 @@ fn buttons_do_what_their_keys_do_and_a_session_is_deleted_only_when_asked_twice(
     assert_eq!(state.view.id, "s-1");
 
     state.screen = Screen::Login;
+    state.selected = 1;
     click(&mut state, "key:addkey");
-    assert!(state.login_editing);
-    state.login_editing = false;
+    assert!(state.connect.is_some());
+    state.close_login();
     state.screen = Screen::Settings;
     let before = state.look;
     click(&mut state, "setting:0");
@@ -248,27 +255,39 @@ fn setup_changes_nothing_when_enter_goes_through_it_and_escape_goes_back() {
     state.default_mode = PermissionMode::Build;
     state.motion = Motion::Calm;
     state.open_setup();
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Enter);
     shots::snapshot_screen("setup_look", &mut state, 120, 40);
     shots::snapshot_screen("setup_look", &mut state, 80, 24);
     press(&mut state, KeyCode::Enter);
-    press(&mut state, KeyCode::Enter);
-    assert_eq!((state.tab, state.selected), (2, 1), "Build is picked in the third step");
+    assert_eq!(
+        (state.tab, state.selected),
+        (3, 1),
+        "Build is picked in the fourth step"
+    );
     shots::snapshot_screen("setup_permissions", &mut state, 120, 40);
     press(&mut state, KeyCode::Esc);
-    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 1));
+    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 2));
     for _ in 0..4 {
         press(&mut state, KeyCode::Enter);
     }
     assert_eq!(
         (state.screen, state.look, state.motion),
-        (Screen::Home, Look::Paper, Motion::Calm)
+        (Screen::QuickStart, Look::Paper, Motion::Calm)
     );
     assert_eq!(state.default_mode, PermissionMode::Build);
 
+    state.open_screen(Screen::Home);
     state.open_setup();
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Enter);
     click(&mut state, "setup:2");
     click(&mut state, "key:next");
-    assert_eq!((state.look, state.tab), (Look::Mono, 1));
+    assert_eq!((state.look, state.tab), (Look::Mono, 3));
+    for _ in 0..4 {
+        press(&mut state, KeyCode::Esc);
+    }
+    assert_eq!(state.screen, Screen::Home);
 }
 
 #[test]
@@ -292,18 +311,20 @@ fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
 }
 
 #[test]
-fn local_only_waits_for_an_installed_model() {
+fn setup_lists_models_with_search_and_pick_later_first() {
     let mut state = fresh();
     click(&mut state, "key:setup");
     press(&mut state, KeyCode::Enter);
     press(&mut state, KeyCode::Up);
     let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("needs Ollama or LM Studio running"), "{step}");
+    assert!(step.contains("› Pick later"), "{step}");
+    assert!(step.contains("0 found"), "{step}");
     press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model.id, "", "nothing is picked");
+    assert_eq!((state.tab, state.view.model.id.as_str()), (2, ""), "Pick later goes on");
     let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("● Local only"), "setup stays on this step: {step}");
-    assert!(step.contains("no local models"), "{step}");
+    assert!(!step.contains("no local models"), "{step}");
+    press(&mut state, KeyCode::Esc);
+    assert_eq!(state.tab, 1);
 
     let installed = ModelEntry {
         provider: "lmstudio".to_owned(),
@@ -311,6 +332,9 @@ fn local_only_waits_for_an_installed_model() {
         ..entry("qwen3")
     };
     state.catalog.set_local(vec![installed.clone()], None);
+    write(&mut state, "lmstudio/qwen3");
+    let step = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(step.contains("lmstudio/qwen3"), "{step}");
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.view.model, installed.model_id());
 }
@@ -321,12 +345,13 @@ fn lm_studio_needs_no_key() {
     state.screen = Screen::Login;
     let row = state.providers().iter().position(|(name, _)| name == "lmstudio");
     assert!(row.is_some());
-    click(&mut state, &format!("login:row:{}", row.unwrap_or_default()));
+    click(&mut state, &format!("login:row:{}", row.unwrap_or_default() + 1));
     let screen = frame::rows(&mut state, 120, 40).join("\n");
     assert!(screen.contains("lm studio"), "{screen}");
-    assert!(screen.contains("Start its server in LM Studio"), "{screen}");
+    assert!(screen.contains("Runs on this computer. No key is needed."), "{screen}");
+    assert!(screen.contains("http://localhost:1234/v1"), "{screen}");
     press(&mut state, KeyCode::Enter);
-    assert!(!state.login_editing);
+    assert!(state.connect.is_none());
 }
 
 #[test]
@@ -350,4 +375,14 @@ fn the_window_in_the_config_counts_for_a_local_model() {
     state.own_model = Some(local(8_192));
     state.keep_own_model();
     assert_eq!(window(&state), Some(8_192));
+
+    let lab = |window| ModelEntry {
+        provider: "lab".to_owned(),
+        ..local(window)
+    };
+    state.catalog.merge(vec![lab(0)]);
+    state.own_model = Some(lab(32_768));
+    state.keep_own_model();
+    let known = state.catalog.get(&lab(0).model_id()).map(|entry| entry.context_window);
+    assert_eq!(known, Some(32_768), "the server did not tell its window");
 }

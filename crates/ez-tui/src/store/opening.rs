@@ -85,7 +85,17 @@ impl AppState {
 
     /// Opens setup at its first step, with the present choices picked.
     pub fn open_setup(&mut self) {
-        self.open_screen(Screen::Onboarding);
+        let target = match self.screen {
+            Screen::Intro | Screen::QuickStart => Screen::QuickStart,
+            Screen::Onboarding => self.return_screen.unwrap_or(Screen::Home),
+            Screen::Palette => self.return_screen.unwrap_or(Screen::Session),
+            other => other,
+        };
+        self.close_login();
+        self.return_screen = Some(target);
+        self.screen = Screen::Onboarding;
+        self.page_scroll = 0;
+        self.queue_focus = None;
         open_setup_step(self, 0);
     }
 
