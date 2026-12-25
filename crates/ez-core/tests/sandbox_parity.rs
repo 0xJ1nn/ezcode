@@ -7,7 +7,7 @@ const PATHS: &str = concat!(
     "ID_RSA ID_ECDSA ID_ED25519 .NETRC .env.example .env.sample .env.template .env.dist ",
     "api/.env.local.example .ENV.EXAMPLE api/.ENV.SAMPLE API/.ENV.TEMPLATE SUB/.ENV.DIST ",
     ".env.example.local api/.env secrets/id_rsa open/.env docs/.env.example notes/.env.sample ",
-    "NOTES/.ENV.SAMPLE .env.d/config.json skills/a/.env certs/id_rsa"
+    "NOTES/.ENV.SAMPLE .env.d/config.json skills/a/.env certs/id_rsa app.env.local app.env.example my.netrc"
 );
 
 fn sandbox_closed(patterns: &ClosedPatterns, path: &str) -> bool {
@@ -58,6 +58,9 @@ fn only_the_read_tool_asks_about_certificates() {
         ..PermissionRules::default()
     };
     let patterns = closed_patterns(&rules);
+    for path in ["app.env.local", "my.netrc", "id_rsa.pub"] {
+        assert!(!is_closed(&rules, path), "{path} only looks like a secret");
+    }
     for path in ["server.pem", "certs/server.key", "SECRET.KEY", "deep/dir/private.p8"] {
         assert!(is_closed(&rules, path), "{path} for the read tool");
         assert!(!sandbox_closed(&patterns, path), "{path} for a command");
