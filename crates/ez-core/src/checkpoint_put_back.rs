@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::checkpoint::FileChange;
+use crate::checkpoint_key::own_key;
 
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
@@ -26,6 +27,9 @@ pub(crate) fn disk_content(path: &Path) -> DiskContent {
 
 /// Restores what a file held before a turn, or removes it if it did not exist.
 pub(crate) fn put_back(change: &FileChange) -> std::io::Result<()> {
+    if own_key(&change.path) != change.path {
+        return Err(std::io::Error::other("a folder on the way is a link now"));
+    }
     match &change.before {
         Some(content) => {
             match disk_content(&change.path) {
@@ -56,6 +60,11 @@ fn replace(path: &Path, content: &[u8]) -> std::io::Result<()> {
     let unique = TEMP.fetch_add(1, Ordering::Relaxed);
     let temp = path.with_file_name(format!(".ez-tmp-put-back-{}-{unique}", std::process::id()));
     let mut options = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    if permissions.is_some() {
+        // Nobody else reads it before it has the mode of the file it replaces.
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
     let written = options
         .write(true)
         .create_new(true)

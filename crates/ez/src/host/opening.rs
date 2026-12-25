@@ -11,7 +11,7 @@ use crate::host::sessions::Beginning;
 use crate::host::{Host, WindowId};
 
 /// The events of a session. One that nothing was sent in yet has no log.
-fn load(store: Option<&SessionStore>, id: &str) -> Result<Option<Vec<Event>>, LogError> {
+pub(super) fn load(store: Option<&SessionStore>, id: &str) -> Result<Option<Vec<Event>>, LogError> {
     match store.map(|store| store.load(id)) {
         Some(Err(LogError::Missing(_))) | None => Ok(None),
         Some(loaded) => loaded.map(Some),

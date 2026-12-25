@@ -194,3 +194,22 @@ async fn a_link_that_a_command_removed_or_made_does_not_become_a_text_file() {
     assert!(root.join("new-link").is_symlink());
     assert_eq!(read(&root, "new.txt"), None);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_that_a_command_swapped_for_a_link_is_not_written_through() {
+    let place = Place::new("swapped");
+    let (root, outside) = (place.root(), place.0.join("outside"));
+    assert!(std::fs::create_dir(&outside).is_ok());
+    let mut session = place.session(EventBus::default());
+    turn(&mut session, "rm -r src && ln -s ../outside src").await;
+    let changes = session.checkpoints.changes_since(0);
+    assert!(changes.iter().all(|change| change.path.starts_with(&root)));
+
+    assert!(!session.rewind(0).await, "the files have no folder to go back to");
+    assert!(std::fs::read_dir(&outside).is_ok_and(|mut files| files.next().is_none()));
+
+    assert!(std::fs::remove_file(root.join("src")).is_ok());
+    assert!(session.rewind(0).await, "with the link gone they do");
+    assert_eq!(read(&root, "src/b.txt").as_deref(), Some("bee"));
+}

@@ -47,7 +47,7 @@ pub(crate) struct Shadow {
 impl Shadow {
     /// Opens the shadow of `cwd` below `dir`. `None` when git is not there or the folder cannot be used.
     pub(crate) async fn open(dir: &Path, cwd: &Path, session_id: &str) -> Option<Self> {
-        let root = cwd.to_path_buf();
+        let root = tokio::fs::canonicalize(cwd).await.ok()?;
         let mut hasher = DefaultHasher::new();
         root.hash(&mut hasher);
         let store = dir.join(format!("{:016x}.git", hasher.finish()));
@@ -109,9 +109,14 @@ impl Shadow {
             .await?;
         let paths = listed.split(|byte| *byte == 0).filter(|path| !path.is_empty());
         let mut changed = Vec::new();
+        let mut folders = HashMap::new();
         for path in paths {
-            let small = std::str::from_utf8(path)
-                .ok()
+            let name = std::str::from_utf8(path).ok();
+            // These went when their folder became a link, which is in the list itself.
+            if name.is_some_and(|name| self.is_behind_link(Path::new(name), &mut folders)) {
+                continue;
+            }
+            let small = name
                 .and_then(|path| std::fs::symlink_metadata(self.root.join(path)).ok())
                 .is_none_or(|meta| meta.len() <= MAX_BYTES);
             // A folder in the list is a repository inside the project, which looks after itself.
@@ -121,7 +126,8 @@ impl Shadow {
             }
         }
         if !changed.is_empty() {
-            let update = ["update-index", "-z", "--add", "--remove", "--stdin"];
+            // A folder can have become a file or a link, and the other way round.
+            let update = ["update-index", "-z", "--add", "--remove", "--replace", "--stdin"];
             self.git(&update, Some(&changed)).await?;
         }
         // Copied aside first, since a session that starts now may read it.
@@ -131,6 +137,19 @@ impl Shadow {
         }
         let tree = String::from_utf8(self.git(&["write-tree"], None).await?).ok()?;
         Some(Tree(tree.trim().to_owned()))
+    }
+
+    /// Whether a folder on the way to `path` is a link. `known` holds the answers for the folders asked about before.
+    fn is_behind_link(&self, path: &Path, known: &mut HashMap<PathBuf, bool>) -> bool {
+        let Some(folder) = path.parent().filter(|folder| !folder.as_os_str().is_empty()) else {
+            return false;
+        };
+        if let Some(answer) = known.get(folder) {
+            return *answer;
+        }
+        let answer = self.root.join(folder).is_symlink() || self.is_behind_link(folder, known);
+        known.insert(folder.to_owned(), answer);
+        answer
     }
 
     /// Every file that differs between two moments, with what it held at each.

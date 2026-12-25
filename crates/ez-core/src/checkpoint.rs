@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ez_protocol::{Event, MemberState};
 
-use crate::checkpoint_key::own_key;
 use crate::checkpoint_put_back::{DiskContent, disk_content, put_back};
 use crate::snapshots::Snapshots;
 
@@ -191,14 +190,14 @@ impl CheckpointStore {
         let _ = tokio::task::spawn_blocking(move || store.record_changes(changes)).await;
     }
 
-    /// Notes files a command changed, with what they held before and after it.
+    /// Notes files a command changed, with what they held before and after it. The paths are kept as they are: a
+    /// folder on the way can be a link since the command ran.
     pub(crate) fn record_changes(&self, changes: Vec<(PathBuf, FileSnapshot)>) {
         let mut inner = self.lock();
         let Some(point) = inner.points.last_mut() else {
             return;
         };
         for (path, change) in changes {
-            let path = own_key(&path);
             match point.files.get_mut(&path) {
                 Some(file) => {
                     file.after = change.after;

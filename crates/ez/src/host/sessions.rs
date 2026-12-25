@@ -11,6 +11,7 @@ use ez_tui::{SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
 use crate::host::live::Live;
+use crate::host::opening::load;
 use crate::host::runner::Runner;
 use crate::host::shelf::Kept;
 use crate::host::{Host, SessionStatus, Window, WindowId, config_for};
@@ -90,11 +91,25 @@ impl Host {
         };
         let updates = from.updates.clone();
         if !self.sessions.contains_key(id) {
-            let folder = from.start.cwd.clone();
+            let current = from.start.cwd.clone();
+            // One with a log goes on from it, and one whose log cannot be read is left alone.
+            let events = match load(self.store.as_ref(), id) {
+                Ok(events) => events.unwrap_or_default(),
+                Err(error) => return self.toast(window, "cannot open session", Some(error.to_string()), true),
+            };
+            let saved = events.iter().find_map(|event| match event {
+                Event::SessionStarted { cwd, .. } => Some(PathBuf::from(cwd)),
+                _ => None,
+            });
+            let folder = saved.unwrap_or(current);
+            if !folder.is_dir() {
+                let gone = Some(format!("{} is gone", folder.display()));
+                return self.toast(window, "cannot open session", gone, true);
+            }
             let beginning = Beginning {
                 id,
                 folder: &folder,
-                events: Vec::new(),
+                events,
                 queue: Vec::new(),
                 draft: None,
             };
