@@ -288,6 +288,22 @@ fn files_with_secrets_are_asked_about_and_passed_over() {
 }
 
 #[test]
+fn a_fenced_command_cannot_open_files_that_hold_keys() {
+    let rules = |allow: &[&str]| PermissionRules {
+        mode: PermissionMode::Build,
+        sandbox: true,
+        allow: allow.iter().map(|rule| (*rule).to_owned()).collect(),
+        deny: Vec::new(),
+    };
+    let closed = ez_core::closed_patterns(&rules(&[]));
+    for name in [".env", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"] {
+        assert!(closed.secrets.contains(&name.to_owned()), "{name}");
+    }
+    let opened = ez_core::closed_patterns(&rules(&["read .netrc"]));
+    assert!(opened.allowed.contains(&".netrc".to_owned()));
+}
+
+#[test]
 fn claude_md_counts_where_there_is_no_agents_md() {
     let folder = Folder::new("claude-md");
     let own = folder.file("home/AGENTS.md", "mine");

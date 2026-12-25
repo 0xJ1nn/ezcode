@@ -60,11 +60,11 @@ if (scene) {
 }
 
 const RECORDINGS = {
-	diff: "The diff viewer with two changed files, stepping through the changes.",
-	rewind: "The rewind screen lists each message and shows which files and messages would be undone.",
+	diff: "The diff viewer with two changed files. It switches to two columns, and each file is marked as approved.",
+	rewind: "The rewind screen lists each message and shows what would be undone. After confirmation, two files and the conversation return to the start.",
 	steer: "A message sent while the model reviews a folder is read before its next step.",
-	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto and Bypass.",
-	models: "The model picker: ready-made sets, a search across all models, and the list of providers.",
+	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto, Bypass and back to Ask.",
+	models: "The model picker: suggested sets, a search across all models, and the list of providers.",
 	script: "ez -p prints an answer in a shell, and ez --json pipes its events into jq.",
 };
 const picks = [...document.querySelectorAll("[data-pick]")];
@@ -106,15 +106,9 @@ picks.forEach((button, index) => {
 });
 choose(picks[0]);
 for (const root of document.querySelectorAll(".term:not(#feature)")) terms.push(createTerm(root));
-document.fonts.ready.then(async () => {
-	for (const term of terms) await term.warm();
-});
 
 let moving = !calm.matches;
-const dock = createMenu(["Look", [
-	...[["ascii", "the terminal's own letters"], ["halftone", "dots, as in print"], ["particles", "grains of light"], ["led", "a wall of lights"], ["liquid", "smooth metal"]]
-		.map(([name, about]) => [`/${name}`, about, () => { own = name; look(); }]),
-	["/mix", "all five, as you scroll", () => { own = null; look(); }],
+const dock = createMenu(["This page", [
 	["/motion", "stop or start everything that moves", () => {
 		moving = !moving;
 		scene?.move(moving);
