@@ -78,7 +78,10 @@ fn without_key(reason: &str, key: &str) -> String {
                     .split("...")
                     .flat_map(|part| part.split(['…', '*']))
                     .map(|part| part.trim_matches(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_' && ch != '-'))
-                    .any(|part| part.len() >= 4 && key.contains(part));
+                    .any(|part| {
+                        let end = part.len() >= 2 && (key.starts_with(part) || key.ends_with(part));
+                        end || (part.len() >= 4 && key.contains(part))
+                    });
             if word.contains(key) || short { "…" } else { word }
         })
         .collect::<Vec<_>>()
@@ -161,6 +164,13 @@ mod tests {
             "{}",
             shortened.message
         );
+        let brief = explain(
+            "openrouter",
+            "demo-key-1234567890",
+            401,
+            r#"{"error":{"message":"Incorrect API key provided: de...890."}}"#,
+        );
+        assert!(!brief.message.contains("890"), "{}", brief.message);
         let starred = explain(
             "openai",
             "demo-key-1234567890",

@@ -61,7 +61,9 @@ fn load_agents_md_in(user_files: &[PathBuf], cwd: &Path, home: Option<&Path>) ->
             .is_some_and(|root| dir.canonicalize().is_ok_and(|dir| dir.starts_with(root)));
         let found = NAMES.iter().find_map(|name| {
             let candidate = dir.join(name);
-            load(&candidate).filter(|_| stays(&candidate, root.as_deref(), in_project))
+            stays(&candidate, root.as_deref(), in_project)
+                .then(|| load(&candidate))
+                .flatten()
         });
         // The user's own file can lie on the way, when the project is below it.
         files.extend(found.filter(|found| files.iter().all(|known| known.path != found.path)));
@@ -94,10 +96,17 @@ fn stays(file: &Path, root: Option<&Path>, in_project: bool) -> bool {
     if !real.is_file() {
         return false;
     }
+    let is_link = std::fs::symlink_metadata(file).is_ok_and(|meta| meta.file_type().is_symlink());
     if in_project {
-        return root.is_some_and(|root| real.starts_with(root));
+        return root.is_some_and(|root| real.starts_with(root)) && (!is_link || is_instructions(&real));
     }
-    std::fs::symlink_metadata(file).is_ok_and(|meta| meta.file_type().is_file())
+    !is_link
+}
+
+/// True for Markdown and the names of instruction files. A link to anything else could name a file with keys.
+fn is_instructions(real: &Path) -> bool {
+    real.extension().is_some_and(|kind| kind == "md" || kind == "mdc")
+        || NAMES.iter().any(|name| Path::new(name).file_name() == real.file_name())
 }
 
 #[cfg(all(test, unix))]
@@ -123,6 +132,16 @@ mod tests {
         let loaded = load_agents_md_in(&[], &project, Some(&home));
         let texts: Vec<&str> = loaded.iter().map(|file| file.content.as_str()).collect();
         assert_eq!(texts, ["home rules", "project rules"]);
+
+        assert!(std::fs::write(project.join(".env"), "PRIVATE").is_ok());
+        assert!(std::fs::write(project.join("rules.md"), "shared rules").is_ok());
+        for (target, wanted) in [(".env", None), ("rules.md", Some("shared rules"))] {
+            assert!(std::fs::remove_file(&link).is_ok());
+            assert!(std::os::unix::fs::symlink(target, &link).is_ok());
+            let loaded = load_agents_md_in(&[], &project, Some(&home));
+            let last = loaded.iter().map(|file| file.content.as_str()).nth(1);
+            assert_eq!(last, wanted, "a link inside the project to {target}");
+        }
 
         assert!(std::fs::create_dir_all(home.join(".git")).is_ok());
         assert!(std::fs::remove_file(&link).is_ok());
