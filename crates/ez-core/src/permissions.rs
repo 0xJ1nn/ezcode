@@ -114,17 +114,10 @@ pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
 }
 
 /// Names of files that hold keys and passwords, for the read tool and the sandbox.
-const SECRET_NAMES: [&str; 9] = [
-    ".env",
-    ".env.*",
-    ".netrc",
-    "id_rsa",
-    "id_ecdsa",
-    "id_ed25519",
-    "*.pem",
-    "*.key",
-    "*.p8",
-];
+const SECRET_NAMES: [&str; 6] = [".env", ".env.*", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"];
+
+/// Names of certificates and their keys. Only the read tool asks about them: builds and tests work with such files.
+const CERTIFICATE_NAMES: [&str; 3] = ["*.pem", "*.key", "*.p8"];
 
 /// Names of `.env` files that hold no values and stay readable.
 const COPY_NAMES: [&str; 4] = [".env*.example", ".env*.sample", ".env*.template", ".env*.dist"];
@@ -177,7 +170,8 @@ pub fn closed_patterns(rules: &PermissionRules) -> ClosedPatterns {
 /// True for a file that is there to hold keys and passwords, going by its name.
 pub fn holds_secrets(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
-    SECRET_NAMES.iter().any(|pattern| wildcard_match(pattern, &name))
+    let mut closed = SECRET_NAMES.iter().chain(&CERTIFICATE_NAMES);
+    closed.any(|pattern| wildcard_match(pattern, &name))
         && !COPY_NAMES.iter().any(|pattern| wildcard_match(pattern, &name))
 }
 

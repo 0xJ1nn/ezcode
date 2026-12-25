@@ -246,7 +246,7 @@ fn secret_files_stay_closed_and_copies_stay_readable() {
     }
     let place = Place::new("secret-files");
     for (file, text) in [
-        ("project/server.key", "private"),
+        ("project/server.key", "certificate"),
         ("project/.env.staging2", "secret"),
         ("project/sub/.ENV", "secret"),
         ("project/.env.example", "example"),
@@ -263,7 +263,7 @@ fn secret_files_stay_closed_and_copies_stay_readable() {
         home: place.0.join("user"),
         readable: vec![place.root().join("skills/a")],
         temporary: vec![place.0.join("temporary")],
-        secrets: ".env .env.* .netrc id_rsa id_ecdsa id_ed25519 *.pem *.key *.p8"
+        secrets: ".env .env.* .netrc id_rsa id_ecdsa id_ed25519"
             .split_whitespace()
             .map(str::to_owned)
             .collect(),
@@ -274,16 +274,12 @@ fn secret_files_stay_closed_and_copies_stay_readable() {
         denied: Vec::new(),
         proxy: None,
     };
-    for line in [
-        "cat server.key",
-        "cat .env.staging2",
-        "cat sub/.ENV",
-        "cat skills/a/.env",
-    ] {
+    for line in ["cat .env.staging2", "cat sub/.ENV", "cat skills/a/.env"] {
         let (worked, text) = place.run_with(&fence, line);
         assert!(!worked, "{line}\n{text}");
     }
     for (line, expected) in [
+        ("cat server.key", "certificate"),
         ("cat .env.example", "example"),
         ("cat open/.env", "allowed"),
         ("sh skills/a/run.sh", "skill"),
