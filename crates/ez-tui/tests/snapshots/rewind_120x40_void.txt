@@ -3,36 +3,36 @@
 ╭━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
 │                                                                                       │╰─────────────────────────────╯
 │   › add billing webhooks                                                              │                               
-│╭─ rewind ─────────────────────────────────────────────────────────────────────────────────────────────── esc close ─╮ 
-││                                                                                                                    │ 
-││ turns                                           back to turn 1                                                     │ 
-││   3  run it                                                                                                        │ 
-││   2  add a replay test                          files go back                                                      │ 
-││ › 1  add billing webhooks                         billing/webhooks.ts                   +18 −4 undone              │ 
-││   0  before the first message                     billing/invoices.ts                   stays, changed outside ez  │ 
-││                                                   tests/replay.test.ts                  removed                    │ 
-││                                                                                                                    │ 
-││                                                 chat goes back                                                     │ 
-││                                                   2 turns hidden, kept in history                                  │ 
-││                                                                                                                    │ 
-││                                                 stays                                                              │ 
-││                                                   files git ignores, anything outside ~/checkout                   │ 
-││                                                                                                                    │ 
-││                                                  ⏎ rewind to turn 1     esc  cancel                                │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-││                                                                                                                    │ 
-│╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
+ ╭─ rewind ─────────────────────────────────────────────────────────────────────────────────────────────── esc close ─╮ 
+ │                                                                                                                    │ 
+ │ turns                                           back to turn 1                                                     │ 
+ │   3  run it                                                                                                        │ 
+ │   2  add a replay test                          files go back                                                      │ 
+ │ › 1  add billing webhooks                         billing/webhooks.ts                   +18 −4 undone              │ 
+ │   0  before the first message                     billing/invoices.ts                   stays, changed outside ez  │ 
+ │                                                   tests/replay.test.ts                  removed                    │ 
+ │                                                                                                                    │ 
+ │                                                 chat goes back                                                     │ 
+ │                                                   2 turns hidden, kept in history                                  │ 
+ │                                                                                                                    │ 
+ │                                                 stays                                                              │ 
+ │                                                   files git ignores, anything outside ~/checkout                   │ 
+ │                                                                                                                    │ 
+ │                                                  ⏎ rewind to turn 1     esc  cancel                                │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
 ╭───────────────────────────────────────────────────────────────────────────────────────╮                               
 │ ez › ▌ask for anything                                                                │                               

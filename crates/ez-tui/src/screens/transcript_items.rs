@@ -134,25 +134,10 @@ fn render_steer(blocks: &mut Vec<Block>, text: &str, ctx: &RenderCtx, pal: Palet
     }));
 }
 
-/// The badge that says what a member does.
-pub(super) fn role_badge(pal: Palette) -> Style {
-    pal.badge(Hue::Acc, 0.3, pal.acc().bg(pal.tint(Hue::Acc)))
-}
-
+/// With one member there is nobody to tell apart, so a reply has no name over it, only its time.
 fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
-    let badge = (" builder ".to_owned(), role_badge(pal));
-    let head = lr(
-        vec![
-            ("● ".to_owned(), pal.acc()),
-            ("solo".to_owned(), pal.ink_bold()),
-            ("  ".to_owned(), pal.text()),
-            badge,
-        ],
-        right_time(at, ctx.timestamps),
-        pal.line(),
-        ctx.w,
-        pal,
-    );
-    blocks.push(plain(head));
+    if ctx.timestamps {
+        blocks.push(plain(lr(Vec::new(), at, pal.line(), ctx.w, pal)));
+    }
     blocks.extend(markdown::draw(text, ctx.w, pal));
 }
