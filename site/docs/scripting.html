@@ -26,7 +26,6 @@
 <div class="cover"><div>
 <h1>Scripting</h1>
 <p>Run one turn without the screen, and use the result in a script.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="print">Print the reply</h2>
@@ -36,9 +35,9 @@
 <pre><code>ez -p "What is wrong in @screenshot.png?"</code></pre>
 
 <h2 id="yes">Allow actions</h2>
-<p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about. In Build mode it can still edit files in the project, but it cannot run commands. Add <code>--yes</code> to allow what it would ask for:</p>
+<p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about. In Build mode it still edits files in the project. On macOS it also runs commands in the <a href="/docs/modes#sandbox">sandbox</a>; on Linux, which has no sandbox yet, it refuses them. Add <code>--yes</code> to allow what it would ask for:</p>
 <pre><code>ez --yes -p "Run the tests and fix what fails."</code></pre>
-<p><code>--yes</code> lets any command run with your own rights and without a sandbox, so use it only where you would run any command yourself. Your <a href="/docs/modes#rules">deny rules</a> still hold. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
+<p>A command that has to leave the sandbox then runs with your own rights, and so does every command on Linux. Use <code>--yes</code> only where you would run any command yourself. Your <a href="/docs/modes#rules">deny rules</a> still hold, and once the turn has read a web page, ez refuses such requests again. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
 
 <h2 id="json">Stream events</h2>
 <pre><code>ez --json "What decides the price of an order?"</code></pre>

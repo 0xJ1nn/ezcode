@@ -26,7 +26,6 @@
 <div class="cover"><div>
 <h1>Configuration</h1>
 <p>Two small files: one for you, one for a project.</p>
-<p class="state">For v0.1</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="files">The files</h2>
@@ -37,7 +36,7 @@
 <tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
 <p>Both are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments.</p>
-<p>A project cannot set <code>base_url</code>, allow commands or loosen the mode. ez says so when it ignores something.</p>
+<p>A project cannot set <code>base_url</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it can change <code>permissions.mode</code> only to <code>ask</code>. Its <code>permissions.deny</code> rules are added to yours. ez says so when it ignores something.</p>
 
 <h2 id="example">An example</h2>
 <pre><code>{
@@ -69,9 +68,24 @@
 <tr><td><code>motion</code></td><td><code>full</code>, <code>calm</code>, <code>off</code></td><td><code>full</code></td></tr>
 <tr><td><code>mouse</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
 <tr><td><code>timestamps</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
-<tr><td><code>left_panel</code></td><td><code>true</code>, <code>false</code></td><td>Shown in wide windows</td></tr>
-<tr><td><code>right_panel</code></td><td><code>true</code>, <code>false</code></td><td>Hidden in narrow windows</td></tr>
+<tr><td><code>left_panel</code></td><td><code>true</code>, <code>false</code></td><td>Shown from 140 columns</td></tr>
+<tr><td><code>right_panel</code></td><td><code>true</code>, <code>false</code></td><td>Shown from 100 columns</td></tr>
+<tr><td><code>onboarded</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code>. ez sets it to <code>true</code> after the quick start or setup</td></tr>
+<tr><td><code>styles</code></td><td>A style for each of five parts of the screen</td><td>See <a href="#styles">Styles</a></td></tr>
 </tbody></table></div>
+
+<p>A key that is not on this page is an error, and ez names it when it starts.</p>
+
+<h2 id="layout">Layout</h2>
+<p>With <code>auto</code>, the width of the window decides, and the layout changes as you resize it:</p>
+<div class="scroll"><table>
+<thead><tr><th>Window</th><th>What it shows</th></tr></thead>
+<tbody>
+<tr><td>Under 100 columns</td><td>The tabs and the conversation</td></tr>
+<tr><td>100 to 139 columns</td><td>The same, with the right panel: what is happening now, to-dos and files</td></tr>
+<tr><td>140 columns or more</td><td>The same, with the left panel: earlier sessions</td></tr>
+</tbody></table></div>
+<p><code>compact</code> keeps the first layout at any width. <code>wide</code> shows the panels in smaller windows: the right one from 90 columns and both from 110. <kbd>alt+b</kbd> and <kbd>alt+s</kbd> turn the left and right panel on or off, and ez remembers it.</p>
 
 <h2 id="styles">Styles</h2>
 <p>Five parts of the screen can be drawn in different ways. Set them under <code>styles</code>.</p>
