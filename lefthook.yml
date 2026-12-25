@@ -9,3 +9,5 @@ commit-msg:
   jobs:
     - name: message
       run: cargo xtask commit-msg {1}
+    - name: public-text
+      run: node scripts/check-public-text.mjs commit < {1}

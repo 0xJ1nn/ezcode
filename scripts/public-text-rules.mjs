@@ -32,6 +32,36 @@ export const RULES = [
 		why: "artifact metadata does not belong in public HTML",
 	},
 	{
+		rule: "private-key",
+		files: true,
+		re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
+		why: "private keys never belong in the public repo or its text",
+	},
+	{
+		rule: "api-token",
+		files: true,
+		re: /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|sk_live_[A-Za-z0-9]{20,}|rk_live_[A-Za-z0-9]{20,}|npm_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,})\b/,
+		why: "API keys and tokens are secrets; keep them out of the repo and its text",
+	},
+	{
+		rule: "secret-literal",
+		files: true,
+		re: /\b(?:api[_-]?key|secret|password|passwd|client[_-]?secret|access[_-]?key|auth[_-]?token)\b["']?\s*[:=]\s*["'][A-Za-z0-9_./+=-]{16,}["']/i,
+		why: "a hard-coded secret or credential belongs in the keychain, not the repo",
+	},
+	{
+		rule: "internal-note",
+		files: true,
+		re: /(?:\binternal[-_ ](?:use only|only)\b|\binternal[-_ ](?:note|memo|doc)s?\s*[:—–-]|\bfor internal (?:use|only)\b|\bconfidential\b|\bprivate (?:note|plan)s?\s*[:—–-]|\bworkspace (?:note|notes|path|file|files)\b|\bnot for (?:the )?public\b|\bdo not (?:commit|share|post) (?:this|these|it|them) (?:to the public|publicly|in public)\b|\bdo not (?:commit|share|post) (?:notes?|plans?)\b|\bscratchpad\b)/i,
+		why: "internal notes, plans and workspace material stay out of the public repo",
+	},
+	{
+		rule: "file-narration",
+		files: true,
+		re: /^\s*(?:\/\/+|\/\*+|\*|#|<!--|--|;)\s*(?:let me|now (?:let me|i(?:'ll| will))|i(?:'ll| will) now|here(?:'s| is) (?:the|an?) (?:updated|revised|final))\b/i,
+		why: "comments are for readers; do not paste session narration into them",
+	},
+	{
 		rule: "model-markup",
 		files: true,
 		re: /<\/?(thinking|reasoning|scratchpad|analysis|reflection)>|\bas an ai\b|\bi('m| am) an ai\b/i,
