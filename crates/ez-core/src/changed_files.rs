@@ -7,8 +7,8 @@ use std::path::Path;
 use crate::checkpoint::{CheckpointStore, FileChange};
 
 /// Every file the session changed and that still differs from how the session found it.
-pub(crate) fn changed_files(checkpoints: &CheckpointStore, cwd: &Path) -> Vec<ChangedFile> {
-    let changes = checkpoints.changes_since(0);
+pub(crate) async fn changed_files(checkpoints: &CheckpointStore, cwd: &Path) -> Vec<ChangedFile> {
+    let changes = checkpoints.changes_since_async(0).await;
     changes
         .iter()
         .filter(|change| change.before != change.after)

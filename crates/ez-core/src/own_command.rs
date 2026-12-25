@@ -39,7 +39,7 @@ impl Session {
         } else {
             attached(text, &self.cwd).await
         };
-        self.begin_turn(text, images);
+        self.begin_turn(text, images).await;
         self.emit_status(MemberState::Tool);
         let call = ToolCall {
             call_id: format!("own-{}", self.next_message_id()),

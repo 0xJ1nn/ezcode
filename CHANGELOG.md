@@ -21,6 +21,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `/effort` leaves the setting unchanged and says so when the model has no effort levels.
 - A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
 - `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set.
+- On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.
 
 ### Sessions
 
@@ -37,11 +38,23 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Session list summaries read saved logs whose JSON fields are separated by spaces.
 - `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
 - Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
+- Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.
+- On screens that hide the prompt, such as `/login` and `/settings`, keys no longer change what you were writing.
+- On Home, the arrow keys stop at the last session shown.
+- A damaged session log says which file and line cannot be read instead of opening as an empty session; an incomplete last line from a crash is skipped.
+- The next message in a session repairs a half-written last line in its log, and concurrent saves no longer glue events together.
+- A session that cannot be opened says why, keeps its waiting messages and gives back what you wrote.
+- Forking a session refuses itself or an existing session, and a failed fork leaves no new session behind.
+- The session list picks up a log that was replaced in place.
 
 ### Changes to your files
 
 - Review every change in one or two columns with `/diff`, send a file back with a note, and have the changes committed with `/commit`. (#95)
 - Rewind to any message with escape twice: the conversation goes back, and so do the files, also those that a command changed. It works after a restart, and leaves alone what another tab changed and any file that something else changed since. (#92, #154, #160, #247, #248)
+- If a rewind cannot put a file back, it keeps the checkpoints, names the files it could not restore, and lets you try again.
+- A project opened through a symlink or `..` tracks one file under one path, whether a tool or a command changed it.
+- A link to a file in the project shares that file's checkpoint, so writing through the link and the file itself rewinds as one change.
+- Rewind after a restart counts only messages that began a turn, so a note that steers a running turn does not shift where you go back to.
 
 ### Permissions
 
@@ -83,6 +96,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
 - The `/login` key editor shows save and cancel in its footer, and a toast clears its whole box.
 - Monochrome context and usage bars draw a distinct track, long rewind path lines are clipped at the dialog edge, and an empty new session no longer mentions resuming.
+- Turning mouse support on or off in `/settings` takes effect right away, also after `--no-mouse`, and the terminal leaves mouse reporting off on exit.
+- The wheel no longer scrolls a session that has no conversation yet.
 
 ### Scripts and upkeep
 
@@ -94,7 +109,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
 
-Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
 - `--no-session` runs `-p` or `--json` without saving a session log, and `-r` or `--resume` continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.
@@ -105,3 +119,4 @@ Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.m
 - Network and update errors include the underlying cause.
 - Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
 - Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
+Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

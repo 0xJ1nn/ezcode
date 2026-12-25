@@ -5,6 +5,8 @@ pub mod bus;
 mod changed_files;
 mod check;
 pub mod checkpoint;
+mod checkpoint_key;
+mod checkpoint_put_back;
 pub mod clock;
 mod command_parts;
 mod command_spellings;

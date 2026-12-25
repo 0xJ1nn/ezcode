@@ -75,6 +75,7 @@
 <li>what the session in another tab or window changed;</li>
 <li>a file that changed while commands ran in two tabs at the same time. ez cannot tell which command changed it, so neither session takes it back.</li>
 </ul>
+<p>If a file cannot be put back, ez names it and says you can try again. The other files it did restore stay as they are, the conversation and the checkpoints stay, and the same rewind works once the file can be written again.</p>
 <h2 id="compact">Compact a long session</h2>
 <p>Every message, file and command output takes space in the model's context. The bar under the prompt shows how full it is, and <code>/context</code> shows what fills it.</p>
 <p>When the context is almost full, ez compacts the session automatically: the model writes a summary, the summary replaces the older messages in the context, and the turn continues. The most recent messages stay word for word. Your newest prompt always stays word for word, even when it alone is longer than the budget kept for recent messages; the older conversation is summarized instead. The full conversation stays on your screen and in the saved session.</p>

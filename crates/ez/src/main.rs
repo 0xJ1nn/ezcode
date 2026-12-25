@@ -184,7 +184,6 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
             cfg,
             saved,
             cwd: &cwd,
-            mouse: !args.no_mouse,
             resume_id: None,
             ignored: &ignored,
         })?;
@@ -201,7 +200,6 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
             cfg,
             saved,
             cwd: &cwd,
-            mouse: !args.no_mouse,
             resume_id: args.resume,
             ignored: &ignored,
         })?;
@@ -273,7 +271,6 @@ struct Launch<'a> {
     cfg: Config,
     saved: Config,
     cwd: &'a Path,
-    mouse: bool,
     resume_id: Option<String>,
     ignored: &'a [&'static str],
 }
@@ -290,7 +287,6 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         cfg,
         saved,
         cwd,
-        mouse,
         resume_id,
         ignored,
     } = launch;
@@ -305,7 +301,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.look = cfg.look;
     state.motion = cfg.motion;
     state.layout_mode = cfg.layout;
-    state.mouse_enabled = mouse && cfg.mouse;
+    state.mouse_enabled = cfg.mouse;
     state.timestamps = cfg.timestamps;
     state.onboarded = cfg.onboarded;
     state.styles = cfg.styles.clone();
@@ -354,7 +350,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         env: ez_tools::Environment::current(),
         opens_left: start == Screen::Home,
     });
-    let end = run_tui_with_bridge(&mut state, bridge, mouse);
+    let end = run_tui_with_bridge(&mut state, bridge);
     let printed = match &end {
         Ok(TuiEnd::Quit(recap)) => output::text(recap),
         Ok(TuiEnd::Signal(_)) | Err(_) => Ok(()),

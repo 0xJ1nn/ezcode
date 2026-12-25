@@ -1,6 +1,6 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_core::Setting;
 use ez_models::local_address;
 use ez_protocol::ModelId;
@@ -10,6 +10,7 @@ use crate::modes::{self, MODES};
 use crate::preferences::PREFERENCES;
 use crate::screens::login::provider_label;
 use crate::screens::onboarding::{LOOKS, MOTIONS, Step};
+use crate::store::input_buf::delete_last_word;
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
 
@@ -29,9 +30,6 @@ pub const PROVIDERS: &[(&str, &str)] = &[
 /// Handles interactive screen keys before falling through to prompt typing.
 /// Returns `true` when the key event was consumed.
 pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
-    if state.screen == Screen::Login && state.login_editing {
-        return handle_login_edit(state, key);
-    }
     match (state.screen, key.code) {
         (Screen::Keys, KeyCode::Tab) => {
             state.tab = (state.tab + 1) % 2;
@@ -49,7 +47,9 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             state.push_action(UiAction::RerunDoctor);
             true
         }
-        (Screen::Login, KeyCode::Char('k') | KeyCode::Enter) => {
+        // The prompt is hidden here, and what is typed may be a key.
+        (Screen::Login, KeyCode::Char(_) | KeyCode::Backspace) => true,
+        (Screen::Login, KeyCode::Enter) => {
             let providers = state.providers();
             let picked = providers.get(state.selected).map(|(name, _)| name.as_str());
             if let Some(name) = picked.filter(|name| local_address(name).is_some()) {
@@ -59,7 +59,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
                     false,
                 ));
             } else {
-                state.login_input.clear();
+                state.close_login();
                 state.login_editing = true;
             }
             true
@@ -86,7 +86,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             state.run_command(CommandId::Compact);
             true
         }
-        (Screen::Home, KeyCode::Enter) if state.view.input.is_empty() && !state.sessions.is_empty() => {
+        (Screen::Home, KeyCode::Enter) if state.view.input.is_empty() && state.home_rows > 0 => {
             activate_session_resume(state);
             true
         }
@@ -162,36 +162,42 @@ fn picked_session(state: &AppState) -> Option<&SavedSession> {
     state.sessions.get(*found.get(picked)?)
 }
 
-fn handle_login_edit(state: &mut AppState, key: KeyEvent) -> bool {
-    match key.code {
-        KeyCode::Esc => {
-            state.login_input.clear();
-            state.login_editing = false;
-            state.key_awaited = false;
-        }
-        KeyCode::Backspace => {
+pub(super) fn handle_login_edit(state: &mut AppState, key: KeyEvent) {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let plain = key.modifiers - KeyModifiers::SHIFT == KeyModifiers::NONE;
+    match (ctrl, key.code) {
+        (true, KeyCode::Char('u')) => state.login_input.clear(),
+        (true, KeyCode::Char('w')) => delete_last_word(&mut state.login_input),
+        (true, KeyCode::Char('a' | 'e' | 'v'))
+        | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
+        (_, KeyCode::Esc) | (true, KeyCode::Char('c')) => state.forget_typed_key(),
+        (_, KeyCode::Enter) => save_login_key(state),
+        (_, KeyCode::Backspace) => {
             state.login_input.pop();
         }
-        KeyCode::Enter => {
-            let secret = state.login_input.trim().to_owned();
-            let provider = state.providers().swap_remove(state.selected).0;
-            state.login_input.clear();
-            state.login_editing = false;
-            if !secret.is_empty() {
-                state.push_action(UiAction::SaveKey {
-                    provider: provider.clone(),
-                    key: secret,
-                });
-                state.toast = Some((format!("saving {provider} key"), Some("OS keychain".to_owned()), false));
-                if std::mem::take(&mut state.key_awaited) {
-                    state.open_screen(Screen::Session);
-                }
-            }
-        }
-        KeyCode::Char(ch) => state.login_input.push(ch),
+        (false, KeyCode::Char(ch)) if plain => state.login_input.push(ch),
         _ => {}
     }
-    true
+}
+
+fn save_login_key(state: &mut AppState) {
+    let Some(provider) = state.providers().get(state.selected).map(|(name, _)| name.clone()) else {
+        state.close_login();
+        return;
+    };
+    let secret = state.login_input.trim().to_owned();
+    state.close_login();
+    if secret.is_empty() {
+        return;
+    }
+    state.push_action(UiAction::SaveKey {
+        provider: provider.clone(),
+        key: secret,
+    });
+    state.toast = Some((format!("saving {provider} key"), Some("OS keychain".to_owned()), false));
+    if std::mem::take(&mut state.key_awaited) {
+        state.open_screen(Screen::Session);
+    }
 }
 
 pub(super) fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {

@@ -66,6 +66,13 @@ impl AppState {
         for view in views.filter(|view| view.is_busy()) {
             let stop = UiAction::Session(view.id.clone(), SessionAction::StopAll);
             self.pending_actions.push(stop);
+            // What was being written comes back first, so the queue joins it and not an old message.
+            if view.history_idx.take().is_some()
+                && let Some((draft, pastes)) = view.history_draft.take()
+            {
+                view.input = draft;
+                view.pastes = pastes;
+            }
             for text in view.queued.drain(..) {
                 if !view.input.is_empty() {
                     view.input.push_str("\n\n");

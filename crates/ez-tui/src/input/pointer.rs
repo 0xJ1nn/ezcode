@@ -19,50 +19,65 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
     if !state.mouse_enabled {
         return;
     }
+    let transcript =
+        state.screen == Screen::Session && (!state.view.transcript.is_empty() || state.view.pending_approval.is_some());
     match mouse.kind {
         MouseEventKind::ScrollUp if state.screen == Screen::Diff => scroll(state, -3),
         MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
         MouseEventKind::ScrollUp if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_sub(3),
         MouseEventKind::ScrollDown if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_add(3),
-        MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
-        MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
+        MouseEventKind::ScrollUp if transcript => {
+            state.view.scroll = state.view.scroll.saturating_add(3);
+        }
+        MouseEventKind::ScrollDown if transcript => {
+            state.view.scroll = state.view.scroll.saturating_sub(3);
+        }
         MouseEventKind::Down(_) => {
-            let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
-            let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
-            if !target.as_ref().is_some_and(in_menu) {
-                state.mode_menu = None;
+            handle_click(state, mouse);
+            // A click can leave the form at any time, and what was typed in it is a secret.
+            if state.screen != Screen::Login {
+                state.close_login();
+                state.key_awaited = false;
             }
-            let Some(target) = target else {
-                return;
-            };
-            if let Some(name) = target.strip_prefix("slash:") {
-                state.choose(name, find_slash(name).map(|spec| spec.id));
-                return;
-            }
-            if let Some(rest) = target.strip_prefix("prompt:paste:") {
-                if let Ok(code) = rest.parse::<u32>()
-                    && let Some(token) = char::from_u32(code)
-                {
-                    state.open_paste(token);
-                }
-                return;
-            }
-            if let Some(rest) = target.strip_prefix("help:tab:") {
-                if let Ok(tab) = rest.parse::<usize>() {
-                    state.tab = tab % 2;
-                    state.query.clear();
-                    state.page_scroll = 0;
-                }
-                return;
-            }
-            if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
-                state.run_command(spec.id);
-                return;
-            }
-            handle_custom_mouse(state, &target);
         }
         _ => {}
     }
+}
+
+fn handle_click(state: &mut AppState, mouse: MouseEvent) {
+    let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
+    let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
+    if !target.as_ref().is_some_and(in_menu) {
+        state.mode_menu = None;
+    }
+    let Some(target) = target else {
+        return;
+    };
+    if let Some(name) = target.strip_prefix("slash:") {
+        state.choose(name, find_slash(name).map(|spec| spec.id));
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("prompt:paste:") {
+        if let Ok(code) = rest.parse::<u32>()
+            && let Some(token) = char::from_u32(code)
+        {
+            state.open_paste(token);
+        }
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("help:tab:") {
+        if let Ok(tab) = rest.parse::<usize>() {
+            state.tab = tab % 2;
+            state.query.clear();
+            state.page_scroll = 0;
+        }
+        return;
+    }
+    if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
+        state.run_command(spec.id);
+        return;
+    }
+    handle_custom_mouse(state, &target);
 }
 
 fn scrolls_page(state: &AppState) -> bool {
@@ -142,7 +157,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     }
     if let Some(index) = target.strip_prefix("login:row:").and_then(|index| index.parse().ok()) {
         state.selected = index;
-        state.login_editing = false;
+        state.close_login();
         return;
     }
     if let Some(index) = target.strip_prefix("setup:").and_then(|index| index.parse().ok()) {
