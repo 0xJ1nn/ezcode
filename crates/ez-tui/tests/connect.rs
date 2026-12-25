@@ -253,6 +253,14 @@ fn a_bad_name_is_refused_with_a_reason() {
     if let Some(form) = state.connect.as_mut() {
         form.name.clear();
     }
+    write(&mut state, "openai-responses");
+    press(&mut state, KeyCode::Enter);
+    let screen = text(&mut state, 120, 40);
+    assert!(screen.contains("openai-responses already exists"), "{screen}");
+
+    if let Some(form) = state.connect.as_mut() {
+        form.name.clear();
+    }
     write(&mut state, "--lab");
     press(&mut state, KeyCode::Enter);
     let screen = text(&mut state, 120, 40);

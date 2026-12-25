@@ -149,6 +149,7 @@ impl Home {
     fn open(&self, wire: u32, stamp: u64, config: &Config) -> Fallible<Window> {
         let mut variables = self.variables();
         variables.push(("MARK".to_owned(), "from this window".to_owned()));
+        variables.push(("QUIET_API_KEY".to_owned(), "a-key".to_owned()));
         let start = json!({
             "cfg": config, "saved": config, "cwd": self.work(), "env": variables, "opens_left": true,
         });

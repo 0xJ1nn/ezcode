@@ -149,7 +149,7 @@ fn draw_provider_side(
     let line = format!("address  {}", without_login(&address));
     put_str(buf, inner.x + 1, y, width, &line, pal.dim());
     y += 2;
-    if local || y >= inner.bottom() {
+    if state.takes_no_key(name) || y >= inner.bottom() {
         return;
     }
     let word = if state.has_key(name) == Some(true) {

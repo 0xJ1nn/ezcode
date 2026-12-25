@@ -29,7 +29,7 @@
 <article>
 <h2 id="doctor">Run the doctor</h2>
 <pre><code>ez doctor</code></pre>
-<p>It checks your terminal, configuration, keychain and <code>git</code>. It lists, in alphabetical order, the providers that have an environment key, those in your <code>providers</code> config, the current provider and the servers on this computer or your network that answer. It sends no key anywhere. A missing key is shown as <code>info</code> (<code>no key yet</code>), not a warning. ez exits 1 when any check fails; warnings and <code>info</code> still exit 0. In a session, type <code>/doctor</code>.</p>
+<p>It checks your terminal, configuration, keychain and <code>git</code>. It lists, in alphabetical order, the providers that have an environment key, those whose key ez saved in the keychain, those in your <code>providers</code> config, the current provider and the servers on this computer or your network that answer. It sends no key anywhere. A missing key is shown as <code>info</code> (<code>no key yet</code>), not a warning. ez exits 1 when any check fails; warnings and <code>info</code> still exit 0. In a session, type <code>/doctor</code>.</p>
 
 <h2 id="key">“No API key for …”</h2>
 <p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. For a configured provider, <code>key_env</code> names the variable; otherwise it is the one in that table, or the provider's name upper-cased with other characters changed to <code>_</code> and <code>_API_KEY</code> added. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>

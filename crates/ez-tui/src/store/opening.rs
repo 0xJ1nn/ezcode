@@ -92,6 +92,7 @@ impl AppState {
             other => other,
         };
         self.close_login();
+        self.key_awaited = false;
         self.return_screen = Some(target);
         self.screen = Screen::Onboarding;
         self.page_scroll = 0;

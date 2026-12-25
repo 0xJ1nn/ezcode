@@ -1,6 +1,6 @@
 //! Providers that are already known: their models in setup, their address, and a key that waits.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_core::ProviderConfig;
 use ez_models::{Catalog, ModelEntry};
 use ez_protocol::ModelId;
@@ -117,6 +117,24 @@ fn a_local_server_with_an_address_elsewhere_takes_a_key_and_hides_the_login_in_i
         screen.contains("https://remote.example/v1") && !screen.contains("hunter2"),
         "{screen}"
     );
+}
+
+#[test]
+fn a_server_nearby_can_be_given_a_key_and_ctrl_c_closes_its_form() {
+    let mut state = fresh(Screen::Session);
+    state
+        .provider_configs
+        .insert("mylab".to_owned(), at("http://127.0.0.1:9000/v1"));
+    state.open_screen(Screen::Login);
+    write(&mut state, "lmstudio");
+    press(&mut state, KeyCode::Enter);
+    assert!(state.connect.is_none());
+    state.query.clear();
+    write(&mut state, "mylab");
+    press(&mut state, KeyCode::Enter);
+    assert!(state.connect.is_some());
+    handle_key(&mut state, KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    assert!(state.connect.is_none());
 }
 
 #[test]

@@ -18,7 +18,7 @@ pub(super) fn open_login_selected(state: &mut AppState) {
         ProviderRow::Later => {}
         ProviderRow::NewServer => state.open_new_server(),
         ProviderRow::Provider(name) => {
-            if state.provider_is_local(&name) {
+            if state.takes_no_key(&name) {
                 state.toast = Some((
                     format!("{} runs locally", provider_label(&name)),
                     Some("no key needed".to_owned()),
@@ -64,7 +64,8 @@ pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
         (true, KeyCode::Char('w')) => delete_word(state),
         (true, KeyCode::Char('a' | 'e' | 'v'))
         | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
-        (_, KeyCode::Esc) | (true, KeyCode::Char('c')) => go_back_field(state),
+        (true, KeyCode::Char('c')) => cancel_connect(state),
+        (_, KeyCode::Esc) => go_back_field(state),
         (_, KeyCode::Enter) => submit_field(state),
         (_, KeyCode::Backspace) => pop_field(state),
         (false, KeyCode::Char(ch)) if plain => push_field(state, ch),
@@ -220,7 +221,8 @@ fn validate_name(state: &AppState, form: &ConnectForm) -> Result<String, String>
     if !name.starts_with(|ch: char| ch.is_ascii_alphanumeric()) {
         return Err("a name starts with a letter or a digit".to_owned());
     }
-    let exists = state.providers().iter().any(|(provider, _)| provider == name);
+    // ez has a name of its own for OpenAI's other format, which takes the OpenAI key.
+    let exists = name == "openai-responses" || state.providers().iter().any(|(provider, _)| provider == name);
     if exists {
         return Err(format!("{name} already exists"));
     }

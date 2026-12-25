@@ -36,19 +36,17 @@ impl std::error::Error for NoKey {}
 pub(crate) async fn find_key(provider: &str, configured: &Configured, env: &Environment) -> Option<String> {
     let key_env = configured.key_env(provider);
     let address = configured.address(provider).or_else(|| local_address(provider));
-    // A server nearby seldom takes a key, so the keychain stays closed unless ez has put one there.
-    if address.is_some_and(is_here)
-        && key_env.is_none()
-        && KeychainStore::key_in_env_with(provider, None, |name| env.get(name)).is_none()
-        && !saved_keys().contains(provider)
-    {
-        return None;
-    }
+    let seldom_has_key = key_env.is_none() && address.is_some_and(is_here);
     let (provider, key_env, env) = (provider.to_owned(), key_env.map(str::to_owned), env.clone());
     let (answer, asked) = oneshot::channel();
     // A thread of its own: a runtime waits for its blocking tasks when it ends, and nobody waits for this.
     std::thread::spawn(move || {
-        let key = KeychainStore.resolve_provider_key_with(&provider, key_env.as_deref(), |name| env.get(name));
+        // A server nearby seldom takes a key, so the keychain stays closed unless ez has put one there.
+        let key = if seldom_has_key && !saved_keys().contains(&provider) {
+            KeychainStore::key_in_env(&provider, |name| env.get(name))
+        } else {
+            KeychainStore.resolve_provider_key_with(&provider, key_env.as_deref(), |name| env.get(name))
+        };
         answer.send(key)
     });
     asked.await.ok().flatten()

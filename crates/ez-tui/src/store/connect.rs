@@ -161,6 +161,11 @@ impl AppState {
         self.provider_address(name).as_deref().is_some_and(ez_models::is_here)
     }
 
+    /// Whether this is a local model runner, which asks for no key. Any other server nearby can want one.
+    pub(crate) fn takes_no_key(&self, name: &str) -> bool {
+        ez_models::local_address(name).is_some() && self.provider_is_local(name) && self.has_key(name) != Some(true)
+    }
+
     /// The word at the right of a provider row, when there is one.
     pub fn provider_status(&self, name: &str) -> Option<&'static str> {
         if self.has_key(name) == Some(true) {
