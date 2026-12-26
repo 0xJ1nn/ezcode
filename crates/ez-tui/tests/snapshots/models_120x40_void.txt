@@ -4,37 +4,37 @@
 │                                                                                       │╰─────────────────────────────╯
 │   › Make webhook retries safe.                                                14:02   │                               
 │                                                                                       │                               
-│     ╭─ model ────────────────────────────────────────────────────────────────────────────────────── esc close ─╮      
-│ ●  e│                                                                                                          │      
-│   └ │   ▌type to search                             1 found                                                    │      
-│     │                                                                                                          │      
-│     │ › anthropic/claude-sonnet-5-5                                                                    in use  │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│ Each│                                                                                                          │      
-│     │                                                                                                          │      
-│ ╭─ ●│                                                                                                          │      
-│ │ wa│                                                                                                          │      
-│ │ in│                                                                                                          │      
-│ │   │                                                                                                          │      
-│ │  y│                                                                                                          │      
-│ ╰───│                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │                                                                                                          │      
-│     │  ⏎ use   ↑↓ move  providers and keys: /login                                                             │      
-│     │                                                                                                          │      
-│     ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────╯      
+│                                                                                       │                               
+│ ●  edit  billing/webhooks.rs  +2 −1  ■■■■■                            full diff  1.0s │                               
+│   └  38      con╭─ model ────────────────────────────────────────────────────────────── esc close ─╮                  
+│      39  −  if (│                                                                                  │                  
+│      39  +  if (│   ▌type to search                                                  1 connected   │                  
+│      40  +  awai│                                                                                  │                  
+│                 │ › ✓ Anthropic             1 model                                    in use  ›   │                  
+│                 │                                                                                  │                  
+│ Each webhook now│   not connected                                                                  │                  
+│                 │   ○ OpenAI                add a key                                          ›   │                  
+│ ╭─ ● needs you ─│   ○ Google                add a key                                          ›   │                  
+│ │ wants to run  │   ○ OpenRouter            add a key                                          ›   │                  
+│ │ in ~/checkout │   ○ DeepSeek              add a key                                          ›   │                  
+│ │               │   ○ Another server        add its address                                    ›   │                  
+│ │  y allow once │   ○ All 19 providers                                                         ›   │                  
+│ ╰───────────────│                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │                                                                                  │                  
+│                 │  ⏎ open   type search                                                            │                  
+│                 ╰──────────────────────────────────────────────────────────────────────────────────╯                  
+│                                                                                       │                               
+│                                                                                       │                               
 │                                                                                       │                               
 ╰───────────────────────────────────────────────────────────────────────────────────────╯                               
 ╭───────────────────────────────────────────────────────────────────────────────────────╮                               
 │ ez › ▌y then enter to allow, or type to reply                                         │                               
-╰─ Build · claude-sonnet-5-5 ───────────────────────────────────────────────────────────╯                               
+╰─ Build · Claude Sonnet 5.5 ───────────────────────────────────────────────────────────╯                               
                                                              ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 

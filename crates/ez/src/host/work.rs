@@ -9,8 +9,9 @@ use ez_tui::UiUpdate;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::host::WindowId;
+use crate::host::catalog::{SharedCatalog, lock};
 use crate::host::live::Live;
-use crate::host::{SharedCatalog, WindowId, lock};
 use crate::provider_key::find_key_with;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;

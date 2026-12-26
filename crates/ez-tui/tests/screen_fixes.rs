@@ -117,7 +117,7 @@ fn an_overflowing_tab_strip_always_draws_the_current_tab() {
 }
 
 #[test]
-fn key_hints_show_tab_and_run_again_and_quick_start_names_setup() {
+fn key_hints_show_tab_and_run_again() {
     let mut settings = AppState::new(Screen::Settings, "~/checkout", model());
     let rows = frame::rows(&mut settings, 80, 24);
     let hint = rows.last().cloned().unwrap_or_default();
@@ -127,13 +127,6 @@ fn key_hints_show_tab_and_run_again_and_quick_start_names_setup() {
     let rows = frame::rows(&mut doctor, 60, 24);
     let hint = rows.last().cloned().unwrap_or_default();
     assert!(hint.contains("r") && hint.contains("run again"), "{hint}");
-
-    let mut quick = AppState::new(Screen::QuickStart, "~/checkout", model());
-    let rows = frame::rows(&mut quick, 120, 40);
-    let hint = rows.last().cloned().unwrap_or_default();
-    assert!(hint.contains("/setup") && hint.contains("customize"), "{hint}");
-    press(&mut quick, KeyCode::Char('c'));
-    assert_eq!((quick.screen, quick.view.input.as_str()), (Screen::QuickStart, "c"));
 }
 
 #[test]
@@ -312,6 +305,7 @@ fn window_entry(context_window: u64) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
+        released: None,
     }
 }
 

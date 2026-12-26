@@ -14,8 +14,11 @@ pub(crate) mod models;
 mod navigation;
 mod numbers;
 mod opening;
+mod pick_search;
+pub(crate) mod picks;
 mod rewind;
 mod sending;
+pub mod setup;
 mod speed;
 mod tabs;
 mod todo_steps;
@@ -28,6 +31,7 @@ pub use find::Find;
 pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
 pub use leaving::Leaving;
+pub use picks::Pick;
 pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
 pub use speed::Speed;
@@ -49,10 +53,6 @@ use crate::layout::Panels;
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
-    /// First-run animation resolving the raised cube and tagline.
-    Intro,
-    /// Default first-run summary with immediate focused prompt.
-    QuickStart,
     /// Guided setup (`ez setup`).
     Onboarding,
     /// Home launcher listing running/recent sessions and prompt.
@@ -188,7 +188,9 @@ pub struct AppState {
     pub query: String,
     /// Selected row index inside lists and dialogs.
     pub selected: usize,
-    /// Sub-tab index (Model picker tabs, Onboarding step, Settings section).
+    /// How far into the lists of providers and models the user is.
+    pub pick: Pick,
+    /// Sub-tab index (Onboarding step, Settings section).
     pub tab: usize,
     /// The open search in the session.
     pub find: Option<Find>,
@@ -238,6 +240,8 @@ pub struct AppState {
     pub styles: StyleChoices,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
+    /// How many keys a provider was asked about since ez started.
+    pub keys_checked: u64,
     /// Whether a session waits for that key.
     pub key_awaited: bool,
     /// Pending side-effect actions drained by the terminal event loop.
@@ -278,6 +282,7 @@ impl AppState {
             home_rows: 0,
             query: String::new(),
             selected: 0,
+            pick: Pick::default(),
             tab: 0,
             find: None,
             toast: None,
@@ -303,6 +308,7 @@ impl AppState {
             onboarded: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
+            keys_checked: 0,
             key_awaited: false,
             pending_actions: Vec::new(),
         }
@@ -310,12 +316,12 @@ impl AppState {
 
     /// Whether something on screen shows work going on.
     pub fn is_working(&self) -> bool {
-        matches!(self.screen, Screen::Intro | Screen::Loaders) || self.sessions_open().any(SessionView::is_busy)
+        self.screen == Screen::Loaders || self.sessions_open().any(SessionView::is_busy)
     }
 
     /// Whether the turning cube of the first run is on screen.
     pub fn shows_object(&self) -> bool {
-        matches!(self.screen, Screen::QuickStart | Screen::Onboarding) && self.motion == Motion::Full
+        self.screen == Screen::Onboarding && self.motion == Motion::Full
     }
 
     /// Whether the moving scene of Home is on screen.

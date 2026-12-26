@@ -6,9 +6,7 @@ use ez_tui::store::{AppState, SavedSession, Screen, TranscriptItem};
 
 mod frame;
 
-const SCREENS: [Screen; 19] = [
-    Screen::Intro,
-    Screen::QuickStart,
+const SCREENS: [Screen; 17] = [
     Screen::Onboarding,
     Screen::Home,
     Screen::Session,

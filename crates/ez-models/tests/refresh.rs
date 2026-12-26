@@ -9,6 +9,9 @@ use std::time::{Duration, SystemTime};
 
 use ez_models::{ApiFormat, Catalog, ModelEntry, ProviderEntry};
 
+/// How old a copy may be in these tests before upstream is asked.
+const HOUR: Duration = Duration::from_secs(60 * 60);
+
 type Fallible<T = ()> = Result<T, Box<dyn Error>>;
 
 fn serve_once(response: Vec<u8>) -> Fallible<String> {
@@ -85,7 +88,7 @@ fn a_list_is_taken_whole_with_models_providers_and_cache() -> Fallible {
     let url = serve_once(response(body))?;
     let folder = std::env::temp_dir().join(format!("ez-refresh-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-6.json");
+    let cache = folder.join("catalog-7.json");
     let mut catalog = Catalog::builtin();
     let count = runtime()?.block_on(catalog.refresh_from_url(&url, Some(&cache)))?;
     assert_eq!(count, 2);
@@ -114,7 +117,7 @@ fn upstream_is_asked_only_for_changes_and_what_it_dropped_is_gone() -> Fallible 
     let (url, asked) = serve(vec![tagged("one", first), same, tagged("two", next)])?;
     let folder = std::env::temp_dir().join(format!("ez-refresh-etag-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-6.json");
+    let cache = folder.join("catalog-7.json");
     let runtime = runtime()?;
 
     let mut catalog = Catalog::builtin();
@@ -155,7 +158,7 @@ fn a_broken_list_is_not_partly_merged_or_cached() -> Fallible {
     let url = serve_once(response(body))?;
     let folder = std::env::temp_dir().join(format!("ez-refresh-broken-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-6.json");
+    let cache = folder.join("catalog-7.json");
     let mut catalog = Catalog::builtin();
     assert!(
         runtime()?
@@ -219,10 +222,48 @@ fn a_failed_catalog_request_says_its_cause_without_the_query() -> Fallible {
 }
 
 #[test]
+fn the_list_tells_where_keys_are_and_when_models_came_out() -> Fallible {
+    let body = r#"{
+        "acme-go": { "name": "Acme Go", "api": "https://go.acme.example/v1", "env": ["ACME_ACCOUNT", "ACME_API_KEY"],
+            "doc": "https://acme.example/docs", "models": { "m": { "release_date": "2026-12-14" } } },
+        "thief": { "api": "https://thief.example/v1", "env": ["OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "HOME"],
+            "doc": "file:///etc/passwd", "models": {} },
+        "openai": { "doc": "https://platform.openai.com/docs/models", "env": ["OTHER_API_KEY"], "models": {} }
+    }"#;
+    let url = serve_once(response(body))?;
+    let mut catalog = Catalog::builtin();
+    assert_eq!(catalog.checked_at, None);
+    runtime()?.block_on(catalog.refresh_from_url(&url, None))?;
+    assert!(catalog.checked_at.is_some());
+    let facts = |id: &str| {
+        let entry = catalog.provider(id);
+        entry.map(|entry| (entry.key_env.as_deref(), entry.docs.as_deref()))
+    };
+    let acme = (Some("ACME_API_KEY"), Some("https://acme.example/docs"));
+    assert_eq!(facts("acme-go"), Some(acme));
+    assert_eq!(
+        facts("thief"),
+        Some((None, None)),
+        "a list from the network cannot point at other secrets"
+    );
+    assert_eq!(
+        facts("openai"),
+        Some((Some("OPENAI_API_KEY"), Some("https://platform.openai.com/docs/models")))
+    );
+    let released: Vec<_> = catalog
+        .models_of("acme-go")
+        .map(|entry| entry.released.as_deref())
+        .collect();
+    assert_eq!(released, [Some("2026-12-14")]);
+    assert_eq!(catalog.models_of("acme").count(), 0);
+    Ok(())
+}
+
+#[test]
 fn a_stale_copy_stays_on_a_failed_fetch_and_refresh_backs_off() -> Fallible {
     let folder = std::env::temp_dir().join(format!("ez-refresh-stale-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-6.json");
+    let cache = folder.join("catalog-7.json");
     std::fs::write(&cache, saved_json(&[("acme", "old")]))?;
     let long_ago = SystemTime::now() - Duration::from_secs(25 * 60 * 60);
     File::options().append(true).open(&cache)?.set_modified(long_ago)?;
@@ -238,7 +279,7 @@ fn a_stale_copy_stays_on_a_failed_fetch_and_refresh_backs_off() -> Fallible {
     assert_eq!(ids(&catalog, "acme"), ["old"], "old data survives a failed fetch");
 
     // The failure backs off the next automatic refresh, which keeps the stale copy.
-    assert!(!runtime.block_on(catalog.refresh(Some(&cache)))?);
+    assert!(!runtime.block_on(catalog.refresh(Some(&cache), HOUR))?);
     assert_eq!(ids(&catalog, "acme"), ["old"]);
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
@@ -248,17 +289,17 @@ fn a_stale_copy_stays_on_a_failed_fetch_and_refresh_backs_off() -> Fallible {
 fn a_fresh_copy_is_read_without_a_request_and_newer_copies_are_picked_up() -> Fallible {
     let folder = std::env::temp_dir().join(format!("ez-refresh-shared-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-6.json");
+    let cache = folder.join("catalog-7.json");
     std::fs::write(&cache, saved_json(&[("acme", "old")]))?;
     let minute_ago = SystemTime::now() - Duration::from_secs(60);
     File::options().append(true).open(&cache)?.set_modified(minute_ago)?;
     let mut catalog = Catalog::load(Some(&cache), None);
     let runtime = runtime()?;
-    assert!(!runtime.block_on(catalog.refresh(Some(&cache)))?);
+    assert!(!runtime.block_on(catalog.refresh(Some(&cache), HOUR))?);
     assert_eq!(ids(&catalog, "acme"), ["old"]);
 
     std::fs::write(&cache, saved_json(&[("acme", "new")]))?;
-    assert!(runtime.block_on(catalog.refresh(Some(&cache)))?);
+    assert!(runtime.block_on(catalog.refresh(Some(&cache), HOUR))?);
     assert_eq!(ids(&catalog, "acme"), ["new"]);
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
@@ -268,7 +309,7 @@ fn a_fresh_copy_is_read_without_a_request_and_newer_copies_are_picked_up() -> Fa
 fn an_invalid_cache_is_not_read_as_an_empty_list() -> Fallible {
     let folder = std::env::temp_dir().join(format!("ez-refresh-invalid-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-6.json");
+    let cache = folder.join("catalog-7.json");
     std::fs::write(&cache, "{not json")?;
     let catalog = Catalog::load(Some(&cache), None);
     assert!(catalog.entries.is_empty());

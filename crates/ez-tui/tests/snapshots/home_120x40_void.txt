@@ -26,11 +26,11 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-                                         ~/checkout · main · claude-sonnet-5-5                                          
+                                         ~/checkout · main · Claude Sonnet 5.5                                          
                                                                                                                         
             ╭──────────────────────────────────────────────────────────────────────────────────────────────╮            
             │ ez › ▌y then enter to allow, or type to reply                                                │            
-            ╰─ Build · claude-sonnet-5-5 ──────────────────────────────────────────────────────────────────╯            
+            ╰─ Build · Claude Sonnet 5.5 ──────────────────────────────────────────────────────────────────╯            
                                                                                                                         
             ── sessions ────────────────────────────────────────────────────────────────────  all sessions              
              ›● billing webhooks                                                 /work/checkout  needs you              

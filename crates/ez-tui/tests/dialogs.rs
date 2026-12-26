@@ -16,9 +16,21 @@ fn session() -> AppState {
     state
 }
 
+/// The same session once it has something to say a switch in.
+fn underway() -> AppState {
+    let mut state = session();
+    state.apply_event(ez_protocol::Event::MessageUser {
+        session_id: state.view.id.clone(),
+        message_id: "m-1".to_owned(),
+        text: "add billing webhooks".to_owned(),
+        images: Vec::new(),
+    });
+    state
+}
+
 #[test]
 fn interactive_dialogs_emit_expected_actions() {
-    let mut state = session();
+    let mut state = underway();
     state.screen = Screen::Models;
     state.query = "openai/gpt-5".to_owned();
     state.selected = 0;
@@ -145,7 +157,7 @@ fn typing_in_the_picker_searches_the_models() {
 
 #[test]
 fn a_switch_names_the_model_before_it() {
-    let mut state = session();
+    let mut state = underway();
     (state.screen, state.tab, state.selected) = (Screen::Models, 0, 0);
     state.query = "deepseek/deepseek-flash".to_owned();
     press(&mut state, KeyCode::Enter);

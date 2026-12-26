@@ -1,0 +1,36 @@
+ ›ez setup                                                  ✓ Look  ✓ Provider  ✓ Model  ● Permissions  ○ Ready  4 of 5 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+     What may ez do on its own?                                                                                         
+                                                                                                                        
+     New sessions start this way. shift+tab changes it while you                                                        
+     work.                                                                                               =+++###++      
+                                                                                    +***#####+=          #%#%###*++=    
+     ○ Ask     asks before every change and command                          +***%%%%%%%%%%%%%##**-      ####+------    
+                                                                         =@@@@@@@@@@@%%%%%%%%%%%%%%%*+   ####+------    
+   › ● Build   edits freely, asks to leave the sandbox                   ++*#@@@@@@@@@@@@@@%%%%%%%%%%%#=:++**+-----:    
+                                                                         +++++*#%@@@@@@@@@@@@@@%***+-----   =--:        
+     ○ Auto    no questions, sandboxed and checked                       =++++++++#%@@@@@%**+------------               
+                                                                         -+++++++++++*=------------------               
+                                                                         -=+++++++++++------------------:               
+                                                                         -===+++++++++------------------:               
+                                                                         -=====+++++++------------------                
+                                                                         -========+++=------------------                
+                                                                         -============------------------                
+                                                                         :-===========------------------                
+                                                                            :-========----------------::                
+                                                                               :-=====----------::::                    
+                                                                                  :-==----:::.                          
+                                                                                     ::.                                
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      ⏎ next    esc  back   tab  skip                                                                                   
+                                                                                                                        
+  ↑↓  choose   ⏎  next   esc  back                                                                               ? help 

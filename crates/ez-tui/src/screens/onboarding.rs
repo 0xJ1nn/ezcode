@@ -1,273 +1,172 @@
-//! Setup: a few questions, one per step. Every step has an answer picked, so Enter goes through.
+//! Setup: the question at the left and the object at the right, under each other in a tall narrow window, and
+//! the question alone in a small one.
 
-use ez_core::{Look, Motion};
-use ez_motion::loaders::raised;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Pane, button, clip, fill, put_right, put_segs, put_str, render_motion_frame, select_row, wrap_text};
-use crate::modes::MODES;
-use crate::screens::connect::{draw_setup_provider, draw_side, selected_row};
-use crate::screens::header::draw_keys;
-use crate::screens::models::{PickerRow, draw_rows, draw_search, picker_rows};
+use crate::kit::{button, put_right, put_segs, put_str, wrap_text};
+use crate::screens::header::{draw_ground, draw_keys};
+use crate::screens::object::draw_object;
+use crate::screens::setup_key;
+use crate::screens::setup_steps::{draw_look, draw_model, draw_permissions, draw_provider, draw_ready};
 use crate::store::AppState;
-use crate::store::connect::ProviderList;
-use crate::theme::{Hue, Palette, look_label};
+use crate::store::setup::Step;
+use crate::theme::Palette;
 
-/// The looks in the order they are offered.
-pub const LOOKS: [Look; 4] = [Look::Void, Look::Paper, Look::Mono, Look::Term16];
-/// The amounts of motion in the order they are offered.
-pub const MOTIONS: [Motion; 3] = [Motion::Full, Motion::Calm, Motion::Off];
+/// The least width with room for the object beside the question.
+const WIDE: u16 = 100;
+/// The least height with room for the object above the question.
+const TALL: u16 = 34;
+/// The rows the answers need before there is room for a word about the question.
+const ANSWERS: usize = 5;
 
-/// One question of setup.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Step {
-    /// Which provider to use.
-    Provider,
-    /// The colours.
-    Look,
-    /// Which model to use.
-    Model,
-    /// What ez may do without asking.
-    Permissions,
-    /// How much moves.
-    Motion,
-    /// Done.
-    Ready,
+const fn name(step: Step) -> &'static str {
+    match step {
+        Step::Look => "Look",
+        Step::Provider => "Provider",
+        Step::Model => "Model",
+        Step::Permissions => "Permissions",
+        Step::Ready => "Ready",
+    }
 }
 
-impl Step {
-    /// Every step in order.
-    pub const ALL: [Self; 6] = [
-        Self::Provider,
-        Self::Model,
-        Self::Look,
-        Self::Permissions,
-        Self::Motion,
-        Self::Ready,
-    ];
-
-    /// The step at a place; past the end it is the last one.
-    pub fn at(index: usize) -> Self {
-        Self::ALL[index.min(Self::ALL.len() - 1)]
+/// What the step asks, and a word about it.
+fn question(step: Step, state: &AppState) -> (String, String) {
+    if let Some(form) = &state.connect {
+        return setup_key::question(form, state);
     }
-
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Provider => "Provider",
-            Self::Look => "Look",
-            Self::Model => "Model",
-            Self::Permissions => "Permissions",
-            Self::Motion => "Motion",
-            Self::Ready => "Ready",
+    let (title, about) = match step {
+        Step::Look => ("Make it yours", "Pick a look. The whole screen changes as you move."),
+        Step::Provider => (
+            "Connect a provider",
+            "ez looked for keys and local servers first. Pick one, or add a key.",
+        ),
+        Step::Model => {
+            let provider = state.pick.provider.as_deref().unwrap_or_default();
+            let about = format!(
+                "Only what {} serves. Switch any time with /models.",
+                state.provider_title(provider)
+            );
+            return ("Pick a model".to_owned(), about);
         }
-    }
-
-    const fn question(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Provider => (
-                "Which provider will you use?",
-                "Pick a provider or another server, and add its key. You can change this any time with /login.",
-            ),
-            Self::Look => ("How should ez look?", "Change it any time in Settings."),
-            Self::Model => (
-                "Which models?",
-                "Search by provider/model, or pick later: your first message then asks. You can switch at any time, \
-                 also in the middle of a session.",
-            ),
-            Self::Permissions => (
-                "What may ez do without asking?",
-                "New sessions start this way. shift+tab changes it while you work.",
-            ),
-            Self::Motion => ("How much motion?", "Change it any time in Settings."),
-            Self::Ready => ("Ready.", "Run ez in any folder to open it there."),
-        }
-    }
-
-    /// What can be picked, and a word about each.
-    fn options(self) -> Vec<(String, String)> {
-        let pair = |name: &str, note: &str| (name.to_owned(), note.to_owned());
-        match self {
-            Self::Provider => Vec::new(),
-            Self::Look => {
-                let notes = [
-                    "the default",
-                    "the same on white",
-                    "colour only on the marks",
-                    "your terminal's own palette",
-                ];
-                LOOKS
-                    .iter()
-                    .zip(notes)
-                    .map(|(look, note)| pair(look_label(*look), note))
-                    .collect()
-            }
-            Self::Model => Vec::new(),
-            Self::Permissions => MODES.iter().map(|mode| pair(mode.name, mode.note)).collect(),
-            Self::Motion => vec![
-                pair("Full", "the object turns and lights move"),
-                pair("Calm", "the object stands still"),
-                pair("Off", "nothing moves"),
-            ],
-            Self::Ready => vec![pair("Open ez", "")],
-        }
-    }
+        Step::Permissions => (
+            "What may ez do on its own?",
+            "New sessions start this way. shift+tab changes it while you work.",
+        ),
+        Step::Ready => ("Ready", "Everything here can be changed later in Settings."),
+    };
+    (title.to_owned(), about.to_owned())
 }
 
 /// Renders the step of setup that is open.
 pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     state.tab = state.tab.min(Step::ALL.len() - 1);
     let step = Step::at(state.tab);
+    let next = match (&state.connect, step) {
+        (Some(form), _) => setup_key::next_word(form),
+        (None, Step::Ready) => "open ez",
+        (None, Step::Look | Step::Provider | Step::Model | Step::Permissions) => "next",
+    };
     draw_steps(buf, area, state.tab, pal);
+    let leave = if state.tab == 0 { "leave" } else { "back" };
     let keys = [
-        ("⏎", "next", "key:next"),
-        ("esc", "back", "key:step:back"),
         ("↑↓", "choose", "key:choose"),
+        ("⏎", next, "key:next"),
+        ("esc", leave, "key:step:back"),
     ];
     draw_keys(buf, area, &keys, state, pal);
-    let side = if area.width >= 110 { area.width * 2 / 5 } else { 0 };
-    let left = area.x + 4;
-    let width = area.width.saturating_sub(side + 8);
-    let (title, about) = step.question();
-    let mut y = area.y + if area.height >= 20 { 4 } else { 2 };
-    put_str(buf, left, y, width, title, pal.ink_bold());
+    let (x, mut y, width) = draw_scene(buf, area, state, pal);
+    let (title, about) = question(step, state);
+    let foot = area.bottom() - 3;
+    put_str(buf, x, y, width, &title, pal.ink_bold());
     y += 2;
-    for line in wrap_text(about, usize::from(width)) {
-        put_str(buf, left, y, width, &line, pal.dim());
+    let about = wrap_text(&about, usize::from(width));
+    if usize::from((foot - 1).saturating_sub(y)) > about.len() + ANSWERS {
+        for line in &about {
+            put_str(buf, x, y, width, line, pal.dim());
+            y += 1;
+        }
         y += 1;
     }
-    y += 1;
-    let foot = area.bottom().saturating_sub(3);
-    if step == Step::Provider {
-        draw_setup_provider(buf, (left, y, width, foot), state, pal);
-    } else if step == Step::Model {
-        draw_model_choices(buf, (left, y, width, foot), state, pal);
-    } else {
-        draw_options(buf, step, (left, y, width, foot), state, pal);
-    }
-    draw_footer(buf, (left, foot, step), state, pal);
-    if side > 0 {
-        let place = Rect::new(area.right() - side - 2, area.y + 2, side, area.height.saturating_sub(4));
-        if step == Step::Provider {
-            let picked = selected_row(state, ProviderList::Setup);
-            draw_side(buf, place, picked.as_ref(), state, pal);
-        } else {
-            draw_preview(buf, place, step, state, pal);
+    let body = Rect::new(x, y, width, (foot - 1).saturating_sub(y));
+    if body.height > 0 {
+        match step {
+            Step::Provider if state.connect.is_some() => setup_key::draw_form(buf, body, state, pal),
+            Step::Look => draw_look(buf, body, state, pal),
+            Step::Provider => draw_provider(buf, body, state, pal),
+            Step::Model => draw_model(buf, body, state, pal),
+            Step::Permissions => draw_permissions(buf, body, state, pal),
+            Step::Ready => draw_ready(buf, body, state, pal),
         }
     }
+    draw_footer(buf, (x, foot), (step, next), state, pal);
 }
 
-/// The search field and the model list, with "Pick later" first.
-fn draw_model_choices(buf: &mut Buffer, at: (u16, u16, u16, u16), state: &mut AppState, pal: Palette) {
-    let (left, mut y, width, foot) = at;
-    let mut rows = vec![PickerRow {
-        name: "Pick later".to_owned(),
-        model: None,
-        right: "",
-    }];
-    rows.extend(picker_rows(state));
-    state.selected = state.selected.min(rows.len() - 1);
-    let row = Rect::new(left, y, 44.min(width), 1);
-    draw_search(buf, (row, left + width), &rows, state, pal);
-    y += 2;
-    let place = Rect::new(left - 2, y, width, foot.saturating_sub(y + 1));
-    draw_rows(buf, place, &rows, state, pal, "setup");
-}
-
-/// The plain list of choices for a step.
-fn draw_options(buf: &mut Buffer, step: Step, at: (u16, u16, u16, u16), state: &mut AppState, pal: Palette) {
-    let (left, y, width, foot) = at;
-    let options = step.options();
-    state.selected %= options.len();
-    let gap = if y + options.len() as u16 * 2 < foot { 2 } else { 1 };
-    for ((index, (name, note)), y) in options.iter().enumerate().zip((y..foot).step_by(gap)) {
-        let picked = index == state.selected;
-        let row = Rect::new(left - 2, y, width, 1);
-        if picked {
-            select_row(buf, row.x, y, row.width, pal);
-        }
-        let words = [
-            (
-                if picked { "● " } else { "○ " },
-                if picked { pal.acc() } else { pal.line() },
-            ),
-            (name.as_str(), if picked { pal.ink_bold() } else { pal.text() }),
-            ("  ", pal.text()),
-            (note.as_str(), pal.dim()),
-        ];
-        put_segs(buf, left, y, width.saturating_sub(3), &words);
-        state.add_hit(row, format!("setup:{index}"));
+/// Draws the object where there is room for it, and returns where the question goes: its corner and width.
+fn draw_scene(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) -> (u16, u16, u16) {
+    let (width, height) = (area.width, area.height);
+    if width >= WIDE {
+        let column = (width * 27 / 50).min(66);
+        let beside = Rect::new(
+            area.x + column + 8,
+            area.y + 2,
+            width - column - 11,
+            height.saturating_sub(4),
+        );
+        draw_object(buf, beside, state, pal);
+        return (
+            area.x + 5,
+            area.y + (height.saturating_sub(24) / 2).max(3).min(height / 4),
+            column,
+        );
     }
-}
-
-/// The button that goes on, and the one that goes back.
-fn draw_footer(buf: &mut Buffer, at: (u16, u16, Step), state: &mut AppState, pal: Palette) {
-    let (left, foot, step) = at;
-    let word = if step == Step::Ready { "open ez ›" } else { "next ›" };
-    let end = button(buf, left, foot, "⏎", word, true, pal);
-    state.add_hit(Rect::new(left, foot, end - left, 1), "key:next");
-    if state.tab > 0 {
-        let from = end + 2;
-        let end = button(buf, from, foot, "esc", "back", false, pal);
-        state.add_hit(Rect::new(from, foot, end - from, 1), "key:step:back");
+    let (x, column) = (area.x + 3, width.saturating_sub(6));
+    if height < TALL {
+        return (x, area.y + 2, column);
     }
+    let rows = (height - 24).min(14);
+    draw_object(buf, Rect::new(area.x, area.y + 2, width, rows), state, pal);
+    (x, area.y + 3 + rows, column)
 }
 
 /// The name, and where in the steps this is.
 fn draw_steps(buf: &mut Buffer, area: Rect, at: usize, pal: Palette) {
-    let name = [("›", pal.acc_bold()), ("ez", pal.ink_bold()), (" setup", pal.dim())];
-    put_segs(buf, area.x + 1, area.y, 12, &name);
+    draw_ground(buf, area, pal);
+    let brand = [("›", pal.acc_bold()), ("ez", pal.ink_bold()), (" setup", pal.dim())];
+    put_segs(buf, area.x + 1, area.y, 12, &brand);
     let mut steps = Vec::new();
     for (index, step) in Step::ALL.iter().enumerate() {
-        let (dot, style) = match index {
-            index if index == at => ("● ", pal.acc()),
-            index if index < at => ("● ", pal.ink()),
-            _ => ("○ ", pal.line()),
+        let (sign, style) = match index.cmp(&at) {
+            std::cmp::Ordering::Less => ("✓ ", pal.ok()),
+            std::cmp::Ordering::Equal => ("● ", pal.acc()),
+            std::cmp::Ordering::Greater => ("○ ", pal.line()),
         };
-        steps.push((dot.to_owned(), style));
-        if area.width >= 80 {
-            let gap = if area.width >= 96 { "  " } else { " " };
+        steps.push((sign.to_owned(), style));
+        if area.width >= 76 {
             let style = if index == at { pal.ink_bold() } else { pal.dim() };
-            steps.push((format!("{}{gap}", step.name()), style));
+            steps.push((format!("{}  ", name(*step)), style));
         }
     }
-    steps.push((format!(" {} of {}", at + 1, Step::ALL.len()), pal.dim()));
-    put_right(buf, area.right() - 1, area.y, &steps);
+    steps.push((format!("{} of {}", at + 1, Step::ALL.len()), pal.dim()));
+    let len: usize = steps.iter().map(|(text, _)| crate::prompt::wrap::cells(text)).sum();
+    if len + 12 < usize::from(area.width) {
+        put_right(buf, area.right() - 1, area.y, &steps);
+    }
 }
 
-/// The object and a few lines in the look that is picked, before it is taken.
-fn draw_preview(buf: &mut Buffer, area: Rect, step: Step, state: &AppState, pal: Palette) {
-    let shown = if step == Step::Look {
-        Palette::for_look(LOOKS[state.selected % LOOKS.len()])
-    } else {
-        pal
-    };
-    let title = [("preview", pal.dim())];
-    let right = [(look_label(shown.look), pal.dim())];
-    let inner = Pane::new(Hue::Vio, &title).right(&right).draw(buf, area, pal);
-    fill(buf, inner, shown.canvas());
-    let still = step == Step::Motion && state.selected > 0;
-    let tick = if still || state.motion != Motion::Full {
-        1_500
-    } else {
-        state.tick_ms
-    };
-    let frame = raised::frame(tick, inner.width.min(34), inner.height.saturating_sub(6).min(14));
-    render_motion_frame(buf, inner.x + 1, inner.y + 1, &frame, shown);
-    if inner.height < 14 {
-        return;
-    }
-    let width = inner.width.saturating_sub(2);
-    let y = inner.bottom() - 3;
-    let you = [("› ", shown.acc_bold()), ("add billing webhooks", shown.ink())];
-    put_segs(buf, inner.x + 1, y, width, &you);
-    let path = clip("billing/webhooks.ts", usize::from(width.saturating_sub(18)));
-    let edit = [
-        ("● ", shown.acc()),
-        ("edit ", shown.ink_bold()),
-        (path.as_str(), shown.cyan()),
-        ("  +18", shown.ok()),
-        (" −4", shown.err()),
+/// The button that goes on, the one that goes back, and the one that leaves the step as it is.
+fn draw_footer(buf: &mut Buffer, at: (u16, u16), (step, next): (Step, &str), state: &mut AppState, pal: Palette) {
+    let (mut x, y) = at;
+    let buttons = [
+        (true, "⏎", next, "key:next"),
+        (step != Step::Look, "esc", "back", "key:step:back"),
+        (step != Step::Ready, "tab", "skip", "key:skip"),
     ];
-    put_segs(buf, inner.x + 1, y + 1, width, &edit);
+    for (_, key, word, hit) in buttons.into_iter().filter(|(shown, ..)| *shown) {
+        let first = hit == "key:next";
+        let end = button(buf, x, y, key, word, first, pal);
+        state.add_hit(Rect::new(x, y, end - x, 1), hit);
+        // The others end with a space of their own.
+        x = end + u16::from(first);
+    }
 }

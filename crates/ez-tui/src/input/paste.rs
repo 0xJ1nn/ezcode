@@ -7,7 +7,7 @@ use ez_core::images::{is_image, mention, words};
 use crate::input::actions::pick_first_found;
 use crate::input::connect::paste_connect;
 use crate::input::prompt_screen;
-use crate::screens::onboarding::Step;
+use crate::store::setup::Step;
 use crate::store::{AppState, Screen};
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.

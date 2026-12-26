@@ -4,6 +4,7 @@
 //! The screen never waits for any of it. What the user does before a host is there is kept and sent
 //! once it is, and the same goes for the moment between a server that ends and the next one.
 
+mod errands;
 #[cfg(unix)]
 mod served;
 
@@ -23,6 +24,8 @@ use tokio::sync::mpsc;
 use crate::clipboard::{copy, save_image};
 use crate::commands::collect_doctor_rows;
 use crate::host::{Host, Msg, Start, Updates};
+use crate::link::errands::{ask_about, open_page};
+use crate::providers::Configured;
 use crate::saved_keys::remember_key;
 
 /// How long a window that closes waits to hand over what it still has.
@@ -49,6 +52,27 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
                     let link = Arc::clone(&link);
                     std::thread::spawn(move || check_up(&cwd, &updates));
                     link.pass(UiAction::RerunDoctor);
+                    continue;
+                }
+                // Neither is waited for at the end: nobody is there to read the answer.
+                UiAction::CheckKey {
+                    number,
+                    provider,
+                    address,
+                    key,
+                } => {
+                    let mut configured = Configured::new(&link.lock().start.cfg);
+                    if let Some(address) = address {
+                        configured.set_address(&provider, &address);
+                    }
+                    std::thread::spawn(move || {
+                        let said = ask_about(&provider, &key, &configured);
+                        let _ = updates.send(UiUpdate::KeyChecked(number, said));
+                    });
+                    continue;
+                }
+                UiAction::OpenPage(page) => {
+                    std::thread::spawn(move || open_page(&page, &updates));
                     continue;
                 }
                 UiAction::SaveKey { provider, key } => {

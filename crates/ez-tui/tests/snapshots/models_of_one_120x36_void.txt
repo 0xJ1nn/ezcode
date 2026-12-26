@@ -1,0 +1,36 @@
+  ›ez   ~/checkout                                                                                                      
+                                                                                                                        
+                                                       ..:::---::::..                                                   
+                                                  .:--=***##%%%##***+=-::.                                              
+                                               .:-+*#@%#@@%######@%%#%%#*=-:.                                           
+                                             :-+#%@%%#**=.        :=*+#%#%#+=-:.                                        
+                  ╭─ model › OpenCode Go ──────────────────────────────────────────────── esc close ─╮                  
+                  │                                                                                  │                  
+                  │   ▌type to search                                                    14 models   │                  
+                  │                                                                                  │                  
+                  │     newest first                                       context   in/out per 1M   │...               
+                  │ › ● DeepSeek V4.1 Flash                                     1M    $0.15  $0.60   │:..               
+                  │     DeepSeek V4.1 Flash Fast                                1M    $0.30  $1.20   │                  
+                  │     Kimi K3.1 Pro                                           1M    $2.00 $10.00   │                  
+                  │     MiniMax M4                                              1M    $0.80  $3.10   │                  
+                  │     GLM-5.4                                                 1M    $1.40  $4.40   │                  
+                  │     Grok 4.7                                              500K    $2.00  $6.00   │                  
+                  │     GPT-6 Luna                                              1M    $0.10  $0.50   │                  
+                .:│     Gemini 4 Argon                                          1M    $4.00 $20.00   │                  
+              .:::│     Claude Haiku 5.5                                        1M    $0.10  $0.50   │                  
+              ...:│     Hy4                                                     1M    $0.83  $2.50   │                  
+                  │     Beam Free                                               1M            free   │                  
+                  │     Qwen4 Max                                               1M    $1.50  $4.50   │                  
+                  │     MiMo-V2.6-Pro                                           1M    $0.44  $0.87   │                  
+                  │     SubQ Savant 1.5                                         4M    $0.10  $0.50   │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │  ⏎ use   esc providers                                                           │                  
+            ╭─────╰────────────────────────────────────────────────────────────── updated 2 min ago ─╯─────╮            
+            │ ez › ▌ask for anything                                                                       │            
+            ╰─ Build · DeepSeek V4.1 Flash ────────────────────────────────────────────────────────────────╯            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                    / commands   ? help 

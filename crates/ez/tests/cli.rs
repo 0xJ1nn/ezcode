@@ -66,7 +66,7 @@ fn doctor_says_that_no_keyring_runs_and_asks_it_only_once() -> std::io::Result<(
         row(" keychain ").contains("WARN") && said.contains("no keyring is running here"),
         "{said}"
     );
-    assert!(row(" mistral ").contains("configured"), "{said}");
+    assert!(row(" mistral ").contains("key found in MISTRAL_API_KEY"), "{said}");
     assert_eq!(times, 1);
     Ok(())
 }

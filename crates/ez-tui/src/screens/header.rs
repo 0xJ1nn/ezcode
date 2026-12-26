@@ -19,7 +19,7 @@ pub fn spin_glyph(state: &AppState) -> String {
 /// The header of a session: the same row, with a button for the side panel at each end.
 pub fn draw_session_header(buf: &mut Buffer, area: Rect, state: &mut AppState, shown: (bool, bool), pal: Palette) {
     let inner = Rect::new(area.x + 3, area.y, area.width.saturating_sub(6), area.height);
-    ground(buf, area, pal);
+    draw_ground(buf, area, pal);
     draw_words(buf, inner, state, pal);
     let look = |on: bool| if on { pal.ink() } else { pal.line() };
     let right = area.right().saturating_sub(2);
@@ -32,12 +32,12 @@ pub fn draw_session_header(buf: &mut Buffer, area: Rect, state: &mut AppState, s
 
 /// Renders the single-row top header: brand, folder, branch, errors and needs you.
 pub fn draw_header(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    ground(buf, area, pal);
+    draw_ground(buf, area, pal);
     draw_words(buf, area, state, pal);
 }
 
 /// The surface of the top row.
-fn ground(buf: &mut Buffer, area: Rect, pal: Palette) {
+pub(super) fn draw_ground(buf: &mut Buffer, area: Rect, pal: Palette) {
     let row = Rect::new(area.x, area.y, area.width, 1);
     fill(buf, row, pal.canvas());
     wash(buf, row, (Hue::Acc, 0.2), (Hue::Vio, 0.07), pal);

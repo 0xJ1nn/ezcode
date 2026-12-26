@@ -19,7 +19,7 @@ impl Home {
         }
         // A fresh copy, so that no run asks for the list of models.
         std::fs::write(
-            dir.join("cache/ezcode/catalog-6.json"),
+            dir.join("cache/ezcode/catalog-7.json"),
             r#"{"models":[],"providers":[]}"#,
         )?;
         Ok(Self(dir))

@@ -5,9 +5,11 @@ use ez_core::{Setting, WhileWorking};
 use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
-use crate::input::actions::{activate_model_selection, activate_rewind, advance_onboarding, toggle_setting};
+use crate::input::actions::{activate_model_selection, activate_rewind, toggle_setting};
+use crate::input::connect::open_docs;
 use crate::input::diff::{handle_diff_click, scroll};
 use crate::input::leaving::handle_escape;
+use crate::input::paste::is_text_filter_screen;
 use crate::input::{answers, handle_enter, handle_key};
 use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
@@ -26,6 +28,8 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
         MouseEventKind::ScrollUp if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_sub(3),
         MouseEventKind::ScrollDown if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_add(3),
+        MouseEventKind::ScrollUp if is_text_filter_screen(state) => press(state, KeyCode::Up, KeyModifiers::NONE),
+        MouseEventKind::ScrollDown if is_text_filter_screen(state) => press(state, KeyCode::Down, KeyModifiers::NONE),
         MouseEventKind::ScrollUp if transcript => {
             state.view.scroll = state.view.scroll.saturating_add(3);
         }
@@ -161,7 +165,13 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     if let Some(index) = target.strip_prefix("setup:").and_then(|index| index.parse().ok()) {
-        state.selected = index;
+        // The first click picks the row, the next one takes it.
+        if state.selected == index {
+            state.advance_setup();
+        } else {
+            state.selected = index;
+            state.pick.moved = true;
+        }
         return;
     }
     if let Some(index) = target.strip_prefix("command:").and_then(|index| index.parse().ok()) {
@@ -242,10 +252,12 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         "key:back" => handle_escape(state),
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
-        "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
+        "key:send" => handle_enter(state, Send::by_choice(state.while_working)[0]),
         "key:setup" => state.open_setup(),
         "key:step:back" => handle_escape(state),
-        "key:next" => advance_onboarding(state),
+        "key:next" => state.advance_setup(),
+        "key:skip" => state.skip_step(),
+        "key:docs" => open_docs(state),
         "key:rerun" => state.push_action(UiAction::RerunDoctor),
         "ctx:compact" => state.run_command(CommandId::Compact),
         "key:resume" | "key:addkey" => press(state, KeyCode::Enter, KeyModifiers::NONE),
@@ -354,6 +366,7 @@ fn handle_models(state: &mut AppState, target: &str) {
             activate_model_selection(state);
         } else {
             state.selected = index;
+            state.pick.moved = true;
         }
     } else {
         activate_model_selection(state);

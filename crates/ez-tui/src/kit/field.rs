@@ -24,19 +24,37 @@ pub fn field(buf: &mut Buffer, row: Rect, text: &str, hint: &str, pal: Palette) 
     if text.is_empty() {
         put_str(buf, row.x + 3, row.y, row.width - 4, hint, pal.dim());
     }
-    // The end of a long text stays in sight, because that is where the caret is.
-    let room = usize::from(row.width - 4);
+    let end = put_end(buf, Rect::new(row.x + 2, row.y, row.width - 4, 1), text, pal);
+    put_str(buf, end, row.y, 1, "▌", pal.acc());
+}
+
+/// Draws the field over a list or the one of a form: a bar at its left and a thin caret.
+pub fn search_field(buf: &mut Buffer, row: Rect, text: &str, hint: &str, pal: Palette) {
+    if row.width < 6 {
+        return;
+    }
+    tint_rect(buf, row, pal.s2);
+    put_str(buf, row.x, row.y, 1, "▌", pal.acc());
+    if text.is_empty() {
+        put_str(buf, row.x + 1, row.y, row.width - 2, hint, pal.line());
+        return;
+    }
+    let end = put_end(buf, Rect::new(row.x + 1, row.y, row.width - 2, 1), text, pal);
+    put_str(buf, end, row.y, 1, "▏", pal.ink());
+}
+
+/// Writes the end of a text that is too long, because that is where the caret is, and returns the cell after it.
+fn put_end(buf: &mut Buffer, row: Rect, text: &str, pal: Palette) -> u16 {
     let glyphs = graphemes(text);
     let mut used = 0usize;
     let mut skip = glyphs.len();
     for (index, (_, width)) in glyphs.iter().enumerate().rev() {
-        if used + width > room {
+        if used + width > usize::from(row.width) {
             break;
         }
         used += width;
         skip = index;
     }
     let shown: String = glyphs[skip..].iter().map(|(glyph, _)| *glyph).collect();
-    let end = put_str(buf, row.x + 2, row.y, row.width - 4, &shown, pal.ink());
-    put_str(buf, end, row.y, 1, "▌", pal.acc());
+    put_str(buf, row.x, row.y, row.width, &shown, pal.ink())
 }

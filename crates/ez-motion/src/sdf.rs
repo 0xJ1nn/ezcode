@@ -56,7 +56,7 @@ pub(crate) fn sd_torus(x: f64, y: f64, z: f64, major: f64, minor: f64) -> f64 {
 
 /// Euclidean length of a 3D vector.
 #[inline]
-fn hypot3(x: f64, y: f64, z: f64) -> f64 {
+pub(crate) fn hypot3(x: f64, y: f64, z: f64) -> f64 {
     (x * x + y * y + z * z).sqrt()
 }
 

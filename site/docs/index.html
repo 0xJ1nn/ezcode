@@ -45,12 +45,14 @@ cargo install --locked --path crates/ez</code></pre>
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
 ez</code></pre>
-<p>The first run opens with the intro, then setup at its first step, Provider. Pick a provider or another server and add its key, or leave Later picked to choose later. Setup then goes on to the model, look, permissions, motion and ready, and after setup comes the quick start. Esc goes back one step; at the first step it goes on to the quick start, and setup does not ask again.</p>
+<p>The first run opens setup, five short steps: look, provider, model, permissions and ready. Each step has an answer picked, so <kbd>enter</kbd> goes through. <kbd>esc</kbd> goes back one step and <kbd>tab</kbd> skips one. The look changes the whole screen as you move, and stays only when you press <kbd>enter</kbd>.</p>
+<p>ez first looks for keys in your environment and for Ollama and LM Studio on this computer, and lists what is ready at the top. To add a key, pick a provider and paste it: ez asks the provider whether the key works before it saves it in your system keychain. Type to search all providers, or pick <code>Another server</code> for an address of your own.</p>
+<p>Leave setup with <kbd>esc</kbd> at the first step. While no provider is connected, the next start opens the provider step again.</p>
 <p>After that, <code>ez</code> opens on Home: a picture, the prompt and your last sessions. The picture is another one each time you open ez, and it moves while <a href="/docs/config"><code>motion</code></a> is <code>full</code>.</p>
 <p><code>/setup</code> opens the same steps at any time and returns to where you were when it finishes or you leave it.</p>
 
 <h2 id="model">Pick a model</h2>
-<p>ez does not choose a model for you. Your first message opens the model picker, one searchable list of models, and waits while you choose. If the provider needs a key, ez opens its key form; if ez does not know its address, it asks for the address first, and keeps the key in your system keychain.</p>
+<p>ez does not choose a model for you. Without one, your first message opens the model picker and waits in the prompt while you choose. If the provider needs a key, ez opens its key form; if ez does not know its address, it asks for the address first, and keeps the key in your system keychain.</p>
 <p>To change the model later, press <kbd>alt+p</kbd> or type <code>/models</code>. You can do that in the middle of a session.</p>
 
 <h2 id="ask">Ask for a change</h2>

@@ -9,7 +9,7 @@ use ez_tui::{UiAction, UiUpdate};
 use serde::{Deserialize, Serialize};
 
 /// Goes up with every change to what is sent after the greeting.
-pub(crate) const WIRE: u32 = 6;
+pub(crate) const WIRE: u32 = 7;
 
 /// The first line of whoever connects.
 #[derive(Debug, Serialize, Deserialize)]

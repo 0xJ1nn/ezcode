@@ -2,19 +2,27 @@
 
 use std::collections::BTreeSet;
 
-use ez_models::{Catalog, ModelEntry, local_address};
+use ez_models::{ModelEntry, local_address};
 use ez_protocol::{Event, MemberState};
 
+use crate::store::picks::Pick;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
 
 /// What stands where a model's name would, while none is picked.
 pub const NO_MODEL: &str = "no model yet";
 
+/// What a check of the setup says about a server that answers without a key.
+pub(crate) const ANSWERING: &str = "answering";
+
 impl AppState {
     /// The model on screen by name.
     pub fn model_name(&self) -> &str {
-        let id = self.view.model.id.as_str();
-        if id.is_empty() { NO_MODEL } else { id }
+        let model = &self.view.model;
+        if model.id.is_empty() {
+            return NO_MODEL;
+        }
+        let label = self.catalog.get(model).map(|entry| entry.label.trim());
+        label.filter(|label| !label.is_empty()).unwrap_or(&model.id)
     }
 
     /// Puts the configured model in the catalog when the catalog does not know it.
@@ -36,11 +44,6 @@ impl AppState {
         }
     }
 
-    /// The models that fit what is written in the picker, by provider and id.
-    pub fn models_found(&self) -> Vec<&ModelEntry> {
-        matching(&self.catalog, &self.query, &self.offered())
-    }
-
     /// Every provider named in the catalog, the config, or the entries, in alphabetical order.
     pub fn offered(&self) -> Vec<String> {
         let mut names: BTreeSet<&str> = self.catalog.providers.keys().map(String::as_str).collect();
@@ -60,7 +63,7 @@ impl AppState {
         let mut checks = self.doctor_rows.iter();
         let check = checks.find(|(group, name, ..)| group == "models" && name == provider);
         // A server that only answers passes too, without a key.
-        check.map(|(_, _, status, detail)| *status == "pass" && detail == "configured")
+        check.map(|(_, _, status, detail)| *status == "pass" && detail != ANSWERING)
     }
 
     /// The providers a key can be added for, in alphabetical order.
@@ -83,38 +86,24 @@ impl AppState {
             .collect()
     }
 
-    /// Opens the picker with the current model picked.
+    /// Opens the picker at the providers, the one in use first.
     pub fn open_models(&mut self) {
         self.open_screen(Screen::Models);
-        self.tab = 0;
-        self.selected = 0;
         self.query.clear();
+        self.pick = Pick {
+            step: self.pick.step,
+            ..Pick::default()
+        };
         self.keep_own_model();
-        let current = self.view.model.clone();
-        self.selected = self
-            .models_found()
-            .iter()
-            .position(|entry| entry.model_id() == current)
-            .unwrap_or(0);
-        self.look_for_keys();
+        self.pick_first();
+        // Asked every time: keys and models may have changed since the picker was last open.
+        self.push_action(UiAction::RerunDoctor);
     }
 
     /// Has the setup checked, unless it was, to know which providers have a key.
     pub(super) fn look_for_keys(&mut self) {
         if self.doctor_rows.is_empty() {
             self.push_action(UiAction::RerunDoctor);
-        }
-    }
-
-    /// Takes what a check of the setup found. The picked model stays picked.
-    pub fn checked(&mut self, rows: Vec<(String, String, &'static str, String)>) {
-        let picked = (self.screen == Screen::Models)
-            .then(|| self.models_found().get(self.selected).map(|entry| entry.model_id()))
-            .flatten();
-        self.doctor_rows = rows;
-        if let Some(picked) = picked {
-            let mut found = self.models_found().into_iter();
-            self.selected = found.position(|entry| entry.model_id() == picked).unwrap_or(0);
         }
     }
 
@@ -170,28 +159,4 @@ impl AppState {
         self.open_models();
         true
     }
-}
-
-/// The entries of these providers whose name has every word of `query` in it, by provider and id. There are
-/// thousands, so call it once a frame.
-pub fn matching<'a>(catalog: &'a Catalog, query: &str, providers: &[String]) -> Vec<&'a ModelEntry> {
-    let query = query.to_lowercase();
-    let words: Vec<&str> = query.split_whitespace().collect();
-    let allowed: BTreeSet<&str> = providers.iter().map(String::as_str).collect();
-    let mut found: Vec<&ModelEntry> = catalog
-        .entries
-        .values()
-        .filter(|entry| allowed.contains(entry.provider.as_str()))
-        .collect();
-    if !words.is_empty() {
-        found.retain(|entry| {
-            let name = format!("{}/{} {}", entry.provider, entry.id, entry.label).to_lowercase();
-            words.iter().all(|word| name.contains(word))
-        });
-    }
-    let before = |a: &&ModelEntry, b: &&ModelEntry| a.provider.cmp(&b.provider).then_with(|| a.id.cmp(&b.id)).is_le();
-    if !found.iter().is_sorted_by(|a, b| before(a, b)) {
-        found.sort_unstable_by(|a, b| a.provider.cmp(&b.provider).then_with(|| a.id.cmp(&b.id)));
-    }
-    found
 }

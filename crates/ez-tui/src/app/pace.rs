@@ -127,7 +127,7 @@ mod tests {
         state.motion = Motion::Full;
         pace.drawn(&state);
         assert_eq!(pace.wait_ms(&state), 100);
-        state.screen = Screen::QuickStart;
+        state.screen = Screen::Onboarding;
         pace.drawn(&state);
         assert_eq!(pace.wait_ms(&state), 62);
         state.motion = Motion::Off;

@@ -57,6 +57,9 @@ pub struct ModelEntry {
     /// What can be chosen about its thinking.
     #[serde(default)]
     pub thinks: Thinks,
+    /// When it came out, as `2026-12-14`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 impl ModelEntry {
@@ -151,7 +154,7 @@ pub struct Catalog {
     /// What upstream calls the version of the list that is here.
     pub(crate) etag: Option<String>,
     /// When upstream last said what is in the list, in seconds since 1970.
-    pub(crate) checked_at: Option<u64>,
+    pub checked_at: Option<u64>,
     /// Failures that put later refreshes off for a while, shared by copies of this catalog.
     pub(crate) refresh_gate: Arc<RefreshGate>,
 }
@@ -230,7 +233,7 @@ impl Catalog {
         }
     }
 
-    /// Adds providers from the list, keeping the built-in table and trusted addresses only.
+    /// Adds providers from the list. A built-in one keeps what ez knows about it and only gets its page.
     pub fn merge_providers(&mut self, list: Vec<ProviderEntry>) {
         let builtin: BTreeSet<String> = builtin_providers().map(|entry| entry.id).collect();
         let providers = Arc::make_mut(&mut self.providers);

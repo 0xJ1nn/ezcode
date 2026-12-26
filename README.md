@@ -63,7 +63,7 @@ cargo install --locked --path crates/ez
 
 The program is about 10 MB on macOS. On Linux it is 10 MB for ARM and 13 MB for Intel and AMD.
 
-Then run `ez` in a project folder. The first run shows a quick start, where you can begin at once or go through setup. The [docs](https://get-ezcode.pages.dev/docs/) cover the rest.
+Then run `ez` in a project folder. The first run opens a short setup: the look, a provider and its key, a model, and what `ez` may do on its own. The [docs](https://get-ezcode.pages.dev/docs/) cover the rest.
 
 ## What comes next
 

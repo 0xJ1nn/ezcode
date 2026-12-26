@@ -1,6 +1,6 @@
 //! Live `models.dev` catalog fetching, parsing, and local cache persistence.
 //!
-//! A saved copy is used for a day without asking upstream. Once it is older, [`Catalog::refresh`] asks
+//! A saved copy is used without asking upstream until it is older than the caller allows. Then [`Catalog::refresh`] asks
 //! with `If-None-Match` when the copy kept an ETag, and a 304 makes the copy fresh again. A failed
 //! fetch keeps the list already in memory and backs off before the next automatic try. A fresh copy
 //! another process wrote is read in place of a request. No background daemon revalidates stale copies.
@@ -22,8 +22,8 @@ use parse::parse_list;
 /// Default URL serving the live `models.dev` model catalog JSON.
 pub const MODELS_DEV_URL: &str = "https://models.dev/api.json";
 
-/// How long a saved copy is used before it is fetched again.
-const KEEP: Duration = Duration::from_secs(24 * 60 * 60);
+/// How old a saved copy may be, in a window that is open, before upstream is asked whether it changed.
+pub const CATALOG_CHECK: Duration = Duration::from_secs(15 * 60);
 
 /// How long the first wait after a failed refresh lasts, in seconds.
 const RETRY_BASE: u64 = 60;
@@ -80,12 +80,12 @@ mod parse;
 
 pub use parse::parse_models_dev_json;
 
-/// Returns the default cache path (`~/.cache/ezcode/catalog-6.json`). The number goes up when an entry changes.
+/// Returns the default cache path (`~/.cache/ezcode/catalog-7.json`). The number goes up when an entry changes.
 pub fn default_catalog_cache_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join("ezcode").join("catalog-6.json"))
+    Some(base.join("ezcode").join("catalog-7.json"))
 }
 
 impl Catalog {
@@ -108,11 +108,11 @@ impl Catalog {
         }
     }
 
-    /// Refreshes the catalog from [`MODELS_DEV_URL`] when the copy at `cache_path` is missing or a day old,
+    /// Refreshes the catalog from [`MODELS_DEV_URL`] when the copy at `cache_path` is missing or older than `keep`,
     /// or when another process saved a newer one. A failed request keeps the current list and backs off.
     /// Returns whether the list changed.
-    pub async fn refresh(&mut self, cache_path: Option<&Path>) -> Result<bool, String> {
-        if let Some(changed) = self.read_fresh_copy(cache_path).await {
+    pub async fn refresh(&mut self, cache_path: Option<&Path>, keep: Duration) -> Result<bool, String> {
+        if let Some(changed) = self.read_fresh_copy(cache_path, keep).await {
             return Ok(changed);
         }
         self.load_stale_fallback(cache_path).await;
@@ -135,10 +135,10 @@ impl Catalog {
         }
     }
 
-    async fn read_fresh_copy(&mut self, cache_path: Option<&Path>) -> Option<bool> {
+    async fn read_fresh_copy(&mut self, cache_path: Option<&Path>, keep: Duration) -> Option<bool> {
         let path = cache_path.map(Path::to_path_buf)?;
         let (known, listed) = (self.checked_at, self.is_listed);
-        let copy = tokio::task::spawn_blocking(move || fresh_copy(&path, KEEP, known, listed))
+        let copy = tokio::task::spawn_blocking(move || fresh_copy(&path, keep, known, listed))
             .await
             .unwrap_or(None);
         let (at, saved) = copy?;
@@ -262,7 +262,7 @@ pub(crate) fn save<T: Serialize>(path: &Path, value: &T) {
     }
 }
 
-/// Whether the saved copy is recent enough: prices and models change by the day, not by the hour.
+/// Whether the saved copy is recent enough.
 fn is_fresh(path: &Path, keep: Duration) -> bool {
     let written = std::fs::metadata(path).and_then(|meta| meta.modified());
     written.is_ok_and(|at| at.elapsed().is_ok_and(|age| age < keep))
