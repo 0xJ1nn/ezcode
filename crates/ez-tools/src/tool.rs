@@ -76,11 +76,62 @@ pub trait Tool {
 
 /// The schema of a tool's arguments, with the top-level object type providers require.
 pub(crate) fn input_schema<T: schemars::JsonSchema>() -> Value {
-    let mut schema = schemars::schema_for!(T).to_value();
-    if let Some(object) = schema.as_object_mut() {
+    let schema = schemars::schema_for!(T).to_value();
+    let choices = schema
+        .get("oneOf")
+        .or_else(|| schema.get("anyOf"))
+        .and_then(Value::as_array);
+    let mut flat = choices
+        .and_then(|branches| flatten_choices(&schema, branches))
+        .unwrap_or(schema);
+    if let Some(object) = flat.as_object_mut() {
         object.insert("type".to_owned(), serde_json::json!("object"));
     }
-    schema
+    flat
+}
+
+/// Turns action variants into one object schema with an action enum, as strict providers require.
+fn flatten_choices(schema: &Value, branches: &[Value]) -> Option<Value> {
+    let mut properties = serde_json::Map::new();
+    let mut actions = Vec::new();
+    let mut told = Vec::new();
+    for branch in branches {
+        let Some(branch_properties) = branch.get("properties").and_then(Value::as_object) else {
+            continue;
+        };
+        let action = branch_properties.get("action")?;
+        let name = action.get("const").and_then(Value::as_str).map(str::to_owned)?;
+        if let Some(description) = branch.get("description").and_then(Value::as_str) {
+            told.push(format!("{name}: {description}"));
+        }
+        actions.push(Value::String(name));
+        for (field, value) in branch_properties {
+            if field != "action" {
+                properties.entry(field.clone()).or_insert_with(|| value.clone());
+            }
+        }
+    }
+    if actions.is_empty() {
+        return None;
+    }
+    let mut action = serde_json::Map::new();
+    action.insert("type".to_owned(), Value::String("string".to_owned()));
+    action.insert("enum".to_owned(), Value::Array(actions));
+    if !told.is_empty() {
+        action.insert("description".to_owned(), Value::String(told.join("; ")));
+    }
+    properties.insert("action".to_owned(), Value::Object(action));
+    let mut object = serde_json::Map::new();
+    for key in ["$schema", "title", "description", "$defs"] {
+        if let Some(value) = schema.get(key) {
+            object.insert(key.to_owned(), value.clone());
+        }
+    }
+    object.insert("type".to_owned(), Value::String("object".to_owned()));
+    object.insert("properties".to_owned(), Value::Object(properties));
+    object.insert("required".to_owned(), serde_json::json!(["action"]));
+    object.insert("additionalProperties".to_owned(), Value::Bool(false));
+    Some(Value::Object(object))
 }
 
 /// Turns what a tool produced, or why it failed, into the result the model reads.

@@ -3,7 +3,7 @@
 use crate::support::{TempDir, assert_error, context, output};
 use ez_protocol::ToolResult;
 use ez_tools::{Tool, WebTool};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
@@ -132,7 +132,13 @@ async fn a_search_that_fails_says_why() {
 #[test]
 fn the_schema_describes_the_action_variants() {
     let schema = WebTool::new().input_schema();
-    assert!(matches!(schema.get("oneOf"), Some(Value::Array(_))), "{schema}");
+    assert_eq!(schema["type"], "object", "{schema}");
+    assert!(schema.get("oneOf").is_none(), "{schema}");
+    assert_eq!(
+        schema["properties"]["action"]["enum"],
+        json!(["fetch", "search"]),
+        "{schema}"
+    );
 }
 
 #[tokio::test]
