@@ -248,6 +248,7 @@ async fn openai_models(client: Client, provider: &str, address: &str, key: Optio
     if let Some(key) = key.filter(|key| !key.trim().is_empty()) {
         request = request.bearer_auth(key);
     }
+    request = crate::identity::apply(request, provider, address, "");
     let Some(list) = answer(request).await else {
         return Vec::new();
     };

@@ -42,12 +42,14 @@ impl GoogleGemini {
             self.base_url.trim_end_matches('/'),
             request.model.id
         );
-        self.client
+        let builder = self
+            .client
             .post(url)
             .header("x-goog-api-key", &self.api_key)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "text/event-stream")
-            .body(gemini_body(request).to_string())
+            .body(gemini_body(request).to_string());
+        crate::identity::apply(builder, &self.provider, &self.base_url, &request.session_id)
     }
 }
 

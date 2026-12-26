@@ -49,11 +49,18 @@ impl BedrockConverse {
     }
 
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
-        self.client
+        let builder = self
+            .client
             .post(self.endpoint(&request.model.id))
             .bearer_auth(&self.bearer_token)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(bedrock_body(request).to_string())
+            .body(bedrock_body(request).to_string());
+        crate::identity::apply(
+            builder,
+            "bedrock",
+            self.base_url.as_deref().unwrap_or(""),
+            &request.session_id,
+        )
     }
 }
 

@@ -39,6 +39,7 @@
 <tr><td><code>github.com</code>, which sends the download on to GitHub's file servers</td><td>When <code>ez update</code> finds a newer release</td><td>A request for the file, with the version of your ez</td></tr>
 <tr><td>Any web page</td><td>When the model fetches it</td><td>A plain request for the page</td></tr>
 </tbody></table></div>
+<p>Each provider request names ezCODE in its <code>User-Agent</code> and carries the provider's documented app attribution and conversation headers: OpenCode client and session headers; <code>HTTP-Referer</code> and app title for OpenRouter, Vercel AI Gateway, Fireworks, Kimi and ZenMux; Google Gemini client header; NVIDIA billing origin; Cohere client name; Cerebras integration tag; Kilo Gateway client and task headers; LLM Gateway source and session headers; CommandCode session header; and xAI conversation id. They identify ezCODE and the conversation, not you.</p>
 <p>ezCODE has no account, no telemetry and no cloud service. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after you allow the site or, in Auto, after the model checks it. A command outside the sandbox can reach every site.</p>
 <p>With a local model, the conversation stays on your machine.</p>
 
