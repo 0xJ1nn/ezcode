@@ -105,6 +105,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Commands in the sandbox cannot open files that hold secrets, such as `.env`, `.netrc` and SSH keys. Templates such as `.env.example` and files an allow rule names stay readable. (#276)
 - A project's configuration can lower the permission mode, not raise it.
 - On Windows, permission rules compare paths with either slash and without case, and treat a trailing dot, an alternate data stream or a short name as the same file. (#318)
+- On Windows, settings, sessions, the model list and instruction files are found under the user profile when `HOME` is not set. (#320)
 
 ### Tools
 

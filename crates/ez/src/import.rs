@@ -53,7 +53,7 @@ impl Places {
     pub fn of(cwd: PathBuf) -> Self {
         Self {
             cwd,
-            home: std::env::var_os("HOME").map(PathBuf::from),
+            home: ez_models::home::home(),
             config: Config::user_path().and_then(|path| path.parent().map(Path::to_path_buf)),
         }
     }

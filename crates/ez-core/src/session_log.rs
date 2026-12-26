@@ -91,10 +91,7 @@ fn check_id(id: &str) -> Result<(), LogError> {
 
 /// Returns the default directory storing session JSONL logs.
 pub fn default_sessions_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
-    Some(base.join("ezcode").join("sessions"))
+    Some(ez_models::home::state_dir()?.join("ezcode").join("sessions"))
 }
 
 /// Manages append-only JSONL logs under one directory.

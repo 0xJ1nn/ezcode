@@ -31,10 +31,8 @@ const HOME_NAMES: [&str; 4] = [
 
 /// Where the user's own instructions for every project can be, the first found first.
 pub fn user_instructions() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    let config = config.or_else(|| home.as_ref().map(|home| home.join(".config")));
-    let own = config.map(|dir| dir.join("ezcode/AGENTS.md"));
+    let home = ez_models::home::home();
+    let own = ez_models::home::config_dir().map(|dir| dir.join("ezcode/AGENTS.md"));
     let others = home.iter().flat_map(|home| HOME_NAMES.map(|name| home.join(name)));
     own.into_iter().chain(others).collect()
 }
@@ -42,7 +40,7 @@ pub fn user_instructions() -> Vec<PathBuf> {
 /// Loads the user's instructions, the first of `user_files` that is there, and then the project's: one file
 /// per folder, from the repository's top down to `cwd`.
 pub fn load_agents_md(user_files: &[PathBuf], cwd: &Path) -> Vec<AgentsFile> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = ez_models::home::home();
     load_agents_md_in(user_files, cwd, home.as_deref())
 }
 

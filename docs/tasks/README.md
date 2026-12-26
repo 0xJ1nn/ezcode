@@ -51,3 +51,4 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-030](EZ-030-shell-tool.md) shell tool | M1 | ez-tools | M | done |
 | [EZ-031](EZ-031-windows-build.md) build and key handling on Windows | M1 | repo | M | done |
 | [EZ-032](EZ-032-windows-paths.md) normalize Windows paths in permission rules | M1 | ez-core | M | done |
+| [EZ-033](EZ-033-windows-home.md) one home folder helper for Windows | M1 | ez-models | M | done |
