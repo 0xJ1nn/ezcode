@@ -29,7 +29,11 @@ impl Reply {
 pub(crate) enum StreamEnd {
     Done,
     Stopped,
-    Failed { message: String, retryable: bool },
+    Failed {
+        message: String,
+        retryable: bool,
+        retry_after_ms: Option<u64>,
+    },
 }
 
 /// Reads a reply, passing each event on as it arrives. A failure is returned and not passed on,
@@ -70,10 +74,16 @@ pub(crate) async fn read_reply(
             Event::MessageDone { usage, .. } => {
                 reply.tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
             }
-            Event::SessionError { message, retryable, .. } => {
+            Event::SessionError {
+                message,
+                retryable,
+                retry_after_ms,
+                ..
+            } => {
                 let end = StreamEnd::Failed {
                     message: message.clone(),
                     retryable: *retryable,
+                    retry_after_ms: *retry_after_ms,
                 };
                 return (reply, end);
             }

@@ -61,6 +61,17 @@ fn session_events() -> Vec<Valid> {
                 session_id: "s-1".to_owned(),
                 message: "the provider dropped the stream".to_owned(),
                 retryable: true,
+                retry_after_ms: None,
+            },
+        },
+        Valid {
+            json: r#"{"type":"session.error","session_id":"s-1","message":"openai is rate limiting requests","retryable":true,"retry_after_ms":2500}"#,
+            tag: "session.error",
+            event: Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: "openai is rate limiting requests".to_owned(),
+                retryable: true,
+                retry_after_ms: Some(2500),
             },
         },
         Valid {
@@ -325,6 +336,11 @@ fn every_event_refuses_an_invalid_value() {
         ),
         (
             r#"{"type":"session.error","session_id":"s-1","message":"the provider dropped the stream","retryable":"yes"}"#,
+            "session.error",
+            "invalid type",
+        ),
+        (
+            r#"{"type":"session.error","session_id":"s-1","message":"the provider dropped the stream","retryable":true,"retry_after_ms":"soon"}"#,
             "session.error",
             "invalid type",
         ),

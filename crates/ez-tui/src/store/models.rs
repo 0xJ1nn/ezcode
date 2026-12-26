@@ -150,6 +150,7 @@ impl AppState {
             session_id,
             message,
             retryable: false,
+            retry_after_ms: None,
         });
         if let Some(view) = self.session_mut(&id) {
             view.key_error = true;

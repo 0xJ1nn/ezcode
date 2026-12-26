@@ -202,6 +202,9 @@ pub enum Event {
         message: String,
         /// Whether asking again may succeed.
         retryable: bool,
+        /// How long the provider asked to wait before another try, when it said.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        retry_after_ms: Option<u64>,
     },
     /// The provider dropped the request before replying, and it will be sent again.
     #[serde(rename = "session.retrying")]

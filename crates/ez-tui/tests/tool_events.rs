@@ -121,6 +121,7 @@ fn r_and_enter_tries_a_failed_turn_again_but_a_sentence_never_does() {
         session_id: "s".to_owned(),
         message: "busy".to_owned(),
         retryable: true,
+        retry_after_ms: None,
     });
     for ch in "run it".chars() {
         handle_key(&mut state, KeyEvent::from(KeyCode::Char(ch)));

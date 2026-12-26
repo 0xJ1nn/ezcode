@@ -79,6 +79,7 @@ fn the_header_error_and_needs_you_have_their_own_areas_and_say_error() {
         session_id: "s-1".to_owned(),
         message: "the server stopped mid-reply".to_owned(),
         retryable: true,
+        retry_after_ms: None,
     });
     add_needs_you(&mut state);
     let rows = frame::rows(&mut state, 120, 40);
@@ -128,6 +129,7 @@ fn a_generic_error_with_a_key_message_does_not_guess_from_text() {
         session_id: "s-1".to_owned(),
         message: "the anthropic key was refused (401); check your key with /login".to_owned(),
         retryable: false,
+        retry_after_ms: None,
     });
     assert!(
         !state.view.key_error,

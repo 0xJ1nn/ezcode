@@ -30,6 +30,13 @@ pub enum FakeTurn {
         /// Whether another attempt may work.
         retryable: bool,
     },
+    /// A retryable failure that tells how long to wait before asking again.
+    RetryAfter {
+        /// What went wrong, in words the user can act on.
+        message: String,
+        /// How long the provider asked to wait, in milliseconds.
+        retry_after_ms: u64,
+    },
 }
 
 /// A provider that plays back a script, consuming one turn per call.
@@ -79,6 +86,7 @@ impl Provider for FakeProvider {
                 session_id: request.session_id,
                 message: "fake provider script exhausted".to_owned(),
                 retryable: false,
+                retry_after_ms: None,
             }],
         };
         Scripted {
@@ -150,6 +158,16 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
             session_id: request.session_id.clone(),
             message,
             retryable,
+            retry_after_ms: None,
+        }],
+        FakeTurn::RetryAfter {
+            message,
+            retry_after_ms,
+        } => vec![Event::SessionError {
+            session_id: request.session_id.clone(),
+            message,
+            retryable: true,
+            retry_after_ms: Some(retry_after_ms),
         }],
     }
 }
@@ -278,6 +296,7 @@ mod tests {
                 session_id: "s-1".to_owned(),
                 message: "the provider dropped the stream".to_owned(),
                 retryable: true,
+                retry_after_ms: None,
             }]
         );
     }
@@ -295,6 +314,7 @@ mod tests {
                 session_id: "s-1".to_owned(),
                 message: "fake provider script exhausted".to_owned(),
                 retryable: false,
+                retry_after_ms: None,
             }]
         );
     }

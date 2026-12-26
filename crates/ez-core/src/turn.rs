@@ -22,6 +22,8 @@ use crate::site_desk::SiteDesk;
 
 /// How long to wait before each new try when a provider drops a request before replying.
 const RETRY_WAITS: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(3), Duration::from_secs(8)];
+/// The longest a provider's Retry-After may ask the turn to wait.
+const MOST_RETRY_WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// Where a tool call runs, and what it must keep to.
 #[derive(Debug, Clone)]
@@ -118,7 +120,11 @@ impl Session {
                     self.close_open_calls();
                     continue;
                 }
-                StreamEnd::Failed { message, retryable } => return self.fail_turn(message, retryable),
+                StreamEnd::Failed {
+                    message,
+                    retryable,
+                    retry_after_ms,
+                } => return self.fail_turn(message, retryable, retry_after_ms),
             }
             if !reply.text.trim().is_empty() {
                 said.push(reply.text.trim().to_owned());
@@ -171,7 +177,12 @@ impl Session {
             };
             let stream = provider.stream(request);
             let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;
-            let StreamEnd::Failed { message, retryable } = &end else {
+            let StreamEnd::Failed {
+                message,
+                retryable,
+                retry_after_ms,
+            } = &end
+            else {
                 return (reply, end);
             };
             if !reply.is_empty() {
@@ -183,9 +194,12 @@ impl Session {
             if !retryable {
                 return (reply, end);
             }
-            let Some((wait, attempt)) = waits.next() else {
+            let Some((&fallback, attempt)) = waits.next() else {
                 return (reply, end);
             };
+            let wait = (*retry_after_ms)
+                .map(|ms| Duration::from_millis(ms).min(MOST_RETRY_WAIT))
+                .unwrap_or(fallback);
             self.emit(Event::SessionRetrying {
                 session_id: self.id.clone(),
                 message: message.clone(),
@@ -194,7 +208,7 @@ impl Session {
             });
             tokio::select! {
                 () = cancel.cancelled() => return (Reply::default(), StreamEnd::Stopped),
-                () = tokio::time::sleep(*wait) => {}
+                () = tokio::time::sleep(wait) => {}
             }
         }
     }
@@ -271,11 +285,12 @@ impl Session {
         TurnEnd::Stopped
     }
 
-    fn fail_turn(&mut self, message: String, retryable: bool) -> TurnEnd {
+    fn fail_turn(&mut self, message: String, retryable: bool, retry_after_ms: Option<u64>) -> TurnEnd {
         self.emit(Event::SessionError {
             session_id: self.id.clone(),
             message: message.clone(),
             retryable,
+            retry_after_ms,
         });
         self.emit_status(MemberState::Idle);
         TurnEnd::Failed(message)
