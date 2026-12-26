@@ -17,7 +17,6 @@ mod providers;
 mod rewind_view;
 mod saved_keys;
 mod saved_sessions;
-#[cfg(unix)]
 mod server;
 mod tools_adapter;
 mod tui_session;
@@ -204,7 +203,6 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
     Ok(Outcome::Done)
 }
 
-#[cfg(unix)]
 fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
     let (Some(dir), Some(shelf)) = (link::server_dir(), link::shelf_path()) else {
         anyhow::bail!("there is no home folder to keep the server's files in");
@@ -214,19 +212,6 @@ fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
         ServerAction::Status => server::status(&place),
         ServerAction::Stop => server::stop(&place),
         ServerAction::Run => server::run(&place, shelf),
-    }
-}
-
-#[cfg(not(unix))]
-fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
-    match wanted {
-        ServerAction::Run => {
-            anyhow::bail!("there is no background server on this system yet; sessions run while ez is open")
-        }
-        ServerAction::Status | ServerAction::Stop => {
-            output::line("the background server is not running")?;
-            Ok(())
-        }
     }
 }
 

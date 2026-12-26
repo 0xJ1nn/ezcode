@@ -2,7 +2,6 @@
 
 use std::io::{BufRead, BufReader};
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -11,7 +10,7 @@ use ez_tui::{UiAction, UiUpdate};
 
 use crate::host::Updates;
 use crate::link::{Link, Way, server_dir};
-use crate::server::{Hello, News, Place, Program, WIRE, Wants, call, line};
+use crate::server::{Hello, News, Place, Program, Stream, WIRE, Wants, call, line};
 
 /// How a connection ended.
 enum Ending {
@@ -81,7 +80,7 @@ impl Link {
     }
 
     /// Sends what the user does and shows what comes back, until the server ends.
-    fn carry(&self, mut reader: BufReader<UnixStream>, updates: &Updates) -> Ending {
+    fn carry(&self, mut reader: BufReader<Stream>, updates: &Updates) -> Ending {
         let start = line(&self.lock().start);
         let opened = start.and_then(|start| {
             use std::io::Write;
@@ -132,7 +131,7 @@ impl Link {
     }
 }
 
-fn wait_for_end(mut reader: BufReader<UnixStream>) {
+fn wait_for_end(mut reader: BufReader<Stream>) {
     while reader.fill_buf().is_ok_and(|bytes| !bytes.is_empty()) {
         let read = reader.buffer().len();
         reader.consume(read);

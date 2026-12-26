@@ -264,10 +264,13 @@ fn bytes(path: &Path, counted: &mut BTreeSet<u64>) -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
-    use super::{bytes, npm_package};
+    #[cfg(unix)]
+    use super::bytes;
+    use super::npm_package;
 
     #[test]
     fn a_package_is_counted_with_what_it_brought_along() {

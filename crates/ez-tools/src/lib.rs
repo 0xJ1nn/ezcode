@@ -1,6 +1,6 @@
 //! The tools a model can call: read, edit, write, shell, search, web, git and todo, one module each.
 
-#[cfg(unix)]
+#[cfg_attr(not(unix), path = "command_run_windows.rs")]
 mod command_run;
 pub mod diff;
 pub mod edit;
@@ -13,15 +13,15 @@ mod project;
 pub mod project_files;
 pub mod read;
 pub mod search;
-#[cfg(unix)]
 pub mod shell;
 mod shell_output;
 pub mod sites;
-#[cfg(unix)]
 mod terminal_text;
 pub mod todo_tool;
 pub mod tool;
 pub mod web;
+#[cfg(windows)]
+mod win_tree;
 pub mod write;
 
 pub use edit::EditTool;
@@ -29,7 +29,6 @@ pub use environment::Environment;
 pub use git::GitTool;
 pub use read::ReadTool;
 pub use search::SearchTool;
-#[cfg(unix)]
 pub use shell::ShellTool;
 pub use sites::Sites;
 pub use todo_tool::TodoTool;

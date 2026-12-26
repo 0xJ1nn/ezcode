@@ -5,7 +5,6 @@
 //! once it is, and the same goes for the moment between a server that ends and the next one.
 
 mod errands;
-#[cfg(unix)]
 mod served;
 
 use std::collections::BTreeMap;
@@ -159,8 +158,7 @@ struct State {
 enum Way {
     /// Nowhere at the moment.
     Down,
-    #[cfg(unix)]
-    Server(std::os::unix::net::UnixStream),
+    Server(crate::server::Stream),
     Here(mpsc::UnboundedSender<Msg>, JoinHandle<()>),
 }
 
@@ -243,11 +241,6 @@ impl Link {
         let _ = updates.send(UiUpdate::Background(false));
         self.connect(Way::Here(msgs, thread));
     }
-
-    #[cfg(not(unix))]
-    fn keep_connected(&self, updates: &Updates) {
-        self.host_here(updates);
-    }
 }
 
 impl State {
@@ -255,7 +248,6 @@ impl State {
     fn pass(&mut self, action: UiAction) {
         let sent = match &mut self.way {
             Way::Down => false,
-            #[cfg(unix)]
             Way::Server(stream) => {
                 use std::io::Write;
                 crate::server::line(&action)

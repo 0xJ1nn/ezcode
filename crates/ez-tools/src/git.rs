@@ -293,7 +293,22 @@ async fn run_command(
             .map_err(|error| format!("cannot run git: {error}"))?;
         Ok(std::process::Output { status, stdout, stderr })
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let child = cmd.spawn().map_err(|error| format!("cannot run git: {error}"))?;
+        let pid = child.id();
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                crate::win_tree::kill_tree(pid).await;
+                Err("the call was cancelled".to_owned())
+            }
+            result = child.wait_with_output() => result
+                .map_err(|error| format!("cannot run git: {error}")),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let output = tokio::select! {
             biased;
