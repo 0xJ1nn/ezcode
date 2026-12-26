@@ -44,6 +44,8 @@ mod tests {
             provider: "openrouter".to_owned(),
             id: "m".to_owned(),
             label: "M".to_owned(),
+            address: None,
+            format: None,
             context_window: 100_000,
             input_per_million: Some(4.0),
             output_per_million: Some(20.0),

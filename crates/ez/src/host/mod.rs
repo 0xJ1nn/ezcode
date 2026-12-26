@@ -295,8 +295,9 @@ impl Host {
                     let _ = window.send(UiUpdate::Catalog(catalog.clone()));
                 }
             };
-            let installed = models_here(&cfg).await;
-            let wanting = wanting_keys(&cfg, &installed).await;
+            let current = lock(&shared).clone();
+            let installed = models_here(&cfg, &current).await;
+            let wanting = wanting_keys(&cfg, &installed, &current).await;
             if write(&shared).set_local(installed, cache.as_deref()) {
                 tell(lock(&shared).clone());
             }
@@ -310,7 +311,8 @@ impl Host {
             }
             // Last, since their keys can be behind a keychain that waits for its password.
             if !wanting.is_empty() {
-                let installed = configured_models(&cfg, &env, &wanting).await;
+                let current = lock(&shared).clone();
+                let installed = configured_models(&cfg, &env, &wanting, &current).await;
                 if write(&shared).set_local(installed, cache.as_deref()) {
                     tell(lock(&shared).clone());
                 }

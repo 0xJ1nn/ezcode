@@ -44,11 +44,11 @@ pub use catalog_refresh::{MODELS_DEV_URL, default_catalog_cache_path, parse_mode
 pub use effort::{Effort, Thinking, Thinks};
 pub use gemini::GoogleGemini;
 pub use image::image_from_bytes;
-pub use local::{installed_models, local_address, wants_key};
+pub use local::{installed_models, installed_models_with, local_address, wants_key, wants_key_for};
 pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
 pub use openai_responses::OpenAiResponses;
 pub use overflow::is_too_long;
 pub use provider::{KeptReply, Limits, Message, Provider, Request, ToolCall, ToolSpec, compact_at};
-pub use providers::{ApiFormat, ProviderEntry};
+pub use providers::{ApiFormat, ProviderEntry, key_envs_for};
 pub use reply::{ReplyDecoder, ReplyEvents};
