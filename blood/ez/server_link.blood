@@ -1,0 +1,71 @@
+/// Connects a terminal window to the background server, falling back to in-process hosting.
+namespace ez.server
+
+/// Connects to or spawns the background server and sends the `Start` handshake.
+pub fn connect_window(cfg: ez.core.Config, saved: ez.core.Config, cwd: str) -> Option<std.os.Fd>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.sys.Clock, std.os.Libc }
+{
+    let .Some(place) = default_place() else { return .None }
+    let (program, stamp): (str, u64) = this_program()
+    let .Some((fd, welcome)) = call_server(place, program, stamp, .Window) else { return .None }
+    if welcome.wire != WIRE {
+        let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+        return .None
+    }
+    let start: Start = Start { cwd: cwd.clone(), cfg: cfg.clone(), saved: saved.clone() }
+    if !write_all_fd(fd, encode_line<Start>(start).view_of()) {
+        let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+        return .None
+    }
+    .Some(move fd)
+}
+
+/// Pumps `actions_ch` to the server socket and server `News` frames back into `updates_sink`.
+pub fn pump_window(
+    move fd: std.os.Fd,
+    actions_ch: std.sync.Channel<ez.tui.store.UiAction>,
+    move updates_sink: std.sync.Sink<ez.tui.store.UiUpdate>,
+) needs { std.sys.Env, std.sys.Fs, std.os.Libc } {
+    let _ = updates_sink.try_send(ez.tui.store.UiUpdate.Background(true))
+    let rx_buf: Vec<u8> = Vec.new()
+    let pending: Vec<ez.tui.store.UiAction> = Vec.new()
+    while true {
+        let _ = actions_ch.drain(mut pending)
+        let closed: bool = actions_ch.is_closed()
+        let broken_tx: bool = false
+        for i in 0..pending.len() {
+            if !write_all_fd(fd, encode_line<ez.tui.store.UiAction>(pending[i].clone()).view_of()) {
+                broken_tx = true
+                break
+            }
+        }
+        pending.clear()
+        if broken_tx || closed { break }
+        match poll_read_lines(fd, mut rx_buf, 15i32) {
+            .None => break,
+            .Some(lines) => {
+                for line in lines {
+                    match try { Option.Some(std.json.decode<News>(line)?) } catch { std.json.Bad { .. } => Option.None<News> } {
+                        .Some(.Update(su)) => { let _ = updates_sink.try_send(to_ui_update(su)) },
+                        .Some(.Catalog) => {
+                            let catalog: ez.models.Catalog = ez.models.Catalog.load(ez.models.default_catalog_cache_path(), Option.None)
+                            let _ = updates_sink.try_send(ez.tui.store.UiUpdate.Catalog(catalog))
+                        },
+                        .Some(.Bye { .. }) => {
+                            let _ = updates_sink.try_send(ez.tui.store.UiUpdate.Toast {
+                                text: "the background server was stopped",
+                                sub: .Some("it restarts with your next message"),
+                                error: false,
+                            })
+                        },
+                        .Some(.Late(_)) => {},
+                        .None => {},
+                    }
+                }
+            },
+        }
+    }
+    let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+    std.sync.Sink.close(updates_sink)
+    std.sync.Sink.release(move updates_sink)
+}

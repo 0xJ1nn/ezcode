@@ -2,7 +2,7 @@
 namespace ez.core
 
 /// A setting and its new value.
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, std.Json)
 pub enum Setting {
     /// Colour theme.
     Look { look: Look }

@@ -1,0 +1,384 @@
+/// Multi-window background server hosting live sessions over a Unix domain socket.
+namespace ez.server
+
+/// Shared server bookkeeping across connected windows and the session host.
+pub struct ServerState {
+    /// Active sessions reported by `ez server`.
+    pub sessions: Vec<SessionStatus> = []
+    /// Outbound channels for every connected terminal window.
+    pub windows: Vec<std.sync.Sink<News>> = []
+    /// Whether `stop` has been requested.
+    pub stopping: bool = false
+    /// Whether the embedded session host has been triggered yet.
+    pub host_started: bool = false
+}
+
+/// Runs the background server until `stop` arrives; exits cleanly if another server holds the lock.
+pub fn run() -> u8 needs {
+    std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.sys.Stdio, std.sys.Clock,
+    std.os.Libc, std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    let .Some(place) = default_place() else {
+        std.sys.Stdio.eprintln("ez: cannot open the server folder")
+        return 1u8
+    }
+    let sock_path: str = place.socket()
+    if socket_too_long(sock_path.clone()) {
+        std.sys.Stdio.eprintln("ez: socket path is too long (${sock_path.len()} bytes)")
+        return 1u8
+    }
+    let lock_fd: std.os.Fd = try {
+        std.sys.Fs.open(place.lock(), std.sys.OpenHow.ReadWriteCreate)?
+    } catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("ez: cannot open the lock")
+            return 1u8
+        },
+    }
+    let locked: bool = try {
+        std.sys.Fs.lock(lock_fd, std.os.FlockMode.ExclusiveNonBlocking)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if !locked {
+        let _ = try { std.sys.Fs.close(move lock_fd)?; true } catch { std.sys.IoError { .. } => false }
+        return 0u8
+    }
+    let _ = try { std.sys.Fs.remove(sock_path.clone())?; true } catch { std.sys.IoError { .. } => false }
+    let listener: std.os.Fd = match try { Option.Some(std.sys.Unix.listen_with_mode(sock_path.clone(), 16i32, 0o600u32)?) } catch { std.sys.IoError { .. } => Option.None<std.os.Fd> } {
+        .Some(fd) => move fd,
+        .None => {
+            let _ = try { std.sys.Fs.close(move lock_fd)?; true } catch { std.sys.IoError { .. } => false }
+            std.sys.Stdio.eprintln("ez: cannot open the socket")
+            return 1u8
+        },
+    }
+    let ready: Vec<u8> = std.bytes.of_str("ready\n")
+    let _ = try { std.sys.Stdio.write_out(ready.view_of())?; true } catch { std.sys.IoError { .. } => false }
+    serve_loop(listener)
+    let _ = try { std.os.close(move listener)?; true } catch { std.os.Errno { .. } => false }
+    let _ = try { std.sys.Fs.remove(sock_path)?; true } catch { std.sys.IoError { .. } => false }
+    let _ = try { std.sys.Fs.close(move lock_fd)?; true } catch { std.sys.IoError { .. } => false }
+    0u8
+}
+
+priv fn serve_loop(listener: std.os.Fd) needs {
+    std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.sys.Stdio, std.sys.Clock,
+    std.os.Libc, std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    let pid: u32 = std.sys.Process.pid()
+    let state = std.sync.Shared.new_mutex<ServerState>(ServerState {})
+    let actions_ch = std.sync.Channel.unbounded<ez.tui.store.UiAction>()
+    let actions_sink = actions_ch.sink()
+    let host_actions_ch = std.sync.Channel.unbounded<ez.tui.store.UiAction>()
+    let host_actions_sink = host_actions_ch.sink()
+    let updates_ch = std.sync.Channel.unbounded<ez.tui.store.UiUpdate>()
+    let host_updates = updates_ch.sink()
+    let start_ch = std.sync.Channel.unbounded<Start>()
+    let start_sink = start_ch.sink()
+    let conn_ch = std.sync.Channel.unbounded<std.os.Fd>()
+    let conn_sink = conn_ch.sink()
+    let gate_updates = host_updates.share()
+    let gate_state = std.sync.Shared.new_mutex<ez.tui_host.GateInfo>(ez.tui_host.GateInfo { updates: Option.Some(gate_updates) })
+    scope {
+        let broadcaster = fork {
+            let broadcast_state = state.share()
+            broadcast_loop(updates_ch, move broadcast_state)
+        }
+        let dispatcher_task = fork {
+            let disp_gate = gate_state.share()
+            ez.tui_host_run.dispatcher(actions_ch, host_actions_sink, move disp_gate)
+        }
+        let host_runner = fork {
+            let host_up = host_updates.share()
+            let host_g = gate_state.share()
+            let host_l = gate_state.share()
+            host_starter(start_ch, host_actions_ch, move host_up, move host_g, move host_l)
+        }
+        let workers: Vec<std.tasks.Task<(), std.tasks.NoError>> = Vec.new()
+        for _ in 0..8 {
+            workers.push(fork {
+                let w_state = state.share()
+                let w_actions = actions_sink.share()
+                let w_start = start_sink.share()
+                client_worker(conn_ch, pid, move w_state, move w_actions, move w_start)
+            })
+        }
+        let running: bool = true
+        while running {
+            let (ready, broken): (bool, bool) = wait_readable(listener, 50i32)
+            let stopping: bool = std.sync.Shared.with_mutex<ServerState, bool>(state, |mut st: ServerState| -> bool { st.stopping })
+            if stopping || broken { running = false; break }
+            if !ready { continue }
+            match try { Option.Some(std.sys.Unix.accept(listener)?) } catch { std.sys.IoError { .. } => Option.None<std.os.Fd> } {
+                .Some(client) => match conn_sink.try_send(move client) {
+                    .Ok(_) => {},
+                    .Err(.Full { item: fd }) | .Err(.Closed { item: fd }) => {
+                        let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+                    },
+                },
+                .None => {},
+            }
+        }
+        std.sync.Sink.close(conn_sink)
+        std.sync.Shared.with_mutex<ServerState, ()>(state, |mut st: ServerState| {
+            while true {
+                let next: Option<std.sync.Sink<News>> = try { Option.Some(st.windows.pop_linear()?) } catch {
+                    std.NotFound { .. } => Option.None<std.sync.Sink<News>>,
+                }
+                match next {
+                    .Some(sink) => {
+                        let _ = sink.try_send(News.Bye { next: Option.None })
+                        std.sync.Sink.close(sink)
+                        std.sync.Sink.release(move sink)
+                    },
+                    .None => break,
+                }
+            }
+        })
+        std.sync.Sink.close(start_sink)
+        std.sync.Sink.close(actions_sink)
+        std.sync.Sink.close(host_updates)
+        for worker in move workers { let _ = std.tasks.Task.join_ok<()>(move worker) }
+        let _ = std.tasks.Task.join_ok<()>(move host_runner)
+        let _ = std.tasks.Task.join_ok<()>(move dispatcher_task)
+        let _ = std.tasks.Task.join_ok<()>(move broadcaster)
+    }
+    std.sync.Sink.release(move conn_sink)
+    std.sync.Channel.close_drain<std.os.Fd>(move conn_ch, |move fd: std.os.Fd| {
+        let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+    })
+    std.sync.Sink.release(move start_sink)
+    std.sync.Channel.release<Start>(move start_ch)
+    std.sync.Sink.release(move actions_sink)
+    std.sync.Channel.release<ez.tui.store.UiAction>(move actions_ch)
+    std.sync.Channel.release<ez.tui.store.UiAction>(move host_actions_ch)
+    std.sync.Sink.close(host_actions_sink)
+    std.sync.Sink.release(move host_actions_sink)
+    std.sync.Sink.release(move host_updates)
+    std.sync.Channel.release<ez.tui.store.UiUpdate>(move updates_ch)
+    ez.tui_host.release_gate(move gate_state)
+    release_server_state(move state)
+}
+
+priv fn host_starter(
+    start_ch: std.sync.Channel<Start>,
+    host_actions_ch: std.sync.Channel<ez.tui.store.UiAction>,
+    move host_updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    move host_gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    move layer_gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+) needs {
+    std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Clock,
+    std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    let got: Option<Start> = try { Option.Some(start_ch.recv()?) } catch {
+        std.sync.ChannelClosed { .. } => Option.None<Start>,
+    }
+    match got {
+        .Some(start) => {
+            let skills = ez.tui_session.skills_for(start.cwd.clone())
+            provide { ez.tools_adapter.Tools(skills.clone()), ez.tui_host.TuiGate(move layer_gate) } {
+                ez.tui_host_run.host_run(host_actions_ch, move host_updates, move host_gate, start.cfg, start.saved, start.cwd, skills)
+            }
+        },
+        .None => {
+            std.sync.Sink.release(move host_updates)
+            ez.tui_host.release_gate(move host_gate)
+            ez.tui_host.release_gate(move layer_gate)
+        },
+    }
+}
+
+priv fn client_worker(
+    conn_ch: std.sync.Channel<std.os.Fd>,
+    pid: u32,
+    move state: std.sync.Shared<std.sync.Mutex<ServerState>>,
+    move actions_sink: std.sync.Sink<ez.tui.store.UiAction>,
+    move start_sink: std.sync.Sink<Start>,
+) needs { std.os.Libc, std.sys.Clock } {
+    while true {
+        let got: Option<std.os.Fd> = try { Option.Some(conn_ch.recv()?) } catch {
+            std.sync.ChannelClosed { .. } => Option.None<std.os.Fd>,
+        }
+        let .Some(client) = got else { break }
+        handle_client(client, pid, state, actions_sink, start_sink)
+        let _ = try { std.os.close(move client)?; true } catch { std.os.Errno { .. } => false }
+    }
+    std.sync.Sink.release(move start_sink)
+    std.sync.Sink.release(move actions_sink)
+    release_server_state(move state)
+}
+
+priv fn broadcast_loop(updates_ch: std.sync.Channel<ez.tui.store.UiUpdate>, move state: std.sync.Shared<std.sync.Mutex<ServerState>>) {
+    while true {
+        let got: Option<ez.tui.store.UiUpdate> = try { Option.Some(updates_ch.recv()?) } catch {
+            std.sync.ChannelClosed { .. } => Option.None<ez.tui.store.UiUpdate>,
+        }
+        let .Some(update) = got else { break }
+        let frame: News = to_news(update.clone())
+        std.sync.Shared.with_mutex<ServerState, ()>(state, |mut st: ServerState| {
+            note_status(mut st, update)
+            let alive: Vec<std.sync.Sink<News>> = Vec.new()
+            while true {
+                let next: Option<std.sync.Sink<News>> = try { Option.Some(st.windows.pop_linear()?) } catch {
+                    std.NotFound { .. } => Option.None<std.sync.Sink<News>>,
+                }
+                match next {
+                    .Some(sink) => {
+                        let sent: bool = match sink.try_send(frame.clone()) {
+                            .Ok(_) => true,
+                            .Err(_) => false,
+                        }
+                        if sent { alive.push(move sink) } else { std.sync.Sink.release(move sink) }
+                    },
+                    .None => break,
+                }
+            }
+            std.Vec.drain_with<std.sync.Sink<News>>(move alive, |move s: std.sync.Sink<News>| { st.windows.push(move s) })
+        })
+    }
+    release_server_state(move state)
+}
+
+priv fn note_status(mut st: ServerState, update: ez.tui.store.UiUpdate) {
+    match update {
+        .Event(ez.protocol.Event.SessionStarted { session_id, cwd, .. }) => {
+            upsert_status(mut st, session_id.clone(), "", cwd.clone(), false, false)
+        },
+        .Event(ez.protocol.Event.MessageUser { session_id, text, .. }) => {
+            set_working(mut st, session_id.clone(), true, text.clone())
+        },
+        .Event(ez.protocol.Event.MessageDone { session_id, .. })
+        | .Event(ez.protocol.Event.TurnStopped { session_id, .. })
+        | .Event(ez.protocol.Event.SessionError { session_id, .. }) => {
+            set_working(mut st, session_id.clone(), false, "")
+        },
+        .Ask(session_id, _) => set_asks(mut st, session_id.clone(), true),
+        .Answered(session_id) => set_asks(mut st, session_id.clone(), false),
+        _ => {},
+    }
+}
+
+priv fn upsert_status(mut st: ServerState, id: str, title: str, cwd: str, at_work: bool, asks: bool) {
+    for i in 0..st.sessions.len() {
+        if st.sessions[i].id == id {
+            if !title.is_empty() { st.sessions[i].title = title.clone() }
+            if !cwd.is_empty() { st.sessions[i].cwd = cwd.clone() }
+            return
+        }
+    }
+    let shown: str = if title.is_empty() { "new session" } else { title.clone() }
+    st.sessions.push(SessionStatus { id: id.clone(), title: shown, cwd: cwd.clone(), at_work, asks })
+}
+
+priv fn set_working(mut st: ServerState, id: str, working: bool, title: str) {
+    for i in 0..st.sessions.len() {
+        if st.sessions[i].id == id {
+            st.sessions[i].at_work = working
+            if !title.is_empty() && st.sessions[i].title == "new session" {
+                st.sessions[i].title = ez.tui.kit.clip(title, 48u64)
+            }
+            return
+        }
+    }
+    if working {
+        st.sessions.push(SessionStatus { id: id.clone(), title: ez.tui.kit.clip(title, 48u64), cwd: "", at_work: true, asks: false })
+    }
+}
+
+priv fn set_asks(mut st: ServerState, id: str, asks: bool) {
+    for i in 0..st.sessions.len() {
+        if st.sessions[i].id == id { st.sessions[i].asks = asks; return }
+    }
+}
+
+priv fn handle_client(
+    client: std.os.Fd,
+    pid: u32,
+    state: std.sync.Shared<std.sync.Mutex<ServerState>>,
+    actions_sink: std.sync.Sink<ez.tui.store.UiAction>,
+    start_sink: std.sync.Sink<Start>,
+) needs { std.os.Libc } {
+    let .Some(line) = read_line(client) else { return }
+    let .Some(hello) = try { Option.Some(std.json.decode<Hello>(line)?) } catch { std.json.Bad { .. } => Option.None<Hello> } else { return }
+    let welcome: Welcome = Welcome { wire: WIRE, version: ez.VERSION, pid }
+    if !write_all_fd(client, encode_line<Welcome>(welcome).view_of()) { return }
+    match hello.wants {
+        .Status => if hello.wire == WIRE {
+            let list: Vec<SessionStatus> = std.sync.Shared.with_mutex<ServerState, Vec<SessionStatus>>(state, |mut st: ServerState| -> Vec<SessionStatus> {
+                st.sessions.clone()
+            })
+            let _ = write_all_fd(client, encode_line<Vec<SessionStatus>>(list).view_of())
+        },
+        .Stop => std.sync.Shared.with_mutex<ServerState, ()>(state, |mut st: ServerState| { st.stopping = true }),
+        .Window => if hello.wire == WIRE {
+            serve_window(client, state, actions_sink, start_sink)
+        },
+    }
+}
+
+priv fn serve_window(
+    client: std.os.Fd,
+    state: std.sync.Shared<std.sync.Mutex<ServerState>>,
+    actions_sink: std.sync.Sink<ez.tui.store.UiAction>,
+    start_sink: std.sync.Sink<Start>,
+) needs { std.os.Libc } {
+    let .Some(start_raw) = read_line(client) else { return }
+    let .Some(start) = try { Option.Some(std.json.decode<Start>(start_raw)?) } catch { std.json.Bad { .. } => Option.None<Start> } else { return }
+    let first: bool = std.sync.Shared.with_mutex<ServerState, bool>(state, |mut st: ServerState| -> bool {
+        if st.host_started { false } else { st.host_started = true; true }
+    })
+    let news_ch = std.sync.Channel.unbounded<News>()
+    let news_sink = news_ch.sink()
+    std.sync.Shared.with_mutex<ServerState, ()>(state, |mut st: ServerState| { st.windows.push(news_sink.share()) })
+    let open_ids: Vec<str> = std.sync.Shared.with_mutex<ServerState, Vec<str>>(state, |mut st: ServerState| -> Vec<str> {
+        let ids: Vec<str> = Vec.new()
+        for s in st.sessions.view_of() { ids.push(s.id.clone()) }
+        ids
+    })
+    if open_ids.len() > 0u64 {
+        let _ = write_all_fd(client, encode_line<News>(News.Update(ServerUpdate.Left(open_ids))).view_of())
+    }
+    if first {
+        let _ = start_sink.try_send(start)
+    }
+    let rx_buf: Vec<u8> = Vec.new()
+    let pending_news: Vec<News> = Vec.new()
+    while true {
+        let stopping: bool = std.sync.Shared.with_mutex<ServerState, bool>(state, |mut st: ServerState| -> bool { st.stopping })
+        let _ = news_ch.drain(mut pending_news)
+        let broken_tx: bool = false
+        for i in 0..pending_news.len() {
+            if !write_all_fd(client, encode_line<News>(pending_news[i].clone()).view_of()) {
+                broken_tx = true
+                break
+            }
+        }
+        pending_news.clear()
+        if broken_tx || stopping { break }
+        match poll_read_lines(client, mut rx_buf, 15i32) {
+            .None => break,
+            .Some(lines) => {
+                for line in lines {
+                    match try { Option.Some(std.json.decode<ez.tui.store.UiAction>(line)?) } catch { std.json.Bad { .. } => Option.None<ez.tui.store.UiAction> } {
+                        .Some(action) => { let _ = actions_sink.try_send(action) },
+                        .None => {},
+                    }
+                }
+            },
+        }
+    }
+    std.sync.Sink.close(news_sink)
+    std.sync.Sink.release(move news_sink)
+    std.sync.Channel.release<News>(move news_ch)
+}
+
+priv fn release_server_state(move state: std.sync.Shared<std.sync.Mutex<ServerState>>) {
+    std.sync.Shared.release_mutex_with<ServerState>(move state, |move st: ServerState| {
+        let ServerState { sessions: _, windows, stopping: _, host_started: _ } = move st
+        std.Vec.drain_with<std.sync.Sink<News>>(move windows, |move sink: std.sync.Sink<News>| {
+            std.sync.Sink.release(move sink)
+        })
+    })
+}

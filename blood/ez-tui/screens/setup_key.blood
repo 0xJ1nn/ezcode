@@ -1,0 +1,134 @@
+/// Adding a key in setup, or a server with an address of its own.
+namespace ez.tui.screens
+
+/// Action label for the active connect field.
+pub fn setup_key_next_word(form: ez.tui.store.ConnectForm) -> str {
+    match form.field {
+        .Key => "save",
+        .Name | .Address => "next",
+    }
+}
+
+/// Title and explanation for the active connect form.
+pub fn setup_key_question(form: ez.tui.store.ConnectForm, state: ez.tui.store.AppState) -> (str, str) {
+    if form.needs_address {
+        let title: str = match form.provider.clone() {
+            .Some(name) => "Where does ${state.provider_title(name)} answer?",
+            .None => "Add another server",
+        }
+        return (title, "Any address that speaks the OpenAI format. ez asks it for its models. The key may stay empty.")
+    }
+    let name: str = form.provider_name()
+    let place: str = match state.provider_address(name.clone()) {
+        .Some(addr) => url_host(addr) ?? "this provider",
+        .None => "this provider",
+    }
+    ("Paste your ${state.provider_title(name)} key", "It is kept in your system keychain, sent only to ${place}, and never shown again.")
+}
+
+/// Extracts the host part of a URL.
+pub fn url_host(address: str) -> Option<str> {
+    let rest: str = match try { Option.Some(std.text.find(address.clone(), "://")?) } catch { std.NotFound { .. } => Option.None<u64> } {
+        .Some(_) => {
+            let cut: u64 = try { std.text.find(address.clone(), "://")? } catch { std.NotFound { .. } => 0 }
+            address[cut + 3..address.len()].clone()
+        },
+        .None => address.clone(),
+    }
+    let end: u64 = rest.len()
+    for sep in ["/", "\\", "?", "#"] {
+        match try { Option.Some(std.text.find(rest.clone(), sep)?) } catch { std.NotFound { .. } => Option.None<u64> } {
+            .Some(at) if at < end => end = at,
+            _ => {},
+        }
+    }
+    let whole: str = rest[0..end].clone()
+    let start: u64 = 0
+    for i in 0..whole.len() { if whole.byte(i) == '@' { start = i + 1 } }
+    let host: str = whole[start..whole.len()].clone()
+    if host.is_empty() { .None } else { .Some(host) }
+}
+
+/// Draws the connect form fields, live key-check status, and docs link.
+pub fn draw_setup_key_form(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    let fields: Vec<ez.tui.store.ConnectField> = form.fields()
+    let y: u64 = area.y
+    for field in fields.view_of() {
+        if y >= area.bottom() { return }
+        let (label, hint, value): (str, str, str) = match field {
+            .Name => ("name", "a short name", form.name.clone()),
+            .Address => ("address", "https://host/v1", form.address.clone()),
+            .Key => ("key", "paste the key", "•".repeat(ez.tui.kit.count_chars(state.login_input.clone()))),
+        }
+        let row: ez.tui.kit.Rect = if fields.len() > 1 {
+            let _ = ez.tui.kit.put_str(mut s, area.x, y, 9, label, pal.dim())
+            ez.tui.kit.Rect { x: area.x + 9, y, w: std.num.min(area.w.saturating_sub(9), 49), h: 1 }
+        } else {
+            ez.tui.kit.Rect { x: area.x, y, w: std.num.min(area.w, 58), h: 1 }
+        }
+        if field == form.field {
+            ez.tui.kit.search_field(mut s, row, value, hint, pal)
+        } else {
+            let _ = ez.tui.kit.put_str(mut s, row.x + 1, y, row.w.saturating_sub(1), value, pal.ink())
+        }
+        y += if fields.len() > 1 { 1 } else { 2 }
+    }
+    if fields.len() > 1 { y += 1 }
+    let status: Option<(str, ez.tui.kit.Txt, str, str)> = match form.error.clone() {
+        .Some(reason) => .Some(("✗ ", pal.err(), reason, "")),
+        .None => about_key_state(form.clone(), state, pal),
+    }
+    match status {
+        .Some(st) => {
+            let lines: Vec<str> = ez.tui.kit.wrap_text(st.2, area.w.saturating_sub(2))
+            for i in 0..lines.len() {
+                if y >= area.bottom() { break }
+                if i == 0 { let _ = ez.tui.kit.put_str(mut s, area.x, y, 2, st.0.clone(), st.1) }
+                let _ = ez.tui.kit.put_segs(mut s, area.x + 2, y, area.w.saturating_sub(2), [ez.tui.kit.sg(lines[i].clone(), pal.ink()), ez.tui.kit.sg(st.3.clone(), pal.dim())])
+                y += 1
+            }
+        },
+        .None => {},
+    }
+    y = std.num.max(std.num.max(y, area.y + 4), y + 1)
+    if y < area.bottom() && !form.needs_address {
+        match state.docs_of(form.provider_name()) {
+            .Some(docs) => match url_host(docs) {
+                .Some(place) => {
+                    let words: Vec<ez.tui.kit.Seg> = [
+                        ez.tui.kit.sg("No key yet? ", pal.dim()),
+                        ez.tui.kit.sg(place, pal.cyan().underline()),
+                        ez.tui.kit.sg(" opens with ", pal.dim()),
+                        ez.tui.kit.sg("^o", pal.ink_bold()),
+                    ]
+                    let len: u64 = ez.tui.kit.seg_len(words.view_of())
+                    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, words)
+                    state.add_hit(ez.tui.kit.Rect { x: area.x, y, w: std.num.min(len, area.w), h: 1 }, "key:docs")
+                },
+                .None => {},
+            },
+            .None => {},
+        }
+    }
+}
+
+priv fn about_key_state(form: ez.tui.store.ConnectForm, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> Option<(str, ez.tui.kit.Txt, str, str)> {
+    let name: str = form.provider_name()
+    let title: str = state.provider_title(name.clone())
+    let known: ez.models.KeyCheck = match form.key.clone() {
+        .Typed => return .None,
+        .Asked { .. } => return .Some(("${ez.tui.kit.spin_glyph(state.motion, state.tick_ms)} ", pal.acc(), "Asking ${title}", "")),
+        .Said(k) => k,
+    }
+    match known {
+        .Works => {
+            let models: str = model_count(name, state)
+            let more: str = if models.is_empty() { "" } else { " · ${models}" }
+            .Some(("✓ ", pal.ok(), "The key works", more))
+        },
+        .Refused(code) => .Some(("✗ ", pal.err(), "${title} refused this key (${code}). Paste it again.", "")),
+        .Open => .Some(("○ ", pal.line(), "${title} answers without a key too, so your first message will tell if it works.", "")),
+        .Unknown(why) => .Some(("○ ", pal.line(), "Could not ask ${title}: ${why}. Press ⏎ to save it anyway.", "")),
+    }
+}

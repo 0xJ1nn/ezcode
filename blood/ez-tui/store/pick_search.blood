@@ -1,0 +1,114 @@
+/// Search and grouping helpers for setup and the model picker.
+namespace ez.tui.store
+
+/// Every offered provider matching the search query, sorted by display title.
+pub fn AppState.every_provider(s: AppState) -> Vec<PickLine> {
+    let found: Vec<(str, str)> = Vec.new()
+    for name in s.offered() {
+        let title: str = s.provider_title(name.clone())
+        let hay: str = "${title} ${name}"
+        if is_searched(s.query.clone(), hay) {
+            found.push((ez.models.lower_ascii(title), name.clone()))
+        }
+    }
+    found.sort_by(|a: (str, str), b: (str, str)| -> Ordering {
+        if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { Ordering.Equal }
+    })
+    let out: Vec<PickLine> = Vec.new()
+    for pair in found { out.push(PickLine.Row(PickRow.Provider(pair.1))) }
+    out.push(PickLine.Row(PickRow.NewServer))
+    out
+}
+
+/// Models of one provider matching the search query, newest first then by label.
+pub fn AppState.models_listed(s: AppState, provider: str) -> Vec<PickLine> {
+    let found: Vec<ez.models.ModelEntry> = models_fitting(s, provider.clone())
+    found.sort_by(|a: ez.models.ModelEntry, b: ez.models.ModelEntry| -> Ordering {
+        let ra: str = a.released ?? ""
+        let rb: str = b.released ?? ""
+        if rb < ra { Ordering.Less }
+        else if rb > ra { Ordering.Greater }
+        else if a.label < b.label { Ordering.Less }
+        else if a.label > b.label { Ordering.Greater }
+        else { Ordering.Equal }
+    })
+    let out: Vec<PickLine> = Vec.new()
+    for entry in found { out.push(PickLine.Row(PickRow.Model(entry.model_id()))) }
+    let written: str = s.query.trim().clone()
+    if out.len() == 0 && !written.is_empty() && !has_space(written.clone()) {
+        out.push(PickLine.Row(PickRow.Written(ez.protocol.ModelId { provider: provider.clone(), id: written })))
+    }
+    out
+}
+
+/// Models across all connected providers matching the search query, grouped by provider.
+pub fn AppState.models_searched(s: AppState) -> Vec<PickLine> {
+    let lines: Vec<PickLine> = Vec.new()
+    for provider in s.connected() {
+        let found: Vec<ez.models.ModelEntry> = models_fitting(s, provider.clone())
+        if found.len() == 0 { continue }
+        if lines.len() > 0 { lines.push(PickLine.Gap) }
+        lines.push(PickLine.Head(s.provider_title(provider)))
+        for entry in found { lines.push(PickLine.Row(PickRow.Model(entry.model_id()))) }
+    }
+    match model_written(s.query.clone()) {
+        .Some(written) => {
+            let row: PickRow = if s.catalog.get(written.clone()) is .Some(_) {
+                PickRow.Model(written.clone())
+            } else {
+                PickRow.Written(written.clone())
+            }
+            let listed: bool = false
+            for existing in pick_rows(lines.view_of()) {
+                if existing == row { listed = true; break }
+            }
+            if !listed {
+                if lines.len() > 0 { lines.push(PickLine.Gap) }
+                lines.push(PickLine.Head(s.provider_title(written.provider)))
+                lines.push(PickLine.Row(row))
+            }
+        },
+        .None => {},
+    }
+    lines
+}
+
+priv fn model_written(raw: str) -> Option<ez.protocol.ModelId> {
+    let text: str = raw.trim().clone()
+    let cut: Option<u64> = try { .Some(std.text.find(text.clone(), "/")?) } catch { std.NotFound { .. } => .None }
+    match cut {
+        .None => .None,
+        .Some(at) => {
+            let provider: str = text[0..at].clone()
+            let id: str = text[at + 1..text.len()].clone()
+            if provider.is_empty() || id.is_empty() || id.ends_with("/") || has_space(text) { return .None }
+            .Some(ez.protocol.ModelId { provider, id })
+        },
+    }
+}
+
+priv fn models_fitting(s: AppState, provider: str) -> Vec<ez.models.ModelEntry> {
+    let title: str = s.provider_title(provider.clone())
+    let out: Vec<ez.models.ModelEntry> = Vec.new()
+    for entry in s.catalog.models_of(provider.clone()) {
+        let hay: str = "${provider}/${entry.id} ${entry.label} ${title}"
+        if is_searched(s.query.clone(), hay) { out.push(entry.clone()) }
+    }
+    out
+}
+
+priv fn is_searched(query: str, text: str) -> bool {
+    let hay: str = ez.models.lower_ascii(text)
+    let q: str = ez.models.lower_ascii(query)
+    for word in q.split_whitespace() {
+        if !word.is_empty() && !hay.contains(word) { return false }
+    }
+    true
+}
+
+priv fn has_space(text: str) -> bool {
+    for ch: u32 in text.chars() {
+        if std.text.is_whitespace(std.text.Char(ch)) { return true }
+    }
+    false
+}

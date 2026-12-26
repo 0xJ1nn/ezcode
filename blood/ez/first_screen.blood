@@ -22,9 +22,9 @@ pub fn has_provider(cfg: ez.core.Config, env: ez.tools.Environment) -> bool need
     false
 }
 
-/// The screen to open.
-pub fn first_screen(cfg: ez.core.Config, env: ez.tools.Environment) -> ez.tui.store.Screen needs { std.sys.Env, std.sys.Fs } {
-    if !cfg.onboarded { return ez.tui.store.Screen.Onboarding }
-    if has_provider(cfg.clone(), env) { return ez.tui.store.Screen.Home }
-    ez.tui.store.Screen.Onboarding
+/// The screen to open, and which step when that screen is setup.
+pub fn first_screen(cfg: ez.core.Config, env: ez.tools.Environment) -> (ez.tui.store.Screen, ez.tui.store.SetupStep) needs { std.sys.Env, std.sys.Fs } {
+    if !cfg.onboarded { return (ez.tui.store.Screen.Onboarding, ez.tui.store.SetupStep.Look) }
+    if has_provider(cfg.clone(), env) { return (ez.tui.store.Screen.Home, ez.tui.store.SetupStep.Look) }
+    (ez.tui.store.Screen.Onboarding, ez.tui.store.SetupStep.Provider)
 }

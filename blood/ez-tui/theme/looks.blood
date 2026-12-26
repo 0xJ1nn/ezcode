@@ -233,6 +233,7 @@ pub fn Palette.cyan(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_cyan) }
 pub fn Palette.for_tone(p: Palette, tone: ez.motion.Tone) -> ez.tui.kit.Txt {
     match tone {
         .Ink => p.ink(),
+        .Text => p.text(),
         .Dim => p.dim(),
         .Accent => p.acc(),
     }

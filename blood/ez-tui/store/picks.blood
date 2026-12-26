@@ -1,0 +1,292 @@
+/// What there is to pick from in setup and in the model picker: providers first, then the models of one.
+namespace ez.tui.store
+
+/// Popular providers shown before expanding all providers.
+priv const POPULAR: [(str, str); 5] = [
+    ("anthropic", "Claude"),
+    ("openai", "GPT"),
+    ("google", "Gemini"),
+    ("openrouter", "every maker, one key"),
+    ("deepseek", ""),
+]
+
+/// How far into the provider/model lists the user is.
+@derive(std.Eq, std.Show)
+pub struct Pick {
+    /// The provider whose models are listed.
+    pub provider: Option<str> = .None
+    /// The step setup is at, also while another page is over it.
+    pub step: SetupStep = .Look
+    /// Whether setup lists every provider.
+    pub all: bool = false
+    /// The first line on screen, so the list only moves when the picked row leaves it.
+    pub top: u64 = 0
+    /// Whether the user moved, so the picked row is their choice.
+    pub moved: bool = false
+    /// Whether the picker sent the user to connect a provider.
+    pub connecting: bool = false
+}
+
+/// One line of a provider or model list.
+@derive(std.Eq, std.Show)
+pub enum PickLine {
+    /// Blank spacer between two groups.
+    Gap
+    /// Heading of a group.
+    Head(str)
+    /// Selectable row.
+    Row(PickRow)
+}
+
+/// Something selectable in setup or the model picker.
+@derive(std.Eq, std.Show)
+pub enum PickRow {
+    /// A provider by id.
+    Provider(str)
+    /// Add another server with its own name and address.
+    NewServer
+    /// Expand to all offered providers.
+    All
+    /// A model from the catalog.
+    Model(ez.protocol.ModelId)
+    /// A custom model typed by name.
+    Written(ez.protocol.ModelId)
+}
+
+/// Which picker list is currently on screen.
+@derive(Copy, std.Eq, std.Show)
+pub enum PickPlace {
+    SetupProvider
+    SetupModel
+    Picker
+}
+
+/// What a popular provider is known for.
+pub fn known_for(provider: str) -> str {
+    for pair in POPULAR {
+        if pair.0 == provider { return pair.1.clone() }
+    }
+    ""
+}
+
+/// Extracts only selectable rows from a list of lines.
+pub fn pick_rows(lines: [PickLine]) -> Vec<PickRow> {
+    let out: Vec<PickRow> = Vec.new()
+    for line in lines {
+        match line {
+            .Row(row) => out.push(row.clone()),
+            .Gap | .Head(_) => {},
+        }
+    }
+    out
+}
+
+/// Returns which picker list is active, if any.
+pub fn AppState.pick_place(s: AppState) -> Option<PickPlace> {
+    if s.screen is .Models { return .Some(.Picker) }
+    if s.screen != .Onboarding { return .None }
+    match SetupStep.at(s.tab) {
+        .Provider => .Some(.SetupProvider),
+        .Model => .Some(.SetupModel),
+        .Look | .Permissions | .Ready => .None,
+    }
+}
+
+/// The list currently on screen, line by line.
+pub fn AppState.pick_lines(s: AppState) -> Vec<PickLine> {
+    let searching: bool = !s.query.trim().is_empty()
+    let place: Option<PickPlace> = s.pick_place()
+    match place {
+        .None => [],
+        .Some(.SetupModel) => match s.pick.provider.clone() {
+            .Some(provider) => s.models_listed(provider),
+            .None => [],
+        },
+        .Some(.SetupProvider) => if searching || s.pick.all { s.every_provider() } else { setup_providers(s) },
+        .Some(.Picker) => match s.pick.provider.clone() {
+            .Some(provider) => s.models_listed(provider),
+            .None => if searching { s.models_searched() } else { picker_providers(s) },
+        },
+    }
+}
+
+/// The row currently highlighted.
+pub fn AppState.picked_row(s: AppState) -> Option<PickRow> {
+    let lines: Vec<PickLine> = s.pick_lines()
+    let rs: Vec<PickRow> = pick_rows(lines.view_of())
+    if rs.len() == 0 { return .None }
+    .Some(rs[std.num.min(s.selected, rs.len() - 1)].clone())
+}
+
+/// Selects the matching typed name, current model, or first row.
+pub fn AppState.pick_first(mut s: AppState) {
+    s.pick.moved = false
+    s.pick.top = 0
+    let written: str = ez.models.lower_ascii(s.query.trim())
+    let lines: Vec<PickLine> = s.pick_lines()
+    let rs: Vec<PickRow> = pick_rows(lines.view_of())
+    let at: u64 = 0
+    for i in 0..rs.len() {
+        let hit: bool = match rs[i].clone() {
+            .Model(model) if written.is_empty() => model == s.view.model,
+            .Model(model) => {
+                let id: str = ez.models.lower_ascii(model.id.clone())
+                let full: str = "${ez.models.lower_ascii(model.provider.clone())}/${id}"
+                id == written || full == written
+            },
+            .Provider(_) | .NewServer | .All | .Written(_) => false,
+        }
+        if hit { at = i; break }
+    }
+    s.selected = at
+}
+
+/// Opens the model list for one provider.
+pub fn AppState.pick_models_of(mut s: AppState, provider: str) {
+    s.pick.provider = .Some(provider.clone())
+    s.query = ""
+    s.pick_first()
+}
+
+/// Steps back inside the picker: clears query, collapses all-providers, or returns to providers.
+pub fn AppState.pick_back(mut s: AppState) -> bool {
+    let place: PickPlace = match s.pick_place() {
+        .Some(p) => p,
+        .None => return false,
+    }
+    if !s.query.is_empty() {
+        s.query = ""
+        s.pick_first()
+        return true
+    }
+    if place is .SetupProvider && s.pick.all {
+        s.pick.all = false
+        s.pick_first()
+        return true
+    }
+    if place != .Picker { return false }
+    let provider: str = match s.pick.provider.clone() {
+        .Some(p) => p,
+        .None => return false,
+    }
+    s.pick.provider = .None
+    s.pick_provider(provider)
+    true
+}
+
+/// Highlights the row matching `provider`.
+pub fn AppState.pick_provider(mut s: AppState, provider: str) {
+    let lines: Vec<PickLine> = s.pick_lines()
+    let rs: Vec<PickRow> = pick_rows(lines.view_of())
+    let at: u64 = 0
+    for i in 0..rs.len() {
+        if rs[i] is .Provider(name) && name == provider { at = i; break }
+    }
+    s.selected = at
+    s.pick.top = 0
+    s.pick.moved = true
+}
+
+/// Connected providers: those passing doctor checks, with the active one first and local ones last.
+pub fn AppState.connected(s: AppState) -> Vec<str> {
+    let in_use: str = s.view.model.provider.clone()
+    let names: Vec<str> = Vec.new()
+    let seen_in_use: bool = false
+    for row in s.doctor_rows.view_of() {
+        if row.0 == "models" {
+            if row.1 == in_use { seen_in_use = true }
+            if row.2 == "pass" && !names.contains(row.1.clone()) {
+                names.push(row.1.clone())
+            }
+        }
+    }
+    if !in_use.is_empty() && !seen_in_use && !names.contains(in_use.clone()) {
+        names.push(in_use.clone())
+    }
+    let sorted: Vec<str> = Vec.new()
+    if !in_use.is_empty() && names.contains(in_use.clone()) { sorted.push(in_use.clone()) }
+    let hosted: Vec<str> = Vec.new()
+    let local: Vec<str> = Vec.new()
+    for name in names.view_of() {
+        if name == in_use { continue }
+        if s.takes_no_key(name.clone()) { local.push(name.clone()) }
+        else { hosted.push(name.clone()) }
+    }
+    hosted.sort()
+    local.sort()
+    for name in hosted { sorted.push(name.clone()) }
+    for name in local { sorted.push(name.clone()) }
+    sorted
+}
+
+/// Short description of how a connected provider is ready.
+pub fn AppState.connected_how(s: AppState, provider: str) -> Option<str> {
+    let is_conn: bool = s.connected().contains(provider.clone())
+    if !is_conn { return .None }
+    let detail: Option<str> = .None
+    for row in s.doctor_rows.view_of() {
+        if row.0 == "models" && row.1 == provider { detail = .Some(row.3.clone()); break }
+    }
+    match detail {
+        .Some(text) if text == "answering" => .Some("running, no key needed"),
+        .Some(text) if text.starts_with("key found") => .Some(text),
+        .Some(_) => .Some("key saved"),
+        .None => .Some("in use"),
+    }
+}
+
+/// Documentation URL where a provider issues API keys.
+pub fn AppState.docs_of(s: AppState, provider: str) -> Option<str> {
+    match s.catalog.provider(provider) {
+        .Some(entry) => entry.docs.clone(),
+        .None => .None,
+    }
+}
+
+priv fn not_connected_lines(s: AppState, conn: [str]) -> Vec<PickLine> {
+    let names: Vec<str> = Vec.new()
+    let in_use: str = s.view.model.provider.clone()
+    if !in_use.is_empty() { names.push(in_use.clone()) }
+    for pair in POPULAR {
+        if !names.contains(pair.0.clone()) { names.push(pair.0.clone()) }
+    }
+    let out: Vec<PickLine> = Vec.new()
+    for name in names {
+        let found: bool = false
+        for c in conn { if c == name { found = true; break } }
+        if !found { out.push(PickLine.Row(PickRow.Provider(name.clone()))) }
+    }
+    out
+}
+
+priv fn setup_providers(s: AppState) -> Vec<PickLine> {
+    let conn: Vec<str> = s.connected()
+    let lines: Vec<PickLine> = Vec.new()
+    if conn.len() > 0 {
+        lines.push(PickLine.Head("ready on this computer"))
+        for name in conn.view_of() { lines.push(PickLine.Row(PickRow.Provider(name.clone()))) }
+    }
+    let missing: Vec<PickLine> = not_connected_lines(s, conn.view_of())
+    if missing.len() > 0 {
+        if lines.len() > 0 { lines.push(PickLine.Gap) }
+        lines.push(PickLine.Head("add a key"))
+        for item in missing { lines.push(item.clone()) }
+    }
+    if lines.len() > 0 { lines.push(PickLine.Gap) }
+    lines.push(PickLine.Head("or"))
+    lines.push(PickLine.Row(PickRow.NewServer))
+    lines.push(PickLine.Row(PickRow.All))
+    lines
+}
+
+priv fn picker_providers(s: AppState) -> Vec<PickLine> {
+    let conn: Vec<str> = s.connected()
+    let lines: Vec<PickLine> = Vec.new()
+    for name in conn.view_of() { lines.push(PickLine.Row(PickRow.Provider(name.clone()))) }
+    if lines.len() > 0 { lines.push(PickLine.Gap) }
+    lines.push(PickLine.Head("not connected"))
+    for item in not_connected_lines(s, conn.view_of()) { lines.push(item.clone()) }
+    lines.push(PickLine.Row(PickRow.NewServer))
+    lines.push(PickLine.Row(PickRow.All))
+    lines
+}

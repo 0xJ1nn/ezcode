@@ -49,8 +49,6 @@ priv fn draw_help_commands(mut s: ez.tui.kit.Surface, d: ez.tui.kit.Rect, mut st
     }
     let rows: u64 = d.h.saturating_sub(7)
     if rows == 0 { return }
-    let off0: u64 = std.num.min(state.page_scroll, list.len().saturating_sub(rows))
-    state.page_scroll = off0
     let names: u64 = 0
     let keys: u64 = 0
     for c in list.view_of() {
@@ -59,6 +57,21 @@ priv fn draw_help_commands(mut s: ez.tui.kit.Surface, d: ez.tui.kit.Rect, mut st
     }
     names += 1
     keys += 1
+    if d.w > 80 && list.len() <= rows * 2 {
+        state.page_scroll = 0
+        let per: u64 = std.num.max(std.num.min(rows, (list.len() + 1) / 2), 1)
+        let cw: u64 = d.w / 2 - 1
+        let take: u64 = std.num.min(per * 2, list.len())
+        for idx in 0..take {
+            let cx: u64 = d.x + (idx / per) * (cw + 2)
+            let cy: u64 = d.y + 5 + (idx % per)
+            if cy >= d.y + d.h { break }
+            put_command(mut s, ez.tui.kit.Rect { x: cx, y: cy, w: cw, h: 1 }, list[idx].clone(), names, keys, pal)
+        }
+        return
+    }
+    let off0: u64 = std.num.min(state.page_scroll, list.len().saturating_sub(rows))
+    state.page_scroll = off0
     let take: u64 = std.num.min(rows, list.len().saturating_sub(off0))
     for row in 0..take {
         let cy: u64 = d.y + 5 + row
@@ -110,6 +123,29 @@ priv fn draw_help_shortcuts(mut s: ez.tui.kit.Surface, d: ez.tui.kit.Rect, mut s
     }
     let view: u64 = d.h.saturating_sub(4)
     if view == 0 { return }
+    let keys: u64 = 0
+    for pair in rows.view_of() {
+        if !pair.1.is_empty() { keys = std.num.max(keys, ez.tui.prompt.wrap.cells(pair.0.clone())) }
+    }
+    keys += 2
+    if d.w > 80 && rows.len() <= view * 2 {
+        state.page_scroll = 0
+        let per: u64 = std.num.max(std.num.min(view, (rows.len() + 1) / 2), 1)
+        let cw: u64 = d.w / 2 - 1
+        let take: u64 = std.num.min(per * 2, rows.len())
+        for idx in 0..take {
+            let cx: u64 = d.x + (idx / per) * (cw + 2)
+            let cy: u64 = d.y + 3 + (idx % per)
+            let (key, text): (str, str) = rows[idx].clone()
+            if text.is_empty() {
+                if !key.is_empty() { let _ = ez.tui.kit.put_str(mut s, cx, cy, cw, key, pal.dim()) }
+            } else {
+                let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.kit.pad(key, keys), pal.ink_bold()), ez.tui.kit.sg(text, pal.text())]
+                let _ = ez.tui.kit.put_segs(mut s, cx, cy, cw, segs)
+            }
+        }
+        return
+    }
     let off0: u64 = std.num.min(state.page_scroll, rows.len().saturating_sub(view))
     state.page_scroll = off0
     let take: u64 = std.num.min(view, rows.len().saturating_sub(off0))
@@ -119,7 +155,7 @@ priv fn draw_help_shortcuts(mut s: ez.tui.kit.Surface, d: ez.tui.kit.Rect, mut s
         if text.is_empty() {
             if !key.is_empty() { let _ = ez.tui.kit.put_str(mut s, d.x, y, d.w, key, pal.dim()) }
         } else {
-            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.kit.pad(key, 14), pal.ink_bold()), ez.tui.kit.sg(text, pal.text())]
+            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.kit.pad(key, keys), pal.ink_bold()), ez.tui.kit.sg(text, pal.text())]
             let _ = ez.tui.kit.put_segs(mut s, d.x, y, d.w, segs)
         }
     }

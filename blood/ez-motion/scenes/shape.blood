@@ -1,0 +1,118 @@
+/// Distances to simple solids, and the small maths the scenes share.
+namespace ez.motion.scenes
+
+/// What a surface is made of.
+@derive(Copy, std.Eq, std.Show)
+pub enum Part {
+    /// The body of the object.
+    Ink
+    /// The one part that stands for ez.
+    Accent
+    /// Dark glass, and what lies in shadow.
+    Shade
+}
+
+/// The nearest surface found so far from one point.
+@derive(Copy)
+pub struct Near {
+    /// Distance to the nearest surface.
+    pub far: f64
+    /// Surface material.
+    pub part: Part
+}
+
+/// Default empty hit.
+pub const NEAR_NOTHING: Near = Near { far: 9.0, part: .Ink }
+
+/// Replaces `n` if `far` is closer.
+pub fn Near.add(mut n: Near, far: f64, part: Part) {
+    if far < n.far {
+        n.far = far
+        n.part = part
+    }
+}
+
+/// 2D Euclidean length.
+pub fn len2(x: f64, y: f64) -> f64 { (x * x + y * y).sqrt() }
+
+/// 3D Euclidean length.
+pub fn len3(v: [f64; 3]) -> f64 { (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() }
+
+/// 3D dot product.
+pub fn dot(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+
+/// 3D cross product.
+pub fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// Unit vector in the same direction as `v`.
+pub fn unit(v: [f64; 3]) -> [f64; 3] {
+    let l: f64 = len3(v)
+    [v[0] / l, v[1] / l, v[2] / l]
+}
+
+/// Slow at both ends, from 0 to 1.
+pub fn ease(x: f64) -> f64 {
+    let c: f64 = x.clamp(0.0, 1.0)
+    c * c * (3.0 - 2.0 * c)
+}
+
+/// Eased from 0 at `from` to 1 at `to`.
+pub fn smooth_step(from: f64, to: f64, x: f64) -> f64 {
+    ease((x - from) / (to - from))
+}
+
+/// Deterministic value in `[0, 1)` for a coordinate pair.
+pub fn hash2(i: f64, j: f64) -> f64 {
+    let v: f64 = (i * 127.1 + j * 311.7).sin() * 43758.5453
+    v - v.floor()
+}
+
+/// Smooth 2D value noise in `[0, 1]`.
+pub fn noise2(x: f64, y: f64) -> f64 {
+    let i: f64 = x.floor()
+    let j: f64 = y.floor()
+    let f: f64 = ease(x - i)
+    let g: f64 = ease(y - j)
+    let a: f64 = hash2(i, j) + (hash2(i + 1.0, j) - hash2(i, j)) * f
+    let b: f64 = hash2(i, j + 1.0) + (hash2(i + 1.0, j + 1.0) - hash2(i, j + 1.0)) * f
+    a + (b - a) * g
+}
+
+/// Approximate signed distance to an ellipsoid.
+pub fn egg(p: [f64; 3], r: [f64; 3]) -> f64 {
+    let k: f64 = len3([p[0] / r[0], p[1] / r[1], p[2] / r[2]])
+    let n: f64 = len3([p[0] / r[0] / r[0], p[1] / r[1] / r[1], p[2] / r[2] / r[2]])
+    if n < 0.000001 { -r[0].min(r[1]).min(r[2]) } else { k * (k - 1.0) / n }
+}
+
+/// Signed distance to a closed 2D polygon outline.
+pub fn outline(x: f64, y: f64, points: [[f64; 2]]) -> f64 {
+    let n: u64 = points.len()
+    let near: f64 = 1000000000.0
+    let side: f64 = 1.0
+    for i in 0..n {
+        let to: [f64; 2] = points[i]
+        let prev_i: u64 = if i == 0 { n - 1 } else { i - 1 }
+        let from: [f64; 2] = points[prev_i]
+        let ex: f64 = from[0] - to[0]
+        let ey: f64 = from[1] - to[1]
+        let wx: f64 = x - to[0]
+        let wy: f64 = y - to[1]
+        let h: f64 = ((wx * ex + wy * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0)
+        let dx: f64 = wx - ex * h
+        let dy: f64 = wy - ey * h
+        near = near.min(dx * dx + dy * dy)
+        let above: bool = y >= to[1]
+        let below: bool = y < from[1]
+        let left: bool = ex * wy > ey * wx
+        if (above && below && left) || (!above && !below && !left) { side = -side }
+    }
+    side * near.sqrt()
+}
+
+/// A flat outline given a half thickness.
+pub fn slab(flat: f64, z: f64, h: f64) -> f64 {
+    flat.max(z.abs() - h)
+}

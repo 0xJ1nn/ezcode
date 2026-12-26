@@ -55,9 +55,10 @@ pub fn main() -> u8 {
                 .Print(prompt) => ez.headless.execute_with_signals(parsed.clone(), prompt.clone(), ez.headless.Output.Text),
                 .Json(prompt) => ez.headless.execute_with_signals(parsed.clone(), prompt.clone(), ez.headless.Output.Events),
                 .Tui | .Setup => ez.tui_host.launch_tui(parsed.clone()),
-                .Server(_) => {
-                    std.sys.Stdio.eprintln("ez: there is no background server on this system yet; sessions run while ez is open")
-                    1
+                .Server(action) => match action {
+                    .Status => ez.server.status(),
+                    .Stop => ez.server.stop(),
+                    .Run => ez.server.run(),
                 },
             }
         }

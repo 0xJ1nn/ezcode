@@ -1,0 +1,241 @@
+/// Shared row rendering for setup and the provider-grouped model picker.
+namespace ez.tui.screens
+
+/// Least width where models display context and pricing columns.
+priv const COLUMNS_FROM: u64 = 52
+priv const FREE_PRICE: str = "free"
+
+/// Draws one row, lit when picked, and registers its click target.
+pub fn put_pick_row(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, left: Vec<ez.tui.kit.Seg>, right: Vec<ez.tui.kit.Seg>, picked: bool, hit: str, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let whole: ez.tui.kit.Rect = ez.tui.kit.Rect { x: row.x.saturating_sub(2), y: row.y, w: row.w + 2, h: 1 }
+    if picked { ez.tui.kit.select_row(mut s, whole.x, row.y, whole.w, pal) }
+    let taken: u64 = ez.tui.kit.seg_len(right.view_of())
+    let pad_r: u64 = if taken == 0 { 1 } else { taken + 2 }
+    put_clipped(mut s, row.x, row.y, row.w.saturating_sub(pad_r), left.view_of())
+    ez.tui.kit.put_right(mut s, row.right().saturating_sub(1), row.y, right)
+    state.add_hit(whole, hit)
+}
+
+priv fn put_clipped(mut s: ez.tui.kit.Surface, x: u64, y: u64, width: u64, segs: [ez.tui.kit.Seg]) {
+    let cx: u64 = x
+    let end: u64 = x + width
+    for seg in segs {
+        let room: u64 = end.saturating_sub(cx)
+        if room == 0 { break }
+        cx = ez.tui.kit.put_str(mut s, cx, y, room, ez.tui.kit.clip(seg.text.clone(), room), seg.style)
+    }
+}
+
+/// Draws the search field and result count at its right.
+pub fn draw_pick_search(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, note: str, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let width: u64 = std.num.min(std.num.clamp(row.w.saturating_sub(20), 12, 40), row.w)
+    ez.tui.kit.search_field(mut s, ez.tui.kit.Rect { x: row.x, y: row.y, w: width, h: 1 }, state.query.clone(), "type to search", pal)
+    if row.w.saturating_sub(width) > ez.tui.prompt.wrap.cells(note.clone()) + 2 {
+        ez.tui.kit.put_right(mut s, row.right().saturating_sub(1), row.y, [ez.tui.kit.sg(note, pal.dim())])
+    }
+}
+
+/// Draws column headings above a provider's model list.
+pub fn draw_pick_table_head(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, pal: ez.tui.theme.Palette) {
+    let _ = ez.tui.kit.put_str(mut s, row.x + 2, row.y, row.w.saturating_sub(2), "newest first", pal.vio())
+    if row.w >= COLUMNS_FROM {
+        ez.tui.kit.put_right(mut s, row.right().saturating_sub(1), row.y, [ez.tui.kit.sg("context   in/out per 1M", pal.dim())])
+    }
+}
+
+/// Renders grouped provider/model lines keeping the selected row visible.
+pub fn draw_pick_lines(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, lines: [ez.tui.store.PickLine], hit: str, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let count: u64 = ez.tui.store.pick_rows(lines).len()
+    if count == 0 {
+        for (i, line) in indexed_strs(ez.tui.kit.wrap_text(nothing_text(state), area.w)) {
+            if area.y + i >= area.bottom() { break }
+            let _ = ez.tui.kit.put_str(mut s, area.x, area.y + i, area.w, line, pal.dim())
+        }
+        return
+    }
+    state.selected = std.num.min(state.selected, count - 1)
+    let view: u64 = area.h
+    let first: u64 = first_shown(lines, state.selected, view, state.pick.top)
+    state.pick.top = first
+    let index: u64 = 0
+    for k in 0..std.num.min(first, lines.len()) {
+        if lines[k] is .Row(_) { index += 1 }
+    }
+    let y: u64 = area.y
+    let i: u64 = first
+    while i < lines.len() && y < area.bottom() {
+        match lines[i].clone() {
+            .Gap => {},
+            .Head(title) => { let _ = ez.tui.kit.put_str(mut s, area.x, y, area.w, title, pal.vio()) },
+            .Row(row) => {
+                let picked: bool = index == state.selected
+                let (left, right): (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) = row_words(row, picked, area.w, state, pal)
+                let target: str = "${hit}:${index}"
+                put_pick_row(mut s, ez.tui.kit.Rect { x: area.x, y, w: area.w, h: 1 }, left, right, picked, target, mut state, pal)
+                index += 1
+            },
+        }
+        i += 1
+        y += 1
+    }
+    if first > 0 {
+        ez.tui.kit.scrollbar(mut s, area.right(), area.y, area.h, lines.len(), view, first, pal)
+    }
+}
+
+priv fn indexed_strs(items: Vec<str>) -> Vec<(u64, str)> {
+    let out: Vec<(u64, str)> = Vec.new()
+    for i in 0..items.len() { out.push((i, items[i].clone())) }
+    out
+}
+
+priv fn first_shown(lines: [ez.tui.store.PickLine], selected: u64, view: u64, top: u64) -> u64 {
+    let seen: u64 = 0
+    let at: u64 = 0
+    for i in 0..lines.len() {
+        if lines[i] is .Row(_) {
+            if seen == selected { at = i; break }
+            seen += 1
+        }
+    }
+    let is_headed: bool = view > 1 && at > 0 && lines[at - 1] is .Head(_)
+    let least: u64 = (at + 1).saturating_sub(view)
+    let most: u64 = at.saturating_sub(if is_headed { 1 } else { 0 })
+    let clamped_top: u64 = std.num.min(top, lines.len().saturating_sub(view))
+    std.num.clamp(clamped_top, least, std.num.max(most, least))
+}
+
+priv fn nothing_text(state: ez.tui.store.AppState) -> str {
+    let searching: bool = !state.query.trim().is_empty()
+    if state.pick.provider is .Some(_) {
+        if searching { "Nothing fits." } else { "No models are listed here yet. Type the name of one to use it." }
+    } else {
+        "Nothing fits. Write provider/model to use a model that is not listed."
+    }
+}
+
+/// Formats model count label (`1 model`, `56 models`, or empty).
+pub fn model_count(provider: str, state: ez.tui.store.AppState) -> str {
+    let count: u64 = state.catalog.models_of(provider).len()
+    if count == 0 { "" } else if count == 1 { "1 model" } else { "${count} models" }
+}
+
+/// Formats context size (`512`, `131K`, `1M`, `2.5M`).
+pub fn fmt_context(tokens: u64) -> str {
+    if tokens == 0 { return "" }
+    if tokens < 1_000 { return "${tokens}" }
+    if tokens < 999_500 { return "${(tokens + 500) / 1_000}K" }
+    let raw: str = "${std.text.fmt_f64_fixed(tokens.to_f64() / 1_000_000.0, 1)}M"
+    raw.replace(".0M", "M")
+}
+
+priv fn fmt_price(input: Option<f64>, output: Option<f64>) -> str {
+    match (input, output) {
+        (.Some(i), .Some(o)) => {
+            if i == 0.0 && o == 0.0 { return FREE_PRICE }
+            let a: str = fmt_dollars(i)
+            let b: str = fmt_dollars(o)
+            "${pad_left(a, 6)} ${pad_left(b, 6)}"
+        },
+        _ => "",
+    }
+}
+
+priv fn fmt_dollars(cost: f64) -> str {
+    if cost > 0.0 && cost < 0.01 { "$${std.text.fmt_f64_fixed(cost, 3)}" }
+    else { "$${std.text.fmt_f64_fixed(cost, 2)}" }
+}
+
+priv fn pad_left(text: str, width: u64) -> str {
+    let len: u64 = ez.tui.prompt.wrap.cells(text.clone())
+    if len >= width { return text.clone() }
+    let out: str = " ".repeat(width - len)
+    out.push(text)
+    out
+}
+
+priv fn name_style(picked: bool, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    if picked { pal.ink_bold() } else { pal.text() }
+}
+
+priv fn column(name: str, width: u64) -> str {
+    if ez.tui.prompt.wrap.cells(name.clone()) < width { ez.tui.kit.pad(name, width) }
+    else { "${name} " }
+}
+
+priv fn plain_pick(title: str, width: u64, about: str, picked: bool, pal: ez.tui.theme.Palette) -> (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) {
+    ([
+        ez.tui.kit.sg("○ ", pal.line()),
+        ez.tui.kit.sg(column(title, width), name_style(picked, pal)),
+        ez.tui.kit.sg(about, pal.dim()),
+    ], [])
+}
+
+priv fn leads_on(title: str, how: str, picked: bool, pal: ez.tui.theme.Palette) -> (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) {
+    let nm: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.dim() }
+    ([
+        ez.tui.kit.sg("○ ", pal.line()),
+        ez.tui.kit.sg(column(title, 22), nm),
+        ez.tui.kit.sg(how, pal.line()),
+    ], [ez.tui.kit.sg("›", pal.line())])
+}
+
+priv fn row_words(row: ez.tui.store.PickRow, picked: bool, width: u64, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) {
+    let in_setup: bool = state.screen is .Onboarding
+    match row {
+        .Provider(name) => if in_setup { setup_provider_row(name, picked, state, pal) } else { picker_provider_row(name, picked, state, pal) },
+        .NewServer => if in_setup { plain_pick("Another server", 19, "any address that speaks the OpenAI format", picked, pal) }
+            else { leads_on("Another server", "add its address", picked, pal) },
+        .All => {
+            let title: str = "All ${state.offered().len()} providers"
+            if in_setup { plain_pick(title, 19, "or type to search", picked, pal) } else { leads_on(title, "", picked, pal) }
+        },
+        .Model(model) => match state.catalog.get(model.clone()) {
+            .Some(entry) if state.pick.provider is .Some(_) => listed_model_row(entry, picked, width, state, pal),
+            _ => {
+                let note: str = if model == state.view.model { "in use" } else { "" }
+                ([ez.tui.kit.sg("  ", pal.text()), ez.tui.kit.sg(model.id.clone(), name_style(picked, pal))], [ez.tui.kit.sg(note, pal.acc())])
+            },
+        },
+        .Written(model) => ([ez.tui.kit.sg("  ", pal.text()), ez.tui.kit.sg(model.id.clone(), name_style(picked, pal))], [ez.tui.kit.sg("use as written", pal.dim())]),
+    }
+}
+
+priv fn setup_provider_row(name: str, picked: bool, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) {
+    let title: str = state.provider_title(name.clone())
+    match state.connected_how(name.clone()) {
+        .None => {
+            let about: str = if state.takes_no_key(name.clone()) { "not running" } else { ez.tui.store.known_for(name) }
+            plain_pick(title, 19, about, picked, pal)
+        },
+        .Some(how) => {
+            let right: str = model_count(name, state)
+            ([ez.tui.kit.sg("✓ ", pal.ok()), ez.tui.kit.sg(column(title, 19), name_style(picked, pal)), ez.tui.kit.sg(how, pal.dim())],
+             [ez.tui.kit.sg(right, pal.dim())])
+        },
+    }
+}
+
+priv fn picker_provider_row(name: str, picked: bool, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) {
+    let title: str = state.provider_title(name.clone())
+    if !state.connected().contains(name.clone()) {
+        let how: str = if state.takes_no_key(name) { "not running" } else { "add a key" }
+        return leads_on(title, how, picked, pal)
+    }
+    let right: Vec<ez.tui.kit.Seg> = Vec.new()
+    if name == state.view.model.provider { right.push(ez.tui.kit.sg("in use  ", pal.acc())) }
+    else if state.provider_is_local(name.clone()) { right.push(ez.tui.kit.sg("local  ", pal.dim())) }
+    right.push(ez.tui.kit.sg("›", pal.line()))
+    ([ez.tui.kit.sg("✓ ", pal.ok()), ez.tui.kit.sg(column(title, 22), name_style(picked, pal)), ez.tui.kit.sg(model_count(name, state), pal.dim())], right)
+}
+
+priv fn listed_model_row(entry: ez.models.ModelEntry, picked: bool, width: u64, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> (Vec<ez.tui.kit.Seg>, Vec<ez.tui.kit.Seg>) {
+    let in_use: bool = entry.model_id() == state.view.model
+    let label: str = entry.label.trim().clone()
+    let name: str = if label.is_empty() { entry.id.clone() } else { label }
+    let left: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(if in_use { "● " } else { "  " }, pal.acc()), ez.tui.kit.sg(name, name_style(picked, pal))]
+    if width < COLUMNS_FROM { return (left, []) }
+    let costs: str = fmt_price(entry.input_per_million, entry.output_per_million)
+    let cost_style: ez.tui.kit.Txt = if costs == FREE_PRICE { pal.ok() } else { pal.dim() }
+    (left, [ez.tui.kit.sg("${pad_left(fmt_context(entry.context_window), 5)}  ", pal.dim()), ez.tui.kit.sg(pad_left(costs, 14), cost_style)])
+}

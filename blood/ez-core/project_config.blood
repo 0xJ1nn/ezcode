@@ -64,15 +64,16 @@ pub fn keep_safe(project: std.json.Value, user: std.json.Value) -> (std.json.Val
             let mode = ez.models.field_value(perms.clone(), "mode")
             match mode.clone() {
                 .Some(project_mode) => {
-                    let is_ask = match project_mode.clone() {
-                        .Str { value } => value == "ask",
-                        _ => false,
+                    let p_rank = mode_rank(project_mode.clone())
+                    let u_rank = match user_mode {
+                        .Some(theirs) => mode_rank(theirs),
+                        .None => 1u64,
                     }
                     let same = match user_mode {
                         .Some(theirs) => project_mode == theirs,
                         .None => false,
                     }
-                    if !is_ask && !same {
+                    if p_rank > u_rank && !same {
                         let removed_mode = json_object_remove(perms.clone(), "mode")
                         perms = removed_mode.0.clone()
                         ignored.push("permissions.mode")
@@ -96,4 +97,15 @@ pub fn keep_safe(project: std.json.Value, user: std.json.Value) -> (std.json.Val
         .None => {}
     }
     (result, ignored)
+}
+
+priv fn mode_rank(value: std.json.Value) -> u64 {
+    match value {
+        .Str { value: name } => if name == "ask" { 0u64 }
+            else if name == "build" { 1u64 }
+            else if name == "auto" { 2u64 }
+            else if name == "bypass" { 3u64 }
+            else { 4u64 },
+        _ => 4u64,
+    }
 }

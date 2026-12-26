@@ -6,7 +6,7 @@ pub layer Provider.OpenAiChat(
     provider: str,
     base_url: str,
     api_key: str,
-): Provider needs { http.Client } {
+): Provider needs { http.Client, std.sys.Clock } {
     fn stream(request: Request) -> Vec<ez.protocol.Event> {
         let compat = Compat.for_chat(provider.clone(), base_url.clone())
         let decoder = ChatDecoder.new(provider.clone(), request.session_id.clone(), request.message_id.clone())

@@ -15,20 +15,36 @@ pub fn field(mut s: Surface, row: Rect, text: str, hint: str, pal: ez.tui.theme.
     if text.is_empty() {
         let _ = put_str(mut s, row.x + 3, row.y, row.w - 4, hint, pal.dim())
     }
-    let room: u64 = row.w - 4
+    let end: u64 = put_end(mut s, Rect { x: row.x + 2, y: row.y, w: row.w - 4, h: 1 }, text, pal)
+    let _ = put_str(mut s, end, row.y, 1, "▌", pal.acc())
+}
+
+/// Draws a quiet search field with an accent mark at its left edge.
+pub fn search_field(mut s: Surface, row: Rect, text: str, hint: str, pal: ez.tui.theme.Palette) {
+    if row.w < 6 { return }
+    s.tint_rect(row, pal.s2)
+    let _ = put_str(mut s, row.x, row.y, 1, "▌", pal.acc())
+    if text.is_empty() {
+        let _ = put_str(mut s, row.x + 1, row.y, row.w - 2, hint, pal.line())
+        return
+    }
+    let end: u64 = put_end(mut s, Rect { x: row.x + 1, y: row.y, w: row.w - 2, h: 1 }, text, pal)
+    let _ = put_str(mut s, end, row.y, 1, "▏", pal.ink())
+}
+
+priv fn put_end(mut s: Surface, row: Rect, text: str, pal: ez.tui.theme.Palette) -> u64 {
     let glyphs: Vec<(str, u64)> = ez.tui.prompt.wrap.graphemes(text)
     let used: u64 = 0
     let skip: u64 = glyphs.len()
     let idx: u64 = glyphs.len()
     while idx > 0 {
         let (_, width) = glyphs[idx - 1]
-        if used + width > room { break }
+        if used + width > row.w { break }
         used += width
         skip = idx - 1
         idx -= 1
     }
     let shown: str = ""
     for i in skip..glyphs.len() { shown.push(glyphs[i].0) }
-    let end: u64 = put_str(mut s, row.x + 2, row.y, room, shown, pal.ink())
-    let _ = put_str(mut s, end, row.y, 1, "▌", pal.acc())
+    put_str(mut s, row.x, row.y, row.w, shown, pal.ink())
 }

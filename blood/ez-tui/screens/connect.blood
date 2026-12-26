@@ -19,23 +19,6 @@ pub fn draw_login_list(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut sta
     draw_rows(mut s, place, rows, "login:row", mut state, pal)
 }
 
-/// Draws the Provider step of setup, or its form while one is open.
-pub fn draw_setup_provider(mut s: ez.tui.kit.Surface, left: u64, y: u64, width: u64, foot: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
-    if state.connect is .Some(_) {
-        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left, y, w: width, h: foot.saturating_sub(y) }
-        draw_fields(mut s, place, state, pal)
-        return
-    }
-    let rows: Vec<ez.tui.store.ProviderRow> = state.provider_rows(.Setup)
-    if rows.len() == 0 { return }
-    if state.selected >= rows.len() { state.selected = rows.len() - 1 }
-    let inner: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left, y, w: width, h: foot.saturating_sub(y) }
-    draw_connect_search(mut s, inner, rows.clone(), state, pal)
-    let top: u64 = y + 2
-    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left.saturating_sub(2), y: top, w: width, h: foot.saturating_sub(top + 1) }
-    draw_rows(mut s, place, rows, "setup", mut state, pal)
-}
-
 priv fn draw_connect_search(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, rows: Vec<ez.tui.store.ProviderRow>, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
     let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: std.num.min(44, area.w), h: 1 }
     ez.tui.kit.field(mut s, row, state.query.clone(), "type to search", pal)
@@ -49,7 +32,9 @@ priv fn draw_connect_search(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, ro
 
 priv fn draw_rows(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, rows: Vec<ez.tui.store.ProviderRow>, hit: str, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
     let view: u64 = std.num.max(area.h, 1)
-    let first: u64 = std.num.max((state.selected + 1).saturating_sub(view), 0)
+    let least: u64 = (state.selected + 1).saturating_sub(view)
+    let first: u64 = std.num.min(std.num.max(state.pick.top, least), state.selected)
+    state.pick.top = first
     let take: u64 = std.num.min(view, rows.len().saturating_sub(first))
     for offset in 0..take {
         let index: u64 = first + offset

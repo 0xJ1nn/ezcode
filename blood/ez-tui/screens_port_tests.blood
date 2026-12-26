@@ -15,15 +15,25 @@ priv fn screen_text(screen: ez.tui.store.Screen) -> str {
 }
 
 test "the intro and quick start render their first-run copy" {
-    assert screen_text(.Intro).contains("Made in Rust")
+    assert screen_text(.Intro).contains("Made in Blood")
     assert screen_text(.QuickStart).contains("ez is ready in /work")
     assert screen_text(.QuickStart).contains("ask for anything")
 }
 
-test "onboarding asks the provider question first" {
-    let text: str = screen_text(.Onboarding)
-    assert text.contains("Which provider will you use?")
-    assert text.contains("setup")
+test "onboarding walks through all five setup steps" {
+    let state: ez.tui.store.AppState = screen_state(.Onboarding)
+    let look_text: str = ez.tui.screens.snapshot(state, 120, 36)
+    assert look_text.contains("Make it yours")
+    assert look_text.contains("setup")
+    assert look_text.contains("1 of 5")
+    state.tab = 1
+    assert ez.tui.screens.snapshot(state, 120, 36).contains("Connect a provider")
+    state.tab = 2
+    assert ez.tui.screens.snapshot(state, 120, 36).contains("Pick a model")
+    state.tab = 3
+    assert ez.tui.screens.snapshot(state, 120, 36).contains("What may ez do on its own?")
+    state.tab = 4
+    assert ez.tui.screens.snapshot(state, 120, 36).contains("Ready")
 }
 
 test "home shows the folder, prompt and empty session list" {

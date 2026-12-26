@@ -1,0 +1,26 @@
+/// Tests for macOS Seatbelt profile generation and #277 secret-file rules.
+namespace ez.sandbox
+
+test "generated Seatbelt profile has balanced parentheses and secret rules" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let fence: Fence = Fence {
+            root: "/tmp/work",
+            home: "/tmp/home",
+            secrets: [".env", ".env.*"],
+            copies: [".env.example"],
+            allowed: ["config/public.env"],
+        }
+        let text: str = profile(fence)
+        assert text.contains("(deny file-write* (regex #\"^")
+        assert text.contains("(require-not (require-any")
+        assert text.contains("file-read-data file-write*")
+        let depth: i64 = 0
+        for i in 0..text.len() {
+            let b: u8 = text.byte(i)
+            if b == '(' { depth += 1 }
+            else if b == ')' { depth -= 1 }
+            assert depth >= 0
+        }
+        assert depth == 0
+    }
+}

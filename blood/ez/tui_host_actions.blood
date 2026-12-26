@@ -26,7 +26,9 @@ pub fn handle_action(
         },
         .Draft(id, text) => ez.tui_host_run.set_draft_for(mut ctx, id, text),
         .Save(settings) => save_settings(mut ctx, settings, updates),
-        .SaveKey { provider, key } => save_key(provider, key, updates),
+        .SaveKey { provider, key } => {
+            if save_key(provider, key, updates) { rerun_doctor(ctx, updates) }
+        },
         .ForkSession(id) => fork_session(ctx, id, updates, store),
         .DeleteSession(id) => delete_session(ctx, id, updates, store),
         .Copy(_) => {},
@@ -36,7 +38,57 @@ pub fn handle_action(
             error: true,
         }),
         .RerunDoctor => rerun_doctor(ctx, updates),
+        .CheckKey { number, provider, address, key } => check_key_action(ctx, number, provider, address, key, updates),
+        .OpenPage(page) => open_page(page, updates),
     }
+}
+
+priv fn open_page(page: str, updates: std.sync.Sink<ez.tui.store.UiUpdate>) -> () needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.command("open")
+    std.sys.arg(mut cmd, page.clone())
+    let ok: bool = try {
+        let _ = std.sys.Process.run(cmd)?
+        true
+    } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => false,
+    }
+    if !ok {
+        send(updates, ez.tui.store.UiUpdate.Toast {
+            text: "no browser opened here".clone(),
+            sub: Option.Some(page.clone()),
+            error: true,
+        })
+    }
+}
+
+fn check_key_action(
+    ctx: ez.tui_host_run.HostContext,
+    number: u64,
+    provider: str,
+    address: Option<str>,
+    key: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+) -> () needs { http.Client, std.sys.Clock } {
+    let listed: str = if provider == "openai-responses" { "openai" } else { provider.clone() }
+    let (format, default_addr): (ez.models.ApiFormat, str) = match ctx.catalog.provider(listed) {
+        .Some(entry) => (entry.format, entry.address ?? ""),
+        .None => (ez.models.ApiFormat.Chat, ""),
+    }
+    let use_addr: str = match address {
+        .Some(a) if !a.trim().is_empty() => a.trim().clone(),
+        _ => match ez.tui.store.local_address(provider.clone()) {
+            .Some(local) => local,
+            .None => default_addr,
+        },
+    }
+    let said: ez.models.KeyCheck = if use_addr.is_empty() {
+        ez.models.KeyCheck.Unknown("no address for ${provider}")
+    } else if !ez.provider_key.key_allowed(use_addr.clone()) {
+        ez.models.KeyCheck.Unknown("a key does not go over plain http; use https")
+    } else {
+        ez.models.check_key(provider, format, use_addr, key)
+    }
+    send(updates, ez.tui.store.UiUpdate.KeyChecked { number, said })
 }
 
 fn open_session(
@@ -88,7 +140,7 @@ fn save_settings(
     }
 }
 
-fn save_key(provider: str, key: str, updates: std.sync.Sink<ez.tui.store.UiUpdate>) -> () needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+fn save_key(provider: str, key: str, updates: std.sync.Sink<ez.tui.store.UiUpdate>) -> bool needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
     match ez.core.KeychainStore.set(provider.clone(), key.clone()) {
         .Ok(_) => {
             ez.saved_keys.remember_key(provider.clone())
@@ -97,12 +149,16 @@ fn save_key(provider: str, key: str, updates: std.sync.Sink<ez.tui.store.UiUpdat
                 sub: Option.Some("stored in OS keychain".clone()),
                 error: false,
             })
+            true
         },
-        .Err(ez.core.SecretError.Backend { message, .. }) => send(updates, ez.tui.store.UiUpdate.Toast {
-            text: "${provider} key not saved".clone(),
-            sub: Option.Some(message.clone()),
-            error: true,
-        }),
+        .Err(ez.core.SecretError.Backend { message, .. }) => {
+            send(updates, ez.tui.store.UiUpdate.Toast {
+                text: "${provider} key not saved".clone(),
+                sub: Option.Some(message.clone()),
+                error: true,
+            })
+            false
+        },
     }
 }
 
@@ -154,7 +210,7 @@ fn rerun_doctor(ctx: ez.tui_host_run.HostContext, updates: std.sync.Sink<ez.tui.
 } {
     let rows: Vec<(str, str, str, str)> = Vec.new()
     for row in ez.doctor.collect_doctor_rows(ctx.cwd.clone()) {
-        rows.push((row.group.clone(), row.name.clone(), row.status.mark(), row.detail.clone()))
+        rows.push((row.group.clone(), row.name.clone(), row.status.name(), row.detail.clone()))
     }
     send(updates, ez.tui.store.UiUpdate.DoctorRows(rows))
 }

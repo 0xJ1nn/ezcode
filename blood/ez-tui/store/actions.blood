@@ -2,7 +2,7 @@
 namespace ez.tui.store
 
 /// Something the user wants done outside the screen.
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, std.Json)
 pub enum UiAction {
     /// Something for one session, by its id.
     Session(str, SessionAction)
@@ -26,10 +26,14 @@ pub enum UiAction {
     PasteImage
     /// Refresh terminal, config, tool, and key diagnostics.
     RerunDoctor
+    /// Verify a typed API key against its provider before saving.
+    CheckKey { number: u64, provider: str, address: Option<str>, key: str }
+    /// Open a documentation URL in the system browser.
+    OpenPage(str)
 }
 
 /// Something the user wants one session to do.
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, std.Json)
 pub enum SessionAction {
     /// Send a message.
     Prompt(str)
@@ -87,7 +91,7 @@ pub fn from_message(text: str) -> SessionAction {
 }
 
 /// Where a session stands, beyond what its events say.
-@derive(std.Eq)
+@derive(std.Eq, std.Json)
 pub struct Standing {
     /// How long the running turn has taken so far.
     pub turn_ms: Option<u64> = .None
@@ -145,6 +149,8 @@ pub enum UiUpdate {
     Background(bool)
     /// Refreshed doctor rows.
     DoctorRows(Vec<(str, str, str, str)>)
+    /// Result of validating an API key.
+    KeyChecked { number: u64, said: ez.models.KeyCheck }
     /// Refreshed model catalog.
     Catalog(ez.models.Catalog)
     /// Top-right toast banner.

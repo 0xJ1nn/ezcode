@@ -1,0 +1,224 @@
+/// Camera, studio light and rasterizer shared by the four Home scenes.
+namespace ez.motion.scenes
+
+/// Width of a cell against its height.
+pub const ASPECT: f64 = 0.5
+priv const PERSPECTIVE: f64 = 0.2
+priv const KEY: [f64; 3] = [-1.7, 2.1, 2.5]
+priv const FILL: [f64; 3] = [2.6, 0.5, 2.2]
+
+/// A scene's own size and middle, in the units of its rays.
+@derive(Copy)
+pub struct Extent {
+    pub width: f64
+    pub height: f64
+    pub x: f64
+    pub y: f64
+}
+
+/// How light a spot is, from 0 to 1, and what it belongs to.
+@derive(Copy)
+pub struct Spot {
+    pub light: f64
+    pub part: Part
+}
+
+/// Camera state for the chevron solid.
+@derive(Copy)
+pub struct ChevronEye {
+    angle: f64
+    sy: f64
+    cy: f64
+    sp: f64
+    cp: f64,
+    key: [f64; 3]
+    fill: [f64; 3]
+}
+
+/// Builds a chevron camera for angle `angle`.
+pub fn make_chevron_eye(angle: f64) -> ChevronEye {
+    let (sy, cy) = (-0.3 + angle.sin() * 0.5).sin_cos()
+    let (sp, cp) = (0.1f64).sin_cos()
+    let base: ChevronEye = ChevronEye { angle, sy, cy, sp, cp, key: KEY, fill: FILL }
+    let key: [f64; 3] = eye_inside(base, KEY)
+    let fill: [f64; 3] = eye_inside(base, FILL)
+    ChevronEye { key, fill, ..base }
+}
+
+priv fn eye_inside(e: ChevronEye, p: [f64; 3]) -> [f64; 3] {
+    let up: f64 = p[1] * e.cp + p[2] * e.sp
+    let out: f64 = -p[1] * e.sp + p[2] * e.cp
+    [p[0] * e.cy - out * e.sy, up, p[0] * e.sy + out * e.cy]
+}
+
+priv fn eye_near(e: ChevronEye, p: [f64; 3]) -> Near {
+    let near: Near = NEAR_NOTHING
+    chevron_sdf(mut near, p, e.angle)
+    near
+}
+
+/// Traces one ray against the prompt chevron.
+pub fn chevron_look(e: ChevronEye, u: f64, v: f64) -> Option<Spot> {
+    let close: f64 = 1.0 - PERSPECTIVE * 0.82
+    let from: [f64; 3] = eye_inside(e, [u * close, v * close, 3.2])
+    let len: f64 = ((u * u + v * v) * PERSPECTIVE * PERSPECTIVE * 0.066 + 1.0).sqrt()
+    let factor: f64 = PERSPECTIVE * 0.257 / len
+    let ray: [f64; 3] = eye_inside(e, [u * factor, v * factor, -1.0 / len])
+    let far: f64 = 1.5
+    let last: Near = NEAR_NOTHING
+    for _ in 0..72 {
+        let p: [f64; 3] = [from[0] + ray[0] * far, from[1] + ray[1] * far, from[2] + ray[2] * far]
+        last = eye_near(e, p)
+        if last.far < 0.004 { break }
+        far += last.far
+        if far > 5.0 { return .None }
+    }
+    if last.far >= 0.02 { return .None }
+    let hit: [f64; 3] = [from[0] + ray[0] * far, from[1] + ray[1] * far, from[2] + ray[2] * far]
+    let raw_light: f64 = eye_light(e, hit)
+    let light: f64 = match last.part {
+        .Ink => raw_light,
+        .Accent => 0.3 + 0.7 * raw_light,
+        .Shade => raw_light * 0.3,
+    }
+    .Some(Spot { light, part: last.part })
+}
+
+priv fn eye_light(e: ChevronEye, p: [f64; 3]) -> f64 {
+    let ep: f64 = 0.003
+    let normal: [f64; 3] = [
+        eye_near(e, [p[0] + ep, p[1], p[2]]).far - eye_near(e, [p[0] - ep, p[1], p[2]]).far,
+        eye_near(e, [p[0], p[1] + ep, p[2]]).far - eye_near(e, [p[0], p[1] - ep, p[2]]).far,
+        eye_near(e, [p[0], p[1], p[2] + ep]).far - eye_near(e, [p[0], p[1], p[2] - ep]).far,
+    ]
+    let nl: f64 = len3(normal)
+    let len: f64 = if nl == 0.0 { 1.0 } else { nl }
+    let k: f64 = scene_lamp(p, normal, len, e.key)
+    let fl: f64 = scene_lamp(p, normal, len, e.fill)
+    (0.06 + 0.92 * k + 0.26 * fl).min(1.0)
+}
+
+priv fn scene_lamp(p: [f64; 3], n: [f64; 3], len: f64, lamp: [f64; 3]) -> f64 {
+    let to: [f64; 3] = [lamp[0] - p[0], lamp[1] - p[1], lamp[2] - p[2]]
+    let far: f64 = len3(to)
+    let facing: f64 = dot(n, to) / len / far
+    facing.max(0.0) * (2.02 - far * 0.3).clamp(0.5, 1.12)
+}
+
+/// Active camera for one of the four Home scenes.
+@derive(Copy)
+pub enum RayView {
+    Hole(HoleEye)
+    Chevron(ChevronEye)
+    Fighter(ShipEye)
+    World(WorldEye)
+}
+
+priv fn look_view(rv: RayView, u: f64, v: f64) -> Option<Spot> {
+    match rv {
+        .Hole(e) => hole_look(e, u, v),
+        .Chevron(e) => chevron_look(e, u, v),
+        .Fighter(e) => ship_look(e, u, v),
+        .World(e) => world_look(e, u, v),
+    }
+}
+
+priv fn tone_of(step: u64, part: Part) -> ez.motion.Tone {
+    match part {
+        .Accent => .Accent,
+        .Shade => .Dim,
+        .Ink => if step < 4 { .Dim } else if step < 7 { .Text } else { .Ink },
+    }
+}
+
+priv fn ramp_cell(step: u64, part: Part) -> ez.motion.Cell {
+    let clamped: u64 = std.num.min(std.num.max(step, 1u64), 9u64)
+    ez.motion.Cell.new(ez.motion.sdf.RAMP[clamped], tone_of(clamped, part))
+}
+
+/// Rasterizes one Home scene with 4-corner supersampling on edges.
+pub fn draw_picture(cols: u16, rows: u16, extent: Extent, rv: RayView) -> ez.motion.Frame {
+    let high: f64 = extent.height / rows.to_f64()
+    let wide: f64 = high * ASPECT
+    let half_w: f64 = cols.to_f64() / 2.0
+    let half_h: f64 = rows.to_f64() / 2.0
+    let cu: u64 = cols.to_u64()
+    let ru: u64 = rows.to_u64()
+    let middles: Vec<Vec<Option<Spot>>> = Vec.with_capacity(ru)
+    for j in 0..ru {
+        let row: Vec<Option<Spot>> = Vec.with_capacity(cu)
+        let v: f64 = (half_h - (j.to_f64() + 0.5)) * high + extent.y
+        for i in 0..cu {
+            let u: f64 = (i.to_f64() + 0.5 - half_w) * wide + extent.x
+            row.push(look_view(rv, u, v))
+        }
+        middles.push(row)
+    }
+    let f: ez.motion.Frame = ez.motion.Frame.blank(cols, rows)
+    for j in 0..ru {
+        for i in 0..cu {
+            let found: Option<(Spot, f64)> = if is_even(middles.view_of(), i, j, cu, ru) {
+                match middles[j][i] { .Some(s) => .Some((s, 1.0)), .None => .None }
+            } else {
+                sample_corners(rv, extent, wide, high, half_w, half_h, i.to_f64(), j.to_f64())
+            }
+            match found {
+                .Some((spot, cover)) => {
+                    let raw: f64 = spot.light * (0.45 + 0.55 * cover) * 9.0
+                    let step: u64 = 1 + std.num.min(if raw < 0.0 { 0u64 } else { raw.to_u64() }, 8u64)
+                    f.rows[j][i] = ramp_cell(step, spot.part)
+                },
+                .None => {},
+            }
+        }
+    }
+    f
+}
+
+priv fn is_even(middles: [Vec<Option<Spot>>], i: u64, j: u64, cols: u64, rows: u64) -> bool {
+    let mid: Option<Spot> = middles[j][i]
+    let d: Option<Spot> = if j + 1 < rows { middles[j + 1][i] } else { .None }
+    let r: Option<Spot> = if i + 1 < cols { middles[j][i + 1] } else { .None }
+    let u: Option<Spot> = if j > 0 { middles[j - 1][i] } else { .None }
+    let l: Option<Spot> = if i > 0 { middles[j][i - 1] } else { .None }
+    spots_match(mid, d) && spots_match(mid, r) && spots_match(mid, u) && spots_match(mid, l)
+}
+
+priv fn spots_match(a: Option<Spot>, b: Option<Spot>) -> bool {
+    match (a, b) {
+        (.None, .None) => true,
+        (.Some(sa), .Some(sb)) => sa.part == sb.part && (sa.light - sb.light).abs() < 0.12,
+        _ => false,
+    }
+}
+
+priv fn sample_corners(rv: RayView, ext: Extent, wide: f64, high: f64, hw: f64, hh: f64, i: f64, j: f64) -> Option<(Spot, f64)> {
+    let ox: [f64; 4] = [0.25, 0.75, 0.25, 0.75]
+    let oy: [f64; 4] = [0.25, 0.25, 0.75, 0.75]
+    let ink_n: u64 = 0
+    let acc_n: u64 = 0
+    let shd_n: u64 = 0
+    let ink_l: f64 = 0.0
+    let acc_l: f64 = 0.0
+    let shd_l: f64 = 0.0
+    for k in 0..4 {
+        let u: f64 = (i + ox[k] - hw) * wide + ext.x
+        let v: f64 = (hh - (j + oy[k])) * high + ext.y
+        match look_view(rv, u, v) {
+            .Some(s) => match s.part {
+                .Ink => { ink_n += 1; ink_l += s.light },
+                .Accent => { acc_n += 1; acc_l += s.light },
+                .Shade => { shd_n += 1; shd_l += s.light },
+            },
+            .None => {},
+        }
+    }
+    let total: u64 = ink_n + acc_n + shd_n
+    if total == 0 { return .None }
+    let best_p: Part = .Ink
+    let best_n: u64 = ink_n
+    let best_l: f64 = ink_l
+    if acc_n > best_n { best_p = .Accent; best_n = acc_n; best_l = acc_l }
+    if shd_n > best_n { best_p = .Shade; best_n = shd_n; best_l = shd_l }
+    .Some((Spot { light: best_l / best_n.to_f64(), part: best_p }, total.to_f64() / 4.0))
+}

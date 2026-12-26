@@ -1,0 +1,302 @@
+/// Second half and accessor for the config JSON Schema.
+namespace ez.core
+
+priv fn config_schema_tail() -> str {
+    r##"      "type": "object"
+    },
+    "StyleChoices": {
+      "additionalProperties": false,
+      "description": "One chosen style per terminal element.",
+      "properties": {
+        "bar": {
+          "$ref": "#/$defs/BarStyle",
+          "default": "prompt",
+          "description": "Bottom bar style."
+        },
+        "tabs": {
+          "$ref": "#/$defs/TabsStyle",
+          "default": "underline",
+          "description": "Session tabs style."
+        },
+        "thinking": {
+          "$ref": "#/$defs/ThinkingStyle",
+          "default": "fading",
+          "description": "Thinking style."
+        },
+        "tokens": {
+          "$ref": "#/$defs/TokensStyle",
+          "default": "bar",
+          "description": "Token line style."
+        },
+        "tools": {
+          "$ref": "#/$defs/ToolsStyle",
+          "default": "tree",
+          "description": "Tool call style."
+        }
+      },
+      "type": "object"
+    },
+    "TabsStyle": {
+      "description": "How session tabs above the transcript are drawn.",
+      "oneOf": [
+        {
+          "const": "folder",
+          "description": "Open tab joins its pane.",
+          "type": "string"
+        },
+        {
+          "const": "blocks",
+          "description": "Open tab is lit, the rest are quiet.",
+          "type": "string"
+        },
+        {
+          "const": "underline",
+          "description": "Lightest; a line under the open one.",
+          "type": "string"
+        },
+        {
+          "const": "numbers",
+          "description": "Numbered, like tmux.",
+          "type": "string"
+        },
+        {
+          "const": "boxes",
+          "description": "Most visible, two rows taller.",
+          "type": "string"
+        }
+      ]
+    },
+    "ThinkingStyle": {
+      "description": "How thinking is drawn.",
+      "oneOf": [
+        {
+          "const": "full",
+          "description": "All of it, in grey italic.",
+          "type": "string"
+        },
+        {
+          "const": "ticker",
+          "description": "One line that keeps moving.",
+          "type": "string"
+        },
+        {
+          "const": "framed",
+          "description": "In a frame of its own.",
+          "type": "string"
+        },
+        {
+          "const": "fading",
+          "description": "Only the last three lines, older ones fade.",
+          "type": "string"
+        }
+      ]
+    },
+    "TokensStyle": {
+      "description": "How token counts, time and cost are drawn.",
+      "oneOf": [
+        {
+          "const": "line",
+          "description": "Plain and small.",
+          "type": "string"
+        },
+        {
+          "const": "chips",
+          "description": "Each number in its own colour.",
+          "type": "string"
+        },
+        {
+          "const": "bar",
+          "description": "See what was cached, new and written.",
+          "type": "string"
+        },
+        {
+          "const": "trace",
+          "description": "The speed as a moving line.",
+          "type": "string"
+        },
+        {
+          "const": "ledger",
+          "description": "Numbers over labels, easy to scan.",
+          "type": "string"
+        }
+      ]
+    },
+    "ToolsStyle": {
+      "description": "How tool calls, edits and searches are drawn.",
+      "oneOf": [
+        {
+          "const": "framed",
+          "description": "A frame per step, in its colour.",
+          "type": "string"
+        },
+        {
+          "const": "tree",
+          "description": "Dot and branch; least ink, easy to copy.",
+          "type": "string"
+        },
+        {
+          "const": "cards",
+          "description": "Filled blocks without lines.",
+          "type": "string"
+        },
+        {
+          "const": "columns",
+          "description": "Time, step and result in columns.",
+          "type": "string"
+        },
+        {
+          "const": "badges",
+          "description": "The step is a coloured badge.",
+          "type": "string"
+        }
+      ]
+    },
+    "WhileWorking": {
+      "description": "What Enter does with a message while a turn runs.",
+      "oneOf": [
+        {
+          "const": "queue",
+          "description": "It waits for the turn to end.",
+          "type": "string"
+        },
+        {
+          "const": "steer",
+          "description": "The running turn reads it before its next step.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Full ezCODE configuration loaded from user and project JSONC files.",
+  "properties": {
+    "$schema": {
+      "format": "uri",
+      "type": "string"
+    },
+    "base_url": {
+      "default": null,
+      "description": "Optional base URL override for OpenAI-compatible or local servers.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "context_window": {
+      "default": null,
+      "description": "How many tokens `model` can hold, for a model the catalog does not know.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "effort": {
+      "$ref": "#/$defs/Effort",
+      "default": "medium",
+      "description": "How hard the model thinks. One that does not know the level gets the nearest one it does."
+    },
+    "layout": {
+      "$ref": "#/$defs/LayoutMode",
+      "default": "auto",
+      "description": "Adaptive layout preference."
+    },
+    "left_panel": {
+      "default": null,
+      "description": "Show the left panel. Without a value, wide windows do.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "look": {
+      "$ref": "#/$defs/Look",
+      "default": "void",
+      "description": "Active terminal colour look."
+    },
+    "model": {
+      "default": "",
+      "description": "Active model identifier inside `provider`.",
+      "type": "string"
+    },
+    "motion": {
+      "$ref": "#/$defs/Motion",
+      "default": "full",
+      "description": "Active animation intensity."
+    },
+    "mouse": {
+      "default": true,
+      "description": "Enable mouse clicks, wheel scroll, and drag selection.",
+      "type": "boolean"
+    },
+    "onboarded": {
+      "default": false,
+      "description": "Whether the first-run onboarding/intro screen has been completed.",
+      "type": "boolean"
+    },
+    "permissions": {
+      "$ref": "#/$defs/PermissionRules",
+      "default": {
+        "allow": [],
+        "deny": [],
+        "mode": "build",
+        "sandbox": true
+      },
+      "description": "Active permission mode and allow/deny rule patterns."
+    },
+    "provider": {
+      "default": "",
+      "description": "Active provider name (e.g. `anthropic`, `openai`, `ollama`). Empty until one is picked.",
+      "type": "string"
+    },
+    "providers": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ProviderConfig"
+      },
+      "default": {},
+      "description": "Per-provider addresses, formats, key variables and model limits.",
+      "type": "object"
+    },
+    "right_panel": {
+      "default": null,
+      "description": "Show the right panel. Without a value, all but narrow windows do.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "styles": {
+      "$ref": "#/$defs/StyleChoices",
+      "default": {
+        "bar": "prompt",
+        "tabs": "underline",
+        "thinking": "fading",
+        "tokens": "bar",
+        "tools": "tree"
+      },
+      "description": "Element styles for tabs, the bottom bar, tokens, tools and thinking."
+    },
+    "timestamps": {
+      "default": true,
+      "description": "Show timestamps and durations on transcript steps.",
+      "type": "boolean"
+    },
+    "while_working": {
+      "$ref": "#/$defs/WhileWorking",
+      "default": "queue",
+      "description": "What Enter does with a message while a turn runs."
+    }
+  },
+  "title": "Config",
+  "type": "object"
+}"##
+}
+
+/// The exact JSON Schema text for `config.jsonc`.
+pub fn Config.json_schema_text() -> str {
+    let out: str = config_schema_head()
+    out.push(config_schema_tail())
+    out
+}

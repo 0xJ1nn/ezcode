@@ -18,6 +18,10 @@ pub const STARTS: u64 = 11
 pub const KEYS: u64 = 101
 /// Idle measurement seconds.
 pub const IDLE_SECS: f64 = 10.0
+/// Memory rounds averaged across fresh servers.
+pub const MEMORY_ROUNDS: u64 = 15
+/// Settle wait before sampling memory, in milliseconds.
+pub const SETTLE_MS: u64 = 500
 /// Turns in the long session.
 pub const TURNS: u64 = 300
 /// Models in the long session's list.

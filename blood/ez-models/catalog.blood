@@ -20,6 +20,7 @@ pub struct ModelEntry {
     pub reads_images: Option<bool> = Option.None
     pub max_output: Option<u64> = Option.None
     pub thinks: Thinks = Thinks {}
+    pub released: Option<str> = Option.None
 }
 
 /// Returns the ModelId pair used in requests and events.
@@ -79,6 +80,8 @@ pub struct Catalog {
     pub entries: std.Map<str, ModelEntry> = std.Map.new<str, ModelEntry>()
     pub providers: Vec<ProviderEntry> = []
     pub checked_at: Option<u64> = Option.None
+    pub refresh_failures: u32 = 0
+    pub retry_at: u64 = 0
 }
 
 /// Returns the built-in providers and no models.
@@ -152,6 +155,15 @@ pub fn Catalog.provider(c: Catalog, id: str) -> Option<ProviderEntry> {
 pub fn Catalog.get(c: Catalog, model: ez.protocol.ModelId) -> Option<ModelEntry> {
     let key = "${model.provider}/${model.id}"
     c.entries.lookup(key)
+}
+
+/// Every listed model belonging to `provider`.
+pub fn Catalog.models_of(c: Catalog, provider: str) -> Vec<ModelEntry> {
+    let out: Vec<ModelEntry> = Vec.new()
+    for entry in c.entries.values_view() {
+        if entry.provider == provider { out.push(entry.clone()) }
+    }
+    out
 }
 
 /// What a request to this model has to respect.

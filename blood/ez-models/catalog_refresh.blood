@@ -143,6 +143,7 @@ fn entry(provider: str, id: str, meta: std.json.Value) -> Option<ModelEntry> {
         reads_images: reads_images(meta.clone()),
         max_output,
         thinks,
+        released: field_str(meta, "release_date"),
     })
 }
 
@@ -248,6 +249,45 @@ fn load_saved(path: str) -> Option<SavedCatalog> needs { std.sys.Fs } {
     }
 }
 
+/// How long the first wait after a failed refresh lasts, in seconds.
+priv const RETRY_BASE: u64 = 60
+/// Longest wait after repeated failed refreshes, in seconds.
+priv const RETRY_MAX: u64 = 60 * 60
+
+fn record_refresh_failure(mut c: Catalog, now: u64) {
+    c.refresh_failures += 1
+    let shift: u32 = if c.refresh_failures > 6u32 { 6u32 } else { c.refresh_failures - 1u32 }
+    let mult: u64 = 1u64 << shift.to_u64()
+    let delay: u64 = std.num.min(RETRY_BASE * mult, RETRY_MAX)
+    c.retry_at = now + delay
+}
+
+fn record_refresh_success(mut c: Catalog, now: u64) {
+    c.refresh_failures = 0
+    c.retry_at = 0
+    c.checked_at = Option.Some(now)
+}
+
+fn touch_cache(path: str, saved: SavedCatalog) needs { std.sys.Fs } {
+    save_atomic(path, saved)
+}
+
+fn save_atomic(path: str, saved: SavedCatalog) needs { std.sys.Fs } {
+    let parent: Option<str> = try { Option.Some(std.path.parent(path.clone())?) } catch { std.NotFound { .. } => Option.None }
+    match parent {
+        .Some(dir) => { let _ = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false } },
+        .None => {},
+    }
+    let part: str = "${path}.part"
+    let bytes: Vec<u8> = std.bytes.of_str(std.json.encode(saved))
+    let wrote: bool = try { std.sys.Fs.write(part.clone(), bytes)?; true } catch { std.sys.IoError { .. } => false }
+    if !wrote { return }
+    let moved: bool = try { std.sys.Fs.rename(part.clone(), path)?; true } catch { std.sys.IoError { .. } => false }
+    if !moved {
+        let _ = try { std.sys.Fs.remove(part)?; true } catch { std.sys.IoError { .. } => false }
+    }
+}
+
 /// Fetches the list if the copy at cache_path is missing or older than a day, and puts it in place.
 pub fn Catalog.refresh(mut c: Catalog, cache_path: Option<str>) -> bool needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     c.refresh_within(cache_path, 60_000)
@@ -255,45 +295,84 @@ pub fn Catalog.refresh(mut c: Catalog, cache_path: Option<str>) -> bool needs { 
 
 /// Like refresh, with a time limit in milliseconds for the request.
 pub fn Catalog.refresh_within(mut c: Catalog, cache_path: Option<str>, total_ms: u64) -> bool needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let now: u64 = now_seconds()
+    let prior_saved: Option<SavedCatalog> = Option.None
+    let prior_etag: Option<str> = Option.None
     match cache_path.clone() {
         .Some(path) => {
-            if cache_fresh(path.clone()) {
-                match load_saved(path) {
-                    .Some(saved) => { c.apply_saved(saved); return true },
-                    .None => {},
+            match load_saved(path.clone()) {
+                .Some(saved) => {
+                    prior_etag = saved.etag.clone()
+                    prior_saved = Option.Some(saved.clone())
+                    if cache_fresh(path.clone()) {
+                        c.apply_saved(saved)
+                        c.checked_at = Option.Some(now)
+                        return true
+                    }
+                    if c.entries.len() == 0 {
+                        c.apply_saved(saved)
+                    }
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    if c.retry_at > now { return false }
+    let req = http.ClientRequest.get(MODELS_DEV_URL.clone())
+        .with_timeout(http.ClientTimeout { total_ms })
+        .with_max_response_bytes(MAX_BODY)
+    let ua_fallback = req.clone()
+    req = try { req.with_header("User-Agent", USER_AGENT_VALUE)? } catch {
+        http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. }
+        | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => ua_fallback,
+    }
+    match prior_etag.clone() {
+        .Some(tag) => {
+            if !tag.trim().is_empty() {
+                let fallback = req.clone()
+                req = try { req.with_header("If-None-Match", tag.trim().clone())? } catch {
+                    http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. }
+                    | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fallback,
                 }
             }
         },
         .None => {},
     }
-    let req = http.ClientRequest.get(MODELS_DEV_URL.clone())
-        .with_timeout(http.ClientTimeout { total_ms })
-        .with_max_response_bytes(MAX_BODY)
     let response: Option<http.ClientResponse> = try { Option.Some(http.Client.execute(req)?) } catch {
         http.ClientError.Request { .. } | http.ClientError.Response { .. } => Option.None,
     }
-    let .Some(reply) = response else { return false }
-    if reply.status != 200 { return false }
+    let .Some(reply) = response else {
+        record_refresh_failure(mut c, now)
+        return false
+    }
+    if reply.status == 304 {
+        match (cache_path, prior_saved) {
+            (.Some(path), .Some(saved)) => touch_cache(path, saved),
+            _ => {},
+        }
+        record_refresh_success(mut c, now)
+        return true
+    }
+    if reply.status != 200 {
+        record_refresh_failure(mut c, now)
+        return false
+    }
     let text: str = std.text.from_utf8_lossy(reply.bytes())
     let parsed = match parse_models_dev_json(text) {
         .Ok(found) => found,
-        .Err(_) => return false,
+        .Err(_) => {
+            record_refresh_failure(mut c, now)
+            return false
+        },
     }
-    let saved = SavedCatalog { models: parsed.models, providers: parsed.providers, etag: Option.None }
+    let next_etag: Option<str> = reply.header("etag")
+    let saved = SavedCatalog { models: parsed.models, providers: parsed.providers, etag: next_etag }
     c.apply_saved(saved.clone())
     match cache_path {
-        .Some(path) => {
-            let encoded = std.json.encode(saved)
-            let bytes: Vec<u8> = std.bytes.of_str(encoded)
-            let parent: Option<str> = try { Option.Some(std.path.parent(path.clone())?) } catch { std.NotFound { .. } => Option.None }
-            match parent {
-                .Some(dir) => { let _ = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false } },
-                .None => {},
-            }
-            let _ = try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
-        },
+        .Some(path) => save_atomic(path, saved),
         .None => {},
     }
-    c.checked_at = Option.Some(now_seconds())
+    record_refresh_success(mut c, now)
     true
 }

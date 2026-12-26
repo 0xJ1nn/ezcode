@@ -78,22 +78,29 @@ priv fn draw_written(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez
     let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: 9 }
     let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Cyan, title).right(right)
     let inner: ez.tui.kit.Rect = pane.draw(mut s, place, pal)
-    let lines: Vec<str> = Vec.new()
-    lines.push(r#""styles": {"#)
-    let names: [str; 5] = ["tabs", "bar", "tokens", "tools", "thinking"]
-    let values: [str; 5] = [style_tabs(state), style_bar(state), style_tokens(state), style_tools(state), style_thinking(state)]
+    let lines: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+    lines.push([ez.tui.kit.sg(r#""styles""#, pal.cyan()), ez.tui.kit.sg(": {", pal.dim())])
+    let names: [str; 5] = ["bar", "tabs", "thinking", "tokens", "tools"]
+    let values: [str; 5] = [style_bar(state), style_tabs(state), style_thinking(state), style_tokens(state), style_tools(state)]
     for i in 0..5 {
-        let line: str = r#"  ""#
-        line.push(names[i].clone())
-        line.push(r#"": ""#)
-        line.push(values[i].clone())
-        if i < 4 { line.push(r#"","#) } else { line.push(r#"""#) }
-        lines.push(line)
+        let key_text: str = r#"  ""#
+        key_text.push(names[i].clone())
+        key_text.push(r#"""#)
+        let val_text: str = r#"""#
+        val_text.push(values[i].clone())
+        val_text.push(r#"""#)
+        let segs: Vec<ez.tui.kit.Seg> = [
+            ez.tui.kit.sg(key_text, pal.cyan()),
+            ez.tui.kit.sg(": ", pal.dim()),
+            ez.tui.kit.sg(val_text, pal.ok()),
+        ]
+        if i < 4 { segs.push(ez.tui.kit.sg(",", pal.dim())) }
+        lines.push(segs)
     }
-    lines.push("}")
+    lines.push([ez.tui.kit.sg("}", pal.dim())])
     for i in 0..lines.len() {
         if inner.y + i >= inner.y + inner.h { break }
-        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), lines[i].clone(), pal.text())
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), lines[i].clone())
     }
 }
 

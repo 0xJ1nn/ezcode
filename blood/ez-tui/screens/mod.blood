@@ -12,7 +12,7 @@ pub fn render(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tu
     state.viewport_width = area.w
     state.viewport_height = area.h
     if area.w == 0 || area.h == 0 { return }
-    let pal: ez.tui.theme.Palette = ez.tui.theme.Palette.for_look(state.look)
+    let pal: ez.tui.theme.Palette = ez.tui.theme.Palette.for_look(state.look_shown())
     ez.tui.kit.fill(mut s, area, pal.canvas())
     if !fits(area, state.screen) {
         let _ = ez.tui.kit.put_str(mut s, area.x, area.y, area.w, "›ez  this page needs a larger window", pal.dim())

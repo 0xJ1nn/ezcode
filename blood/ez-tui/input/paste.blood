@@ -27,7 +27,7 @@ pub fn is_text_filter_screen(state: ez.tui.store.AppState) -> bool {
     if state.screen is .Palette || state.screen is .Sessions || state.screen is .Models || state.screen is .Login { return true }
     if state.screen is .Keys && state.tab == 0 { return true }
     if state.screen is .Onboarding {
-        let step: ez.tui.screens.Step = ez.tui.screens.step_at(state.tab)
+        let step: ez.tui.store.SetupStep = ez.tui.store.SetupStep.at(state.tab)
         if step is .Model || step is .Provider { return true }
     }
     false

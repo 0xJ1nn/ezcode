@@ -1,0 +1,47 @@
+/// Where the background server keeps its socket, lock, and log.
+namespace ez.server
+
+/// Folder holding server runtime files, private to the current user.
+pub struct Place {
+    /// Absolute directory path.
+    pub dir: str
+}
+
+/// Opens the default server folder (`$XDG_STATE_HOME/ezcode/server` or `~/.local/state/ezcode/server`).
+pub fn default_place() -> Option<Place> needs { std.sys.Env, std.sys.Fs } {
+    let base: str = match std.sys.Env.var("XDG_STATE_HOME") {
+        .Some(dir) if !dir.trim().is_empty() => dir,
+        _ => match std.sys.Env.var("HOME") {
+            .Some(home) => std.path.join(home, ".local/state"),
+            .None => return .None,
+        },
+    }
+    let dir: str = std.path.join(base, "ezcode/server")
+    let parent: str = std.path.join(base, "ezcode")
+    let _ = try { std.sys.Fs.make_dir_all(parent)?; true } catch { std.sys.IoError { .. } => false }
+    let created: bool = try { std.sys.Fs.create_dir_mode(dir.clone(), 0o700u32)?; true } catch {
+        std.sys.IoError { .. } => try { std.sys.Fs.exists(dir.clone())? } catch { std.sys.IoError { .. } => false },
+    }
+    if !created { return .None }
+    .Some(Place { dir })
+}
+
+/// Path to the Unix domain socket.
+pub fn Place.socket(p: Place) -> str { std.path.join(p.dir.clone(), "socket") }
+/// Path to the exclusive lock file.
+pub fn Place.lock(p: Place) -> str { std.path.join(p.dir.clone(), "lock") }
+/// Path to the server log file.
+pub fn Place.log(p: Place) -> str { std.path.join(p.dir.clone(), "log") }
+
+/// Whether `path` exceeds the platform `sun_path` safe limit (104 bytes on macOS).
+pub fn socket_too_long(path: str) -> bool { path.len() >= 100u64 }
+
+/// Current executable path and modification time in milliseconds.
+pub fn this_program() -> (str, u64) needs { std.sys.Process, std.sys.Fs } {
+    let path: str = try { std.sys.Process.self_path()? } catch { std.sys.IoError { .. } => "ez" }
+    let stamp: u64 = try {
+        let st: std.sys.Stat = std.sys.Fs.stat(path.clone())?
+        if st.modified.ns <= 0i64 { 0u64 } else { (st.modified.ns / 1_000_000i64).to_u64() }
+    } catch { std.sys.IoError { .. } => 0u64 }
+    (path, stamp)
+}

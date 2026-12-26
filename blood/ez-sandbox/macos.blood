@@ -96,8 +96,8 @@ priv fn profile(f: Fence) -> str needs { std.sys.Fs, std.sys.Env } {
     if temporary.len() > 0 { socket_places.push(temporary[0].clone()) }
     for place in socket_places {
         let text = profile_text(place)
-        rules.push("(allow network-bind network-inbound (local unix-socket (subpath $text)))")
-        rules.push("(allow network-outbound (remote unix-socket (subpath $text)))")
+        rules.push("(allow network-bind network-inbound (local unix-socket (subpath ${text})))")
+        rules.push("(allow network-outbound (remote unix-socket (subpath ${text})))")
     }
     let runs = r"(hooks|config|config\.worktree|commondir|gitdir|modules|worktrees)(/|$)"
     let own = escaped(root)
@@ -109,16 +109,48 @@ priv fn profile(f: Fence) -> str needs { std.sys.Fs, std.sys.Env } {
     let later: Vec<str> = Vec.new()
     for name in RUNS_LATER { later.push(escaped(name)) }
     let later_re = std.text.join(later, "|")
-    rules.push("(deny file-write* (regex #\"^${own}/(${later_re})(/|$)\")")
-    for place in keys(f.home) {
+    rules.push("(deny file-write* (regex #\"^${own}/(${later_re})(/|$)\"))")
+    let key_places: Vec<str> = keys(f.home)
+    for place in key_places.view_of() {
         rules.push("(deny file-read* file-write* (subpath ${profile_text(place)}))")
     }
+    let readable: Vec<str> = Vec.new()
     for place in f.readable {
         let real: Option<str> = try { Option.Some(std.sys.Fs.resolve(place)?) } catch { std.sys.IoError { .. } => Option.None }
         match real {
-            .Some(found) => rules.push("(allow file-read* (subpath ${profile_text(found)}))"),
+            .Some(found) => {
+                rules.push("(allow file-read* (subpath ${profile_text(found.clone())}))")
+                readable.push(found)
+            },
             .None => {}
         }
+    }
+    // Allow reading metadata of symlinked key folders when a readable folder (like skills) lives behind them.
+    for link in key_places.view_of() {
+        let is_link: bool = try { std.sys.Fs.read_link(link.clone())?; true } catch { std.sys.IoError { .. } => false }
+        if !is_link { continue }
+        let target = canonical(link.clone())
+        let needed = false
+        for folder in readable.view_of() {
+            if folder.starts_with(target.clone()) { needed = true; break }
+        }
+        if needed {
+            rules.push("(allow file-read-metadata (literal ${profile_text(link)}))")
+        }
+    }
+    // Re-deny key targets that happen to live under a readable folder or the project root.
+    for place in key_places.view_of() {
+        let inside_readable = false
+        for folder in readable.view_of() {
+            if place.starts_with(folder.clone()) { inside_readable = true; break }
+        }
+        if inside_readable || place.starts_with(root.clone()) {
+            rules.push("(deny file-read* file-write* (subpath ${profile_text(place)}))")
+        }
+    }
+    match secret_rule(f, own.clone()) {
+        .Some(rule) => rules.push(rule),
+        .None => {},
     }
     for rule in f.closed {
         let rule = rule.replace("\"", "*").replace("\n", "*")
@@ -136,6 +168,29 @@ priv fn profile(f: Fence) -> str needs { std.sys.Fs, std.sys.Env } {
     }
     let body = std.text.join(rules, "\n")
     "${BASE_PROFILE}\n${body}\n"
+}
+
+priv fn name_regex(own: str, name: str) -> str {
+    let clean = name.replace("\"", "*").replace("\n", "*")
+    "(regex #\"^${own}/(.*/)?${pattern_any_case(clean)}$\")"
+}
+
+priv fn secret_rule(f: Fence, own: str) -> Option<str> {
+    if f.secrets.len() == 0 { return Option.None }
+    let secrets: Vec<str> = Vec.new()
+    for name in f.secrets { secrets.push(name_regex(own.clone(), name)) }
+    let open: Vec<str> = Vec.new()
+    for name in f.copies { open.push(name_regex(own.clone(), name)) }
+    for rule in f.allowed {
+        let clean = rule.replace("\"", "*").replace("\n", "*")
+        open.push("(regex #\"^${own}/${pattern(clean)}$\")")
+    }
+    let secret_expr = "(require-any ${std.text.join(secrets, " ")})"
+    if open.len() == 0 {
+        return Option.Some("(deny file-read-data file-write* ${secret_expr})")
+    }
+    let kept = "(require-not (require-any ${std.text.join(open, " ")}))"
+    Option.Some("(deny file-read-data file-write* (require-all ${secret_expr} ${kept}))")
 }
 
 priv fn profile_text(path: str) -> str {

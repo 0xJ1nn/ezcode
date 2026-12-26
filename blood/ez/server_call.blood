@@ -1,0 +1,82 @@
+/// Reaching the background server, and spawning it detached when it is not running.
+namespace ez.server
+
+priv const PATIENCE_NS: u64 = 5_000_000_000u64
+
+/// Connects to the running server, starting `program server run` detached if none answers.
+pub fn call_server(place: Place, program: str, stamp: u64, wants: Wants) -> Option<(std.os.Fd, Welcome)>
+    needs { std.sys.Unix, std.sys.Process, std.sys.Fs, std.sys.Clock, std.os.Libc }
+{
+    if socket_too_long(place.socket()) { return .None }
+    let started_ns: u64 = std.sys.Clock.now()
+    while true {
+        match greet(place.clone(), program.clone(), stamp, wants) {
+            .Some(pair) => return .Some(pair),
+            .None => {},
+        }
+        if std.sys.Clock.now().saturating_sub(started_ns) > PATIENCE_NS { return .None }
+        if !spawn_daemon(place.clone(), program.clone()) {
+            std.time.sleep(std.time.millis(25i64))
+        }
+    }
+    .None
+}
+
+/// Connects to an already running server and exchanges `Hello` / `Welcome`.
+pub fn greet(place: Place, program: str, stamp: u64, wants: Wants) -> Option<(std.os.Fd, Welcome)>
+    needs { std.sys.Unix, std.os.Libc }
+{
+    let sock_path: str = place.socket()
+    if socket_too_long(sock_path.clone()) { return .None }
+    let fd: std.os.Fd = try { std.sys.Unix.connect(sock_path)? } catch { std.sys.IoError { .. } => return .None }
+    let hello: Hello = Hello { wire: WIRE, program: program.clone(), stamp, wants }
+    if !write_all_fd(fd, encode_line<Hello>(hello).view_of()) {
+        let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+        return .None
+    }
+    let welcome: Option<Welcome> = match read_line(fd) {
+        .Some(raw) => try { Option.Some(std.json.decode<Welcome>(raw)?) } catch { std.json.Bad { .. } => Option.None<Welcome> },
+        .None => Option.None,
+    }
+    match welcome {
+        .Some(w) => .Some((move fd, w)),
+        .None => {
+            let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+            .None
+        },
+    }
+}
+
+priv fn spawn_daemon(place: Place, program: str) -> bool needs { std.sys.Process, std.sys.Fs } {
+    let cmd: std.sys.Command = std.sys.command(program)
+    std.sys.arg(mut cmd, "server")
+    std.sys.arg(mut cmd, "run")
+    std.sys.in_dir(mut cmd, "/")
+    let opts: std.sys.SpawnOptions = std.sys.SpawnOptions {
+        stdin: std.sys.StdinMode.Null,
+        stdout: std.sys.Stream.Capture,
+        stderr: std.sys.Stream.File { path: place.log(), append: true },
+        own_group: true,
+        reset_sigpipe: false,
+        detached: true,
+    }
+    let child: std.sys.IoChild = match try { Option.Some(std.sys.spawn_io(cmd, opts)?) } catch { std.sys.IoError { .. } => Option.None<std.sys.IoChild> } {
+        .Some(c) => move c,
+        .None => return false,
+    }
+    let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(64u64)
+    let got: u64 = try { child.read_stdout_within(mut buf, PATIENCE_NS)? } catch { std.sys.IoError { .. } => 0u64 }
+    if got > 0u64 {
+        let detached: std.Result<u32, std.sys.IoDetachError> = std.sys.IoChild.detach(move child)
+        match move detached {
+            .Ok(_) => return true,
+            .Err(err) => {
+                let std.sys.IoDetachError { child: c, error: _ } = move err
+                let _ = try { std.sys.IoChild.wait(move c)?; true } catch { std.sys.IoError { .. } => false }
+                return false
+            },
+        }
+    }
+    let _ = try { std.sys.IoChild.wait(move child)?; true } catch { std.sys.IoError { .. } => false }
+    false
+}

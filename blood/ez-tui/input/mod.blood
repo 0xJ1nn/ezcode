@@ -88,6 +88,7 @@ pub fn handle_key(mut state: ez.tui.store.AppState, key: Key) {
     if key.code == terminal.KEY_PAGE_DOWN { state.view.scroll = state.view.scroll.saturating_sub(8); return }
     if handle_screen_key(mut state, key) { return }
     if key.code == terminal.KEY_TAB {
+        if state.screen is .Onboarding { state.skip_step(); return }
         state.tab += 1
         return
     }
@@ -222,6 +223,7 @@ fn handle_up(mut state: ez.tui.store.AppState) {
         }
     }
     state.selected = state.selected.saturating_sub(1)
+    if state.pick_place() is .Some(_) { state.pick.moved = true }
     clamp_home_selection(mut state)
 }
 
@@ -234,6 +236,7 @@ fn handle_down(mut state: ez.tui.store.AppState) {
         }
     }
     state.selected = state.selected.saturating_add(1)
+    if state.pick_place() is .Some(_) { state.pick.moved = true }
     clamp_home_selection(mut state)
 }
 

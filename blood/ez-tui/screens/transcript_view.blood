@@ -350,15 +350,16 @@ priv fn draw_rule(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, y: u64, rule
 priv fn draw_plain_line(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, y: u64, line: ez.tui.kit.Line, pal: ez.tui.theme.Palette) {
     let pad: u64 = std.num.min(line.pad, area.w / 2)
     let width: u64 = area.w.saturating_sub(pad * 2)
-    match line.bg {
-        .Some(color) => {
-            if pal.look != .Term16 {
-                let from: u64 = std.num.min(line.from, area.w)
-                let surface: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x + from, y, w: area.w.saturating_sub(from), h: 1 }
-                ez.tui.kit.tint_rect(mut s, surface, color)
-            }
-        },
-        .None => {},
+    let from: u64 = std.num.min(line.from, area.w)
+    let surface: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x + from, y, w: area.w.saturating_sub(from), h: 1 }
+    if pal.look != .Term16 {
+        match line.wash {
+            .Some(w) => w.paint(mut s, surface),
+            .None => match line.bg {
+                .Some(color) => ez.tui.kit.tint_rect(mut s, surface, color),
+                .None => {},
+            },
+        }
     }
     let _ = ez.tui.kit.put_segs(mut s, area.x + pad, y, width, line.segs)
 }

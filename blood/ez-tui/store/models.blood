@@ -10,6 +10,23 @@ pub fn AppState.model_name(s: AppState) -> str {
     if id.is_empty() { NO_MODEL } else { id }
 }
 
+/// How hard the model on screen thinks, in a word. `None` for a model without a choice.
+pub fn AppState.effort_in_use(s: AppState) -> Option<str> {
+    if s.view.model.id.is_empty() { return .None }
+    let thinks: ez.models.Thinks = s.catalog.limits(s.view.model.clone()).thinks
+    match thinks.ask(s.effort) {
+        .On { level, .. } => {
+            let chosen: ez.models.Effort = match level {
+                .Some(l) => l,
+                .None => if s.effort >= ez.models.Effort.Low { s.effort } else { ez.models.Effort.Low },
+            }
+            .Some(chosen.name())
+        },
+        .Off => .Some("no thinking"),
+        .Unsaid => if thinks.can_stop { .Some("thinking") } else { .None },
+    }
+}
+
 /// Puts the configured model in the catalog when the catalog does not know it.
 pub fn AppState.keep_own_model(mut s: AppState) {
     let own: Option<ez.models.ModelEntry> = s.own_model
@@ -64,7 +81,7 @@ pub fn AppState.offered(s: AppState) -> Vec<str> {
 pub fn AppState.has_key(s: AppState, provider: str) -> Option<bool> {
     for row in s.doctor_rows.view_of() {
         if row.0 == "models" && row.1 == provider {
-            return .Some(row.2 == "pass" && row.3 == "configured")
+            return .Some(row.2 == "pass" && row.3 != "answering")
         }
     }
     .None
@@ -89,20 +106,14 @@ pub fn AppState.providers(s: AppState) -> Vec<(str, str)> {
     out
 }
 
-/// Opens the picker with the current model picked.
+/// Opens the picker with the current provider list or model picked.
 pub fn AppState.open_models(mut s: AppState) {
     s.open_screen(.Models)
     s.tab = 0
-    s.selected = 0
     s.query = ""
+    s.pick.provider = .None
     s.keep_own_model()
-    let current: ez.protocol.ModelId = s.view.model.clone()
-    let found: Vec<ez.models.ModelEntry> = s.models_found()
-    let at: u64 = 0
-    for i in 0..found.len() {
-        if found[i].model_id() == current { at = i; break }
-    }
-    s.selected = at
+    s.pick_first()
     s.look_for_keys()
 }
 
@@ -113,19 +124,20 @@ pub fn AppState.look_for_keys(mut s: AppState) {
 
 /// Takes what a check of the setup found.
 pub fn AppState.checked(mut s: AppState, rows: Vec<(str, str, str, str)>) {
-    let picked: Option<ez.protocol.ModelId> = if s.screen is .Models {
-        let found: Vec<ez.models.ModelEntry> = s.models_found()
-        if s.selected < found.len() { .Some(found[s.selected].model_id()) } else { .None }
-    } else { .None }
+    let picked: Option<PickRow> = if s.pick.moved { s.picked_row() } else { .None }
     s.doctor_rows = rows.clone()
+    if s.pick_place() is .None { return }
+    let lines: Vec<PickLine> = s.pick_lines()
+    let rs: Vec<PickRow> = pick_rows(lines.view_of())
     match picked {
         .Some(p) => {
-            let found: Vec<ez.models.ModelEntry> = s.models_found()
-            let at: u64 = 0
-            for i in 0..found.len() { if found[i].model_id() == p { at = i; break } }
-            s.selected = at
+            let found: bool = false
+            for i in 0..rs.len() {
+                if rs[i] == p { s.selected = i; found = true; break }
+            }
+            if !found { s.pick_first() }
         },
-        .None => {},
+        .None => s.pick_first(),
     }
 }
 

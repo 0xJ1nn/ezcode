@@ -11,7 +11,7 @@ pub fn draw_doctor(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: 
     let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
     let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("doctor", pal.ink_bold())]
     if state.doctor_rows.len() == 0 {
-        let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: 5 }, pal)
+        let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, page, pal)
         ez.tui.kit.put_center(mut s, inner.x, inner.w, inner.y + inner.h / 2, [ez.tui.kit.sg("No checks run yet.", pal.ink())])
         return
     }
@@ -120,7 +120,7 @@ priv fn draw_group_pane(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, name: 
         let (mark, hue): (str, ez.tui.theme.Hue) = sign(check.2)
         let fine: bool = hue is .Ok
         let detail: ez.tui.kit.Txt = if fine { pal.dim() } else { pal.fg(pal.hue_color(hue)) }
-        let room: u64 = inner.w.saturating_sub(22)
+        let room: u64 = inner.w.saturating_sub(24)
         for i in 0..lines.len() {
             if y + i >= inner.y + inner.h { break }
             if i == 0 {

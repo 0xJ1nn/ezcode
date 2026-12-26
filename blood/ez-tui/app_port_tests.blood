@@ -68,3 +68,15 @@ test "osc52 clipboard sequence is base64 of the text" {
     let seq: str = ez.tui.input.osc52_sequence("hi")
     assert seq == "\x1b]52;c;aGk=\x07"
 }
+
+test "paste stream extracts bracketed pastes across split chunks" {
+    let ps: ez.tui.app.PasteStream = ez.tui.app.PasteStream.new()
+    let pass: std.bytes.Bytes = std.bytes.Bytes.new()
+    let pastes: Vec<str> = Vec.new()
+    ps.feed(std.bytes.of_str("a\x1b[20").view_of(), mut pass, mut pastes)
+    ps.feed(std.bytes.of_str("0~hello ").view_of(), mut pass, mut pastes)
+    ps.feed(std.bytes.of_str("world\x1b[201~b").view_of(), mut pass, mut pastes)
+    assert pass.to_str()? == "ab"
+    assert pastes.len() == 1
+    assert pastes[0] == "hello world"
+}

@@ -12,13 +12,33 @@ pub struct Dial {
     pub hue: Option<ez.tui.theme.Hue>
 }
 
-/// Dials the app really has: permission mode and model.
+/// How many dials always show: the mode and the model.
+priv const ALWAYS_DIALS: u64 = 2
+
+/// Dials the app really has, the ones that give way first at the end: permission mode, model, effort and provider.
 pub fn dials(state: ez.tui.store.AppState) -> Vec<Dial> {
     let mode: ez.tui.ModeSpec = ez.tui.spec(state.view.mode)
-    [
+    let out: Vec<Dial> = [
         Dial { id: "mode", label: mode.name, hue: .Some(mode.hue) },
         Dial { id: "model", label: state.model_name(), hue: .None },
     ]
+    if state.view.model.id.is_empty() { return out }
+    match state.effort_in_use() {
+        .Some(effort) => out.push(Dial { id: "effort", label: effort, hue: .None }),
+        .None => {},
+    }
+    let provider: str = state.view.model.provider.clone()
+    if !provider.is_empty() {
+        out.push(Dial { id: "provider", label: state.provider_title(provider), hue: .None })
+    }
+    out
+}
+
+/// Leaves out the provider, then the effort, until the dials take no more than `room` cells.
+pub fn fit_dials(mut ds: Vec<Dial>, room: u64, taken: [Dial] -> u64) {
+    while ds.len() > ALWAYS_DIALS && taken(ds.view_of()) > room {
+        let _ = try { let _ = ds.pop()?; true } catch { std.NotFound { .. } => break }
+    }
 }
 
 /// Renders dial runs separated by a string.
@@ -58,6 +78,11 @@ pub fn draw_bar(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.
     ez.tui.kit.wash(mut s, ground, (.Acc, 0.14), (.Vio, 0.06), pal)
     let ds: Vec<Dial> = dials(state)
     let x: u64 = area.x + 1
+    let room: u64 = area.w.saturating_sub(numbers_least(state, pal, tick_ms, motion) + 3)
+    fit_dials(mut ds, room, |items: [Dial]| -> u64 {
+        let rects: Vec<(ez.tui.kit.Rect, str)> = dial_rects(style, x, y, items, area.w)
+        if rects.len() == 0 { 0 } else { rects[rects.len() - 1].0.right().saturating_sub(x) }
+    })
     let end: u64 = draw_dials(mut s, style, x, y, ds.view_of(), pal, area.w)
     let from: u64 = if bar_in_prompt(style) { x } else { end }
     draw_numbers(mut s, mut state, y, from, pal, tick_ms, motion)

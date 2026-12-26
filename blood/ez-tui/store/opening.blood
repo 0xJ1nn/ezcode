@@ -112,19 +112,7 @@ pub fn AppState.open_left(mut s: AppState, ids: Vec<str>) {
 
 /// Opens setup at its first step, with the present choices picked.
 pub fn AppState.open_setup(mut s: AppState) {
-    let target: Screen = match s.screen {
-        .Intro | .QuickStart => .QuickStart,
-        .Onboarding => match s.setup_return { .Some(x) => x, .None => .Home },
-        .Palette => if s.back.len() > 0 { s.back[s.back.len() - 1] } else { .Session },
-        other => other,
-    }
-    s.close_login()
-    s.key_awaited = false
-    s.setup_return = .Some(target)
-    s.screen = .Onboarding
-    s.page_scroll = 0
-    s.queue_focus = .None
-    ez.tui.input.open_setup_step(mut s, 0)
+    s.open_setup_at(.Look)
 }
 
 /// Fills an open tab with what the session has done before, and where it stands.

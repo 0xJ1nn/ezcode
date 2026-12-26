@@ -77,6 +77,15 @@ pub fn find_key_with(
     ez.core.KeychainStore.resolve_provider_key_with(provider.clone(), key_env, pairs.view_of())
 }
 
+/// Whether an API key may be sent to `address`: HTTPS anywhere, or plain HTTP only locally.
+pub fn key_allowed(address: str) -> bool {
+    let parsed: Option<std.url.Url> = try { Option.Some(std.url.parse(address.clone())?) } catch { std.Malformed { .. } => Option.None }
+    let .Some(url) = parsed else { return false }
+    if url.host.is_empty() { return false }
+    if url.scheme == "https" { return true }
+    url.scheme == "http" && ez.models.is_local_url(url)
+}
+
 /// The key to send to this address, empty for a server that needs none.
 pub fn required_key(provider: str, format: ez.models.ApiFormat, address: str, key: Option<str>) -> Result<str, Fault> {
     let given: Option<str> = match key {

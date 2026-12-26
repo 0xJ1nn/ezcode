@@ -11,7 +11,7 @@ pub fn draw_intro(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tu
     ez.tui.kit.render_motion_frame(mut s, ox, oy, frame, pal)
     let ly: u64 = oy + oh + 1
     ez.tui.kit.put_center(mut s, area.x, area.w, ly, [ez.tui.kit.sg("›", pal.acc()), ez.tui.kit.sg("ez", pal.ink_bold())])
-    ez.tui.kit.put_center(mut s, area.x, area.w, ly + 2, [ez.tui.kit.sg("Made in Rust. Fits any size. Checked work.", pal.ink())])
+    ez.tui.kit.put_center(mut s, area.x, area.w, ly + 2, [ez.tui.kit.sg("Made in Blood. Fits any size. Checked work.", pal.ink())])
     ez.tui.kit.put_center(mut s, area.x, area.w, area.y + area.h.saturating_sub(2), [ez.tui.kit.sg("any key", pal.ink_bold()), ez.tui.kit.sg(" skip", pal.dim())])
 }
 

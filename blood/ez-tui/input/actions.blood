@@ -38,76 +38,54 @@ pub fn handle_screen_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
 
 /// Takes what is picked in a step of setup, and goes on to the next one.
 pub fn advance_onboarding(mut state: ez.tui.store.AppState) {
-    let step: ez.tui.screens.Step = ez.tui.screens.step_at(state.tab)
-    match step {
-        .Provider => { advance_provider(mut state); return },
+    if state.connect is .Some(_) { submit_field(mut state); return }
+    match ez.tui.store.SetupStep.at(state.tab) {
         .Look => {
-            let ls: Vec<ez.core.Look> = ez.tui.screens.looks()
-            state.look = ls[state.selected % ls.len()]
+            state.look = state.look_shown()
+            state.go_to_step(.Provider)
         },
-        .Model => {
-            let rows: Vec<ez.tui.screens.PickerRow> = ez.tui.screens.picker_rows(state)
-            let index: u64 = std.num.min(state.selected, rows.len())
-            if index > 0 && index - 1 < rows.len() {
-                match rows[index - 1].model {
-                    .Some(model) => apply_model_switch(mut state, model),
-                    .None => {},
-                }
-            }
+        .Provider => take_provider(mut state),
+        .Model => match state.picked_row() {
+            .Some(.Model(model)) | .Some(.Written(model)) => {
+                apply_model_switch(mut state, model)
+                state.go_to_step(.Permissions)
+            },
+            _ => {},
         },
         .Permissions => {
-            let all: Vec<ez.tui.ModeSpec> = ez.tui.modes()
-            state.view.mode = all[state.selected % all.len()].mode
-            state.default_mode = state.view.mode
+            let offered: Vec<ez.tui.ModeSpec> = state.setup_modes()
+            if offered.len() > 0 {
+                let picked: ez.core.PermissionMode = offered[std.num.min(state.selected, offered.len() - 1)].mode
+                state.default_mode = picked
+                state.view.mode = picked
+            }
+            state.go_to_step(.Ready)
         },
-        .Motion => {
-            let ms: Vec<ez.core.Motion> = ez.tui.screens.motions()
-            state.motion = ms[state.selected % ms.len()]
-        },
-        .Ready => {
-            state.onboarded = true
-            let settings: Vec<ez.core.Setting> = [
-                ez.core.Setting.Look { look: state.look },
-                ez.core.Setting.Model { model: state.view.model.clone() },
-                ez.core.Setting.Mode { mode: state.view.mode },
-                ez.core.Setting.Motion { motion: state.motion },
-                ez.core.Setting.Onboarded { done: true },
-            ]
-            state.push_action(ez.tui.store.UiAction.Save(settings))
-            let target: ez.tui.store.Screen = match state.setup_return { .Some(t) => { state.setup_return = .None; t }, .None => .Home }
-            state.return_to(target)
-            state.selected = 0
-            state.query = ""
-            return
-        },
+        .Ready => state.finish_setup(),
     }
-    open_setup_step(mut state, state.tab + 1)
+}
+
+priv fn take_provider(mut state: ez.tui.store.AppState) {
+    match state.picked_row() {
+        .Some(.Provider(name)) => {
+            if state.connected().contains(name.clone()) || state.takes_no_key(name.clone()) {
+                state.open_setup_model(name)
+            } else {
+                state.open_provider_form(name)
+            }
+        },
+        .Some(.NewServer) => state.open_new_server(),
+        .Some(.All) => {
+            state.pick.all = true
+            state.pick_first()
+        },
+        _ => {},
+    }
 }
 
 /// Opens a step of setup with the present choice picked.
 pub fn open_setup_step(mut state: ez.tui.store.AppState, step: u64) {
-    state.query = ""
-    let max_step: u64 = ez.tui.screens.steps().len() - 1
-    state.tab = std.num.min(step, max_step)
-    let current: ez.tui.screens.Step = ez.tui.screens.step_at(state.tab)
-    state.selected = match current {
-        .Provider => 0,
-        .Look => {
-            let ls: Vec<ez.core.Look> = ez.tui.screens.looks()
-            let at: u64 = 0
-            for i in 0..ls.len() { if ls[i] == state.look { at = i; break } }
-            at
-        },
-        .Model => 0,
-        .Permissions => ez.tui.index_of(state.default_mode),
-        .Motion => {
-            let ms: Vec<ez.core.Motion> = ez.tui.screens.motions()
-            let at: u64 = 0
-            for i in 0..ms.len() { if ms[i] == state.motion { at = i; break } }
-            at
-        },
-        .Ready => 0,
-    }
+    state.go_to_step(ez.tui.store.SetupStep.at(step))
 }
 
 /// The saved sessions that fit what is written in the search field.
@@ -188,65 +166,60 @@ priv fn save_setting(mut state: ez.tui.store.AppState, setting: ez.core.Setting)
 /// Picks the first row that fits the search in a list with one.
 pub fn pick_first_found(mut state: ez.tui.store.AppState) {
     if state.screen is .Login { state.pick_provider_row(.Login); return }
-    if state.screen is .Onboarding && ez.tui.screens.step_at(state.tab) is .Provider {
-        state.pick_provider_row(.Setup)
-        return
-    }
-    let before: u64 = if state.screen is .Models { 0 }
-        else if state.screen is .Onboarding && ez.tui.screens.step_at(state.tab) is .Model { 1 }
-        else { return }
-    if state.query.trim().is_empty() { state.selected = 0; return }
-    let written: str = ez.models.lower_ascii(state.query.trim())
-    let found: Vec<ez.models.ModelEntry> = state.models_found()
-    let same: u64 = 0
-    for i in 0..found.len() {
-        let key: str = found[i].provider.clone()
-        key.push("/")
-        key.push(found[i].id.clone())
-        if ez.models.lower_ascii(key) == written { same = i; break }
-    }
-    state.selected = before + same
+    if state.pick_place() is .Some(_) { state.pick_first() }
 }
 
 /// Takes the newest list of models.
 pub fn take_catalog(mut state: ez.tui.store.AppState, catalog: ez.models.Catalog) {
-    let picking: bool = state.screen is .Onboarding && ez.tui.screens.step_at(state.tab) is .Model
-    let rows: Vec<ez.tui.screens.PickerRow> = if picking { ez.tui.screens.picker_rows(state) } else { [] }
-    let picked: Option<ez.protocol.ModelId> = if state.selected > 0 && state.selected - 1 < rows.len() {
-        rows[state.selected - 1].model
-    } else { .None }
+    let longer: bool = catalog.providers.len() > state.catalog.providers.len()
+    let picked: Option<ez.tui.store.PickRow> = if state.pick.moved { state.picked_row() } else { .None }
     state.catalog = catalog.clone()
     state.keep_own_model()
-    match picked {
-        .None => {
-            if picking && rows.len() == 0 && !state.query.trim().is_empty() { pick_first_found(mut state) }
-        },
-        .Some(model) => {
-            let now: Vec<ez.tui.screens.PickerRow> = ez.tui.screens.picker_rows(state)
-            let at: Option<u64> = .None
-            for i in 0..now.len() {
-                if now[i].model is .Some(m) && m == model { at = .Some(i); break }
-            }
-            match at {
-                .Some(index) => state.selected = index + 1,
-                .None => pick_first_found(mut state),
-            }
-        },
+    if state.pick_place() is .Some(_) {
+        let lines: Vec<ez.tui.store.PickLine> = state.pick_lines()
+        let rs: Vec<ez.tui.store.PickRow> = ez.tui.store.pick_rows(lines.view_of())
+        match picked {
+            .Some(p) => {
+                let found: bool = false
+                for i in 0..rs.len() {
+                    if rs[i] == p { state.selected = i; found = true; break }
+                }
+                if !found { state.pick_first() }
+            },
+            .None => state.pick_first(),
+        }
+    }
+    if longer && (state.screen is .Onboarding || state.screen is .Models || state.screen is .Login) {
+        state.push_action(ez.tui.store.UiAction.RerunDoctor)
     }
 }
 
-/// Picks the model under the cursor and switches to it.
+/// Activates the highlighted row in the provider-grouped model picker.
 pub fn activate_model_selection(mut state: ez.tui.store.AppState) {
-    let rows: Vec<ez.tui.screens.PickerRow> = ez.tui.screens.picker_rows(state)
-    if state.selected < rows.len() {
-        match rows[state.selected].model {
-            .Some(model) => {
-                apply_model_switch(mut state, model)
-                state.query = ""
-                state.open_screen(.Session)
-            },
-            .None => {},
-        }
+    match state.picked_row() {
+        .Some(.Model(model)) | .Some(.Written(model)) => {
+            apply_model_switch(mut state, model)
+            state.query = ""
+            state.pick.provider = .None
+            state.open_screen(.Session)
+        },
+        .Some(.Provider(name)) => {
+            if state.connected().contains(name.clone()) || state.takes_no_key(name.clone()) {
+                state.pick_models_of(name)
+            } else {
+                state.pick.connecting = true
+                state.open_provider_form(name)
+            }
+        },
+        .Some(.NewServer) => {
+            state.pick.connecting = true
+            state.open_new_server()
+        },
+        .Some(.All) => {
+            state.pick.all = true
+            state.pick_first()
+        },
+        .None => {},
     }
 }
 

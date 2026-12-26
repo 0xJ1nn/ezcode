@@ -85,8 +85,11 @@ pub fn draw_prompt(mut s: ez.tui.kit.Surface, x: u64, bottom_y: u64, width: u64,
     } else if !flat {
         ez.tui.kit.fill(mut s, inner, pal.text().with_bg(fill_color))
     }
+    let sends: bool = state.view.is_busy() && !state.view.needs_you() && !home && !lines_blank(lay.wrapped.lines.view_of())
+    let foot_rect: ez.tui.kit.Rect = ez.tui.kit.Rect { x, y: y + h - 1, w: width, h: 1 }
     let in_prompt: bool = ez.tui.styles.bar_in_prompt(state.styles.bar)
-    draw_prompt_foot(mut s, edge, mut state, pal, in_prompt, below)
+    let kept: u64 = if sends { ez.tui.prompt.wrap.cells("  ⏎ queue   steer  steer now ") } else { 0 }
+    draw_prompt_foot(mut s, edge, mut state, pal, in_prompt, below, kept)
     let accent: ez.tui.kit.Txt = pal.acc()
     if inner.w > 0 && inner.h > 0 {
         let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y, 4, "ez ›", accent)
@@ -107,8 +110,8 @@ pub fn draw_prompt(mut s: ez.tui.kit.Surface, x: u64, bottom_y: u64, width: u64,
         }
     }
     ez.tui.kit.scrollbar(mut s, x + width.saturating_sub(1), y + 1, lay.view, lay.wrapped.lines.len(), lay.view, lay.off, pal)
-    if state.view.is_busy() && !state.view.needs_you() && !home && !lines_blank(lay.wrapped.lines.view_of()) {
-        draw_send(mut s, ez.tui.kit.Rect { x, y: y + h - 1, w: width, h: 1 }, mut state, pal)
+    if sends {
+        draw_send(mut s, foot_rect, mut state, pal)
     }
     ez.tui.prompt.slash.draw_slash(mut s, edge, mut state, pal)
     ez.tui.prompt.files.draw_files(mut s, edge, mut state, pal)
@@ -130,7 +133,7 @@ priv fn placeholder(state: ez.tui.store.AppState, home: bool) -> str {
     "type to add to the queue"
 }
 
-priv fn draw_prompt_foot(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, in_prompt: bool, below: u64) {
+priv fn draw_prompt_foot(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, in_prompt: bool, below: u64, kept: u64) {
     let foot_y: u64 = area.y + area.h.saturating_sub(1)
     let x: u64 = area.x
     let width: u64 = area.w
@@ -140,27 +143,35 @@ priv fn draw_prompt_foot(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut s
         text.push(" more")
         .Some(text)
     } else { .None }
+    let rest_w: u64 = match rest {
+        .Some(text) => ez.tui.prompt.wrap.cells(text) + 2,
+        .None => 0,
+    }
     if in_prompt {
         let ds: Vec<ez.tui.styles.Dial> = ez.tui.styles.dials(state)
+        let room: u64 = width.saturating_sub(std.num.max(kept, rest_w) + 5)
+        ez.tui.styles.fit_dials(mut ds, room, |items: [ez.tui.styles.Dial]| -> u64 {
+            let total: u64 = 0
+            for item in items { total += ez.tui.prompt.wrap.cells(item.label) + 3 }
+            total.saturating_sub(3)
+        })
         let segs: Vec<ez.tui.kit.Seg> = ez.tui.styles.dial_words(ds.clone(), " · ", pal)
         let cx: u64 = x + 3
         let _ = ez.tui.kit.put_str(mut s, x + 2, foot_y, 1, " ", pal.text())
         if width > 4 {
-            for item in segs {
+            for at in 0..segs.len() {
+                let item: ez.tui.kit.Seg = segs[at].clone()
                 let len: u64 = ez.tui.prompt.wrap.cells(item.text.clone())
-                if cx + len > x + width - 2 { break }
+                if cx + len + 2 > x + width { break }
                 let _ = ez.tui.kit.put_str(mut s, cx, foot_y, len, item.text.clone(), item.style)
-                for i in 0..ds.len() {
-                    if ds[i].label == item.text {
-                        let target: str = "bar:"
-                        target.push(ds[i].id.clone())
-                        state.add_hit(ez.tui.kit.Rect { x: cx, y: foot_y, w: len, h: 1 }, target)
-                        break
-                    }
+                if at % 2 == 0 && (at / 2) < ds.len() {
+                    let target: str = "bar:"
+                    target.push(ds[at / 2].id.clone())
+                    state.add_hit(ez.tui.kit.Rect { x: cx, y: foot_y, w: len, h: 1 }, target)
                 }
                 cx += len
             }
-            if cx < x + width - 2 { let _ = ez.tui.kit.put_str(mut s, cx, foot_y, 1, " ", pal.text()) }
+            if cx + 2 < x + width { let _ = ez.tui.kit.put_str(mut s, cx, foot_y, 1, " ", pal.text()) }
         }
         match rest {
             .Some(text) => {
