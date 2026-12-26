@@ -31,13 +31,35 @@ impl fmt::Display for NoKey {
 
 impl std::error::Error for NoKey {}
 
-/// The key of a provider, from the keychain or `env`. The keychain can first ask the user for its password, so
-/// this can take as long as they do.
-pub(crate) async fn find_key(provider: &str, configured: &Configured, env: &Environment) -> Option<String> {
-    let key_env = configured.key_env(provider);
+/// The variable to read a provider's key from: the user's own choice, else the list's when that is set and the
+/// provider's standard variables are not.
+pub(crate) fn key_variable_with(
+    provider: &str,
+    own: Option<&str>,
+    listed: Option<&str>,
+    env: &Environment,
+) -> Option<String> {
+    if let Some(name) = own {
+        return Some(name.to_owned());
+    }
+    if KeychainStore::key_in_env(provider, |name| env.get(name)).is_some() {
+        return None;
+    }
+    let set = |name: &&str| env.get(name).is_some_and(|key| !key.trim().is_empty());
+    listed.filter(set).map(str::to_owned)
+}
+
+/// The key of a provider, where `listed` is the variable its catalog entry names.
+pub(crate) async fn find_key_with(
+    provider: &str,
+    configured: &Configured,
+    listed: Option<&str>,
+    env: &Environment,
+) -> Option<String> {
+    let key_env = key_variable_with(provider, configured.key_env(provider), listed, env);
     let address = configured.address(provider).or_else(|| local_address(provider));
     let seldom_has_key = key_env.is_none() && address.is_some_and(is_here);
-    let (provider, key_env, env) = (provider.to_owned(), key_env.map(str::to_owned), env.clone());
+    let (provider, env) = (provider.to_owned(), env.clone());
     let (answer, asked) = oneshot::channel();
     // A thread of its own: a runtime waits for its blocking tasks when it ends, and nobody waits for this.
     std::thread::spawn(move || {
@@ -98,5 +120,36 @@ mod tests {
         let refused = required_key("acme", ApiFormat::Chat, "http://models.example/v1", key);
         let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
         assert!(said.contains("plain http") && said.contains("models.example"), "{said}");
+    }
+
+    #[test]
+    fn a_configured_variable_wins_over_the_list_and_standard_names() {
+        let env = |pairs: &[(&str, &str)]| {
+            Environment::from(
+                pairs
+                    .iter()
+                    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let own = env(&[("MY_KEY", "mine"), ("TOGETHER_API_KEY", "standard")]);
+        assert_eq!(
+            key_variable_with("togetherai", Some("MY_KEY"), Some("LISTED_API_KEY"), &own).as_deref(),
+            Some("MY_KEY")
+        );
+        let standard = env(&[("TOGETHER_API_KEY", "standard")]);
+        assert_eq!(
+            key_variable_with("togetherai", None, Some("LISTED_API_KEY"), &standard),
+            None
+        );
+        let listed = env(&[("ACME_KEY", "listed")]);
+        assert_eq!(
+            key_variable_with("acme", None, Some("ACME_KEY"), &listed).as_deref(),
+            Some("ACME_KEY")
+        );
+        assert_eq!(
+            key_variable_with("acme", None, Some("ACME_KEY"), &Environment::default()),
+            None
+        );
     }
 }

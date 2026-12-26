@@ -318,6 +318,8 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             provider: cfg.provider.clone(),
             id: cfg.model.clone(),
             label: cfg.model.clone(),
+            address: None,
+            format: None,
             context_window: cfg.context_window.unwrap_or(0),
             input_per_million: None,
             output_per_million: None,
