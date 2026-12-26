@@ -1,0 +1,24 @@
+             #%@%= |             IIIIT |
+           #@@@%#=:|           IIIIIITD|
+         +%@@@%#+= |         TIIIIIITT |
+        +@@@@%#+== |        TIIIIIITTT |
+       *@@@%#*++%+:|       TIIIIITTTITD|
+      +%%%##*=---: |      TIIIIITTDDDD |
+  +*=*%###*+=--    |  TTTTIIIITTTDD    |
+ +++++***+=--:     | TTTTTTTTTTDDD     |
++=====++=-+#-      |TTTTTTTTTDTID      |
+     ##**###=      |     AAATIIIT      |
+     +=- *#=:      |     AAA TITD      |
+          -:       |          DD       |
+             #%@%= |             IIIIT |
+           #@@@%#=:|           IIIIIITD|
+         +%@@@%#+= |         TIIIIIITT |
+        +@@@@%#+=- |        TIIIIIITTD |
+       *@@@%#*+--  |       TIIIIITTDD  |
+      +%%%##*=--   |      TIIIIITTDD   |
+  ++*#####*+=--    |  TTTIIIIITTTDD    |
+=*###****+*=-:     |TTIIITTTTTTTDD     |
+ ++++:++=*#=:      | TTTTDTTTTITD      |
+     ##*##+:       |     AAAIITD       |
+     +=-#=:        |     AAAITD        |
+     :  ::         |     A  DD         |

@@ -37,7 +37,7 @@ pub const PREFERENCES: &[Preference] = &[
     },
     Preference {
         name: "motion",
-        note: "calm stills the object on Home, off stills all",
+        note: "calm stills the scene on Home, off stills all",
         value: |state| match state.motion {
             Motion::Full => "Full",
             Motion::Calm => "Calm",

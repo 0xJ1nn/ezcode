@@ -25,7 +25,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-models` | 2 | Provider logins, the model catalog, streaming over the six API formats providers share, local models through Ollama and LM Studio | built |
 | `ez-core` | 2 | Sessions, the turn loop, permissions, config loading, checkpoints for rewind, the event bus | built |
 | `ez-tools` | 2 | `read`, `edit`, `write`, `shell` in a pty, `search`, `web`, `git`; each tool is one module with its schema and tests | built |
-| `ez-motion` | 3 | Loaders as pure frame functions | built |
+| `ez-motion` | 3 | Loaders and the scenes of Home as pure frame functions | built |
 | `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: sessions in tabs, panels, dialogs, mouse and keys | built |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | built |
 | `ez-bench` | 3 | The speed targets, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |

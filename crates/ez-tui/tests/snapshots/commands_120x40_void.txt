@@ -1,28 +1,28 @@
   ›ez   ~/checkout                                                                                                      
                                                                                                                         
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
+                                                       ..::::::::::...                                                  
+                                                  .:---=************+---::.                                             
+                                              .:--+*#%@@%#%%%%%%%%#%@%##*+--::.                                         
                       ╭─ commands ─────────────────────────────────────────────────── esc close ─╮                      
                       │   ▌type a command                                                        │                      
                       │                                                                          │                      
                       │ recent                                                                   ┃                      
                       │ › commands                                                           ^p  ┃                      
-                      │   rewind to a turn                                              esc esc  ┃                      
-                      │   switch model                                                    alt+p  ┃                      
-                      │                                                                          ┃                      
-                      │ session                                                                  ┃                      
-                      │   new session                                                        ^n  ┃                      
-                      │   sessions                                                           ^s  ┃                      
-                      │   find in session                                                    ^f  ┃                      
+                      │   rewind to a turn                                              esc esc  ┃.....                 
+                      │   switch model                                                    alt+p  ┃:::::::........       
+                      │                                                                          ┃--::::::..::..        
+                      │ session                                                                  ┃-:::::.::::..         
+                      │   new session                                                        ^n  ┃::::::::...           
+                      │   sessions                                                           ^s  ┃:::....               
+                      │   find in session                                                    ^f  ┃..                    
                       │   next tab                                                    alt+right  ┃                      
-                      │   previous tab                                                 alt+left  ┃                      
-                      │   close tab                                                       alt+w  ┃                      
-                      │   compact context                                                 alt+c  ┃                      
-                      │   review changes                                                  alt+v  ┃                      
-                      │   commit                                                          alt+k  ┃                      
-                      │   cycle mode                                                  shift+tab  ┃                      
-                      │   ask mode                                                               ┃                      
+                    .:│   previous tab                                                 alt+left  ┃                      
+               ..:-=+#│   close tab                                                       alt+w  ┃                      
+            .::-=+**##│   compact context                                                 alt+c  ┃                      
+        ..:::-=+**++*#│   review changes                                                  alt+v  ┃                      
+      ..::--::-=======│   commit                                                          alt+k  ┃                      
+       ..:::::::::::::│   cycle mode                                                  shift+tab  ┃                      
+            ..........│   ask mode                                                               ┃                      
                       │   build mode                                                             │                      
                       │   auto mode                                                              │                      
                       │   bypass mode                                                            │                      

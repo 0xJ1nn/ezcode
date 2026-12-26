@@ -1,0 +1,24 @@
+ esult<P           | IIIIIIT           |
+   thinkfi         |   TIIIIIT         |
+     ne())?;       |     TIIIIIA       |
+       e=>brea     |       AAAAAAA     |
+         n());le   |         TIIIIIT   |
+           e?);}wh |           TIIIITT |
+          read";}i |          TITTTTTT |
+        pit"carg   |        TITTTTTT   |
+      sts));}i     |      AAAAAAAA     |
+    rt().awa       |    TTTTTTTA       |
+  6);//nev         |  TTTTTTTT         |
+lf.draw(           |TTTTTTTT           |
+nbuild(&m          |TIIIIIITD          |
+  lf.lead.p        |  AAAAAAAAA        |
+    n.steps()      |    AAIIIIITD      |
+      :Edit(pat    |      TIIIIIITD    |
+        ("main")?  |        TIIIIIITD  |
+          tream.nex|          TTIIIIITD|
+          typeArgs |          TTIIIITT |
+        pace&&gi   |        TTTTTTTD   |
+      )>0{retu     |      TTTTTTTD     |
+    :open(".       |    ATTTTTTT       |
+  uration=         |  TAAAAAAA         |
+.retain(           |DTTTTTTD           |
