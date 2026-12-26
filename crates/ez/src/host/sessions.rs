@@ -151,6 +151,7 @@ impl Host {
             session_id,
             message,
             retryable: false,
+            retry_after_ms: None,
         };
         self.send(window, UiUpdate::Event(error));
         let written = match action {
