@@ -116,7 +116,8 @@ pub(crate) fn give_back(message: &mut Value, kept: Option<&Value>, model: &str, 
         }
     }
     let lower = model.to_ascii_lowercase();
-    let requires = compat.requires_reasoning_content || lower.contains("deepseek") || lower.contains("kimi");
+    let requires = compat.reasoning_fields
+        && (compat.requires_reasoning_content || lower.contains("deepseek") || lower.contains("kimi"));
     // DeepSeek and Kimi refuse a conversation with tools in which a reply has none.
     if requires && message.get(TEXT).is_none() {
         message[TEXT] = json!("");
@@ -182,6 +183,9 @@ mod tests {
         let mut other = json!({ "role": "assistant" });
         give_back(&mut other, None, "gpt-5.6", &Compat::for_chat("x", ""));
         assert!(other.get("reasoning_content").is_none());
+        let mut groq = json!({ "role": "assistant" });
+        give_back(&mut groq, None, "deepseek-r1-distill", &Compat::for_chat("groq", ""));
+        assert!(groq.get("reasoning_content").is_none());
     }
 
     #[test]
