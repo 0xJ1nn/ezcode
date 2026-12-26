@@ -16,6 +16,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Model discovery from a configured server uses its API format and auth headers, lists Anthropic and Gemini models with their paths and response shapes, and skips Bedrock; a failed list refresh keeps the old catalog and waits before retrying. (#295)
 - The saved model list moves to `catalog-6.json`, so an older cached list with removed models is fetched again.
 - Match each provider's request and reply format: reasoning and effort fields, output-limit fields, stream usage, developer role, tool-call ids, reasoning replay, Gemini stop reasons and Responses completion output all map to what the provider expects. Amazon Bedrock uses a bearer token only, not AWS SigV4. (#296)
+- Every tool schema declares a top-level object type, so providers that validate function parameters accept action-based tools such as git and web. (#303)
 - Every provider request identifies ezCODE in its `User-Agent` and carries the provider's documented app attribution and conversation headers. OpenCode and other session-aware providers receive a stable header per conversation, so OpenCode Go accepts your requests and prompt caches stay on one backend.
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
 - While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
