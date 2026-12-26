@@ -31,5 +31,7 @@ fn every_tool_schema_is_an_object() {
 
     for (name, schema) in tools {
         assert_eq!(schema["type"], "object", "{name}: {schema}");
+        assert!(schema.get("oneOf").is_none(), "{name}: {schema}");
+        assert!(schema.get("anyOf").is_none(), "{name}: {schema}");
     }
 }

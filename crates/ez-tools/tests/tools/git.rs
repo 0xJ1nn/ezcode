@@ -2,7 +2,7 @@
 
 use crate::support::{TempDir, assert_error, context, output};
 use ez_tools::{GitTool, Tool};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::path::Path;
 use std::process::Command;
 
@@ -88,7 +88,13 @@ async fn refuses_flag_injection_and_parent_paths() {
 #[test]
 fn the_schema_describes_the_action_variants() {
     let schema = GitTool.input_schema();
-    assert!(matches!(schema.get("oneOf"), Some(Value::Array(_))), "{schema}");
+    assert_eq!(schema["type"], "object", "{schema}");
+    assert!(schema.get("oneOf").is_none(), "{schema}");
+    assert_eq!(
+        schema["properties"]["action"]["enum"],
+        json!(["status", "diff", "log", "show", "branch", "add", "commit"]),
+        "{schema}"
+    );
 }
 
 #[cfg(unix)]
