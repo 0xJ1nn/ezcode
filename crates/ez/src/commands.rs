@@ -82,6 +82,7 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
         if has_keychain { "pass" } else { "warn" },
         match keychain {
             Ok(_) if cfg!(target_os = "macos") => "macOS keychain".to_owned(),
+            Ok(_) if cfg!(target_os = "windows") => "Windows Credential Manager".to_owned(),
             Ok(_) => "OS keychain".to_owned(),
             Err(ez_core::SecretError::Backend { message, .. }) => message,
         },

@@ -7,6 +7,8 @@ mod macos;
 #[cfg(any(target_os = "macos", test))]
 mod places;
 mod proxy;
+#[cfg(windows)]
+pub mod win_cred;
 
 pub use proxy::{AskSite, Proxy};
 
