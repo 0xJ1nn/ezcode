@@ -120,22 +120,7 @@ pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
     asks || is_denied(rules, "read", path)
 }
 
-/// Names of files that hold keys and passwords, for the sandbox. It takes patterns, so the ones to copy, such as
-/// `.env.example`, are not among them.
-const SECRET_PATTERNS: [&str; 10] = [
-    ".env",
-    ".env.local",
-    ".env.*.local",
-    ".env.development",
-    ".env.production",
-    ".env.staging",
-    ".netrc",
-    "id_rsa",
-    "id_ecdsa",
-    "id_ed25519",
-];
-
-/// Names of files that hold keys and passwords, for the file tools.
+/// Names of files that hold keys and passwords, for the read tool and the sandbox.
 const SECRET_NAMES: [&str; 6] = [".env", ".env.*", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"];
 
 /// Names of files with keys that builds and tests work with. Only the file tools ask about them.
@@ -152,14 +137,49 @@ const ASKED_NAMES: [&str; 7] = [
 /// Names of `.env` files that hold no values and stay readable.
 const COPY_NAMES: [&str; 4] = [".env*.example", ".env*.sample", ".env*.template", ".env*.dist"];
 
-/// The files a fenced command cannot open, as patterns from the project's root.
-pub fn closed_patterns(rules: &PermissionRules) -> Vec<String> {
-    let secrets = SECRET_PATTERNS.iter().filter(|name| !is_allowed(rules, "read", name));
-    let secrets = secrets.flat_map(|name| [(*name).to_owned(), format!("*/{name}")]);
-    // A deny rule may be about a command. As a file it then matches nothing.
-    secrets
-        .chain(rules.deny.iter().filter(|rule| *rule != "*").cloned())
-        .collect()
+/// Patterns a fenced command works from: secret names, copies, allowed paths and deny rules.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ClosedPatterns {
+    /// Names of secret files, at the project root and in every folder.
+    pub secrets: Vec<String>,
+    /// Names of files that stay readable, such as templates.
+    pub copies: Vec<String>,
+    /// Paths from the project root that an allow rule keeps readable.
+    pub allowed: Vec<String>,
+    /// Patterns for paths a deny rule keeps closed.
+    pub denied: Vec<String>,
+}
+
+/// The files and rules a fenced command applies, as patterns from the project's root.
+pub fn closed_patterns(rules: &PermissionRules) -> ClosedPatterns {
+    let allowed: Vec<String> = rules
+        .allow
+        .iter()
+        .map(|rule| rule.strip_prefix("read ").unwrap_or(rule).to_owned())
+        .collect();
+    let mut denied = Vec::new();
+    for rule in &rules.deny {
+        if rule != "*" && !denied.contains(rule) {
+            denied.push(rule.clone());
+        }
+        if let Some(rest) = rule.strip_prefix("read ")
+            && !denied.iter().any(|seen| seen == rest)
+        {
+            denied.push(rest.to_owned());
+        }
+    }
+    let closed = rules.mode == PermissionMode::Bypass || allowed.iter().any(|rule| rule == "*");
+    let secrets = if closed {
+        Vec::new()
+    } else {
+        SECRET_NAMES.iter().map(|name| (*name).to_owned()).collect()
+    };
+    ClosedPatterns {
+        secrets,
+        copies: COPY_NAMES.iter().map(|name| (*name).to_owned()).collect(),
+        allowed,
+        denied,
+    }
 }
 
 /// True for a file that is there to hold keys and passwords, going by its name.

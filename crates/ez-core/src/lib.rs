@@ -53,7 +53,9 @@ pub use config::{
 pub use controls::Controls;
 pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};
-pub use permissions::{CallCheck, Decision, check_permission, closed_patterns, holds_secrets, is_closed};
+pub use permissions::{
+    CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_closed,
+};
 pub use provider_config::{ProviderConfig, ProviderModelConfig};
 pub use question::Question;
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
