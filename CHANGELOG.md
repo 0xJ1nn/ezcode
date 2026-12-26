@@ -107,6 +107,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - On Windows, permission rules compare paths with either slash and without case, and treat a trailing dot, an alternate data stream or a short name as the same file. (#318)
 - On Windows, settings, sessions, the model list and instruction files are found under the user profile when `HOME` is not set. (#320)
 - On Windows, saved provider keys are stored in Windows Credential Manager. (#319)
+- On Windows, copying text and pasting images use the system clipboard, links open in the default browser, and the clock uses the local time zone. (#321)
 
 ### Tools
 

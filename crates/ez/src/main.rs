@@ -380,6 +380,12 @@ fn has_terminal() -> bool {
 }
 
 /// Seconds the local time is ahead of UTC, as the system's own `date` knows it.
+#[cfg(windows)]
+fn utc_offset() -> i64 {
+    ez_sandbox::win_time::utc_offset_seconds()
+}
+
+#[cfg(not(windows))]
 fn utc_offset() -> i64 {
     let output = std::process::Command::new("date").arg("+%z").output();
     let zone = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());

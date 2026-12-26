@@ -333,6 +333,8 @@ fn keep_private(dir: &Path) {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let _ = ez_sandbox::win_acl::restrict_to_current_user(dir);
+    #[cfg(not(any(unix, windows)))]
     let _ = dir;
 }

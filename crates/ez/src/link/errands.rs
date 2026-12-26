@@ -34,10 +34,16 @@ pub(super) fn ask_about(provider: &str, key: &str, configured: &Configured) -> K
 
 /// Opens a page in the user's browser, or says where it is when there is none here.
 pub(super) fn open_page(page: &str, updates: &Updates) {
-    let tool = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let (tool, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
+        ("open", vec![page])
+    } else if cfg!(windows) {
+        ("rundll32.exe", vec!["url.dll,FileProtocolHandler", page])
+    } else {
+        ("xdg-open", vec![page])
+    };
     let mut opener = Command::new(tool);
     opener
-        .arg(page)
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

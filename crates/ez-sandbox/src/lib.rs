@@ -8,7 +8,11 @@ mod macos;
 mod places;
 mod proxy;
 #[cfg(windows)]
+pub mod win_acl;
+#[cfg(windows)]
 pub mod win_cred;
+#[cfg(windows)]
+pub mod win_time;
 
 pub use proxy::{AskSite, Proxy};
 
