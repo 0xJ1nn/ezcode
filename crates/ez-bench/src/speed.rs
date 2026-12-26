@@ -190,7 +190,7 @@ impl Home {
             json!({"onboarded": true, "provider": "lab", "model": "lab-1", "base_url": "http://127.0.0.1:9/v1"});
         std::fs::write(root.join("config/ezcode/config.jsonc"), config.to_string())?;
         let catalog = json!({"models": models(), "providers": []});
-        std::fs::write(root.join("cache/ezcode/catalog-5.json"), catalog.to_string())?;
+        std::fs::write(root.join("cache/ezcode/catalog-6.json"), catalog.to_string())?;
         std::fs::write(
             root.join(format!("state/ezcode/sessions/{SESSION}.jsonl")),
             long_session(&root.join("work"))?,
