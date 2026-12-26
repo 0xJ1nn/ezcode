@@ -27,6 +27,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
+- The prompt box shows how hard the model thinks and which provider it comes from, on every page. Click the effort for the next level, and the provider for the list of models. (#314)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
 - A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
 - A provider's `Retry-After` header sets how long `ez` waits before trying again, within the bounded retries. Usage, plan, subscription, quota, credit, balance and billing limits end the turn as a permanent plan or quota problem instead of retrying, including HTTP 402 and quota-worded 403 refusals.
@@ -107,6 +108,10 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Hidden or reordering characters from replies, tool output and diffs no longer reach the terminal.
 - Commands in the sandbox cannot open files that hold secrets, such as `.env`, `.netrc` and SSH keys. Templates such as `.env.example` and files an allow rule names stay readable. (#276)
 - A project's configuration can lower the permission mode, not raise it.
+- On Windows, permission rules compare paths with either slash and without case, and treat a trailing dot, an alternate data stream or a short name as the same file. (#318)
+- On Windows, settings, sessions, the model list and instruction files are found under the user profile when `HOME` is not set. (#320)
+- On Windows, saved provider keys are stored in Windows Credential Manager. (#319)
+- On Windows, copying text and pasting images use the system clipboard, links open in the default browser, and the clock uses the local time zone. (#321)
 
 ### Tools
 
@@ -125,7 +130,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 ### The terminal
 
 - A full-screen interface with mouse support, in dark, light, mono and your terminal's own 16 colours. (#170, #172, #176, #252)
-- Home and a new session show one of 51 moving pictures, another one each time you open `ez`, as large as the window allows and in the colours of your look. With `motion` set to `calm` or `off` it stands still. In a window under 34 rows, Home lists three sessions instead of six.
+- Home and a new session show one of four moving pictures, picked at random each time you open `ez`: a black hole, the prompt sign filled with code, a starship or a ringed planet. It is drawn as large as the window allows and in the colours of your look. With `motion` set to `calm` or `off` it stands still. In a window under 34 rows, Home lists three sessions instead of six.
 - Tabs, the bottom bar, tokens, tool calls and thinking each come in several styles, in `/settings`. (#164)
 - Replies and questions carry no name while a session has one member. (#253)
 - A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)

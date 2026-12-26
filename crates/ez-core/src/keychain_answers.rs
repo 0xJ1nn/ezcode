@@ -1,5 +1,6 @@
 //! What the exit codes and messages of the keychain programs mean.
 
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 use crate::secrets::SecretError;
 
 /// Says what to do when the program that talks to the keyring cannot be started.

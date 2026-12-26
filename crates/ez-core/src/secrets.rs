@@ -1,6 +1,7 @@
-//! Secret storage backed by the OS keychain (macOS Keychain or Linux secret-tool).
+//! Secret storage backed by the OS keychain (macOS Keychain, Linux secret-tool or Windows Credential Manager).
 
 use std::collections::BTreeMap;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,7 +66,7 @@ impl SecretStore for MemoryStore {
     }
 }
 
-/// OS keychain store using `/usr/bin/security` on macOS and `secret-tool` on Linux.
+/// OS keychain store using `/usr/bin/security` on macOS, `secret-tool` on Linux and Windows Credential Manager on Windows.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeychainStore;
 
@@ -175,7 +176,14 @@ impl SecretStore for KeychainStore {
             let value = String::from_utf8_lossy(&output.stdout).trim_end().to_owned();
             Ok(Some(value).filter(|v| !v.is_empty()))
         }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(target_os = "windows")]
+        {
+            ez_sandbox::win_cred::read(&format!("{SERVICE_NAME}:{account}")).map_err(|message| SecretError::Backend {
+                account: account.to_owned(),
+                message,
+            })
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
         {
             let _ = account;
             Ok(None)
@@ -240,7 +248,18 @@ impl SecretStore for KeychainStore {
             })?;
             store_result(account, written.unwrap_or(Ok(())), &output)
         }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(target_os = "windows")]
+        {
+            let failed = |message: String| SecretError::Backend {
+                account: account.to_owned(),
+                message,
+            };
+            if account.contains('\n') || secret.contains('\n') {
+                return Err(failed("a key is one line".to_owned()));
+            }
+            ez_sandbox::win_cred::write(&format!("{SERVICE_NAME}:{account}"), SERVICE_NAME, secret).map_err(failed)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
         {
             let _ = (account, secret);
             Err(SecretError::Backend {
@@ -282,7 +301,14 @@ impl SecretStore for KeychainStore {
             }
             Ok(())
         }
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        #[cfg(target_os = "windows")]
+        {
+            ez_sandbox::win_cred::delete(&format!("{SERVICE_NAME}:{account}")).map_err(|message| SecretError::Backend {
+                account: account.to_owned(),
+                message,
+            })
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
         {
             let _ = account;
             Ok(())
@@ -301,5 +327,25 @@ mod tests {
         assert!(matches!(refused, Err(SecretError::Backend { .. })));
         assert!(check_account("-provider").is_err());
         assert!(check_account("provider").is_ok());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_key_round_trips_through_windows_credential_manager() {
+        let account = format!("__ez_test_{}", std::process::id());
+        assert!(KeychainStore.delete(&account).is_ok());
+        assert!(KeychainStore.get(&account).is_ok_and(|value| value.is_none()));
+        assert!(KeychainStore.set(&account, "test-secret").is_ok());
+        assert!(
+            KeychainStore
+                .get(&account)
+                .is_ok_and(|value| value.as_deref() == Some("test-secret"))
+        );
+        assert!(KeychainStore.delete(&account).is_ok());
+        assert!(KeychainStore.get(&account).is_ok_and(|value| value.is_none()));
+        assert!(matches!(
+            KeychainStore.set(&format!("{account}\n"), "test-secret"),
+            Err(SecretError::Backend { .. })
+        ));
     }
 }

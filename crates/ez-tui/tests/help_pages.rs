@@ -243,33 +243,28 @@ fn doctor_scrolls_to_providers_and_about_at_80x24() {
 }
 
 #[test]
-fn loaders_reach_bar_and_decode_with_arrows() {
+fn arrows_reach_every_loader() {
     let mut state = session();
     state.screen = Screen::Loaders;
     state.selected = 0;
     let wide = text(&mut state, 120, 40);
-    assert!(wide.contains("Torus") && wide.contains("Crew"), "{wide}");
-    assert!(!wide.contains("Bar") && !wide.contains("Decode"), "{wide}");
-    press(&mut state, KeyCode::Down);
-    press(&mut state, KeyCode::Down);
-    assert_eq!(state.selected, 6);
-    let reached = text(&mut state, 120, 40);
-    assert!(reached.contains("Bar") && reached.contains("Decode"), "{reached}");
+    for label in ["3 loaders", "Torus", "Raised cube", "Braille"] {
+        assert!(wide.contains(label), "missing {label}: {wide}");
+    }
+    for selected in [1, 2, 2] {
+        press(&mut state, KeyCode::Right);
+        assert_eq!(state.selected, selected);
+    }
     press(&mut state, KeyCode::Left);
-    assert_eq!(state.selected, 5);
-    assert!(text(&mut state, 120, 40).contains("Braille"));
-    press(&mut state, KeyCode::Right);
-    assert_eq!(state.selected, 6);
+    assert_eq!(state.selected, 1);
 
     state.selected = 0;
     let narrow = text(&mut state, 80, 24);
-    assert!(narrow.contains("Torus"), "{narrow}");
-    for _ in 0..3 {
-        press(&mut state, KeyCode::Down);
-    }
-    assert_eq!(state.selected, 6);
+    assert!(narrow.contains("Torus") && !narrow.contains("Braille"), "{narrow}");
+    press(&mut state, KeyCode::Down);
+    assert_eq!(state.selected, 2);
     let reached = text(&mut state, 80, 24);
-    assert!(reached.contains("Bar") && reached.contains("Decode"), "{reached}");
+    assert!(reached.contains("Braille"), "{reached}");
 }
 
 fn saved(id: &str, title: &str) -> SavedSession {

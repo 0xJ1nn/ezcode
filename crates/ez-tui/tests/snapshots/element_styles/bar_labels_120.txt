@@ -1,4 +1,4 @@
                                                                                                                         
-  mode     model                                                                                                        
-  Build    glm-4.6                                                                                                      
+  mode     model      effort    provider                                                                                
+  Build    glm-4.6    medium    Zhipu AI                                                                                
                                                                                                                         

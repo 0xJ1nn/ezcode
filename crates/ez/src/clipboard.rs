@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(unix)]
 const TOOLS: [(&str, &[&str]); 3] = [
     ("pbcopy", &[]),
     ("wl-copy", &[]),
@@ -14,29 +15,56 @@ const TOOLS: [(&str, &[&str]); 3] = [
 
 /// Copies `text` with the first tool that is installed.
 pub(crate) fn copy(text: &str) {
-    for (tool, args) in TOOLS {
-        let mut copier = Command::new(tool);
-        copier
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        // On X11 the tool stays to hold what was copied. The end of a terminal ends the whole group of ez.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut copier, 0);
-        let Ok(mut child) = copier.spawn() else {
-            continue;
-        };
-        if let Some(mut input) = child.stdin.take() {
-            let _ = input.write_all(text.as_bytes());
-        }
-        if child.wait().is_ok_and(|status| status.success()) {
-            return;
+    #[cfg(windows)]
+    {
+        copy_windows(text);
+    }
+    #[cfg(unix)]
+    {
+        for (tool, args) in TOOLS {
+            let mut copier = Command::new(tool);
+            copier
+                .args(args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            // On X11 the tool stays to hold what was copied. The end of a terminal ends the whole group of ez.
+            std::os::unix::process::CommandExt::process_group(&mut copier, 0);
+            let Ok(mut child) = copier.spawn() else {
+                continue;
+            };
+            if let Some(mut input) = child.stdin.take() {
+                let _ = input.write_all(text.as_bytes());
+            }
+            if child.wait().is_ok_and(|status| status.success()) {
+                return;
+            }
         }
     }
+    #[cfg(not(any(unix, windows)))]
+    let _ = text;
+}
+
+#[cfg(windows)]
+fn copy_windows(text: &str) {
+    const SCRIPT: &str = "$t=[Console]::In.ReadToEnd(); Set-Clipboard -Value $t";
+    let Ok(mut child) = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    if let Some(mut input) = child.stdin.take() {
+        let _ = input.write_all(text.as_bytes());
+    }
+    let _ = child.wait();
 }
 
 /// Writes the image to the file it is given.
+#[cfg(unix)]
 const SAVE_PNG: &str = "on run argv
 set pngData to the clipboard as «class PNGf»
 set out to open for access (POSIX file (item 1 of argv)) with write permission
@@ -45,6 +73,7 @@ close access out
 end run";
 
 /// The tools that print the image instead.
+#[cfg(unix)]
 const PRINT_PNG: [(&str, &[&str]); 2] = [
     ("wl-paste", &["--type", "image/png"]),
     ("xclip", &["-selection", "clipboard", "-t", "image/png", "-o"]),
@@ -65,22 +94,44 @@ fn write_image(path: &Path) -> bool {
     let Some(file) = private_file(path) else {
         return false;
     };
-    let mut osascript = Command::new("osascript");
-    osascript.args(["-e", SAVE_PNG]).arg(path).stdout(Stdio::null());
-    let mut tools = vec![osascript];
-    for (tool, args) in PRINT_PNG {
-        let Ok(out) = file.try_clone() else {
-            return false;
-        };
-        let mut printer = Command::new(tool);
-        printer.args(args).stdout(out);
-        tools.push(printer);
+    #[cfg(unix)]
+    {
+        let mut osascript = Command::new("osascript");
+        osascript.args(["-e", SAVE_PNG]).arg(path).stdout(Stdio::null());
+        let mut tools = vec![osascript];
+        for (tool, args) in PRINT_PNG {
+            let Ok(out) = file.try_clone() else {
+                return false;
+            };
+            let mut printer = Command::new(tool);
+            printer.args(args).stdout(out);
+            tools.push(printer);
+        }
+        let saves = |tool: &mut Command| tool.stdin(Stdio::null()).stderr(Stdio::null()).status();
+        let saved = tools
+            .iter_mut()
+            .any(|tool| saves(tool).is_ok_and(|status| status.success()));
+        saved && file.metadata().is_ok_and(|data| data.len() > 0)
     }
-    let saves = |tool: &mut Command| tool.stdin(Stdio::null()).stderr(Stdio::null()).status();
-    let saved = tools
-        .iter_mut()
-        .any(|tool| saves(tool).is_ok_and(|status| status.success()));
-    saved && file.metadata().is_ok_and(|data| data.len() > 0)
+    #[cfg(windows)]
+    {
+        let _ = file;
+        const SCRIPT: &str = "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $img=[System.Windows.Forms.Clipboard]::GetImage(); if ($null -eq $img) { exit 1 }; $img.Save($env:EZ_CLIPBOARD_PNG,[System.Drawing.Imaging.ImageFormat]::Png)";
+        let saved = Command::new("powershell.exe")
+            .args(["-STA", "-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+            .env("EZ_CLIPBOARD_PNG", path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        saved && std::fs::metadata(path).is_ok_and(|data| data.len() > 0)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (path, file);
+        false
+    }
 }
 
 /// A new file that only the user can read, since the clipboard is private.

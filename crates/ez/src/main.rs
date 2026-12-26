@@ -218,8 +218,16 @@ fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn run_server(_: ServerAction) -> anyhow::Result<()> {
-    anyhow::bail!("there is no background server on this system yet; sessions run while ez is open")
+fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
+    match wanted {
+        ServerAction::Run => {
+            anyhow::bail!("there is no background server on this system yet; sessions run while ez is open")
+        }
+        ServerAction::Status | ServerAction::Stop => {
+            output::line("the background server is not running")?;
+            Ok(())
+        }
+    }
 }
 
 /// Tells the user what a project asked for and did not get.
@@ -372,6 +380,12 @@ fn has_terminal() -> bool {
 }
 
 /// Seconds the local time is ahead of UTC, as the system's own `date` knows it.
+#[cfg(windows)]
+fn utc_offset() -> i64 {
+    ez_sandbox::win_time::utc_offset_seconds()
+}
+
+#[cfg(not(windows))]
 fn utc_offset() -> i64 {
     let output = std::process::Command::new("date").arg("+%z").output();
     let zone = output.map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());

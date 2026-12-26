@@ -27,4 +27,4 @@
  │ ○ Auto           no questions, sandboxed and checked         │                                   
  │ ● Bypass         no questions, no sandbox, no checks         │                                   
  ╰──────────────────────────────────────────────────────────────╯                                   
-  Bypass ▾   scripted ▾                                                         / commands   ? help 
+  Bypass ▾   scripted ▾   fake ▾                                                / commands   ? help 

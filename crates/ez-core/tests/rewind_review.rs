@@ -2,7 +2,10 @@
 
 use std::path::PathBuf;
 
-use ez_core::{CheckpointStore, ToolExecutor};
+use ez_core::CheckpointStore;
+#[cfg(unix)]
+use ez_core::ToolExecutor;
+#[cfg(unix)]
 use serde_json::json;
 
 struct Place(PathBuf);
@@ -28,6 +31,7 @@ impl Place {
         self.0.join("files")
     }
 
+    #[cfg(unix)]
     fn file(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.root().join(name)).ok()
     }
@@ -258,8 +262,10 @@ fn a_created_file_that_is_already_gone_is_put_back() {
     assert!(store.turns().is_empty());
 }
 
+#[cfg(unix)]
 struct Writer;
 
+#[cfg(unix)]
 impl ToolExecutor for Writer {
     fn specs(&self) -> Vec<ez_models::ToolSpec> {
         Vec::new()

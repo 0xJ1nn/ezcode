@@ -2,11 +2,17 @@
 
 use std::path::PathBuf;
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 mod macos;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 mod places;
 mod proxy;
+#[cfg(windows)]
+pub mod win_acl;
+#[cfg(windows)]
+pub mod win_cred;
+#[cfg(windows)]
+pub mod win_time;
 
 pub use proxy::{AskSite, Proxy};
 

@@ -16,6 +16,7 @@ pub mod compat;
 pub mod effort;
 pub mod gemini;
 mod gemini_request;
+pub mod home;
 mod http;
 mod identity;
 mod image;
