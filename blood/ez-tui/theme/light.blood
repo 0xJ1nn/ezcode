@@ -1,0 +1,38 @@
+/// Light: brand hues mixed into the canvas, so a look still repaints all of it.
+namespace ez.tui.theme
+
+/// Whether this look has light.
+pub fn Palette.is_lit(p: Palette) -> bool {
+    p.look is .Void || p.look is .Paper
+}
+
+/// A hue at strength `k`, 0 to 1, on the canvas.
+pub fn Palette.glow(p: Palette, hue: Hue, k: f32) -> tui.Color {
+    let kk: f32 = if p.look is .Paper { k * 0.75 } else { k }
+    mix(p.bg, p.hue_color(hue), kk)
+}
+
+/// The hue as a small label: its own light under its own bright letters.
+pub fn Palette.badge(p: Palette, hue: Hue, k: f32, plain: ez.tui.kit.Txt) -> ez.tui.kit.Txt {
+    if p.is_lit() {
+        p.fg(p.hue_color(hue)).with_bg(p.glow(hue, k)).bold()
+    } else {
+        plain
+    }
+}
+
+/// The name of a pane, set into its edge.
+pub fn Palette.name_tab(p: Palette, hue: Hue) -> ez.tui.kit.Txt {
+    let fg: tui.Color = mix(p.hue_color(hue), p.c_ink, 0.35)
+    ez.tui.kit.Txt { fg, bg: p.glow(hue, 0.34) }.bold()
+}
+
+/// The surface of a keycap.
+pub fn Palette.cap(p: Palette) -> tui.Color {
+    if p.is_lit() { p.glow(.Acc, 0.3) } else { p.s3 }
+}
+
+/// The canvas, for clearing cells before drawing on them.
+pub fn Palette.canvas(p: Palette) -> ez.tui.kit.Txt {
+    ez.tui.kit.Txt { fg: p.c_ink, bg: p.bg }
+}

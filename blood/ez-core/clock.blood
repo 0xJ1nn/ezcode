@@ -1,0 +1,68 @@
+/// Timestamps and session identifiers.
+namespace ez.core
+
+/// A session id no other session has: the second, the process and a count, since one process opens several.
+pub fn new_session_id() -> str needs { std.sys.Clock, std.sys.Process } {
+    let count = std.sync.next_unique_id() - 1u64
+    let secs = unix_secs()
+    let pid = std.sys.Process.pid()
+    "s-$secs-$pid-$count"
+}
+
+/// Current Unix timestamp in seconds.
+pub fn unix_secs() -> u64 needs { std.sys.Clock } {
+    let ns = std.time.wall_ns()
+    if ns <= 0i64 { return 0u64 }
+    ns.to_u64() / 1_000_000_000u64
+}
+
+/// Formats the current UTC Unix timestamp as an RFC 3339-compatible string.
+pub fn rfc3339_now() -> str needs { std.sys.Clock } {
+    format_rfc3339(unix_secs())
+}
+
+/// Formats seconds since the Unix epoch as YYYY-MM-DDTHH:MM:SSZ.
+pub fn format_rfc3339(secs: u64) -> str {
+    let days = (secs / 86_400u64).to_i64()
+    let tod = secs % 86_400u64
+    let (year, month, day) = civil_from_days(days)
+    let hour = tod / 3600u64
+    let minute = (tod % 3600u64) / 60u64
+    let second = tod % 60u64
+    let text = ""
+    push_padded(mut text, year.to_u64(), 4u64)
+    text.push("-")
+    push_padded(mut text, month, 2u64)
+    text.push("-")
+    push_padded(mut text, day, 2u64)
+    text.push("T")
+    push_padded(mut text, hour, 2u64)
+    text.push(":")
+    push_padded(mut text, minute, 2u64)
+    text.push(":")
+    push_padded(mut text, second, 2u64)
+    text.push("Z")
+    text
+}
+
+priv fn push_padded(mut out: str, value: u64, width: u64) {
+    let digits = ""
+    std.text.push_u64(mut digits, value)
+    let pad = if digits.len() < width { width - digits.len() } else { 0u64 }
+    for _ in 0..pad { out.push("0") }
+    out.push(digits)
+}
+
+priv fn civil_from_days(day_number: i64) -> (i64, u64, u64) {
+    let z = day_number + 719_468i64
+    let era = if z >= 0i64 { z } else { z - 146_096i64 } / 146_097i64
+    let doe = (z - era * 146_097i64).to_u64()
+    let yoe = (doe - doe / 1460u64 + doe / 36524u64 - doe / 146_096u64) / 365u64
+    let y = yoe.to_i64() + era * 400i64
+    let doy = doe - (365u64 * yoe + yoe / 4u64 - yoe / 100u64)
+    let mp = (5u64 * doy + 2u64) / 153u64
+    let d = doy - (153u64 * mp + 2u64) / 5u64 + 1u64
+    let m = if mp < 10u64 { mp + 3u64 } else { mp - 9u64 }
+    let year = if m <= 2u64 { y + 1i64 } else { y }
+    (year, m, d)
+}

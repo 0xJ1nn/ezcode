@@ -1,0 +1,225 @@
+/// The skill tool: hands the model the instructions of one skill.
+namespace ez.skills
+
+/// How many links in a row are followed, as many as Linux follows itself.
+const SKILL_LINKS: u64 = 40
+/// How many files of a skill are listed.
+const SKILL_FILES: u64 = 50
+/// The largest file the tool opens, in bytes: the same as the read tool.
+const SKILL_MAX_BYTES: u64 = 10 * 1024 * 1024
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct SkillInput {
+    name: str
+    arguments: Option<str> = Option.None
+}
+
+/// Opens skills for the model, leaving out those only the user may open.
+pub struct SkillTool {
+    skills: Vec<Skill>
+}
+
+/// A tool that opens these skills for the model.
+pub fn SkillTool.new(skills: Vec<Skill>) -> SkillTool {
+    let kept: Vec<Skill> = Vec.new()
+    for skill in skills {
+        if !skill.user_only { kept.push(skill.clone()) }
+    }
+    SkillTool { skills: kept }
+}
+
+/// A tool that opens all of these skills, for a call the user made.
+pub fn SkillTool.for_user(skills: Vec<Skill>) -> SkillTool {
+    SkillTool { skills: skills.clone() }
+}
+
+/// The skills it opens.
+pub fn SkillTool.skills(t: SkillTool) -> Vec<Skill> {
+    t.skills.clone()
+}
+
+/// The name the model sends in its call.
+pub fn SkillTool.name() -> str { "skill" }
+
+/// One line for the model's list of tools.
+pub fn SkillTool.description() -> str {
+    "Open a skill: instructions for one job, written for this project or by the user."
+}
+
+/// The JSON Schema of the arguments the tool accepts.
+pub fn SkillTool.input_schema() -> std.json.Value {
+    ez.tools.json_object([
+        ("type", ez.tools.json_string("object")),
+        ("properties", ez.tools.json_object([
+            ("name", ez.tools.string_property("The skill's name, as the list has it.")),
+            ("arguments", ez.tools.string_property("What the user wrote after the skill's name, if anything.")),
+        ])),
+        ("required", ez.tools.json_list([ez.tools.json_string("name")])),
+        ("additionalProperties", ez.tools.json_bool(false)),
+    ])
+}
+
+/// Runs one call, returning a result the model reads.
+pub fn SkillTool.run(tool: SkillTool, input: std.json.Value, ctx: ez.tools.Context) -> ez.protocol.ToolResult needs { std.sys.Fs } {
+    ez.tools.text_result(try open_skill_call(tool, input, ctx))
+}
+
+priv fn open_skill_call(tool: SkillTool, input: std.json.Value, ctx: ez.tools.Context) -> str needs { std.sys.Fs } fails { ez.tools.ToolError } {
+    if ctx.cancelled { fail ez.tools.ToolError { message: "the call was cancelled" } }
+    let parsed: SkillInput = try { std.json.decode<SkillInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ez.tools.ToolError { message: "skill takes { name, arguments? }" },
+    }
+    let chosen: Option<Skill> = Option.None
+    for skill in tool.skills {
+        if skill.name == parsed.name {
+            chosen = Option.Some(skill.clone())
+            break
+        }
+    }
+    match chosen {
+        .Some(skill) => open_one(skill, parsed.name.clone(), parsed.arguments ?? "", ctx)?,
+        .None => {
+            let names: Vec<str> = Vec.new()
+            for skill in tool.skills { names.push(skill.name.clone()) }
+            fail ez.tools.ToolError { message: "there is no skill ${parsed.name}; there are: ${std.text.join(names, ", ")}" }
+        },
+    }
+}
+
+priv fn open_one(skill: Skill, name: str, arguments: str, ctx: ez.tools.Context) -> str needs { std.sys.Fs } fails { ez.tools.ToolError } {
+    let path = std.path.join(skill.folder.clone(), "SKILL.md")
+    let bytes = read_skill_file(path, name.clone(), ctx)?
+    let text = std.text.from_utf8_lossy(bytes)
+    let body = match split_head(text.clone()) {
+        .Some(parts) => parts.1.trim(),
+        .None => text.trim(),
+    }
+    let marked = body.contains(r"$ARGUMENTS")
+    let rendered = body.replace(r"$ARGUMENTS", arguments.clone())
+    if !marked && !arguments.trim().is_empty() {
+        rendered.push("\n\nThe user added: ${arguments}")
+    }
+    let files = skill_files(skill.folder.clone(), ctx)
+    let out = "<skill name=\"${name}\" folder=\"${skill.folder}\">\n${rendered}\n</skill>"
+    if files.len() > 0 {
+        out.push("\nFiles of this skill, below its folder. Read one when the text above points to it:\n")
+        out.push(std.text.join(files, "\n"))
+    }
+    out
+}
+
+priv fn read_skill_file(path: str, name: str, ctx: ez.tools.Context) -> Vec<u8> needs { std.sys.Fs } fails { ez.tools.ToolError } {
+    if skill_closed(path.clone(), ctx) {
+        fail ez.tools.ToolError { message: "cannot read the skill ${name}: it is closed by a rule" }
+    }
+    let stat = try { std.sys.Fs.stat(path.clone())? } catch {
+        std.sys.IoError { kind, path: _ } => fail ez.tools.ToolError { message: "cannot read the skill ${name}: $kind" },
+    }
+    if stat.kind is std.sys.FileKind.Dir {
+        fail ez.tools.ToolError { message: "cannot read the skill ${name}: its SKILL.md is a directory" }
+    }
+    if stat.len > SKILL_MAX_BYTES {
+        fail ez.tools.ToolError { message: "cannot read the skill ${name}: it is ${stat.len} bytes; ez stops at 10 MB" }
+    }
+    try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { kind, path: _ } => fail ez.tools.ToolError { message: "cannot read the skill ${name}: $kind" },
+    }
+}
+
+priv fn skill_closed(path: str, ctx: ez.tools.Context) -> bool needs { std.sys.Fs } {
+    let project: Option<str> = try { Option.Some(std.sys.Fs.resolve(ctx.cwd.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    let places = path_places(path)
+    for candidate in places {
+        let rel = relative_to(candidate.clone(), ctx.cwd.clone())
+        match rel {
+            .Some(r) => if ctx.closed.contains(r) { return true },
+            .None => {}
+        }
+        match project {
+            .Some(root) => match relative_to(candidate, root) {
+                .Some(r) => if ctx.closed.contains(r) { return true },
+                .None => {}
+            },
+            .None => {}
+        }
+    }
+    false
+}
+
+fn relative_to(path: str, root: str) -> Option<str> {
+    if path == root { return Option.None }
+    if path.starts_with(root.clone()) && path.len() > root.len() && path.byte(root.len()) == 47u8 {
+        Option.Some(path[root.len() + 1..path.len()].clone())
+    } else {
+        Option.None
+    }
+}
+
+fn parent_of(path: str) -> Option<str> {
+    let parent: Option<str> = try { Option.Some(std.path.parent(path)?) } catch { std.NotFound { .. } => Option.None }
+    parent
+}
+
+fn last_name(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == 47u8 { end -= 1 }
+    let slash: Option<u64> = try { Option.Some(std.text.rfind(path[0..end].clone(), "/")?) } catch { std.NotFound { .. } => Option.None }
+    match slash {
+        .Some(at) => path[at + 1..end].clone(),
+        .None => path[0..end].clone(),
+    }
+}
+
+fn path_places(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = [path.clone()]
+    let next = path.clone()
+    for _ in 0..=SKILL_LINKS {
+        let folder = match parent_of(next.clone()) { .Some(value) => value, .None => break }
+        let name = last_name(next.clone())
+        let real_folder: str = try { std.sys.Fs.resolve(folder.clone())? } catch { std.sys.IoError { .. } => break }
+        let real = std.path.join(real_folder.clone(), name.clone())
+        found.push(real.clone())
+        let target: Option<str> = try { Option.Some(std.sys.Fs.read_link(real.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+        match target {
+            .Some(link) => {
+                if link.starts_with("/") {
+                    next = link.clone()
+                } else {
+                    next = std.path.join(real_folder.clone(), link.clone())
+                }
+            },
+            .None => break,
+        }
+    }
+    found
+}
+
+fn skill_files(folder: str, ctx: ez.tools.Context) -> Vec<str> needs { std.sys.Fs } {
+    let found: Vec<str> = Vec.new()
+    let open: Vec<str> = [folder.clone()]
+    while open.len() > 0 {
+        let dir = open[open.len() - 1].clone()
+        let _removed = open.pop() ?? ""
+        let entries: Vec<std.sys.DirEntry> = try { std.sys.Fs.list(dir.clone())? } catch { std.sys.IoError { .. } => continue }
+        for entry in entries {
+            if entry.name.starts_with(".") { continue }
+            let path = std.path.join(dir.clone(), entry.name.clone())
+            if entry.kind is std.sys.FileKind.Dir {
+                open.push(path)
+            } else if entry.kind is std.sys.FileKind.File {
+                if entry.name == "SKILL.md" { continue }
+                let rel = match relative_to(path.clone(), folder.clone()) { .Some(r) => r, .None => path.clone() }
+                if !skill_closed(path, ctx) { found.push(rel) }
+            }
+        }
+    }
+    found.sort()
+    let more = if found.len() > SKILL_FILES { found.len() - SKILL_FILES } else { 0 }
+    if found.len() > SKILL_FILES {
+        let kept = found.slice(0, SKILL_FILES)
+        kept.push("and ${more} more")
+        return kept
+    }
+    found
+}

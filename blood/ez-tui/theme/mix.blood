@@ -1,0 +1,33 @@
+/// Colour mixing through packed RGB channels.
+namespace ez.tui.theme
+
+/// `k` of the way from `a` to `b`. Colours without numbers cannot be mixed; the nearer one is kept.
+pub fn mix(a: tui.Color, b: tui.Color, k: f32) -> tui.Color {
+    if (a.raw() >> 24) != ui.tokens.COLOR_TAG_RGB || (b.raw() >> 24) != ui.tokens.COLOR_TAG_RGB {
+        return if k < 0.5 { a } else { b }
+    }
+    let kk: f32 = std.num.clamp(k, 0.0, 1.0)
+    let ar: u32 = (a.raw() >> 16) & 255
+    let ag: u32 = (a.raw() >> 8) & 255
+    let ab: u32 = a.raw() & 255
+    let br: u32 = (b.raw() >> 16) & 255
+    let bg: u32 = (b.raw() >> 8) & 255
+    let bb: u32 = b.raw() & 255
+    tui.Color.rgb(part(ar, br, kk), part(ag, bg, kk), part(ab, bb, kk))
+}
+
+priv fn part(from: u32, to: u32, kk: f32) -> u8 {
+    (from.to_f32() * (1.0 - kk) + to.to_f32() * kk).round().to_u8()
+}
+
+/// The colour `k` of the way, 0 to 1, along a run of colours.
+pub fn ramp(colors: [tui.Color], k: f32) -> tui.Color {
+    if colors.len() == 0 { return tui.Color.default() }
+    let last: u64 = colors.len() - 1
+    if last == 0 { return colors[0] }
+    let at: f32 = std.num.clamp(k, 0.0, 1.0) * last.to_f32()
+    let raw_index: u64 = at.to_u64()
+    let index: u64 = std.num.min(raw_index, last - 1)
+    let frac: f32 = at - index.to_f32()
+    mix(colors[index], colors[index + 1], frac)
+}

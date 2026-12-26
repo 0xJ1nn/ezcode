@@ -1,0 +1,114 @@
+/// The key of a provider: where it comes from, and where it may go.
+namespace ez.provider_key
+
+/// Why a provider could not be reached.
+@derive(std.Eq, std.Show)
+pub enum Fault {
+    /// There is no address for a provider whose catalog entry has none.
+    NoAddress { provider: str },
+    /// There is no key for a provider that needs one.
+    NoKey { provider: str, variable: Option<str> },
+    /// Any other refusal, in words for the user.
+    Message { text: str },
+}
+
+/// The reason a connection failed, in words the user can act on.
+pub fn Fault.message(fault: Fault) -> str {
+    match fault {
+        .NoAddress { provider } => "ez does not know where ${provider} is; set providers.${provider}.base_url in config.jsonc, or pass --base-url <url>",
+        .NoKey { provider, variable } => {
+            let text: str = "No API key for `${provider}`. Add one with /login"
+            match variable {
+                .Some(name) => {
+                    text.push(", or export ${name}.")
+                    text
+                },
+                .None => {
+                    text.push(".")
+                    text
+                },
+            }
+        },
+        .Message { text } => text.clone(),
+    }
+}
+
+/// The variable to read a provider's key from: the user's own choice, else the list's when that is set and the
+/// provider's standard variables are not.
+pub fn key_variable_with(provider: str, own: Option<str>, listed: Option<str>, env: ez.tools.Environment) -> Option<str> {
+    match own {
+        .Some(name) => return Option.Some(name.clone()),
+        .None => {},
+    }
+    let pairs = env.iter()
+    match ez.core.KeychainStore.key_in_env(provider.clone(), pairs.view_of()) {
+        .Some(_) => return Option.None,
+        .None => {},
+    }
+    match listed {
+        .Some(name) => match env.get(name.clone()) {
+            .Some(key) => if !key.trim().is_empty() { Option.Some(name.clone()) } else { Option.None },
+            .None => Option.None,
+        },
+        .None => Option.None,
+    }
+}
+
+/// The key of a provider, where `listed` is the variable its catalog entry names.
+pub fn find_key_with(
+    provider: str,
+    configured: ez.providers.Configured,
+    listed: Option<str>,
+    env: ez.tools.Environment,
+) -> Option<str> needs { ez.core.SecretStore, std.sys.Env, std.sys.Fs } {
+    let key_env: Option<str> = key_variable_with(provider.clone(), configured.key_env(provider.clone()), listed, env.clone())
+    let address: Option<str> = match configured.address(provider.clone()) {
+        .Some(found) => Option.Some(found),
+        .None => ez.model_servers.local_address(provider.clone()),
+    }
+    let seldom_has_key: bool = key_env is .None && match address {
+        .Some(a) => ez.models.is_here(a),
+        .None => false,
+    }
+    let pairs = env.iter()
+    if seldom_has_key && !ez.saved_keys.saved_keys().contains(provider.clone()) {
+        return ez.core.KeychainStore.key_in_env(provider.clone(), pairs.view_of())
+    }
+    ez.core.KeychainStore.resolve_provider_key_with(provider.clone(), key_env, pairs.view_of())
+}
+
+/// The key to send to this address, empty for a server that needs none.
+pub fn required_key(provider: str, format: ez.models.ApiFormat, address: str, key: Option<str>) -> Result<str, Fault> {
+    let given: Option<str> = match key {
+        .Some(value) => if !value.trim().is_empty() { Option.Some(value.clone()) } else { Option.None },
+        .None => Option.None,
+    }
+    if format is ez.models.ApiFormat.Bedrock && address.is_empty() {
+        match given {
+            .Some(value) => return Result.Ok { value: value.clone() },
+            .None => return Result.Err { error: Fault.NoKey { provider: provider.clone(), variable: ez.core.env_var_for(provider.clone()) } },
+        }
+    }
+    let parsed: Option<std.url.Url> = try { Option.Some(std.url.parse(address.clone())?) } catch { std.Malformed { .. } => Option.None }
+    let .Some(url) = parsed else {
+        return Result.Err { error: Fault.Message { text: "the address of ${provider} is not a valid URL" } }
+    }
+    if (url.scheme != "http" && url.scheme != "https") || url.host.is_empty() {
+        return Result.Err { error: Fault.Message { text: "the address of ${provider} is not a valid URL" } }
+    }
+    let local: bool = ez.models.is_local_url(url.clone())
+    match given {
+        .Some(value) => {
+            if url.scheme == "http" && !local {
+                return Result.Err { error: Fault.Message { text: "refusing to send the ${provider} key over plain http to ${url.host}; use https or a local address" } }
+            }
+            Result.Ok { value: value.clone() }
+        },
+        .None => {
+            if !local {
+                return Result.Err { error: Fault.NoKey { provider: provider.clone(), variable: ez.core.env_var_for(provider.clone()) } }
+            }
+            Result.Ok { value: "" }
+        },
+    }
+}

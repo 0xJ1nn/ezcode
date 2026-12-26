@@ -1,0 +1,120 @@
+/// Golden frame comparisons for the raised loader.
+namespace ez.motion.tests
+
+test "raised loader matches exported frame at t=0" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                                ",
+        "      ###########+              ",
+        "     ##%###########    %####    ",
+        "     ################  #+:::    ",
+        "     #####-::::::::::: #::::    ",
+        "    ######:::::::::::.          ",
+        "    #####*:::::::::::           ",
+        "    #####-:::::::::::           ",
+        "     ####:::::::::::.           ",
+        "      ##*:::::::::::            ",
+        "        -:::::::::::            ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                                ",
+        "      IIIIIIIIIIII              ",
+        "     IIIIIIIIIIIIII    AAAAA    ",
+        "     IIIIIIIIIIIIIIII  AAAAA    ",
+        "     IIIIIDDDDDDDDDDDD AAAAA    ",
+        "    IIIIIIDDDDDDDDDDDD          ",
+        "    IIIIIIDDDDDDDDDDD           ",
+        "    IIIIIDDDDDDDDDDDD           ",
+        "     IIIIDDDDDDDDDDDD           ",
+        "      IIIDDDDDDDDDDD            ",
+        "        DDDDDDDDDDDD            ",
+        "                                ",
+    ]
+    let found = ez.motion.find("raised")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(0, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "raised loader matches exported frame at t=250" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                                ",
+        "      ##########*               ",
+        "     ##%###########     %###    ",
+        "     ####%###########  ##*...   ",
+        "    #######=:::::::::: ##....   ",
+        "    #######...........          ",
+        "   #######*..........:          ",
+        "   #######...........           ",
+        "    ######...........           ",
+        "      ###-..........            ",
+        "        #...........            ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                                ",
+        "      IIIIIIIIIII               ",
+        "     IIIIIIIIIIIIII     AAAA    ",
+        "     IIIIIIIIIIIIIIII  AAAAAA   ",
+        "    IIIIIIIIDDDDDDDDDD AAAAAA   ",
+        "    IIIIIIIDDDDDDDDDDD          ",
+        "   IIIIIIIIDDDDDDDDDDD          ",
+        "   IIIIIIIDDDDDDDDDDD           ",
+        "    IIIIIIDDDDDDDDDDD           ",
+        "      IIIDDDDDDDDDDD            ",
+        "        IDDDDDDDDDDD            ",
+        "                                ",
+    ]
+    let found = ez.motion.find("raised")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(250, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "raised loader matches exported frame at t=1000" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                                ",
+        "      ********                  ",
+        "     ####%*******        #***   ",
+        "     #######%*******    ####::  ",
+        "    ###########-::::::: ###:::  ",
+        "   ###########*:::::::          ",
+        "   ###########::::::::          ",
+        "  ###########-:::::::           ",
+        "    ########*:::::::            ",
+        "       *####::::::::            ",
+        "          =-:::::::             ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                                ",
+        "      IIIIIIII                  ",
+        "     IIIIIIIIIIII        AAAA   ",
+        "     IIIIIIIIIIIIIII    AAAAAA  ",
+        "    IIIIIIIIIIIDDDDDDDD AAAAAA  ",
+        "   IIIIIIIIIIIIDDDDDDD          ",
+        "   IIIIIIIIIIIDDDDDDDD          ",
+        "  IIIIIIIIIIIDDDDDDDD           ",
+        "    IIIIIIIIIDDDDDDD            ",
+        "       IIIIIDDDDDDDD            ",
+        "          IDDDDDDDD             ",
+        "                                ",
+    ]
+    let found = ez.motion.find("raised")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(1000, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+

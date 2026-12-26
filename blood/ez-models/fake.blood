@@ -1,0 +1,109 @@
+/// A provider that answers from a script, so a test needs no network and no key.
+namespace ez.models
+
+/// One turn of a script: what the model says on one call to stream.
+@derive(std.Eq)
+pub enum FakeTurn {
+    /// Chunks of a reply, streamed in order before the reply is done.
+    Text { chunks: Vec<str> }
+    /// A request that the named tool run with these arguments.
+    Tool { name: str, input: std.json.Value }
+    /// A failure of the turn, and whether asking again may succeed.
+    Error { message: str, retryable: bool }
+    /// A retryable failure that tells how long to wait before asking again.
+    RetryAfter { message: str, retry_after_ms: u64 }
+}
+
+/// A provider that plays back a script, consuming one turn per call.
+pub struct FakeProvider {
+    turns: Vec<FakeTurn>
+    at: u64 = 0
+    requests: Vec<Request> = []
+}
+
+/// Starts a provider whose next call plays the first turn of the script.
+pub fn FakeProvider.new(turns: Vec<FakeTurn>) -> FakeProvider {
+    FakeProvider { turns: turns.clone() }
+}
+
+/// Every request the provider received, oldest first.
+pub fn FakeProvider.requests(p: FakeProvider) -> Vec<Request> {
+    p.requests.clone()
+}
+
+/// Plays the next turn of the script for one request.
+pub fn FakeProvider.stream(mut p: FakeProvider, request: Request) -> Vec<ez.protocol.Event> {
+    p.requests.push(request.clone())
+    if p.at >= p.turns.len() {
+        let events: Vec<ez.protocol.Event> = [ez.protocol.Event.SessionError {
+            session_id: request.session_id.clone(),
+            message: "fake provider script exhausted",
+            retryable: false,
+            retry_after_ms: Option.None,
+        }]
+        return events
+    }
+    let turn = p.turns[p.at].clone()
+    p.at += 1
+    turn_events(turn, request)
+}
+
+fn turn_events(turn: FakeTurn, request: Request) -> Vec<ez.protocol.Event> {
+    let events: Vec<ez.protocol.Event> = Vec.new()
+    match turn {
+        FakeTurn.Text { chunks } => {
+            for chunk in chunks {
+                events.push(ez.protocol.Event.MessageDelta { session_id: request.session_id.clone(), message_id: request.message_id.clone(), text: chunk.clone() })
+            }
+            events.push(ez.protocol.Event.MessageDone {
+                session_id: request.session_id.clone(),
+                message_id: request.message_id.clone(),
+                usage: ez.protocol.TokenUsage { input_tokens: 0, output_tokens: events.len(), cache_read_tokens: 0, cache_write_tokens: 0 },
+                truncated: false,
+            })
+        },
+        FakeTurn.Tool { name, input } => {
+            events.push(ez.protocol.Event.ToolCall {
+                session_id: request.session_id.clone(),
+                call_id: "call-${request.message_id}",
+                name: name.clone(),
+                input: input.clone(),
+            })
+            events.push(ez.protocol.Event.MessageDone {
+                session_id: request.session_id.clone(),
+                message_id: request.message_id.clone(),
+                usage: ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 },
+                truncated: false,
+            })
+        },
+        FakeTurn.Error { message, retryable } => events.push(ez.protocol.Event.SessionError {
+            session_id: request.session_id.clone(),
+            message: message.clone(),
+            retryable,
+            retry_after_ms: Option.None,
+        }),
+        FakeTurn.RetryAfter { message, retry_after_ms } => events.push(ez.protocol.Event.SessionError {
+            session_id: request.session_id.clone(),
+            message: message.clone(),
+            retryable: true,
+            retry_after_ms: Option.Some(retry_after_ms),
+        }),
+    }
+    events
+}
+
+/// A provider layer that plays back a scripted sequence of turns.
+pub layer Provider.Fake(move state: std.sync.Shared<std.sync.Mutex<FakeProvider>>): Provider {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let events: Vec<ez.protocol.Event> = []
+        std.sync.Shared.with_mutex<FakeProvider, ()>(state, |mut provider: FakeProvider| {
+            events = provider.stream(request.clone())
+        })
+        events
+    }
+}
+
+/// Shared scripted state for a fake provider layer.
+pub fn FakeProvider.shared(turns: Vec<FakeTurn>) -> std.sync.Shared<std.sync.Mutex<FakeProvider>> {
+    std.sync.Shared.new_mutex<FakeProvider>(FakeProvider.new(turns))
+}

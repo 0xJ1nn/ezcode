@@ -1,0 +1,28 @@
+/// Path labels that stay short in a narrow column.
+namespace ez.tui.kit
+
+/// A path with the home folder written as `~`.
+pub fn tilde(path: str) -> str {
+    let clean: str = path.clone()
+    if clean == "" { return clean }
+    for root in ["/Users/", "/home/"] {
+        if clean.starts_with(root) && clean.len() > root.len() {
+            let rest: str = clean[root.len()..].clone()
+            let cut: Option<u64> = try { .Some(std.text.find(rest.clone(), "/")?) } catch { std.NotFound { .. } => .None }
+            match cut {
+                .Some(at) => {
+                    let tail: str = rest[at..].clone()
+                    let out: str = "~"
+                    out.push(tail)
+                    return out
+                },
+                .None => {
+                    let out: str = "~"
+                    out.push(rest)
+                    return out
+                },
+            }
+        }
+    }
+    clean
+}

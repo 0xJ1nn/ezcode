@@ -1,0 +1,62 @@
+/// The write tool: a whole text file, created or replaced inside the project.
+namespace ez.tools
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct WriteInput {
+    path: str
+    content: str
+}
+
+/// Creates a text file or replaces all of it, with any directories it needs.
+pub struct WriteTool {}
+
+pub fn WriteTool.name() -> str { "write" }
+
+pub fn WriteTool.description() -> str { "Create a text file in the project, or replace all of one. To change part of a file, use edit." }
+
+pub fn WriteTool.input_schema() -> std.json.Value {
+    object_schema(
+        [("path", string_property("The file to write, relative to the project directory or inside it.")),
+         ("content", string_property("Everything the file will hold."))],
+        ["path", "content"],
+    )
+}
+
+pub fn WriteTool.run(input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult needs { std.sys.Fs } {
+    text_result(try write_call(input, ctx))
+}
+
+priv fn write_call(input: std.json.Value, ctx: Context) -> str needs { std.sys.Fs } fails { ToolError } {
+    let parsed: WriteInput = try { std.json.decode<WriteInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ToolError { message: "write takes { path, content }" },
+    }
+    let file = writable(ctx, parsed.path.clone())?
+    let replaces = false
+    let stat: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.stat(file.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    match stat {
+        .Some(stat) => {
+            if stat.kind is std.sys.FileKind.Dir {
+                fail ToolError { message: "${parsed.path} is a directory; name a file inside it" }
+            }
+            replaces = true
+        },
+        .None => {}
+    }
+    check_cancelled(ctx)?
+    let parent = files_parent(file.clone())
+    try { std.sys.Fs.make_dir_all(parent)? } catch {
+        std.sys.IoError { kind, path: _ } => fail ToolError { message: "cannot create the directory for ${parsed.path}: $kind" },
+    }
+    let bytes: Vec<u8> = Vec.with_capacity(parsed.content.len())
+    bytes.push_bytes(std.bytes.of_str(parsed.content.clone()))
+    atomic_write(file, bytes, parsed.path.clone())?
+    let verb = if replaces { "replaced" } else { "created" }
+    let line_count = parsed.content.lines().len()
+    let lines = if line_count == 1 { "1 line" } else { "${line_count} lines" }
+    "${verb} ${parsed.path}, ${lines}"
+}
+
+fn files_parent(path: str) -> str {
+    try { std.path.parent(path)? } catch { std.NotFound { .. } => "" }
+}

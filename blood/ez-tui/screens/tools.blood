@@ -1,0 +1,50 @@
+/// The loader gallery.
+namespace ez.tui.screens
+
+/// Renders the Loader gallery previewing registered ez-motion animations.
+pub fn draw_loaders(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("←→↑↓", "move", "key:move"), ("esc", "back", "key:back")], mut state, pal)
+    let all: Vec<ez.motion.Loader> = ez.motion.all()
+    if all.len() == 0 { return }
+    let selected: u64 = std.num.min(state.selected, all.len() - 1)
+    state.selected = selected
+    let count: str = ""
+    count.push_u64(all.len())
+    count.push(" loaders · ")
+    count.push_u64(selected + 1)
+    count.push(" of ")
+    count.push_u64(all.len())
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("loaders", pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(count, pal.dim())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Cyan, title).right(right)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }, pal)
+    let tw: u64 = 34
+    let th: u64 = 14
+    let cols: u64 = std.num.max(inner.w / tw, 1)
+    let visible_rows: u64 = std.num.max(inner.h / th, 1)
+    let total_rows: u64 = (all.len() + cols - 1) / cols
+    let selected_row: u64 = selected / cols
+    let first_row: u64 = std.num.min(selected_row.saturating_sub(visible_rows.saturating_sub(1)), total_rows.saturating_sub(visible_rows))
+    let first: u64 = first_row * cols
+    let last: u64 = (first_row + visible_rows) * cols
+    let take: u64 = std.num.min(all.len().saturating_sub(first), last.saturating_sub(first))
+    for offset in 0..take {
+        let idx: u64 = first + offset
+        let loader: ez.motion.Loader = all[idx].clone()
+        let col: u64 = offset % cols
+        let row: u64 = offset / cols
+        let x: u64 = inner.x + col * tw
+        let y: u64 = inner.y + row * th
+        let sel: bool = idx == selected
+        let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(loader.label.clone(), if sel { pal.acc_bold() } else { pal.ink() })]
+        let hue: ez.tui.theme.Hue = if sel { .Acc } else { .Cyan }
+        let depth: ez.tui.kit.Depth = if sel { .Alive } else { .Flat }
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x, y, w: tw.saturating_sub(1), h: th.saturating_sub(1) }
+        let tile: ez.tui.kit.Rect = ez.tui.kit.Pane.new(hue, title).depth(depth).draw(mut s, place, pal)
+        let run: fn(u64, u16, u16) -> ez.motion.Frame = loader.frame
+        let frame: ez.motion.Frame = run(state.tick_ms, std.num.min(tile.w, 30).to_u16(), std.num.min(tile.h, 11).to_u16())
+        ez.tui.kit.render_motion_frame(mut s, tile.x, tile.y, frame, pal)
+        ez.tui.kit.put_right(mut s, tile.x + tile.w, tile.y + tile.h.saturating_sub(1), [ez.tui.kit.sg(loader.id.clone(), pal.dim())])
+    }
+}

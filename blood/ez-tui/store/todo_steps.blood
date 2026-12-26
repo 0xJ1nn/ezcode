@@ -1,0 +1,45 @@
+/// The model's to-do list, from the last call of its todo tool.
+namespace ez.tui.store
+
+/// How far a step is.
+@derive(Copy, std.Eq, std.Show)
+pub enum TodoStatus {
+    /// Not started.
+    Pending
+    /// Being worked on.
+    InProgress
+    /// Finished.
+    Done
+}
+
+/// One step of the list.
+@derive(std.Eq, std.Show)
+pub struct TodoItem {
+    /// What the step does.
+    pub text: str
+    /// How far it is.
+    pub status: TodoStatus
+}
+
+/// Reads the list from a call's arguments.
+pub fn read_todo(input: std.json.Value) -> Option<Vec<TodoItem>> {
+    let raw: std.json.Value = ez.models.field_value(input, "items")?
+    match raw {
+        .List { items } => {
+            let out: Vec<TodoItem> = Vec.new()
+            for item in items.view_of() {
+                let status_text: str = ez.models.field_str(item.clone(), "status")?
+                let text: str = ez.models.field_str(item.clone(), "text")?
+                let status: TodoStatus = match status_text {
+                    "pending" => .Pending,
+                    "in_progress" => .InProgress,
+                    "done" => .Done,
+                    _ => return .None,
+                }
+                out.push(TodoItem { text, status })
+            }
+            .Some(out)
+        },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .Object { .. } => .None,
+    }
+}

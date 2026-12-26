@@ -1,0 +1,55 @@
+name: check-blood
+
+# Checks and builds the experimental Blood port in blood/. The Rust workspace is checked by ci.yml.
+on:
+  pull_request:
+    paths:
+      - blood/**
+      - .github/workflows/check-blood.yml
+  push:
+    branches: [main]
+    paths:
+      - blood/**
+      - .github/workflows/check-blood.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-blood-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: blood
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Blood toolchain
+        uses: anomalyco/blood/.github/actions/setup-blood@f3fc22cb0beab5bef698feaf274a7d472deb61af # v0.0.23
+        with:
+          working-directory: blood
+
+      - name: Fetch packages
+        run: blood pkg fetch
+
+      - name: Check
+        run: blood check
+
+      - name: Test
+        run: blood test
+
+      - name: Lint
+        run: blood lint
+
+      - name: Build
+        run: blood build ez.main -o ezb

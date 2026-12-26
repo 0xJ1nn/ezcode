@@ -1,0 +1,99 @@
+/// What a project's own config file may decide.
+namespace ez.core
+
+/// Drops every key from a project's config that only the user may set, and names them.
+pub fn keep_safe(project: std.json.Value, user: std.json.Value) -> (std.json.Value, Vec<str>) {
+    let ignored: Vec<str> = Vec.new()
+    match project {
+        .Object { .. } => {},
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => return (project.clone(), ignored),
+    }
+    let result = project.clone()
+    let removed_base = json_object_remove(result.clone(), "base_url")
+    result = removed_base.0.clone()
+    match removed_base.1.clone() {
+        .Some(.Null) | .None => {},
+        .Some(_) => ignored.push("base_url"),
+    }
+    let removed_providers = json_object_remove(result.clone(), "providers")
+    result = removed_providers.0.clone()
+    match removed_providers.1.clone() {
+        .Some(.Null) | .None => {},
+        .Some(_) => ignored.push("providers"),
+    }
+    let project_provider = ez.models.field_value(result.clone(), "provider")
+    let user_provider = ez.models.field_value(user.clone(), "provider")
+    match project_provider {
+        .Some(found) => {
+            let same = match user_provider {
+                .Some(theirs) => found == theirs,
+                .None => false,
+            }
+            if !same { result = json_object_set(result.clone(), "base_url", std.json.Value.Null) }
+        },
+        .None => {}
+    }
+    let permissions: Option<std.json.Value> = match ez.models.field_value(result.clone(), "permissions") {
+        .Some(.Object { .. }) => ez.models.field_value(result.clone(), "permissions"),
+        _ => Option.None,
+    }
+    match permissions {
+        .Some(found) => {
+            let perms = found.clone()
+            let removed_allow = json_object_remove(perms.clone(), "allow")
+            perms = removed_allow.0.clone()
+            match removed_allow.1.clone() {
+                .Some(.List { items }) => if items.len() > 0 { ignored.push("permissions.allow") },
+                .Some(_) => ignored.push("permissions.allow"),
+                .None => {}
+            }
+            let user_sandbox = json_path(user.clone(), ["permissions", "sandbox"])
+            let removed_sandbox = json_object_remove(perms.clone(), "sandbox")
+            perms = removed_sandbox.0.clone()
+            match removed_sandbox.1.clone() {
+                .Some(project_sandbox) => {
+                    let same = match user_sandbox {
+                        .Some(theirs) => project_sandbox == theirs,
+                        .None => false,
+                    }
+                    if !same { ignored.push("permissions.sandbox") }
+                },
+                .None => {}
+            }
+            let user_mode = json_path(user.clone(), ["permissions", "mode"])
+            let mode = ez.models.field_value(perms.clone(), "mode")
+            match mode.clone() {
+                .Some(project_mode) => {
+                    let is_ask = match project_mode.clone() {
+                        .Str { value } => value == "ask",
+                        _ => false,
+                    }
+                    let same = match user_mode {
+                        .Some(theirs) => project_mode == theirs,
+                        .None => false,
+                    }
+                    if !is_ask && !same {
+                        let removed_mode = json_object_remove(perms.clone(), "mode")
+                        perms = removed_mode.0.clone()
+                        ignored.push("permissions.mode")
+                    }
+                },
+                .None => {}
+            }
+            let user_deny = json_path(user.clone(), ["permissions", "deny"])
+            let project_deny = ez.models.field_value(perms.clone(), "deny")
+            match (user_deny, project_deny) {
+                (.Some(.List { items: own }), .Some(.List { items: theirs })) => {
+                    let merged: Vec<std.json.Value> = Vec.new()
+                    for item in theirs.view_of() { merged.push(item.clone()) }
+                    for item in own.view_of() { merged.push(item.clone()) }
+                    perms = json_object_set(perms.clone(), "deny", ez.tools.json_list(merged.view_of()))
+                },
+                _ => {}
+            }
+            result = json_object_set(result.clone(), "permissions", perms)
+        },
+        .None => {}
+    }
+    (result, ignored)
+}

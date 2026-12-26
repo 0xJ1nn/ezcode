@@ -1,0 +1,123 @@
+/// Bounded terminal output, cleaned into the plain text a model reads.
+namespace ez.tools
+
+/// How many bytes the start and the end of the output each keep.
+pub const TERMINAL_KEEP: u64 = 4 * 1024 * 1024
+
+/// What a command printed, keeping its first and last 4 MB however much it prints.
+pub struct TerminalText {
+    head: Vec<u8> = []
+    tail: Vec<u8> = []
+    tail_from: u64 = 0
+    dropped: u64 = 0
+}
+
+/// An empty buffer.
+pub fn TerminalText.new() -> TerminalText {
+    TerminalText {}
+}
+
+/// Adds what one read from the terminal returned.
+pub fn TerminalText.push(mut t: TerminalText, bytes: [u8]) {
+    t.tail.push_bytes(bytes)
+    while t.head.len() < TERMINAL_KEEP && t.tail.len() - t.tail_from > TERMINAL_KEEP {
+        let room = TERMINAL_KEEP - t.head.len()
+        let spare = t.tail.len() - t.tail_from - TERMINAL_KEEP
+        let take = std.num.min<u64>(room, spare)
+        t.head.push_bytes(t.tail.view_of()[t.tail_from..t.tail_from + take])
+        t.tail_from += take
+    }
+    if t.tail.len() - t.tail_from > TERMINAL_KEEP {
+        let excess = t.tail.len() - t.tail_from - TERMINAL_KEEP
+        t.tail_from += excess
+        t.dropped += excess
+    }
+}
+
+/// Everything kept, as plain text, saying how many bytes went missing in the middle.
+pub fn TerminalText.text(mut t: TerminalText) -> str {
+    let tail_part = clean(t.tail.view_of()[t.tail_from..t.tail.len()])
+    if t.dropped == 0 { return tail_part }
+    let head_text = clean(t.head.view_of())
+    let text = head_text.clone()
+    if !text.is_empty() && !text.ends_with("\n") { text.push("\n") }
+    text.push("[${t.dropped} bytes dropped]\n")
+    text.push(tail_part)
+    text
+}
+
+@derive(Copy, std.Eq)
+priv enum Escape {
+    None
+    Start
+    Control
+    Text
+    Single
+}
+
+/// Turns bytes a terminal printed into text, with no escape sequences or control characters.
+pub fn clean(bytes: [u8]) -> str {
+    let out = ""
+    let line = ""
+    let escape = Escape.None
+    let returned = false
+    let source = std.text.from_utf8_lossy(bytes)
+    for c: u32 in source.chars() {
+        if c == 27u32 {
+            escape = Escape.Start
+            continue
+        }
+        if c == 10u32 {
+            out.push(line.clone())
+            out.push("\n")
+            line.clear()
+            returned = false
+            escape = Escape.None
+            continue
+        }
+        match escape {
+            Escape.Start => {
+                escape = escape_begin(c)
+                continue
+            },
+            Escape.Control => {
+                if c >= 64u32 && c <= 126u32 { escape = Escape.None }
+                continue
+            },
+            Escape.Text => {
+                if c == 7u32 { escape = Escape.None }
+                continue
+            },
+            Escape.Single => {
+                escape = Escape.None
+                continue
+            },
+            Escape.None => {},
+        }
+        if c == 13u32 {
+            returned = true
+            continue
+        }
+        if c != 9u32 && is_control(c) { continue }
+        if returned {
+            line.clear()
+            returned = false
+        }
+        line.push(std.text.from_scalar(c))
+    }
+    out.push(line)
+    out
+}
+
+fn escape_begin(c: u32) -> Escape {
+    if c == 91u32 { return Escape.Control }
+    if c == 93u32 || c == 80u32 || c == 88u32 || c == 94u32 || c == 95u32 { return Escape.Text }
+    if c == 32u32 || c == 40u32 || c == 41u32 || c == 42u32 || c == 43u32 || c == 45u32 || c == 46u32 || c == 47u32 || c == 35u32 || c == 37u32 {
+        return Escape.Single
+    }
+    Escape.None
+}
+
+fn is_control(c: u32) -> bool {
+    c < 32u32 || (c >= 127u32 && c <= 159u32)
+}

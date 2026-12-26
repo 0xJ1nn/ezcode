@@ -1,0 +1,384 @@
+/// Print and JSON mode: one turn without a screen.
+namespace ez.headless
+
+/// What a headless turn writes to stdout.
+@derive(Copy, std.Eq, std.Show)
+pub enum Output {
+    /// What the model said.
+    Text,
+    /// Every event, one JSON object per line.
+    Events,
+}
+
+/// A saved session opened for resume, with the folder it worked in.
+@derive(std.Eq, std.Show)
+pub struct Resume {
+    /// The session identifier.
+    pub id: str,
+    /// The session's recorded working directory.
+    pub cwd: str,
+    /// Every valid event read from its log.
+    pub events: Vec<ez.protocol.Event>,
+}
+
+/// Everything one headless run needs.
+@derive(std.Eq)
+pub struct Request {
+    /// The loaded configuration, overrides applied.
+    pub cfg: ez.core.Config,
+    /// The working directory, or the resumed session's folder.
+    pub cwd: str,
+    /// The prompt to send.
+    pub prompt: str,
+    /// Where the reply goes.
+    pub output: Output,
+    /// Whether trusted actions are allowed without a screen.
+    pub allow_trusted: bool,
+    /// Whether to run without saving a session log.
+    pub no_session: bool,
+    /// The saved session to continue, if any.
+    pub resume: Option<Resume>,
+    /// A model chosen on the command line, which wins over the resumed session's model.
+    pub model_override: Option<ez.protocol.ModelId>,
+    /// The effort chosen on the command line, when it was.
+    pub effort: Option<ez.models.Effort>,
+}
+
+/// Loads a saved session's events and working folder for headless resume.
+pub fn load_session(id: str) -> Result<Resume, str> needs { std.sys.Env, std.sys.Fs } {
+    let dir: Option<str> = ez.core.default_sessions_dir()
+    let .Some(folder) = dir else {
+        return Result.Err { error: "cannot resume a session without a home or state folder" }
+    }
+    let opened = ez.core.SessionStore.open(folder)
+    let store = match opened {
+        .Ok(found) => found,
+        .Err(error) => return Result.Err { error: "cannot open the saved sessions folder: ${std.text.show(error)}" },
+    }
+    let loaded = store.load(id.clone())
+    let events: Vec<ez.protocol.Event> = match loaded {
+        .Ok(list) => list.clone(),
+        .Err(ez.core.LogError.Missing { .. }) => {
+            store.close()
+            return Result.Err { error: "cannot resume session `${id}`: there is no session `${id}`" }
+        },
+        .Err(ez.core.LogError.InvalidId { .. }) => {
+            store.close()
+            return Result.Err { error: "cannot resume session `${id}`: invalid session id" }
+        },
+        .Err(other) => {
+            let shown: str = std.text.show(other)
+            store.close()
+            return Result.Err { error: "cannot resume session `${id}`: ${shown}" }
+        },
+    }
+    store.close()
+    let cwd: Option<str> = Option.None
+    for event in events.view_of() {
+        match event {
+            .SessionStarted { cwd: dir, .. } => { cwd = Option.Some(dir.clone()); break },
+            _ => {},
+        }
+    }
+    let .Some(folder_cwd) = cwd else {
+        return Result.Err { error: "cannot resume session `${id}`: its log has no start record" }
+    }
+    let is_dir: bool = try {
+        let stat = std.sys.Fs.stat(folder_cwd.clone())?
+        stat.kind is std.sys.FileKind.Dir
+    } catch { std.sys.IoError { .. } => false }
+    if !is_dir {
+        return Result.Err { error: "cannot resume session `${id}`: its folder ${folder_cwd} is gone" }
+    }
+    Result.Ok { value: Resume { id: id.clone(), cwd: folder_cwd.clone(), events } }
+}
+
+/// The model a resumed session last talked to.
+pub fn resumed_model(resume: Resume) -> Option<ez.protocol.ModelId> {
+    let index: u64 = resume.events.len()
+    while index > 0u64 {
+        index -= 1u64
+        match resume.events[index].clone() {
+            .SessionStarted { model, .. } | .ModelSwitched { model, .. } => return Option.Some(model.clone()),
+            _ => {},
+        }
+    }
+    Option.None
+}
+
+priv fn core_mode(mode: ez.args.PermissionMode) -> ez.core.PermissionMode {
+    match mode {
+        .Ask => .Ask,
+        .Build => .Build,
+        .Auto => .Auto,
+        .Bypass => .Bypass,
+    }
+}
+
+priv fn core_look(look: ez.args.Look) -> ez.core.Look {
+    match look {
+        .Void => .Void,
+        .Paper => .Paper,
+        .Mono => .Mono,
+        .Term16 => .Term16,
+    }
+}
+
+priv fn core_motion(motion: ez.args.Motion) -> ez.core.Motion {
+    match motion {
+        .Full => .Full,
+        .Calm => .Calm,
+        .Off => .Off,
+    }
+}
+
+priv fn core_layout(layout: ez.args.LayoutMode) -> ez.core.LayoutMode {
+    match layout {
+        .Auto => .Auto,
+        .Compact => .Compact,
+        .Wide => .Wide,
+    }
+}
+
+priv fn core_effort(effort: ez.args.Effort) -> ez.models.Effort {
+    match effort {
+        .Off => .Off,
+        .Low => .Low,
+        .Medium => .Medium,
+        .High => .High,
+        .Xhigh => .Xhigh,
+        .Max => .Max,
+    }
+}
+
+/// Applies this run's flags to the loaded configuration.
+pub fn apply_overrides(mut cfg: ez.core.Config, args: ez.args.CliArgs, resumed: Option<ez.protocol.ModelId>) {
+    match args.model.clone() {
+        .Some(model_str) => {
+            let slash: Option<u64> = try { Option.Some(std.text.find(model_str.clone(), "/")?) } catch { std.NotFound { .. } => Option.None }
+            match slash {
+                .Some(at) => {
+                    let provider: str = model_str[0..at].clone()
+                    let id: str = model_str[at + 1..model_str.len()].clone()
+                    if cfg.provider != provider {
+                        cfg.base_url = Option.None
+                        cfg.context_window = Option.None
+                    }
+                    cfg.provider = provider
+                    cfg.model = id
+                },
+                .None => cfg.model = model_str.clone(),
+            }
+        },
+        .None => {},
+    }
+    let provider: str = if args.model is .Some(_) {
+        cfg.provider.clone()
+    } else {
+        match resumed {
+            .Some(model) => model.provider.clone(),
+            .None => cfg.provider.clone(),
+        }
+    }
+    let named: bool = !provider.is_empty()
+    match args.base_url.clone() {
+        .Some(address) => if named {
+            let current: ez.core.ProviderConfig = match cfg.providers.lookup(provider.clone()) {
+                .Some(entry) => entry.clone(),
+                .None => ez.core.ProviderConfig {},
+            }
+            let next: ez.core.ProviderConfig = ez.core.ProviderConfig { base_url: Option.Some(address.clone()), ..current }
+            cfg.providers.insert(provider.clone(), next)
+        },
+        .None => {},
+    }
+    match args.key_env.clone() {
+        .Some(name) => if named {
+            let current: ez.core.ProviderConfig = match cfg.providers.lookup(provider.clone()) {
+                .Some(entry) => entry.clone(),
+                .None => ez.core.ProviderConfig {},
+            }
+            let next: ez.core.ProviderConfig = ez.core.ProviderConfig { key_env: Option.Some(name.clone()), ..current }
+            cfg.providers.insert(provider.clone(), next)
+        },
+        .None => {},
+    }
+    match args.mode { .Some(mode) => cfg.permissions.mode = core_mode(mode), .None => {} }
+    match args.effort { .Some(effort) => cfg.effort = core_effort(effort), .None => {} }
+    match args.layout { .Some(layout) => cfg.layout = core_layout(layout), .None => {} }
+    match args.look { .Some(look) => cfg.look = core_look(look), .None => {} }
+    match args.motion { .Some(motion) => cfg.motion = core_motion(motion), .None => {} }
+    if args.no_mouse { cfg.mouse = false }
+}
+
+/// Tells the user what a project asked for and did not get.
+pub fn ignored_note(keys: [str]) -> str {
+    let parts: Vec<str> = Vec.new()
+    for key in keys { parts.push(key.clone()) }
+    "this project's config sets ${std.text.join(parts, ", ")}, which only your own config may; ignored"
+}
+
+/// Builds the request from the parsed flags, loading config and any resumed session.
+pub fn request_from(args: ez.args.CliArgs, prompt: str, mode: Output) -> Result<Request, str>
+    needs { std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio }
+{
+    let resume: Option<Resume> = match args.resume.clone() {
+        .Some(id) => match load_session(id) {
+            .Ok(found) => Option.Some(found),
+            .Err(text) => return Result.Err { error: text },
+        },
+        .None => Option.None,
+    }
+    let cwd: str = match resume.clone() {
+        .Some(found) => found.cwd.clone(),
+        .None => try { std.sys.cwd()? } catch { std.sys.IoError { .. } => "." },
+    }
+    let loaded = ez.core.Config.load(ez.core.Config.user_path(), cwd.clone())
+    let mut_cfg = match loaded {
+        .Ok(found) => found,
+        .Err(error) => return Result.Err { error: std.text.show(error) },
+    }
+    if mut_cfg.ignored.len() > 0 {
+        std.sys.Stdio.eprintln("ez: ${ignored_note(mut_cfg.ignored.view_of())}")
+    }
+    let resumed: Option<ez.protocol.ModelId> = match resume.clone() {
+        .Some(found) => resumed_model(found),
+        .None => Option.None,
+    }
+    apply_overrides(mut mut_cfg.config, args.clone(), resumed)
+    let model_override: Option<ez.protocol.ModelId> = if args.model is .Some(_) {
+        Option.Some(ez.protocol.ModelId { provider: mut_cfg.config.provider.clone(), id: mut_cfg.config.model.clone() })
+    } else { Option.None }
+    let effort: Option<ez.models.Effort> = match args.effort {
+        .Some(found) => Option.Some(core_effort(found)),
+        .None => Option.None,
+    }
+    Result.Ok { value: Request {
+        cfg: mut_cfg.config.clone(),
+        cwd: cwd.clone(),
+        prompt: prompt.clone(),
+        output: mode,
+        allow_trusted: args.yes,
+        no_session: args.no_session,
+        resume,
+        model_override,
+        effort,
+    } }
+}
+
+/// Runs one headless turn without installing signal handlers.
+pub fn execute(args: ez.args.CliArgs, prompt: str, mode: Output) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio, std.sys.Process, std.sys.Clock, std.tasks.Tasks, ez.core.SecretStore, http.Client }
+{
+    let seen = std.sync.Shared.new_atomic<u64>(0u64)
+    let source = std.tasks.CancelSource.new()
+    let token = source.token()
+    let code: u8 = execute_with_token(args, prompt, mode, token, move seen)
+    source.close()
+    code
+}
+
+/// Runs one headless turn with a cancellation token and the signal seen, if any.
+pub fn execute_with_token(
+    args: ez.args.CliArgs,
+    prompt: str,
+    mode: Output,
+    cancel: std.tasks.CancelToken,
+    move seen: std.sync.Shared<std.sync.Atomic<u64>>,
+) -> u8 needs {
+    std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio, std.sys.Process, std.sys.Clock, std.tasks.Tasks,
+    ez.core.SecretStore, http.Client,
+} {
+    defer std.sync.Shared.release_atomic(move seen)
+    let request: Request = match request_from(args, prompt, mode) {
+        .Ok(found) => found,
+        .Err(text) => {
+            std.sys.Stdio.eprintln("ez: ${text}")
+            return 1
+        },
+    }
+    let skills = ez.tui_session.skills_for(request.cwd.clone())
+    let code: u8 = 0
+    if request.allow_trusted {
+        let shared = seen.share()
+        provide { ez.tools_adapter.Tools(skills.clone()), ez.core.ApprovalGate.AllowTrusted } {
+            code = run_session(request.clone(), cancel, move shared)
+        }
+    } else {
+        let shared = seen.share()
+        provide { ez.tools_adapter.Tools(skills.clone()), ez.core.ApprovalGate.DenyAll } {
+            code = run_session(request.clone(), cancel, move shared)
+        }
+    }
+    code
+}
+
+/// Runs one headless turn and maps SIGINT/SIGTERM to the shell exit codes.
+pub fn execute_with_signals(args: ez.args.CliArgs, prompt: str, mode: Output) -> u8
+    needs {
+        std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio, std.sys.Process, std.sys.Clock,
+        std.tasks.Tasks, std.sys.Signals, ez.core.SecretStore, http.Client,
+    }
+{
+    let source = std.tasks.CancelSource.new()
+    let seen = std.sync.Shared.new_atomic<u64>(0u64)
+    let result_ch = std.sync.Channel.unbounded<u8>()
+    let code: u8 = 1u8
+    scope {
+        let worker = fork {
+            let worker_cancel = source.share()
+            let token = worker_cancel.token()
+            let worker_seen = seen.share()
+            let done: u8 = execute_with_token(args, prompt, mode, token, move worker_seen)
+            worker_cancel.close()
+            let _ = result_ch.send(done)
+        }
+        let signals: Option<std.sys.SignalWatcher> = try { Option.Some(std.sys.Signals.open([.Int, .Term])?) } catch {
+            std.sys.IoError { .. } => Option.None,
+        }
+        let finished: bool = false
+        match signals {
+            .Some(watcher) => {
+                while !finished {
+                    match poll_code(result_ch) {
+                        .Some(value) => { code = value; finished = true; break },
+                        .None => {},
+                    }
+                    let arrived: Option<std.sys.Signal> = try { std.sys.Signals.wait(watcher, Option.Some(20_000_000u64))? } catch { std.sys.IoError { .. } => Option.None }
+                    match arrived {
+                        .Some(sig) => {
+                            let which: u64 = if sig is std.sys.Signal.Int { 1u64 } else { 2u64 }
+                            std.sync.Shared.with<std.sync.Atomic<u64>, ()>(seen, |atom: std.sync.Atomic<u64>| {
+                                atom.store(which, std.sync.Ordering.Release)
+                            })
+                            source.cancel()
+                        },
+                        .None => {},
+                    }
+                }
+                let _ = try { std.sys.Signals.close(move watcher)?; true } catch { std.sys.IoError { .. } => false }
+            },
+            .None => {
+                while !finished {
+                    match poll_code(result_ch) {
+                        .Some(value) => { code = value; finished = true; break },
+                        .None => {},
+                    }
+                    let _ = try { std.tasks.sleep(std.time.millis(20i64))?; true } catch { std.tasks.Cancelled {} => false }
+                }
+            },
+        }
+        let _ = std.tasks.Task.join_ok<()>(move worker)
+    }
+    source.close()
+    std.sync.Channel.release<u8>(move result_ch)
+    std.sync.Shared.release_atomic(move seen)
+    code
+}
+
+priv fn poll_code(ch: std.sync.Channel<u8>) -> Option<u8> {
+    match std.sync.Channel.try_recv(ch) {
+        .Ok(value) => Option.Some(value),
+        .Err(_) => Option.None,
+    }
+}

@@ -1,0 +1,104 @@
+/// Painting the prompt's text: its visible lines, paste tags, coloured words and the caret.
+namespace ez.tui.prompt
+
+/// Paints the visible lines and the caret. Returns where each paste tag is, to click on.
+pub fn paint_text(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, lay: PromptLayout, pal: ez.tui.theme.Palette) -> Vec<(ez.tui.kit.Rect, u32)> {
+    let tags: Vec<(ez.tui.kit.Rect, u32)> = Vec.new()
+    for visible in 0..lay.view {
+        let index: u64 = lay.off + visible
+        if index >= lay.wrapped.lines.len() { break }
+        let line: str = lay.wrapped.lines[index].clone()
+        let start: u64 = if index < lay.wrapped.starts.len() { lay.wrapped.starts[index] } else { 0 }
+        let y: u64 = area.y + visible
+        let tokens: Vec<Option<u32>> = tokens_from(lay.tokens.view_of(), start)
+        paint_line(mut s, area, y, line, tokens, mut tags, pal)
+        if index == lay.wrapped.row {
+            caret(mut s, area, y, lay.wrapped.col, line, pal)
+        }
+    }
+    tags
+}
+
+priv fn tokens_from(tokens: [Option<u32>], start: u64) -> Vec<Option<u32>> {
+    let out: Vec<Option<u32>> = Vec.new()
+    for i in start..tokens.len() { out.push(tokens[i]) }
+    out
+}
+
+priv fn paint_line(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, y: u64, line: str, tokens: Vec<Option<u32>>, mut tags: Vec<(ez.tui.kit.Rect, u32)>, pal: ez.tui.theme.Palette) {
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in line.chars() { chars.push(ch) }
+    let named: Vec<bool> = names(chars.view_of())
+    let x: u64 = area.x
+    let at: u64 = 0
+    for glyph in ez.tui.prompt.wrap.graphemes(line) {
+        let width: u64 = std.num.max(glyph.1, 1)
+        let token: Option<u32> = if at < tokens.len() { tokens[at] } else { .None }
+        let style: ez.tui.kit.Txt = match token {
+            .Some(_) => pal.cyan().with_bg(pal.s3),
+            .None => if at < named.len() && named[at] { pal.cyan() } else { pal.ink() },
+        }
+        put_prompt_cell(mut s, area, x, y, glyph.0, width, style)
+        match token {
+            .Some(tok) => {
+                let merged: bool = false
+                if tags.len() > 0 {
+                    let last: u64 = tags.len() - 1
+                    if tags[last].1 == tok && tags[last].0.y == y && tags[last].0.x + tags[last].0.w == x {
+                        tags[last].0.w += width
+                        merged = true
+                    }
+                }
+                if !merged { tags.push((ez.tui.kit.Rect { x, y, w: width, h: 1 }, tok)) }
+            },
+            .None => {},
+        }
+        x = x + width
+        at += ez.tui.kit.count_chars(glyph.0)
+    }
+}
+
+priv fn caret(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, y: u64, column: u64, line: str, pal: ez.tui.theme.Palette) {
+    let at: u64 = 0
+    let under: Option<(str, u64)> = .None
+    for glyph in ez.tui.prompt.wrap.graphemes(line) {
+        if at == column { under = .Some((glyph.0, std.num.max(glyph.1, 1))); break }
+        at += glyph.1
+    }
+    let x: u64 = area.x + column
+    match under {
+        .Some(cell) if cell.0.trim().len() > 0 => put_prompt_cell(mut s, area, x, y, cell.0, cell.1, pal.acc_rev()),
+        _ => put_prompt_cell(mut s, area, x, y, "▌", 1, pal.acc()),
+    }
+}
+
+priv fn put_prompt_cell(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, x: u64, y: u64, glyph: str, width: u64, style: ez.tui.kit.Txt) {
+    if x >= area.x + area.w || y >= area.y + area.h { return }
+    let _ = ez.tui.kit.put_str(mut s, x, y, std.num.min(width, area.x + area.w - x), glyph, style)
+}
+
+priv fn names(chars: [u32]) -> Vec<bool> {
+    let marks: Vec<bool> = Vec.new()
+    for _ in 0..chars.len() { marks.push(false) }
+    let i: u64 = 0
+    while i < chars.len() {
+        let first: u32 = chars[i]
+        let end: u64 = i
+        while end < chars.len() && !is_ws(chars[end]) { end += 1 }
+        if (first == '@' || first == '/') && end > i + 1 {
+            let body: u64 = i + 1
+            while body < end && is_name_char(chars[body]) { body += 1 }
+            if body > i + 1 {
+                for k in i..body { marks[k] = true }
+            }
+        }
+        i = end
+    }
+    marks
+}
+
+priv fn is_ws(ch: u32) -> bool { std.text.is_whitespace(std.text.Char(ch)) }
+
+priv fn is_name_char(ch: u32) -> bool {
+    std.text.is_alphanumeric(std.text.Char(ch)) || ch == '_' || ch == '.' || ch == '/' || ch == '-'
+}

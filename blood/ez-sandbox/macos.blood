@@ -1,0 +1,147 @@
+/// The fence on macOS: a Seatbelt profile for `sandbox-exec`.
+namespace ez.sandbox
+
+priv const SANDBOX_EXEC: str = "/usr/bin/sandbox-exec"
+
+/// What every fenced command starts from: closed, then opened for what development tools need.
+priv const BASE_PROFILE: str = r#"(version 1)
+(deny default)
+
+(allow process-exec)
+(allow process-fork)
+(allow signal (target same-sandbox))
+(allow process-info* (target same-sandbox))
+(allow sysctl-read)
+(allow iokit-open (iokit-registry-entry-class "RootDomainUserClient"))
+; Python's multiprocessing.
+(allow ipc-posix-sem)
+
+; User names, notifications, logs, file watching, certificates. Not the keychain, which holds keys, and not
+; the services that start apps, which would start them outside.
+(allow mach-lookup
+  (global-name "com.apple.system.opendirectoryd.libinfo")
+  (global-name "com.apple.system.opendirectoryd.membership")
+  (global-name "com.apple.system.notification_center")
+  (global-name "com.apple.system.logger")
+  (global-name "com.apple.bsd.dirhelper")
+  (global-name "com.apple.PowerManagement.control")
+  (global-name "com.apple.FSEvents")
+  (global-name "com.apple.trustd.agent")
+  ; How /usr/bin/curl and Python check a certificate whose authority is not in /etc/ssl.
+  (global-name "com.apple.TrustEvaluationAgent"))
+
+(allow file-read*)
+(allow pseudo-tty)
+(allow file-ioctl (literal "/dev/ptmx") (regex #"^/dev/tty"))
+(allow file-write*
+  (literal "/dev/null")
+  (literal "/dev/zero")
+  (literal "/dev/ptmx")
+  (literal "/dev/dtracehelper")
+  (regex #"^/dev/tty"))
+
+; Servers and tests on this computer. Everything else on the network goes through the proxy, if there is one.
+(allow system-socket)
+(allow network-bind (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:*"))
+"#
+
+/// A profile cannot be applied inside another sandbox, so it is tried.
+pub fn macos_works() -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command(SANDBOX_EXEC)
+    std.sys.arg(mut cmd, "-p")
+    std.sys.arg(mut cmd, "(version 1)(allow default)")
+    std.sys.arg(mut cmd, "/usr/bin/true")
+    let output = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return false }
+    match output.status {
+        std.sys.Exit.Code { code: 0 } => true,
+        _ => false,
+    }
+}
+
+pub fn macos_wrap(f: Fence, program: str, args: Vec<str>) -> Fenced needs { std.sys.Fs, std.sys.Env } {
+    let fenced_args: Vec<str> = ["-p", profile(f), program.clone()]
+    for a in args { fenced_args.push(a.clone()) }
+    Fenced { program: SANDBOX_EXEC, args: fenced_args, env: [] }
+}
+
+priv fn profile(f: Fence) -> str needs { std.sys.Fs, std.sys.Env } {
+    let root = canonical(f.root)
+    let git = git_folders(root)
+    let temporary: Vec<str> = Vec.new()
+    for place in f.temporary {
+        let real: Option<str> = try { Option.Some(std.sys.Fs.resolve(place)?) } catch { std.sys.IoError { .. } => Option.None }
+        match real {
+            .Some(found) => temporary.push(found),
+            .None => {}
+        }
+    }
+    let cache: Vec<str> = Vec.new()
+    match own_cache(f.home) {
+        .Some(place) => cache.push(place),
+        .None => {}
+    }
+    let rules: Vec<str> = Vec.new()
+    let write_places: Vec<str> = Vec.new()
+    write_places.push(root.clone())
+    for place in git { write_places.push(place.clone()) }
+    for place in temporary { write_places.push(place.clone()) }
+    for place in cache { write_places.push(place.clone()) }
+    for place in write_places {
+        rules.push("(allow file-write* (subpath ${profile_text(place)}))")
+    }
+    let socket_places: Vec<str> = Vec.new()
+    socket_places.push(root.clone())
+    if temporary.len() > 0 { socket_places.push(temporary[0].clone()) }
+    for place in socket_places {
+        let text = profile_text(place)
+        rules.push("(allow network-bind network-inbound (local unix-socket (subpath $text)))")
+        rules.push("(allow network-outbound (remote unix-socket (subpath $text)))")
+    }
+    let runs = r"(hooks|config|config\.worktree|commondir|gitdir|modules|worktrees)(/|$)"
+    let own = escaped(root)
+    rules.push("(deny file-write* (regex #\"^${own}/(.*/)?\\.git/(.*/)?${runs}\"))")
+    rules.push("(deny file-write-create file-write-unlink (regex #\"^${own}/(.*/)?\\.git$\"))")
+    for place in git {
+        rules.push("(deny file-write* (regex #\"^${escaped(place)}/${runs}\"))")
+    }
+    let later: Vec<str> = Vec.new()
+    for name in RUNS_LATER { later.push(escaped(name)) }
+    let later_re = std.text.join(later, "|")
+    rules.push("(deny file-write* (regex #\"^${own}/(${later_re})(/|$)\")")
+    for place in keys(f.home) {
+        rules.push("(deny file-read* file-write* (subpath ${profile_text(place)}))")
+    }
+    for place in f.readable {
+        let real: Option<str> = try { Option.Some(std.sys.Fs.resolve(place)?) } catch { std.sys.IoError { .. } => Option.None }
+        match real {
+            .Some(found) => rules.push("(allow file-read* (subpath ${profile_text(found)}))"),
+            .None => {}
+        }
+    }
+    for rule in f.closed {
+        let rule = rule.replace("\"", "*").replace("\n", "*")
+        let whole = pattern(rule)
+        rules.push("(deny file-read-data file-write* (regex #\"^${own}/${whole}$\"))")
+        let parts = rule.split("/")
+        let prefix = ""
+        for i in 0..parts.len() - 1 {
+            if i > 0 { prefix.push("/") }
+            prefix.push(parts[i].clone())
+            if prefix != "*" && !prefix.is_empty() {
+                rules.push("(deny file-write-unlink (require-all (vnode-type DIRECTORY) (regex #\"^${own}/${pattern(prefix.clone())}$\")))")
+            }
+        }
+    }
+    let body = std.text.join(rules, "\n")
+    "${BASE_PROFILE}\n${body}\n"
+}
+
+priv fn profile_text(path: str) -> str {
+    let text = path.replace("\\", "\\\\").replace("\"", "\\\"")
+    let out = "\""
+    out.push(text)
+    out.push("\"")
+    out
+}

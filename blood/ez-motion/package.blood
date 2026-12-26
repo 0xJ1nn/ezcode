@@ -1,0 +1,7 @@
+/// Loaders and Home scenes as pure frame functions.
+Package {
+    name: "ez.motion"
+    version: "0.1.0"
+    caps: []
+    test_caps: []
+}

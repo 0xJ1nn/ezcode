@@ -1,0 +1,16 @@
+/// Where a command in the sandbox asks whether it may reach a site.
+namespace ez.core
+
+/// A desk a command asks about sites. The Blood tools carry no request channel yet, so it answers no.
+@derive(Copy)
+pub struct SiteDesk {}
+
+/// A desk nobody sits at: every answer is no.
+pub fn SiteDesk.closed() -> SiteDesk {
+    SiteDesk {}
+}
+
+/// Whether the command may reach site.
+pub fn SiteDesk.ask(desk: SiteDesk, site: str) -> bool {
+    false
+}

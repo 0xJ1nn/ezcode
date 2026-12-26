@@ -1,0 +1,19 @@
+/// Reads the arguments a model wrote for a tool call.
+namespace ez.models
+
+/// The key that holds arguments no parser could read, so the call can be refused and the model told.
+pub const UNREADABLE: str = "unreadable_arguments"
+
+/// Parses a call's arguments. Text that is not a JSON object is kept under UNREADABLE.
+pub fn call_input(raw: str) -> std.json.Value {
+    let trimmed = raw.trim()
+    if trimmed.is_empty() { return json_object([]) }
+    let parsed: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(trimmed.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    match parsed {
+        .Some(value) => match value {
+            .Object { .. } => value.clone(),
+            .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => json_object([(UNREADABLE, json_string(trimmed.clone()))]),
+        },
+        .None => json_object([(UNREADABLE, json_string(trimmed.clone()))]),
+    }
+}

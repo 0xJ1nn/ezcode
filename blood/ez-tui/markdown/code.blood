@@ -1,0 +1,126 @@
+/// Colours for one line of code: strings, numbers, comments and the words most languages share.
+namespace ez.tui.markdown
+
+priv const KEYWORDS: str = "as async await break case class const continue def default do elif else enum export extends false finally fn for from func function if impl import in interface let match mod mut new nil None null of package pub raise return self static struct switch this throw trait true True False try type use var where while with yield"
+
+/// Formats one code line with a line number and syntax colours.
+pub fn code_line(line: str, number: u64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let lead: str = ez.tui.kit.cat(left_pad(number, 3), "  ")
+    let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(lead, pal.line())]
+    let parts: Vec<str> = split_code(line)
+    let comment: bool = false
+    let first: u64 = 0
+    let seen: bool = false
+    for i in 0..parts.len() {
+        if !seen && parts[i].trim().len() > 0 { first = i; seen = true }
+    }
+    for idx in 0..parts.len() {
+        let part: str = parts[idx]
+        if comment || part.starts_with("//") || (idx == first && part.starts_with("#")) {
+            comment = true
+            segs.push(ez.tui.kit.sg(part, pal.line().italic()))
+            continue
+        }
+        let next: Option<str> = next_code_part(parts.view_of(), idx + 1)
+        segs.push(ez.tui.kit.sg(part.clone(), code_style(part, next, pal)))
+    }
+    segs
+}
+
+priv fn next_code_part(parts: [str], from: u64) -> Option<str> {
+    for i in from..parts.len() {
+        if !is_blank(parts[i]) { return .Some(parts[i].clone()) }
+    }
+    .None
+}
+
+priv fn is_blank(text: str) -> bool {
+    for ch: u32 in text.chars() {
+        if !std.text.is_whitespace(std.text.Char(ch)) { return false }
+    }
+    true
+}
+
+priv fn left_pad(number: u64, width: u64) -> str {
+    let digits: str = "$number"
+    let out: str = ""
+    let need: u64 = std.u64.saturating_sub(width, digits.len())
+    for _ in 0..need { out.push_byte(' ') }
+    out.push(digits)
+    out
+}
+
+priv fn is_keyword(part: str) -> bool {
+    for word in KEYWORDS.split(" ") {
+        if word == part { return true }
+    }
+    false
+}
+
+priv fn is_all_digits(part: str) -> bool {
+    if part.is_empty() { return false }
+    for ch: u32 in part.chars() {
+        if ch < '0' || ch > '9' { return false }
+    }
+    true
+}
+
+priv fn is_punct_part(part: str) -> bool {
+    part == "(" || part == ")" || part == "{" || part == "}" || part == "." || part == "," || part == "="
+}
+
+priv fn code_style(part: str, next: Option<str>, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    if is_keyword(part) { return pal.vio() }
+    if part.starts_with("\"") || part.starts_with("'") { return pal.ok() }
+    if is_all_digits(part) { return pal.warn() }
+    if is_punct_part(part) { return pal.dim() }
+    match next {
+        .Some(n) if n == "(" => pal.acc(),
+        _ => pal.text(),
+    }
+}
+
+priv fn split_code(line: str) -> Vec<str> {
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in line.chars() { chars.push(ch) }
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0
+    while i < chars.len() {
+        let ch: u32 = chars[i]
+        if ch == '"' || ch == '\'' {
+            let j: u64 = i + 1
+            while j < chars.len() && chars[j] != ch { j += 1 }
+            let end: u64 = if j < chars.len() { j + 1 } else { j }
+            let part: str = ""
+            for k in i..end { part.push_scalar(chars[k]) }
+            out.push(part)
+            i = end
+        } else if is_ws_char(ch) {
+            let j: u64 = i + 1
+            while j < chars.len() && is_ws_char(chars[j]) { j += 1 }
+            let part: str = ""
+            for k in i..j { part.push_scalar(chars[k]) }
+            out.push(part)
+            i = j
+        } else if is_punct_char(ch) {
+            out.push(std.text.from_scalar(ch))
+            i += 1
+        } else {
+            let j: u64 = i + 1
+            while j < chars.len() && !is_ws_char(chars[j]) && !is_punct_char(chars[j]) && chars[j] != '"' && chars[j] != '\'' {
+                j += 1
+            }
+            let part: str = ""
+            for k in i..j { part.push_scalar(chars[k]) }
+            out.push(part)
+            i = j
+        }
+    }
+    out
+}
+
+priv fn is_ws_char(ch: u32) -> bool { std.text.is_whitespace(std.text.Char(ch)) }
+
+priv fn is_punct_char(ch: u32) -> bool {
+    ch == '(' || ch == ')' || ch == '{' || ch == '}' || ch == '.' || ch == ',' || ch == '='
+}

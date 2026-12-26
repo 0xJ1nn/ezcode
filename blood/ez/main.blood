@@ -1,0 +1,76 @@
+/// The ezb command: arguments, the TUI, print and JSON modes.
+namespace ez
+
+pub fn main() -> u8 {
+    provide {
+        std.sys.Host,
+        std.tasks.PoolTasks,
+        http.DnsLookup,
+        http.Client.Reactor(http.ClientReactorConfig { allow_http: true, allow_private_ips: true }),
+        std.sys.FsSys,
+        std.os.Libc,
+        std.os.ExitCleanup,
+        terminal.HostSys,
+        terminal.TermWakeCtlSys,
+        ez.core.SecretStore.Keychain,
+    } {
+        let raw = std.os.args()
+        let env_map = std.sys.Env.snapshot()
+        provide { std.sys.Env.Fixed(move env_map) } {
+            let parsed: ez.args.CliArgs = try { ez.args.parse_args(raw.view_of())? } catch {
+                ez.args.ParseError.Message { text } => {
+                    std.sys.Stdio.eprintln("ez: ${text}")
+                    return 2
+                },
+            }
+            match parsed.action.clone() {
+                .Version => write_out("ez ${ez.VERSION}\n"),
+                .Help(text) => write_out(text.clone()),
+                .Schema => match ez.schema.json_schema() {
+                    .Some(text) => write_out("${text}\n"),
+                    .None => {
+                        std.sys.Stdio.eprintln("ez: schema is not wired to ez.core yet")
+                        1
+                    },
+                },
+                .Doctor => ez.doctor.print_doctor(current_dir()),
+                .Import { dry_run } => {
+                    let consent: ez.import.Consent = if dry_run { .DryRun }
+                        else if parsed.yes { .Given }
+                        else { .Ask }
+                    try { ez.import.import(ez.import.Places.of(current_dir()), consent)? } catch {
+                        ez.import.Fault.Message { text } => {
+                            std.sys.Stdio.eprintln("ez: ${text}")
+                            1
+                        },
+                    }
+                },
+                .Update => match ez.update.update() {
+                    .Ok(said) => write_out("${said}\n"),
+                    .Err(text) => {
+                        std.sys.Stdio.eprintln("ez: ${text}")
+                        1
+                    },
+                },
+                .Print(prompt) => ez.headless.execute_with_signals(parsed.clone(), prompt.clone(), ez.headless.Output.Text),
+                .Json(prompt) => ez.headless.execute_with_signals(parsed.clone(), prompt.clone(), ez.headless.Output.Events),
+                .Tui | .Setup => ez.tui_host.launch_tui(parsed.clone()),
+                .Server(_) => {
+                    std.sys.Stdio.eprintln("ez: there is no background server on this system yet; sessions run while ez is open")
+                    1
+                },
+            }
+        }
+    }
+}
+
+priv fn current_dir() -> str needs { std.sys.FsSys } {
+    try { std.sys.cwd()? } catch { std.sys.IoError { .. } => "." }
+}
+
+priv fn write_out(text: str) -> u8 needs { std.sys.Stdio } {
+    let bytes: Vec<u8> = std.bytes.of_str(text)
+    try { std.sys.Stdio.write_out(bytes.view_of())?; 0 } catch {
+        std.sys.IoError { kind, .. } => if kind is std.sys.IoKind.BrokenPipe { 0 } else { 1 },
+    }
+}

@@ -1,0 +1,43 @@
+/// Small JSON value builders shared by the model adapters.
+namespace ez.models
+
+/// A JSON string.
+pub fn json_string(text: str) -> std.json.Value { .Str { value: text.clone() } }
+
+/// A JSON boolean.
+pub fn json_bool(value: bool) -> std.json.Value { .Bool { value } }
+
+/// A JSON integer.
+pub fn json_u64(value: u64) -> std.json.Value {
+    let text = ""
+    std.text.push_u64(mut text, value)
+    .Number { value: std.json.Number { text } }
+}
+
+/// A JSON number from its text.
+pub fn json_number(text: str) -> std.json.Value { .Number { value: std.json.Number { text: text.clone() } } }
+
+/// A JSON null.
+pub fn json_null() -> std.json.Value { .Null }
+
+/// A JSON array.
+pub fn json_list(items: [std.json.Value]) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for item in items { out.push(item.clone()) }
+    .List { items: out }
+}
+
+/// A JSON array from an owned vector.
+pub fn json_vec_list(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for item in items { out.push(item.clone()) }
+    .List { items: out }
+}
+
+/// A JSON object from key-value pairs.
+pub fn json_object(pairs: [(str, std.json.Value)]) -> std.json.Value {
+    let out = std.json.object()
+    for pair in pairs { out.push(pair.0.clone(), pair.1.clone()) }
+    out.finish()
+}
+

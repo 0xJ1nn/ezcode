@@ -1,0 +1,90 @@
+/// Pure formatting for the `ez-bench` result tables.
+namespace ez.bench.report
+
+/// The header line of the task comparison table.
+pub fn compare_header() -> str {
+    let out: str = ""
+    out.push_pad_end("tool", 10, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_end("task", 20, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("result", 7, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("time", 7, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("requests", 9, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("input", 9, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("cached", 9, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("output", 8, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("cost", 9, std.text.Char(' '))
+    out
+}
+
+/// One row of the task comparison table.
+pub fn compare_line(
+    tool: str,
+    task: str,
+    result: str,
+    seconds: f64,
+    usage: ez.bench.usage.Usage,
+    price: Option<ez.bench.usage.Price>,
+) -> str {
+    let out: str = ""
+    out.push_pad_end(tool, 10, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_end(task, 20, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start(result, 7, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start(std.text.fmt_f64_fixed(seconds, 0), 6, std.text.Char(' '))
+    out.push_byte('s')
+    out.push_byte(' ')
+    out.push_u64_pad_start(usage.requests, 9, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_u64_pad_start(usage.input, 9, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_u64_pad_start(usage.cached, 9, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_u64_pad_start(usage.output, 8, std.text.Char(' '))
+    out.push_byte(' ')
+    let cost: str = match price {
+        .Some(p) => {
+            let text: str = "$"
+            text.push(std.text.fmt_f64_fixed(p.of(usage), 4))
+            text
+        },
+        .None => "-",
+    }
+    out.push_pad_start(cost, 9, std.text.Char(' '))
+    out
+}
+
+/// Whether the task's tests passed before and after its solution.
+@derive(Copy, std.Eq, std.Show)
+pub struct CheckOutcome {
+    /// Tests passed before the solution.
+    pub before: bool,
+    /// Tests passed after the solution.
+    pub after: bool,
+}
+
+/// One row of the task check report.
+pub fn check_line(name: str, outcome: CheckOutcome) -> str {
+    let out: str = ""
+    out.push_pad_end(name, 20, std.text.Char(' '))
+    out.push(" before the solution: ")
+    out.push(word(outcome.before))
+    out.push(", after it: ")
+    out.push(word(outcome.after))
+    if outcome.before || !outcome.after { out.push("  <- wrong") }
+    out
+}
+
+/// The word for a pass or failure.
+pub fn word(passed: bool) -> str {
+    if passed { "passed" } else { "failed" }
+}

@@ -1,0 +1,138 @@
+/// Reads here-documents: <<WORD, and the lines below it up to that word.
+namespace ez.core
+
+/// A here-document whose text comes below the line that opened it.
+pub struct Awaited {
+    /// The word that ends it.
+    pub word: str
+    /// <<- takes tabs in front of every line off.
+    pub strips_tabs: bool
+    /// With quotes on the word, the shell leaves the text as it is.
+    pub is_literal: bool
+}
+
+/// Reads <<WORD. The text it feeds may be a script, so a rule never covers it.
+pub fn command_here_document(mut reader: CommandReader) {
+    let _ = cursor_take(mut reader.chars)
+    reader.found.hides_more = true
+    if cursor_take_if(mut reader.chars, 60u32) {
+        command_push(mut reader, 60u32)
+        command_push(mut reader, 60u32)
+        command_push(mut reader, 60u32)
+        return
+    }
+    let last_has_bracket = reader.parts.len() > 0 && reader.parts[reader.parts.len() - 1u64].contains("[")
+    reader.found.lost = reader.found.lost || reader.counts || last_has_bracket
+    let strips_tabs = cursor_take_if(mut reader.chars, 45u32)
+    while true {
+        match cursor_peek(reader.chars) {
+            .Some(code) if code == 32u32 || code == 9u32 => { let _ = cursor_take(mut reader.chars) },
+            _ => break,
+        }
+    }
+    let word = ""
+    let is_literal = false
+    let quote = 0u32
+    while true {
+        let next = cursor_peek(reader.chars)
+        let Some(ch) = next else { break }
+        let allowed = quote != 0u32 || (!char_is_whitespace(ch) && !char_in(ch, ";&|()<>"))
+        if !allowed { break }
+        let _ = cursor_take(mut reader.chars)
+        if quote != 0u32 && ch == quote {
+            quote = 0u32
+        } else if quote == 0u32 && (ch == 39u32 || ch == 34u32) {
+            quote = ch
+            is_literal = true
+        } else if (quote == 0u32 || quote == 34u32) && ch == 92u32 {
+            is_literal = true
+            match cursor_take(mut reader.chars) {
+                .Some(escaped) => word.push(std.text.from_scalar(escaped)),
+                .None => {}
+            }
+        } else {
+            word.push(std.text.from_scalar(ch))
+        }
+    }
+    reader.found.lost = reader.found.lost || quote != 0u32 || (word.is_empty() && !is_literal)
+    reader.awaited.push(Awaited { word: word.clone(), strips_tabs, is_literal })
+}
+
+/// Reads the texts of the here-documents the line above opened.
+pub fn command_here_bodies(mut reader: CommandReader) {
+    let pending = reader.awaited.clone()
+    reader.awaited.clear()
+    for awaited in pending {
+        let text = ""
+        let goes_on = false
+        let closed = false
+        while !closed && !cursor_done(reader.chars) {
+            let line = ""
+            while true {
+                match cursor_take(mut reader.chars) {
+                    .Some(ch) if ch != 10u32 => line.push(std.text.from_scalar(ch)),
+                    _ => break,
+                }
+            }
+            let raw = if awaited.strips_tabs { strip_leading_tabs(line.clone()) } else { line.clone() }
+            closed = !goes_on && raw == awaited.word
+            if !closed {
+                text.push(raw.clone())
+                text.push("\n")
+                let slashes = trailing_backslashes(raw.clone())
+                goes_on = !awaited.is_literal && slashes % 2u64 == 1u64
+            }
+        }
+        reader.found.lost = reader.found.lost || !closed
+        let filled = if awaited.is_literal { text.clone() } else { command_fill_here(mut reader, text.clone()) }
+        reader.found.fed.push(filled)
+        command_split(mut reader)
+    }
+}
+
+priv fn strip_leading_tabs(text: str) -> str {
+    let at = 0u64
+    while at < text.len() && text.byte(at) == 9u8 { at += 1u64 }
+    text[at..text.len()].clone()
+}
+
+priv fn trailing_backslashes(text: str) -> u64 {
+    let count = 0u64
+    let at = text.len()
+    while at > 0u64 && text.byte(at - 1u64) == 92u8 {
+        count += 1u64
+        at -= 1u64
+    }
+    count
+}
+
+priv fn command_fill_here(mut reader: CommandReader, text: str) -> str {
+    if reader.depth == 0u64 {
+        reader.found.lost = true
+        return ""
+    }
+    let inner = CommandReader {
+        chars: CharCursor.new(text),
+        parts: [""],
+        found: CommandParts {},
+        awaited: [],
+        word_starts: true,
+        depth: reader.depth - 1u64,
+        counts: false,
+        cases: 0u64,
+        case_brackets: 0u64,
+    }
+    while true {
+        let next = cursor_take(mut inner.chars)
+        let Some(ch) = next else { break }
+        if ch == 92u32 { command_escaped(mut inner) }
+        else if ch == 96u32 { command_backticks(mut inner) }
+        else if ch == 36u32 { command_dollar_in_quotes(mut inner) }
+        else { command_push(mut inner, ch) }
+    }
+    for part in inner.found.inner { reader.found.inner.push(part.clone()) }
+    for part in inner.found.fed { reader.found.fed.push(part.clone()) }
+    reader.found.lost = reader.found.lost || inner.found.lost
+    reader.found.pipes = reader.found.pipes || inner.found.pipes
+    command_filled_in(std.text.join(inner.parts.clone(), ""))
+}

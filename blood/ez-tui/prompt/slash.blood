@@ -1,0 +1,15 @@
+/// The slash command list drawn above the prompt.
+namespace ez.tui.prompt.slash
+
+/// Returns the slash query when the whole prompt is `/` followed by word characters.
+pub fn query(input: str) -> Option<str> {
+    if !input.starts_with("/") { return .None }
+    let rest: str = input[1..]
+    for ch: u32 in rest.chars() {
+        let scalar: std.text.Char = std.text.Char(ch)
+        if !(std.text.is_alphanumeric(scalar) || ch == '_' || ch == '-') {
+            return .None
+        }
+    }
+    .Some(rest.clone())
+}

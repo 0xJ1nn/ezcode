@@ -1,0 +1,81 @@
+/// One reply from the model: its stream read to the end, or to the point it stopped.
+namespace ez.core
+
+/// What a reply held when its stream ended.
+pub struct Reply {
+    pub text: str = ""
+    pub calls: Vec<ez.models.ToolCall> = []
+    pub kept: Option<ez.models.KeptReply> = Option.None
+    pub tokens: u64 = 0u64
+}
+
+/// True when nothing of the reply arrived, so asking again repeats nothing.
+pub fn Reply.is_empty(reply: Reply) -> bool {
+    reply.text.is_empty() && reply.calls.len() == 0
+}
+
+/// Why the stream ended.
+@derive(std.Eq, std.Show)
+pub enum StreamEnd {
+    Done
+    Stopped
+    Failed { message: str, retryable: bool, retry_after_ms: Option<u64> }
+}
+
+/// A reply, how its stream ended, and the events that were passed on.
+pub struct ReplyRead {
+    pub reply: Reply
+    pub end: StreamEnd
+    pub passed: Vec<ez.protocol.Event>
+}
+
+/// Reads a reply, passing each event on as it arrives.
+pub fn read_reply(events: Vec<ez.protocol.Event>, cancel: std.tasks.CancelToken) -> ReplyRead needs { std.tasks.Tasks } {
+    let reply = Reply {}
+    let passed: Vec<ez.protocol.Event> = Vec.new()
+    for event in events {
+        if cancel.is_cancelled() {
+            return ReplyRead { reply, end: StreamEnd.Stopped, passed }
+        }
+        let current = event.clone()
+        match current.clone() {
+            .MessageDelta { text, .. } => reply.text.push(text.clone()),
+            .ToolCall { call_id, name, input, .. } => reply.calls.push(ez.models.ToolCall {
+                call_id: call_id.clone(),
+                name: name.clone(),
+                input: input.clone(),
+            }),
+            .ReplyKept { model, reply: whole, .. } => reply.kept = Option.Some(ez.models.KeptReply {
+                model: model.clone(),
+                reply: whole.clone(),
+            }),
+            .MessageDone { usage, .. } => {
+                reply.tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens
+            },
+            .SessionError { message, retryable, retry_after_ms, .. } => {
+                return ReplyRead {
+                    reply,
+                    end: StreamEnd.Failed {
+                        message: message.clone(),
+                        retryable: retryable,
+                        retry_after_ms: retry_after_ms,
+                    },
+                    passed,
+                }
+            },
+            .SessionStarted { .. }
+            | .MessageUser { .. }
+            | .ThinkingDelta { .. }
+            | .Status { .. }
+            | .ToolResultEvent { .. }
+            | .SessionRetrying { .. }
+            | .TurnStopped { .. }
+            | .SessionRewound { .. }
+            | .SessionCompacted { .. }
+            | .FilesChanged { .. }
+            | .ModelSwitched { .. } => {}
+        }
+        passed.push(event.clone())
+    }
+    ReplyRead { reply, end: StreamEnd.Done, passed }
+}

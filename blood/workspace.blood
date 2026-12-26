@@ -1,0 +1,21 @@
+/// The ezCODE Blood workspace: the experimental build of the CLI, beside the Rust build.
+Workspace {
+    members: [
+        "ez-protocol",
+        "ez-models",
+        "ez-tools",
+        "ez-core",
+        "ez-skills",
+        "ez-sandbox",
+        "ez-motion",
+        "ez-tui",
+        "ez-bench",
+        "ez",
+    ]
+    toolchain: "0.0.23"
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+}

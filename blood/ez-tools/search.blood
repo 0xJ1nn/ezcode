@@ -1,0 +1,189 @@
+/// The search tool: a regular expression over the project's files, skipping what git ignores.
+namespace ez.tools
+
+/// The most matching lines a call returns.
+pub const SEARCH_MAX_MATCHES: u64 = 200
+/// The most file paths a call returns.
+pub const SEARCH_MAX_PATHS: u64 = 500
+/// The longest line a call returns, with the ellipsis counted.
+pub const SEARCH_MAX_LINE_CHARS: u64 = 300
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct SearchInput {
+    pattern: Option<str> = Option.None
+    path: Option<str> = Option.None
+    glob: Option<str> = Option.None
+}
+
+/// Finds text or files in the project, skipping what its ignore files leave out.
+pub struct SearchTool {}
+
+pub fn SearchTool.name() -> str { "search" }
+
+pub fn SearchTool.description() -> str {
+    "Search the project for a regular expression, or list the files a glob selects."
+}
+
+pub fn SearchTool.input_schema() -> std.json.Value {
+    object_schema(
+        [("pattern", string_property("A regular expression matched line by line, case-sensitively.")),
+         ("path", string_property("The file or directory to search, from the project directory; all of it by default.")),
+         ("glob", string_property("A glob the file's path must match, or with a leading !, must not match."))],
+        [],
+    )
+}
+
+pub fn SearchTool.run(input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult needs { std.sys.Fs } {
+    text_result(try search_call(input, ctx))
+}
+
+@derive(std.Eq)
+priv struct Found {
+    path: str
+    line: u64
+    text: str
+}
+
+priv fn search_call(input: std.json.Value, ctx: Context) -> str needs { std.sys.Fs } fails { ToolError } {
+    let parsed: SearchInput = try { std.json.decode<SearchInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ToolError { message: "search takes { pattern?, path?, glob? }" },
+    }
+    if parsed.pattern is .None && parsed.glob is .None {
+        fail ToolError { message: "search needs a pattern or a glob; this call gave neither" }
+    }
+    check_cancelled(ctx)?
+    let base_root = root(ctx)?
+    let base = match parsed.path {
+        .Some(path) => existing(ctx, path)?,
+        .None => base_root.clone(),
+    }
+    let matcher: Option<regex.Matcher> = match parsed.pattern {
+        .Some(pattern) => {
+            let compiled: Option<regex.Matcher> = try { Option.Some(regex.Matcher.compile(pattern.clone(), regex.CompileOptions {})?) } catch {
+                regex.Refused { .. } => Option.None,
+            }
+            match compiled {
+                .Some(m) => Option.Some(m),
+                .None => fail ToolError { message: "the pattern ${pattern} does not parse" },
+            }
+        },
+        .None => Option.None,
+    }
+    let base_kind = try { std.sys.Fs.stat(base.clone())? } catch { std.sys.IoError { .. } => fail ToolError { message: "cannot read ${base}" } }
+    let single_file: Option<str> = if base_kind.kind is std.sys.FileKind.File {
+        let rel = relative_path(base_root.clone(), base.clone())
+        if ctx.closed.contains(rel.clone()) { return "no matches" }
+        Option.Some(rel)
+    } else {
+        Option.None
+    }
+    let glob_filter: Option<(bool, walk.Glob)> = match parsed.glob {
+        .Some(glob) => {
+            let negated = glob.starts_with("!")
+            let text = if negated { glob[1..glob.len()].clone() } else { glob.clone() }
+            Option.Some((negated, walk.Glob.parse(text)))
+        },
+        .None => Option.None,
+    }
+    let want_lines = matcher is .Some(_)
+    let limit = if want_lines { SEARCH_MAX_MATCHES } else { SEARCH_MAX_PATHS }
+    let found: Vec<Found> = Vec.new()
+    let total = 0u64
+    let unreadable = 0u64
+    let scanned: Vec<(str, str)> = Vec.new()
+    match single_file {
+        .Some(rel) => scanned.push((rel, base.clone())),
+        .None => {
+            let roots: Vec<str> = [base.clone()]
+            let opts = walk.Options.new(roots)
+            opts.hidden = false
+            opts.enter_git = false
+            let w = walk.Walk.new(opts)
+            while true {
+                match w.next() {
+                    .Some(entry) => {
+                        if entry.kind is std.sys.FileKind.Dir { continue }
+                        let rel = entry.rel.clone()
+                        if rel == ".git" || rel.starts_with(".git/") { continue }
+                        scanned.push((rel, entry.path.clone()))
+                    },
+                    .None => break,
+                }
+            }
+        },
+    }
+    for item in scanned {
+        let rel = item.0.clone()
+        if ctx.closed.contains(rel.clone()) { continue }
+        match glob_filter {
+            .Some(pair) => {
+                let matched = pair.1.matches(rel.clone(), walk.EntryKind.File)
+                if pair.0 { if matched { continue } } else if !matched { continue }
+            },
+            .None => {}
+        }
+        match matcher {
+            .Some(m) => {
+                let bytes: Vec<u8> = try { std.sys.Fs.read(item.1.clone())? } catch { std.sys.IoError { .. } => { unreadable += 1; continue } }
+                let sniff = std.num.min<u64>(bytes.len(), 8192)
+                let binary = false
+                for i in 0..sniff { if bytes[i] == 0u8 { binary = true } }
+                if binary { continue }
+                let text = std.text.from_utf8_lossy(bytes)
+                let lines = text.lines()
+                for index in 0..lines.len() {
+                    let line = lines[index].clone()
+                    let hit = m.find_bytes_at(std.bytes.of_str(line.clone()), 0) is .Some(_)
+                    if hit {
+                        total += 1
+                        if found.len() < limit {
+                            found.push(Found { path: rel.clone(), line: index + 1, text: cut_line(line) })
+                        }
+                    }
+                }
+            },
+            .None => {
+                total += 1
+                if found.len() < limit {
+                    found.push(Found { path: rel.clone(), line: 0, text: "" })
+                }
+            },
+        }
+    }
+    let lines: Vec<str> = Vec.new()
+    let current = ""
+    for item in found {
+        if item.line == 0 {
+            lines.push(item.path.clone())
+        } else {
+            if item.path != current {
+                lines.push(item.path.clone())
+                current = item.path.clone()
+            }
+            lines.push("${item.line}: ${item.text}")
+        }
+    }
+    if lines.len() == 0 { lines.push("no matches") }
+    let left = total - found.len()
+    if left > 0 {
+        lines.push("${found.len()} shown, ${left} left out; narrow the search")
+    }
+    if unreadable == 1 { lines.push("1 path could not be read") }
+    if unreadable > 1 { lines.push("${unreadable} paths could not be read") }
+    std.text.join(lines, "\n")
+}
+
+fn relative_path(base: str, full: str) -> str {
+    if full == base { return "" }
+    if full.starts_with(base.clone()) && full.len() > base.len() && full.byte(base.len()) == '/' {
+        full[base.len() + 1..full.len()].clone()
+    } else {
+        full.clone()
+    }
+}
+
+fn cut_line(line: str) -> str {
+    if line.char_count() <= SEARCH_MAX_LINE_CHARS { return line.clone() }
+    "${truncate_chars(line, SEARCH_MAX_LINE_CHARS - 1)}…"
+}

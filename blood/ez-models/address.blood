@@ -1,0 +1,101 @@
+/// Whether an address stays on this computer or the local network.
+namespace ez.models
+
+/// Why an address cannot be used for a provider.
+@derive(std.Eq, std.Show, Copy)
+pub enum AddressError {
+    /// It is not an http or https address with a host.
+    Format
+    /// It sends a key over plain http to another host.
+    PlainHttp
+}
+
+/// The reason an address is refused, in words the user can act on.
+pub fn AddressError.message(e: AddressError) -> str {
+    match e {
+        .Format => "write an address like https://host/v1",
+        .PlainHttp => "plain http is only for this computer or a private network; use https for another host",
+    }
+}
+
+/// Checks an address a provider may use: http or https, and plain http only for this computer or a private network.
+pub fn check_address(address: str) -> Result<(), AddressError> {
+    let parsed = try { std.url.parse(address.trim())? } catch {
+        std.Malformed { .. } => return Result.Err { error: AddressError.Format },
+    }
+    if parsed.scheme != "http" && parsed.scheme != "https" {
+        return Result.Err { error: AddressError.Format }
+    }
+    if parsed.host.is_empty() { return Result.Err { error: AddressError.Format } }
+    if parsed.scheme == "http" && !is_local_url(parsed) {
+        return Result.Err { error: AddressError.PlainHttp }
+    }
+    Result.Ok { value: () }
+}
+
+/// Like is_local_url, for an address as the user wrote it.
+pub fn is_here(address: str) -> bool {
+    let parsed: Option<std.url.Url> = try { Option.Some(std.url.parse(address)?) } catch { std.Malformed { .. } => Option.None }
+    match parsed {
+        .Some(url) => is_local_url(url),
+        .None => false,
+    }
+}
+
+/// Whether a parsed URL points at the loopback, a private network, a link-local address or a .local name.
+pub fn is_local_url(url: std.url.Url) -> bool {
+    let host = lower_ascii(url.host.clone())
+    let host = trim_chars(host, 93u8)
+    let host = trim_chars(host, 91u8)
+    let host = trim_end_dot(host)
+    let ip: Option<std.sys.IpAddr> = try { Option.Some(std.sys.IpAddr.parse_bytes(std.bytes.of_str(host.clone()))?) } catch { std.Malformed { .. } => Option.None }
+    match ip {
+        .Some(address) => local_ip(address),
+        .None => host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local"),
+    }
+}
+
+fn trim_chars(text: str, byte: u8) -> str {
+    let start = 0u64
+    let end = text.len()
+    while start < end && text.byte(start) == byte { start += 1 }
+    while end > start && text.byte(end - 1) == byte { end -= 1 }
+    text[start..end].clone()
+}
+
+fn trim_end_dot(text: str) -> str {
+    let end = text.len()
+    while end > 0 && text.byte(end - 1) == 46u8 { end -= 1 }
+    text[0..end].clone()
+}
+
+fn local_ip(ip: std.sys.IpAddr) -> bool {
+    match ip {
+        .V4(v4) => local_v4(v4.octets()),
+        .V6(v6) => {
+            let bytes = v6.octets()
+            let loopback = bytes[15] == 1u8 && all_zero(bytes, 0, 15)
+            let link = bytes[0] == 0xfeu8 && (bytes[1] & 0xc0u8) == 0x80u8
+            let unique = (bytes[0] & 0xfeu8) == 0xfcu8
+            if loopback || link || unique { return true }
+            let mapped = all_zero(bytes, 0, 10) && bytes[10] == 0xffu8 && bytes[11] == 0xffu8
+            mapped && local_v4([bytes[12], bytes[13], bytes[14], bytes[15]])
+        },
+    }
+}
+
+fn all_zero(bytes: [u8; 16], from: u64, to: u64) -> bool {
+    for i in from..to {
+        if bytes[i] != 0u8 { return false }
+    }
+    true
+}
+
+fn local_v4(o: [u8; 4]) -> bool {
+    let first = o[0]
+    let second = o[1]
+    let loopback = first == 127
+    let private = first == 10 || (first == 172 && second >= 16 && second <= 31) || (first == 192 && second == 168)
+    let link = first == 169 && second == 254
+    loopback || private || link
+}

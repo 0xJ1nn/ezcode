@@ -1,0 +1,75 @@
+/// The todo tool: the model's own list of steps, sent whole each time it changes.
+namespace ez.tools
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields, rename_all: "snake_case")
+priv enum TodoStatus {
+    Pending
+    InProgress
+    Done
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct TodoStep {
+    text: str
+    status: TodoStatus
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct TodoInput {
+    items: Vec<TodoStep>
+}
+
+/// Keeps the list of steps the user watches. The list lives in the call itself.
+pub struct TodoTool {}
+
+pub fn TodoTool.name() -> str { "todo" }
+
+pub fn TodoTool.description() -> str {
+    "Show the user your plan as a list of steps. Use it for work with three or more steps, and call it again with the whole list when a step starts or ends. Keep one step in_progress."
+}
+
+pub fn TodoTool.input_schema() -> std.json.Value {
+    let step = json_object([
+        ("type", json_string("object")),
+        ("properties", json_object([
+            ("text", string_property("A few words that say what the step does.")),
+            ("status", json_object([
+                ("type", json_string("string")),
+                ("enum", json_list([json_string("pending"), json_string("in_progress"), json_string("done")])),
+            ])),
+        ])),
+        ("required", json_list([json_string("text"), json_string("status")])),
+        ("additionalProperties", json_bool(false)),
+    ])
+    let items = json_object([("type", json_string("array")), ("items", step)])
+    object_schema(
+        [("items", json_object([
+            ("type", json_string("array")),
+            ("description", json_string("Every step, in order, including the ones that are done.")),
+            ("items", items),
+        ]))],
+        ["items"],
+    )
+}
+
+pub fn TodoTool.run(input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult {
+    text_result(summary(input))
+}
+
+/// Counts what is done and refuses what it cannot show.
+pub fn summary(input: std.json.Value) -> Result<str, ToolError> {
+    let parsed: TodoInput = try { std.json.decode<TodoInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => return Result.Err { error: ToolError { message: "todo takes { items: [{ text, status }] }" } },
+    }
+    let done = 0u64
+    for step in parsed.items {
+        if step.text.trim().is_empty() {
+            return Result.Err { error: ToolError { message: "every step needs a text" } }
+        }
+        if step.status is TodoStatus.Done { done += 1 }
+    }
+    Result.Ok { value: "${done} of ${parsed.items.len()} done" }
+}

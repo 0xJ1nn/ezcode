@@ -1,0 +1,54 @@
+/// Mistral Chat adapter normalizing tool call identifiers to 9 alphanumeric characters.
+namespace ez.models
+
+/// A Mistral provider backed by the OpenAI-compatible Chat Completions endpoint.
+pub layer Provider.Mistral(base_url: str, api_key: str): Provider needs { http.Client } {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let compat = Compat.for_chat("mistral", base_url.clone())
+        let decoder = ChatDecoder.new("mistral", request.session_id.clone(), request.message_id.clone())
+        decoder.for_model(request.model.clone())
+        let body = chat_body(normalize_mistral_request(request.clone()), compat)
+        let url = if base_url.ends_with("/") { "${base_url}chat/completions" } else { "${base_url}/chat/completions" }
+        let headers: Vec<(str, str)> = [("content-type", "application/json"), ("accept", "text/event-stream")]
+        match post_model("mistral", api_key.clone(), url, headers, body, request.session_id.clone()) {
+            HttpOutcome.Body { bytes } => {
+                decoder.push(bytes.view_of())
+                decoder.finish()
+            },
+            HttpOutcome.Refusal { message, retryable, retry_after_ms } => decoder.reply.fail_with(message, retryable, retry_after_ms),
+        }
+        let events: Vec<ez.protocol.Event> = Vec.new()
+        while true {
+            match decoder.next_event() {
+                .Some(event) => events.push(event),
+                .None => break,
+            }
+        }
+        events
+    }
+}
+
+/// Rewrites every tool call id in the request to Mistral's 9-character alphanumeric requirement.
+pub fn normalize_mistral_request(request: Request) -> Request {
+    let out = request.clone()
+    let messages: Vec<Message> = Vec.new()
+    for message in request.messages {
+        match message {
+            Message.Model { text, calls, kept } => {
+                let rewritten: Vec<ToolCall> = Vec.new()
+                for call in calls {
+                    rewritten.push(ToolCall { call_id: mistral_tool_id(call.call_id.clone()), name: call.name.clone(), input: call.input.clone() })
+                }
+                messages.push(Message.Model { text: text.clone(), calls: rewritten, kept: kept.clone() })
+            },
+            Message.Tool { call_id, result } => messages.push(Message.Tool { call_id: mistral_tool_id(call_id.clone()), result: result.clone() }),
+            Message.System { text } => messages.push(Message.System { text: text.clone() }),
+            Message.User { text } => messages.push(Message.User { text: text.clone() }),
+            Message.Image(image) => messages.push(Message.Image(image.clone())),
+        }
+    }
+    Request { session_id: out.session_id, message_id: out.message_id, model: out.model, messages, tools: out.tools, effort: out.effort, limits: out.limits }
+}
+
+/// Deterministically maps any identifier to exactly 9 ASCII alphanumeric characters.
+pub fn normalize_tool_id(id: str) -> str { mistral_tool_id(id) }

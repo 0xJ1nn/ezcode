@@ -1,0 +1,16 @@
+/// Speed targets and comparisons.
+namespace ez.bench
+
+/// Why a benchmark command could not run.
+@derive(std.Eq, std.Show)
+pub enum Fault {
+    /// A message for the user.
+    Message { text: str },
+}
+
+/// The message carried by a fault.
+pub fn Fault.text(f: Fault) -> str {
+    match f {
+        .Message { text } => text.clone(),
+    }
+}

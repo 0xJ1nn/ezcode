@@ -1,0 +1,34 @@
+/// A field to type in: one lit row with the text and the caret.
+namespace ez.tui.kit
+
+/// Draws a field over a row. The hint stands in while nothing is written.
+pub fn field(mut s: Surface, row: Rect, text: str, hint: str, pal: ez.tui.theme.Palette) {
+    if row.w < 6 { return }
+    if pal.look is .Term16 {
+        let _ = put_str(mut s, row.x, row.y, 1, "▕", pal.line())
+        let _ = put_str(mut s, row.x + row.w - 1, row.y, 1, "▏", pal.line())
+    } else if pal.is_lit() {
+        wash(mut s, row, (.Acc, 0.22), (.Vio, 0.12), pal)
+    } else {
+        s.tint_rect(row, pal.s3)
+    }
+    if text.is_empty() {
+        let _ = put_str(mut s, row.x + 3, row.y, row.w - 4, hint, pal.dim())
+    }
+    let room: u64 = row.w - 4
+    let glyphs: Vec<(str, u64)> = ez.tui.prompt.wrap.graphemes(text)
+    let used: u64 = 0
+    let skip: u64 = glyphs.len()
+    let idx: u64 = glyphs.len()
+    while idx > 0 {
+        let (_, width) = glyphs[idx - 1]
+        if used + width > room { break }
+        used += width
+        skip = idx - 1
+        idx -= 1
+    }
+    let shown: str = ""
+    for i in skip..glyphs.len() { shown.push(glyphs[i].0) }
+    let end: u64 = put_str(mut s, row.x + 2, row.y, room, shown, pal.ink())
+    let _ = put_str(mut s, end, row.y, 1, "▌", pal.acc())
+}

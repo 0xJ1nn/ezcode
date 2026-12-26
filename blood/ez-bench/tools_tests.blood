@@ -1,0 +1,33 @@
+/// Tests for the task room fence and folders.
+namespace ez.bench.tests
+
+test "the seatbelt fence allows only the room and the proxy port" {
+    let text: str = ez.bench.tools.fence_text(ez.bench.tools.Fence {
+        room: "/tmp/room", home: "/Users/example", program: "/usr/local/bin/ez", hidden: "/tmp/tasks",
+        port: .Some(4000u16), taken: [4000u16, 4001u16],
+    })
+    assert text.contains("(allow file-write* (subpath \"/tmp/room\") (subpath \"/dev\"))")
+    assert text.contains("(deny file-read-data (subpath \"/Users/example\"))(allow file-read-data (subpath \"/usr/local/bin/ez\"))")
+    assert text.contains("(subpath \"/tmp/tasks\")")
+    assert text.contains("(allow network-outbound (remote ip \"localhost:*\"))")
+    assert text.contains("(deny network-outbound (remote ip \"localhost:4001\"))")
+    assert !text.contains("localhost:4000")
+    let closed: str = ez.bench.tools.fence_text(ez.bench.tools.Fence {
+        room: "/tmp/room", home: "/Users/example", program: "/usr/local/bin/ez", hidden: "",
+        port: .None, taken: [],
+    })
+    assert closed.contains("(deny network*)")
+    assert !closed.contains("localhost:*")
+}
+
+test "a room creates its folders" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("ez-room")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = dir.join("run")?
+        let room: ez.bench.tools.Room = ez.bench.tools.Room.with_hidden(root, "")?
+        assert ez.bench.process.exists(room.work())
+        assert ez.bench.process.exists(ez.bench.process.join(room.root, "home"))
+        assert ez.bench.process.exists(ez.bench.process.join(room.root, "tmp"))
+    }
+}

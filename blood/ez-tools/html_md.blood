@@ -1,0 +1,187 @@
+/// Minimal HTML-to-Markdown converter for the web tool.
+namespace ez.tools
+
+/// Converts HTML into readable Markdown, stripping scripts, styles, and navigation chrome.
+pub fn html_to_markdown(html: str) -> str {
+    let out = ""
+    let skip_depth = 0u64
+    let skip_tag = ""
+    let pos = 0u64
+    while pos < html.len() {
+        if html.byte(pos) == 60u8 {
+            let end = find_byte(html.clone(), pos, 62u8)
+            if end is .None { break }
+            let close_at = end ?? html.len()
+            let raw = html[pos + 1..close_at].trim()
+            pos = close_at + 1
+            handle_tag(raw, mut out, mut skip_depth, mut skip_tag)
+            continue
+        }
+        let next = find_byte(html.clone(), pos, 60u8) ?? html.len()
+        if skip_depth == 0 {
+            let decoded = decode_entities(html[pos..next].clone())
+            push_text(mut out, decoded)
+        }
+        pos = next
+    }
+    collapse_blank_lines(out)
+}
+
+fn find_byte(text: str, from: u64, byte: u8) -> Option<u64> {
+    for i in from..text.len() {
+        if text.byte(i) == byte { return Option.Some(i) }
+    }
+    Option.None
+}
+
+fn handle_tag(raw: str, mut out: str, mut skip_depth: u64, mut skip_tag: str) {
+    let closing = raw.starts_with("/")
+    let body = if closing { raw[1..raw.len()].clone() } else { raw.clone() }
+    let name = ""
+    for i in 0..body.len() {
+        let b = body.byte(i)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 47u8 { break }
+        name.push_byte(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+    }
+    if !skip_tag.is_empty() {
+        if name == skip_tag {
+            if closing {
+                if skip_depth > 0 { skip_depth -= 1 }
+                if skip_depth == 0 { skip_tag = "" }
+            } else if !raw.ends_with("/") {
+                skip_depth += 1
+            }
+        }
+        return
+    }
+    if !closing && skipped_tag(name.clone()) {
+        skip_tag = name.clone()
+        skip_depth = 1
+        return
+    }
+    emit_tag_markdown(name, closing, mut out)
+}
+
+fn skipped_tag(name: str) -> bool {
+    name == "script" || name == "style" || name == "noscript" || name == "svg"
+}
+
+fn emit_tag_markdown(name: str, closing: bool, mut out: str) {
+    if !closing {
+        if name == "h1" { ensure_newlines(mut out, "\n\n# "); return }
+        if name == "h2" { ensure_newlines(mut out, "\n\n## "); return }
+        if name == "h3" { ensure_newlines(mut out, "\n\n### "); return }
+        if name == "h4" || name == "h5" || name == "h6" { ensure_newlines(mut out, "\n\n#### "); return }
+        if name == "br" { out.push("\n"); return }
+        if name == "li" { ensure_newlines(mut out, "\n- "); return }
+        if name == "pre" { ensure_newlines(mut out, "\n\n```\n"); return }
+        if name == "code" { out.push("`"); return }
+        if name == "strong" || name == "b" { out.push("**"); return }
+        if name == "em" || name == "i" { out.push("*"); return }
+        if name == "td" || name == "th" { out.push(" | "); return }
+        return
+    }
+    if name == "title" || name == "h1" || name == "h2" || name == "h3" || name == "h4" || name == "h5" || name == "h6" || name == "p" || name == "div" || name == "section" || name == "article" {
+        ensure_newlines(mut out, "\n\n")
+        return
+    }
+    if name == "pre" { ensure_newlines(mut out, "\n```\n\n"); return }
+    if name == "code" { out.push("`"); return }
+    if name == "strong" || name == "b" { out.push("**"); return }
+    if name == "em" || name == "i" { out.push("*"); return }
+    if name == "tr" { out.push("\n"); return }
+}
+
+fn ensure_newlines(mut out: str, marker: str) {
+    if out.is_empty() {
+        out.push(marker.trim_start())
+        return
+    }
+    let trimmed_len = out.len()
+    while trimmed_len > 0 {
+        let b = out.byte(trimmed_len - 1)
+        if b == 32u8 || b == 9u8 { trimmed_len -= 1 } else { break }
+    }
+    let kept = out[0..trimmed_len].clone()
+    out.clear()
+    out.push(kept)
+    out.push(marker.clone())
+}
+
+fn push_text(mut out: str, text: str) {
+    let prev_space = out.ends_with(" ") || out.ends_with("\n") || out.ends_with("\t")
+    for c: u32 in text.chars() {
+        if c == 32 || c == 9 || c == 10 || c == 13 || c == 12 {
+            if !prev_space && !out.is_empty() {
+                out.push(" ")
+                prev_space = true
+            }
+            continue
+        }
+        out.push(std.text.from_scalar(c))
+        prev_space = false
+    }
+}
+
+fn decode_entities(input: str) -> str {
+    let out = ""
+    let rest = input.clone()
+    while true {
+        match find_byte(rest.clone(), 0, 38u8) {
+            .Some(amp) => {
+                out.push(rest[0..amp].clone())
+                let semi = find_byte(rest.clone(), amp + 1, 59u8)
+                match semi {
+                    .Some(at) => {
+                        let entity = rest[amp + 1..at].clone()
+                        match entity_text(entity.clone()) {
+                            .Some(decoded) => {
+                                out.push(decoded)
+                                rest = rest[at + 1..rest.len()].clone()
+                            },
+                            .None => {
+                                out.push("&")
+                                rest = rest[amp + 1..rest.len()].clone()
+                            },
+                        }
+                    },
+                    .None => {
+                        out.push("&")
+                        rest = rest[amp + 1..rest.len()].clone()
+                    },
+                }
+            },
+            .None => {
+                out.push(rest.clone())
+                break
+            },
+        }
+    }
+    out
+}
+
+fn entity_text(entity: str) -> Option<str> {
+    if entity == "amp" { return Option.Some("&") }
+    if entity == "lt" { return Option.Some("<") }
+    if entity == "gt" { return Option.Some(">") }
+    if entity == "quot" { return Option.Some("\"") }
+    if entity == "apos" || entity == "#39" { return Option.Some("'") }
+    if entity == "nbsp" { return Option.Some(" ") }
+    Option.None
+}
+
+fn collapse_blank_lines(input: str) -> str {
+    let out: Vec<str> = Vec.new()
+    let blank_run = 0u64
+    for raw in input.lines() {
+        let line = raw.trim()
+        if line.is_empty() {
+            blank_run += 1
+            if blank_run == 1 && out.len() > 0 { out.push("") }
+            continue
+        }
+        blank_run = 0
+        out.push(line.clone())
+    }
+    std.text.join(out, "\n").trim()
+}

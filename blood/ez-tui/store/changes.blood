@@ -1,0 +1,125 @@
+/// The changes of a session as the diff viewer shows them, and where the viewer stands.
+namespace ez.tui.store
+
+/// One changed file with its difference.
+@derive(std.Eq, std.Show)
+pub struct FileDiff {
+    /// Path, kind and counts.
+    pub file: ez.protocol.ChangedFile
+    /// Unified diff hunks, without file headers.
+    pub diff: str
+    /// Whether something other than the session changed it since.
+    pub changed_outside: bool
+}
+
+/// The diff viewer of one session.
+@derive(std.Eq, std.Show)
+pub struct Changes {
+    /// Every changed file.
+    pub files: Vec<FileDiff> = []
+    /// The file that is open.
+    pub open: u64 = 0
+    /// The first row shown.
+    pub top: u64 = 0
+    /// Files the user is happy with.
+    pub approved: Vec<str> = []
+}
+
+/// Takes in the files as they are now.
+pub fn Changes.update(mut c: Changes, files: Vec<FileDiff>) {
+    let kept: Vec<str> = Vec.new()
+    for path in c.approved.view_of() {
+        let old_diff: Option<str> = find_diff(c.files.view_of(), path)
+        let new_diff: Option<str> = find_diff(files.view_of(), path)
+        let same: bool = match (old_diff, new_diff) {
+            (.Some(a), .Some(b)) => a == b,
+            _ => false,
+        }
+        if same { kept.push(path.clone()) }
+    }
+    let open_path: Option<str> = if c.open < c.files.len() { .Some(c.files[c.open].file.path.clone()) } else { .None }
+    let index: Option<u64> = find_index(files.view_of(), open_path)
+    match index {
+        .None => c.top = 0,
+        .Some(_) => {},
+    }
+    match index {
+        .Some(at) => c.open = at,
+        .None => c.open = 0,
+    }
+    c.approved = kept
+    c.files = files.clone()
+}
+
+priv fn find_diff(files: [FileDiff], path: str) -> Option<str> {
+    for entry in files {
+        if entry.file.path == path { return .Some(entry.diff.clone()) }
+    }
+    .None
+}
+
+priv fn find_index(files: [FileDiff], path: Option<str>) -> Option<u64> {
+    match path {
+        .None => .None,
+        .Some(wanted) => {
+            for i in 0..files.len() {
+                if files[i].file.path == wanted { return .Some(i) }
+            }
+            .None
+        },
+    }
+}
+
+/// The file that is open.
+pub fn Changes.current(c: Changes) -> Option<FileDiff> {
+    if c.open < c.files.len() { .Some(c.files[c.open].clone()) } else { .None }
+}
+
+/// Opens another file at its start.
+pub fn Changes.show(mut c: Changes, index: u64) {
+    if index < c.files.len() {
+        c.open = index
+        c.top = 0
+    }
+}
+
+/// Goes on to the next file, after the last to the first.
+pub fn Changes.next_file(mut c: Changes) {
+    if c.files.len() > 0 {
+        let next: u64 = (c.open + 1) % c.files.len()
+        c.show(next)
+    }
+}
+
+/// Marks the open file as gone through, or takes the mark off.
+pub fn Changes.toggle_approved(mut c: Changes) {
+    let path: Option<str> = match c.current() {
+        .Some(entry) => .Some(entry.file.path),
+        .None => .None,
+    }
+    match path {
+        .None => {},
+        .Some(p) => {
+            let at: Option<u64> = find_str(c.approved.view_of(), p)
+            match at {
+                .Some(i) => { c.approved = remove_at(c.approved, i) },
+                .None => c.approved.push(p),
+            }
+        },
+    }
+}
+
+priv fn find_str(items: [str], wanted: str) -> Option<u64> {
+    for i in 0..items.len() {
+        if items[i] == wanted { return .Some(i) }
+    }
+    .None
+}
+
+priv fn remove_at(items: Vec<str>, at: u64) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for i in 0..items.len() {
+        if i != at { out.push(items[i].clone()) }
+    }
+    out
+}

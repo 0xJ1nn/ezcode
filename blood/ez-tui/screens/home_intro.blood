@@ -1,0 +1,71 @@
+/// Intro, Quick start and Home screens.
+namespace ez.tui.screens
+
+/// Renders the first-run Intro animation resolving the raised cube and headline.
+pub fn draw_intro(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let ow: u64 = std.num.min(area.w.saturating_sub(8), 64)
+    let oh: u64 = std.num.min(area.h.saturating_sub(9), 22)
+    let ox: u64 = area.x + area.w.saturating_sub(ow) / 2
+    let oy: u64 = area.y + area.h.saturating_sub(oh + 6) / 2
+    let frame: ez.motion.Frame = ez.motion.loaders.raised.frame(1800 + state.tick_ms, ow.to_u16(), oh.to_u16())
+    ez.tui.kit.render_motion_frame(mut s, ox, oy, frame, pal)
+    let ly: u64 = oy + oh + 1
+    ez.tui.kit.put_center(mut s, area.x, area.w, ly, [ez.tui.kit.sg("›", pal.acc()), ez.tui.kit.sg("ez", pal.ink_bold())])
+    ez.tui.kit.put_center(mut s, area.x, area.w, ly + 2, [ez.tui.kit.sg("Made in Rust. Fits any size. Checked work.", pal.ink())])
+    ez.tui.kit.put_center(mut s, area.x, area.w, area.y + area.h.saturating_sub(2), [ez.tui.kit.sg("any key", pal.ink_bold()), ez.tui.kit.sg(" skip", pal.dim())])
+}
+
+/// Renders the default first-run Quick start screen with focused prompt.
+pub fn draw_quickstart(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let _ = ez.tui.kit.put_segs(mut s, area.x + 1, area.y, 10, [ez.tui.kit.sg("›", pal.acc()), ez.tui.kit.sg("ez", pal.ink_bold())])
+    draw_keys(mut s, area, [("⏎", "start", "key:start"), ("/setup", "customize", "key:setup"), ("^c", "quit", "key:quit")], mut state, pal)
+    let mw: u64 = std.num.min(area.w.saturating_sub(4), 96)
+    let mx: u64 = area.x + area.w.saturating_sub(mw) / 2
+    let y: u64 = if area.w < 100 { area.y + 2 } else { area.y + 3 }
+    let y: u64 = if area.w >= 100 {
+        let frame: ez.motion.Frame = ez.motion.loaders.raised.frame(state.tick_ms, 26, 8)
+        ez.tui.kit.render_motion_frame(mut s, area.x + area.w.saturating_sub(26) / 2, y, frame, pal)
+        y + 9
+    } else { y }
+    let cwd: str = ez.tui.kit.tilde(state.view.cwd.clone())
+    let ready: str = "ez is ready in "
+    ready.push(cwd)
+    let ready: str = ez.tui.kit.clip(ready, area.w)
+    ez.tui.kit.put_center(mut s, area.x, area.w, y, [ez.tui.kit.sg(ready, pal.ink_bold())])
+    let y: u64 = y + 2
+    let model_text: str = if state.view.model.id.is_empty() {
+        "pick a model or a local server"
+    } else {
+        let t: str = state.view.model.provider.clone()
+        t.push("/")
+        t.push(state.view.model.id.clone())
+        t
+    }
+    let rows: [(str, str); 4] = [
+        ("model", model_text), ("permissions", ez.tui.spec(state.default_mode).note),
+        ("layout", "fits the window"), ("look", ez.tui.theme.look_label(state.look)),
+    ]
+    let yy: u64 = y
+    for pair in rows {
+        let _ = ez.tui.kit.put_str(mut s, mx + 2, yy, 14, pair.0, pal.dim())
+        let room: u64 = mw.saturating_sub(18)
+        let _ = ez.tui.kit.put_str(mut s, mx + 16, yy, room, ez.tui.kit.clip(pair.1, room), pal.ink())
+        if pair.0 == "model" { state.add_hit(ez.tui.kit.Rect { x: mx + 2, y: yy, w: mw.saturating_sub(4), h: 1 }, "bar:model") }
+        yy += 1
+    }
+    let prompt_bottom: u64 = std.num.min(yy + 4, area.y + area.h.saturating_sub(4))
+    ez.tui.prompt.draw_prompt(mut s, mx, prompt_bottom, mw, mut state, pal, false)
+    let row: u64 = prompt_bottom + 1
+    let start: u64 = ez.tui.kit.button(mut s, mx + 2, row, "⏎", "start", true, pal)
+    let end: u64 = ez.tui.kit.button(mut s, start + 2, row, "", "customize", false, pal)
+    state.add_hit(ez.tui.kit.Rect { x: mx + 2, y: row, w: start.saturating_sub(mx + 2), h: 1 }, "key:start")
+    state.add_hit(ez.tui.kit.Rect { x: start + 2, y: row, w: end.saturating_sub(start + 2), h: 1 }, "key:setup")
+    let _ = ez.tui.kit.put_str(mut s, end + 2, row, mw, "or /setup", pal.line())
+}
+
+/// Renders the Home launcher screen with the scene of this run, prompt, and sessions list.
+pub fn draw_home(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_home_column(mut s, area, mut state, pal, true)
+    ez.tui.styles.draw_bar(mut s, area, mut state, pal, state.tick_ms, state.motion)
+}

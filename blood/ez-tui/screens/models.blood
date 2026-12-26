@@ -1,0 +1,161 @@
+/// The model picker: a list of models with a search field.
+namespace ez.tui.screens
+
+priv const EMPTY: str = "No models listed yet. Write provider/model, or connect a provider with /login."
+priv const NOTHING_FITS: str = "Nothing fits. Write provider/model to use a model that is not listed."
+priv const AS_WRITTEN: str = "use as written"
+
+/// One row of the model list.
+@derive(std.Eq, std.Show)
+pub struct PickerRow {
+    /// The name shown on the left.
+    pub name: str
+    /// The model to use, when this row stands for one.
+    pub model: Option<ez.protocol.ModelId>
+    /// The note at the right edge, when there is one.
+    pub right: str
+}
+
+/// The models that fit the search, with the typed name last when it is not listed.
+pub fn picker_rows(state: ez.tui.store.AppState) -> Vec<PickerRow> {
+    let rows: Vec<PickerRow> = Vec.new()
+    for entry in state.models_found() {
+        let right: str = if entry.provider == state.view.model.provider && entry.id == state.view.model.id { "in use" } else { "" }
+        let name: str = entry.provider.clone()
+        name.push("/")
+        name.push(entry.id.clone())
+        rows.push(PickerRow { name, model: .Some(entry.model_id()), right })
+    }
+    match written_model(state) {
+        .Some(written) => {
+            let found: bool = false
+            for row in rows.view_of() {
+                if row.model is .Some(m) && m == written { found = true; break }
+            }
+            if !found {
+                let name: str = written.provider.clone()
+                name.push("/")
+                name.push(written.id.clone())
+                rows.push(PickerRow { name, model: .Some(written), right: AS_WRITTEN })
+            }
+        },
+        .None => {},
+    }
+    rows
+}
+
+priv fn written_model(state: ez.tui.store.AppState) -> Option<ez.protocol.ModelId> {
+    let text: str = state.query.trim().clone()
+    let slash: Option<u64> = try { .Some(std.text.find(text.clone(), "/")?) } catch { std.NotFound { .. } => .None }
+    match slash {
+        .None => .None,
+        .Some(at) => {
+            let provider: str = text[0..at].clone()
+            let id: str = text[at + 1..text.len()].clone()
+            if provider.is_empty() || id.is_empty() || id.ends_with("/") { return .None }
+            for ch: u32 in text.chars() {
+                if std.text.is_whitespace(std.text.Char(ch)) { return .None }
+            }
+            .Some(ez.protocol.ModelId { provider, id })
+        },
+    }
+}
+
+/// The search field and how many of the listed models fit what is written.
+pub fn draw_model_search(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, right: u64, rows: Vec<PickerRow>, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let count: u64 = 0
+    for r in rows.view_of() {
+        if r.model is .Some(_) && r.right != AS_WRITTEN { count += 1 }
+    }
+    ez.tui.kit.field(mut s, row, state.query.clone(), "type to search", pal)
+    let x: u64 = row.x + row.w + 2
+    let room: u64 = right.saturating_sub(x)
+    let text: str = ""
+    text.push_u64(count)
+    text.push(" found")
+    let _ = ez.tui.kit.put_str(mut s, x, row.y, room, ez.tui.kit.clip(text, room), pal.dim())
+}
+
+/// Draws the picker over the session.
+pub fn draw_models(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    state.tab = 0
+    draw_behind(mut s, area, mut state, pal)
+    let inner: ez.tui.kit.Rect = center_dialog(mut s, area, 108, 28, "model", .Cyan, pal)
+    let rows: Vec<PickerRow> = picker_rows(state)
+    let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + 1, w: std.num.min(44, inner.w.saturating_sub(2)), h: 1 }
+    draw_model_search(mut s, row, inner.x + inner.w, rows.clone(), state, pal)
+    let top: u64 = inner.y + 3
+    let foot: u64 = inner.y + inner.h.saturating_sub(2)
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x, y: top, w: inner.w, h: foot.saturating_sub(top + 1) }
+    draw_model_rows(mut s, place, rows, mut state, pal, "models:row")
+    let end: u64 = ez.tui.kit.button(mut s, inner.x + 1, foot, "⏎", "use", true, pal)
+    state.add_hit(ez.tui.kit.Rect { x: inner.x + 1, y: foot, w: end.saturating_sub(inner.x + 1), h: 1 }, "models:use")
+    let keys: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("↑↓", pal.ink_bold()), ez.tui.kit.sg(" move  ", pal.dim()),
+        ez.tui.kit.sg("providers and keys: ", pal.dim()), ez.tui.kit.sg("/login", pal.ink_bold())]
+    let _ = ez.tui.kit.put_segs(mut s, end + 2, foot, (inner.x + inner.w).saturating_sub(end + 2), keys)
+}
+
+/// The list of models, one line each.
+pub fn draw_model_rows(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, rows: Vec<PickerRow>, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, hit: str) {
+    if rows.len() == 0 {
+        let why: str = if state.catalog.entries.len() == 0 { EMPTY } else { NOTHING_FITS }
+        let lines: Vec<str> = ez.tui.kit.wrap_text(why, area.w.saturating_sub(4))
+        for i in 0..lines.len() {
+            let _ = ez.tui.kit.put_str(mut s, area.x + 3, area.y + i, area.w.saturating_sub(4), lines[i].clone(), pal.dim())
+        }
+        return
+    }
+    if state.selected >= rows.len() { state.selected = rows.len() - 1 }
+    let view: u64 = std.num.max(area.h, 1)
+    let first: u64 = std.num.max((state.selected + 1).saturating_sub(view), 0)
+    let right: u64 = 0
+    for r in rows.view_of() { right = std.num.max(right, ez.tui.prompt.wrap.cells(r.right.clone())) }
+    let room: u64 = area.w.saturating_sub(right + 6)
+    let take: u64 = std.num.min(view, rows.len().saturating_sub(first))
+    for offset in 0..take {
+        let index: u64 = first + offset
+        let y: u64 = area.y + offset
+        let picked: bool = index == state.selected
+        if picked { ez.tui.kit.select_row(mut s, area.x + 1, y, area.w.saturating_sub(2), pal) }
+        let ink: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.ink() }
+        let shown: str = clip_middle(rows[index].name.clone(), room)
+        put_model_name(mut s, area.x + 3, y, shown, ink, pal, rows[index].model is .Some(_))
+        ez.tui.kit.put_right(mut s, area.x + area.w.saturating_sub(2), y, [ez.tui.kit.sg(rows[index].right.clone(), pal.dim())])
+        let target: str = hit.clone()
+        target.push(":")
+        target.push_u64(index)
+        state.add_hit(ez.tui.kit.Rect { x: area.x + 1, y, w: area.w.saturating_sub(2), h: 1 }, target)
+    }
+    ez.tui.kit.scrollbar(mut s, area.x + area.w - 1, area.y, view, rows.len(), view, first, pal)
+}
+
+priv fn put_model_name(mut s: ez.tui.kit.Surface, x: u64, y: u64, name: str, ink: ez.tui.kit.Txt, pal: ez.tui.theme.Palette, model: bool) {
+    let cut: Option<u64> = try { .Some(std.text.find(name.clone(), "/")?) } catch { std.NotFound { .. } => .None }
+    match cut {
+        .None => {
+            let style: ez.tui.kit.Txt = if model { pal.dim() } else { ink }
+            let _ = ez.tui.kit.put_str(mut s, x, y, ez.tui.prompt.wrap.cells(name.clone()), name, style)
+        },
+        .Some(at) => {
+            let head: str = name[0..at].clone()
+            head.push("/")
+            let end: u64 = ez.tui.kit.put_str(mut s, x, y, ez.tui.prompt.wrap.cells(head.clone()), head, pal.dim())
+            let id: str = name[at + 1..name.len()].clone()
+            let _ = ez.tui.kit.put_str(mut s, end, y, ez.tui.prompt.wrap.cells(id.clone()), id, ink)
+        },
+    }
+}
+
+priv fn clip_middle(text: str, n: u64) -> str {
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in text.chars() { chars.push(ch) }
+    if chars.len() <= n { return text.clone() }
+    if n < 2 { return ez.tui.kit.clip(text, n) }
+    let head: u64 = (n - 1) / 2
+    let tail: u64 = n - 1 - head
+    let out: str = ""
+    for i in 0..head { out.push_scalar(chars[i]) }
+    out.push_scalar('…')
+    for i in chars.len() - tail..chars.len() { out.push_scalar(chars[i]) }
+    out
+}

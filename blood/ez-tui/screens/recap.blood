@@ -1,0 +1,64 @@
+/// What is left in the shell when ez ends.
+namespace ez.tui.screens
+
+/// Formats the plain-text exit recap printed into shell scrollback after quitting.
+pub fn format_exit_recap(state: ez.tui.store.AppState) -> str {
+    let view: ez.tui.store.SessionView = state.view.clone()
+    let kept: str = match state.kept_running {
+        0 => "",
+        1 => "  running   1 session in background\n  see them  ez server\n  stop them ez server stop\n",
+        many => {
+            let t: str = "  running   "
+            t.push_u64(many)
+            t.push(" sessions in background\n  see them  ez server\n  stop them ez server stop\n")
+            t
+        },
+    }
+    if view.turns() == 0 { return kept.clone() }
+    let ended: str = if state.kept_running > 0 && view.is_busy() { "running in background" } else { "ended" }
+    let usage: ez.protocol.TokenUsage = view.usage
+    let tokens: str = ez.tui.kit.fmt_short(usage.input_tokens + usage.output_tokens + usage.cache_read_tokens)
+    match view.cache_percent() {
+        .Some(cached) => {
+            tokens.push(" · ")
+            tokens.push_u64(cached)
+            tokens.push("% from cache")
+        },
+        .None => {},
+    }
+    match view.cost() {
+        .Some(cost) => {
+            tokens.push(" · $")
+            tokens.push(std.text.fmt_f64_fixed(cost, 4))
+        },
+        .None => {},
+    }
+    let out: str = "›ez session "
+    out.push(ended)
+    out.push(" · ")
+    out.push(view.title.clone())
+    out.push("\n  model     ")
+    out.push(view.model.provider.clone())
+    out.push("/")
+    out.push(view.model.id.clone())
+    out.push("\n  tokens    ")
+    out.push(tokens)
+    out.push("\n  turns     ")
+    out.push_u64(view.turns())
+    out.push("\n  go on     ez --resume ")
+    out.push(view.id.clone())
+    out.push("\n")
+    out.push(kept.clone())
+    out
+}
+
+/// Renders the Exit recap screen inside a frame.
+pub fn draw_exit_recap(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let recap: str = format_exit_recap(state)
+    let lines: Vec<str> = recap.lines()
+    for idx in 0..lines.len() {
+        let y: u64 = area.y + idx
+        if y >= area.y + area.h { break }
+        let _ = ez.tui.kit.put_str(mut s, area.x, y, area.w, lines[idx].clone(), pal.ink())
+    }
+}

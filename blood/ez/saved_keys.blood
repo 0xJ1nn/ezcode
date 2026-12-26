@@ -1,0 +1,43 @@
+/// The providers whose key ez has put in the keychain, noted beside the sessions.
+namespace ez.saved_keys
+
+priv fn path() -> Option<str> needs { std.sys.Env } {
+    let dir: Option<str> = ez.core.default_sessions_dir()
+    let .Some(sessions) = dir else { return Option.None }
+    let parent: Option<str> = try { Option.Some(std.path.parent(sessions)?) } catch { std.NotFound { .. } => Option.None }
+    match parent {
+        .Some(parent) => Option.Some(std.path.join(parent, "saved-keys")),
+        .None => Option.None,
+    }
+}
+
+/// The providers with a saved key, as far as this computer knows.
+pub fn saved_keys() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let out: Vec<str> = Vec.new()
+    let .Some(file) = path() else { return out }
+    let text: Option<str> = try { Option.Some(std.sys.Fs.read_text(file)?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => Option.None,
+    }
+    let .Some(body) = text else { return out }
+    for line in body.lines() { out.push(line.clone()) }
+    out
+}
+
+/// Notes that the key of this provider is in the keychain.
+pub fn remember_key(provider: str) -> () needs { std.sys.Env, std.sys.Fs } {
+    let .Some(file) = path() else { return () }
+    if saved_keys().contains(provider.clone()) { return () }
+    let parent: Option<str> = try { Option.Some(std.path.parent(file.clone())?) } catch { std.NotFound { .. } => Option.None }
+    match parent {
+        .Some(folder) => { let _ = try { std.sys.Fs.make_dir_all(folder)?; true } catch { std.sys.IoError { .. } => false } },
+        .None => {},
+    }
+    let text: str = try { std.sys.Fs.read_text(file.clone())? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => "",
+    }
+    let next: str = text.clone()
+    next.push(provider.clone())
+    next.push("\n")
+    let bytes: Vec<u8> = std.bytes.of_str(next)
+    let _ = try { std.sys.Fs.write_atomic(file, bytes.view_of())?; true } catch { std.sys.IoError { .. } => false }
+}

@@ -1,0 +1,108 @@
+/// Quit while sessions run: which ones, and what to do with them.
+namespace ez.tui.screens
+
+priv const OTHER_ROWS: u64 = 6
+
+/// Draws the dialog over the session.
+pub fn draw_quit(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_behind(mut s, area, mut state, pal)
+    let running: Vec<ez.tui.store.SessionView> = state.running()
+    let count: u64 = running.len()
+    let choices: Vec<ez.tui.store.Leaving> = state.leaving_choices()
+    let gap: u64 = if count > 0 { 1 } else { 0 }
+    let dialog_width: u64 = std.num.max(std.num.min(72, area.w.saturating_sub(2)), 16)
+    let tall: u64 = 2 + OTHER_ROWS + gap + std.num.min(count, 1) + 2 * choices.len()
+    let stack: bool = dialog_width.saturating_sub(4) < 64 && area.h >= tall
+    let extra: u64 = if stack { choices.len() } else { 0 }
+    let room: u64 = area.h.saturating_sub(2 + OTHER_ROWS + gap + choices.len() + extra)
+    let listed: u64 = std.num.min(count, room)
+    let height: u64 = listed + gap + choices.len() + OTHER_ROWS + extra
+    let dialog: ez.tui.kit.Rect = center_dialog(mut s, area, 72, height, "quit ez?", .Warn, pal)
+    let words: ez.tui.kit.Rect = ez.tui.kit.Rect { x: dialog.x + 1, y: dialog.y, w: dialog.w.saturating_sub(2), h: dialog.h }
+    let headline: str = if count == 0 { "All sessions have finished." }
+        else if count == 1 { "1 session is still running." }
+        else {
+            let t: str = ""
+            t.push_u64(count)
+            t.push(" sessions are still running.")
+            t
+        }
+    let _ = ez.tui.kit.put_str(mut s, words.x, words.y + 1, words.w, headline, pal.ink())
+    let yy: u64 = words.y + 3
+    let yy = yy
+    for row in 0..listed {
+        if row + 1 == listed && listed < count {
+            let more: str = "and "
+            more.push_u64(count - row)
+            more.push(" more")
+            let _ = ez.tui.kit.put_str(mut s, words.x + 2, yy, words.w, more, pal.dim())
+        } else {
+            draw_quit_session(mut s, ez.tui.kit.Rect { x: words.x, y: yy, w: words.w, h: 1 }, state, running[row].clone(), pal)
+        }
+        yy += 1
+    }
+    yy += gap
+    let picked: u64 = state.leaving_index()
+    let hits: Vec<(ez.tui.kit.Rect, str)> = Vec.new()
+    for index in 0..choices.len() {
+        if yy >= dialog.y + dialog.h { break }
+        let row_height: u64 = 1 + if stack { 1 } else { 0 }
+        let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: dialog.x, y: yy, w: dialog.w, h: row_height }
+        let ink: ez.tui.kit.Txt = if index == picked {
+            ez.tui.kit.select_row(mut s, row.x, yy, row.w, pal)
+            pal.ink_bold()
+        } else { pal.ink() }
+        let pair: (str, str) = words_of(choices[index], count)
+        let _ = ez.tui.kit.put_str(mut s, words.x, yy, words.w, pair.0, ink)
+        if stack {
+            let _ = ez.tui.kit.put_str(mut s, words.x, yy + 1, words.w, pair.1, pal.dim())
+            yy += 2
+        } else {
+            let _ = ez.tui.kit.put_str(mut s, words.x + 30, yy, words.w.saturating_sub(30), pair.1, pal.dim())
+            yy += 1
+        }
+        let target: str = "quit:"
+        target.push_u64(index)
+        hits.push((row, target))
+    }
+    for hit in hits { state.add_hit(hit.0, hit.1) }
+}
+
+priv fn draw_quit_session(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, state: ez.tui.store.AppState, view: ez.tui.store.SessionView, pal: ez.tui.theme.Palette) {
+    let (sign, hue): (u32, ez.tui.theme.Hue) = ez.tui.styles.mark(state, view.clone())
+    let _ = ez.tui.kit.put_str(mut s, row.x, row.y, 1, std.text.from_scalar(sign), pal.fg(pal.hue_color(hue)))
+    let now: str = if view.needs_you() { "needs you" } else { "running" }
+    let style: ez.tui.kit.Txt = if view.needs_you() { pal.acc_bold() } else { pal.ok() }
+    let now: str = if view.queued.len() > 0 {
+        let t: str = now.clone()
+        t.push(" · ")
+        t.push_u64(view.queued.len())
+        t.push(" queued")
+        t
+    } else { now }
+    let room: u64 = row.w.saturating_sub(ez.tui.prompt.wrap.cells(now.clone()) + 4)
+    let _ = ez.tui.kit.put_str(mut s, row.x + 2, row.y, row.w, ez.tui.kit.clip(view.title.clone(), room), pal.ink())
+    ez.tui.kit.put_right(mut s, row.x + row.w, row.y, [ez.tui.kit.sg(now, style)])
+}
+
+priv fn words_of(choice: ez.tui.store.Leaving, running: u64) -> (str, str) {
+    match choice {
+        .KeepRunning => if running == 1 {
+            ("keep running in background", "ez quits, the session continues")
+        } else {
+            ("keep running in background", "ez quits, the sessions continue")
+        },
+        .Stop => if running == 0 {
+            ("quit", "ez quits")
+        } else if running == 1 {
+            ("stop and quit", "ez quits, the session stops")
+        } else {
+            ("stop and quit", "ez quits, the sessions stop")
+        },
+        .Stay => if running == 0 {
+            ("stay in ez", "ez stays open")
+        } else {
+            ("stay in ez", "nothing stops, ez stays open")
+        },
+    }
+}

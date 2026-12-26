@@ -1,0 +1,197 @@
+/// Cell surfaces that render the screen model without a terminal.
+namespace ez.tui.kit
+
+/// A styled run of text.
+@derive(std.Eq)
+pub struct Seg {
+    /// The text.
+    pub text: str
+    /// Its style.
+    pub style: Txt
+}
+
+/// Whole-cell text style: foreground, background and attribute bits.
+@derive(Copy, std.Eq, std.Show)
+pub struct Txt {
+    /// Foreground colour.
+    pub fg: tui.Color = tui.Color.default()
+    /// Background colour.
+    pub bg: tui.Color = tui.Color.default()
+    /// Attribute bits from `ui.tokens.ATTR_*`.
+    pub attr: u16 = 0
+}
+
+/// A plain style with no colour or attribute.
+pub fn Txt.plain() -> Txt { Txt {} }
+
+/// The same style in another foreground colour.
+pub fn Txt.with_fg(t: Txt, color: tui.Color) -> Txt { Txt { fg: color, ..t } }
+
+/// The same style with a background colour.
+pub fn Txt.with_bg(t: Txt, color: tui.Color) -> Txt { Txt { bg: color, ..t } }
+
+/// The same style with attribute bits added.
+pub fn Txt.with_attr(t: Txt, bits: u16) -> Txt { Txt { attr: t.attr | bits, ..t } }
+
+/// The same style in bold.
+pub fn Txt.bold(t: Txt) -> Txt { t.with_attr(ui.tokens.ATTR_BOLD) }
+
+/// The same style dimmed.
+pub fn Txt.dim(t: Txt) -> Txt { t.with_attr(ui.tokens.ATTR_DIM) }
+
+/// The same style in italics.
+pub fn Txt.italic(t: Txt) -> Txt { t.with_attr(ui.tokens.ATTR_ITALIC) }
+
+/// The same style underlined.
+pub fn Txt.underline(t: Txt) -> Txt { t.with_attr(ui.tokens.ATTR_UNDERLINE) }
+
+/// The same style struck out.
+pub fn Txt.strike(t: Txt) -> Txt { t.with_attr(ui.tokens.ATTR_STRIKE) }
+
+/// The same style reversed.
+pub fn Txt.reverse(t: Txt) -> Txt { t.with_attr(ui.tokens.ATTR_REVERSE) }
+
+/// One cell of a surface.
+@derive(Copy, std.Eq, std.Show)
+pub struct Cell {
+    /// Unicode scalar held in the cell.
+    pub ch: u32 = ' '
+    /// Foreground colour.
+    pub fg: tui.Color = tui.Color.default()
+    /// Background colour.
+    pub bg: tui.Color = tui.Color.default()
+    /// Attribute bits.
+    pub attr: u16 = 0
+}
+
+/// A rectangle in cell coordinates.
+@derive(Copy, std.Eq, std.Show)
+pub struct Rect {
+    /// Left column.
+    pub x: u64
+    /// Top row.
+    pub y: u64
+    /// Width in columns.
+    pub w: u64
+    /// Height in rows.
+    pub h: u64
+}
+
+/// Builds a rectangle.
+pub fn Rect.new(x: u64, y: u64, w: u64, h: u64) -> Rect { Rect { x, y, w, h } }
+
+/// Right edge, exclusive.
+pub fn Rect.right(r: Rect) -> u64 { r.x + r.w }
+
+/// Bottom edge, exclusive.
+pub fn Rect.bottom(r: Rect) -> u64 { r.y + r.h }
+
+/// Off-screen cell buffer rendered from app state.
+pub struct Surface {
+    /// Columns.
+    pub w: u64
+    /// Rows.
+    pub h: u64
+    /// Row-major cells.
+    pub cells: Vec<Cell>
+}
+
+/// Creates a surface filled with blank cells.
+pub fn Surface.new(w: u64, h: u64) -> Surface {
+    let cells: Vec<Cell> = Vec.with_capacity(w * h)
+    for _ in 0..w * h { cells.push(Cell {}) }
+    Surface { w, h, cells }
+}
+
+/// Fills a rectangle with spaces and `style`.
+pub fn Surface.fill(mut s: Surface, area: Rect, style: Txt) {
+    let y_end: u64 = std.num.min(area.y + area.h, s.h)
+    let x_end: u64 = std.num.min(area.x + area.w, s.w)
+    for y in area.y..y_end {
+        for x in area.x..x_end {
+            let at: u64 = y * s.w + x
+            s.cells[at] = Cell { ch: ' ', fg: style.fg, bg: style.bg, attr: style.attr }
+        }
+    }
+}
+
+/// Clears the whole surface in `style`.
+pub fn Surface.clear(mut s: Surface, style: Txt) {
+    for i in 0..s.cells.len() {
+        s.cells[i] = Cell { ch: ' ', fg: style.fg, bg: style.bg, attr: style.attr }
+    }
+}
+
+/// Paints a background under existing glyphs.
+pub fn Surface.tint_rect(mut s: Surface, area: Rect, color: tui.Color) {
+    let y_end: u64 = std.num.min(area.y + area.h, s.h)
+    let x_end: u64 = std.num.min(area.x + area.w, s.w)
+    for y in area.y..y_end {
+        for x in area.x..x_end {
+            let at: u64 = y * s.w + x
+            let cell: Cell = s.cells[at]
+            s.cells[at] = Cell { bg: color, ..cell }
+        }
+    }
+}
+
+/// Writes `text` at `(x, y)`, clipped to `maxw` cells, and returns the next column.
+pub fn Surface.put_str(mut s: Surface, x: u64, y: u64, maxw: u64, text: str, style: Txt) -> u64 {
+    if y >= s.h || x >= s.w || maxw == 0 { return x }
+    let limit: u64 = std.num.min(x + maxw, s.w)
+    let cx: u64 = x
+    for ch: u32 in text.chars() {
+        let cw: u64 = ez.tui.prompt.wrap.char_width(ch)
+        if cw == 0 { continue }
+        if cx + cw > limit { break }
+        let at: u64 = y * s.w + cx
+        s.cells[at] = Cell { ch, fg: style.fg, bg: style.bg, attr: style.attr }
+        if cw > 1 && cx + 1 < s.w {
+            s.cells[at + 1] = Cell { ch: ' ', fg: style.fg, bg: style.bg, attr: style.attr }
+        }
+        cx += cw
+    }
+    cx
+}
+
+/// Writes styled segments left to right, clipped at `maxw`, and returns the next column.
+pub fn Surface.put_segs(mut s: Surface, x: u64, y: u64, maxw: u64, segs: Vec<Seg>) -> u64 {
+    let end: u64 = x + maxw
+    let cx: u64 = x
+    for seg in segs {
+        if cx >= end { break }
+        cx = s.put_str(cx, y, end - cx, seg.text, seg.style)
+    }
+    cx
+}
+
+/// Draws a styled segment from a tuple list.
+pub fn seg(text: str, style: Txt) -> Seg { Seg { text: text.clone(), style } }
+
+/// Renders one row as plain text.
+pub fn Surface.row_text(s: Surface, y: u64) -> str {
+    let out: str = std.text.with_capacity(s.w * 4)
+    if y >= s.h { return out }
+    for x in 0..s.w {
+        let ch: u32 = s.cells[y * s.w + x].ch
+        if ch != 0 { out.push_scalar(ch) }
+    }
+    out
+}
+
+/// Renders the whole surface as newline-separated plain text.
+pub fn Surface.to_text(s: Surface) -> str {
+    let out: str = std.text.with_capacity(s.w * s.h * 2)
+    for y in 0..s.h {
+        if y > 0 { out.push_byte('\n') }
+        out.push(s.row_text(y))
+    }
+    out
+}
+
+/// The text code of a surface row without trailing spaces trimmed.
+pub fn Surface.trimmed_lines(s: Surface) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for y in 0..s.h { out.push(s.row_text(y).trim_end().clone()) }
+    out
+}

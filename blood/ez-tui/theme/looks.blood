@@ -1,0 +1,246 @@
+/// Exact brand palettes and tint arithmetic for the Void, Paper, Mono and 16-colour looks.
+namespace ez.tui.theme
+
+/// Semantic hue used for marks, frames, badges and tints.
+@derive(std.Eq, std.Show, Copy)
+pub enum Hue {
+    /// Primary brand accent.
+    Acc
+    /// Success and added lines.
+    Ok
+    /// Warnings and numbers.
+    Warn
+    /// Errors and removed lines.
+    Err
+    /// Planner and thinking violet.
+    Vio
+    /// Docs and MCP rose.
+    Rose
+    /// Reading and searching cyan.
+    Cyan
+    /// Diff additions.
+    Add
+    /// Diff deletions.
+    Del
+    /// Hairlines and neutral rules.
+    Line
+}
+
+/// Semantic palette matching `--t-*` variables in the screen design board.
+@derive(std.Eq, std.Show, Copy)
+pub struct Palette {
+    /// Active look this palette belongs to.
+    pub look: ez.core.Look
+    /// Background surface.
+    pub bg: tui.Color
+    /// Body text.
+    pub c_text: tui.Color
+    /// Bright primary foreground ink.
+    pub c_ink: tui.Color
+    /// Secondary muted text.
+    pub c_dim: tui.Color
+    /// Soft secondary text.
+    pub c_soft: tui.Color
+    /// Labels, hairlines and muted markers.
+    pub c_line: tui.Color
+    /// Keycap text.
+    pub c_key: tui.Color
+    /// Neutral rule and empty meter track.
+    pub c_rule: tui.Color
+    /// Card step one.
+    pub s1: tui.Color
+    /// Card step two.
+    pub s2: tui.Color
+    /// Card step three.
+    pub s3: tui.Color
+    /// Added lines and diff additions.
+    pub c_add: tui.Color
+    /// Deleted lines and diff deletions.
+    pub c_del: tui.Color
+    /// Primary brand accent (neon blue on ez dark/light).
+    pub c_acc: tui.Color
+    /// Success status.
+    pub c_ok: tui.Color
+    /// Warning status.
+    pub c_warn: tui.Color
+    /// Error status.
+    pub c_err: tui.Color
+    /// Crew hue: planner violet.
+    pub c_vio: tui.Color
+    /// Crew hue: docs rose.
+    pub c_rose: tui.Color
+    /// Crew hue: scout cyan.
+    pub c_cyan: tui.Color
+    /// Tint strength as a percentage of the hue mixed into `bg`.
+    pub mix: u64
+}
+
+priv fn rgb(hex: u32) -> tui.Color { tui.Color.hex(hex) }
+
+/// Returns the exact palette for `look`.
+pub fn Palette.for_look(look: ez.core.Look) -> Palette {
+    match look {
+        .Void => Palette {
+            look, bg: rgb(0x050505), c_text: rgb(0xe6e6e8), c_ink: rgb(0xffffff),
+            c_dim: rgb(0x8e8e95), c_soft: rgb(0x9a9a9a), c_line: rgb(0x5e5e64),
+            c_key: rgb(0xbdbdc2), c_rule: rgb(0x3a3a3f), s1: rgb(0x0e0e0f),
+            s2: rgb(0x18181a), s3: rgb(0x232326), c_add: rgb(0x3ddc97),
+            c_del: rgb(0xff6b6b), c_acc: rgb(0x5b8cff), c_ok: rgb(0x3ddc97),
+            c_warn: rgb(0xffb547), c_err: rgb(0xff6b6b), c_vio: rgb(0xa98bff),
+            c_rose: rgb(0xff8fc7), c_cyan: rgb(0x4fd8ff), mix: 13,
+        },
+        .Paper => Palette {
+            look, bg: rgb(0xffffff), c_text: rgb(0x232326), c_ink: rgb(0x0a0a0a),
+            c_dim: rgb(0x5e5e64), c_soft: rgb(0x5e5e64), c_line: rgb(0x8e8e95),
+            c_key: rgb(0x3a3a3f), c_rule: rgb(0xbdbdc2), s1: rgb(0xf4f4f4),
+            s2: rgb(0xe6e6e8), s3: rgb(0xbdbdc2), c_add: rgb(0x0e9f62),
+            c_del: rgb(0xd63b3b), c_acc: rgb(0x1f4fe6), c_ok: rgb(0x0e9f62),
+            c_warn: rgb(0xb76e00), c_err: rgb(0xd63b3b), c_vio: rgb(0x6b4fe0),
+            c_rose: rgb(0xc93f86), c_cyan: rgb(0x0a8db3), mix: 9,
+        },
+        .Mono => Palette {
+            look, bg: rgb(0x050505), c_text: rgb(0xe6e6e8), c_ink: rgb(0xffffff),
+            c_dim: rgb(0x8e8e95), c_soft: rgb(0x9a9a9a), c_line: rgb(0x5e5e64),
+            c_key: rgb(0xbdbdc2), c_rule: rgb(0x3a3a3f), s1: rgb(0x0e0e0f),
+            s2: rgb(0x18181a), s3: rgb(0x232326), c_add: rgb(0x3ddc97),
+            c_del: rgb(0xff6b6b), c_acc: rgb(0x5b8cff), c_ok: rgb(0x3ddc97),
+            c_warn: rgb(0xffb547), c_err: rgb(0xff6b6b), c_vio: rgb(0xa98bff),
+            c_rose: rgb(0xff8fc7), c_cyan: rgb(0x4fd8ff), mix: 0,
+        },
+        .Term16 => Palette {
+            look, bg: tui.Color.ansi(0), c_text: tui.Color.ansi(7), c_ink: tui.Color.ansi(15),
+            c_dim: tui.Color.ansi(8), c_soft: tui.Color.ansi(8), c_line: tui.Color.ansi(8),
+            c_key: tui.Color.ansi(7), c_rule: tui.Color.ansi(8), s1: tui.Color.ansi(0),
+            s2: tui.Color.ansi(0), s3: tui.Color.ansi(0), c_add: tui.Color.ansi(2),
+            c_del: tui.Color.ansi(1), c_acc: tui.Color.ansi(4), c_ok: tui.Color.ansi(2),
+            c_warn: tui.Color.ansi(3), c_err: tui.Color.ansi(1), c_vio: tui.Color.ansi(5),
+            c_rose: tui.Color.ansi(13), c_cyan: tui.Color.ansi(6), mix: 0,
+        },
+    }
+}
+
+/// Returns the full-strength colour for `hue`.
+pub fn Palette.hue_color(p: Palette, hue: Hue) -> tui.Color {
+    match hue {
+        .Acc => p.c_acc, .Ok => p.c_ok, .Warn => p.c_warn, .Err => p.c_err,
+        .Vio => p.c_vio, .Rose => p.c_rose, .Cyan => p.c_cyan, .Add => p.c_add,
+        .Del => p.c_del, .Line => p.c_line,
+    }
+}
+
+/// Mixes `hue` into the background at the look's tint strength.
+pub fn Palette.tint(p: Palette, hue: Hue) -> tui.Color {
+    match p.look {
+        .Mono => match hue {
+            .Add | .Del => p.bg,
+            _ => p.s1,
+        },
+        .Term16 => p.bg,
+        .Void | .Paper => {
+            let strength: f32 = match hue {
+                .Add | .Del => p.mix.to_f32() * 1.3,
+                _ => p.mix.to_f32(),
+            }
+            mix_into(p.bg, p.hue_color(hue), strength)
+        },
+    }
+}
+
+/// Mixes `hue` into the background at half tint strength for framed interiors.
+pub fn Palette.faint(p: Palette, hue: Hue) -> tui.Color {
+    match p.look {
+        .Mono | .Term16 => p.bg,
+        .Void | .Paper => mix_into(p.bg, p.hue_color(hue), p.mix.to_f32() * 0.45),
+    }
+}
+
+/// Mixes `hue` into the background at 55% for frame hairlines.
+pub fn Palette.edge(p: Palette, hue: Hue) -> tui.Color {
+    match p.look {
+        .Term16 => p.hue_color(hue),
+        .Void | .Paper | .Mono => mix_into(p.bg, p.hue_color(hue), 55.0),
+    }
+}
+
+priv fn mix_into(bg: tui.Color, hue: tui.Color, percent: f32) -> tui.Color {
+    if (bg.raw() >> 24) != ui.tokens.COLOR_TAG_RGB || (hue.raw() >> 24) != ui.tokens.COLOR_TAG_RGB {
+        return hue
+    }
+    let br: u32 = (bg.raw() >> 16) & 255
+    let bgc: u32 = (bg.raw() >> 8) & 255
+    let bb: u32 = bg.raw() & 255
+    let hr: u32 = (hue.raw() >> 16) & 255
+    let hg: u32 = (hue.raw() >> 8) & 255
+    let hb: u32 = hue.raw() & 255
+    tui.Color.rgb(mix_part(br, hr, percent), mix_part(bgc, hg, percent), mix_part(bb, hb, percent))
+}
+
+priv fn mix_part(back: u32, front: u32, percent: f32) -> u8 {
+    ((front.to_f32() * percent + back.to_f32() * (100.0 - percent)) / 100.0).round().to_u8()
+}
+
+/// Style for text in `color`, on whatever surface is under it.
+pub fn Palette.fg(p: Palette, color: tui.Color) -> ez.tui.kit.Txt { ez.tui.kit.Txt { fg: color } }
+
+/// Style for body text.
+pub fn Palette.text(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_text) }
+/// Style for bright primary text.
+pub fn Palette.ink(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_ink) }
+/// Style for bold primary text.
+pub fn Palette.ink_bold(p: Palette) -> ez.tui.kit.Txt { p.ink().bold() }
+/// Style for muted text.
+pub fn Palette.dim(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_dim) }
+/// Style for soft text.
+pub fn Palette.soft(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_soft) }
+/// Style for labels and hairlines.
+pub fn Palette.line(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_line) }
+/// Style for keycap text.
+pub fn Palette.key(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_key) }
+/// Style for neutral rules.
+pub fn Palette.rule(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_rule) }
+/// Style for card step one.
+pub fn Palette.s1(p: Palette) -> ez.tui.kit.Txt { p.fg(p.s1) }
+/// Style for card step two.
+pub fn Palette.s2(p: Palette) -> ez.tui.kit.Txt { p.fg(p.s2) }
+/// Style for card step three.
+pub fn Palette.s3(p: Palette) -> ez.tui.kit.Txt { p.fg(p.s3) }
+/// Style for diff additions.
+pub fn Palette.add(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_add) }
+/// Style for diff deletions.
+pub fn Palette.del(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_del) }
+/// Style for active accent highlights.
+pub fn Palette.acc(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_acc) }
+/// Style for bold accent highlights.
+pub fn Palette.acc_bold(p: Palette) -> ez.tui.kit.Txt { p.acc().bold() }
+/// Reversed accent style for focused primary buttons and chips.
+pub fn Palette.acc_rev(p: Palette) -> ez.tui.kit.Txt { ez.tui.kit.Txt { fg: p.bg, bg: p.c_acc } }
+/// Reversed ink style for active segmented choices and jump buttons.
+pub fn Palette.ink_rev(p: Palette) -> ez.tui.kit.Txt { ez.tui.kit.Txt { fg: p.bg, bg: p.c_ink } }
+/// Style for success markers.
+pub fn Palette.ok(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_ok) }
+/// Style for warnings.
+pub fn Palette.warn(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_warn) }
+/// Style for errors.
+pub fn Palette.err(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_err) }
+/// Style for planner violet.
+pub fn Palette.vio(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_vio) }
+/// Style for docs rose.
+pub fn Palette.rose(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_rose) }
+/// Style for scout cyan.
+pub fn Palette.cyan(p: Palette) -> ez.tui.kit.Txt { p.fg(p.c_cyan) }
+
+/// Maps an `ez-motion` frame tone to the active look's style.
+pub fn Palette.for_tone(p: Palette, tone: ez.motion.Tone) -> ez.tui.kit.Txt {
+    match tone {
+        .Ink => p.ink(),
+        .Dim => p.dim(),
+        .Accent => p.acc(),
+    }
+}
+
+/// On-screen label for `look`.
+pub fn look_label(look: ez.core.Look) -> str {
+    match look {
+        .Void => "ez dark", .Paper => "ez light", .Mono => "ez mono", .Term16 => "16 colours",
+    }
+}

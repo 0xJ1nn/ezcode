@@ -1,0 +1,64 @@
+/// The numbers of a session. One that is not known is `None`, never a guess.
+namespace ez.tui.store
+
+/// How many tokens the model on screen can hold.
+pub fn AppState.context_window(s: AppState) -> Option<u64> {
+    window_of(s, s.view.model.clone())
+}
+
+/// How full the context is, from 0 to 1.
+pub fn AppState.context_share(s: AppState) -> Option<f64> {
+    s.share_of(s.view.clone())
+}
+
+priv fn window_of(s: AppState, model: ez.protocol.ModelId) -> Option<u64> {
+    let specified: Option<u64> = match s.provider_configs.lookup(model.provider.clone()) {
+        .Some(provider) => match provider.models.lookup(model.id.clone()) {
+            .Some(entry) => match entry.context_window {
+                .Some(w) if w > 0 => .Some(w),
+                _ => .None,
+            },
+            .None => .None,
+        },
+        .None => .None,
+    }
+    let own: Option<u64> = match s.own_model {
+        .Some(entry) if entry.model_id() == model && entry.context_window > 0 => .Some(entry.context_window),
+        _ => .None,
+    }
+    let cat: Option<u64> = match s.catalog.get(model) {
+        .Some(entry) => .Some(entry.context_window),
+        .None => .None,
+    }
+    let size: Option<u64> = match specified {
+        .Some(v) => .Some(v),
+        .None => match own {
+            .Some(v) => .Some(v),
+            .None => cat,
+        },
+    }
+    match size {
+        .Some(v) if v > 0 => .Some(v),
+        _ => .None,
+    }
+}
+
+/// The same for any open session.
+pub fn AppState.share_of(s: AppState, view: SessionView) -> Option<f64> {
+    let window: u64 = match window_of(s, view.model.clone()) { .Some(v) => v, .None => return .None }
+    if view.context_tokens == 0 { return .None }
+    .Some(std.num.min(view.context_tokens.to_f64() / window.to_f64(), 1.0))
+}
+
+/// How much of what the model read came from the provider's cache, in percent.
+pub fn SessionView.cache_percent(v: SessionView) -> Option<u64> {
+    let read: u64 = v.usage.input_tokens + v.usage.cache_read_tokens
+    if read == 0 { return .None }
+    let share: f64 = v.usage.cache_read_tokens.to_f64() / read.to_f64()
+    .Some((share * 100.0).round().to_u64())
+}
+
+/// What the session cost, when the price of all of it is known.
+pub fn SessionView.cost(v: SessionView) -> Option<f64> {
+    if !v.unpriced && v.usage.output_tokens > 0 { .Some(v.cost_usd) } else { .None }
+}

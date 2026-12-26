@@ -1,0 +1,130 @@
+/// The Help screen: commands with descriptions and the common shortcuts.
+namespace ez.tui.screens
+
+/// Renders the Help dialog with Commands and Shortcuts tabs.
+pub fn draw_help(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_behind(mut s, area, mut state, pal)
+    ez.tui.kit.dim_backdrop(mut s, pal)
+    let bw: u64 = std.num.max(std.num.min(120, area.w.saturating_sub(2)), 24)
+    let bh: u64 = std.num.max(std.num.min(34, area.h.saturating_sub(2)), 10)
+    let bx: u64 = area.x + area.w.saturating_sub(bw) / 2
+    let by: u64 = area.y + area.h.saturating_sub(bh) / 2
+    if bx < area.x + 2 {
+        ez.tui.kit.fill(mut s, ez.tui.kit.Rect { x: area.x, y: by, w: area.w, h: bh }, pal.canvas())
+    }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("help", pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("esc", pal.ink_bold()), ez.tui.kit.sg(" close", pal.dim())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Vio, title).right(right).depth(.Raised)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, ez.tui.kit.Rect { x: bx, y: by, w: bw, h: bh }, pal)
+    let d: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y, w: inner.w.saturating_sub(2), h: inner.h }
+    let tab: u64 = state.tab % 2
+    let tx: u64 = d.x
+    let tx = tx
+    let labels: [str; 2] = [" Commands ", " Shortcuts "]
+    for idx in 0..2 {
+        let style: ez.tui.kit.Txt = if idx == tab { pal.ink_rev().bold() } else { pal.dim() }
+        let width: u64 = ez.tui.prompt.wrap.cells(labels[idx].clone())
+        tx = ez.tui.kit.put_str(mut s, tx, d.y + 1, width, labels[idx].clone(), style)
+        let target: str = "help:tab:"
+        target.push_u64(idx)
+        state.add_hit(ez.tui.kit.Rect { x: tx.saturating_sub(width), y: d.y + 1, w: width, h: 1 }, target)
+        tx = tx.saturating_add(1)
+    }
+    if tab == 0 { draw_help_commands(mut s, d, mut state, pal) }
+    else { draw_help_shortcuts(mut s, d, mut state, pal) }
+}
+
+priv fn draw_help_commands(mut s: ez.tui.kit.Surface, d: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let field_w: u64 = std.num.min(44, d.w)
+    let fy: u64 = d.y + 3
+    ez.tui.kit.field(mut s, ez.tui.kit.Rect { x: d.x, y: fy, w: field_w, h: 1 }, state.query.clone(), "search commands", pal)
+    let list: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.filter_commands(state.query.clone())
+    if list.len() == 0 {
+        state.page_scroll = 0
+        let msg: str = "No command matches “"
+        msg.push(state.query.clone())
+        msg.push("”.")
+        ez.tui.kit.put_center(mut s, d.x, d.w, d.y + 9, [ez.tui.kit.sg(msg, pal.ink())])
+        return
+    }
+    let rows: u64 = d.h.saturating_sub(7)
+    if rows == 0 { return }
+    let off0: u64 = std.num.min(state.page_scroll, list.len().saturating_sub(rows))
+    state.page_scroll = off0
+    let names: u64 = 0
+    let keys: u64 = 0
+    for c in list.view_of() {
+        names = std.num.max(names, ez.tui.prompt.wrap.cells(command_name(c.clone())))
+        keys = std.num.max(keys, ez.tui.prompt.wrap.cells(c.key.clone()))
+    }
+    names += 1
+    keys += 1
+    let take: u64 = std.num.min(rows, list.len().saturating_sub(off0))
+    for row in 0..take {
+        let cy: u64 = d.y + 5 + row
+        if cy >= d.y + d.h { break }
+        let cmd: ez.tui.commands.CommandSpec = list[off0 + row].clone()
+        put_command(mut s, ez.tui.kit.Rect { x: d.x, y: cy, w: d.w, h: 1 }, cmd, names, keys, pal)
+    }
+    match ez.tui.screens.more_label(off0, rows, list.len()) {
+        .Some(more) => { let _ = ez.tui.kit.put_str(mut s, d.x, d.y + d.h.saturating_sub(1), d.w, more, pal.dim()) },
+        .None => {},
+    }
+}
+
+priv fn command_name(cmd: ez.tui.commands.CommandSpec) -> str {
+    if cmd.slash.is_empty() { cmd.label.clone() } else { cmd.slash.clone() }
+}
+
+priv fn put_command(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, cmd: ez.tui.commands.CommandSpec, names: u64, keys: u64, pal: ez.tui.theme.Palette) {
+    let room: u64 = area.w.saturating_sub(names + keys)
+    let desc: str = ez.tui.kit.clip(cmd.description.clone(), room)
+    let segs: Vec<ez.tui.kit.Seg> = [
+        ez.tui.kit.sg(ez.tui.kit.pad(command_name(cmd.clone()), names), pal.cyan()),
+        ez.tui.kit.sg(ez.tui.kit.pad(cmd.key.clone(), keys), pal.dim()),
+        ez.tui.kit.sg(desc, pal.text()),
+    ]
+    let _ = ez.tui.kit.put_segs(mut s, area.x, area.y, area.w, segs)
+}
+
+priv fn shortcuts() -> Vec<Vec<(str, str)>> {
+    [
+        [("typing", ""), ("⏎", "send"), ("⇧⏎", "new line"), ("↑ ↓", "earlier prompts"), ("tab", "complete a command or a file name"), ("^a / ^e", "start or end of the line"), ("^w", "delete the word before"), ("^u", "clear the line")],
+        [("working", ""), ("esc", "stop"), ("esc esc", "rewind to a turn"), ("⇧⇥", "next mode: Ask, Build, Auto, Bypass"), ("alt+⏎", "steer the turn, or queue"), ("^g", "steer it now"), ("alt+q", "queue actions: steer, edit, drop")],
+        [("sessions", ""), ("^p", "command palette"), ("^n", "new session"), ("^s", "sessions"), ("^f", "find in session"), ("alt+left", "previous tab"), ("alt+right", "next tab"), ("alt+w", "close tab"), ("alt+h", "home")],
+        [("views", ""), ("alt+b", "left panel"), ("alt+s", "right panel"), ("alt+x", "context"), ("alt+u", "usage"), ("alt+v", "review changes"), ("alt+k", "commit"), ("alt+c", "compact context")],
+        [("models and setup", ""), ("alt+p / F2", "models"), ("alt+l", "log in to a provider"), ("alt+t", "thinking effort"), ("alt+g", "loader gallery"), ("alt+,", "settings"), ("alt+o", "setup"), ("alt+d", "doctor"), ("F1 / ?", "help")],
+        [("starting a prompt with", ""), ("/", "commands"), ("@", "a file"), ("!", "a shell command of yours")],
+        [("leaving", ""), ("^c", "clear, stop, or twice to leave"), ("esc", "close a dialog, or go back")],
+    ]
+}
+
+priv fn draw_help_shortcuts(mut s: ez.tui.kit.Surface, d: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let rows: Vec<(str, str)> = Vec.new()
+    for group in shortcuts() {
+        if rows.len() > 0 { rows.push(("", "")) }
+        for pair in group.view_of() {
+            if pair.1.is_empty() { rows.push((pair.0.clone(), "")) }
+            else { rows.push((pair.0.clone(), pair.1.clone())) }
+        }
+    }
+    let view: u64 = d.h.saturating_sub(4)
+    if view == 0 { return }
+    let off0: u64 = std.num.min(state.page_scroll, rows.len().saturating_sub(view))
+    state.page_scroll = off0
+    let take: u64 = std.num.min(view, rows.len().saturating_sub(off0))
+    for row in 0..take {
+        let y: u64 = d.y + 3 + row
+        let (key, text): (str, str) = rows[off0 + row].clone()
+        if text.is_empty() {
+            if !key.is_empty() { let _ = ez.tui.kit.put_str(mut s, d.x, y, d.w, key, pal.dim()) }
+        } else {
+            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.kit.pad(key, 14), pal.ink_bold()), ez.tui.kit.sg(text, pal.text())]
+            let _ = ez.tui.kit.put_segs(mut s, d.x, y, d.w, segs)
+        }
+    }
+    match ez.tui.screens.more_label(off0, view, rows.len()) {
+        .Some(more) => { let _ = ez.tui.kit.put_str(mut s, d.x, d.y + d.h.saturating_sub(1), d.w, more, pal.dim()) },
+        .None => {},
+    }
+}

@@ -1,0 +1,73 @@
+/// One setting changed by the user.
+namespace ez.core
+
+/// A setting and its new value.
+@derive(std.Eq, std.Show)
+pub enum Setting {
+    /// Colour theme.
+    Look { look: Look }
+    /// How much moves.
+    Motion { motion: Motion }
+    /// Layout preference.
+    Layout { layout: LayoutMode }
+    /// Mouse reporting.
+    Mouse { on: bool }
+    /// Timestamps on transcript steps.
+    Timestamps { on: bool }
+    /// The permission mode sessions start in.
+    Mode { mode: PermissionMode }
+    /// Whether commands run in the sandbox.
+    Sandbox { on: bool }
+    /// The model sessions start with.
+    Model { model: ez.protocol.ModelId }
+    /// How hard the model thinks.
+    Effort { effort: ez.models.Effort }
+    /// How each element is drawn.
+    Styles { styles: StyleChoices }
+    /// Whether the left panel shows.
+    LeftPanel { on: bool }
+    /// Whether the right panel shows.
+    RightPanel { on: bool }
+    /// What Enter does with a message while a turn runs.
+    WhileWorking { choice: WhileWorking }
+    /// Whether setup has been finished.
+    Onboarded { done: bool }
+    /// The address of one provider, saved under providers.<name>.base_url.
+    ProviderBaseUrl { provider: str, base_url: str }
+}
+
+/// Puts the value in a config.
+pub fn Setting.apply(setting: Setting, mut config: Config) {
+    match setting {
+        .Look { look } => config.look = look,
+        .Motion { motion } => config.motion = motion,
+        .Layout { layout } => config.layout = layout,
+        .Mouse { on } => config.mouse = on,
+        .Timestamps { on } => config.timestamps = on,
+        .Mode { mode } => config.permissions.mode = mode,
+        .Sandbox { on } => config.permissions.sandbox = on,
+        .Model { model } => {
+            if config.provider != model.provider {
+                config.base_url = Option.None
+                config.context_window = Option.None
+            }
+            config.provider = model.provider.clone()
+            config.model = model.id.clone()
+        },
+        .Effort { effort } => config.effort = effort,
+        .Styles { styles } => config.styles = styles,
+        .LeftPanel { on } => config.left_panel = Option.Some(on),
+        .RightPanel { on } => config.right_panel = Option.Some(on),
+        .WhileWorking { choice } => config.while_working = choice,
+        .Onboarded { done } => config.onboarded = done,
+        .ProviderBaseUrl { provider, base_url } => {
+            let current = match config.providers.lookup(provider.clone()) {
+                .Some(entry) => entry.clone(),
+                .None => ez.core.ProviderConfig {},
+            }
+            let updated = current
+            updated.base_url = Option.Some(base_url.clone())
+            config.providers.insert(provider.clone(), updated)
+        },
+    }
+}

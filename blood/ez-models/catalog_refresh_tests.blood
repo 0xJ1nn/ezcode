@@ -1,0 +1,81 @@
+/// Tests for reading models.dev catalog documents.
+namespace ez.models
+
+const FIXTURE: str = r#"{
+  "anthropic": {
+    "api": "https://api.anthropic.com/v1",
+    "npm": "@ai-sdk/anthropic",
+    "name": "Anthropic",
+    "env": ["ANTHROPIC_API_KEY"],
+    "doc": "https://docs.anthropic.com",
+    "models": {
+      "claude-x": {
+        "name": "Claude X",
+        "cost": {"input": 3, "output": 15, "cache_read": 0.3, "cache_write": 3.75},
+        "limit": {"context": 200000, "output": 64000},
+        "tool_call": true,
+        "modalities": {"input": ["text", "image"]},
+        "reasoning_options": [{"type": "effort", "values": ["low", "high"]}]
+      },
+      "old-model": {"status": "deprecated", "name": "Old"},
+      "free-model": {"name": "Free", "cost": {"input": 0, "output": 0}}
+    }
+  },
+  "opencode": {
+    "name": "OpenCode",
+    "api": "https://opencode.ai/zen/v1",
+    "models": {"free-one": {"name": "Free One", "cost": {"input": 0, "output": 0}}}
+  },
+  "ollama": {"name": "Ollama", "models": {"m": {"name": "M"}}}
+}"#
+
+test "models.dev documents map to catalog entries" {
+    let parsed = parse_models_dev_json(FIXTURE)?
+    assert parsed.providers.len() == 2u64
+    let anthropic = parsed.providers[0]
+    assert anthropic.id == "anthropic"
+    assert anthropic.name == "Anthropic"
+    assert anthropic.address == Option.Some("https://api.anthropic.com/v1")
+    assert anthropic.format is ApiFormat.Anthropic
+    assert anthropic.key_env == Option.Some("ANTHROPIC_API_KEY")
+    assert anthropic.docs == Option.Some("https://docs.anthropic.com")
+    assert parsed.models.len() == 2u64
+    let model = parsed.models[0]
+    assert model.provider == "anthropic"
+    assert model.id == "claude-x"
+    assert model.label == "Claude X"
+    assert model.context_window == 200000u64
+    assert model.max_output == Option.Some(64000)
+    assert model.input_per_million == Option.Some(3.0)
+    assert model.output_per_million == Option.Some(15.0)
+    assert model.cache_read_per_million == Option.Some(0.3)
+    assert model.cache_write_per_million == Option.Some(3.75)
+    assert model.supports_tools
+    assert model.reads_images == Option.Some(true)
+    assert model.thinks.levels.len() == 2u64
+    assert model.thinks.levels[0] is Effort.Low
+    assert model.thinks.levels[1] is Effort.High
+    assert parsed.models[1].id == "free-model"
+}
+
+test "opencode free models are left out and local providers are ignored" {
+    let parsed = parse_models_dev_json(FIXTURE)?
+    for model in parsed.models {
+        assert model.id != "free-one"
+        assert model.id != "old-model"
+        assert model.provider != "ollama"
+    }
+    for provider in parsed.providers { assert provider.id != "ollama" }
+}
+
+test "invalid documents are refused" {
+    assert parse_models_dev_json("{}") is .Ok(_)
+    match parse_models_dev_json("[]") {
+        .Err(_) => assert true,
+        .Ok(_) => assert false,
+    }
+    match parse_models_dev_json("not json") {
+        .Err(_) => assert true,
+        .Ok(_) => assert false,
+    }
+}

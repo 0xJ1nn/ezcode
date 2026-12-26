@@ -1,0 +1,68 @@
+/// The turns a session can go back to, as the rewind dialog lists them.
+namespace ez.tui.store
+
+/// A turn the session can go back to, and what going back would do.
+@derive(std.Eq, std.Show)
+pub struct RewindPoint {
+    /// The turn that stays; 0 is the start of the session.
+    pub turn: u64
+    /// The start of the message that began it.
+    pub label: str
+    /// Each file that would change, and how.
+    pub files: Vec<(str, FileEffect)> = []
+}
+
+/// What going back does to a file.
+@derive(Copy, std.Eq, std.Show)
+pub enum FileEffect {
+    /// Its last change is undone; this many lines were added and removed.
+    Undone { added: u64, removed: u64 }
+    /// The session made it, so it goes.
+    Removed
+    /// It changed outside the session and stays as it is.
+    Kept
+}
+
+/// Rebuilds totals, context and running state from the turns that remain after a rewind.
+pub fn SessionView.reconcile_after_rewind(mut v: SessionView) {
+    let usage: ez.protocol.TokenUsage = ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }
+    let cost: f64 = 0.0
+    let context: u64 = 0
+    let context_from: u64 = 0
+    let summary: u64 = 0
+    let unpriced: bool = false
+    for index in 0..v.transcript.len() {
+        match v.transcript[index].clone() {
+            .TurnEnd { usage: turn, cost_micros, context_tokens, unpriced: was_unpriced, .. } => {
+                usage.input_tokens = usage.input_tokens.saturating_add(turn.input_tokens)
+                usage.output_tokens = usage.output_tokens.saturating_add(turn.output_tokens)
+                usage.cache_read_tokens = usage.cache_read_tokens.saturating_add(turn.cache_read_tokens)
+                usage.cache_write_tokens = usage.cache_write_tokens.saturating_add(turn.cache_write_tokens)
+                cost += cost_micros.to_f64() / 1_000_000.0
+                context = context_tokens
+                unpriced = unpriced || was_unpriced
+            },
+            .Notice { summary_tokens, .. } if summary_tokens > 0 => {
+                summary = summary_tokens
+                context_from = index
+                context = summary_tokens
+            },
+            _ => {},
+        }
+    }
+    v.usage = usage
+    v.cost_usd = cost
+    v.context_summary_tokens = summary
+    v.context_from = context_from
+    v.context_tokens = if context > 0 { context } else { summary }
+    v.unpriced = unpriced
+    v.turn_unpriced = false
+    v.turn_active = false
+    v.turn_started_ms = .None
+    v.turn_ran_ms = 0
+    v.turn_start_usage = usage
+    v.turn_start_cost = cost
+    v.member_state = .Idle
+    v.pending_approval = .None
+    v.steering.clear()
+}

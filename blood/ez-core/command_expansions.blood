@@ -1,0 +1,214 @@
+/// Reads what the shell fills in: variables, command output and brace choices.
+namespace ez.core
+
+/// What a pair of braces is, which decides how its quotes read.
+priv enum CommandBraces { Variable, QuotedVariable, Choice }
+
+/// A reader state saved while a nested expansion is read.
+priv struct CommandEntered {
+    pub outer: Vec<str>
+    pub cases: u64
+    pub case_brackets: u64
+    pub awaited: Vec<Awaited>
+    pub nested: bool
+}
+
+priv fn command_enter_begin(mut reader: CommandReader) -> CommandEntered {
+    if reader.depth == 0u64 {
+        reader.found.lost = true
+        return CommandEntered { outer: [], cases: 0u64, case_brackets: 0u64, awaited: [], nested: false }
+    }
+    let saved = CommandEntered {
+        outer: reader.parts.clone(),
+        cases: reader.cases,
+        case_brackets: reader.case_brackets,
+        awaited: reader.awaited.clone(),
+        nested: true,
+    }
+    reader.depth -= 1u64
+    reader.parts = [""]
+    reader.cases = 0u64
+    reader.case_brackets = 0u64
+    reader.awaited = []
+    reader.word_starts = true
+    saved
+}
+
+priv fn command_enter_finish(mut reader: CommandReader, saved: CommandEntered) -> Vec<str> {
+    let inner = reader.parts.clone()
+    reader.found.lost = reader.found.lost || reader.awaited.len() > 0
+    reader.cases = saved.cases
+    reader.case_brackets = saved.case_brackets
+    reader.awaited = saved.awaited.clone()
+    reader.depth += 1u64
+    reader.parts = saved.outer.clone()
+    inner
+}
+
+priv fn command_unknown(mut reader: CommandReader) {
+    reader.found.hides_more = true
+    command_push(mut reader, unknown_scalar())
+}
+
+priv fn unknown_scalar() -> u32 {
+    std.text.decode_char(COMMAND_UNKNOWN, 0u64).c
+}
+
+/// Reads (…) after a dollar or a less-than sign.
+pub fn command_substitution(mut reader: CommandReader) {
+    command_unknown(mut reader)
+    let _ = cursor_take(mut reader.chars)
+    reader.counts = reader.counts || cursor_peek(reader.chars) == Option.Some(40u32)
+    let saved = command_enter_begin(mut reader)
+    if saved.nested {
+        command_read(mut reader, CommandEnd.Bracket)
+        let inner = command_enter_finish(mut reader, saved)
+        for part in command_trimmed(inner) { reader.found.inner.push(part.clone()) }
+    }
+}
+
+/// True after name=. A = on its own runs what is in the bracket, in zsh.
+pub fn command_is_list(reader: CommandReader) -> bool {
+    if reader.parts.len() == 0 { return false }
+    let part = reader.parts[reader.parts.len() - 1u64].clone()
+    let words = std.text.split_whitespace(part)
+    if words.len() == 0 { return false }
+    let word = words[words.len() - 1u64].clone()
+    word.len() > 1u64 && word.ends_with("=")
+}
+
+/// Reads the (…) of name=(…).
+pub fn command_list(mut reader: CommandReader) {
+    command_unknown(mut reader)
+    let saved = command_enter_begin(mut reader)
+    if saved.nested {
+        command_read(mut reader, CommandEnd.Bracket)
+        let _ = command_enter_finish(mut reader, saved)
+    }
+}
+
+/// Reads a backtick substitution.
+pub fn command_backticks(mut reader: CommandReader) {
+    command_unknown(mut reader)
+    let text = ""
+    while true {
+        let next = cursor_take(mut reader.chars)
+        let Some(ch) = next else { reader.found.lost = true; break }
+        if ch == 96u32 { break }
+        if ch == 92u32 {
+            let escaped = cursor_take(mut reader.chars)
+            match escaped {
+                .Some(code) => {
+                    if code != 96u32 && code != 92u32 && code != 36u32 { text.push("\\") }
+                    text.push(std.text.from_scalar(code))
+                },
+                .None => {}
+            }
+            continue
+        }
+        text.push(std.text.from_scalar(ch))
+    }
+    if reader.depth == 0u64 {
+        reader.found.lost = true
+        return
+    }
+    let inside = command_nested_parts(text.clone(), reader.depth - 1u64)
+    for part in inside.parts { reader.found.inner.push(part.clone()) }
+    for part in inside.inner { reader.found.inner.push(part.clone()) }
+    for part in inside.fed { reader.found.fed.push(part.clone()) }
+    reader.found.lost = reader.found.lost || inside.lost
+    reader.found.pipes = reader.found.pipes || inside.pipes
+}
+
+/// Reads what a { opens: a group of commands, a choice, or nothing but itself.
+pub fn command_open_brace(mut reader: CommandReader) {
+    let next = cursor_peek(reader.chars)
+    match next {
+        .None => { command_split(mut reader); return },
+        .Some(code) if char_is_whitespace(code) => { command_split(mut reader); return },
+        _ => {}
+    }
+    let look = cursor_clone(reader.chars)
+    let has_special = false
+    let pair_dots = false
+    let prev: Option<u32> = Option.None
+    while true {
+        let next = cursor_take(mut look)
+        let Some(ch) = next else { break }
+        if char_in(ch, COMMAND_BREAKS) { break }
+        if ch == 44u32 || ch == 34u32 || ch == 39u32 || ch == 92u32 || ch == 36u32 || ch == 96u32 { has_special = true }
+        if prev is .Some(46u32) && ch == 46u32 { pair_dots = true }
+        prev = Option.Some(ch)
+    }
+    if has_special || pair_dots {
+        command_unknown(mut reader)
+        command_braces(mut reader, CommandBraces.Choice)
+    } else {
+        reader.found.hides_more = true
+        command_push(mut reader, 123u32)
+    }
+}
+
+priv fn command_braces(mut reader: CommandReader, kind: CommandBraces) {
+    let saved = command_enter_begin(mut reader)
+    if !saved.nested { return }
+    let stopped = false
+    while !stopped {
+        if kind is CommandBraces.Choice {
+            match cursor_peek(reader.chars) {
+                .None => { stopped = true; break },
+                .Some(code) if char_in(code, COMMAND_BREAKS) => { stopped = true; break },
+                _ => {}
+            }
+        }
+        let next = cursor_take(mut reader.chars)
+        let Some(ch) = next else { reader.found.lost = true; stopped = true; break }
+        if ch == 125u32 { stopped = true; break }
+        if ch == 123u32 && kind is CommandBraces.Choice { command_braces(mut reader, kind) }
+        else if ch == 92u32 { command_escaped(mut reader) }
+        else if ch == 39u32 && !(kind is CommandBraces.QuotedVariable) { command_single_quoted(mut reader) }
+        else if ch == 34u32 { command_double_quoted(mut reader) }
+        else if ch == 96u32 { command_backticks(mut reader) }
+        else if ch == 36u32 { command_dollar_in_quotes(mut reader) }
+    }
+    let _ = command_enter_finish(mut reader, saved)
+}
+
+/// Reads a dollar inside double quotes.
+pub fn command_dollar_in_quotes(mut reader: CommandReader) {
+    match cursor_peek(reader.chars) {
+        .Some(40u32) => command_substitution(mut reader),
+        .Some(123u32) => {
+            let _ = cursor_take(mut reader.chars)
+            command_unknown(mut reader)
+            command_braces(mut reader, CommandBraces.QuotedVariable)
+        },
+        _ => command_push(mut reader, 36u32),
+    }
+}
+
+/// Reads a dollar outside quotes.
+pub fn command_dollar(mut reader: CommandReader) {
+    match cursor_peek(reader.chars) {
+        .Some(40u32) => command_substitution(mut reader),
+        .Some(123u32) => {
+            let _ = cursor_take(mut reader.chars)
+            command_unknown(mut reader)
+            command_braces(mut reader, CommandBraces.Variable)
+        },
+        .Some(39u32) => {
+            reader.found.hides_more = true
+            command_push(mut reader, 36u32)
+            let _ = cursor_take(mut reader.chars)
+            command_push(mut reader, 39u32)
+            while true {
+                let next = cursor_take(mut reader.chars)
+                let Some(ch) = next else { command_unclosed(mut reader); return }
+                if ch == 92u32 { command_escaped(mut reader); continue }
+                command_push(mut reader, ch)
+                if ch == 39u32 { return }
+            }
+        },
+        _ => command_push(mut reader, 36u32),
+    }
+}

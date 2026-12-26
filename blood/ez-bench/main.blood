@@ -1,0 +1,40 @@
+/// The `ez-bench` command: startup, speed, race and task comparisons.
+namespace ez.bench
+
+/// The top-level help text.
+pub const HELP: str = "ez-bench: real startup, memory and task benchmarks for ezCODE\n\n  ez-bench [path to ez]        measure cold start and peak memory of ez and its peers\n  ez-bench race [path] [file]  open each CLI and compare start, memory and disk\n  ez-bench speed [path]        compare ez in a terminal with the speed targets\n  ez-bench tasks [options]     give each tool the same coding tasks\n\nRun `ez-bench tasks --help` for the task options."
+
+/// Runs the command line and returns its exit status.
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.sys.FsSys, pty.PtySys, std.os.Libc, std.sys.Threads.Live } {
+        let args: Vec<str> = std.os.args()
+        if args.len() > 0 && (args[0] == "--help" || args[0] == "-h") {
+            return write_out("${HELP}\n")
+        }
+        let first: str = if args.len() > 0 { args[0].clone() } else { "" }
+        if first == "tasks" {
+            let rest: [str] = if args.len() > 1 { args.view_of()[1..] } else { [] }
+            return report(try { ez.bench.tasks.run(rest)?; "" } catch { ez.bench.Fault.Message { text } => text })
+        }
+        if first == "race" {
+            let rest: [str] = if args.len() > 1 { args.view_of()[1..] } else { [] }
+            return report(try { ez.bench.race.run(rest)?; "" } catch { ez.bench.Fault.Message { text } => text })
+        }
+        if first == "speed" {
+            let path: Option<str> = if args.len() > 1 { .Some(args[1].clone()) } else { .None }
+            return report(try { ez.bench.speed_run.run(path)?; "" } catch { ez.bench.Fault.Message { text } => text })
+        }
+        let ez_bin: str = if args.len() > 0 { args[0].clone() } else { "ez" }
+        report(try { ez.bench.process.print_table(ez_bin)?; "" } catch { ez.bench.Fault.Message { text } => text })
+    }
+}
+
+priv fn report(error: str) -> u8 needs { std.sys.Stdio } {
+    if error.len() == 0 { return 0 }
+    std.sys.Stdio.eprintln("ez-bench: ${error}")
+    1
+}
+
+priv fn write_out(text: str) -> u8 needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out(text)?; 0 } catch { std.sys.IoError { .. } => 1 }
+}

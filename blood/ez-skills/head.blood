@@ -1,0 +1,123 @@
+/// Reads the head of a SKILL.md: the lines between two --- markers.
+namespace ez.skills
+
+/// What the head says that matters here.
+@derive(std.Eq)
+pub struct Head {
+    /// What it is called.
+    pub name: str = ""
+    /// What it is for.
+    pub description: str = ""
+    /// Only the user may open it.
+    pub user_only: bool = false
+}
+
+/// Splits a file into its head and the text below. `None` when there is no head.
+pub fn split_head(text: str) -> Option<(Head, str)> {
+    let trimmed = strip_bom(text.clone())
+    if !trimmed.starts_with("---") { return Option.None }
+    let rest = trimmed[3..trimmed.len()].clone()
+    let after = if rest.starts_with("\r\n") {
+        rest[2..rest.len()].clone()
+    } else if rest.starts_with("\n") {
+        rest[1..rest.len()].clone()
+    } else {
+        return Option.None
+    }
+    let at = 0u64
+    let lines = split_lines_inclusive(after.clone())
+    for line in lines {
+        if line.trim_end().trim() == "---" {
+            let head_text = after[0..at].clone()
+            let body = after[at + line.len()..after.len()].clone()
+            return Option.Some((read(head_text), body))
+        }
+        at += line.len()
+    }
+    Option.None
+}
+
+priv fn strip_bom(text: str) -> str {
+    let bom = std.text.from_scalar(0xfeff)
+    if text.starts_with(bom.clone()) { text[bom.len()..text.len()].clone() } else { text.clone() }
+}
+
+priv fn split_lines_inclusive(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let start = 0u64
+    for i in 0..text.len() {
+        if text.byte(i) == 10u8 {
+            out.push(text[start..i + 1].clone())
+            start = i + 1
+        }
+    }
+    if start < text.len() { out.push(text[start..text.len()].clone()) }
+    out.clone()
+}
+
+priv fn read(head_text: str) -> Head {
+    let found = Head {}
+    let lines = head_text.lines()
+    let index = 0u64
+    while index < lines.len() {
+        let line = lines[index].clone()
+        index += 1
+        if line.starts_with(" ") || line.starts_with("\t") || line.starts_with("#") || line.starts_with("-") {
+            continue
+        }
+        let colon = try { std.text.find(line.clone(), ":")? } catch { std.NotFound { .. } => continue }
+        let key = line[0..colon].trim()
+        let first = line[colon + 1..line.len()].trim()
+        let parts: Vec<str> = [first.clone()]
+        while index < lines.len() {
+            let more = lines[index].clone()
+            if more.starts_with(" ") || more.starts_with("\t") || more.trim().is_empty() {
+                parts.push(more.trim())
+                index += 1
+            } else {
+                break
+            }
+        }
+        let value = join(parts)
+        if key == "name" {
+            found.name = value
+        } else if key == "description" {
+            found.description = value
+        } else if key == "disable-model-invocation" {
+            found.user_only = value == "true"
+        }
+    }
+    found
+}
+
+priv fn join(parts: Vec<str>) -> str {
+    let body: Vec<str> = Vec.new()
+    for i in 0..parts.len() {
+        let part = parts[i].clone()
+        if i == 0 {
+            let core = std.text.trim_end(core_block(part.clone()))
+            if core == ">" || core == "|" {
+                continue
+            }
+        }
+        if !part.is_empty() { body.push(part) }
+    }
+    let text = std.text.join(body, " ")
+    for quote in ["\"", "'"] {
+        if text.starts_with(quote.clone()) && text.ends_with(quote.clone()) && text.len() >= 2 {
+            let inner = text[1..text.len() - 1].clone()
+            if quote == "\"" {
+                return inner.replace("\\\"", "\"").replace("\\n", " ")
+            } else {
+                return inner.replace("''", "'")
+            }
+        }
+    }
+    text
+}
+
+priv fn core_block(first: str) -> str {
+    let out = first.clone()
+    while out.ends_with("+") || out.ends_with("-") { out = out[0..out.len() - 1].clone() }
+    out.clone()
+}

@@ -1,0 +1,135 @@
+/// Locked appends, tail repair and summaries for session logs.
+namespace ez.core
+
+/// The last line of an open log made whole: adds its newline when it is an event, or cuts it off.
+pub fn session_log_repair_text(text: str) -> str {
+    if text.is_empty() || text.ends_with("\n") { return text.clone() }
+    let last_nl: Option<u64> = text_rfind(text.clone(), "\n")
+    let line_start = match last_nl { .Some(at) => at + 1u64, .None => 0u64 }
+    let tail = text[line_start..text.len()].clone()
+    let whole: Option<ez.protocol.Event> = try { Option.Some(ez.protocol.parse_event(tail.trim())?) } catch {
+        ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => Option.None,
+    }
+    match whole {
+        .Some(_) => {
+            let out = text.clone()
+            out.push("\n")
+            out
+        },
+        .None => text[0u64..line_start].clone(),
+    }
+}
+
+/// Appends one line under a directory lock, repairing a torn tail first.
+pub fn session_log_append_line(path: str, line: str) -> Result<(), LogError> needs { std.sys.Fs } {
+    let lock_path = path.clone()
+    lock_path.push(".lock")
+    let fd: Option<std.os.Fd> = try { Option.Some(std.sys.Fs.open(lock_path.clone(), std.sys.OpenHow.ReadWriteCreateNoFollow)?) } catch {
+        std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot lock the log" } },
+    }
+    let Some(descriptor) = fd else { return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot lock the log" } } }
+    defer std.sys.Fs.close_quiet(move descriptor)
+    try { std.sys.Fs.lock(descriptor, std.os.FlockMode.Exclusive)? } catch {
+        std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot lock the log" } },
+    }
+    let existing = try { std.sys.Fs.read_text(path.clone())? } catch {
+        std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { "" } else { return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot read the log" } } },
+        std.Malformed { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "the log is not UTF-8" } },
+    }
+    let repaired = session_log_repair_text(existing.clone())
+    let updated = repaired.clone()
+    updated.push(line.clone())
+    let bytes: Vec<u8> = std.bytes.of_str(updated)
+    try { std.sys.Fs.write_atomic(path.clone(), bytes)? } catch {
+        std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot write the log" } },
+    }
+    Result.Ok { value: () }
+}
+
+/// Makes the last line of an existing log whole.
+pub fn session_log_repair_file(path: str) -> Result<(), LogError> needs { std.sys.Fs } {
+    let exists = try { std.sys.Fs.exists(path.clone())? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        let empty: Vec<u8> = []
+        try { std.sys.Fs.write_atomic(path.clone(), empty)? } catch {
+            std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot create the log" } },
+        }
+        return Result.Ok { value: () }
+    }
+    let text = try { std.sys.Fs.read_text(path.clone())? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot read the log" } },
+    }
+    let repaired = session_log_repair_text(text.clone())
+    if repaired != text {
+        let lock_path = path.clone()
+        lock_path.push(".lock")
+        let fd: Option<std.os.Fd> = try { Option.Some(std.sys.Fs.open(lock_path.clone(), std.sys.OpenHow.ReadWriteCreateNoFollow)?) } catch {
+            std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot lock the log" } },
+        }
+        let Some(descriptor) = fd else { return Result.Ok { value: () } }
+        defer std.sys.Fs.close_quiet(move descriptor)
+        try { std.sys.Fs.lock(descriptor, std.os.FlockMode.Exclusive)? } catch {
+            std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot lock the log" } },
+        }
+        let bytes: Vec<u8> = std.bytes.of_str(repaired.clone())
+        try { std.sys.Fs.write_atomic(path.clone(), bytes)? } catch {
+            std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot write the log" } },
+        }
+    }
+    Result.Ok { value: () }
+}
+
+/// What only the lines a summary needs hold.
+priv const SUMMARY_TOLD: [str; 3] = ["\"session.started\"", "\"message.user\"", "\"model.switched\""]
+
+/// Reads a summary from a log file.
+pub fn summarize_log(path: str, id: str) -> Option<SessionSummary> needs { std.sys.Fs } {
+    let text: Option<str> = try { Option.Some(std.sys.Fs.read_text(path.clone())?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => Option.None,
+    }
+    let Some(content) = text else { return Option.None }
+    let active_at = try {
+        let st = std.sys.Fs.stat(path.clone())?
+        let ns = st.modified.ns
+        if ns <= 0i64 { 0u64 } else { ns.to_u64() / 1_000_000_000u64 }
+    } catch { std.sys.IoError { .. } => 0u64 }
+    let cwd = ""
+    let model = ""
+    let started_at = ""
+    let title = ""
+    let turns = 0u64
+    for line in content.lines() {
+        let told = false
+        for kind in SUMMARY_TOLD { if line.contains(kind) { told = true } }
+        if !told { continue }
+        let parsed: Option<ez.protocol.Event> = try { Option.Some(ez.protocol.parse_event(line.trim())?) } catch {
+            ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => Option.None,
+        }
+        let Some(event) = parsed else { continue }
+        match event {
+            .SessionStarted { cwd: c, model: m, at, .. } => {
+                cwd = c
+                model = "${m.provider}/${m.id}"
+                started_at = at
+            },
+            .ModelSwitched { model: m, .. } => model = "${m.provider}/${m.id}",
+            .MessageUser { text: said, .. } => {
+                turns += 1u64
+                if title.is_empty() {
+                    let first = try { said[0u64..std.text.find(said.clone(), "\n")?].clone() } catch { std.NotFound { .. } => if said.is_empty() { "session".clone() } else { said.clone() } }
+                    let cut = ""
+                    let count = 0u64
+                    for c: u32 in first.chars() {
+                        if count >= 48u64 { break }
+                        cut.push(std.text.from_scalar(c))
+                        count += 1u64
+                    }
+                    title = cut.clone()
+                }
+            },
+            _ => {}
+        }
+    }
+    if title.is_empty() { title = id.clone() }
+    Option.Some(SessionSummary { id: id.clone(), title, cwd, model, started_at, turns, active_at, path: path.clone() })
+}

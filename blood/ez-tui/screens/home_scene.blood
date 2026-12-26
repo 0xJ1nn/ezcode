@@ -1,0 +1,34 @@
+/// Draws the scene of Home in the colours of the look.
+namespace ez.tui.screens
+
+/// Draws the scene in the middle of `area`, which is as high as the scene.
+pub fn draw_scene(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let size: (u64, u64) = state.scene.size(area.w, area.h)
+    let cols: u64 = size.0
+    let rows: u64 = size.1
+    if rows == 0 { return }
+    let left: u64 = area.x + (area.w - cols) / 2
+    let tick: u64 = if state.motion is .Full { state.tick_ms } else { 0 }
+    let number: u64 = ez.tui.store.HomeScene.number(tick)
+    let frame: ez.motion.Frame = state.scene.frame(number, (cols, rows))
+    for j in 0..rows {
+        if area.y + j >= s.h { break }
+        for i in 0..cols {
+            if left + i >= s.w { break }
+            let ch: u32 = frame.rows[j][i].ch
+            if ch == ' ' { continue }
+            let tone: ez.motion.Tone = frame.rows[j][i].tone
+            let style: ez.tui.kit.Txt = scene_style(tone, pal)
+            let at: u64 = (area.y + j) * s.w + left + i
+            s.cells[at] = ez.tui.kit.Cell { ch, fg: style.fg, bg: style.bg, attr: style.attr }
+        }
+    }
+}
+
+priv fn scene_style(tone: ez.motion.Tone, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match tone {
+        .Accent => pal.acc_bold(),
+        .Dim => if pal.is_lit() { pal.fg(ez.tui.theme.mix(pal.bg, pal.c_ink, 0.35)) } else { pal.dim() },
+        .Ink => pal.for_tone(.Ink),
+    }
+}

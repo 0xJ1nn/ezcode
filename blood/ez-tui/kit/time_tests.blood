@@ -1,0 +1,21 @@
+/// Tests for time and age formatting in `ez.tui.kit`.
+namespace ez.tui.tests
+
+const NOW: u64 = 1_797_948_172
+
+test "ages read like a person says them" {
+    assert ez.tui.kit.age(NOW - 20, NOW, 0) == "now"
+    assert ez.tui.kit.age(NOW - 4 * 60, NOW, 0) == "4m"
+    assert ez.tui.kit.age(NOW - 3 * 3600, NOW, 0) == "3h"
+    assert ez.tui.kit.age(NOW - 86_400, NOW, 0) == "Mon"
+    assert ez.tui.kit.age(NOW - 13 * 86_400, NOW, 0) == "9 Dec"
+    assert ez.tui.kit.age(NOW - 300 * 86_400, NOW, 0) == "25 Feb"
+    assert ez.tui.kit.age(NOW, 0, 0) == ""
+}
+
+test "the clock follows the time zone" {
+    assert ez.tui.kit.time_of_day(NOW, 0) == "14:02:52"
+    assert ez.tui.kit.time_of_day(NOW, 19_800) == "19:32:52"
+    assert ez.tui.kit.time_of_day(NOW, -54_000) == "23:02:52"
+    assert ez.tui.kit.time_of_day(0, 0) == ""
+}

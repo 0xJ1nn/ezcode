@@ -1,0 +1,61 @@
+/// How full the model's context is.
+namespace ez.core
+
+/// How large a conversation is, in the provider's own count.
+@derive(Copy)
+pub struct Counted {
+    /// How many messages it had then.
+    pub messages: u64
+    /// How many tokens the provider counted.
+    pub tokens: u64
+}
+
+/// None when the provider did not count.
+pub fn Counted.new(messages: u64, tokens: u64) -> Option<Counted> {
+    if tokens > 0u64 { Option.Some(Counted { messages, tokens }) } else { Option.None }
+}
+
+/// Whether the conversation has reached limit tokens. Never when the limit is not known.
+pub fn Session.is_full(session: Session, limit: Option<u64>) -> bool {
+    let from = 0u64
+    let counted = 0u64
+    match session.counted {
+        .Some(value) => {
+            from = value.messages
+            counted = value.tokens
+        },
+        .None => {}
+    }
+    let start = std.num.min<u64>(from, session.messages.len())
+    let added = estimate(session.messages.slice(start, session.messages.len()))
+    match limit {
+        .Some(max) => counted + added >= max,
+        .None => false,
+    }
+}
+
+/// About how many tokens messages have: four bytes to a token is the usual rule of thumb.
+pub fn estimate(messages: [ez.models.Message]) -> u64 {
+    let total = 0u64
+    for message in messages { total += message_size(message.clone()) }
+    (total + 3u64) / 4u64
+}
+
+priv fn message_size(message: ez.models.Message) -> u64 {
+    match message {
+        .System { text } => text.len(),
+        .User { text } => text.len(),
+        .Image(_) => 4_784u64 * 4u64,
+        .Model { text, calls, .. } => {
+            let total = text.len()
+            for call in calls {
+                total += call.name.len() + std.json.encode(call.input).len()
+            }
+            total
+        },
+        .Tool { call_id: _, result } => match result {
+            .Ok { output } => std.json.encode(output).len(),
+            .Error { message } => message.len(),
+        },
+    }
+}

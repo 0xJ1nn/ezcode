@@ -1,0 +1,104 @@
+/// Framed pane drawing matching `T.frame` and `T.draw`.
+namespace ez.tui.kit
+
+/// Drawing context for framed panes.
+pub struct FrameSpec {
+    /// Hairline colour.
+    pub edge: tui.Color
+    /// Interior tint when a row carries no surface of its own.
+    pub fill: Option<tui.Color> = .None
+    /// Top-edge title runs.
+    pub title: Vec<Seg> = []
+    /// Top-edge right title runs.
+    pub right: Vec<Seg> = []
+    /// Content rows between the top and bottom edges.
+    pub rows: Vec<FrameRow> = []
+    /// Hue sweeping the bottom rule while running.
+    pub sweep: Option<tui.Color> = .None
+}
+
+/// Draws a framed pane at `(x, y)`, clipping rows outside `clip`.
+pub fn draw_frame(mut s: Surface, x: u64, y: i64, width: u64, spec: FrameSpec, clip: Rect, pal: ez.tui.theme.Palette, tick_ms: u64, motion: ez.core.Motion) {
+    if width < 2 { return }
+    let edge: Txt = pal.fg(spec.edge)
+    let height: u64 = spec.rows.len() + 2
+    for row_idx in 0..height {
+        let row_y: i64 = y + row_idx.to_i64()
+        if row_y < clip.y.to_i64() || row_y >= (clip.y + clip.h).to_i64() { continue }
+        let cy: u64 = row_y.to_u64()
+        if row_idx == 0 {
+            let line: str = "╭${"─".repeat(width - 2)}╮"
+            let _ = put_str(mut s, x, cy, width, line, edge)
+            draw_title(mut s, x, cy, width, spec, pal)
+        } else if row_idx == height - 1 {
+            let _ = put_str(mut s, x, cy, 1, "╰", edge)
+            draw_bottom(mut s, x + 1, cy, width - 2, spec, pal, tick_ms, motion)
+            let _ = put_str(mut s, x + width - 1, cy, 1, "╯", edge)
+        } else {
+            draw_row(mut s, x, cy, width, spec.rows[row_idx - 1], spec.fill, edge, pal)
+        }
+    }
+}
+
+priv fn draw_title(mut s: Surface, x: u64, cy: u64, width: u64, spec: FrameSpec, pal: ez.tui.theme.Palette) {
+    let title: Vec<Seg> = [sg(" ", pal.text())]
+    for item in spec.title { title.push(item.clone()) }
+    title.push(sg(" ", pal.text()))
+    let right_len: u64 = seg_len(spec.right.view_of())
+    let reserved: u64 = if right_len > 0 { right_len + 2 } else { 0 }
+    let avail: u64 = std.u64.saturating_sub(width, 6 + reserved)
+    let _ = put_segs(mut s, x + 2, cy, avail, title)
+    if spec.right.len() > 0 {
+        let right: Vec<Seg> = [sg(" ", pal.text())]
+        for item in spec.right { right.push(item.clone()) }
+        right.push(sg(" ", pal.text()))
+        put_right(mut s, x + width - 2, cy, right)
+    }
+}
+
+priv fn draw_row(mut s: Surface, x: u64, cy: u64, width: u64, row: FrameRow, tint: Option<tui.Color>, edge: Txt, pal: ez.tui.theme.Palette) {
+    let bg: Option<tui.Color> = match row.bg {
+        .Some(c) => .Some(c),
+        .None => tint,
+    }
+    match bg {
+        .Some(color) => {
+            let area: Rect = Rect { x: x + 1, y: cy, w: width - 2, h: 1 }
+            s.tint_rect(area, color)
+        },
+        .None => {},
+    }
+    let _ = put_str(mut s, x, cy, 1, "│", edge)
+    let _ = put_str(mut s, x + width - 1, cy, 1, "│", edge)
+    let _ = put_segs(mut s, x + 2, cy, std.u64.saturating_sub(width, 4), row.segs)
+}
+
+priv fn draw_bottom(mut s: Surface, x: u64, cy: u64, width: u64, spec: FrameSpec, pal: ez.tui.theme.Palette, tick_ms: u64, motion: ez.core.Motion) {
+    let edge: Txt = pal.fg(spec.edge)
+    let sweep: Option<tui.Color> = spec.sweep
+    if width == 0 { return }
+    match sweep {
+        .None => {
+            let _ = put_str(mut s, x, cy, width, "─".repeat(width), edge)
+        },
+        .Some(hue) => {
+            if motion != ez.core.Motion.Full {
+                let _ = put_str(mut s, x, cy, width, "─".repeat(width), edge)
+                return
+            }
+            let n: f32 = std.num.max(width, 8).to_f32()
+            let t: f64 = tick_ms.to_f64() / 1200.0
+            let phase: f32 = (t - t.floor()).to_f32()
+            let pos: i64 = (phase * (n + 10.0)).floor().to_i64() - 10
+            for i in 0..width {
+                let ii: i64 = i.to_i64()
+                let style: Txt = if ii >= pos && ii < pos + 10 {
+                    let at_edge: bool = ii - pos < 3 || pos + 10 - ii < 3
+                    let base: Txt = pal.fg(hue)
+                    if at_edge { base } else { base.bold() }
+                } else { edge }
+                let _ = put_str(mut s, x + i, cy, 1, "─", style)
+            }
+        },
+    }
+}

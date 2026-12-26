@@ -1,0 +1,25 @@
+/// The project's files, for naming one in a message.
+namespace ez.tools
+
+/// Every file under `root` that git would not ignore, as paths from there, in order.
+pub fn project_files(root: str) -> Vec<str> needs { std.sys.Fs } {
+    let roots: Vec<str> = [root.clone()]
+    let opts = walk.Options.new(roots)
+    opts.hidden = false
+    opts.enter_git = false
+    let w = walk.Walk.new(opts)
+    let files: Vec<str> = Vec.new()
+    while true {
+        match w.next() {
+            .Some(entry) => {
+                if entry.kind is std.sys.FileKind.File {
+                    let rel = entry.rel.clone()
+                    if rel != ".git" && !rel.starts_with(".git/") { files.push(rel) }
+                }
+            },
+            .None => break,
+        }
+    }
+    files.sort()
+    files
+}

@@ -1,0 +1,178 @@
+namespace ez.core
+
+test "turn writes a file, tracks it, logs events and rewinds" {
+    let input = ez.tools.json_object([
+        ("path", ez.tools.json_string("a.txt")),
+        ("content", ez.tools.json_string("hi")),
+    ])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "write", input: input.clone() },
+        ez.models.FakeTurn.Text { chunks: ["done"] },
+    ])
+    let observer = provider_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let made2 = try { std.sys.Fs.make_dir_all("/sessions")?; true } catch { std.sys.IoError { .. } => false }
+        assert made2
+        let store = match SessionStore.open("/sessions") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        let setup = test_setup_with_log("s-5", "/p", move store)
+        let session = Session.start(move setup)
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("write it", source.token())
+        match end { .Done { text } => assert text == "done", _ => assert false }
+        assert test_read_text("/p/a.txt") == "hi"
+        let changes = session.checkpoints.changes_since(0u64)
+        assert changes.len() == 1u64
+        assert changes[0].after == Option.Some(std.bytes.of_str("hi"))
+        assert test_read_text("/sessions/s-5.jsonl").contains("tool.call")
+        assert session.rewind(0u64)
+        assert !test_exists("/p/a.txt")
+        assert session.messages.len() == 1u64
+        let calls = test_tool_calls(tools_observe)
+        assert calls.len() == 1u64
+        let requests = std.sync.Shared.with_mutex<ez.models.FakeProvider, Vec<ez.models.Request>>(observer, |mut p: ez.models.FakeProvider| p.requests())
+        assert requests.len() == 2u64
+        std.sync.Shared.release_mutex<ez.models.FakeProvider>(move observer)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "turn tracks a file a command changed" {
+    let input = ez.tools.json_object([("command", ez.tools.json_string("make f"))])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "shell", input: input.clone() },
+        ez.models.FakeTurn.Text { chunks: ["ok"] },
+    ])
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let made2 = try { std.sys.Fs.make_dir_all("/sessions")?; true } catch { std.sys.IoError { .. } => false }
+        assert made2
+        let store = match SessionStore.open("/sessions") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        let session = Session.start(test_setup_with_log("s-6", "/p", move store))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("run", source.token())
+        match end { .Done { text } => assert text == "ok", _ => assert false }
+        let changes = session.checkpoints.changes_since(0u64)
+        assert changes.len() == 1u64
+        assert changes[0].path == "/p/cmd.txt"
+        assert changes[0].before is Option.None
+        assert changes[0].after == Option.Some(std.bytes.of_str("made"))
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "compact replaces the conversation with a summary" {
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Text { chunks: ["answer"] },
+        ez.models.FakeTurn.Text { chunks: ["the summary"] },
+    ])
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(test_setup("s-7", "/p"))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("question", source.token())
+        match end { .Done { text } => assert text == "answer", _ => assert false }
+        let compacted = session.compact(source.token())
+        assert compacted is CompactEnd.Done
+        assert session.messages.len() == 2u64
+        match session.messages[1].clone() {
+            .User { text } => assert text == "${COMPACT_LEAD}the summary",
+            _ => assert false,
+        }
+        let events = session.record
+        assert events.len() > 0u64
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "a user command runs as a turn and keeps its call" {
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        TestToolExecutor(move tools_state),
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(test_setup("s-8", "/p"))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        session.run_command("echo hi", source.token())
+        assert session.messages.len() == 4u64
+        let calls = test_tool_calls(tools_observe)
+        assert calls.len() == 1u64
+        assert calls[0].name == "shell"
+        match session.messages[2].clone() {
+            .Model { calls, .. } => {
+                assert calls.len() == 1u64
+                assert calls[0].call_id.starts_with("own-")
+            },
+            _ => assert false,
+        }
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "hidden denial and shell allow rules cover each command" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let rules = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: [], deny: ["shell rm /tmp/*"] }
+        let hidden = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("rm $$DIR/file"))]), cwd: "/p" }
+        match check_permission(rules, hidden) {
+            .Deny { reason } => assert reason.contains("may cover"),
+            _ => assert false,
+        }
+        let allow_each = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: ["echo *"], deny: [] }
+        let two = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("echo a && echo b"))]), cwd: "/p" }
+        assert check_permission(allow_each, two) is Decision.Allow
+        let allow_list = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: ["echo *", "rm *"], deny: [] }
+        let split = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("echo a && rm b"))]), cwd: "/p" }
+        assert check_permission(allow_list, split) is Decision.Allow
+    }
+}

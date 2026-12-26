@@ -1,0 +1,159 @@
+/// The messages written while a turn runs, in lines over the prompt.
+namespace ez.tui.screens
+
+priv const SHOWN: u64 = 4
+
+/// Rows the dock takes, 0 when nothing waits.
+pub fn queue_height(state: ez.tui.store.AppState) -> u64 {
+    let waiting: u64 = state.view.steering.len() + state.view.queued.len()
+    if waiting == 0 { return 0 }
+    let more: u64 = if waiting > SHOWN { 1 } else { 0 }
+    std.num.min(waiting, SHOWN) + more + 1
+}
+
+/// Draws the messages on their way in, then the ones that wait.
+pub fn draw_queue_dock(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    if area.h == 0 { return }
+    let steering: Vec<str> = state.view.steering.clone()
+    let queued: Vec<str> = state.view.queued.clone()
+    if queued.len() > 0 {
+        match state.queue_focus {
+            .Some(i) => state.queue_focus = .Some(std.num.min(i, queued.len() - 1)),
+            .None => {},
+        }
+    } else { state.queue_focus = .None }
+    let focus: Option<u64> = state.queue_focus
+    draw_queue_header(mut s, area, mut state, queued.view_of(), focus, pal)
+    let y: u64 = area.y + 1
+    let steering_cap: u64 = if focus is .Some(_) && queued.len() > 0 { SHOWN - 1 } else { SHOWN }
+    let steering_shown: u64 = std.num.min(steering.len(), steering_cap)
+    let yy: u64 = y
+    let yy: u64 = yy
+    for i in 0..steering_shown {
+        let room: u64 = area.w.saturating_sub(26)
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("↳  ", pal.warn()), ez.tui.kit.sg(first_line(steering[i].clone(), room), pal.text())]
+        let _ = ez.tui.kit.put_segs(mut s, area.x, yy, area.w, segs)
+        ez.tui.kit.put_right(mut s, area.x + area.w, yy, [ez.tui.kit.sg("read before the next step", pal.dim())])
+        yy += 1
+    }
+    let room: u64 = SHOWN.saturating_sub(steering_shown)
+    let rows: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: yy, w: area.w, h: room }
+    draw_queued(mut s, area, mut state, queued.view_of(), rows, focus, pal)
+}
+
+priv fn draw_queue_header(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, queued: [str], focus: Option<u64>, pal: ez.tui.theme.Palette) {
+    if queued.len() == 0 {
+        draw_choice(mut s, area, mut state, pal)
+        return
+    }
+    if focus is .Some(_) {
+        let full: str = "queue actions  ↑↓ pick  s steer  n steer now  e edit  x drop  esc done"
+        let hint: Vec<ez.tui.kit.Seg> = if ez.tui.prompt.wrap.cells(full) > area.w {
+            [ez.tui.kit.sg("queue", pal.acc_bold()), ez.tui.kit.sg("  ↑↓ pick  s steer  n now  e edit  x drop  esc done", pal.dim())]
+        } else {
+            [ez.tui.kit.sg("queue actions", pal.acc_bold()), ez.tui.kit.sg("  ↑↓ pick  s steer  n steer now  e edit  x drop  esc done", pal.dim())]
+        }
+        let _ = ez.tui.kit.put_segs(mut s, area.x, area.y, area.w, hint)
+        return
+    }
+    let head: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("queued", pal.dim()), ez.tui.kit.sg(" · sent when the turn ends", pal.line()), ez.tui.kit.sg("   alt+q actions", pal.dim())]
+    let _ = ez.tui.kit.put_segs(mut s, area.x, area.y, area.w.saturating_sub(24), head)
+    draw_choice(mut s, area, mut state, pal)
+}
+
+priv fn draw_queued(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, queued: [str], rows: ez.tui.kit.Rect, focus: Option<u64>, pal: ez.tui.theme.Palette) {
+    let room: u64 = rows.h
+    let cap: u64 = if focus is .Some(_) && queued.len() > 0 { SHOWN - 1 } else { SHOWN }
+    let steering: u64 = state.view.steering.len()
+    let hidden_above: u64 = steering.saturating_sub(std.num.min(steering, cap))
+    let y: u64 = rows.y
+    let first: u64 = match focus {
+        .Some(index) => index.saturating_sub(room.saturating_sub(1)),
+        .None => 0,
+    }
+    let shown: u64 = std.num.min(queued.len().saturating_sub(first), room)
+    for offset in 0..shown {
+        let index: u64 = first + offset
+        let selected: bool = match focus { .Some(v) => v == index, .None => false }
+        let actions: [(str, ez.tui.kit.Txt, str); 4] = [
+            ("steer", pal.warn(), "steer"), ("steer now", pal.warn().bold(), "now"),
+            ("edit", pal.dim(), "edit"), ("×", pal.dim(), "drop"),
+        ]
+        let width: u64 = 0
+        for a in actions { width += ez.tui.prompt.wrap.cells(a.0.clone()) + 2 }
+        width = width.saturating_sub(2)
+        let x: u64 = area.x + area.w.saturating_sub(width)
+        let row_x: u64 = if selected {
+            ez.tui.kit.select_row(mut s, area.x, y, area.w, pal)
+            area.x + 2
+        } else { area.x }
+        let left: u64 = x.saturating_sub(row_x + 5)
+        let text_style: ez.tui.kit.Txt = if selected { pal.ink_bold() } else { pal.text() }
+        let num: str = ""
+        num.push_u64(index + 1)
+        num.push("  ")
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(num, pal.line()), ez.tui.kit.sg(first_line(queued[index].clone(), left), text_style)]
+        let _ = ez.tui.kit.put_segs(mut s, row_x, y, area.w.saturating_sub(row_x.saturating_sub(area.x)), segs)
+        let ax: u64 = x
+        for a in actions {
+            let len: u64 = ez.tui.prompt.wrap.cells(a.0.clone())
+            let _ = ez.tui.kit.put_segs(mut s, ax, y, len, [ez.tui.kit.sg(a.0, a.1)])
+            let target: str = "queue:"
+            target.push(a.2)
+            target.push(":")
+            target.push_u64(index)
+            state.add_hit(ez.tui.kit.Rect { x: ax, y, w: len, h: 1 }, target)
+            ax += len + 2
+        }
+        y += 1
+    }
+    let above_total: u64 = hidden_above + first
+    let below: u64 = queued.len().saturating_sub(first + shown)
+    let more: str = if above_total == 0 && below == 0 {
+        ""
+    } else if above_total == 0 {
+        let t: str = "   and "
+        t.push_u64(below)
+        t.push(" more")
+        t
+    } else if below == 0 {
+        let t: str = "   "
+        t.push_u64(above_total)
+        t.push(" above")
+        t
+    } else {
+        let t: str = "   "
+        t.push_u64(above_total)
+        t.push(" above   and ")
+        t.push_u64(below)
+        t.push(" more")
+        t
+    }
+    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg(more, pal.dim())])
+}
+
+priv fn draw_choice(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let steer: bool = state.while_working is .Steer
+    let sign_q: ez.tui.kit.Seg = if !steer { ez.tui.kit.sg("● ", pal.acc()) } else { ez.tui.kit.sg("○ ", pal.line()) }
+    let sign_s: ez.tui.kit.Seg = if steer { ez.tui.kit.sg("● ", pal.warn()) } else { ez.tui.kit.sg("○ ", pal.line()) }
+    let segs: Vec<ez.tui.kit.Seg> = [
+        ez.tui.kit.sg("enter  ", pal.line()),
+        sign_q,
+        ez.tui.kit.sg("queue  ", if !steer { pal.ink() } else { pal.dim() }),
+        sign_s,
+        ez.tui.kit.sg("steer", if steer { pal.ink() } else { pal.dim() }),
+    ]
+    ez.tui.kit.put_right(mut s, area.x + area.w, area.y, segs)
+    let right: u64 = area.x + area.w
+    state.add_hit(ez.tui.kit.Rect { x: right.saturating_sub(16), y: area.y, w: 7, h: 1 }, "queue:choose:queue")
+    state.add_hit(ez.tui.kit.Rect { x: right.saturating_sub(7), y: area.y, w: 7, h: 1 }, "queue:choose:steer")
+}
+
+priv fn first_line(text: str, room: u64) -> str {
+    let lines: Vec<str> = text.lines()
+    let line: str = if lines.len() > 0 { lines[0].clone() } else { "" }
+    let more: str = if lines.len() > 1 { " …" } else { "" }
+    let full: str = line.clone()
+    full.push(more)
+    ez.tui.kit.clip(full, room)
+}

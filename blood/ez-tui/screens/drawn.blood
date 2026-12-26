@@ -1,0 +1,7 @@
+/// Rendering helpers shared by pages.
+namespace ez.tui.screens
+
+/// Builds a styled segment.
+pub fn txt(text: str, style: ez.tui.kit.Txt) -> ez.tui.kit.Seg {
+    ez.tui.kit.sg(text, style)
+}

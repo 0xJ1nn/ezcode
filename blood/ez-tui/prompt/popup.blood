@@ -1,0 +1,61 @@
+/// The list over the prompt: names on the left, a word about each beside it.
+namespace ez.tui.prompt
+
+/// Rows shown at once; the rest scrolls.
+priv const ROWS: u64 = 8
+
+/// What the list holds.
+pub struct Popup {
+    pub title: str
+    /// Its colour.
+    pub hue: ez.tui.theme.Hue
+    /// Name and what it is.
+    pub rows: Vec<(str, str)>
+    pub picked: u64
+    /// Cells the names get, when something follows them.
+    pub names: u64
+}
+
+/// Draws the list with its bottom edge on the prompt, and returns each row's place and index.
+pub fn draw_popup(mut s: ez.tui.kit.Surface, prompt: ez.tui.kit.Rect, popup: Popup, pal: ez.tui.theme.Palette) -> Vec<(ez.tui.kit.Rect, u64)> {
+    let count: u64 = popup.rows.len()
+    let rows: u64 = std.num.min(std.num.min(ROWS, count), prompt.y.saturating_sub(5))
+    let width: u64 = std.num.min(70, prompt.w.saturating_sub(2))
+    if rows == 0 || width < 12 { return [] }
+    let picked: u64 = std.num.min(popup.picked, count - 1)
+    let first: u64 = std.u64.saturating_sub(picked + 1, rows)
+    let x: u64 = prompt.x + 1
+    let y: u64 = prompt.y.saturating_sub(rows + 2)
+    let place: str = ""
+    place.push_u64(picked + 1)
+    place.push(" of ")
+    place.push_u64(count)
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(popup.title, pal.ink_bold())]
+    let pane: ez.tui.kit.Rect = ez.tui.kit.Rect { x, y, w: width, h: rows + 2 }
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(place, pal.line())]
+    let list: ez.tui.kit.Pane = ez.tui.kit.Pane.new(popup.hue, title).right(right).depth(.Raised)
+    let _ = list.draw(mut s, pane, pal)
+    let places: Vec<(ez.tui.kit.Rect, u64)> = Vec.new()
+    for offset in 0..rows {
+        let index: u64 = first + offset
+        if index >= popup.rows.len() { break }
+        let row: u64 = y + 1 + offset
+        let line: ez.tui.kit.Rect = ez.tui.kit.Rect { x: x + 1, y: row, w: width - 2, h: 1 }
+        let on: bool = index == picked
+        if on { ez.tui.kit.select_row(mut s, line.x, row, line.w, pal) }
+        let room: u64 = width.saturating_sub(4)
+        let name: str = if popup.rows[index].1.is_empty() {
+            ez.tui.kit.clip(popup.rows[index].0.clone(), room)
+        } else {
+            ez.tui.kit.pad(popup.rows[index].0.clone(), popup.names)
+        }
+        let (nstyle, nnote): (ez.tui.kit.Txt, ez.tui.kit.Txt) = if on {
+            (pal.ink_bold(), pal.text())
+        } else { (pal.cyan(), pal.dim()) }
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(name, nstyle), ez.tui.kit.sg(popup.rows[index].1.clone(), nnote)]
+        let _ = ez.tui.kit.put_segs(mut s, x + 2, row, width.saturating_sub(4), segs)
+        places.push((line, index))
+    }
+    ez.tui.kit.scrollbar(mut s, x + width - 1, y + 1, rows, count, rows, first, pal)
+    places
+}

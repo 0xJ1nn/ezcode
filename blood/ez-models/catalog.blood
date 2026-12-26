@@ -1,0 +1,174 @@
+/// Model catalog, what a model costs, and what switching does to the cache.
+namespace ez.models
+
+/// Metadata and per-million-token pricing for one model entry.
+@derive(std.Eq, std.Json)
+pub struct ModelEntry {
+    pub provider: str
+    pub id: str
+    pub label: str
+    pub address: Option<str> = Option.None
+    pub format: Option<ApiFormat> = Option.None
+    pub context_window: u64 = 0
+    pub input_per_million: Option<f64> = Option.None
+    pub output_per_million: Option<f64> = Option.None
+    pub cache_read_per_million: Option<f64> = Option.None
+    pub cache_write_per_million: Option<f64> = Option.None
+    pub local: bool = false
+    pub supports_tools: bool = true
+    pub max_input: Option<u64> = Option.None
+    pub reads_images: Option<bool> = Option.None
+    pub max_output: Option<u64> = Option.None
+    pub thinks: Thinks = Thinks {}
+}
+
+/// Returns the ModelId pair used in requests and events.
+pub fn ModelEntry.model_id(e: ModelEntry) -> ez.protocol.ModelId {
+    ez.protocol.ModelId { provider: e.provider.clone(), id: e.id.clone() }
+}
+
+/// Estimates USD cost for one turn's usage when pricing is known.
+pub fn ModelEntry.cost_usd(e: ModelEntry, usage: ez.protocol.TokenUsage) -> Option<f64> {
+    let input_rate = match e.input_per_million { .Some(rate) => rate, .None => return Option.None }
+    let output_rate = match e.output_per_million { .Some(rate) => rate, .None => return Option.None }
+    let cache_rate = match e.cache_read_per_million { .Some(rate) => rate, .None => input_rate * 0.1 }
+    let write_rate = match e.cache_write_per_million { .Some(rate) => rate, .None => input_rate }
+    let written = if usage.input_tokens > usage.cache_write_tokens { usage.cache_write_tokens } else { usage.input_tokens }
+    let plain = usage.input_tokens - written
+    let total = (plain.to_f64() * input_rate + written.to_f64() * write_rate + usage.output_tokens.to_f64() * output_rate + usage.cache_read_tokens.to_f64() * cache_rate) / 1_000_000.0
+    Option.Some(total)
+}
+
+/// Disclosure produced when switching models mid-session.
+@derive(std.Eq)
+pub struct SwitchNotice {
+    pub from: ez.protocol.ModelId
+    pub to: ez.protocol.ModelId
+    pub cache_reset: bool
+    pub cached_tokens_at_risk: u64
+    pub message: str
+}
+
+/// Evaluates whether switching from current to next resets cached prompt context.
+pub fn switch_model(current: ez.protocol.ModelId, next: ez.protocol.ModelId, cached_tokens: u64) -> SwitchNotice {
+    let changed = current.provider != next.provider || current.id != next.id
+    let cache_reset = changed && cached_tokens > 0
+    let message = ""
+    if current.id.is_empty() {
+        message.push("using ${next.provider}/${next.id}")
+    } else if !changed {
+        message.push("already using ${next.provider}/${next.id}")
+    } else if cache_reset {
+        message.push("switched ${current.provider}/${current.id} -> ${next.provider}/${next.id}; prompt cache resets (~${cached_tokens} cached tokens will be re-read)")
+    } else {
+        message.push("switched ${current.provider}/${current.id} -> ${next.provider}/${next.id}; context kept")
+    }
+    SwitchNotice { from: current.clone(), to: next.clone(), cache_reset, cached_tokens_at_risk: if cache_reset { cached_tokens } else { 0 }, message }
+}
+
+/// A saved catalog: its models and its providers together.
+@derive(std.Json)
+pub struct SavedCatalog {
+    pub models: Vec<ModelEntry> = []
+    pub providers: Vec<ProviderEntry> = []
+    pub etag: Option<str> = Option.None
+}
+
+/// Locally cached model catalog with built-in providers and override merging.
+pub struct Catalog {
+    pub entries: std.Map<str, ModelEntry> = std.Map.new<str, ModelEntry>()
+    pub providers: Vec<ProviderEntry> = []
+    pub checked_at: Option<u64> = Option.None
+}
+
+/// Returns the built-in providers and no models.
+pub fn Catalog.builtin() -> Catalog {
+    Catalog { entries: std.Map.new<str, ModelEntry>(), providers: builtin_providers() }
+}
+
+/// Loads built-in providers, merges the cached catalog if present, then applies overrides.
+pub fn Catalog.load(cache_path: Option<str>, overrides_path: Option<str>) -> Catalog needs { std.sys.Fs } {
+    let catalog = Catalog.builtin()
+    match cache_path {
+        .Some(path) => {
+            let loaded: Option<str> = try { Option.Some(std.sys.Fs.read_text(path)?) } catch { std.sys.IoError { .. } | std.Malformed { .. } => Option.None }
+            match loaded {
+                .Some(text) => catalog.merge_json(text),
+                .None => {}
+            }
+        },
+        .None => {}
+    }
+    match overrides_path {
+        .Some(path) => {
+            let overrides: Option<str> = try { Option.Some(std.sys.Fs.read_text(path)?) } catch { std.sys.IoError { .. } | std.Malformed { .. } => Option.None }
+            match overrides {
+            .Some(text) => catalog.merge_json(text),
+            .None => {}
+            }
+        },
+        .None => {}
+    }
+    catalog
+}
+
+/// Merges a JSON array of ModelEntry records, or a saved catalog, into the catalog.
+pub fn Catalog.merge_json(mut c: Catalog, text: str) {
+    let list: Option<Vec<ModelEntry>> = try { Option.Some(std.json.decode<Vec<ModelEntry>>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    match list {
+        .Some(entries) => {
+            c.merge(entries.view_of())
+            return
+        },
+        .None => {}
+    }
+    let saved: Option<SavedCatalog> = try { Option.Some(std.json.decode<SavedCatalog>(text)?) } catch { std.json.Bad { .. } => Option.None }
+    match saved {
+        .Some(found) => {
+            c.merge(found.models.view_of())
+            for provider in found.providers { c.providers.push(provider.clone()) }
+        },
+        .None => {}
+    }
+}
+
+/// Adds entries, each in place of the one with the same name.
+pub fn Catalog.merge(mut c: Catalog, list: [ModelEntry]) {
+    for entry in list {
+        let key = "${entry.provider}/${entry.id}"
+        c.entries.insert(key, entry.clone())
+    }
+}
+
+/// Looks up one provider by id.
+pub fn Catalog.provider(c: Catalog, id: str) -> Option<ProviderEntry> {
+    for entry in c.providers {
+        if entry.id == id { return Option.Some(entry.clone()) }
+    }
+    Option.None
+}
+
+/// Looks up one model by ModelId.
+pub fn Catalog.get(c: Catalog, model: ez.protocol.ModelId) -> Option<ModelEntry> {
+    let key = "${model.provider}/${model.id}"
+    c.entries.lookup(key)
+}
+
+/// What a request to this model has to respect.
+pub fn Catalog.limits(c: Catalog, model: ez.protocol.ModelId) -> Limits {
+    let limits = Limits {}
+    if model.provider == "anthropic" { limits.max_image = Option.Some(10_000_000) }
+    if model.provider == "bedrock" { limits.max_image = Option.Some(5_000_000) }
+    if model.provider == "google" || model.provider == "gemini" { limits.max_image = Option.Some(20_000_000); limits.refused_images.push(ez.protocol.ImageType.Gif) }
+    match c.get(model.clone()) {
+        .Some(entry) => {
+            limits.thinks = entry.thinks.clone()
+            limits.max_output = entry.max_output
+            limits.context_window = Option.Some(entry.context_window)
+            limits.compact_at = compact_at(entry.context_window, entry.max_input, entry.max_output)
+            match c.get(model.clone()) { .Some(own) => limits.reads_images = own.reads_images, .None => {} }
+        },
+        .None => {}
+    }
+    limits
+}

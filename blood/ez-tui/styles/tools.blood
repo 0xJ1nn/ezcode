@@ -1,0 +1,258 @@
+/// Tool call styles: one plain view struct built from transcript items, and shared drawing helpers.
+namespace ez.tui.styles
+
+/// Semantic text tone in a tool line.
+@derive(Copy, std.Eq, std.Show)
+pub enum Tone {
+    Text
+    Ink
+    InkBold
+    Dim
+    Soft
+    Line
+    Acc
+    Ok
+    Warn
+    Err
+    Vio
+    Rose
+    Cyan
+    Add
+    Del
+    Hue
+    DimItalic
+    DimUnderline
+    AccUnderline
+    Key
+}
+
+/// Surface under a tool line.
+@derive(Copy, std.Eq, std.Show)
+pub enum Surface {
+    S1
+    Tint(ez.tui.theme.Hue)
+    Faint(ez.tui.theme.Hue)
+}
+
+/// One line of a tool call body.
+@derive(std.Eq, std.Show)
+pub struct ToolLine {
+    /// Text runs with semantic tones.
+    pub segs: Vec<(str, Tone)>
+    /// Optional surface under the line.
+    pub bg: Option<Surface> = .None
+    /// Whether the last run is code, which a look with light colours.
+    pub code: bool = false
+}
+
+/// How the tool call state mark is drawn.
+@derive(Copy, std.Eq, std.Show)
+pub enum ToolMark {
+    Run
+    Ok
+    Fail
+}
+
+/// One tool call as a style sees it.
+@derive(std.Eq, std.Show)
+pub struct ToolView {
+    pub hue: ez.tui.theme.Hue
+    pub mark: ToolMark
+    pub verb: str
+    pub arg: str
+    pub arg_hue: Option<ez.tui.theme.Hue> = .None
+    pub add: Option<u64> = .None
+    pub del: Option<u64> = .None
+    pub result: Option<str> = .None
+    pub d: Option<str> = .None
+    pub t: Option<str> = .None
+    pub run: bool
+    pub lines: Vec<ToolLine> = []
+    pub foldable: bool
+    pub link: Option<(str, str)> = .None
+}
+
+/// Builds a tool view and draws it with the chosen style.
+pub fn tool_blocks_for(state: ez.tui.store.AppState, item: ez.tui.store.TranscriptItem, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let view: ToolView = match tool_view(item, state.view.pending_approval is .Some(_), ctx) {
+        .Some(v) => v,
+        .None => return [],
+    }
+    draw_tool(view, state.styles.tools, width, ctx)
+}
+
+priv fn tool_view(item: ez.tui.store.TranscriptItem, asking: bool, ctx: DrawCtx) -> Option<ToolView> {
+    let (name, arg, output, failed, started_ms, ended_ms, open): (str, str, Option<str>, bool, u64, Option<u64>, bool) = match item {
+        .Tool { name, arg, output, failed, started_ms, ended_ms, open, .. } => (name.clone(), arg.clone(), output.clone(), failed, started_ms, ended_ms, open),
+        _ => return .None,
+    }
+    let run: bool = ended_ms is .None && !failed
+    let duration: Option<u64> = match ended_ms {
+        .Some(end) => .Some(end.saturating_sub(started_ms)),
+        .None => if run && !asking { .Some(ctx.tick_ms.saturating_sub(started_ms)) } else { .None },
+    }
+    let d: Option<str> = match duration {
+        .Some(ms) if ms > 0 => .Some(ez.tui.kit.fmt_duration(ms)),
+        _ => .None,
+    }
+    let t: Option<str> = .Some(clock(started_ms))
+    if name == "edit" || name == "write" {
+        return .Some(edit_view(name, arg, output, run, failed, open, d, t))
+    }
+    let hue: ez.tui.theme.Hue = if failed { .Err } else { tool_hue(name.clone()) }
+    let mark: ToolMark = if run { .Run } else if failed { .Fail } else { .Ok }
+    let lines: Vec<ToolLine> = Vec.new()
+    let result: Option<str> = .None
+    match output {
+        .Some(out) => {
+            let all: Vec<str> = Vec.new()
+            for line in out.lines() { all.push(line.clone()) }
+            if name == "read" && !failed {
+                result = .Some(count(all.len(), "line"))
+            } else if name == "todo" && !failed {
+            } else {
+                lines = output_lines(all.view_of(), open)
+            }
+        },
+        .None => {},
+    }
+    let waiting: str = if asking { "waiting for your answer" } else { "waiting for output…" }
+    if run && lines.len() == 0 {
+        lines.push(ToolLine { segs: [(waiting, .DimItalic)], bg: .None, code: false })
+    }
+    .Some(ToolView {
+        hue, mark, verb: verb(name), arg, arg_hue: .None, add: .None, del: .None,
+        result, d, t, run, lines, foldable: output is .Some(_), link: .None,
+    })
+}
+
+priv const SHOWN: u64 = 8
+
+priv fn output_lines(all: [str], open: bool) -> Vec<ToolLine> {
+    let shown: u64 = if open { all.len() } else { SHOWN }
+    let lines: Vec<ToolLine> = Vec.new()
+    let take: u64 = std.num.min(all.len(), shown)
+    for i in 0..take {
+        let tone: Tone = match first_char(all[i]) {
+            .Some('✗') => .Err,
+            .Some('✓') => .Hue,
+            _ => .Soft,
+        }
+        lines.push(ToolLine { segs: [(all[i].clone(), tone)], bg: .None, code: false })
+    }
+    if all.len() > shown {
+        let more: str = "… "
+        more.push_u64(all.len() - shown)
+        more.push(" more lines")
+        lines.push(ToolLine { segs: [(more, .DimUnderline)], bg: .None, code: false })
+    }
+    lines
+}
+
+priv fn first_char(text: str) -> Option<u32> {
+    for ch: u32 in text.chars() { return .Some(ch) }
+    .None
+}
+
+priv fn count(n: u64, what: str) -> str {
+    let out: str = ""
+    out.push_u64(n)
+    out.push(" ")
+    out.push(what)
+    if n != 1 { out.push("s") }
+    out
+}
+
+priv fn edit_view(name: str, arg: str, output: Option<str>, run: bool, failed: bool, open: bool, d: Option<str>, t: Option<str>) -> ToolView {
+    let rows: Vec<ez.tui.kit.DiffLine> = Vec.new()
+    let diff_text: str = match output { .Some(o) => o, .None => "" }
+    for row in ez.tui.kit.diff_rows(diff_text) {
+        match row {
+            .Line(line) => rows.push(line.clone()),
+            .Hunk(_) => {},
+        }
+    }
+    let add: u64 = 0
+    let del: u64 = 0
+    for line in rows.view_of() {
+        if line.sign == '+' { add += 1 }
+        if line.sign == '-' { del += 1 }
+    }
+    let is_diff: bool = add + del > 0 && !failed
+    let lines: Vec<ToolLine> = Vec.new()
+    if is_diff {
+        for line in rows.view_of() { lines.push(diff_line(line.clone())) }
+    } else {
+        let all: Vec<str> = Vec.new()
+        match output {
+            .Some(text) => for line in text.lines() { all.push(line.clone()) },
+            .None => {},
+        }
+        lines = output_lines(all.view_of(), open)
+    }
+    let mark: ToolMark = if run { .Run } else if failed { .Fail } else { .Ok }
+    ToolView {
+        hue: if failed { .Err } else { .Acc },
+        mark, verb: name.clone(), arg: arg.clone(), arg_hue: .Some(.Cyan),
+        add: if is_diff { .Some(add) } else { .None },
+        del: if is_diff { .Some(del) } else { .None },
+        result: .None, d: d.clone(), t: t.clone(), run, lines, foldable: output is .Some(_),
+        link: if is_diff { .Some(("full diff", "diff")) } else { .None },
+    }
+}
+
+priv fn diff_line(row: ez.tui.kit.DiffLine) -> ToolLine {
+    let sign_char: u32 = row.sign
+    let (tone, bg): (Tone, Option<Surface>) = if sign_char == '+' {
+        (.Add, .Some(.Tint(.Add)))
+    } else if sign_char == '-' {
+        (.Del, .Some(.Tint(.Del)))
+    } else { (.Soft, .None) }
+    let sign: str = if sign_char == '-' { "−" } else { std.text.from_scalar(sign_char) }
+    let num: Option<u64> = match row.new { .Some(n) => .Some(n), .None => row.old }
+    let number: str = match num { .Some(n) => std.text.show(n), .None => "" }
+    let lead: str = pad_left(number, 3)
+    let sign_text: str = "  "
+    sign_text.push(sign)
+    sign_text.push(" ")
+    ToolLine {
+        segs: [
+            (lead, if bg is .Some(_) { tone } else { .Line }),
+            (sign_text, tone),
+            (row.text.clone(), tone),
+        ],
+        bg,
+        code: sign_char != '-',
+    }
+}
+
+priv fn pad_left(text: str, width: u64) -> str {
+    let out: str = ""
+    let need: u64 = std.u64.saturating_sub(width, text.len())
+    for _ in 0..need { out.push_byte(' ') }
+    out.push(text)
+    out
+}
+
+priv fn verb(name: str) -> str { if name == "shell" { "run" } else { name.clone() } }
+
+priv fn tool_hue(name: str) -> ez.tui.theme.Hue {
+    match name {
+        "read" | "search" | "list" | "explore" => .Cyan,
+        "todo" => .Vio,
+        "edit" | "write" => .Acc,
+        "run" | "test" | "shell" => .Ok,
+        "mcp" => .Rose,
+        _ => .Acc,
+    }
+}
+
+priv fn clock(ms: u64) -> str {
+    let total: u64 = ms / 1000
+    let out: str = "00:"
+    out.push_u64_pad_start(total / 60, 2, std.text.Char('0'))
+    out.push(":")
+    out.push_u64_pad_start(total % 60, 2, std.text.Char('0'))
+    out
+}
+

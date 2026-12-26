@@ -1,0 +1,54 @@
+/// What the user runs from the prompt: a command, or a skill.
+namespace ez.core
+
+/// The longest a command may take, in seconds.
+priv const OWN_TIMEOUT: u64 = 600u64
+
+/// Runs a command the user typed. It is not asked about, but a deny rule still holds.
+pub fn Session.run_command(mut session: Session, command: str, cancel: std.tasks.CancelToken)
+    needs { ez.tools.ToolExecutor, std.sys.Fs, std.sys.Env, std.sys.Clock, std.tasks.Tasks }
+{
+    let input = ez.tools.json_object([
+        ("command", ez.tools.json_string(command.clone())),
+        ("timeout_seconds", ez.tools.json_u64(OWN_TIMEOUT)),
+    ])
+    session.call_for_user("! $command", "shell", input.clone(), cancel.clone())
+    session.emit_status(ez.protocol.MemberState.Idle)
+}
+
+/// Opens a turn with a call the user made, as if the model had made it.
+pub fn Session.call_for_user(mut session: Session, text: str, name: str, input: std.json.Value, cancel: std.tasks.CancelToken)
+    needs { ez.tools.ToolExecutor, std.sys.Fs, std.sys.Env, std.sys.Clock, std.tasks.Tasks }
+{
+    let images: Vec<ez.protocol.Image> = if name == "shell" { Vec.new() } else { attached(text.clone(), session.cwd.clone()) }
+    session.begin_turn(text.clone(), images)
+    session.emit_status(ez.protocol.MemberState.Tool)
+    let call_id = "own-${session.next_message_id()}"
+    let call = ez.models.ToolCall { call_id: call_id.clone(), name: name.clone(), input: input.clone() }
+    session.emit(ez.protocol.Event.ToolCall {
+        session_id: session.id.clone(),
+        call_id: call_id.clone(),
+        name: name.clone(),
+        input: input.clone(),
+    })
+    session.messages.push(ez.models.Message.Model { text: "", calls: [call.clone()], kept: Option.None })
+    let check = CallCheck {
+        name: call.name.clone(),
+        input: call.input.clone(),
+        cwd: session.cwd.clone(),
+        untrusted: false,
+        sandbox: false,
+    }
+    let result = match check_permission(session.controls.rules(), check) {
+        .Deny { reason } => ez.protocol.ToolResult.Error { message: reason.clone() },
+        .Allow | .Fenced | .Ask(_) | .Check(_) => {
+            let running: Option<RunningCommand> = if name == "shell" { session.begin_command() } else { Option.None }
+            let place = session.place(move cancel.clone(), false, move SiteDesk.closed())
+            let context = place.context()
+            let result = ez.tools.ToolExecutor.execute(call.name.clone(), call.input.clone(), context)
+            session.note_changes(move running)
+            result
+        },
+    }
+    session.answer(call.call_id.clone(), result)
+}

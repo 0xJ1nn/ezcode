@@ -1,0 +1,68 @@
+/// What changed between two versions of a text.
+namespace ez.tools
+
+/// Unchanged lines shown around each change.
+pub const CONTEXT_LINES: u64 = 3
+
+/// The changes as unified diff hunks, without file headers.
+pub fn unified_diff(before: str, after: str) -> str {
+    let edits = diff.diff_lines(std.bytes.of_str(before), std.bytes.of_str(after))
+    let hunks = diff.group_hunks(edits, CONTEXT_LINES)
+    let a_lines = split_lines_keep(before)
+    let b_lines = split_lines_keep(after)
+    let out: Vec<str> = Vec.new()
+    for hunk in hunks {
+        let header = "@@ -${hunk.a_start},${hunk.a_count} +${hunk.b_start},${hunk.b_count} @@"
+        out.push(header)
+        for edit in hunk.edits {
+            match edit.op {
+                diff.EditOp.Equal => {
+                    for k in 0..edit.a_len {
+                        let line = a_lines[edit.a_start + k].clone()
+                        out.push(" $line")
+                    }
+                },
+                diff.EditOp.Delete => {
+                    for k in 0..edit.a_len {
+                        let line = a_lines[edit.a_start + k].clone()
+                        out.push("-$line")
+                    }
+                },
+                diff.EditOp.Insert => {
+                    for k in 0..edit.b_len {
+                        let line = b_lines[edit.b_start + k].clone()
+                        out.push("+$line")
+                    }
+                },
+            }
+        }
+    }
+    std.text.join(out, "\n")
+}
+
+/// How many lines were added and removed.
+pub fn line_changes(before: str, after: str) -> (u64, u64) {
+    let edits = diff.diff_lines(std.bytes.of_str(before), std.bytes.of_str(after))
+    let counts = diff.stats(edits)
+    (counts.added, counts.deleted)
+}
+
+// Lines without their line terminators, as the diff hunk renderer prints them.
+fn split_lines_keep(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for line in split_lines_inclusive(text) {
+        let clean = if line.ends_with("\r\n") {
+            line[0..line.len() - 2].clone()
+        } else if line.ends_with("\n") {
+            line[0..line.len() - 1].clone()
+        } else {
+            line.clone()
+        }
+        out.push(clean)
+    }
+    if text.is_empty() { return out }
+    if text.ends_with("\n") {
+        // A trailing newline does not start another line.
+    }
+    out
+}

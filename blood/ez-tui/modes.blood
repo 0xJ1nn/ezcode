@@ -1,0 +1,44 @@
+/// What each permission mode is called, what it means and its colour.
+namespace ez.tui
+
+/// A permission mode as the screen shows it.
+@derive(std.Eq)
+pub struct ModeSpec {
+    /// The mode.
+    pub mode: ez.core.PermissionMode
+    /// Its name.
+    pub name: str
+    /// What it does, in a few words.
+    pub note: str
+    /// Its colour.
+    pub hue: ez.tui.theme.Hue
+}
+
+/// Every mode, from the one that asks most to the one that never asks.
+pub fn modes() -> Vec<ModeSpec> {
+    [
+        ModeSpec { mode: .Ask, name: "Ask", note: "asks before every change and command", hue: .Cyan },
+        ModeSpec { mode: .Build, name: "Build", note: "edits freely, asks to leave the sandbox", hue: .Acc },
+        ModeSpec { mode: .Auto, name: "Auto", note: "no questions, sandboxed and checked", hue: .Warn },
+        ModeSpec { mode: .Bypass, name: "Bypass", note: "no questions, no sandbox, no checks", hue: .Err },
+    ]
+}
+
+/// Where a mode sits in `MODES`.
+pub fn index_of(mode: ez.core.PermissionMode) -> u64 {
+    match mode {
+        .Ask => 0, .Build => 1, .Auto => 2, .Bypass => 3,
+    }
+}
+
+/// How a mode is shown.
+pub fn spec(mode: ez.core.PermissionMode) -> ModeSpec {
+    let all: Vec<ModeSpec> = modes()
+    all[index_of(mode)].clone()
+}
+
+/// The mode after this one.
+pub fn next(mode: ez.core.PermissionMode) -> ez.core.PermissionMode {
+    let all: Vec<ModeSpec> = modes()
+    all[(index_of(mode) + 1) % all.len()].mode
+}

@@ -1,0 +1,154 @@
+/// Styled runs, wrapped, measured and joined.
+namespace ez.tui.kit
+
+/// Builds one styled run.
+pub fn sg(text: str, style: Txt) -> Seg { Seg { text: text.clone(), style } }
+
+/// Joins two strings into a new one.
+pub fn cat(a: str, b: str) -> str {
+    let out: str = a.clone()
+    out.push(b)
+    out
+}
+
+/// Total display width of styled runs.
+pub fn seg_len(segs: [Seg]) -> u64 {
+    let total: u64 = 0
+    for s in segs { total += ez.tui.prompt.wrap.cells(s.text) }
+    total
+}
+
+/// Concatenates the text of styled runs.
+pub fn segs_text(segs: [Seg]) -> str {
+    let out: str = ""
+    for s in segs { out.push(s.text) }
+    out
+}
+
+/// Left and right runs on one line, with a gap of at least one cell.
+pub fn lr(move left: Vec<Seg>, right: Vec<Seg>, width: u64, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    let lw: u64 = 0
+    for i in 0..left.len() { lw += ez.tui.prompt.wrap.cells(left[i].text) }
+    let rw: u64 = 0
+    for i in 0..right.len() { rw += ez.tui.prompt.wrap.cells(right[i].text) }
+    let gap: u64 = std.u64.saturating_sub(width, lw + rw)
+    let gap: u64 = std.num.max(gap, 1)
+    let spaces: str = " ".repeat(gap)
+    left.push(sg(spaces, pal.text()))
+    for item in right { left.push(item.clone()) }
+    left
+}
+
+/// Returns the active braille spinner glyph or a quiet dot when motion is off.
+pub fn spin_glyph(motion: ez.core.Motion, tick_ms: u64) -> str {
+    if motion is .Off { "·" } else { std.text.from_scalar(ez.motion.loaders.braille.glyph(tick_ms)) }
+}
+
+/// A shimmering label: a bright band sweeps the word once every 1.2 seconds.
+pub fn shim(word: str, tick_ms: u64, motion: ez.core.Motion, base: Txt, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    if motion != ez.core.Motion.Full { return [sg(word, base)] }
+    let n: f64 = count_chars(word).to_f64()
+    let phase: f64 = (tick_ms.to_f64() / 1200.0) - (tick_ms.to_f64() / 1200.0).floor()
+    let pos: f64 = phase * (n + 8.0) - 4.0
+    let out: Vec<Seg> = Vec.new()
+    let i: u64 = 0
+    for ch: u32 in word.chars() {
+        let dist: f64 = (i.to_f64() - pos).abs()
+        let style: Txt = if dist < 1.2 { pal.ink_bold() } else if dist < 2.4 { base.bold() } else { base }
+        out.push(sg(std.text.from_scalar(ch), style))
+        i += 1
+    }
+    out
+}
+
+/// Counts Unicode scalars.
+pub fn count_chars(text: str) -> u64 {
+    let n: u64 = 0
+    for _: u32 in text.chars() { n += 1 }
+    n
+}
+
+/// Wraps styled runs to `width`, indenting each line by `indent` spaces.
+pub fn wrap_segs(segs: [Seg], width: u64, indent: u64, pal: ez.tui.theme.Palette) -> Vec<Vec<Seg>> {
+    let limit: u64 = std.num.max(std.u64.saturating_sub(width, indent), 1)
+    let words: Vec<Seg> = Vec.new()
+    for s in segs {
+        let runs: Vec<str> = split_runs(s.text)
+        for token in runs {
+            let part: str = ""
+            let part_width: u64 = 0
+            for glyph in ez.tui.prompt.wrap.graphemes(token) {
+                if part.len() > 0 && part_width + glyph.1 > limit {
+                    words.push(sg(part.clone(), s.style))
+                    part = ""
+                    part_width = 0
+                }
+                part.push(glyph.0)
+                part_width += glyph.1
+            }
+            if part.len() > 0 { words.push(sg(part, s.style)) }
+        }
+    }
+    let lines: Vec<Vec<Seg>> = Vec.new()
+    let cur: Vec<Seg> = Vec.new()
+    let used: u64 = 0
+    for w in words {
+        let len: u64 = ez.tui.prompt.wrap.cells(w.text)
+        if is_blank(w.text) {
+            if used > 0 {
+                cur.push(sg(" ", pal.text()))
+                used += 1
+            }
+            continue
+        }
+        if used + len > limit && used > 0 {
+            while cur.len() > 0 && cur[cur.len() - 1].text == " " {
+                cur.truncate(cur.len() - 1)
+            }
+            lines.push(cur.clone())
+            cur.clear()
+            used = 0
+        }
+        cur.push(w.clone())
+        used += len
+    }
+    if cur.len() > 0 { lines.push(cur) }
+    if indent > 0 {
+        let out: Vec<Vec<Seg>> = Vec.new()
+        for line in lines {
+            let next: Vec<Seg> = [sg(" ".repeat(indent), pal.text())]
+            for item in line { next.push(item.clone()) }
+            out.push(next)
+        }
+        return out
+    }
+    lines
+}
+
+priv fn is_blank(text: str) -> bool {
+    for ch: u32 in text.chars() {
+        let c: std.text.Char = std.text.Char(ch)
+        if !std.text.is_whitespace(c) { return false }
+    }
+    true
+}
+
+priv fn split_runs(text: str) -> Vec<str> {
+    let runs: Vec<str> = Vec.new()
+    let cur: str = ""
+    let space: Option<bool> = .None
+    for ch: u32 in text.chars() {
+        let c: std.text.Char = std.text.Char(ch)
+        let is_space: bool = std.text.is_whitespace(c)
+        if space is .Some(prev) {
+            if prev != is_space && cur.len() > 0 {
+                runs.push(cur.clone())
+                cur = ""
+            }
+        }
+        cur.push_scalar(ch)
+        space = .Some(is_space)
+    }
+    if cur.len() > 0 { runs.push(cur) }
+    runs
+}

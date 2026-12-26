@@ -1,0 +1,36 @@
+/// Text from a model or a file, made safe to show.
+namespace ez.core
+
+/// Writes out characters a reader could not see, or that would act on the terminal, as \u{...}.
+pub fn visible_text(text: str) -> str {
+    let shown = ""
+    for c: u32 in text.chars() {
+        if is_hidden(c) { shown.push("\\u{"); shown.push(hex_of(c)); shown.push("}") } else { shown.push(std.text.from_scalar(c)) }
+    }
+    shown
+}
+
+/// True for control characters and the ones that reorder text or take no room.
+pub fn is_hidden(c: u32) -> bool {
+    if c == 10u32 || c == 9u32 { return false }
+    if c < 32u32 || (c >= 127u32 && c <= 159u32) { return true }
+    if c == 0x61cu32 || c == 0x200bu32 || c == 0x200eu32 || c == 0x200fu32 || c == 0xfeffu32 { return true }
+    if c >= 0x202au32 && c <= 0x202eu32 { return true }
+    if c >= 0x2060u32 && c <= 0x2069u32 { return true }
+    if c >= 0xe0000u32 && c <= 0xe007fu32 { return true }
+    false
+}
+
+fn hex_of(c: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = ""
+    let started = false
+    for shift in [28u64, 24u64, 20u64, 16u64, 12u64, 8u64, 4u64, 0u64] {
+        let nibble = (c.to_u64() >> shift) & 15u64
+        if nibble != 0 || started || shift == 0 {
+            out.push_byte(digits.byte(nibble))
+            started = true
+        }
+    }
+    out
+}

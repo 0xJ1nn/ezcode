@@ -1,0 +1,166 @@
+/// The diff viewer: every file the session changed, and what changed in it.
+namespace ez.tui.screens
+
+priv const LIST: u64 = 34
+
+/// Draws the viewer. Narrow windows leave the list out.
+pub fn draw_diff(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("↑↓", "scroll", "key:move"), ("esc", "back", "key:back")], mut state, pal)
+    let body: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    if state.view.changes.files.len() == 0 {
+        let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("changes", pal.ink_bold())]
+        let _ = ez.tui.kit.Pane.new(.Warn, title).draw(mut s, body, pal)
+        let y: u64 = body.y + body.h / 2
+        ez.tui.kit.put_center(mut s, body.x, body.w, y.saturating_sub(1), [ez.tui.kit.sg("No changes yet.", pal.ink())])
+        ez.tui.kit.put_center(mut s, body.x, body.w, y + 1, [ez.tui.kit.sg("Edits show here as they happen.", pal.dim())])
+        return
+    }
+    let list: u64 = if area.w >= 100 { LIST } else { 0 }
+    if list > 0 {
+        draw_list(mut s, ez.tui.kit.Rect { x: body.x, y: body.y, w: list, h: body.h }, mut state, pal)
+    }
+    let pane: ez.tui.kit.Rect = ez.tui.kit.Rect { x: body.x + list, y: body.y, w: body.w - list, h: body.h }
+    draw_file(mut s, pane, mut state, pal)
+}
+
+priv fn draw_list(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let changes: ez.tui.store.Changes = state.view.changes.clone()
+    let count: str = ""
+    count.push_u64(changes.files.len())
+    let approved: str = ""
+    approved.push_u64(changes.approved.len())
+    approved.push(" of ")
+    approved.push_u64(changes.files.len())
+    approved.push(" approved")
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("files", pal.ink_bold()), ez.tui.kit.sg(count, pal.dim())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(approved, pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Warn, title).right(right).draw(mut s, area, pal)
+    let view: u64 = std.num.max(inner.h.saturating_sub(2), 1)
+    let first: u64 = changes.open.saturating_sub(view - 1)
+    let take: u64 = std.num.min(view, changes.files.len().saturating_sub(first))
+    for offset in 0..take {
+        let index: u64 = first + offset
+        let y: u64 = inner.y + 1 + offset
+        let open: bool = index == changes.open
+        if open { ez.tui.kit.select_row(mut s, inner.x, y, inner.w, pal) }
+        let entry: ez.tui.store.FileDiff = changes.files[index].clone()
+        let is_approved: bool = changes.approved.contains(entry.file.path.clone())
+        let (sign, style): (str, ez.tui.kit.Txt) = if is_approved { ("✓", pal.ok()) }
+            else if open { ("●", pal.acc()) } else { ("○", pal.dim()) }
+        let counts: str = file_counts(entry.clone())
+        let room: u64 = inner.w.saturating_sub(ez.tui.prompt.wrap.cells(counts.clone()) + 6)
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, 1, sign, style)
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 3, y, inner.w, path_end(entry.file.path.clone(), room), pal.ink())
+        ez.tui.kit.put_right(mut s, inner.x + inner.w.saturating_sub(1), y, [ez.tui.kit.sg(counts, pal.dim())])
+        let target: str = "diff:file:"
+        target.push_u64(index)
+        state.add_hit(ez.tui.kit.Rect { x: inner.x, y, w: inner.w, h: 1 }, target)
+    }
+}
+
+priv fn draw_file(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let entry: ez.tui.store.FileDiff = match state.view.changes.current() {
+        .Some(e) => e,
+        .None => return,
+    }
+    let split: bool = state.split_diff && area.w >= 80
+    let width: u64 = area.w.saturating_sub(5)
+    let rows: Vec<ScreenRow> = lay_out(entry.diff.clone(), width, split, pal)
+    let hunks: Vec<u64> = Vec.new()
+    for i in 0..rows.len() { if rows[i].hunk { hunks.push(i) } }
+    let view: u64 = std.num.max(area.h.saturating_sub(6), 1)
+    let top: u64 = std.num.min(state.view.changes.top, rows.len().saturating_sub(view))
+    let at_end: bool = top > 0 && top + view >= rows.len()
+    let reached_count: u64 = 0
+    for i in 0..hunks.len() { let h: u64 = hunks[i]; if at_end || h <= top + 1 { reached_count += 1 } }
+    let current: u64 = std.num.max(reached_count, 1)
+    let place: str = if hunks.len() == 0 { "" } else {
+        let t: str = "hunk "
+        t.push_u64(current)
+        t.push(" of ")
+        t.push_u64(hunks.len())
+        t
+    }
+    let count_str: str = "  "
+    count_str.push(file_counts(entry.clone()))
+    let note: str = if entry.changed_outside { "  changed outside ez since" } else { "" }
+    let path: str = path_end(entry.file.path.clone(), std.num.max(area.w.saturating_sub(40), 12))
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(path, pal.ink_bold()), ez.tui.kit.sg(count_str, pal.dim()), ez.tui.kit.sg(note, pal.warn())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(place, pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Warn, title).right(right).draw(mut s, area, pal)
+    let take: u64 = std.num.min(view, rows.len().saturating_sub(top))
+    for offset in 0..take {
+        let row: ScreenRow = rows[top + offset].clone()
+        draw_diff_row(mut s, ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + 1 + offset, w: width, h: 1 }, row)
+    }
+    ez.tui.kit.scrollbar(mut s, area.x + area.w - 1, inner.y + 1, view, rows.len(), view, top, pal)
+    state.view.changes.top = top
+    state.diff_hunks = hunks
+    draw_buttons(mut s, inner.x + 1, inner.y + inner.h.saturating_sub(1), mut state, entry, pal)
+}
+
+priv fn draw_diff_row(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, row: ScreenRow) {
+    let width: u64 = if row.halves.len() == 2 { area.w.saturating_sub(1) / 2 } else { area.w }
+    for i in 0..row.halves.len() {
+        let x: u64 = area.x + if i == 0 { 0 } else { width + 1 }
+        let half: (Vec<ez.tui.kit.Seg>, Option<tui.Color>) = row.halves[i].clone()
+        match half.1 {
+            .Some(color) => ez.tui.kit.fill(mut s, ez.tui.kit.Rect { x, y: area.y, w: width, h: 1 }, ez.tui.kit.Txt { bg: color }),
+            .None => {},
+        }
+        let segs: Vec<ez.tui.kit.Seg> = Vec.new()
+        for item in half.0 {
+            let style: ez.tui.kit.Txt = match half.1 {
+                .Some(color) => ez.tui.kit.Txt { bg: color, ..item.style },
+                .None => item.style,
+            }
+            segs.push(ez.tui.kit.sg(item.text, style))
+        }
+        let _ = ez.tui.kit.put_segs(mut s, x, area.y, width, segs)
+    }
+}
+
+priv fn draw_buttons(mut s: ez.tui.kit.Surface, x: u64, y: u64, mut state: ez.tui.store.AppState, entry: ez.tui.store.FileDiff, pal: ez.tui.theme.Palette) {
+    let narrow: bool = s.w < 80
+    let approved: bool = state.view.changes.approved.contains(entry.file.path.clone())
+    let approve: str = if approved && narrow { "take back" }
+        else if approved { "take back approval" }
+        else if narrow { "approve" } else { "approve file" }
+    let layout: str = if state.split_diff { "one column" } else { "two columns" }
+    let buttons: [(str, str, str); 4] = [
+        ("a", approve, "diff:approve"),
+        ("b", if narrow { "back" } else { "send back" }, "diff:back"),
+        ("tab", if narrow { "next" } else { "next file" }, "diff:next"),
+        ("s", layout, "diff:split"),
+    ]
+    let gap: u64 = if narrow { 1 } else { 2 }
+    let cx: u64 = x
+    let cx = cx
+    for index in 0..4 {
+        let end: u64 = ez.tui.kit.button(mut s, cx, y, buttons[index].0.clone(), buttons[index].1.clone(), index == 0, pal)
+        state.add_hit(ez.tui.kit.Rect { x: cx, y, w: end.saturating_sub(cx), h: 1 }, buttons[index].2.clone())
+        cx = end + gap
+    }
+}
+
+/// `+18 −4`, leaving out a side that is zero.
+pub fn file_counts(entry: ez.tui.store.FileDiff) -> str {
+    let file: ez.protocol.ChangedFile = entry.file
+    if file.kind is .Deleted { return "deleted" }
+    if file.removed == 0 {
+        let t: str = "+"
+        t.push_u64(file.added)
+        return t
+    }
+    if file.added == 0 {
+        let t: str = "−"
+        t.push_u64(file.removed)
+        return t
+    }
+    let t: str = "+"
+    t.push_u64(file.added)
+    t.push(" −")
+    t.push_u64(file.removed)
+    t
+}

@@ -1,0 +1,140 @@
+/// The events one reply turns into, and how it ends. Every decoder writes its reply through this.
+namespace ez.models
+
+/// A tool call whose arguments are still arriving.
+@derive(std.Eq)
+pub struct PendingCall {
+    /// The provider's identifier, or empty when it gave none.
+    pub id: str = ""
+    /// The tool's name.
+    pub name: str = ""
+    /// The arguments so far, as JSON text.
+    pub arguments: str = ""
+}
+
+/// The events of one reply, in order, and what is known about its end.
+pub struct ReplyEvents {
+    pub provider: str
+    pub session_id: str
+    pub message_id: str
+    queue: Vec<ez.protocol.Event> = []
+    at: u64 = 0
+    pub usage: ez.protocol.TokenUsage = ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }
+    pub truncated: bool = false
+    model: Option<ez.protocol.ModelId> = Option.None
+    finished: bool = false
+}
+
+/// Starts the events of one reply.
+pub fn ReplyEvents.new(provider: str, session_id: str, message_id: str) -> ReplyEvents {
+    ReplyEvents {
+        provider: provider.clone(),
+        session_id: session_id.clone(),
+        message_id: message_id.clone(),
+    }
+}
+
+/// Whether the reply has ended, well or not.
+pub fn ReplyEvents.finished(r: ReplyEvents) -> bool { r.finished }
+
+/// Names the model that replies, the only one the kept form of the reply goes back to.
+pub fn ReplyEvents.for_model(mut r: ReplyEvents, model: ez.protocol.ModelId) {
+    r.model = Option.Some(model.clone())
+}
+
+/// Takes the next event the body has produced.
+pub fn ReplyEvents.next_event(mut r: ReplyEvents) -> Option<ez.protocol.Event> {
+    if r.at >= r.queue.len() { return Option.None }
+    let event = r.queue[r.at].clone()
+    r.at += 1
+    Option.Some(event)
+}
+
+/// Adds a piece of the reply's text.
+pub fn ReplyEvents.text(mut r: ReplyEvents, text: str) {
+    if text.is_empty() { return }
+    r.queue.push(ez.protocol.Event.MessageDelta { session_id: r.session_id.clone(), message_id: r.message_id.clone(), text: text.clone() })
+}
+
+/// Adds a piece of the model's thinking.
+pub fn ReplyEvents.thinking(mut r: ReplyEvents, text: str) {
+    if text.is_empty() { return }
+    r.queue.push(ez.protocol.Event.ThinkingDelta { session_id: r.session_id.clone(), message_id: r.message_id.clone(), text: text.clone() })
+}
+
+/// Ends the reply: its tool calls in the order the model made them, then what it cost.
+pub fn ReplyEvents.complete(mut r: ReplyEvents, calls: Vec<PendingCall>, kept: Option<std.json.Value>) {
+    if r.finished { return }
+    let events: Vec<ez.protocol.Event> = Vec.new()
+    let whole_raw = !r.truncated
+    let index = 0u64
+    for call in calls {
+        if r.truncated { break }
+        if call.name.is_empty() {
+            r.fail("${r.provider} sent a tool call without a name", false)
+            return
+        }
+        let call_id = if call.id.is_empty() { "call-${r.message_id}-${index}" } else { call.id.clone() }
+        let input = call_input(call.arguments.clone())
+        events.push(ez.protocol.Event.ToolCall {
+            session_id: r.session_id.clone(),
+            call_id,
+            name: call.name.clone(),
+            input: input.clone(),
+        })
+        let unreadable = field_value(input, UNREADABLE) is .Some(_)
+        if unreadable { whole_raw = false }
+        index += 1
+    }
+    if whole_raw {
+        match (r.model.clone(), kept) {
+            (.Some(model), .Some(whole)) => events.push(ez.protocol.Event.ReplyKept {
+                session_id: r.session_id.clone(),
+                message_id: r.message_id.clone(),
+                model: model.clone(),
+                reply: whole.clone(),
+            }),
+            _ => {}
+        }
+    }
+    events.push(ez.protocol.Event.MessageDone {
+        session_id: r.session_id.clone(),
+        message_id: r.message_id.clone(),
+        usage: r.usage,
+        truncated: r.truncated,
+    })
+    for event in events { r.queue.push(event.clone()) }
+    r.finished = true
+}
+
+/// Ends the reply with an error the reader acts on. The first ending wins.
+pub fn ReplyEvents.fail(mut r: ReplyEvents, message: str, retryable: bool) {
+    r.fail_with(message, retryable, Option.None)
+}
+
+/// Ends the reply with an error and the provider's hint of how long to wait before another try.
+pub fn ReplyEvents.fail_with(mut r: ReplyEvents, message: str, retryable: bool, retry_after_ms: Option<u64>) {
+    if r.finished { return }
+    r.queue.push(ez.protocol.Event.SessionError {
+        session_id: r.session_id.clone(),
+        message: message.clone(),
+        retryable,
+        retry_after_ms,
+    })
+    r.finished = true
+}
+
+/// Ends the reply with an error the provider sent while replying.
+pub fn ReplyEvents.fail_mid_reply(mut r: ReplyEvents, reason: str, retryable: bool) {
+    r.fail("${r.provider} failed during the reply: ${reason}", retryable)
+}
+
+/// Ends a reply whose stream stopped before the provider said it was done.
+pub fn ReplyEvents.cut_off(mut r: ReplyEvents) {
+    r.fail("${r.provider} ended the stream before the reply was done", true)
+}
+
+/// Ends a reply whose stream held something that is not JSON.
+pub fn ReplyEvents.unreadable(mut r: ReplyEvents) {
+    r.fail("${r.provider} sent stream data that is not JSON", true)
+}

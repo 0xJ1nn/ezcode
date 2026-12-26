@@ -1,0 +1,164 @@
+/// Which places on a computer a fenced command can write to, and which it cannot read.
+namespace ez.sandbox
+
+/// Files and folders of a project that another program runs or obeys later, so changing one does more than it seems.
+pub const RUNS_LATER: [str; 19] = [
+    ".agents",
+    ".bash_profile",
+    ".bashrc",
+    ".claude",
+    ".codex",
+    ".config",
+    ".cursor",
+    ".envrc",
+    ".ez",
+    ".gitconfig",
+    ".husky",
+    ".idea",
+    ".mcp.json",
+    ".profile",
+    ".ssh",
+    ".vscode",
+    ".zprofile",
+    ".zshenv",
+    ".zshrc",
+]
+
+/// Files and folders in the home folder that hold keys, tokens, or what other programs know about the user.
+priv const KEYS: [str; 24] = [
+    ".ssh",
+    ".aws",
+    ".azure",
+    ".gnupg",
+    ".kube",
+    ".netrc",
+    ".okta",
+    ".vault-token",
+    ".docker/config.json",
+    ".git-credentials",
+    ".terraform.d/credentials.tfrc.json",
+    ".claude",
+    ".codex",
+    ".gemini",
+    ".hermes",
+    ".config/gcloud",
+    ".config/gh",
+    ".local/share/opencode/auth.json",
+    ".local/state/ezcode",
+    "Library/Keychains",
+    "Library/Cookies",
+    "Library/Application Support/Google/Chrome",
+    "Library/Application Support/Firefox",
+    "Library/Application Support/BraveSoftware",
+]
+
+/// Resolves a path through links, keeping it as written when it does not exist yet.
+pub fn canonical(path: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() }
+}
+
+/// The places with keys that exist below the user's home folder.
+pub fn keys(home: str) -> Vec<str> needs { std.sys.Fs } {
+    let root = canonical(home)
+    let found: Vec<str> = Vec.new()
+    for key in KEYS {
+        let place = std.path.join(root, key)
+        let exists = try { std.sys.Fs.exists(place)? } catch { std.sys.IoError { .. } => false }
+        if exists { found.push(place) }
+    }
+    found
+}
+
+/// The cache only fenced commands use.
+pub fn cache(home: str) -> str needs { std.sys.Env } {
+    let base = match std.sys.Env.var("XDG_CACHE_HOME") {
+        .Some(dir) => dir,
+        .None => std.path.join(home, ".cache"),
+    }
+    std.path.join(base, "ezcode/sandbox")
+}
+
+/// The cache only fenced commands use, made when it is not there yet.
+pub fn own_cache(home: str) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let dir = cache(home)
+    try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { .. } => return Option.None }
+    let real = canonical(dir)
+    if real.is_empty() { Option.None } else { Option.Some(real) }
+}
+
+/// The folders git keeps this project's history in when they lie outside of it, as in a worktree.
+pub fn git_folders(root: str) -> Vec<str> needs { std.sys.Fs } {
+    let pointer = try { std.sys.Fs.read_text(std.path.join(root, ".git"))? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return Vec.new(),
+    }
+    let trimmed = pointer.trim()
+    let place = try { std.text.strip_prefix(trimmed, "gitdir: ")? } catch { std.NotFound { .. } => return Vec.new() }
+    let own = canonical(std.path.join(root, place))
+    let back = try { std.sys.Fs.read_text(std.path.join(own, "gitdir"))? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return Vec.new(),
+    }
+    if canonical(back.trim()) != canonical(std.path.join(root, ".git")) {
+        return Vec.new()
+    }
+    let found: Vec<str> = Vec.new()
+    found.push(own.clone())
+    let shared_file: Option<str> = try { Option.Some(std.sys.Fs.read_text(std.path.join(own, "commondir"))?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => Option.None,
+    }
+    match shared_file {
+        .Some(shared) => {
+            let real = canonical(std.path.join(own, shared.trim()))
+            if real != own { found.push(real) }
+        }
+        .None => {}
+    }
+    found
+}
+
+/// Variables that lead tools to the sandbox's own caches, and to the network when there is a way to it.
+pub fn environment(home: str, proxy: Option<u16>) -> Vec<(str, str)> needs { std.sys.Env } {
+    let env: Vec<(str, str)> = Vec.new()
+    env.push(("EZ_SANDBOX", "1"))
+    let dir = cache(home)
+    env.push(("npm_config_cache", std.path.join(dir, "npm")))
+    env.push(("GOCACHE", std.path.join(dir, "go")))
+    env.push(("XDG_CACHE_HOME", std.path.join(dir, "xdg")))
+    match proxy {
+        .Some(port) => {
+            let address = "http://127.0.0.1:${port}"
+            for name in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
+                env.push((name.clone(), address.clone()))
+            }
+            for name in ["NO_PROXY", "no_proxy"] {
+                env.push((name.clone(), "localhost,127.0.0.1,::1"))
+            }
+            env.push(("NODE_USE_ENV_PROXY", "1"))
+        }
+        .None => {}
+    }
+    env
+}
+
+/// A pattern of a rule as a regular expression for the rest of a path below the project.
+pub fn pattern(rule: str) -> str {
+    let out = ""
+    let parts = rule.split("*")
+    for i in 0..parts.len() {
+        if i > 0 { out.push(".*") }
+        out.push(escaped(parts[i]))
+    }
+    out
+}
+
+/// Text that a regular expression matches as it is.
+pub fn escaped(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for ch in text.chars() {
+        let scalar = ch.to_u64()
+        let alnum = (scalar >= 97u64 && scalar <= 122u64) || (scalar >= 65u64 && scalar <= 90u64) || (scalar >= 48u64 && scalar <= 57u64)
+        let plain = scalar == 47u64 || scalar == 95u64 || scalar == 45u64 || scalar == 32u64
+        if !alnum && !plain { out.push_byte('\\') }
+        out.push_byte((scalar & 255u64).to_u8())
+    }
+    try { out.to_str()? } catch { std.Malformed { .. } => "" }
+}

@@ -1,0 +1,277 @@
+/// The web tool: fetch a page as Markdown, or search the web with Exa.
+namespace ez.tools
+
+/// Largest response body read from a web fetch, in bytes.
+const WEB_MAX_BODY_BYTES: u64 = 2 * 1024 * 1024
+/// Default maximum search results returned.
+const WEB_DEFAULT_RESULTS: u64 = 5
+/// Hard cap on requested search results.
+const WEB_MAX_RESULTS: u64 = 20
+/// Exa's MCP server, which searches without an account or a key up to a limit per day.
+const WEB_DEFAULT_SEARCH_URL: str = "https://mcp.exa.ai/mcp"
+
+/// Why no web address can be reached. The HTTP client is made from the certificates of the system.
+pub const NO_CLIENT: str = "cannot make secure connections: this system seems to have no certificates. Install its package ca-certificates"
+
+@derive(std.Json)
+@std.Json(tag: "action", rename_all: "snake_case", deny_unknown_fields)
+priv enum WebInput {
+    Fetch {
+        url: str
+    }
+    Search {
+        query: str
+        limit: Option<u64> = Option.None
+    }
+}
+
+/// Fetches web pages as Markdown and searches the web.
+pub struct WebTool {
+    pub search_url: str = WEB_DEFAULT_SEARCH_URL
+}
+
+pub fn WebTool.new() -> WebTool { WebTool {} }
+
+pub fn WebTool.with_search_url(search_url: str) -> WebTool {
+    WebTool { search_url: search_url.clone() }
+}
+
+pub fn WebTool.name() -> str { "web" }
+
+pub fn WebTool.description() -> str {
+    "Fetch an HTTP/HTTPS page as Markdown, or search the web for documentation and references."
+}
+
+pub fn WebTool.input_schema() -> std.json.Value {
+    json_object([
+        ("type", json_string("object")),
+        ("properties", json_object([
+            ("action", json_object([
+                ("type", json_string("string")),
+                ("enum", json_list([json_string("fetch"), json_string("search")])),
+                ("description", json_string("fetch: Fetches an HTTP or HTTPS URL and converts HTML responses to Markdown; search: Runs a web search query and returns titles, addresses, and text from the pages.")),
+            ])),
+            ("url", string_property("Full http:// or https:// URL to read.")),
+            ("query", string_property("Words to search for.")),
+            ("limit", integer_property("Maximum results to return (1..=20, default 5).")),
+        ])),
+        ("required", json_list([json_string("action")])),
+        ("additionalProperties", json_bool(false)),
+    ])
+}
+
+pub fn WebTool.run(tool: WebTool, input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult
+    needs { http.Client, std.sys.Fs, std.sys.Env }
+{
+    text_result(try execute(tool, input, ctx))
+}
+
+priv fn execute(tool: WebTool, input: std.json.Value, ctx: Context) -> str
+    needs { http.Client, std.sys.Fs, std.sys.Env } fails { ToolError }
+{
+    let parsed: WebInput = try { std.json.decode<WebInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ToolError { message: "invalid web arguments" },
+    }
+    check_cancelled(ctx)?
+    match parsed {
+        WebInput.Fetch { url } => fetch(url.clone(), ctx)?,
+        WebInput.Search { query, limit } => search(tool, query.clone(), limit, ctx)?,
+    }
+}
+
+priv fn fetch(url: str, ctx: Context) -> str needs { http.Client, std.sys.Fs, std.sys.Env } fails { ToolError } {
+    let parsed = try { std.url.parse(url.clone())? } catch {
+        std.Malformed { .. } => fail ToolError { message: "${url} is not a web address" },
+    }
+    if parsed.scheme != "http" && parsed.scheme != "https" {
+        fail ToolError { message: "web fetch accepts http:// or https:// URLs only: ${url}" }
+    }
+    if !parsed.userinfo.is_empty() {
+        fail ToolError { message: "${url} has a name in front of its host; ask for the address without it" }
+    }
+    let req: http.ClientRequest = try {
+        http.ClientRequest.get(url.clone()).with_header("accept", "*/*")?
+    } catch {
+        err => fail ToolError { message: "cannot build the request: ${std.text.show(err)}" },
+    }
+    let req2 = req.with_max_response_bytes(WEB_MAX_BODY_BYTES + 1)
+    let response = try { http.Client.execute(req2)? } catch {
+        err => fail ToolError { message: "cannot fetch ${url}: ${std.text.show(err)}" },
+    }
+    if response.status >= 300 && response.status < 400 {
+        let place = response.headers.get("location") ?? "another address"
+        fail ToolError { message: "${url} moved to ${place}, which is another site; fetch that address to go on" }
+    }
+    if response.status < 200 || response.status >= 300 {
+        fail ToolError { message: "GET ${url} returned HTTP ${response.status}" }
+    }
+    let content_type = response.headers.get("content-type") ?? ""
+    let is_html = lower_ascii(content_type).contains("html")
+    let truncated = response.body.len() > WEB_MAX_BODY_BYTES
+    let text = if truncated { std.text.from_utf8_lossy(response.body.view_of()[0..WEB_MAX_BODY_BYTES]) } else { std.text.from_utf8_lossy(response.body.view_of()) }
+    let rendered = if is_html { html_to_markdown(text) } else { text }
+    if truncated { rendered.push("\n[response truncated at 2 MB]") }
+    trim_for_model(rendered)
+}
+
+priv fn search(tool: WebTool, query: str, limit: Option<u64>, ctx: Context) -> str
+    needs { http.Client, std.sys.Fs, std.sys.Env } fails { ToolError }
+{
+    if query.trim().is_empty() { fail ToolError { message: "web search needs a non-empty query" } }
+    let count = limit ?? WEB_DEFAULT_RESULTS
+    if count < 1 || count > WEB_MAX_RESULTS {
+        fail ToolError { message: "limit must be from 1 to ${WEB_MAX_RESULTS}, not ${count}" }
+    }
+    let arguments = json_object([("query", json_string(query.clone())), ("numResults", json_u64(count))])
+    let call = json_object([
+        ("jsonrpc", json_string("2.0")),
+        ("id", json_u64(1)),
+        ("method", json_string("tools/call")),
+        ("params", json_object([
+            ("name", json_string("web_search_exa")),
+            ("arguments", arguments),
+        ])),
+    ])
+    let req: http.ClientRequest = try {
+        let base_req = http.ClientRequest.post(tool.search_url.clone())
+        let with_type = base_req.with_header("content-type", "application/json")?
+        with_type.with_header("accept", "application/json, text/event-stream")?
+    } catch {
+        err => fail ToolError { message: "cannot build the search request: ${std.text.show(err)}" },
+    }
+    let with_body = req.with_text_body(std.json.encode(call))
+    let with_limit = with_body.with_max_response_bytes(WEB_MAX_BODY_BYTES + 1)
+    let response = try { http.Client.execute(with_limit)? } catch {
+        err => fail ToolError { message: "search request failed: ${std.text.show(err)}" },
+    }
+    if response.status == 429 {
+        fail ToolError { message: "Exa, which runs the web searches, allows no more free searches for now" }
+    }
+    if response.status < 200 || response.status >= 300 {
+        fail ToolError { message: "search returned HTTP ${response.status}" }
+    }
+    let body = std.text.from_utf8_lossy(response.body)
+    let found = search_answer(body)?
+    trim_for_model(found)
+}
+
+/// The text of the answer to a search. It comes as JSON, or as a stream of events with JSON in their data.
+pub fn search_answer(body: str) -> str fails { ToolError } {
+    let normalized = body.replace("\r\n", "\n").replace("\r", "\n")
+    let answer: Option<std.json.Value> = find_answer(normalized)
+    match answer {
+        .Some(value) => {
+            let err_value: Option<std.json.Value> = try { Option.Some(value.get("error")?) } catch { std.NotFound { .. } => Option.None }
+            match err_value {
+                .Some(error) => {
+                    let why = value_field_str(error, "message") ?? "no reason given"
+                    fail ToolError { message: "search failed: ${why}" }
+                },
+                .None => {}
+            }
+            let result = try { value.get("result")? } catch { std.NotFound { .. } => fail ToolError { message: "the search service sent no answer" } }
+            let text = result_content_text(result.clone())
+            let is_error = value_field_bool(result, "isError") ?? false
+            if is_error { fail ToolError { message: "search failed: ${text}" } }
+            text
+        },
+        .None => fail ToolError { message: "the search service sent no answer" },
+    }
+}
+
+fn find_answer(body: str) -> Option<std.json.Value> {
+    let events = body.split("\n\n")
+    for event in events {
+        let data = event_data(event.clone())
+        match data {
+            .Some(text) => {
+                let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(text)?) } catch { std.json.Bad { .. } => Option.None }
+                match decoded {
+                    .Some(message) => {
+                        let has_result: bool = try { message.get("result")?; true } catch { std.NotFound { .. } => false }
+                        let has_error: bool = try { message.get("error")?; true } catch { std.NotFound { .. } => false }
+                        if has_result || has_error { return Option.Some(message) }
+                    },
+                    .None => {}
+                }
+            },
+            .None => {}
+        }
+    }
+    Option.None
+}
+
+fn event_data(event: str) -> Option<str> {
+    let data: Vec<str> = Vec.new()
+    for line in event.lines() {
+        let prefixed: Option<str> = try { Option.Some(std.text.strip_prefix(line.clone(), "data:")?) } catch { std.NotFound { .. } => Option.None }
+        match prefixed {
+            .Some(rest) => {
+                let value: Option<str> = try { Option.Some(std.text.strip_prefix(rest.clone(), " ")?) } catch { std.NotFound { .. } => Option.None }
+                match value {
+                    .Some(text) => data.push(text),
+                    .None => data.push(rest.clone()),
+                }
+            },
+            .None => {}
+        }
+    }
+    if data.len() > 0 { return Option.Some(std.text.join(data, "\n")) }
+    let plain = event.trim()
+    if plain.is_empty() { Option.None } else { Option.Some(plain.clone()) }
+}
+
+fn result_content_text(result: std.json.Value) -> str {
+    let content: Option<std.json.Value> = try { Option.Some(result.get("content")?) } catch { std.NotFound { .. } => Option.None }
+    match content {
+        .Some(list) => {
+            let first: Option<std.json.Value> = try { Option.Some(list.at(0)?) } catch { std.NotFound { .. } => Option.None }
+            match first {
+                .Some(item) => value_field_str(item, "text") ?? "no results",
+                .None => "no results",
+            }
+        },
+        .None => "no results",
+    }
+}
+
+fn value_field_str(value: std.json.Value, key: str) -> Option<str> {
+    match value {
+        .Object { .. } => {
+            let found: Option<std.json.Value> = try { Option.Some(value.get(key)?) } catch { std.NotFound { .. } => Option.None }
+            match found {
+                .Some(inner) => match inner {
+                    .Str { value: text } => Option.Some(text.clone()),
+                    .Null | .Bool { .. } | .Number { .. } | .List { .. } | .Object { .. } => Option.None,
+                },
+                .None => Option.None,
+            }
+        },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => Option.None,
+    }
+}
+
+fn value_field_bool(value: std.json.Value, key: str) -> Option<bool> {
+    match value {
+        .Object { .. } => {
+            let found: Option<std.json.Value> = try { Option.Some(value.get(key)?) } catch { std.NotFound { .. } => Option.None }
+            match found {
+                .Some(inner) => match inner {
+                    .Bool { value: flag } => Option.Some(flag),
+                    .Null | .Number { .. } | .Str { .. } | .List { .. } | .Object { .. } => Option.None,
+                },
+                .None => Option.None,
+            }
+        },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => Option.None,
+    }
+}
+
+fn lower_ascii(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        out.push_byte(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+    }
+    out.to_str() ?? ""
+}

@@ -65,6 +65,10 @@ The program is about 10 MB on macOS. On Linux it is 10 MB for ARM and 13 MB for 
 
 Then run `ez` in a project folder. The first run opens a short setup: the look, a provider and its key, a model, and what `ez` may do on its own. The [docs](https://get-ezcode.pages.dev/docs/) cover the rest.
 
+### Experimental Blood build
+
+An experimental port of `ez` to [Blood](https://github.com/anomalyco/blood) is in progress under [`blood/`](blood/README.md). It builds the `ezb` command and publishes previews tagged `blood-v<version>-preview.<n>`, marked prerelease so the stable `v*` release stays the default. It is not yet at parity with the Rust build; see [blood/README.md](blood/README.md) for what works today.
+
 ## What comes next
 
 - **v0.2:** Agentic Crew: a lead divides a large task among named members, each with their own model, tools and rules. Also the sandbox on Linux, Plan mode and MCP.

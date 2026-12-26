@@ -1,0 +1,240 @@
+/// Token, time and cost lines: one view struct and the five styles.
+namespace ez.tui.styles
+
+/// One token line as a style sees it.
+@derive(std.Eq, std.Show)
+pub struct TokenView {
+    /// Phase word while a turn runs.
+    pub word: str
+    /// Colour of the phase word.
+    pub hue: ez.tui.theme.Hue
+    /// Whether the line offers to copy, retry and fork.
+    pub acts: bool
+    /// Elapsed time, when known.
+    pub d: Option<str>
+    /// Tokens this turn, when known.
+    pub tok: Option<str>
+    /// Tokens per second, when known.
+    pub tps: Option<str>
+    /// Cache hit percentage, when known.
+    pub cache: Option<str>
+    /// Turn cost, when known.
+    pub cost: Option<str>
+    /// Cached, new and written token counts.
+    pub split: [u64; 3]
+    /// Progress from 0 to 1 for the token bar.
+    pub p: f64
+    /// Whether the turn ended with an error.
+    pub failed: bool
+}
+
+priv fn build_view(word: str, hue: ez.tui.theme.Hue, duration_ms: Option<u64>, usage: ez.protocol.TokenUsage, cost_micros: u64) -> TokenView {
+    let total: u64 = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens
+    let d: Option<str> = match duration_ms {
+        .Some(ms) if ms > 0 => .Some(ez.tui.kit.fmt_duration(ms)),
+        _ => .None,
+    }
+    let tok: Option<str> = if total > 0 { .Some(ez.tui.kit.fmt_short(total)) } else { .None }
+    let tps: Option<str> = match duration_ms {
+        .Some(ms) if ms > 0 && usage.output_tokens > 0 => {
+            let speed: f64 = usage.output_tokens.to_f64() / (ms.to_f64() / 1000.0)
+            let rounded: u64 = std.num.max(speed.round().to_u64(), 1)
+            .Some(std.text.show(rounded))
+        },
+        _ => .None,
+    }
+    let denom: u64 = usage.input_tokens + usage.cache_read_tokens
+    let cache: Option<str> = if denom > 0 {
+        let pct: u64 = (usage.cache_read_tokens.to_f64() / denom.to_f64() * 100.0).round().to_u64()
+        .Some("${pct}%")
+    } else { .None }
+    let cost: Option<str> = if cost_micros > 0 {
+        let raw: str = "$"
+        raw.push(std.text.fmt_f64_fixed(cost_micros.to_f64() / 1_000_000.0, 2))
+        .Some(raw)
+    } else { .None }
+    TokenView {
+        word: word.clone(), hue, acts: false, d, tok, tps, cache, cost,
+        split: [usage.cache_read_tokens, usage.input_tokens, usage.output_tokens],
+        p: 0.5, failed: false,
+    }
+}
+
+priv fn diff_usage(now: ez.protocol.TokenUsage, start: ez.protocol.TokenUsage) -> ez.protocol.TokenUsage {
+    ez.protocol.TokenUsage {
+        input_tokens: now.input_tokens.saturating_sub(start.input_tokens),
+        output_tokens: now.output_tokens.saturating_sub(start.output_tokens),
+        cache_read_tokens: now.cache_read_tokens.saturating_sub(start.cache_read_tokens),
+        cache_write_tokens: 0,
+    }
+}
+
+priv fn run_view(state: ez.tui.store.AppState) -> TokenView {
+    let (word, hue): (str, ez.tui.theme.Hue) = match state.view.member_state {
+        .Thinking => ("thinking", .Vio),
+        .Tool => ("working", .Ok),
+        .NeedsYou => ("needs you", .Acc),
+        .Idle => ("ready", .Line),
+    }
+    let duration_ms: u64 = state.view.turn_ms(state.tick_ms)
+    let usage: ez.protocol.TokenUsage = diff_usage(state.view.usage, state.view.turn_start_usage)
+    let cost_micros: u64 = (std.num.max(state.view.cost_usd - state.view.turn_start_cost, 0.0) * 1_000_000.0).round().to_u64()
+    let started: Option<u64> = match state.view.turn_started_ms { .Some(_) => .Some(duration_ms), .None => .None }
+    let view: TokenView = build_view(word, hue, started, usage, cost_micros)
+    view.p = match state.context_share() { .Some(v) => v, .None => 0.0 }
+    view
+}
+
+/// Renders the running line from the app state.
+pub fn token_run_blocks(state: ez.tui.store.AppState, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let view: TokenView = run_view(state)
+    draw_run(view, state.styles.tokens, width, ctx)
+}
+
+/// Renders the finished turn line from a transcript item.
+pub fn token_end_blocks(state: ez.tui.store.AppState, item: ez.tui.store.TranscriptItem, width: u64, ctx: DrawCtx) -> Option<Vec<ez.tui.kit.Block>> {
+    let (duration_ms, usage, cost_micros, failed): (u64, ez.protocol.TokenUsage, u64, bool) = match item {
+        .TurnEnd { duration_ms, usage, cost_micros, failed, .. } => (duration_ms, usage, cost_micros, failed),
+        _ => return .None,
+    }
+    let last: bool = !state.view.is_busy() && is_last_turn(state.view.transcript, duration_ms, usage, cost_micros)
+    let view: TokenView = build_view("", .Line, .Some(duration_ms), usage, cost_micros)
+    view.acts = last
+    view.failed = failed
+    .Some(draw_end(view, state.styles.tokens, width, ctx))
+}
+
+priv fn is_last_turn(items: Vec<ez.tui.store.TranscriptItem>, duration_ms: u64, usage: ez.protocol.TokenUsage, cost_micros: u64) -> bool {
+    let idx: u64 = items.len()
+    while idx > 0 {
+        idx -= 1
+        match items[idx].clone() {
+            .TurnEnd { duration_ms: d, usage: u, cost_micros: c, .. } => {
+                return d == duration_ms && u == usage && c == cost_micros
+            },
+            _ => {},
+        }
+    }
+    false
+}
+
+priv fn head(view: TokenView, ctx: DrawCtx) -> Vec<ez.tui.kit.Seg> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let spin: str = ez.tui.kit.spin_glyph(ctx.motion, ctx.tick_ms)
+    let pre: str = spin.clone()
+    pre.push(" ")
+    let out: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(pre, pal.fg(pal.hue_color(view.hue)))]
+    let base: ez.tui.kit.Txt = pal.fg(pal.hue_color(view.hue))
+    for item in ez.tui.kit.shim(view.word.clone(), ctx.tick_ms, ctx.motion, base, pal) { out.push(item.clone()) }
+    out
+}
+
+priv fn line_block(left: Vec<ez.tui.kit.Seg>, right: Vec<ez.tui.kit.Seg>, width: u64, pal: ez.tui.theme.Palette) -> ez.tui.kit.Block {
+    let lw: u64 = ez.tui.kit.seg_len(left.view_of())
+    let rw: u64 = ez.tui.kit.seg_len(right.view_of())
+    if lw + rw + 2 <= width {
+        return ez.tui.kit.plain(ez.tui.kit.lr(left.clone(), right.clone(), width, pal))
+    }
+    ez.tui.kit.plain(left.clone())
+}
+
+priv fn stop(pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    [ez.tui.kit.sg("esc", pal.key()), ez.tui.kit.sg(" to stop", pal.line())]
+}
+
+priv fn acts(pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    [ez.tui.kit.sg("copy", pal.dim()), ez.tui.kit.sg(" · ", pal.line()), ez.tui.kit.sg("retry", pal.dim()),
+     ez.tui.kit.sg(" · ", pal.line()), ez.tui.kit.sg("fork", pal.dim())]
+}
+
+priv fn narrow(width: u64) -> bool { width < 66 }
+
+priv fn done(view: TokenView, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    if view.failed { out.push(ez.tui.kit.sg("✗ ", pal.err())) } else { out.push(ez.tui.kit.sg("✓ ", pal.ok())) }
+    match view.d.clone() {
+        .Some(d) => {
+            out.push(ez.tui.kit.sg(d.clone(), pal.ink()))
+            out.push(ez.tui.kit.sg("  ", pal.ink()))
+        },
+        .None => {},
+    }
+    out
+}
+
+priv fn hue_on_tint(hue: ez.tui.theme.Hue, pal: ez.tui.theme.Palette, bold: bool) -> ez.tui.kit.Txt {
+    let st: ez.tui.kit.Txt = pal.fg(pal.hue_color(hue)).with_bg(pal.tint(hue))
+    if bold { st.bold() } else { st }
+}
+
+priv fn draw_run(view: TokenView, style: ez.core.TokensStyle, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    match style {
+        .Line => {
+            let pal: ez.tui.theme.Palette = ctx.pal
+            let left: Vec<ez.tui.kit.Seg> = head(view, ctx)
+            match view.d.clone() { .Some(d) => { left.push(ez.tui.kit.sg("   ", pal.text())); left.push(ez.tui.kit.sg(d, pal.text())) }, .None => {} }
+            match view.tok.clone() {
+                .Some(tok) => {
+                    left.push(ez.tui.kit.sg(" · ", pal.line()))
+                    left.push(ez.tui.kit.sg(tok.clone(), pal.text()))
+                    left.push(ez.tui.kit.sg(" tokens", pal.line()))
+                },
+                .None => {},
+            }
+            if !narrow(width) {
+                match view.tps.clone() {
+                    .Some(tps) => {
+                        left.push(ez.tui.kit.sg(" · ", pal.line()))
+                        left.push(ez.tui.kit.sg(tps.clone(), pal.text()))
+                        left.push(ez.tui.kit.sg(" tok/s", pal.line()))
+                    },
+                    .None => {},
+                }
+            }
+            [line_block(left, stop(pal), width, pal)]
+        },
+        .Chips => {
+            let pal: ez.tui.theme.Palette = ctx.pal
+            let n: bool = narrow(width)
+            let left: Vec<ez.tui.kit.Seg> = head(view, ctx)
+            left.push(ez.tui.kit.sg("  ", pal.text()))
+            let chips: Vec<(str, str, ez.tui.theme.Hue)> = Vec.new()
+            match view.d.clone() { .Some(d) => chips.push((d, "", .Acc)), .None => {} }
+            match view.tok.clone() { .Some(t) => chips.push((t, if n { "" } else { "tokens" }, .Vio)), .None => {} }
+            if !n { match view.tps.clone() { .Some(t) => chips.push((t, "tok/s", .Warn)), .None => {} } }
+            for item in chip_segs(chips, pal) { left.push(item.clone()) }
+            [line_block(left, stop(pal), width, pal)]
+        },
+        .Bar => {
+            let pal: ez.tui.theme.Palette = ctx.pal
+            let n: u64 = if narrow(width) { 16 } else { 28 }
+            let frac: f64 = 0.3 + std.num.clamp(view.p, 0.0, 1.0) * 0.7
+            let k: u64 = std.num.max(((n.to_f64() * std.num.min(frac, 1.0)).round().to_u64()), 4)
+            let left: Vec<ez.tui.kit.Seg> = head(view, ctx)
+            left.push(ez.tui.kit.sg("  ", pal.text()))
+            if view.split[0] + view.split[1] + view.split[2] > 0 {
+                for item in bar_segs(view.split, std.num.min(k, n), pal) { left.push(item.clone()) }
+                let track: ez.tui.kit.Txt = if pal.is_lit() { pal.fg(pal.glow(view.hue, 0.2)) } else { pal.rule() }
+                left.push(ez.tui.kit.sg("▆".repeat(n.saturating_sub(k)), track))
+            }
+            match view.tok.clone() {
+                .Some(tok) => {
+                    left.push(ez.tui.kit.sg("  ", pal.text()))
+                    left.push(ez.tui.kit.sg(tok, pal.ink_bold()))
+                },
+                .None => {},
+            }
+            [line_block(left, stop(pal), width, pal)]
+        },
+        .Trace => {
+            let pal: ez.tui.theme.Palette = ctx.pal
+            let k: u64 = if ctx.motion is .Full { ctx.tick_ms / 160 } else { 3 }
+            let left: Vec<ez.tui.kit.Seg> = head(view, ctx)
+            left.push(ez.tui.kit.sg("  ", pal.text()))
+            for item in trace_row(view, width, .Warn, k.to_f64(), pal) { left.push(item.clone()) }
+            [line_block(left, stop(pal), width, pal)]
+        },
+        .Ledger => ledger(view, width, ctx, false),
+    }
+}
+

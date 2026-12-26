@@ -1,0 +1,76 @@
+/// Control and Alt shortcuts that open commands or send a message another way.
+namespace ez.tui.input
+
+/// Handles Ctrl shortcuts.
+pub fn handle_control_key(mut state: ez.tui.store.AppState, key: Key) {
+    if !key.is_char() { return }
+    match key.ch() {
+        'c' => handle_interrupt(mut state),
+        'p' => state.run_command(.Palette),
+        's' => state.run_command(.Sessions),
+        'n' => state.run_command(.NewSession),
+        'f' => state.run_command(.Find),
+        'j' => state.insert_input("\n"),
+        'a' => state.view.input_cursor = 0,
+        'e' => state.view.input_cursor = ez.tui.kit.count_chars(state.view.input.clone()),
+        'w' => state.delete_word_back(),
+        'u' => state.clear_input(),
+        'g' => send_other(mut state, .SteerNow),
+        'v' => if prompt_screen(state.screen) { state.push_action(ez.tui.store.UiAction.PasteImage) },
+        _ => {},
+    }
+}
+
+/// Handles Alt shortcuts.
+pub fn handle_alt_key(mut state: ez.tui.store.AppState, key: Key) {
+    if key.is_char() && key.ch() == 'q' {
+        toggle_queue_focus(mut state)
+        return
+    }
+    if key.code == terminal.KEY_LEFT || (key.is_char() && key.ch() == '[') {
+        state.run_command(.PreviousTab)
+        return
+    }
+    if key.code == terminal.KEY_RIGHT || (key.is_char() && key.ch() == ']') {
+        state.run_command(.NextTab)
+        return
+    }
+    if key.code == terminal.KEY_ENTER {
+        let how: ez.tui.store.Send = ez.tui.store.by_choice(state.while_working)[1]
+        send_other(mut state, how)
+        return
+    }
+    if !key.is_char() { return }
+    match key.ch() {
+        'p' => state.run_command(.Models),
+        'b' => state.run_command(.ToggleLeft),
+        'c' => state.run_command(.Compact),
+        'k' => state.run_command(.Commit),
+        'v' => state.run_command(.Diff),
+        's' => state.run_command(.ToggleRight),
+        'u' => state.run_command(.Usage),
+        'x' => state.run_command(.Context),
+        'g' => state.run_command(.Loaders),
+        'd' => state.run_command(.Doctor),
+        'o' => state.run_command(.Setup),
+        'h' => state.run_command(.Home),
+        'l' => state.run_command(.Login),
+        't' => state.run_command(.Effort),
+        'w' => state.run_command(.CloseTab),
+        ',' => state.run_command(.Settings),
+        _ => {},
+    }
+}
+
+/// Sends what is written in another way than Enter does.
+pub fn send_other(mut state: ez.tui.store.AppState, how: ez.tui.store.Send) {
+    if !prompt_screen(state.screen) { return }
+    if state.view.input.trim().is_empty() {
+        let len: u64 = state.view.queued.len()
+        let base: u64 = match state.queue_focus { .Some(i) => i, .None => 0 }
+        let index: u64 = std.num.min(base, len.saturating_sub(1))
+        state.push_queued(index, how)
+    } else {
+        handle_enter(mut state, how)
+    }
+}

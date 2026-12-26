@@ -1,0 +1,229 @@
+/// Opening, reopening and closing sessions.
+namespace ez.tui.store
+
+/// Starts working. The quick start has been seen, so it does not come again.
+pub fn AppState.leave_quick_start(mut s: AppState) {
+    s.open_screen(.Session)
+    s.onboarded = true
+    s.push_action(UiAction.Save([ez.core.Setting.Onboarded { done: true }]))
+}
+
+/// Shows an empty session in a tab of its own.
+pub fn AppState.new_session(mut s: AppState) {
+    let model: ez.protocol.ModelId = s.start.1.clone()
+    let view: SessionView = SessionView.new(s.start.0.clone(), model, s.default_mode)
+    if view.cwd == s.view.cwd { view.branch = s.view.branch.clone() }
+    s.open_tab(view)
+    s.open_screen(.Session)
+}
+
+/// Shows a saved session: its tab when it is open, a new tab when it is not.
+pub fn AppState.open_session(mut s: AppState, id: str) {
+    s.open_screen(.Session)
+    let open: Vec<SessionView> = s.sessions_open()
+    for i in 0..open.len() {
+        if open[i].id == id {
+            s.show_tab(i)
+            return
+        }
+    }
+    let model: ez.protocol.ModelId = s.start.1.clone()
+    s.open_tab(SessionView.with_id(id.clone(), s.start.0.clone(), model, s.default_mode))
+    s.push_action(UiAction.Open(id.clone()))
+}
+
+/// Closes the tab of a session the host could not open.
+pub fn AppState.close_unopened(mut s: AppState, id: str) {
+    if s.view.id == id {
+        match s.close_tab() {
+            .None => {
+                let model: ez.protocol.ModelId = s.start.1.clone()
+                s.view = SessionView.new(s.start.0.clone(), model, s.default_mode)
+                s.open_screen(.Home)
+            },
+            .Some(_) => {},
+        }
+        s.queue_focus = .None
+    } else {
+        s.remove_hidden_tab(id)
+    }
+}
+
+/// Closes the tab on screen. A session at work is not cut off by a click.
+pub fn AppState.close_session(mut s: AppState) {
+    if s.view.is_busy() {
+        s.toast = .Some(("still working", .Some("stop it first with esc"), true))
+        return
+    }
+    let closed: str = s.view.id.clone()
+    match s.close_tab() {
+        .None => {
+            let model: ez.protocol.ModelId = s.start.1.clone()
+            s.view = SessionView.new(s.start.0.clone(), model, s.default_mode)
+            s.open_screen(.Home)
+        },
+        .Some(_) => {},
+    }
+    s.queue_focus = .None
+    s.push_action(UiAction.Close(closed))
+}
+
+/// Tells the host what is written and not sent, so it outlives this window.
+pub fn AppState.keep_drafts(mut s: AppState) {
+    let changed: Vec<UiAction> = Vec.new()
+    let (text, pastes): (str, Vec<ez.tui.prompt.paste.PasteTag>) = draft_of(s.view)
+    if text != s.view.input_kept {
+        s.view.input_kept = text.clone()
+        changed.push(UiAction.Draft(s.view.id.clone(), ez.tui.prompt.paste.open(text.clone(), pastes.view_of())))
+    }
+    for i in 0..s.tabs.before.len() {
+        let (t, p) = draft_of(s.tabs.before[i].clone())
+        if t != s.tabs.before[i].input_kept {
+            s.tabs.before[i].input_kept = t.clone()
+            changed.push(UiAction.Draft(s.tabs.before[i].id.clone(), ez.tui.prompt.paste.open(t, p.view_of())))
+        }
+    }
+    for i in 0..s.tabs.after.len() {
+        let (t, p) = draft_of(s.tabs.after[i].clone())
+        if t != s.tabs.after[i].input_kept {
+            s.tabs.after[i].input_kept = t.clone()
+            changed.push(UiAction.Draft(s.tabs.after[i].id.clone(), ez.tui.prompt.paste.open(t, p.view_of())))
+        }
+    }
+    for action in move changed { s.pending_actions.push(action) }
+}
+
+priv fn draft_of(v: SessionView) -> (str, Vec<ez.tui.prompt.paste.PasteTag>) {
+    match v.history_idx {
+        .Some(_) => match v.history_draft.clone() {
+            .Some(pair) => pair,
+            .None => (v.input.clone(), v.pastes.clone()),
+        },
+        .None => (v.input.clone(), v.pastes.clone()),
+    }
+}
+
+/// Opens the sessions that went on without a window, unless the user is already somewhere else.
+pub fn AppState.open_left(mut s: AppState, ids: Vec<str>) {
+    if s.screen is .Home {
+        for id in ids { s.open_session(id) }
+    }
+}
+
+/// Opens setup at its first step, with the present choices picked.
+pub fn AppState.open_setup(mut s: AppState) {
+    let target: Screen = match s.screen {
+        .Intro | .QuickStart => .QuickStart,
+        .Onboarding => match s.setup_return { .Some(x) => x, .None => .Home },
+        .Palette => if s.back.len() > 0 { s.back[s.back.len() - 1] } else { .Session },
+        other => other,
+    }
+    s.close_login()
+    s.key_awaited = false
+    s.setup_return = .Some(target)
+    s.screen = .Onboarding
+    s.page_scroll = 0
+    s.queue_focus = .None
+    ez.tui.input.open_setup_step(mut s, 0)
+}
+
+/// Fills an open tab with what the session has done before, and where it stands.
+pub fn AppState.replay(mut s: AppState, id: str, events: Vec<ez.protocol.Event>, standing: Standing) {
+    let catalog: ez.models.Catalog = s.catalog.clone()
+    let tick_ms: u64 = s.tick_ms
+    if s.view.id == id {
+        s.view.replay(events, standing, tick_ms, catalog)
+        return
+    }
+    for i in 0..s.tabs.before.len() {
+        if s.tabs.before[i].id == id {
+            s.tabs.before[i].replay(events, standing, tick_ms, catalog)
+            return
+        }
+    }
+    for i in 0..s.tabs.after.len() {
+        if s.tabs.after[i].id == id {
+            s.tabs.after[i].replay(events, standing, tick_ms, catalog)
+            return
+        }
+    }
+}
+
+/// Fills a session view from its event log and standing state.
+pub fn SessionView.replay(mut v: SessionView, events: Vec<ez.protocol.Event>, standing: Standing, tick_ms: u64, catalog: ez.models.Catalog) {
+    v.forget_session()
+    for event in events {
+        let now: Now = Now { tick_ms, at: "", catalog: catalog.clone() }
+        v.apply(event, now)
+    }
+    v.mode = standing.mode
+    v.queued = standing.queue.clone()
+    v.pending_approval = standing.ask.clone()
+    if v.input.is_empty() && !standing.draft.is_empty() { v.write_draft(standing.draft.clone()) }
+    match standing.turn_ms {
+        .Some(ran) => v.turn_ran_ms = ran,
+        .None => v.cut_off(),
+    }
+}
+
+fn SessionView.forget_session(mut v: SessionView) {
+    let old: SessionView = v.clone()
+    v.title = UNTITLED
+    v.switched_from = .None
+    v.member_state = .Idle
+    v.context_tokens = 0
+    v.context_summary_tokens = 0
+    v.context_from = 0
+    v.unpriced = false
+    v.usage = ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }
+    v.cost_usd = 0.0
+    v.transcript = []
+    v.key_error = false
+    v.queued = []
+    v.todo = []
+    v.files = []
+    v.changes = Changes {}
+    v.steering = []
+    v.pending_approval = .None
+    v.rewind_points = []
+    v.turn_active = false
+    v.turn_unpriced = false
+    v.turn_started_ms = .None
+    v.turn_ran_ms = 0
+    v.speed = Speed {}
+    v.turn_start_usage = ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }
+    v.turn_start_cost = 0.0
+    v.lines_drawn = 0
+    v.drawn = DrawnItems {}
+    v.done_unseen = false
+    v.branch = old.branch
+    v.input = old.input
+    v.input_kept = old.input_kept
+    v.input_cursor = old.input_cursor
+    v.history_idx = old.history_idx
+    v.history_draft = old.history_draft
+    v.pastes = old.pastes
+    v.project_files = old.project_files
+    v.skills = old.skills
+    v.scroll = old.scroll
+}
+
+fn SessionView.cut_off(mut v: SessionView) {
+    v.member_state = .Idle
+    for i in 0..v.transcript.len() {
+        match v.transcript[i].clone() {
+            .Tool { call_id, name, arg, output: .None, failed: _, started_ms, ended_ms: _, open } => {
+                v.transcript[i] = TranscriptItem.Tool {
+                    call_id, name, arg, output: .Some("cut off before it finished"),
+                    failed: true, started_ms, ended_ms: .Some(0), open,
+                }
+            },
+            _ => {},
+        }
+    }
+    if v.turn_active {
+        v.turn_active = false
+        v.key_error = false
+        v.transcript.push(TranscriptItem.Error { message: "this turn was cut off when ez ended", retryable: true })
+    }
+}

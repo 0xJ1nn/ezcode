@@ -1,0 +1,235 @@
+/// Streaming adapter for the Google Gemini Generative Language API.
+namespace ez.models
+
+/// Builds a Gemini generateContent JSON request body.
+pub fn gemini_body(request: Request) -> std.json.Value {
+    let system_parts: Vec<std.json.Value> = Vec.new()
+    let contents: Vec<std.json.Value> = Vec.new()
+    let calls: Vec<(str, str)> = Vec.new()
+    let last_user = last_user_index(request.messages.view_of())
+    let at = 0u64
+    for message in request.messages {
+        match message {
+            Message.System { text } => system_parts.push(json_object([("text", json_string(text.clone()))])),
+            Message.User { text } => add_turn(mut contents, "user", "parts", [json_object([("text", json_string(text.clone()))])]),
+            Message.Image(image) => {
+                let inline_data = json_object([("mimeType", json_string(image_media_type(image.media_type))), ("data", json_string(image.data.clone()))])
+                add_turn(mut contents, "user", "parts", [json_object([("inlineData", inline_data)])])
+            },
+            Message.Model { text, calls: made, kept } => {
+                for call in made {
+                    calls.push((call.call_id.clone(), call.name.clone()))
+                }
+                let parts = match KeptReply.for_model(kept, request.model.clone()) {
+                    .Some(.List { items }) => {
+                        let out: Vec<std.json.Value> = Vec.new()
+                        for item in items.view_of() { out.push(item.clone()) }
+                        out
+                    },
+                    _ => {
+                        let out: Vec<std.json.Value> = Vec.new()
+                        if !text.is_empty() { out.push(json_object([("text", json_string(text.clone()))])) }
+                        let running = match last_user { .Some(index) => at > index, .None => false }
+                        let first = true
+                        for call in made {
+                            let part = json_object([("functionCall", json_object([("name", json_string(call.name.clone())), ("args", call.input.clone())]))])
+                            let part_with_sig = if running && first { add_field(part, "thoughtSignature", json_string("skip_thought_signature_validator")) } else { part }
+                            out.push(part_with_sig)
+                            first = false
+                        }
+                        out
+                    },
+                }
+                add_turn(mut contents, "model", "parts", parts.view_of())
+            },
+            Message.Tool { call_id, result } => {
+                let name = call_name(calls.view_of(), call_id.clone())
+                let response = match result {
+                    ez.protocol.ToolResult.Ok { output } => json_object([("output", output.clone())]),
+                    ez.protocol.ToolResult.Error { message } => json_object([("error", json_string(message.clone()))]),
+                }
+                let answer_fields: Vec<(str, std.json.Value)> = [("name", json_string(name)), ("response", response)]
+                let answer = json_object(answer_fields.view_of())
+                add_turn(mut contents, "user", "parts", [json_object([("functionResponse", answer)])])
+            },
+        }
+        at += 1
+    }
+    let fields: Vec<(str, std.json.Value)> = [("contents", json_vec_list(contents))]
+    let gen: Vec<(str, std.json.Value)> = Vec.new()
+    match request.limits.max_output { .Some(max) => gen.push(("maxOutputTokens", json_u64(max))), .None => {} }
+    match request.thinking() {
+        Thinking.Unsaid => {},
+        Thinking.Off => gen.push(("thinkingConfig", json_object([("thinkingBudget", json_u64(0))]))),
+        Thinking.On { level: .Some(level), .. } => gen.push(("thinkingConfig", json_object([("thinkingLevel", json_string(level.name())), ("includeThoughts", json_bool(true))]))),
+        Thinking.On { level: .None, budget: .Some(tokens) } => gen.push(("thinkingConfig", json_object([("thinkingBudget", json_u64(tokens)), ("includeThoughts", json_bool(true))]))),
+        Thinking.On { level: .None, budget: .None } => {},
+    }
+    if gen.len() > 0 { fields.push(("generationConfig", json_object(gen.view_of()))) }
+    if system_parts.len() > 0 { fields.push(("systemInstruction", json_object([("parts", json_vec_list(system_parts))]))) }
+    if request.tools.len() > 0 {
+        let decls: Vec<std.json.Value> = Vec.new()
+        for spec in request.tools {
+            decls.push(json_object([
+                ("name", json_string(spec.name.clone())),
+                ("description", json_string(spec.description.clone())),
+                ("parametersJsonSchema", spec.input_schema.clone()),
+            ]))
+        }
+        fields.push(("tools", json_list([json_object([("functionDeclarations", json_vec_list(decls))])])))
+    }
+    json_object(fields.view_of())
+}
+
+fn last_user_index(messages: [Message]) -> Option<u64> {
+    let found: Option<u64> = Option.None
+    for i in 0..messages.len() {
+        match messages[i] {
+            Message.User { .. } => found = Option.Some(i),
+            _ => {}
+        }
+    }
+    found
+}
+
+fn call_name(calls: [(str, str)], call_id: str) -> str {
+    for pair in calls {
+        if pair.0 == call_id { return pair.1.clone() }
+    }
+    call_id.clone()
+}
+
+/// A Google Gemini provider using server-sent events.
+pub layer Provider.Gemini(base_url: str, api_key: str): Provider needs { http.Client } {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let decoder = GeminiDecoder.new("gemini", request.session_id.clone(), request.message_id.clone())
+        decoder.for_model(request.model.clone())
+        let base = if base_url.ends_with("/v1beta") { base_url[0..base_url.len() - 7].clone() } else if base_url.ends_with("/") { base_url[0..base_url.len() - 1].clone() } else { base_url.clone() }
+        let url = "${base}/v1beta/models/${request.model.id}:streamGenerateContent?alt=sse"
+        let headers: Vec<(str, str)> = [("content-type", "application/json"), ("accept", "text/event-stream"), ("x-goog-api-key", api_key.clone())]
+        match post_model("gemini", "", url, headers, gemini_body(request.clone()), request.session_id.clone()) {
+            HttpOutcome.Body { bytes } => { decoder.push(bytes.view_of()); decoder.finish() },
+            HttpOutcome.Refusal { message, retryable, retry_after_ms } => decoder.reply.fail_with(message, retryable, retry_after_ms),
+        }
+        let events: Vec<ez.protocol.Event> = Vec.new()
+        while true {
+            match decoder.next_event() {
+                .Some(event) => events.push(event),
+                .None => break,
+            }
+        }
+        events
+    }
+}
+
+/// Decodes Gemini SSE chunks into protocol events.
+pub struct GeminiDecoder {
+    parser: SseParser
+    calls: Vec<PendingCall> = []
+    parts: Vec<std.json.Value> = []
+    done: bool = false
+    reply: ReplyEvents
+}
+
+pub fn GeminiDecoder.new(provider: str, session_id: str, message_id: str) -> GeminiDecoder {
+    GeminiDecoder { parser: SseParser.new(), reply: ReplyEvents.new(provider, session_id, message_id) }
+}
+
+pub fn GeminiDecoder.reply(mut d: GeminiDecoder) -> ReplyEvents { d.reply.clone() }
+pub fn GeminiDecoder.for_model(mut d: GeminiDecoder, model: ez.protocol.ModelId) { d.reply.for_model(model) }
+pub fn GeminiDecoder.next_event(mut d: GeminiDecoder) -> Option<ez.protocol.Event> { d.reply.next_event() }
+
+pub fn GeminiDecoder.push(mut d: GeminiDecoder, bytes: [u8]) {
+    for event in d.parser.push(bytes) { d.handle_data(event.data.clone()) }
+}
+
+pub fn GeminiDecoder.finish(mut d: GeminiDecoder) {
+    match d.parser.flush() { .Some(event) => d.handle_data(event.data.clone()), .None => {} }
+    if d.done {
+        if d.parts.len() == 0 && d.calls.len() == 0 {
+            d.reply.fail_mid_reply("the model returned an empty reply", true)
+            return
+        }
+        let signed = d.parts.len() > 0 && any_signed(d.parts.view_of())
+        let kept: Option<std.json.Value> = if signed { Option.Some(json_vec_list(d.parts.clone())) } else { Option.None }
+        let calls = d.calls.clone()
+        d.reply.complete(calls, kept)
+    } else {
+        d.reply.cut_off()
+    }
+}
+
+fn any_signed(parts: [std.json.Value]) -> bool {
+    for part in parts {
+        if field_value(part.clone(), "thoughtSignature") is .Some(_) { return true }
+    }
+    false
+}
+
+priv fn GeminiDecoder.handle_data(mut d: GeminiDecoder, data: str) {
+    if d.reply.finished() { return }
+    let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(data.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    let value = match decoded {
+        .Some(v) => v,
+        .None => { d.reply.unreadable(); return },
+    }
+    match field_value(value.clone(), "error") {
+        .Some(error) => {
+            let reason = field_str(error.clone(), "message") ?? "stream error"
+            let status = field_u64(error.clone(), "code")
+            let retryable = match status { .Some(code) => code == 429 || (code >= 500 && code <= 599), .None => true }
+            d.reply.fail_mid_reply(reason, retryable)
+            return
+        },
+        .None => {}
+    }
+    match field_value(value.clone(), "usageMetadata") {
+        .Some(usage) => {
+            let prompt = field_u64(usage.clone(), "promptTokenCount") ?? 0
+            let cached = field_u64(usage.clone(), "cachedContentTokenCount") ?? 0
+            let out = (field_u64(usage.clone(), "candidatesTokenCount") ?? 0) + (field_u64(usage.clone(), "thoughtsTokenCount") ?? 0)
+            d.reply.usage = ez.protocol.TokenUsage { input_tokens: if prompt > cached { prompt - cached } else { 0 }, output_tokens: out, cache_read_tokens: cached, cache_write_tokens: 0 }
+        },
+        .None => {}
+    }
+    let candidate: Option<std.json.Value> = match field_value(value.clone(), "candidates") {
+        .Some(.List { items }) => if items.len() > 0 { Option.Some(items[0].clone()) } else { Option.None },
+        _ => Option.None,
+    }
+    let candidate = match candidate { .Some(c) => c, .None => return }
+    match field_str(candidate.clone(), "finishReason") {
+        .Some(reason) => if !d.finished_with(reason) { return },
+        .None => {}
+    }
+    match field_value(candidate, "content") {
+        .Some(content) => match field_value(content, "parts") {
+            .Some(.List { items }) => for part in items.view_of() {
+                d.parts.push(part.clone())
+                d.part(part.clone())
+            },
+            _ => {}
+        },
+        .None => {}
+    }
+}
+
+priv fn GeminiDecoder.finished_with(mut d: GeminiDecoder, reason: str) -> bool {
+    let upper = reason
+    if upper == "STOP" { d.done = true; return true }
+    if upper == "MAX_TOKENS" || upper == "CONTINUATION" { d.done = true; d.reply.truncated = true; return true }
+    d.reply.fail_mid_reply(upper, false)
+    false
+}
+
+priv fn GeminiDecoder.part(mut d: GeminiDecoder, part: std.json.Value) {
+    let text = field_str(part.clone(), "text") ?? ""
+    if field_bool(part.clone(), "thought") == Option.Some(true) { d.reply.thinking(text.clone()) } else { d.reply.text(text.clone()) }
+    match field_value(part, "functionCall") {
+        .Some(call) => d.calls.push(PendingCall {
+            id: field_str(call.clone(), "id") ?? "",
+            name: field_str(call.clone(), "name") ?? "",
+            arguments: match field_value(call, "args") { .Some(args) => std.json.encode(args), .None => "" },
+        }),
+        .None => {}
+    }
+}

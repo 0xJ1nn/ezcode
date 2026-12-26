@@ -1,0 +1,156 @@
+/// Reads the head of a `SKILL.md`: the lines between two `---`.
+namespace ez.import
+
+/// What the head says that matters here.
+@derive(std.Eq, std.Show)
+pub struct Head {
+    /// What it is called.
+    pub name: str,
+    /// What it is for.
+    pub description: str,
+    /// Only the user may open it.
+    pub user_only: bool,
+}
+
+/// Splits a file into its head and the text below. `None` when there is no head.
+pub fn split_head(text: str) -> Option<(Head, str)> {
+    let cleaned: str = if text.starts_with("\u{FEFF}") { text[3..].clone() } else { text.clone() }
+    if !cleaned.starts_with("---") { return .None }
+    let rest: str = cleaned[3..].clone()
+    let after_open: str = if rest.starts_with("\r\n") {
+        rest[2..].clone()
+    } else if rest.starts_with("\n") {
+        rest[1..].clone()
+    } else {
+        return .None
+    }
+    let pos: u64 = 0
+    while pos <= after_open.len() {
+        let end: u64 = line_end(after_open, pos)
+        let line: str = after_open[pos..end].clone()
+        if line.trim_end() == "---" {
+            let head_text: str = after_open[0..pos].clone()
+            let body_start: u64 = if end < after_open.len() { end + 1 } else { after_open.len() }
+            let body: str = after_open[body_start..].clone()
+            return .Some((read_head(head_text), body))
+        }
+        if end >= after_open.len() { break }
+        pos = end + 1
+    }
+    .None
+}
+
+priv fn line_end(text: str, from: u64) -> u64 {
+    let at: u64 = from
+    while at < text.len() && text.byte(at) != '\n' { at += 1 }
+    at
+}
+
+priv fn read_head(head: str) -> Head {
+    let found = Head { name: "", description: "", user_only: false }
+    let lines: Vec<str> = text_lines(head)
+    let i: u64 = 0
+    while i < lines.len() {
+        let line: str = lines[i].clone()
+        i += 1
+        let first: u8 = if line.len() > 0 { line.byte(0) } else { 0 }
+        if first == ' ' || first == '\t' || first == '#' || first == '-' { continue }
+        let colon: Option<u64> = .None
+        for j in 0..line.len() {
+            if line.byte(j) == ':' { colon = .Some(j); break }
+        }
+        let .Some(at) = colon else { continue }
+        let key: str = line[0..at].trim().clone()
+        let first_value: str = line[at + 1..].trim().clone()
+        let parts: Vec<str> = [first_value]
+        while i < lines.len() {
+            let more: str = lines[i].clone()
+            let mfirst: u8 = if more.len() > 0 { more.byte(0) } else { 32 }
+            if mfirst != ' ' && mfirst != '\t' && more.trim().len() > 0 { break }
+            parts.push(more.trim().clone())
+            i += 1
+        }
+        let value: str = join_parts(parts)
+        if key == "name" {
+            found.name = value
+        } else if key == "description" {
+            found.description = value
+        } else if key == "disable-model-invocation" {
+            found.user_only = value == "true"
+        }
+    }
+    found
+}
+
+priv fn join_parts(parts: Vec<str>) -> str {
+    let start: u64 = 0
+    if parts.len() > 0 {
+        let marker: str = parts[0].trim().clone()
+        while marker.ends_with("+") || marker.ends_with("-") {
+            marker = marker[0..marker.len() - 1].clone()
+        }
+        if marker == ">" || marker == "|" { start = 1 }
+    }
+    let filled: Vec<str> = []
+    for idx in start..parts.len() {
+        if parts[idx].len() > 0 { filled.push(parts[idx].clone()) }
+    }
+    let text: str = std.text.join(filled, " ")
+    if text.len() >= 2 {
+        let first: u8 = text.byte(0)
+        let last: u8 = text.byte(text.len() - 1)
+        if first == '"' && last == '"' {
+            let inner: str = text[1..text.len() - 1].clone()
+            return inner.replace("\\\"", "\"").replace("\\n", " ")
+        }
+        if first == '\'' && last == '\'' {
+            let inner: str = text[1..text.len() - 1].clone()
+            return inner.replace("''", "'")
+        }
+    }
+    text
+}
+
+/// Lines of `text` without a trailing empty line, like Rust's `str::lines`.
+pub fn text_lines(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if text.len() == 0 { return out }
+    let pos: u64 = 0
+    while pos < text.len() {
+        let end: u64 = line_end(text, pos)
+        let line: str = text[pos..end].clone()
+        out.push(if line.ends_with("\r") { line[0..line.len() - 1].clone() } else { line })
+        if end >= text.len() { break }
+        pos = end + 1
+    }
+    out
+}
+
+/// The `SKILL.md` of a command. `None` for a command without text.
+pub fn skill_text(name: str, command: str) -> Option<str> {
+    let split = split_head(command)
+    let (described, raw_body) = match split {
+        .Some(entry) => {
+            let (head, body) = entry
+            (head.description, body)
+        },
+        .None => ("", command.clone()),
+    }
+    let body: str = raw_body.trim().clone()
+    if body.len() == 0 { return .None }
+    let lines: Vec<str> = text_lines(body)
+    if lines.len() == 0 { return .None }
+    let first_raw: str = lines[0].clone()
+    let hash_end: u64 = 0
+    while hash_end < first_raw.len() && first_raw.byte(hash_end) == '#' { hash_end += 1 }
+    let first: str = first_raw[hash_end..].trim().clone()
+    let description: str = if described.len() > 0 {
+        described
+    } else if first.len() > 0 {
+        first
+    } else {
+        name.clone()
+    }
+    let escaped: str = description.replace("'", "''")
+    .Some("---\nname: ${name}\ndescription: '${escaped}'\ndisable-model-invocation: true\n---\n\n${body}\n")
+}

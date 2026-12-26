@@ -1,0 +1,212 @@
+/// Code, bold, italic, struck out text and links inside a line.
+namespace ez.tui.markdown
+
+/// Styles the inline signs of `text`. A sign without its partner stays as written.
+pub fn inline(text: str, base: ez.tui.kit.Txt, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let chars: Vec<u32> = to_chars(text)
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    let plain: str = ""
+    let at: u64 = 0
+    while at < chars.len() {
+        let before: Option<u32> = if at > 0 { .Some(chars[at - 1]) } else { .None }
+        let span: Option<(Vec<ez.tui.kit.Seg>, u64)> = span_at(chars.view_of(), at, before, base, pal)
+        match span {
+            .Some(found) => {
+                if plain.len() > 0 {
+                    out.push(ez.tui.kit.sg(plain.clone(), base))
+                    plain = ""
+                }
+                for item in found.0 { out.push(item.clone()) }
+                at += found.1
+            },
+            .None => {
+                plain.push_scalar(chars[at])
+                at += 1
+            },
+        }
+    }
+    if plain.len() > 0 { out.push(ez.tui.kit.sg(plain, base)) }
+    out
+}
+
+priv fn to_chars(text: str) -> Vec<u32> {
+    let out: Vec<u32> = Vec.new()
+    for ch: u32 in text.chars() { out.push(ch) }
+    out
+}
+
+priv fn from_chars(chars: [u32]) -> str {
+    let out: str = ""
+    for ch in chars { out.push_scalar(ch) }
+    out
+}
+
+priv fn span_at(chars: [u32], at: u64, before: Option<u32>, base: ez.tui.kit.Txt, pal: ez.tui.theme.Palette) -> Option<(Vec<ez.tui.kit.Seg>, u64)> {
+    if at >= chars.len() { return .None }
+    let first: u32 = chars[at]
+    if first == '`' { return code_span(chars, at, pal) }
+    if first == '[' { return link_span(chars, at, base, pal) }
+    if first == '*' || first == '_' || first == '~' {
+        match before {
+            .Some(b) if is_alnum(b) => return .None,
+            _ => {},
+        }
+        let (sign, mod_kind): (str, u64) = pick_sign(chars, at)?
+        let sign_len: u64 = sign.len()
+        let inside: [u32] = chars[at + sign_len..chars.len]
+        let end: Option<u64> = closing(inside, sign)
+        match end {
+            .None => .None,
+            .Some(e) => {
+                let inner: str = from_chars(inside[0..e])
+                let style: ez.tui.kit.Txt = if mod_kind == 3 {
+                    pal.ink().bold().with_attr(base.attr)
+                } else if mod_kind == 2 {
+                    base.strike()
+                } else {
+                    base.italic()
+                }
+                let segs: Vec<ez.tui.kit.Seg> = inline(inner, style, pal)
+                .Some((segs, sign_len * 2 + e))
+            },
+        }
+    } else { .None }
+}
+
+priv fn pick_sign(chars: [u32], at: u64) -> Option<(str, u64)> {
+    let two: bool = at + 1 < chars.len() && chars[at + 1] == chars[at]
+    if two && chars[at] == '*' { return .Some(("**", 3)) }
+    if two && chars[at] == '~' { return .Some(("~~", 2)) }
+    if chars[at] == '*' { return .Some(("*", 1)) }
+    if chars[at] == '_' { return .Some(("_", 1)) }
+    .None
+}
+
+priv fn code_span(chars: [u32], at: u64, pal: ez.tui.theme.Palette) -> Option<(Vec<ez.tui.kit.Seg>, u64)> {
+    let ticks: u64 = 0
+    while at + ticks < chars.len() && chars[at + ticks] == '`' { ticks += 1 }
+    let inside_start: u64 = at + ticks
+    let end: Option<u64> = find_run(chars, inside_start, '`', ticks)
+    match end {
+        .None => .None,
+        .Some(e) => {
+            let raw: str = from_chars(chars[inside_start..inside_start + e])
+            let shown: str = strip_tick_spaces(raw)
+            let seg: ez.tui.kit.Seg = ez.tui.kit.sg(shown, pal.cyan())
+            .Some(([seg], ticks * 2 + e))
+        },
+    }
+}
+
+priv fn find_run(chars: [u32], from: u64, tick: u32, count: u64) -> Option<u64> {
+    let at: u64 = from
+    while at + count <= chars.len() {
+        let ok: bool = loop (i: u64 = 0) {
+            if i >= count { break true }
+            if chars[at + i] != tick { break false }
+            continue(i + 1)
+        }
+        if ok { return .Some(at - from) }
+        at += 1
+    }
+    .None
+}
+
+priv fn strip_tick_spaces(raw: str) -> str {
+    let shown: str = raw.clone()
+    if shown.starts_with(" ") && shown.ends_with(" ") && shown.len() >= 2 {
+        let inner: str = shown[1..shown.len() - 1].clone()
+        if inner.trim().len() > 0 { return inner }
+    }
+    shown
+}
+
+priv fn link_span(chars: [u32], at: u64, base: ez.tui.kit.Txt, pal: ez.tui.theme.Palette) -> Option<(Vec<ez.tui.kit.Seg>, u64)> {
+    let mid: Option<u64> = find_seq(chars, at + 1, "](")
+    match mid {
+        .None => return .None,
+        .Some(m) => {
+            if m == at + 1 { return .None }
+            let words: str = from_chars(chars[at + 1..m])
+            if words.contains("[") || words.contains("\n") { return .None }
+            let close: Option<u64> = find_char(chars, m + 2, ')')
+            match close {
+                .None => .None,
+                .Some(c) => {
+                    let style: ez.tui.kit.Txt = base.with_fg(pal.c_cyan).underline()
+                    let segs: Vec<ez.tui.kit.Seg> = inline(words.clone(), style, pal)
+                    let address: str = from_chars(chars[m + 2..c])
+                    if address != words && !address.is_empty() {
+                        let text: str = " ("
+                        text.push(address)
+                        text.push(")")
+                        segs.push(ez.tui.kit.sg(text, pal.dim()))
+                    }
+                    .Some((segs, c + 1 - at))
+                },
+            }
+        },
+    }
+}
+
+priv fn find_seq(chars: [u32], from: u64, needle: str) -> Option<u64> {
+    let n: Vec<u32> = to_chars(needle)
+    let at: u64 = from
+    while at + n.len() <= chars.len() {
+        let ok: bool = loop (i: u64 = 0) {
+            if i >= n.len() { break true }
+            if chars[at + i] != n[i] { break false }
+            continue(i + 1)
+        }
+        if ok { return .Some(at) }
+        at += 1
+    }
+    .None
+}
+
+priv fn find_char(chars: [u32], from: u64, target: u32) -> Option<u64> {
+    let at: u64 = from
+    while at < chars.len() {
+        if chars[at] == target { return .Some(at) }
+        at += 1
+    }
+    .None
+}
+
+/// Where `sign` closes: after something, outside code, and not in the middle of a word.
+priv fn closing(text: [u32], sign: str) -> Option<u64> {
+    if text.len() == 0 { return .None }
+    if is_ws(text[0]) { return .None }
+    let sign_chars: Vec<u32> = to_chars(sign)
+    if text.len() >= sign_chars.len() && starts_with(text, sign_chars.view_of()) { return .None }
+    let in_code: bool = false
+    for at in 0..text.len() {
+        if text[at] == '`' { in_code = !in_code }
+        if in_code || at == 0 { continue }
+        if at + sign_chars.len() > text.len() { continue }
+        if !starts_with(text[at..text.len], sign_chars.view_of()) { continue }
+        let before: u32 = text[at - 1]
+        let after: Option<u32> = if at + sign_chars.len() < text.len() { .Some(text[at + sign_chars.len()]) } else { .None }
+        let s_char: u32 = sign_chars[0]
+        let doubled: bool = sign_chars.len() == 1 && ((after is .Some(ch) && ch == s_char) || before == s_char)
+        let after_bad: bool = match after { .Some(ch) => is_alnum(ch), .None => false }
+        if !doubled && !is_ws(before) && !after_bad { return .Some(at) }
+    }
+    .None
+}
+
+priv fn starts_with(text: [u32], prefix: [u32]) -> bool {
+    if text.len() < prefix.len() { return false }
+    for i in 0..prefix.len() {
+        if text[i] != prefix[i] { return false }
+    }
+    true
+}
+
+priv fn is_ws(ch: u32) -> bool {
+    std.text.is_whitespace(std.text.Char(ch))
+}
+
+priv fn is_alnum(ch: u32) -> bool {
+    std.text.is_alphanumeric(std.text.Char(ch))
+}

@@ -1,0 +1,10 @@
+/// The contract every model adapter implements, and the service a session asks.
+namespace ez.models
+
+/// One model provider, which turns a request into the events of the turn it answers.
+pub service Provider {
+    /// Streams the turn this request starts, as the events a session publishes.
+    fn stream(request: Request) -> Vec<ez.protocol.Event>;
+    /// What is known about the model it asks.
+    fn limits() -> Limits { Limits {} }
+}

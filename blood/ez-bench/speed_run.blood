@@ -1,0 +1,287 @@
+/// Runs the `speed` measurements in a terminal with a long session open.
+namespace ez.bench.speed_run
+
+/// A home folder with a list of models and one long session.
+pub struct Home {
+    /// The canonical home folder.
+    pub root: str,
+    /// The ez binary being measured.
+    pub ez: str,
+}
+
+/// One generated model entry for the catalog.
+pub fn model_entry(number: u64) -> ez.models.ModelEntry {
+    ez.models.ModelEntry {
+        provider: "provider-${number % 100u64}",
+        id: "maker/model-${number}",
+        label: "Model ${number}",
+        address: .None,
+        format: .None,
+        context_window: 200_000,
+        input_per_million: .Some(1.0),
+        output_per_million: .Some(5.0),
+        cache_read_per_million: .Some(0.1),
+        cache_write_per_million: .None,
+        local: false,
+        supports_tools: true,
+        max_input: .None,
+        reads_images: .Some(true),
+        max_output: .Some(64_000),
+        thinks: ez.models.Thinks {},
+    }
+}
+
+/// The model catalog used by the long session.
+pub fn models() -> Vec<ez.models.ModelEntry> {
+    let list: Vec<ez.models.ModelEntry> = []
+    for number in 0..ez.bench.speed.MODELS {
+        list.push(model_entry(number))
+    }
+    list
+}
+
+/// The JSONL log of the long session, with `TURNS` turns and `LAST_WORDS` at the end.
+pub fn long_session(work: str) -> str {
+    let session_id: str = ez.bench.speed.SESSION
+    let events: Vec<ez.protocol.Event> = []
+    events.push(ez.protocol.Event.SessionStarted {
+        session_id: session_id.clone(),
+        cwd: work.clone(),
+        model: ez.protocol.ModelId { provider: "lab", id: "lab-1" },
+        at: "2026-01-01T00:00:00Z",
+    })
+    let file: str = ""
+    for line in 1..=200u64 {
+        file.push("${line}\tlet total_${line} = prices.iter().sum::<u64>();\n")
+    }
+    let paragraph: str = ""
+    for _ in 0..4 {
+        paragraph.push("The total is counted **once** per order, in `total.rs`, so a second call reads it again. ")
+    }
+    for turn in 1..=ez.bench.speed.TURNS {
+        let message_id: str = "reply-${turn}"
+        let call_id: str = "call-${turn}"
+        let last: str = if turn == ez.bench.speed.TURNS { ez.bench.speed.LAST_WORDS } else { "Next." }
+        events.push(ez.protocol.Event.MessageUser {
+            session_id: session_id.clone(),
+            message_id: "user-${turn}",
+            text: "Check part ${turn} of the order code",
+            images: [],
+        })
+        let input = std.json.object()
+        input.push("path", .Str { value: "src/part_${turn}.rs" })
+        events.push(ez.protocol.Event.ToolCall {
+            session_id: session_id.clone(),
+            call_id: call_id.clone(),
+            name: "read",
+            input: input.finish(),
+        })
+        events.push(ez.protocol.Event.ToolResultEvent {
+            session_id: session_id.clone(),
+            call_id: call_id.clone(),
+            result: ez.protocol.ToolResult.Ok { output: .Str { value: file.clone() } },
+        })
+        events.push(ez.protocol.Event.MessageDelta {
+            session_id: session_id.clone(),
+            message_id: message_id.clone(),
+            text: "${paragraph}\n\n${paragraph}\n\n${paragraph}\n\n${last}",
+        })
+        events.push(ez.protocol.Event.MessageDone {
+            session_id: session_id.clone(),
+            message_id: message_id.clone(),
+            usage: ez.protocol.TokenUsage {
+                input_tokens: 40_000,
+                output_tokens: 300,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+            truncated: false,
+        })
+    }
+    let log: str = ""
+    for event in events {
+        log.push(std.json.encode(event))
+        log.push("\n")
+    }
+    log
+}
+
+/// Creates a home folder with a model list and the long session.
+pub fn Home.new(ez_path: str) -> Home needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    let raw_root: str = ez.bench.process.join(ez.bench.process.temp_dir(), "ez-speed-${std.sys.Process.pid()}")
+    for dir in ["work", "config/ezcode", "cache/ezcode", "state/ezcode/sessions"] {
+        ez.bench.process.make_dir(ez.bench.process.join(raw_root.clone(), dir))?
+    }
+    let root: str = ez.bench.process.resolve(raw_root)?
+    let config: str = "{\"onboarded\":true,\"provider\":\"lab\",\"model\":\"lab-1\",\"base_url\":\"http://127.0.0.1:9/v1\"}"
+    ez.bench.process.write_file(ez.bench.process.join(root.clone(), "config/ezcode/config.jsonc"), config)?
+    let models_json: str = std.json.encode<Vec<ez.models.ModelEntry>>(models())
+    let catalog: str = "{\"models\":${models_json},\"providers\":[]}"
+    ez.bench.process.write_file(ez.bench.process.join(root.clone(), "cache/ezcode/catalog-6.json"), catalog)?
+    let work: str = ez.bench.process.join(root.clone(), "work")
+    let session: str = long_session(work)
+    ez.bench.process.write_file(ez.bench.process.join(root.clone(), "state/ezcode/sessions/${ez.bench.speed.SESSION}.jsonl"), session)?
+    Home { root, ez: ez_path.clone() }
+}
+
+/// The environment every measured ez process gets.
+pub fn Home.variables(h: Home) -> Vec<str> {
+    [
+        "HOME=${h.root}",
+        "XDG_CONFIG_HOME=${ez.bench.process.join(h.root.clone(), "config")}",
+        "XDG_CACHE_HOME=${ez.bench.process.join(h.root.clone(), "cache")}",
+        "XDG_STATE_HOME=${ez.bench.process.join(h.root.clone(), "state")}",
+        "PATH=/usr/bin:/bin",
+        "TERM=xterm-256color",
+        "HTTPS_PROXY=http://127.0.0.1:9",
+    ]
+}
+
+/// The command that opens this ez with `args`.
+pub fn Home.command(h: Home, args: [str]) -> ez.bench.process.CommandSpec {
+    ez.bench.process.CommandSpec {
+        program: h.ez.clone(),
+        args: args.to_vec(),
+        cwd: ez.bench.process.join(h.root.clone(), "work"),
+        env: h.variables(),
+    }
+}
+
+/// Runs this ez with `args` and returns its stdout.
+pub fn Home.ez(h: Home, args: [str]) -> str needs { std.sys.Process } fails { ez.bench.Fault } {
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(ez.bench.process.command(h.command(args)))?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run ${h.ez}" },
+    }
+    output.stdout
+}
+
+/// The pid of ez's background server, as `ez server` reports it.
+pub fn Home.server_pid(h: Home) -> u32 needs { std.sys.Process } fails { ez.bench.Fault } {
+    let said: str = h.ez(["server"])?
+    let lines: Vec<str> = said.lines()
+    let line: str = if lines.len() > 0 { lines[0].clone() } else { "" }
+    let marker: str = "pid "
+    let at: Option<u64> = try { .Some(line.rfind(marker)?) } catch { std.NotFound { .. } => .None }
+    if at is .None {
+        fail ez.bench.Fault.Message { text: "ez has no background server: ${said}" }
+    }
+    let rest: str = line[(at ?? 0u64) + marker.len()..].trim().clone()
+    try { std.num.parse_u32(rest)? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail ez.bench.Fault.Message { text: "ez has no background server: ${said}" },
+    }
+}
+
+/// Measures the `ez` at this path, or the one beside this program, and fails when it misses a target.
+pub fn run(ez_arg: Option<str>) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let requested: str = match ez_arg {
+        .Some(path) => path.clone(),
+        .None => {
+            let exe: str = try { std.sys.Process.self_path()? } catch {
+                std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot find this program" },
+            }
+            let parent: str = try { std.path.parent(exe)? } catch { std.NotFound { .. } => "" }
+            ez.bench.process.join(parent, "ez")
+        },
+    }
+    if !ez.bench.process.exists(requested.clone()) {
+        fail ez.bench.Fault.Message { text: "no ez at ${requested}" }
+    }
+    let ez_path: str = ez.bench.process.resolve(requested.clone())?
+    let home: Home = Home.new(ez_path)?
+    let measured: Result<Vec<ez.bench.speed.Measured>, ez.bench.Fault> = try {
+        .Ok(measure(home.clone())?)
+    } catch {
+        err => .Err(err)
+    }
+    let stopped: Result<str, ez.bench.Fault> = try {
+        .Ok(home.ez(["server", "stop"])?)
+    } catch {
+        err => .Err(err)
+    }
+    let _ = try { std.sys.Fs.remove_tree(home.root.clone())? } catch { std.sys.IoError { .. } => () }
+    let results: Vec<ez.bench.speed.Measured> = match measured {
+        .Ok(value) => value,
+        .Err(err) => fail err,
+    }
+    match stopped {
+        .Ok(_) => (),
+        .Err(err) => fail err,
+    }
+    judge(results)?
+}
+
+/// Prints the measurements, and fails when one misses its target.
+pub fn judge(results: [ez.bench.speed.Measured]) -> () needs { std.sys.Stdio } fails { ez.bench.Fault } {
+    let report: str = ez.bench.speed.judge_report(results)
+    try { std.sys.Stdio.write_out("${report}\n")? } catch { std.sys.IoError { .. } => () }
+    if !ez.bench.speed.passes(results) {
+        fail ez.bench.Fault.Message { text: "a speed target is missed" }
+    }
+}
+
+priv fn measure(home: Home) -> Vec<ez.bench.speed.Measured> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let starts: Vec<f64> = []
+    for _ in 0..ez.bench.speed.STARTS {
+        let term: ez.bench.terminal.Terminal = ez.bench.terminal.open(home.command([]))?
+        let timed: Result<f64, ez.bench.Fault> = try {
+            .Ok(ez.bench.terminal.first_frame(mut term)?)
+        } catch {
+            err => .Err(err)
+        }
+        ez.bench.terminal.close(move term)
+        match timed {
+            .Ok(value) => starts.push(value),
+            .Err(err) => fail err,
+        }
+    }
+    let first_frame: f64 = ez.bench.speed.median(starts.view_of())
+    let term: ez.bench.terminal.Terminal = ez.bench.terminal.open(home.command(["--resume", ez.bench.speed.SESSION]))?
+    let session: Result<(Vec<f64>, f64, f64), ez.bench.Fault> = try {
+        .Ok(measure_session(mut term, home.clone())?)
+    } catch {
+        err => .Err(err)
+    }
+    ez.bench.terminal.close(move term)
+    let (keys, busy, memory) = match session {
+        .Ok(value) => value,
+        .Err(err) => fail err,
+    }
+    let results: Vec<ez.bench.speed.Measured> = [
+        ez.bench.speed.Measured { name: "start to first frame", value: first_frame, target: ez.bench.speed.FIRST_FRAME_MS, unit: "ms" },
+        ez.bench.speed.Measured { name: "key to screen, long session", value: ez.bench.speed.median(keys.view_of()), target: ez.bench.speed.KEY_MS, unit: "ms" },
+        ez.bench.speed.Measured { name: "CPU while waiting, with server", value: busy / ez.bench.speed.IDLE_SECS * 100.0, target: ez.bench.speed.IDLE_CPU_PERCENT, unit: "%" },
+        ez.bench.speed.Measured { name: "memory, long session, with server", value: memory, target: ez.bench.speed.MEMORY_MB, unit: "MB" },
+    ]
+    results
+}
+
+priv fn measure_session(mut terminal: ez.bench.terminal.Terminal, home: Home) -> (Vec<f64>, f64, f64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    ez.bench.terminal.frame_with(mut terminal, ez.bench.speed.LAST_WORDS)?
+    std.sys.Clock.sleep(std.time.seconds(1))
+    let keys: Vec<f64> = []
+    for _ in 0..ez.bench.speed.KEYS {
+        keys.push(ez.bench.terminal.press(mut terminal, "W")?)
+        std.sys.Clock.sleep(std.time.millis(30))
+    }
+    std.sys.Clock.sleep(std.time.seconds(1))
+    let processes: [u32; 2] = [ez.bench.terminal.pid(terminal), Home.server_pid(home)?]
+    let before: f64 = total_cpu(processes)?
+    std.sys.Clock.sleep(std.time.nanos((ez.bench.speed.IDLE_SECS * 1_000_000_000.0).to_u64()))
+    let busy: f64 = total_cpu(processes)? - before
+    let memory: f64 = total_memory(processes)?
+    (keys, busy, memory)
+}
+
+priv fn total_cpu(processes: [u32; 2]) -> f64 needs { std.sys.Process, std.sys.Fs } fails { ez.bench.Fault } {
+    let total: f64 = 0.0
+    for pid in processes { total += ez.bench.process.cpu_seconds(pid)? }
+    total
+}
+
+priv fn total_memory(processes: [u32; 2]) -> f64 needs { std.sys.Process } fails { ez.bench.Fault } {
+    let total: f64 = 0.0
+    for pid in processes { total += ez.bench.process.memory_mb(pid)? }
+    total
+}

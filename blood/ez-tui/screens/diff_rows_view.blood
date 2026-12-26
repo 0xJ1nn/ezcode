@@ -1,0 +1,180 @@
+/// Lays out a diff as screen rows, in one column or in two.
+namespace ez.tui.screens
+
+/// One row on screen: up to two halves, each with its own surface.
+pub struct ScreenRow {
+    pub halves: Vec<(Vec<ez.tui.kit.Seg>, Option<tui.Color>)>
+    /// Whether a hunk starts here.
+    pub hunk: bool
+}
+
+priv const LEAD: u64 = 13
+priv const HALF_LEAD: u64 = 7
+
+/// Every row of a diff at this width.
+pub fn lay_out(diff: str, width: u64, split: bool, pal: ez.tui.theme.Palette) -> Vec<ScreenRow> {
+    let rows: Vec<ez.tui.kit.DiffRow> = ez.tui.kit.diff_rows(diff)
+    let out: Vec<ScreenRow> = Vec.new()
+    let at: u64 = 0
+    let at = at
+    while at < rows.len() {
+        match rows[at].clone() {
+            .Hunk(header) => {
+                if at > 0 { out.push(ScreenRow { halves: [], hunk: false }) }
+                out.push(hunk_row(header, pal))
+                at += 1
+            },
+            .Line(line) if split => {
+                let end: u64 = change_end(rows.view_of(), at)
+                if end == at {
+                    let paired: Vec<ScreenRow> = pair_rows(.Some(line.clone()), .Some(line), width, pal)
+                    for r in paired { out.push(r.clone()) }
+                    at += 1
+                } else {
+                    let gone: Vec<ez.tui.kit.DiffLine> = Vec.new()
+                    let come: Vec<ez.tui.kit.DiffLine> = Vec.new()
+                    for i in at..end {
+                        match rows[i].clone() {
+                            .Line(l) => {
+                                if l.sign == '-' { gone.push(l) }
+                                else if l.sign == '+' { come.push(l) }
+                            },
+                            .Hunk(_) => {},
+                        }
+                    }
+                    let count: u64 = std.num.max(gone.len(), come.len())
+                    for index in 0..count {
+                        let left: Option<ez.tui.kit.DiffLine> = if index < gone.len() { .Some(gone[index].clone()) } else { .None }
+                        let right: Option<ez.tui.kit.DiffLine> = if index < come.len() { .Some(come[index].clone()) } else { .None }
+                        for r in pair_rows(left, right, width, pal) { out.push(r.clone()) }
+                    }
+                    at = end
+                }
+            },
+            .Line(line) => {
+                let singles: Vec<ScreenRow> = single_rows(line, width, pal)
+                for r in singles { out.push(r.clone()) }
+                at += 1
+            },
+        }
+    }
+    out
+}
+
+priv fn change_end(rows: [ez.tui.kit.DiffRow], at: u64) -> u64 {
+    let end: u64 = at
+    while end < rows.len() {
+        let changed: bool = match rows[end].clone() {
+            .Line(line) => line.sign != ' ',
+            .Hunk(_) => false,
+        }
+        if !changed { break }
+        end += 1
+    }
+    end
+}
+
+priv fn hunk_row(header: str, pal: ez.tui.theme.Palette) -> ScreenRow {
+    let rest: str = header[2..header.len()].clone()
+    let split: Option<u64> = try { .Some(std.text.find(rest, "@@")?) } catch { std.NotFound { .. } => .None }
+    let (range, place): (str, str) = match split {
+        .Some(end) => {
+            let cut: u64 = 2 + end + 2
+            (header[0..cut].clone(), header[cut..header.len()].clone())
+        },
+        .None => (header.clone(), ""),
+    }
+    ScreenRow {
+        halves: [( [ez.tui.kit.sg(range, pal.dim()), ez.tui.kit.sg(place, pal.ink())], .None )],
+        hunk: true,
+    }
+}
+
+priv fn single_rows(line: ez.tui.kit.DiffLine, width: u64, pal: ez.tui.theme.Palette) -> Vec<ScreenRow> {
+    let (text_style, surface): (ez.tui.kit.Txt, Option<tui.Color>) = line_look(line.sign, pal)
+    let lead: str = number(line.old, 4)
+    lead.push(number(line.new, 5))
+    let parts: Vec<str> = pieces(line.text, width.saturating_sub(LEAD))
+    let out: Vec<ScreenRow> = Vec.new()
+    for index in 0..parts.len() {
+        let (head, sign): (str, str) = if index == 0 {
+            (lead.clone(), sign_text(line.sign))
+        } else { (" ".repeat(9), " ") }
+        let mid: str = ez.tui.kit.cat(ez.tui.kit.cat("  ", sign), " ")
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(head, pal.line()), ez.tui.kit.sg(mid, text_style), ez.tui.kit.sg(parts[index].clone(), text_style)]
+        out.push(ScreenRow { halves: [(segs, surface)], hunk: false })
+    }
+    out
+}
+
+priv fn pair_rows(left: Option<ez.tui.kit.DiffLine>, right: Option<ez.tui.kit.DiffLine>, width: u64, pal: ez.tui.theme.Palette) -> Vec<ScreenRow> {
+    let half: u64 = width.saturating_sub(1) / 2
+    let lrows: Vec<(Vec<ez.tui.kit.Seg>, Option<tui.Color>)> = side_rows(left, true, half, pal)
+    let rrows: Vec<(Vec<ez.tui.kit.Seg>, Option<tui.Color>)> = side_rows(right, false, half, pal)
+    let out: Vec<ScreenRow> = Vec.new()
+    let count: u64 = std.num.max(lrows.len(), rrows.len())
+    for i in 0..count {
+        let one: (Vec<ez.tui.kit.Seg>, Option<tui.Color>) = if i < lrows.len() { lrows[i].clone() } else { ([], .None) }
+        let two: (Vec<ez.tui.kit.Seg>, Option<tui.Color>) = if i < rrows.len() { rrows[i].clone() } else { ([], .None) }
+        out.push(ScreenRow { halves: [one, two], hunk: false })
+    }
+    out
+}
+
+priv fn side_rows(line: Option<ez.tui.kit.DiffLine>, old: bool, half: u64, pal: ez.tui.theme.Palette) -> Vec<(Vec<ez.tui.kit.Seg>, Option<tui.Color>)> {
+    let line: ez.tui.kit.DiffLine = match line { .Some(l) => l, .None => return [] }
+    let (text_style, surface): (ez.tui.kit.Txt, Option<tui.Color>) = line_look(line.sign, pal)
+    let place: str = number(if old { line.old } else { line.new }, 4)
+    let parts: Vec<str> = pieces(line.text, half.saturating_sub(HALF_LEAD))
+    let out: Vec<(Vec<ez.tui.kit.Seg>, Option<tui.Color>)> = Vec.new()
+    for index in 0..parts.len() {
+        let (head, sign): (str, str) = if index == 0 {
+            (place.clone(), sign_text(line.sign))
+        } else { (" ".repeat(4), " ") }
+        let mid: str = ez.tui.kit.cat(ez.tui.kit.cat(" ", sign), " ")
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(head, pal.line()), ez.tui.kit.sg(mid, text_style), ez.tui.kit.sg(parts[index].clone(), text_style)]
+        out.push((segs, surface))
+    }
+    out
+}
+
+priv fn line_look(sign: u32, pal: ez.tui.theme.Palette) -> (ez.tui.kit.Txt, Option<tui.Color>) {
+    if sign == '+' { (pal.ok(), .Some(pal.tint(.Add))) }
+    else if sign == '-' { (pal.err(), .Some(pal.tint(.Del))) }
+    else { (pal.text(), .None) }
+}
+
+priv fn number(n: Option<u64>, width: u64) -> str {
+    match n {
+        .None => " ".repeat(width),
+        .Some(value) => {
+            let text: str = std.text.show(value)
+            let out: str = ""
+            let need: u64 = std.u64.saturating_sub(width, text.len())
+            for _ in 0..need { out.push_byte(' ') }
+            out.push(text)
+            out
+        },
+    }
+}
+
+priv fn sign_text(sign: u32) -> str {
+    if sign == '-' { "−" } else { std.text.from_scalar(sign) }
+}
+
+priv fn pieces(text: str, width: u64) -> Vec<str> {
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in text.chars() { chars.push(ch) }
+    let w: u64 = std.num.max(width, 1)
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0
+    while i < chars.len() {
+        let end: u64 = std.num.min(i + w, chars.len())
+        let part: str = ""
+        for k in i..end { part.push_scalar(chars[k]) }
+        out.push(part)
+        i = end
+    }
+    if out.len() == 0 { out.push("") }
+    out
+}

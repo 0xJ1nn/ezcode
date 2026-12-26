@@ -1,0 +1,211 @@
+/// The words of one command as the program sees them, with what only the shell knows marked as unknown.
+namespace ez.core
+
+/// Stands for text the shell works out while it runs: a variable, output, or a brace choice.
+pub const COMMAND_UNKNOWN: str = "\u{fffc}"
+
+/// The same between double quotes, where it stays one word whatever it holds.
+priv const COMMAND_QUOTED: str = "\u{fffb}"
+
+/// True when only the shell knows a part of the text.
+pub fn is_open(text: str) -> bool {
+    text.contains(COMMAND_UNKNOWN) || text.contains(COMMAND_QUOTED)
+}
+
+/// The program a word names, without its folder or a leading equals.
+pub fn command_name(word: str) -> str {
+    if word.contains(COMMAND_UNKNOWN) { return word.clone() }
+    let after = match text_rfind(word.clone(), "/") {
+        .Some(at) => word[at + 1u64..word.len()].clone(),
+        .None => word.clone(),
+    }
+    let start = 0u64
+    while start < after.len() && after.byte(start) == 61u8 { start += 1u64 }
+    after[start..after.len()].clone()
+}
+
+/// Splits a command into words with quotes and backslashes taken off.
+pub fn command_words(command: str) -> Vec<str> {
+    split_command(command, false)
+}
+
+/// The same words with file-name patterns marked as unknown.
+pub fn command_matched_words(command: str) -> Vec<str> {
+    let marked = split_command(command, true)
+    let plain = command_words(command)
+    let out: Vec<str> = Vec.new()
+    for i in 0..plain.len() {
+        let word = plain[i].clone()
+        if i < marked.len() && word != "[" && word != "[[" { out.push(marked[i].clone()) } else { out.push(word.clone()) }
+    }
+    out
+}
+
+priv fn split_command(command: str, mark_globs: bool) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let word = ""
+    let has_word = false
+    let quote = 0u32
+    let chars = CharCursor.new(command)
+    while true {
+        let next = cursor_take(mut chars)
+        let Some(ch) = next else { break }
+        if quote == 0u32 && char_is_whitespace(ch) {
+            if has_word { out.push(word.clone()); word = ""; has_word = false }
+            continue
+        }
+        if quote == 0u32 && ch == 36u32 {
+            if cursor_peek(chars) == Option.Some(39u32) {
+                let _ = cursor_take(mut chars)
+                let spelled = spelled_out(mut chars)
+                has_word = true
+                word.push(spelled.clone())
+                continue
+            }
+            if cursor_peek(chars) == Option.Some(34u32) { continue }
+            let found = command_variable(mut chars)
+            has_word = true
+            word.push(found.clone())
+            continue
+        }
+        if quote == 34u32 && ch == 36u32 {
+            let found = command_variable(mut chars)
+            has_word = true
+            if found == COMMAND_UNKNOWN { word.push(COMMAND_QUOTED) } else { word.push(found.clone()) }
+            continue
+        }
+        if quote == 34u32 && std.text.from_scalar(ch) == COMMAND_UNKNOWN {
+            has_word = true
+            word.push(COMMAND_QUOTED)
+            continue
+        }
+        if quote == 0u32 && (ch == 39u32 || ch == 34u32) {
+            quote = ch
+            has_word = true
+            continue
+        }
+        if quote != 0u32 && ch == quote {
+            quote = 0u32
+            continue
+        }
+        if (quote == 0u32 || quote == 34u32) && ch == 92u32 {
+            let escaped = cursor_take(mut chars)
+            match escaped {
+                .Some(code) if code != 10u32 => { has_word = true; word.push(std.text.from_scalar(code)) },
+                _ => {}
+            }
+            continue
+        }
+        has_word = true
+        if quote == 0u32 && mark_globs && (ch == 42u32 || ch == 63u32 || ch == 91u32) {
+            word.push(COMMAND_QUOTED)
+        } else {
+            word.push(std.text.from_scalar(ch))
+        }
+    }
+    if has_word { out.push(word.clone()) }
+    out
+}
+
+/// The text of a here-document once the shell has filled it in.
+pub fn command_filled_in(text: str) -> str {
+    let filled = ""
+    let chars = CharCursor.new(text)
+    while true {
+        let next = cursor_take(mut chars)
+        let Some(ch) = next else { break }
+        if ch == 92u32 {
+            let next_escaped = cursor_peek(chars)
+            match next_escaped {
+                .Some(code) if code == 36u32 || code == 96u32 || code == 92u32 => {
+                    let _ = cursor_take(mut chars)
+                    filled.push(std.text.from_scalar(code))
+                },
+                _ => filled.push("\\"),
+            }
+            continue
+        }
+        if ch == 36u32 {
+            filled.push(command_variable(mut chars))
+            continue
+        }
+        filled.push(std.text.from_scalar(ch))
+    }
+    filled
+}
+
+priv fn command_variable(mut chars: CharCursor) -> str {
+    match cursor_peek(chars) {
+        .Some(code) if char_is_digit(code) || char_in(code, "@*#?!-") || code == 36u32 => {
+            let _ = cursor_take(mut chars)
+            return COMMAND_UNKNOWN.clone()
+        },
+        _ => {}
+    }
+    let named = false
+    while true {
+        match cursor_peek(chars) {
+            .Some(code) if char_is_alnum(code) || code == 95u32 => {
+                let _ = cursor_take(mut chars)
+                named = true
+            },
+            _ => break,
+        }
+    }
+    if named { COMMAND_UNKNOWN.clone() } else { "$" }
+}
+
+priv fn spelled_out(mut chars: CharCursor) -> str {
+    let text = ""
+    while true {
+        let next = cursor_take(mut chars)
+        let Some(ch) = next else { break }
+        if ch == 39u32 { break }
+        if ch == 92u32 {
+            let _ = cursor_take(mut chars)
+            text.push(COMMAND_UNKNOWN)
+            continue
+        }
+        text.push(std.text.from_scalar(ch))
+    }
+    text
+}
+
+/// True when the pattern could match the command, whatever its unknown parts turn out to be.
+pub fn command_could_match(pattern_text: str, command: str) -> bool {
+    let pattern: Vec<u32> = Vec.new()
+    for ch: u32 in pattern_text.chars() { pattern.push(ch) }
+    let places: Vec<bool> = Vec.filled<bool>(pattern.len() + 1u64, false)
+    settle_stars(mut places, pattern.clone(), 0u64)
+    for ch: u32 in command.chars() {
+        let first: Option<u64> = Option.None
+        for i in 0..places.len() {
+            if places[i] { first = Option.Some(i); break }
+        }
+        let Some(at) = first else { return false }
+        if std.text.from_scalar(ch) == COMMAND_UNKNOWN || std.text.from_scalar(ch) == COMMAND_QUOTED {
+            for i in at..places.len() { places[i] = true }
+            continue
+        }
+        let next: Vec<bool> = Vec.filled<bool>(pattern.len() + 1u64, false)
+        for i in at..pattern.len() {
+            if !places[i] { continue }
+            if pattern[i] == 42u32 {
+                settle_stars(mut next, pattern.clone(), i)
+            } else if pattern[i] == ch {
+                settle_stars(mut next, pattern.clone(), i + 1u64)
+            }
+        }
+        places = next
+    }
+    places[pattern.len()]
+}
+
+priv fn settle_stars(mut places: Vec<bool>, pattern: Vec<u32>, start: u64) {
+    let at = start
+    places[at] = true
+    while at < pattern.len() && pattern[at] == 42u32 {
+        at += 1u64
+        places[at] = true
+    }
+}

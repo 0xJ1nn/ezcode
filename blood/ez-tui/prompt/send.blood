@@ -1,0 +1,39 @@
+/// The ways to send a message while a turn runs, set into the prompt's bottom edge.
+namespace ez.tui.prompt
+
+/// Draws what Enter does as a filled button, and the other ways beside it.
+pub fn draw_send(mut s: ez.tui.kit.Surface, edge: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let pair: [ez.tui.store.Send; 2] = ez.tui.store.by_choice(state.while_working)
+    let enter: ez.tui.store.Send = pair[0]
+    let other: ez.tui.store.Send = pair[1]
+    let parts: Vec<(str, str, ez.tui.kit.Txt)> = Vec.new()
+    let (word, target, hue): (str, str, ez.tui.kit.Txt) = send_label(enter, pal)
+    let text: str = " ⏎ "
+    text.push(word)
+    text.push(" ")
+    parts.push((text, target, hue.reverse().bold()))
+    for send in [other, .SteerNow] {
+        let (w, t, h): (str, str, ez.tui.kit.Txt) = send_label(send, pal)
+        let word_full: str = "  "
+        word_full.push(w)
+        parts.push((word_full, t, h.bold()))
+    }
+    let total: u64 = 0
+    for part in parts.view_of() { total += ez.tui.prompt.wrap.cells(part.0.clone()) }
+    let x: u64 = edge.x + edge.w.saturating_sub(total + 3)
+    let x: u64 = ez.tui.kit.put_str(mut s, x, edge.y, 1, " ", pal.text())
+    for part in parts {
+        let end: u64 = ez.tui.kit.put_str(mut s, x, edge.y, edge.w, part.0.clone(), part.2)
+        state.add_hit(ez.tui.kit.Rect { x, y: edge.y, w: end - x, h: 1 }, part.1)
+        x = end
+    }
+    let _ = ez.tui.kit.put_str(mut s, x, edge.y, 1, " ", pal.text())
+}
+
+priv fn send_label(send: ez.tui.store.Send, pal: ez.tui.theme.Palette) -> (str, str, ez.tui.kit.Txt) {
+    match send {
+        .Queue => ("queue", "queue:send", pal.acc()),
+        .Steer => ("steer", "queue:send:steer", pal.warn()),
+        .SteerNow => ("steer now", "queue:send:now", pal.warn()),
+    }
+}

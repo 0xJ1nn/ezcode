@@ -1,0 +1,37 @@
+/// Tests for choosing the first screen.
+namespace ez.tests
+
+test "first run opens setup and a configured ez opens home" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+    let env = ez.tools.Environment.from([])
+    let fresh = ez.core.Config {}
+    assert ez.first_screen.first_screen(fresh, env.clone()) is ez.tui.store.Screen.Onboarding
+    let seen = ez.core.Config {}
+    seen.onboarded = true
+    assert ez.first_screen.first_screen(seen.clone(), env.clone()) is ez.tui.store.Screen.Onboarding
+    let with_model = ez.core.Config {}
+    with_model.onboarded = true
+    with_model.model = "m".clone()
+    assert ez.first_screen.first_screen(with_model, env) is ez.tui.store.Screen.Home
+    }
+}
+
+test "an environment key is enough to begin with" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+    let env = ez.tools.Environment.from([("OPENAI_API_KEY", "test-key")])
+    let seen = ez.core.Config {}
+    seen.onboarded = true
+    assert ez.first_screen.has_provider(seen.clone(), env.clone())
+    assert ez.first_screen.first_screen(seen, env) is ez.tui.store.Screen.Home
+    }
+}
+
+test "a configured provider is enough to begin with" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+    let env = ez.tools.Environment.from([])
+    let seen = ez.core.Config {}
+    seen.onboarded = true
+    seen.providers.insert("acme".clone(), ez.core.ProviderConfig {})
+    assert ez.first_screen.first_screen(seen, env) is ez.tui.store.Screen.Home
+    }
+}

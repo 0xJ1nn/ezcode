@@ -1,0 +1,30 @@
+/// What ez opens with: setup until the user has seen it, and straight to providers when nothing can answer.
+namespace ez.first_screen
+
+/// Whether the configuration names a model or provider, a key is saved, or the environment or catalog has one.
+pub fn has_provider(cfg: ez.core.Config, env: ez.tools.Environment) -> bool needs { std.sys.Env, std.sys.Fs } {
+    if !cfg.model.is_empty() || cfg.providers.len() > 0 { return true }
+    if ez.saved_keys.saved_keys().len() > 0 { return true }
+    let catalog: ez.models.Catalog = ez.models.Catalog.load(ez.models.default_catalog_cache_path(), Option.None)
+    for entry in catalog.entries.values_view() { if entry.local { return true } }
+    let pairs = env.iter()
+    for provider in catalog.providers {
+        let own: Option<str> = match cfg.providers.lookup(provider.id.clone()) {
+            .Some(found) => found.key_env.clone(),
+            .None => Option.None,
+        }
+        let listed: Option<str> = provider.key_env.clone()
+        if ez.provider_key.key_variable_with(provider.id.clone(), own, listed, env.clone()) is .Some(variable) {
+            if ez.core.KeychainStore.key_in_env_with(provider.id.clone(), Option.Some(variable), pairs.view_of()) is .Some(_) { return true }
+        }
+        if ez.core.KeychainStore.key_in_env_with(provider.id.clone(), Option.None, pairs.view_of()) is .Some(_) { return true }
+    }
+    false
+}
+
+/// The screen to open.
+pub fn first_screen(cfg: ez.core.Config, env: ez.tools.Environment) -> ez.tui.store.Screen needs { std.sys.Env, std.sys.Fs } {
+    if !cfg.onboarded { return ez.tui.store.Screen.Onboarding }
+    if has_provider(cfg.clone(), env) { return ez.tui.store.Screen.Home }
+    ez.tui.store.Screen.Onboarding
+}

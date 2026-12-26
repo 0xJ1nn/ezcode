@@ -1,0 +1,295 @@
+/// In-process session host and approval gate for the terminal UI.
+namespace ez.tui_host
+
+/// What the approval gate and dispatcher share.
+pub struct GateInfo {
+    /// The session the next question belongs to.
+    pub current_session: str = "",
+    /// How many questions have been asked.
+    pub asked: u64 = 0,
+    /// The session waiting for an answer.
+    pub pending_session: str = "",
+    /// The number of the waiting question.
+    pub pending_number: u64 = 0,
+    /// Whether a question is waiting.
+    pub has_pending: bool = false,
+    /// The number of the answered question.
+    pub reply_number: u64 = 0,
+    /// 1 allow once, 2 allow always, 3 deny, 4 reply, 5 recheck.
+    pub reply_kind: u64 = 0,
+    /// Text of a reply answer.
+    pub reply_text: str = "",
+    /// Whether the waiting question has an answer.
+    pub answered: bool = false,
+    /// The screen's update channel.
+    pub updates: Option<std.sync.Sink<ez.tui.store.UiUpdate>> = Option.None,
+}
+
+/// Releases the gate's shared state and its update sink.
+pub fn release_gate(move gate: std.sync.Shared<std.sync.Mutex<GateInfo>>) {
+    std.sync.Shared.release_mutex_with<GateInfo>(move gate, |move info: GateInfo| {
+        let GateInfo {
+            current_session: _, asked: _, pending_session: _, pending_number: _, has_pending: _, reply_number: _,
+            reply_kind: _, reply_text: _, answered: _, updates,
+        } = move info
+        match updates {
+            .Some(sink) => std.sync.Sink.release(move sink),
+            .None => {},
+        }
+    })
+}
+
+/// The gate that shows a question on screen and waits for the user's answer.
+pub layer TuiGate(
+    move state: std.sync.Shared<std.sync.Mutex<GateInfo>>,
+): ez.core.ApprovalGate needs { std.sys.Clock } {
+    defer release_gate(move state)
+
+    fn approve(question: ez.core.Question) -> ez.core.ApprovalReply {
+        let number: u64 = std.sync.Shared.with_mutex<GateInfo, u64>(state, |mut info: GateInfo| -> u64 {
+            info.asked += 1u64
+            info.pending_session = info.current_session.clone()
+            info.pending_number = info.asked
+            info.has_pending = true
+            info.answered = false
+            info.reply_number = 0u64
+            info.reply_kind = 0u64
+            info.reply_text = ""
+            let ask = ez.tui.store.PendingApproval { number: info.asked, question: question.clone(), open: false }
+            let ask_update = ez.tui.store.UiUpdate.Ask(info.current_session.clone(), ask)
+            match info.updates {
+                .Some(sink) => { let _ = sink.try_send(move ask_update) },
+                .None => {},
+            }
+            info.asked
+        })
+        while true {
+            let state_now: (bool, u64, str) = std.sync.Shared.with_mutex<GateInfo, (bool, u64, str)>(state, |mut info: GateInfo| -> (bool, u64, str) {
+                if info.answered && info.reply_number == number {
+                    let text: str = info.reply_text.clone()
+                    let kind: u64 = info.reply_kind
+                    info.has_pending = false
+                    info.pending_session = ""
+                    info.pending_number = 0u64
+                    info.answered = false
+                    (true, kind, text)
+                } else { (false, 0u64, "") }
+            })
+            let (done, kind, text) = state_now
+            if done {
+                std.sync.Shared.with_mutex<GateInfo, ()>(state, |mut info: GateInfo| {
+                    let answered = ez.tui.store.UiUpdate.Answered(info.current_session.clone())
+                    match info.updates {
+                        .Some(sink) => { let _ = sink.try_send(move answered) },
+                        .None => {},
+                    }
+                })
+                if kind == 1u64 { return ez.core.ApprovalReply.AllowOnce }
+                if kind == 2u64 { return ez.core.ApprovalReply.AllowAlways }
+                if kind == 4u64 { return ez.core.ApprovalReply.Reply { text: text.clone() } }
+                if kind == 5u64 { return ez.core.ApprovalReply.Recheck }
+                return ez.core.ApprovalReply.Deny
+            }
+            std.time.sleep(std.time.millis(5i64))
+        }
+        ez.core.ApprovalReply.Deny
+    }
+
+    fn asks_user() -> bool { true }
+}
+
+/// Whether there is a screen to draw on and a keyboard to read.
+pub fn has_terminal() -> bool needs { std.sys.Stdio, std.sys.Fs } {
+    if !std.sys.Stdio.is_tty(1) { return false }
+    std.sys.Stdio.is_tty(0) || (try { std.sys.Fs.exists("/dev/tty")? } catch { std.sys.IoError { .. } => false })
+}
+
+priv fn utc_offset() -> i64 needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.command("date")
+    std.sys.arg(mut cmd, "+%z")
+    let out: Option<std.sys.Output> = try { Option.Some(std.sys.Process.run(cmd)?) } catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => Option.None,
+    }
+    match out {
+        .Some(ran) => {
+            let zone: str = ran.stdout.trim().clone()
+            let parsed: Option<i64> = try { Option.Some(std.num.parse_i64(zone.clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+            match parsed {
+                .Some(hours_minutes) => (hours_minutes / 100i64 * 60i64 + hours_minutes % 100i64) * 60i64,
+                .None => 0i64,
+            }
+        },
+        .None => 0i64,
+    }
+}
+
+/// The two background tasks serving one window.
+pub struct HostTasks {
+    /// Routes screen actions to the gate or the host queue.
+    pub dispatcher: std.tasks.Task<(), std.tasks.NoError>,
+    /// Runs the sessions.
+    pub host: std.tasks.Task<(), std.tasks.NoError>,
+}
+
+/// Launches the full-screen terminal UI and returns the process exit code.
+pub fn launch_tui(args: ez.args.CliArgs) -> u8 needs {
+    std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio, std.sys.Clock, std.sys.Process, std.os.Libc,
+    std.os.ExitCleanup, terminal.HostSys, terminal.TermWakeCtlSys, std.tasks.Tasks, ez.core.SecretStore,
+    http.Client,
+} {
+    if !has_terminal() {
+        std.sys.Stdio.eprintln("ez: this needs a terminal; to run one prompt without it, use ez -p \"<prompt>\"")
+        return 1u8
+    }
+    let cwd: str = try { std.sys.cwd()? } catch { std.sys.IoError { .. } => "." }
+    let loaded = ez.core.Config.load(ez.core.Config.user_path(), cwd.clone())
+    let cfg: ez.core.Config = match loaded {
+        .Ok(found) => {
+            if found.ignored.len() > 0u64 {
+                std.sys.Stdio.eprintln("ez: ${ez.headless.ignored_note(found.ignored.view_of())}")
+            }
+            found.config.clone()
+        },
+        .Err(error) => {
+            std.sys.Stdio.eprintln("ez: ${std.text.show(error)}")
+            return 1u8
+        },
+    }
+    let saved: ez.core.Config = cfg.clone()
+    let resume: Option<ez.headless.Resume> = match args.resume.clone() {
+        .Some(id) => match ez.headless.load_session(id.clone()) {
+            .Ok(found) => Option.Some(found),
+            .Err(text) => {
+                std.sys.Stdio.eprintln("ez: ${text}")
+                return 1u8
+            },
+        },
+        .None => Option.None,
+    }
+    let resumed: Option<ez.protocol.ModelId> = match resume.clone() {
+        .Some(found) => ez.headless.resumed_model(found),
+        .None => Option.None,
+    }
+    let mut_cfg: ez.core.Config = cfg.clone()
+    ez.headless.apply_overrides(mut mut_cfg, args.clone(), resumed)
+    let cfg: ez.core.Config = mut_cfg
+    let model_override: Option<ez.protocol.ModelId> = if args.model is .Some(_) {
+        Option.Some(ez.protocol.ModelId { provider: cfg.provider.clone(), id: cfg.model.clone() })
+    } else { Option.None }
+    let start: ez.tui.store.Screen = if args.action is .Setup {
+        ez.tui.store.Screen.Onboarding
+    } else if args.resume is .Some(_) {
+        ez.tui.store.Screen.Session
+    } else {
+        ez.first_screen.first_screen(cfg.clone(), ez.tools.Environment.current())
+    }
+    let model: ez.protocol.ModelId = ez.protocol.ModelId { provider: cfg.provider.clone(), id: cfg.model.clone() }
+    let state: ez.tui.store.AppState = ez.tui.store.AppState.new(start, ez.tui.kit.tilde(cwd.clone()), model.clone())
+    state.scene = ez.tui.store.HomeScene.new(std.perf.now_ns())
+    state.look = cfg.look
+    state.motion = cfg.motion
+    state.layout_mode = cfg.layout
+    state.mouse_enabled = cfg.mouse
+    state.timestamps = cfg.timestamps
+    state.onboarded = cfg.onboarded
+    state.provider_configs = cfg.providers.clone()
+    match cfg.base_url.clone() {
+        .Some(address) => if !address.trim().is_empty() && !cfg.provider.is_empty() {
+            let current: ez.core.ProviderConfig = match state.provider_configs.lookup(cfg.provider.clone()) {
+                .Some(entry) => entry.clone(),
+                .None => ez.core.ProviderConfig {},
+            }
+            if current.base_url is .None {
+                let next: ez.core.ProviderConfig = ez.core.ProviderConfig { base_url: Option.Some(address.clone()), ..current }
+                state.provider_configs.insert(cfg.provider.clone(), next)
+            }
+        },
+        .None => {},
+    }
+    state.styles = cfg.styles.clone()
+    state.view.mode = cfg.permissions.mode
+    state.now_unix = ez.core.unix_secs()
+    state.utc_offset = utc_offset()
+    state.default_mode = cfg.permissions.mode
+    state.while_working = cfg.while_working
+    state.effort = cfg.effort
+    state.sandbox = cfg.permissions.sandbox
+    if start is ez.tui.store.Screen.Onboarding { state.open_setup() }
+    state.panels.left = cfg.left_panel
+    state.panels.right = cfg.right_panel
+    if !cfg.model.is_empty() {
+        state.own_model = Option.Some(ez.models.ModelEntry {
+            provider: cfg.provider.clone(),
+            id: cfg.model.clone(),
+            label: cfg.model.clone(),
+            context_window: cfg.context_window ?? 0u64,
+            local: false,
+            supports_tools: true,
+            thinks: ez.models.Thinks {},
+        })
+    }
+    state.view.branch = ez.host_views.branch(cwd.clone())
+    match resume.clone() {
+        .Some(found) => {
+            state.open_session(found.id.clone())
+            match model_override.clone() {
+                .Some(override_model) => state.push_action(ez.tui.store.UiAction.Session(found.id.clone(), ez.tui.store.SessionAction.SwitchModel(override_model))),
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    state.keep_own_model()
+    let skills = ez.tui_session.skills_for(cwd.clone())
+    let actions_ch = std.sync.Channel.unbounded<ez.tui.store.UiAction>()
+    let actions_sink = actions_ch.sink()
+    let stop_sink = actions_ch.sink()
+    let host_actions_ch = std.sync.Channel.unbounded<ez.tui.store.UiAction>()
+    let host_actions_sink = host_actions_ch.sink()
+    let updates_ch = std.sync.Channel.unbounded<ez.tui.store.UiUpdate>()
+    let host_updates = updates_ch.sink()
+    let gate_updates = host_updates.share()
+    let gate_state = std.sync.Shared.new_mutex<GateInfo>(GateInfo { updates: Option.Some(gate_updates) })
+    let bridge: ez.tui.app.TuiBridge = ez.tui.app.TuiBridge { actions: actions_sink, updates: updates_ch }
+    let end: ez.tui.app.TuiEnd = .Quit("")
+    scope {
+        let dispatcher_task = fork {
+            ez.tui_host_run.dispatcher(actions_ch, host_actions_sink, gate_state.share())
+        }
+        let host_task = fork {
+            let gate_for_layer = gate_state.share()
+            let gate_for_run = gate_state.share()
+            let updates_for_run = host_updates.share()
+            provide { ez.tools_adapter.Tools(skills.clone()), TuiGate(move gate_for_layer) } {
+                ez.tui_host_run.host_run(host_actions_ch, move updates_for_run, move gate_for_run, cfg, saved, cwd, skills)
+            }
+        }
+        end = ez.tui.app.run_tui_with_bridge(mut state, bridge)
+        std.sync.Sink.close(stop_sink)
+        let _ = std.tasks.Task.join_ok<()>(move dispatcher_task)
+        let _ = std.tasks.Task.join_ok<()>(move host_task)
+        std.sync.Sink.release(move bridge.actions)
+        std.sync.Channel.release<ez.tui.store.UiUpdate>(move bridge.updates)
+    }
+    std.sync.Sink.release(move stop_sink)
+    std.sync.Channel.release<ez.tui.store.UiAction>(move actions_ch)
+    std.sync.Channel.release<ez.tui.store.UiAction>(move host_actions_ch)
+    std.sync.Sink.close(host_actions_sink)
+    std.sync.Sink.release(move host_actions_sink)
+    std.sync.Sink.close(host_updates)
+    std.sync.Sink.release(move host_updates)
+    release_gate(move gate_state)
+    match end {
+        .Quit(recap) => {
+            if !recap.is_empty() {
+                let bytes: Vec<u8> = std.bytes.of_str(recap.clone())
+                let _ = try { std.sys.Stdio.write_out(bytes.view_of())?; true } catch { std.sys.IoError { .. } => false }
+            }
+            0u8
+        },
+        .Signal(number) => {
+            let code: i32 = 128i32 + number
+            if code < 0i32 || code > 255i32 { 1u8 } else { code.to_u8() }
+        },
+    }
+}
