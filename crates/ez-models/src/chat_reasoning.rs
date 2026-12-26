@@ -2,8 +2,12 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::compat::Compat;
+
 /// Where DeepSeek, Moonshot and Zhipu put the reasoning, and expect it back.
 const TEXT: &str = "reasoning_content";
+/// Other names providers use for the same reasoning text; the first non-empty one is kept.
+pub(crate) const ALIASES: [&str; 3] = ["reasoning_content", "reasoning", "reasoning_text"];
 /// Where OpenRouter puts it, signatures included.
 const DETAILS: &str = "reasoning_details";
 
@@ -26,8 +30,16 @@ impl ChatReasoning {
             self.pieces[0].push_str(text("/thinking/0/text"));
             self.pieces[1].push_str(text("/text"));
         }
-        self.text
-            .push_str(delta.get(TEXT).and_then(Value::as_str).unwrap_or_default());
+        // Some gateways return both names with the same text; only the first non-empty one counts.
+        let reasoning = ALIASES.iter().find_map(|field| {
+            delta
+                .get(*field)
+                .and_then(Value::as_str)
+                .filter(|text| !text.is_empty())
+        });
+        if let Some(text) = reasoning {
+            self.text.push_str(text);
+        }
         for piece in delta.get(DETAILS).and_then(Value::as_array).into_iter().flatten() {
             self.detail(piece);
         }
@@ -77,12 +89,36 @@ impl ChatReasoning {
 }
 
 /// Puts the kept reasoning into the message that goes back. `model` is the one it goes to.
-pub(crate) fn give_back(message: &mut Value, kept: Option<&Value>, model: &str) {
+pub(crate) fn give_back(message: &mut Value, kept: Option<&Value>, model: &str, compat: &Compat) {
     for (key, value) in kept.and_then(Value::as_object).into_iter().flatten() {
-        message[key] = value.clone();
+        match key.as_str() {
+            "reasoning" | "reasoning_text" | "reasoning_content" => {
+                if compat.reasoning_fields && message.get(TEXT).is_none() {
+                    let text = if key == "reasoning_content" {
+                        value.clone()
+                    } else {
+                        value
+                            .as_str()
+                            .filter(|text| !text.is_empty())
+                            .map_or(Value::Null, |_| value.clone())
+                    };
+                    if text != Value::Null {
+                        message[TEXT] = text;
+                    }
+                }
+            }
+            "reasoning_details" | "reasoning_opaque" => {
+                if compat.reasoning_fields {
+                    message[key] = value.clone();
+                }
+            }
+            _ => message[key] = value.clone(),
+        }
     }
-    // DeepSeek refuses a conversation with tools in which a reply has none.
-    if model.to_ascii_lowercase().contains("deepseek") && message.get(TEXT).is_none() {
+    let lower = model.to_ascii_lowercase();
+    let requires = compat.requires_reasoning_content || lower.contains("deepseek") || lower.contains("kimi");
+    // DeepSeek and Kimi refuse a conversation with tools in which a reply has none.
+    if requires && message.get(TEXT).is_none() {
         message[TEXT] = json!("");
     }
 }
@@ -90,6 +126,7 @@ pub(crate) fn give_back(message: &mut Value, kept: Option<&Value>, model: &str) 
 #[cfg(test)]
 mod tests {
     use super::{ChatReasoning, give_back};
+    use crate::compat::Compat;
     use serde_json::json;
 
     #[test]
@@ -105,7 +142,7 @@ mod tests {
         }
         let kept = reasoning.kept();
         let mut message = json!({ "role": "assistant", "content": "hi" });
-        give_back(&mut message, kept.as_ref(), "x");
+        give_back(&mut message, kept.as_ref(), "x", &Compat::for_chat("x", ""));
         assert_eq!(message["reasoning_content"], "ab");
         assert_eq!(
             message["reasoning_details"],
@@ -124,7 +161,12 @@ mod tests {
             reasoning.read(&delta);
         }
         let mut message = json!({ "role": "assistant", "content": "yes" });
-        give_back(&mut message, reasoning.kept().as_ref(), "mistral-large-latest");
+        give_back(
+            &mut message,
+            reasoning.kept().as_ref(),
+            "mistral-large-latest",
+            &Compat::for_chat("mistral", ""),
+        );
         let whole = json!([
             { "type": "thinking", "thinking": [{ "type": "text", "text": "hmm" }] },
             { "type": "text", "text": "yes" },
@@ -135,10 +177,32 @@ mod tests {
     #[test]
     fn deepseek_gets_the_field_even_when_another_model_wrote_the_reply() {
         let mut message = json!({ "role": "assistant" });
-        give_back(&mut message, None, "deepseek-v4-pro");
+        give_back(&mut message, None, "deepseek-v4-pro", &Compat::for_chat("x", ""));
         assert_eq!(message["reasoning_content"], "");
         let mut other = json!({ "role": "assistant" });
-        give_back(&mut other, None, "gpt-5.6");
+        give_back(&mut other, None, "gpt-5.6", &Compat::for_chat("x", ""));
         assert!(other.get("reasoning_content").is_none());
+    }
+
+    #[test]
+    fn reasoning_alias_is_read_once_and_replayed_as_reasoning_content() {
+        let mut reasoning = ChatReasoning::default();
+        for delta in [
+            json!({ "reasoning": "Check " }),
+            json!({ "reasoning_content": "it.", "reasoning": "it." }),
+            json!({ "reasoning": "Ok" }),
+        ] {
+            reasoning.read(&delta);
+        }
+        let kept = reasoning.kept();
+        let mut message = json!({ "role": "assistant", "content": "Done." });
+        give_back(
+            &mut message,
+            kept.as_ref(),
+            "opencode-go-model",
+            &Compat::for_chat("opencode-go", ""),
+        );
+        assert_eq!(message["reasoning_content"], "Check it.Ok");
+        assert!(message.get("reasoning").is_none());
     }
 }

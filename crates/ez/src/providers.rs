@@ -134,6 +134,7 @@ pub(crate) fn connect(
         .flatten()
         .filter(|window| *window > 0);
     if let Some(window) = own_window.or(old_window) {
+        limits.context_window = Some(window);
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
     let adapter = adapter(&model.provider, address.as_deref(), format, env, key).map_err(|mut error| {

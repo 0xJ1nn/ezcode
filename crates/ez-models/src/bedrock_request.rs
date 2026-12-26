@@ -64,6 +64,9 @@ pub fn bedrock_body(request: &Request) -> Value {
         }
     }
     let mut body = json!({ "messages": messages });
+    if let Some(max) = request.limits.max_output {
+        body["inferenceConfig"] = json!({ "maxTokens": max });
+    }
     if !system.is_empty() {
         body["system"] = Value::Array(system);
     }
@@ -83,10 +86,10 @@ pub fn bedrock_body(request: &Request) -> Value {
             .collect();
         body["toolConfig"] = json!({ "tools": tools });
     }
-    if request.model.id.contains("claude") {
+    if request.model.id.to_ascii_lowercase().contains("claude") {
         mark_cached(&mut body);
         let mut fields = json!({});
-        add_thinking(&mut fields, request.thinking());
+        add_thinking(&mut fields, request.thinking(), &request.model.id);
         if fields["thinking"].is_object() {
             body["additionalModelRequestFields"] = fields;
         }

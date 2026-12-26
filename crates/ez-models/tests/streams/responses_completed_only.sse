@@ -1,0 +1,3 @@
+event: response.completed
+data: {"response":{"output":[{"type":"reasoning","id":"rs_2","content":[{"type":"reasoning_text","text":"Think"}],"encrypted_content":"enc-2"},{"type":"message","id":"msg_2","role":"assistant","content":[{"type":"output_text","text":"Answer."}]},{"type":"function_call","id":"fc_2","call_id":"call_2","name":"search","arguments":"{\"query\":\"x\"}"}],"usage":{"input_tokens":20,"output_tokens":7}}}
+

@@ -60,10 +60,10 @@ fn an_image_goes_to_each_provider_with_the_message_it_belongs_to() {
     );
     assert_eq!(
         responses_body(&request)["input"],
-        json!([
-            { "role": "user", "content": text },
-            { "role": "user", "content": [{ "type": "input_image", "image_url": "data:image/png;base64,iVBO" }] },
-        ])
+        json!([{ "role": "user", "content": [
+            { "type": "input_text", "text": text },
+            { "type": "input_image", "image_url": "data:image/png;base64,iVBO" },
+        ] }])
     );
 }
 

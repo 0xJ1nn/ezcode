@@ -1,0 +1,12 @@
+event: response.reasoning_text.delta
+data: {"delta":"Check "}
+
+event: response.reasoning_summary_text.delta
+data: {"delta":"it."}
+
+event: response.output_text.delta
+data: {"delta":"Done."}
+
+event: response.completed
+data: {"response":{"output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"Check it."}],"encrypted_content":"enc"},{"type":"message","id":"msg_1","role":"assistant","content":[{"type":"output_text","text":"Done."}]},{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\":\"a.rs\"}"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
