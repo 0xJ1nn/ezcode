@@ -1,0 +1,136 @@
+/// Shared header bar and hint line matching the design board.
+namespace ez.tui.screens
+
+/// Returns the active braille spinner glyph or a quiet dot when motion is off.
+pub fn spin_glyph(state: ez.tui.store.AppState) -> str {
+    ez.tui.kit.spin_glyph(state.motion, state.tick_ms)
+}
+
+/// The header of a session: the same row, with a button for the side panel at each end.
+pub fn draw_session_header(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, shown: (bool, bool), pal: ez.tui.theme.Palette) {
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x + 3, y: area.y, w: area.w.saturating_sub(6), h: area.h }
+    ground(mut s, area, pal)
+    draw_words(mut s, inner, mut state, pal)
+    let right: u64 = area.x + area.w.saturating_sub(2)
+    let _ = ez.tui.kit.put_str(mut s, area.x + 1, area.y, 1, "◧", if shown.0 { pal.ink() } else { pal.line() })
+    let _ = ez.tui.kit.put_str(mut s, right, area.y, 1, "◨", if shown.1 { pal.ink() } else { pal.line() })
+    state.add_hit(ez.tui.kit.Rect { x: area.x, y: area.y, w: 3, h: 1 }, "side:left")
+    state.add_hit(ez.tui.kit.Rect { x: inner.x + inner.w, y: area.y, w: 3, h: 1 }, "side:right")
+}
+
+/// Renders the single-row top header.
+pub fn draw_header(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    ground(mut s, area, pal)
+    draw_words(mut s, area, mut state, pal)
+}
+
+priv fn ground(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, pal: ez.tui.theme.Palette) {
+    let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: 1 }
+    ez.tui.kit.fill(mut s, row, pal.canvas())
+    ez.tui.kit.wash(mut s, row, (.Acc, 0.2), (.Vio, 0.07), pal)
+}
+
+priv fn draw_words(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let tier: ez.tui.layout.SizeTier = ez.tui.layout.SizeTier.resolve(area.w, state.layout_mode)
+    let running: bool = state.view.member_state is .Thinking || state.view.member_state is .Tool
+    let x: u64 = area.x + 1
+    let logo_start: u64 = x
+    let x: u64 = if pal.is_lit() {
+        ez.tui.kit.put_str(mut s, x, area.y, 5, " ›ez ", pal.acc_rev().bold())
+    } else {
+        let x: u64 = ez.tui.kit.put_str(mut s, x, area.y, 2, "›", pal.acc_bold())
+        ez.tui.kit.put_str(mut s, x, area.y, 2, "ez", pal.ink_bold())
+    }
+    let x: u64 = ez.tui.kit.put_str(mut s, x, area.y, 1, if running { "▌" } else { " " }, pal.acc())
+    state.add_hit(ez.tui.kit.Rect { x: logo_start, y: area.y, w: x.saturating_sub(logo_start), h: 1 }, "header:logo")
+    let x: u64 = x + 1
+    let folder: str = if tier is .Narrow { short_folder(state.view.cwd.clone()) } else { state.view.cwd.clone() }
+    let fx: u64 = x
+    let x: u64 = ez.tui.kit.put_str(mut s, x, area.y, ez.tui.prompt.wrap.cells(folder.clone()), folder, pal.text())
+    state.add_hit(ez.tui.kit.Rect { x: fx, y: area.y, w: x.saturating_sub(fx), h: 1 }, "header:folder")
+    let x: u64 = x + 1
+    match state.view.branch {
+        .Some(branch) => { let _ = ez.tui.kit.put_str(mut s, x, area.y, ez.tui.prompt.wrap.cells(branch.clone()), branch, pal.vio()) },
+        .None => {},
+    }
+    draw_right(mut s, area, mut state, pal)
+}
+
+priv fn draw_right(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let error_label: str = " ✗ error "
+    let has_error: bool = match state.view.transcript.len() {
+        0 => false,
+        n => match state.view.transcript[n - 1] { .Error { .. } => true, _ => false },
+    }
+    let needs: u64 = 0
+    for open in state.sessions_open() { if open.needs_you() { needs += 1 } }
+    let needs_label: Option<str> = if needs > 0 {
+        let word: str = if needs > 1 { "need you" } else { "needs you" }
+        let text: str = " ● "
+        text.push_u64(needs)
+        text.push(" ")
+        text.push(word)
+        text.push(" ")
+        .Some(text)
+    } else { .None }
+    let error_w: u64 = if has_error { ez.tui.prompt.wrap.cells(error_label.clone()) } else { 0 }
+    let gap_w: u64 = if has_error { 1 } else { 0 }
+    let needs_w: u64 = match needs_label { .Some(l) => ez.tui.prompt.wrap.cells(l), .None => 0 }
+    let right: Vec<ez.tui.kit.Seg> = Vec.new()
+    if has_error {
+        right.push(ez.tui.kit.sg(error_label, pal.err().bold().with_bg(pal.tint(.Err))))
+        right.push(ez.tui.kit.sg(" ", pal.text()))
+    }
+    match needs_label {
+        .Some(label) => right.push(ez.tui.kit.sg(label, pal.acc_rev().bold())),
+        .None => {},
+    }
+    let end: u64 = area.x + area.w
+    ez.tui.kit.put_right(mut s, end, area.y, right)
+    let x: u64 = end.saturating_sub(error_w + gap_w + needs_w)
+    if has_error {
+        let target: str = if state.view.key_error { "models:login" } else { "key:latest" }
+        state.add_hit(ez.tui.kit.Rect { x, y: area.y, w: error_w, h: 1 }, target)
+        x = x.saturating_add(error_w).saturating_add(gap_w)
+    }
+    if needs > 0 { state.add_hit(ez.tui.kit.Rect { x, y: area.y, w: needs_w, h: 1 }, "header:needs") }
+}
+
+/// Renders at most three hint keys and a clickable `? help` on the right.
+pub fn draw_keys(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, items: Vec<(str, str, str)>, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let y: u64 = area.y + area.h.saturating_sub(1)
+    let ground_rec: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y, w: area.w, h: 1 }
+    ez.tui.kit.fill(mut s, ground_rec, pal.canvas())
+    ez.tui.kit.wash(mut s, ground_rec, (.Acc, 0.14), (.Vio, 0.06), pal)
+    let keys_target: str = match ez.tui.commands.find_slash("/keys") {
+        .Some(spec) => spec.click_target.clone(),
+        .None => "key:keys",
+    }
+    let right_end: u64 = area.x + area.w.saturating_sub(1)
+    let right_start: u64 = right_end.saturating_sub(6)
+    let _ = ez.tui.kit.put_segs(mut s, right_start, y, 6, [ez.tui.kit.sg("?", pal.ink_bold()), ez.tui.kit.sg(" help", pal.dim())])
+    state.add_hit(ez.tui.kit.Rect { x: right_start, y, w: 6, h: 1 }, keys_target)
+    let narrow: bool = area.w < 100
+    let x: u64 = area.x + 1
+    let shown: u64 = 0
+    for item in items {
+        if shown >= 3 || item.0.is_empty() { continue }
+        let short: str = if item.1 == "commands" && narrow { "cmds" } else if item.1 == "all sessions" && narrow { "all" } else { item.1.clone() }
+        let width: u64 = ez.tui.prompt.wrap.cells(item.0.clone()) + 3 + ez.tui.prompt.wrap.cells(short.clone())
+        if x.saturating_add(width) >= right_start { break }
+        let start: u64 = x
+        let after_key: u64 = ez.tui.kit.keycap(mut s, x, y, item.0.clone(), pal)
+        let end: u64 = ez.tui.kit.put_str(mut s, after_key + 1, y, ez.tui.prompt.wrap.cells(short.clone()), short, pal.dim())
+        state.add_hit(ez.tui.kit.Rect { x: start, y, w: end.saturating_sub(start), h: 1 }, item.2.clone())
+        x = end.saturating_add(2)
+        shown += 1
+    }
+}
+
+priv fn short_folder(cwd: str) -> str {
+    let start: u64 = 0
+    for i in 0..cwd.len() {
+        if cwd.byte(i) == '/' { start = i + 1 }
+    }
+    if start < cwd.len() { cwd[start..cwd.len()].clone() } else { cwd }
+}

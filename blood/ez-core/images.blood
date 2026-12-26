@@ -1,0 +1,122 @@
+/// Images in a message: at-sign and the path of the file.
+namespace ez.core
+
+/// File extensions that name an image.
+priv const IMAGE_KINDS: [str; 5] = ["png", "jpg", "jpeg", "gif", "webp"]
+
+/// Whether a path has the name of an image file.
+pub fn is_image(path: str) -> bool {
+    let name = path.clone()
+    match text_rfind(path.clone(), "/") {
+        .Some(at) => name = path[at + 1u64..path.len()].clone(),
+        .None => {}
+    }
+    let dot = text_rfind(name.clone(), ".")
+    let Some(at) = dot else { return false }
+    if at == 0u64 { return false }
+    let kind = lower_ascii(name[at + 1u64..name.len()].clone())
+    for known in IMAGE_KINDS { if kind == known { return true } }
+    false
+}
+
+/// How a message names a file. A space in the path gets a backslash, as in a shell.
+pub fn mention(path: str) -> str {
+    let out = "@"
+    for c: u32 in path.chars() {
+        if char_is_whitespace(c) || c == 92u32 { out.push("\\") }
+        out.push(std.text.from_scalar(c))
+    }
+    out
+}
+
+/// Splits text where it has a space without a backslash, and takes the backslashes out.
+pub fn words(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let current = ""
+    let chars = CharCursor.new(text)
+    while true {
+        let next = cursor_take(mut chars)
+        let Some(ch) = next else { break }
+        if char_is_whitespace(ch) {
+            if !current.is_empty() { out.push(current.clone()); current = "" }
+            continue
+        }
+        if ch == 92u32 {
+            match cursor_take(mut chars) {
+                .Some(escaped) => current.push(std.text.from_scalar(escaped)),
+                .None => {}
+            }
+            continue
+        }
+        current.push(std.text.from_scalar(ch))
+    }
+    if !current.is_empty() { out.push(current.clone()) }
+    out
+}
+
+priv fn mentioned(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for word in words(text.clone()) {
+        if !word.starts_with("@") { continue }
+        let path = word[1u64..word.len()].clone()
+        let end = path.len()
+        while end > 0u64 {
+            let start = path.floor_char_boundary(end - 1u64)
+            let ch = std.text.decode_char(path.clone(), start)
+            let scalar = ch.c
+            if scalar == 46u32 || scalar == 44u32 || scalar == 59u32 || scalar == 58u32 || scalar == 33u32 || scalar == 63u32 || scalar == 41u32 {
+                end = start
+            } else { break }
+        }
+        let trimmed = path[0u64..end].clone()
+        if is_image(trimmed.clone()) { out.push(trimmed.clone()) }
+    }
+    out
+}
+
+/// Reads the images a message names. A name without an image behind it stays a word of the message.
+pub fn attached(text: str, cwd: str) -> Vec<ez.protocol.Image> needs { std.sys.Fs } {
+    let images: Vec<ez.protocol.Image> = Vec.new()
+    for path in mentioned(text.clone()) {
+        let full = if path.starts_with("/") { path.clone() } else { std.path.join(cwd.clone(), path.clone()) }
+        let bytes = try { std.sys.Fs.read(full.clone())? } catch { std.sys.IoError { .. } => continue }
+        match ez.models.image_from_bytes(bytes.view_of()) {
+            .Some(image) => images.push(image.clone()),
+            .None => {}
+        }
+    }
+    images
+}
+
+/// The conversation as a model with these limits can take it: a note stands for an image it cannot.
+pub fn readable(messages: [ez.models.Message], limits: ez.models.Limits) -> Vec<ez.models.Message> {
+    let out: Vec<ez.models.Message> = Vec.new()
+    for message in messages {
+        match message.clone() {
+            .Image(image) => match image_refusal(image.clone(), limits.clone()) {
+                .Some(reason) => out.push(ez.models.Message.User {
+                    text: "(The image was not sent to you: $reason. Tell the user.)",
+                }),
+                .None => out.push(ez.models.Message.Image(image.clone())),
+            },
+            .System { .. } | .User { .. } | .Model { .. } | .Tool { .. } => out.push(message.clone()),
+        }
+    }
+    out
+}
+
+priv fn image_refusal(image: ez.protocol.Image, limits: ez.models.Limits) -> Option<str> {
+    if limits.reads_images == Option.Some(false) { return Option.Some("this model cannot read images") }
+    for refused in limits.refused_images.clone() {
+        if refused == image.media_type { return Option.Some("this provider does not accept ${image.media_type.name()}") }
+    }
+    let size = image.data.len()
+    match limits.max_image {
+        .Some(most) if size > most => {
+            let mb = (size + 999_999u64) / 1_000_000u64
+            let accepts = most / 1_000_000u64
+            Option.Some("it is $mb MB in base64 and this provider accepts $accepts MB")
+        },
+        _ => Option.None,
+    }
+}

@@ -1,0 +1,78 @@
+/// Tests for the markdown block parser.
+namespace ez.tui.tests
+
+priv fn line_list(lines: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in lines { out.push(line.clone()) }
+    out
+}
+
+priv fn list_item(depth: u64, marker: str, text: [str]) -> ez.tui.markdown.MdBlock {
+    ez.tui.markdown.MdBlock.Item { depth, marker: marker.clone(), lines: line_list(text) }
+}
+
+test "markdown line breaks stay and blank lines part paragraphs" {
+    let expected: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Paragraph { lines: line_list(["1 one", "two"]) },
+        ez.tui.markdown.MdBlock.Paragraph { lines: line_list(["three"]) },
+    ]
+    assert ez.tui.markdown.parse("1 one\ntwo\n\nthree") == expected
+}
+
+test "markdown lists nest count and carry on" {
+    let input = "- a\n  more\n  - [x] b\n    1. c\n- [ ] d\n12) e"
+    let expected: Vec<ez.tui.markdown.MdBlock> = [
+        list_item(0, "•", ["a", "more"]),
+        list_item(1, "✓", ["b"]),
+        list_item(2, "1.", ["c"]),
+        list_item(0, "○", ["d"]),
+        list_item(0, "12.", ["e"]),
+    ]
+    assert ez.tui.markdown.parse(input) == expected
+}
+
+test "markdown headings rules and quotes" {
+    let input = "## Fixes ##\n#hashtag\n---\n> one\n> two"
+    let expected: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Heading { level: 2, text: "Fixes" },
+        ez.tui.markdown.MdBlock.Paragraph { lines: line_list(["#hashtag"]) },
+        ez.tui.markdown.MdBlock.Rule,
+        ez.tui.markdown.MdBlock.Quote { lines: line_list(["one", "two"]) },
+    ]
+    assert ez.tui.markdown.parse(input) == expected
+}
+
+test "a fence ends only at its own kind or with the text" {
+    let input = "````md\n```\n- x\n````\nafter"
+    let expected: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Code { title: "md", lines: line_list(["```", "- x"]) },
+        ez.tui.markdown.MdBlock.Paragraph { lines: line_list(["after"]) },
+    ]
+    assert ez.tui.markdown.parse(input) == expected
+    let unclosed: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Code { title: "rust", lines: line_list(["let a = 1;"]) },
+    ]
+    assert ez.tui.markdown.parse("```rust\nlet a = 1;") == unclosed
+    let indented: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Code { title: "code", lines: line_list(["a", "  b"]) },
+    ]
+    assert ez.tui.markdown.parse("  ```\n  a\n    b\n  ```") == indented
+}
+
+test "markdown tables keep every cell" {
+    let input = "| a | b |\n|---|:-:|\n| 1 | `x|y` |\n| 2 |\n| 3 | 4 | 5 |\n\nend"
+    let rows: Vec<Vec<str>> = [
+        line_list(["1", "`x|y`"]),
+        line_list(["2", ""]),
+        line_list(["3", "4 | 5"]),
+    ]
+    let expected: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Table { head: line_list(["a", "b"]), rows },
+        ez.tui.markdown.MdBlock.Paragraph { lines: line_list(["end"]) },
+    ]
+    assert ez.tui.markdown.parse(input) == expected
+    let plain: Vec<ez.tui.markdown.MdBlock> = [
+        ez.tui.markdown.MdBlock.Paragraph { lines: line_list(["a | b"]) },
+    ]
+    assert ez.tui.markdown.parse("a | b") == plain
+}

@@ -1,0 +1,41 @@
+/// The event bus: every session state change, to every reader, in order.
+namespace ez.core
+
+/// Publishes ez-protocol events to all attached surfaces.
+pub struct EventBus {
+    sinks: Vec<std.sync.Sink<ez.protocol.Event>> = []
+    pub seen: Vec<ez.protocol.Event> = []
+}
+
+/// A new bus with no readers.
+pub fn EventBus.new() -> EventBus {
+    EventBus {}
+}
+
+/// Adds a reader with a queue of its own, which holds every event published from now on.
+pub fn EventBus.subscribe(mut bus: EventBus) -> std.sync.Channel<ez.protocol.Event> {
+    let channel: std.sync.Channel<ez.protocol.Event> = std.sync.Channel.unbounded<ez.protocol.Event>()
+    let sink = channel.sink()
+    bus.sinks.push(sink)
+    channel
+}
+
+/// Passes one event to every reader still listening.
+pub fn EventBus.publish(mut bus: EventBus, event: ez.protocol.Event) {
+    bus.seen.push(event.clone())
+    for sink in bus.sinks {
+        let _ = sink.try_send(event.clone())
+    }
+}
+
+/// Releases the bus's sender handles.
+pub fn EventBus.close(move bus: EventBus) {
+    for sink in move bus.sinks {
+        std.sync.Sink.release(move sink)
+    }
+}
+
+/// Every event published so far, oldest first.
+pub fn EventBus.events(bus: EventBus) -> Vec<ez.protocol.Event> {
+    bus.seen.clone()
+}

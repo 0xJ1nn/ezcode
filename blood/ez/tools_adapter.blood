@@ -1,0 +1,31 @@
+/// Connects `ez-tools` implementations and skills to `ez-core`'s ToolExecutor.
+namespace ez.tools_adapter
+
+/// Built-in tools plus the skill tool for one session's skills.
+pub layer Tools(skills: Vec<ez.skills.Skill>): ez.tools.ToolExecutor
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, http.Client }
+{
+    fn specs() -> Vec<ez.tools.ToolSpec> {
+        let out: Vec<ez.tools.ToolSpec> = Vec.new()
+        provide { ez.tools.ToolExecutor.Default } {
+            for spec in ez.tools.ToolExecutor.specs() { out.push(spec.clone()) }
+        }
+        if skills.len() > 0u64 {
+            out.push(ez.tools.ToolSpec {
+                name: ez.skills.SkillTool.name(),
+                description: ez.skills.SkillTool.description(),
+                input_schema: ez.skills.SkillTool.input_schema(),
+            })
+        }
+        out
+    }
+
+    fn execute(name: str, input: std.json.Value, ctx: ez.tools.Context) -> ez.protocol.ToolResult {
+        if name == ez.skills.SkillTool.name() {
+            return ez.skills.SkillTool.new(skills.clone()).run(input.clone(), ctx)
+        }
+        provide { ez.tools.ToolExecutor.Default } {
+            ez.tools.ToolExecutor.execute(name.clone(), input.clone(), ctx)
+        }
+    }
+}

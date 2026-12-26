@@ -1,0 +1,63 @@
+/// The command help text from the Rust build.
+namespace ez.help
+
+/// Prints concise usage help.
+pub fn help_text() -> str {
+    "ez — open-source AI coding CLI built in Blood\n\nUsage:\n  ez [options]                        Open the full-screen terminal UI\n  ez -p [options] [--] [prompt...]    Run one turn headlessly and print text\n  ez --json [options] [--] [prompt...]\n                                      Run one turn headlessly and stream JSONL events\n  ez doctor                           Check terminal, config, keychain, and tools\n  ez setup                            Open setup\n  ez import [--dry-run] [--yes]       Import slash commands of other coding tools, or list them\n  ez update                           Install the newest release\n  ez server [stop|run]                 Show the background server's status, stop it, or start it\n  ez schema                           Print the config.jsonc JSON Schema\n\n  A prompt is the positional words joined by spaces, or standard input when no\n  words are given and standard input is not a terminal. Use -- before a prompt\n  that starts with a hyphen. Value options also accept --option=value.\n\nOptions:\n  -p, --print                         Print one headless reply as text\n  --json                              Stream one headless turn as JSONL events\n  -m, --model <provider/id|id>        Override model; a bare id keeps the configured provider\n  --base-url <url>                    Address for this run's model provider\n  --key-env <NAME>                    Environment variable that holds this run's key\n  --mode <ask|build|auto|bypass>      Override permission mode\n  --effort <off|low|medium|high|xhigh|max>\n                                      How hard the model thinks (medium unless changed)\n  --layout <auto|compact|wide>        Override adaptive layout\n  --look <void|paper|mono|term16>     Override colour look\n  --motion <full|calm|off>            Override loader motion\n  -r, --resume <session-id>           Resume an earlier session\n  --no-session                        Do not save this headless session\n  --no-mouse                          Disable terminal mouse capture\n  -y, --yes                           Allow trusted actions once in headless mode and import\n  -V, --version                       Print version\n  -h, --help                          Print this help\n"
+}
+
+/// Help for `ez doctor`.
+pub fn help_doctor() -> str {
+    "Usage:\n  ez doctor\n\nCheck terminal, config, keychain, git, and provider keys. Exits 1 if any row fails.\n"
+}
+
+/// Help for `ez setup`.
+pub fn help_setup() -> str {
+    "Usage:\n  ez setup [options]\n\nOpen the guided setup screen at its first step. The steps are Provider, Model, Look, Permissions, Motion and Ready. Needs a terminal.\n"
+}
+
+/// Help for `ez import`.
+pub fn help_import() -> str {
+    "Usage:\n  ez import [--dry-run] [--yes]\n\nBring slash commands from Claude Code, Codex, opencode and Cursor over as ez skills.\n--dry-run lists them without writing; --yes imports without asking.\n"
+}
+
+/// Help for `ez update`.
+pub fn help_update() -> str {
+    "Usage:\n  ez update\n\nInstall the newest release in place of the running program.\n"
+}
+
+/// Help for `ez server`.
+pub fn help_server() -> str {
+    "Usage:\n  ez server [stop|run]\n\nShow the background server's status, stop it, or run it in the foreground.\n"
+}
+
+/// Help for `ez schema`.
+pub fn help_schema() -> str {
+    "Usage:\n  ez schema\n\nPrint the JSON Schema for config.jsonc.\n"
+}
+
+/// The help text for a chosen action.
+pub fn for_action(action: ez.args.CliAction) -> str {
+    match action {
+        .Doctor => help_doctor(),
+        .Setup => help_setup(),
+        .Import { .. } => help_import(),
+        .Update => help_update(),
+        .Server(_) => help_server(),
+        .Schema => help_schema(),
+        .Tui | .Version | .Help(_) | .Print(_) | .Json(_) => help_text(),
+    }
+}
+
+/// The subcommand name shown in error messages.
+pub fn action_name(action: ez.args.CliAction) -> str {
+    match action {
+        .Doctor => "doctor",
+        .Setup => "setup",
+        .Import { .. } => "import",
+        .Update => "update",
+        .Server(_) => "server",
+        .Schema => "schema",
+        .Tui | .Version | .Help(_) | .Print(_) | .Json(_) => "",
+    }
+}

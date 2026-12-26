@@ -1,0 +1,133 @@
+/// One tool call: decide, ask or check, run, and keep what it changed.
+namespace ez.core
+
+priv enum Verdict {
+    Run { fenced: bool }
+    Refused { why: str }
+}
+
+/// Checks permission, runs one tool call, and records what it changed.
+pub fn Session.run_tool(mut session: Session, call: ez.models.ToolCall, cancel: std.tasks.CancelToken) -> ez.protocol.ToolResult
+    needs { ez.models.Provider, ez.tools.ToolExecutor, ApprovalGate, std.sys.Fs, std.sys.Env, std.sys.Process, std.tasks.Tasks }
+{
+    if ez.models.field_value(call.input.clone(), ez.models.UNREADABLE) is .Some(_) {
+        return refused("the arguments for ${call.name} are not a JSON object; send the call again")
+    }
+    let fenced = match session.decide(call.clone(), cancel.clone()) {
+        .Run { fenced } => fenced,
+        .Refused { why } => return refused(why.clone()),
+    }
+    let tracked: Option<str> = if call.name == "edit" || call.name == "write" {
+        match tracked_file(session.cwd.clone(), call.input.clone()) {
+            .Some(path) => {
+                let key = normal_key(path.clone())
+                session.checkpoints.record_before(key.clone())
+                Option.Some(key.clone())
+            },
+            .None => Option.None,
+        }
+    } else { Option.None }
+    let neighbours = session.neighbours.share()
+    let editing: Option<RunningEdit> = match tracked.clone() {
+        .Some(path) => Option.Some(neighbours.edit(path.clone())),
+        .None => Option.None,
+    }
+    let command_run: Option<RunningCommand> = if call.name == "shell" { session.begin_command() } else { Option.None }
+    let place = session.place(move cancel.clone(), fenced, move SiteDesk.closed())
+    let context = place.context()
+    let result = ez.tools.ToolExecutor.execute(call.name.clone(), call.input.clone(), context)
+    match editing {
+        .Some(edit) => edit.finish(),
+        .None => {}
+    }
+    neighbours.close()
+    session.note_changes(move command_run)
+    if call.name == "web" { session.read_a_page = true }
+    match tracked {
+        .Some(path) => {
+            session.checkpoints.record_after(path.clone())
+            session.emit_files()
+        },
+        .None => {}
+    }
+    result
+}
+
+priv fn Session.decide(mut session: Session, call: ez.models.ToolCall, cancel: std.tasks.CancelToken) -> Verdict
+    needs { ez.models.Provider, ApprovalGate, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+{
+    while true {
+        let rules = session.controls.rules()
+        let check = CallCheck {
+            name: call.name.clone(),
+            input: call.input.clone(),
+            cwd: session.cwd.clone(),
+            untrusted: session.read_a_page,
+            sandbox: rules.sandbox && ez.sandbox.is_available(),
+        }
+        let decision = check_permission(rules.clone(), check)
+        match session.settle(decision, cancel.clone()) {
+            .Some(verdict) => return verdict,
+            .None => {}
+        }
+    }
+    Verdict.Refused { why: STOPPED.clone() }
+}
+
+priv fn Session.settle(mut session: Session, decision: Decision, cancel: std.tasks.CancelToken) -> Option<Verdict>
+    needs { ez.models.Provider, ApprovalGate, std.sys.Fs, std.tasks.Tasks }
+{
+    match decision {
+        .Allow => Option.Some(Verdict.Run { fenced: false }),
+        .Fenced => Option.Some(Verdict.Run { fenced: true }),
+        .Deny { reason } => Option.Some(Verdict.Refused { why: reason.clone() }),
+        .Check(question) => {
+            match session.check(question.clone(), cancel.clone()) {
+                .Ok(_) => Option.Some(Verdict.Run { fenced: false }),
+                .Err(why) => Option.Some(Verdict.Refused { why: why.clone() }),
+            }
+        },
+        .Ask(question) => {
+            if session.controls.always_allows(question.clone()) {
+                Option.Some(Verdict.Run { fenced: false })
+            } else {
+                session.ask_user(question.clone(), cancel.clone())
+            }
+        },
+    }
+}
+
+priv fn Session.ask_user(mut session: Session, question: Question, cancel: std.tasks.CancelToken) -> Option<Verdict>
+    needs { ApprovalGate, std.sys.Fs, std.tasks.Tasks }
+{
+    let asks = ApprovalGate.asks_user()
+    if asks { session.emit_status(ez.protocol.MemberState.NeedsYou) }
+    if cancel.is_cancelled() {
+        return Option.Some(Verdict.Refused { why: STOPPED.clone() })
+    }
+    let reply = ApprovalGate.approve(question.clone())
+    if asks { session.emit_status(ez.protocol.MemberState.Tool) }
+    match reply {
+        .Recheck => Option.None,
+        .AllowOnce => Option.Some(Verdict.Run { fenced: false }),
+        .AllowAlways => if !question.untrusted {
+            session.controls.always_allow(question.clone())
+            Option.Some(Verdict.Run { fenced: false })
+        } else {
+            Option.Some(Verdict.Refused { why: ApprovalGate.denial(question.target.clone()) })
+        },
+        .Deny => Option.Some(Verdict.Refused { why: ApprovalGate.denial(question.target.clone()) }),
+        .Reply { text } => Option.Some(Verdict.Refused { why: "not run; the user said: $text" }),
+    }
+}
+
+priv fn tracked_file(cwd: str, input: std.json.Value) -> Option<str> needs { std.sys.Fs } {
+    let rel = match ez.models.field_str(input, "path") { .Some(path) => path.clone(), .None => return Option.None }
+    let root: Option<str> = try { Option.Some(std.sys.Fs.resolve(cwd.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    let Some(root_path) = root else { return Option.None }
+    let real = real_path_of(cwd.clone(), rel.clone())?
+    let resolved = normal_key(real.clone())
+    let prefix = root_path.clone()
+    prefix.push("/")
+    if resolved == root_path || resolved.starts_with(prefix.clone()) { Option.Some(resolved.clone()) } else { Option.None }
+}

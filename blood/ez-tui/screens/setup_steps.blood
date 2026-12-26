@@ -1,0 +1,140 @@
+/// What each step of the five-step setup has to pick from.
+namespace ez.tui.screens
+
+priv const APART: u64 = 9
+
+priv fn about_look(look: ez.core.Look) -> str {
+    match look {
+        .Void => "the default",
+        .Paper => "the same on white",
+        .Mono => "colour only on the marks",
+        .Term16 => "your terminal's own palette",
+    }
+}
+
+/// The looks step, with a sample turn underneath when there is room.
+pub fn draw_setup_look(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let choices: Vec<(str, str)> = Vec.new()
+    for look in ez.tui.store.SETUP_LOOKS { choices.push((ez.tui.theme.look_label(look), about_look(look))) }
+    draw_setup_choices(mut s, area, choices.view_of(), 14, mut state, pal)
+    if area.h < 12 { return }
+    let _ = ez.tui.kit.put_segs(mut s, area.x, area.y + 9, area.w, [ez.tui.kit.sg("› ", pal.acc_bold()), ez.tui.kit.sg("add billing webhooks", pal.ink())])
+    let _ = ez.tui.kit.put_segs(mut s, area.x, area.y + 10, area.w, [
+        ez.tui.kit.sg("● ", pal.acc()),
+        ez.tui.kit.sg("edit ", pal.ink_bold()),
+        ez.tui.kit.sg("billing/webhooks.ts", pal.cyan()),
+        ez.tui.kit.sg("  +18", pal.ok()),
+        ez.tui.kit.sg(" −4", pal.err()),
+    ])
+}
+
+/// The permissions step.
+pub fn draw_setup_permissions(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let choices: Vec<(str, str)> = Vec.new()
+    for mode in state.setup_modes() { choices.push((mode.name, mode.note)) }
+    draw_setup_choices(mut s, area, choices.view_of(), 8, mut state, pal)
+}
+
+priv fn draw_setup_choices(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, choices: [(str, str)], column: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    if choices.len() == 0 { return }
+    state.selected = std.num.min(state.selected, choices.len() - 1)
+    let gap: u64 = if area.h >= choices.len() * 2 - 1 { 2 } else { 1 }
+    let y: u64 = area.y
+    for i in 0..choices.len() {
+        if y >= area.bottom() { break }
+        let picked: bool = i == state.selected
+        let left: Vec<ez.tui.kit.Seg> = [
+            ez.tui.kit.sg(if picked { "● " } else { "○ " }, if picked { pal.acc() } else { pal.line() }),
+            ez.tui.kit.sg(ez.tui.kit.pad(choices[i].0.clone(), column), if picked { pal.ink_bold() } else { pal.text() }),
+            ez.tui.kit.sg(choices[i].1.clone(), pal.dim()),
+        ]
+        put_pick_row(mut s, ez.tui.kit.Rect { x: area.x, y, w: area.w, h: 1 }, left, [], picked, "setup:${i}", mut state, pal)
+        y += gap
+    }
+}
+
+/// The providers step: connected, popular, and expandable to all providers.
+pub fn draw_setup_provider_step(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let lines: Vec<ez.tui.store.PickLine> = state.pick_lines()
+    if !state.pick.all && state.query.is_empty() {
+        let kept: Vec<ez.tui.store.PickLine> = thinned(lines, area.h)
+        draw_pick_lines(mut s, area, kept.view_of(), "setup", mut state, pal)
+        return
+    }
+    let found: u64 = 0
+    for r in ez.tui.store.pick_rows(lines.view_of()) { if r is .Provider(_) { found += 1 } }
+    let note: str = if state.query.is_empty() { "${found} providers" } else { "${found} found" }
+    draw_pick_search(mut s, ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: 1 }, note, state, pal)
+    draw_pick_lines(mut s, below_area(area, 2), lines.view_of(), "setup", mut state, pal)
+}
+
+priv fn thinned(lines: Vec<ez.tui.store.PickLine>, height: u64) -> Vec<ez.tui.store.PickLine> {
+    let kept: Vec<ez.tui.store.PickLine> = Vec.new()
+    for line in lines {
+        if !(line is .Gap) || height.saturating_sub(kept.len()) > APART {
+            kept.push(line.clone())
+        }
+    }
+    kept
+}
+
+/// The models step for the chosen provider.
+pub fn draw_setup_model_step(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let lines: Vec<ez.tui.store.PickLine> = state.pick_lines()
+    let found: u64 = 0
+    for r in ez.tui.store.pick_rows(lines.view_of()) { if r is .Model(_) { found += 1 } }
+    let note: str = match state.pick.provider.clone() {
+        .Some(provider) if state.query.is_empty() => model_count(provider, state),
+        _ => "${found} found",
+    }
+    draw_pick_search(mut s, ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: 1 }, note, state, pal)
+    let list: ez.tui.kit.Rect = below_area(area, 2)
+    if found > 0 && list.h > 1 {
+        draw_pick_table_head(mut s, ez.tui.kit.Rect { x: list.x, y: list.y, w: list.w, h: 1 }, pal)
+        list = below_area(list, 1)
+    }
+    draw_pick_lines(mut s, list, lines.view_of(), "setup", mut state, pal)
+}
+
+priv fn below_area(area: ez.tui.kit.Rect, rows: u64) -> ez.tui.kit.Rect {
+    let take: u64 = std.num.min(rows, area.h)
+    ez.tui.kit.Rect { x: area.x, y: area.y + take, w: area.w, h: area.h - take }
+}
+
+/// The ready summary step.
+pub fn draw_setup_ready(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let model: ez.protocol.ModelId = state.view.model.clone()
+    let (provider, is_there): (str, bool) = if model.provider.is_empty() { ("none yet", false) }
+        else { (state.provider_title(model.provider.clone()), state.connected().contains(model.provider.clone())) }
+    let holds: str = match state.catalog.get(model.clone()) {
+        .Some(entry) => {
+            let sz: str = fmt_context(entry.context_window)
+            if sz.is_empty() { "" } else { "${sz} context" }
+        },
+        .None => if model.id.is_empty() { "pick one with /models" } else { "" },
+    }
+    let mode: ez.tui.ModeSpec = ez.tui.spec(state.default_mode)
+    let rows: [(bool, str, str, str); 4] = [
+        (true, "look", ez.tui.theme.look_label(state.look), ""),
+        (is_there, "provider", provider, if is_there { "connected" } else { "add one with /login" }),
+        (!model.id.is_empty(), "model", state.model_name(), holds),
+        (true, "permissions", mode.name, mode.note),
+    ]
+    let y: u64 = area.y
+    for row in rows {
+        if y >= area.bottom() { break }
+        let sign: ez.tui.kit.Seg = if row.0 { ez.tui.kit.sg("✓ ", pal.ok()) } else { ez.tui.kit.sg("○ ", pal.line()) }
+        let segs: Vec<ez.tui.kit.Seg> = [sign, ez.tui.kit.sg(ez.tui.kit.pad(row.1, 14), pal.dim()), ez.tui.kit.sg(row.2, pal.ink()), ez.tui.kit.sg("  ${row.3}", pal.dim())]
+        let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, segs)
+        y += 1
+    }
+    if area.h > 6 {
+        let _ = ez.tui.kit.put_segs(mut s, area.x, area.y + 6, area.w, [
+            ez.tui.kit.sg("Try  ", pal.dim()),
+            ez.tui.kit.sg("\"explain this repo\"", pal.ink()),
+            ez.tui.kit.sg("  or  ", pal.dim()),
+            ez.tui.kit.sg("/", pal.ink_bold()),
+            ez.tui.kit.sg(" for commands", pal.dim()),
+        ])
+    }
+}

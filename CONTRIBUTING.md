@@ -22,6 +22,10 @@ cargo xtask check
 
 `cargo xtask check` runs every gate CI runs. `lefthook` runs the fast checks before each commit.
 
+### Working on the Blood build
+
+The experimental port in [`blood/`](blood/README.md) runs on [Blood](https://github.com/anomalyco/blood), not Rust. Read [`blood/AGENTS.md`](blood/AGENTS.md) for its pinned compiler, build and test commands; the `check-blood` workflow runs its checks.
+
 ## Making a change
 
 1. Branch from `main`, named `type/issue-slug`: `fix/252-dialog-border`. Without write access, fork the repository and branch there.

@@ -1,0 +1,198 @@
+/// Builds JSON request bodies for the Anthropic Messages API with cache breakpoints.
+namespace ez.models
+
+/// How many turns of the user are marked.
+pub const CACHED_TURNS: u64 = 2
+/// The longest reply asked for when the catalog does not know the model.
+const ANTHROPIC_MAX_OUTPUT: u64 = 32_000
+
+/// Builds an Anthropic Messages JSON body with ephemeral cache breakpoints on tools, system and conversation.
+pub fn anthropic_body(request: Request) -> std.json.Value {
+    let system_blocks: Vec<std.json.Value> = Vec.new()
+    let messages: Vec<std.json.Value> = Vec.new()
+    for message in request.messages {
+        match message {
+            Message.System { text } => system_blocks.push(json_object([("type", json_string("text")), ("text", json_string(text.clone()))])),
+            Message.User { text } => add_turn(mut messages, "user", "content", [json_object([("type", json_string("text")), ("text", json_string(text.clone()))])]),
+            Message.Image(image) => {
+                let source = json_object([
+                    ("type", json_string("base64")),
+                    ("media_type", json_string(image_media_type(image.media_type))),
+                    ("data", json_string(image.data.clone())),
+                ])
+                add_turn(mut messages, "user", "content", [json_object([("type", json_string("image")), ("source", source)])])
+            },
+            Message.Model { text, calls, kept } => {
+                let kept_blocks = KeptReply.for_model(kept, request.model.clone())
+                match kept_blocks {
+                    .Some(.List { items }) => {
+                        let blocks: Vec<std.json.Value> = Vec.new()
+                        for item in items.view_of() { blocks.push(item.clone()) }
+                        add_turn(mut messages, "assistant", "content", blocks.view_of())
+                        continue
+                    },
+                    _ => {}
+                }
+                let content: Vec<std.json.Value> = Vec.new()
+                if !text.is_empty() { content.push(json_object([("type", json_string("text")), ("text", json_string(text.clone()))])) }
+                for call in calls {
+                    content.push(json_object([
+                        ("type", json_string("tool_use")),
+                        ("id", json_string(call.call_id.clone())),
+                        ("name", json_string(call.name.clone())),
+                        ("input", call.input.clone()),
+                    ]))
+                }
+                add_turn(mut messages, "assistant", "content", content.view_of())
+            },
+            Message.Tool { call_id, result } => {
+                let (content, is_error) = match result {
+                    ez.protocol.ToolResult.Ok { output } => match output {
+                        .Str { value } => (value.clone(), false),
+                        other => (std.json.encode(other), false),
+                    },
+                    ez.protocol.ToolResult.Error { message } => (message.clone(), true),
+                }
+                add_turn(mut messages, "user", "content", [json_object([
+                    ("type", json_string("tool_result")),
+                    ("tool_use_id", json_string(call_id.clone())),
+                    ("content", json_string(content)),
+                    ("is_error", json_bool(is_error)),
+                ])])
+            },
+        }
+    }
+    if system_blocks.len() > 0 {
+        let last = system_blocks[system_blocks.len() - 1].clone()
+        system_blocks[system_blocks.len() - 1] = add_field(last, "cache_control", json_object([("type", json_string("ephemeral"))]))
+    }
+    mark_history(mut messages)
+    let output = request.limits.max_output ?? ANTHROPIC_MAX_OUTPUT
+    let max_tokens = match request.limits.context_window {
+        .Some(window) => if window > 1 { std.num.min<u64>(output, window - 1) } else { output },
+        .None => output,
+    }
+    let body = json_object([
+        ("model", json_string(request.model.id.clone())),
+        ("max_tokens", json_u64(max_tokens)),
+        ("stream", json_bool(true)),
+        ("messages", json_vec_list(messages)),
+    ])
+    let out_fields: Vec<(str, std.json.Value)> = Vec.new()
+    out_fields.push(("model", json_string(request.model.id.clone())))
+    out_fields.push(("max_tokens", json_u64(max_tokens)))
+    out_fields.push(("stream", json_bool(true)))
+    out_fields.push(("messages", field_value(body, "messages") ?? json_list([])))
+    let fields_thinking = add_thinking(request.thinking(), request.model.id.clone())
+    for pair in fields_thinking { out_fields.push(pair.clone()) }
+    if system_blocks.len() > 0 { out_fields.push(("system", json_vec_list(system_blocks))) }
+    if request.tools.len() > 0 {
+        let tools: Vec<std.json.Value> = Vec.new()
+        for spec in request.tools {
+            tools.push(json_object([
+                ("name", json_string(spec.name.clone())),
+                ("description", json_string(spec.description.clone())),
+                ("input_schema", spec.input_schema.clone()),
+            ]))
+        }
+        let last = tools[tools.len() - 1].clone()
+        tools[tools.len() - 1] = add_field(last, "cache_control", json_object([("type", json_string("ephemeral"))]))
+        out_fields.push(("tools", json_vec_list(tools)))
+    }
+    json_object(out_fields.view_of())
+}
+
+fn add_turn(mut turns: Vec<std.json.Value>, role: str, key: str, parts: [std.json.Value]) {
+    if parts.len() == 0 { return }
+    if turns.len() > 0 {
+        let last = turns[turns.len() - 1].clone()
+        if field_str(last.clone(), "role") == Option.Some(role.clone()) {
+            let existing: Vec<std.json.Value> = Vec.new()
+            match field_value(last.clone(), key) {
+                .Some(.List { items }) => for item in items.view_of() { existing.push(item.clone()) },
+                _ => {},
+            }
+            // Rebuild the list with the new parts.
+            let combined: Vec<std.json.Value> = Vec.new()
+            for item in existing { combined.push(item.clone()) }
+            for part in parts { combined.push(part.clone()) }
+            let updated = replace_field(last, key, json_vec_list(combined))
+            turns[turns.len() - 1] = updated
+            return
+        }
+    }
+    turns.push(json_object([("role", json_string(role.clone())), (key.clone(), json_list(parts))]))
+}
+
+fn add_field(value: std.json.Value, key: str, item: std.json.Value) -> std.json.Value {
+    let fields: Vec<(str, std.json.Value)> = Vec.new()
+    match value {
+        .Object { keys, values } => {
+            for i in 0..keys.len() { fields.push((keys[i].clone(), values[i].clone())) }
+        },
+        _ => {},
+    }
+    fields.push((key.clone(), item.clone()))
+    json_object(fields.view_of())
+}
+
+fn replace_field(value: std.json.Value, key: str, item: std.json.Value) -> std.json.Value {
+    let fields: Vec<(str, std.json.Value)> = Vec.new()
+    match value {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                if keys[i] == key { fields.push((keys[i].clone(), item.clone())) }
+                else { fields.push((keys[i].clone(), values[i].clone())) }
+            }
+        },
+        _ => {},
+    }
+    json_object(fields.view_of())
+}
+
+fn mark_history(mut messages: Vec<std.json.Value>) {
+    let asked = 0u64
+    let i = messages.len()
+    while i > 0 && asked < CACHED_TURNS {
+        i -= 1
+        if field_str(messages[i].clone(), "role") == Option.Some("user") {
+            match field_value(messages[i].clone(), "content") {
+                .Some(.List { items }) => {
+                    if items.len() > 0 {
+                        let last = items[items.len() - 1].clone()
+                        if field_str(last.clone(), "text") != Option.Some("") {
+                            let updated = add_field(last, "cache_control", json_object([("type", json_string("ephemeral"))]))
+                            let parts: Vec<std.json.Value> = Vec.new()
+                            for k in 0..items.len() { parts.push(if k == items.len() - 1 { updated.clone() } else { items[k].clone() }) }
+                            messages[i] = replace_field(messages[i].clone(), "content", json_vec_list(parts))
+                        }
+                    }
+                },
+                _ => {}
+            }
+            asked += 1
+        }
+    }
+}
+
+/// Asks a Claude model to think, and to say what it thought.
+pub fn add_thinking(thinking: Thinking, model: str) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = Vec.new()
+    match thinking {
+        Thinking.Unsaid => {},
+        Thinking.Off => if !anthropic_requires_thinking(model.clone()) {
+            out.push(("thinking", json_object([("type", json_string("disabled"))])))
+        },
+        Thinking.On { level, budget } => {
+            match budget {
+                .Some(tokens) => out.push(("thinking", json_object([("type", json_string("enabled")), ("budget_tokens", json_u64(tokens))]))),
+                .None => out.push(("thinking", json_object([("type", json_string("adaptive")), ("display", json_string("summarized"))]))),
+            }
+            match level {
+                .Some(level) => out.push(("output_config", json_object([("effort", json_string(level.name()))]))),
+                .None => {},
+            }
+        },
+    }
+    out
+}

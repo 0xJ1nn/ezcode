@@ -1,0 +1,150 @@
+/// Tests for the command-line argument surface.
+namespace ez.tests
+
+priv fn parse(raw: [str]) -> ez.args.CliArgs needs { std.sys.Stdio } fails { ez.args.ParseError } {
+    ez.args.parse_args(raw)?
+}
+
+priv fn parse_error(raw: [str]) -> str needs { std.sys.Stdio } {
+    try { parse(raw)?; "" } catch { ez.args.ParseError.Message { text } => text }
+}
+
+test "flags and subcommands parse in any order" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        assert parse(["-p", "hello"])?.action == ez.args.CliAction.Print("hello")
+        assert parse(["hello", "-p"])?.action == ez.args.CliAction.Print("hello")
+        assert parse(["--print", "hi", "there"])?.action == ez.args.CliAction.Print("hi there")
+        assert parse(["--json", "--mode=build", "hi"])?.action == ez.args.CliAction.Json("hi")
+        assert parse(["--json", "-foo"])?.action == ez.args.CliAction.Json("-foo")
+        assert parse(["-p", "doctor"])?.action == ez.args.CliAction.Print("doctor")
+        assert parse(["-p", "update"])?.action == ez.args.CliAction.Print("update")
+        assert parse(["--json", "explain", "the", "schema", "and", "run", "doctor"])?.action == ez.args.CliAction.Json("explain the schema and run doctor")
+        assert parse(["-y", "import", "--dry-run"])?.action == ez.args.CliAction.Import { dry_run: true }
+        assert parse(["--mode", "ask", "doctor"])?.action == ez.args.CliAction.Doctor
+        assert parse(["doctor", "--help"])?.action == ez.args.CliAction.Help(ez.help.help_doctor())
+        assert parse(["-p", "--help"])?.action == ez.args.CliAction.Help(ez.help.help_text())
+        assert parse(["--json", "--version"])?.action == ez.args.CliAction.Version
+        assert parse(["server", "stop"])?.action == ez.args.CliAction.Server(.Stop)
+        let raw = ["--json", "--model=x/y", "--layout=wide", "-r", "id", "--no-session", "--", "--x"]
+        let parsed = parse(raw)?
+        assert parsed.action == ez.args.CliAction.Json("--x")
+        assert parsed.model == .Some("x/y")
+        assert parsed.layout == .Some(.Wide)
+        assert parsed.resume == .Some("id")
+        assert parsed.no_session
+    }
+}
+
+test "a run can name an address and the variable of its key" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        let parsed = parse(["-p", "--base-url=http://localhost:9000/v1", "--key-env", "LAB_KEY", "hi"])?
+        assert parsed.base_url == .Some("http://localhost:9000/v1")
+        assert parsed.key_env == .Some("LAB_KEY")
+        let bare = parse(["--model", "my-model", "-p", "hi"])?
+        assert bare.model == .Some("my-model")
+    }
+}
+
+test "option overrides parse every allowed value" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        let full = parse([
+            "--no-mouse", "-y",
+            "-m", "openai/gpt-5",
+            "--mode", "auto",
+            "--effort", "xhigh",
+            "--layout", "wide",
+            "--look", "paper",
+            "--motion", "calm",
+            "-r", "s-1",
+        ])?
+        assert full.no_mouse
+        assert full.yes
+        assert full.model == .Some("openai/gpt-5")
+        assert full.mode == .Some(.Auto)
+        assert full.effort == .Some(.Xhigh)
+        assert full.layout == .Some(.Wide)
+        assert full.look == .Some(.Paper)
+        assert full.motion == .Some(.Calm)
+        assert full.resume == .Some("s-1")
+    }
+}
+
+test "subcommands and server actions parse" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        assert parse(["doctor"])?.action == ez.args.CliAction.Doctor
+        assert parse(["update"])?.action == ez.args.CliAction.Update
+        assert parse(["setup"])?.action == ez.args.CliAction.Setup
+        assert parse(["schema"])?.action == ez.args.CliAction.Schema
+        assert parse(["import", "--dry-run", "--yes"])?.action == ez.args.CliAction.Import { dry_run: true }
+        assert parse(["import"])?.action == ez.args.CliAction.Import { dry_run: false }
+        assert parse(["server"])?.action == ez.args.CliAction.Server(.Status)
+        assert parse(["server", "stop"])?.action == ez.args.CliAction.Server(.Stop)
+        assert parse(["server", "run"])?.action == ez.args.CliAction.Server(.Run)
+    }
+}
+
+test "missing and bad arguments report the Rust text" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        let cases: Vec<([str], str)> = [
+            (["--not-a-flag"], "unknown argument"),
+            (["-p", "--json", "hi"], "either -p or --json"),
+            (["-p", "-p", "hi"], "only be given once"),
+            (["hi"], "unknown argument"),
+            (["doctor", "-p", "hi"], "cannot combine"),
+            (["doctor", "update"], "two subcommands"),
+            (["--no-session", "doctor"], "only valid with -p"),
+            (["--dry-run", "doctor"], "only valid with import"),
+            (["server", "stop", "run"], "takes one of"),
+            (["run"], "only valid after `server`"),
+            (["-r"], "needs a session id"),
+            (["--model"], "needs provider/model"),
+            (["--model="], "needs provider/model"),
+            (["--model", ""], "needs provider/model"),
+            (["--model", "a/b", "--model", "c/d"], "may only be given once"),
+            (["--model", "lab/"], "provider/id"),
+            (["--model", "/model"], "provider/id"),
+            (["--model", "/"], "provider/id"),
+            (["-m", "lab/"], "provider/id"),
+            (["-r", "a", "--resume=b"], "may only be given once"),
+            (["-p", ""], "needs a prompt string"),
+            (["-p", "  "], "needs a prompt string"),
+            (["--yes=1"], "does not take a value"),
+            (["--base-url"], "needs an address"),
+            (["--key-env", "a b"], "name of an environment variable"),
+            (["--api-key", "secret"], "--key-env"),
+            (["--api-key=secret"], "--key-env"),
+        ]
+        for case in cases {
+            let (raw, needle) = case
+            let said = parse_error(raw)
+            assert said.contains(needle.clone())
+        }
+        let said = parse_error(["--api-key=secret"])
+        assert !said.contains("secret")
+    }
+}
+
+test "prompt comes from stdin when no words are given" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(false)
+        std.sys.Stdio.Capture.feed_text("a\nb\r\n")
+        assert parse(["-p"])?.action == ez.args.CliAction.Print("a\nb")
+        std.sys.Stdio.Capture.feed_text("\r\n")
+        assert parse_error(["-p"]).contains("needs a prompt string")
+        std.sys.Stdio.Capture.feed_text(" hi \n")
+        assert parse(["--json"])?.action == ez.args.CliAction.Json(" hi ")
+    }
+}
+
+test "help text matches the Rust build" {
+    let text = ez.help.help_text()
+    assert text.starts_with("ez — open-source AI coding CLI built in Blood\n\nUsage:\n")
+    assert text.contains("ez -p [options] [--] [prompt...]")
+    assert text.contains("--key-env <NAME>")
+    assert text.ends_with("  -h, --help                          Print this help\n")
+}

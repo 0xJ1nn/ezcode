@@ -1,0 +1,104 @@
+/// Click handlers for queued messages, file links, turn actions, and model rows.
+namespace ez.tui.input
+
+/// Handles clicks inside the pending message queue.
+pub fn handle_queue_click(mut state: ez.tui.store.AppState, target: str) {
+    if target == "choose:queue" { state.choose_while_working(.Queue); return }
+    if target == "choose:steer" { state.choose_while_working(.Steer); return }
+    if target == "send" { handle_enter(mut state, .Queue); return }
+    if target == "send:steer" { handle_enter(mut state, .Steer); return }
+    if target == "send:now" { handle_enter(mut state, .SteerNow); return }
+    let colon: Option<u64> = try { Option.Some(std.text.find(target.clone(), ":")?) } catch { std.NotFound { .. } => Option.None }
+    match colon {
+        .Some(at) => {
+            let action: str = target[0..at].clone()
+            let raw: str = target[at + 1..target.len()].clone()
+            match ez.tui.kit.parse_u64_opt(raw) {
+                .Some(index) => {
+                    if action == "steer" { state.push_queued(index, .Steer) }
+                    else if action == "now" { state.push_queued(index, .SteerNow) }
+                    else if action == "edit" { if state.edit_queued(index) { state.queue_focus = .None } }
+                    else if action == "drop" { match state.unqueue(index) { .Some(_) => {}, .None => {} } }
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+}
+
+/// Opens the diff viewer focused on `path`.
+pub fn open_file(mut state: ez.tui.store.AppState, path: str) {
+    let files: Vec<ez.tui.store.FileDiff> = state.view.changes.files.clone()
+    let index: Option<u64> = .None
+    for i in 0..files.len() { if files[i].file.path == path { index = .Some(i); break } }
+    match index {
+        .None => {
+            let entries: Vec<ez.tui.store.FileDiff> = Vec.new()
+            for file in state.view.files.view_of() {
+                entries.push(ez.tui.store.FileDiff { file: file.clone(), diff: "", changed_outside: false })
+            }
+            state.view.changes.update(entries)
+            let files2: Vec<ez.tui.store.FileDiff> = state.view.changes.files.clone()
+            for i in 0..files2.len() { if files2[i].file.path == path { index = .Some(i); break } }
+        },
+        .Some(_) => {},
+    }
+    state.view.changes.show(match index { .Some(i) => i, .None => 0 })
+    state.run_command(.Diff)
+}
+
+/// Handles `copy`, `retry`, and `fork` clicks on the closing line of the last turn.
+pub fn handle_turn(mut state: ez.tui.store.AppState, action: str) {
+    let items: Vec<ez.tui.store.TranscriptItem> = state.view.transcript.clone()
+    let start: u64 = 0
+    let i: u64 = items.len()
+    while i > 0 {
+        i -= 1
+        match items[i] {
+            .User { steer: false, .. } => { start = i; break },
+            _ => {},
+        }
+    }
+    if action == "copy" {
+        let text: str = ""
+        let first: bool = true
+        for j in start..items.len() {
+            match items[j].clone() {
+                .Reply { text: t, .. } => {
+                    if !first { text.push("\n\n") }
+                    text.push(t.trim().clone())
+                    first = false
+                },
+                _ => {},
+            }
+        }
+        state.copy_text(text)
+    } else if action == "retry" {
+        if start < items.len() {
+            match items[start].clone() {
+                .User { text, .. } => state.send(text, .Queue),
+                _ => {},
+            }
+        }
+    } else if action == "fork" {
+        let id: str = state.view.id.clone()
+        state.push_action(ez.tui.store.UiAction.ForkSession(id))
+    }
+}
+
+/// Handles clicks inside the model picker: first click selects, second activates.
+pub fn handle_models(mut state: ez.tui.store.AppState, target: str) {
+    if target.starts_with("row:") {
+        let rest: str = target[4..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => {
+                if state.selected == index { activate_model_selection(mut state) }
+                else { state.selected = index; state.pick.moved = true }
+            },
+            .None => {},
+        }
+    } else {
+        activate_model_selection(mut state)
+    }
+}

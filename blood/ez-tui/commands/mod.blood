@@ -1,0 +1,146 @@
+/// Single command registry: every action owns a key, a click target, a slash name, and a palette entry.
+namespace ez.tui.commands
+
+/// Logical screen groups matching the Command palette layout.
+@derive(std.Eq, std.Show, Copy)
+pub enum CommandGroup {
+    /// Recently used commands.
+    Recent
+    /// Session management commands.
+    Session
+    /// Model selection and login commands.
+    Models
+    /// View and navigation commands.
+    View
+    /// Application settings and diagnostics.
+    Ez
+}
+
+/// Short lowercase heading printed inside the palette.
+pub fn CommandGroup.title(g: CommandGroup) -> str {
+    match g {
+        .Recent => "recent", .Session => "session", .Models => "models",
+        .View => "view", .Ez => "ez",
+    }
+}
+
+/// Stable action identifier dispatched by keys, mouse hits, and the command palette.
+@derive(std.Eq, std.Show, Copy)
+pub enum CommandId {
+    /// Navigate to Home screen.
+    Home
+    /// Open Sessions manager (`^s`).
+    Sessions
+    /// Start a new session (`^n`).
+    NewSession
+    /// Open Rewind dialog (`esc esc`).
+    Rewind
+    /// Open Model picker (`alt+p` / `F2`).
+    Models
+    /// Think harder, or less hard (`alt+t`).
+    Effort
+    /// Open Provider login screen.
+    Login
+    /// Open Usage screen.
+    Usage
+    /// Open Context screen.
+    Context
+    /// Go through setup again.
+    Setup
+    /// See what the session changed.
+    Diff
+    /// Have the changes committed.
+    Commit
+    /// Show or hide the left panel.
+    ToggleLeft
+    /// Show or hide the right panel.
+    ToggleRight
+    /// Open Loader gallery.
+    Loaders
+    /// Open Settings screen.
+    Settings
+    /// Open Help screen (`?` / `F1`).
+    Keys
+    /// Open Doctor screen.
+    Doctor
+    /// Open Command palette (`^p`).
+    Palette
+    /// Open Find bar (`^f`).
+    Find
+    /// Switch to the next open session tab (`alt+right`).
+    NextTab
+    /// Switch to the previous open session tab (`alt+left`).
+    PreviousTab
+    /// Close the session tab on screen (`alt+w`).
+    CloseTab
+    /// Cycle permission mode (`shift+tab`).
+    CycleMode
+    /// Work in one permission mode.
+    SetMode(ez.core.PermissionMode)
+    /// Compact context transcript.
+    Compact
+    /// Quit ezCODE (`^c ^c`).
+    Quit
+}
+
+/// One registered command exposed identically via keyboard, pointer, palette, slash list and help.
+@derive(std.Eq)
+pub struct CommandSpec {
+    /// Dispatch identifier.
+    pub id: CommandId
+    /// Palette section.
+    pub group: CommandGroup
+    /// Short display label.
+    pub label: str
+    /// Displayed key binding.
+    pub key: str
+    /// Click target name registered during rendering.
+    pub click_target: str
+    /// Slash name including the leading slash, or empty when the command has none.
+    pub slash: str
+    /// One-line description shown in the slash list and help.
+    pub description: str
+}
+
+priv fn spec(id: CommandId, group: CommandGroup, label: str, key: str, target: str, slash: str, description: str) -> CommandSpec {
+    CommandSpec { id, group, label: label.clone(), key: key.clone(), click_target: target.clone(), slash: slash.clone(), description: description.clone() }
+}
+
+/// Complete v0.1 command registry.
+pub fn commands() -> Vec<CommandSpec> {
+    [
+        spec(.Palette, .Recent, "commands", "^p", "key:palette", "", "open the command palette"),
+        spec(.Rewind, .Recent, "rewind to a turn", "esc esc", "key:rewind", "/rewind", "undo files and chat to a turn"),
+        spec(.Models, .Recent, "switch model", "alt+p", "header:model", "/models", "pick a model or provider"),
+        spec(.NewSession, .Session, "new session", "^n", "rail:new", "/new", "start a fresh session"),
+        spec(.Sessions, .Session, "sessions", "^s", "header:folder", "/sessions", "pick a past session"),
+        spec(.Find, .Session, "find in session", "^f", "key:find", "", "find in the transcript"),
+        spec(.NextTab, .Session, "next tab", "alt+right", "tab:next", "", "go to the next session tab"),
+        spec(.PreviousTab, .Session, "previous tab", "alt+left", "tab:previous", "", "go to the previous session tab"),
+        spec(.CloseTab, .Session, "close tab", "alt+w", "tab:close", "", "close this session tab"),
+        spec(.Compact, .Session, "compact context", "alt+c", "ctx:compact", "/compact", "summarise to free context"),
+        spec(.Diff, .Session, "review changes", "alt+v", "files:diff", "/diff", "review all changes"),
+        spec(.Commit, .Session, "commit", "alt+k", "files:commit", "/commit", "commit with a good message"),
+        spec(.CycleMode, .Session, "cycle mode", "shift+tab", "header:mode", "", "go to the next mode"),
+        spec(.SetMode(.Ask), .Session, "ask mode", "shift+tab", "mode:0", "/ask", "ask before every change"),
+        spec(.SetMode(.Build), .Session, "build mode", "shift+tab", "mode:1", "/build", "edit, ask to leave the sandbox"),
+        spec(.SetMode(.Auto), .Session, "auto mode", "shift+tab", "mode:2", "/auto", "never ask, in a sandbox"),
+        spec(.SetMode(.Bypass), .Session, "bypass mode", "shift+tab", "mode:3", "/bypass", "never ask, no sandbox"),
+        spec(.Effort, .Models, "thinking effort", "alt+t", "models:effort", "/effort", "how hard the model thinks"),
+        spec(.Login, .Models, "log in to a provider", "alt+l", "models:login", "/login", "providers and API keys"),
+        spec(.Usage, .Models, "usage", "alt+u", "stage:cost", "/usage", "tokens, cache hits, cost, time"),
+        spec(.Home, .View, "home", "alt+h", "header:logo", "", "go back to Home"),
+        spec(.Context, .View, "context", "alt+x", "header:ctx", "/context", "context contents and cost"),
+        spec(.ToggleLeft, .View, "left panel", "alt+b", "side:left", "", "show or hide the left panel"),
+        spec(.ToggleRight, .View, "right panel", "alt+s", "side:right", "", "show or hide the right panel"),
+        spec(.Loaders, .View, "loader gallery", "alt+g", "settings:loaders", "/loaders", "preview every loader animation"),
+        spec(.Settings, .Ez, "settings", "alt+,", "key:settings", "/settings", "every setting"),
+        spec(.Keys, .Ez, "keys", "?", "key:keys", "/keys", "help, commands and shortcuts"),
+        spec(.Setup, .Ez, "setup", "alt+o", "key:setup", "/setup", "go through setup again"),
+        spec(.Doctor, .Ez, "doctor", "alt+d", "key:doctor", "/doctor", "check the terminal and setup"),
+        spec(.Quit, .Ez, "quit", "^c ^c", "key:quit", "/quit", "leave; the session is saved"),
+    ]
+}
+
+/// Every registered command.
+pub fn all() -> Vec<CommandSpec> { commands() }

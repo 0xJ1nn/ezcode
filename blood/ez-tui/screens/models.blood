@@ -1,0 +1,102 @@
+/// The model picker: providers first, then the models of one.
+namespace ez.tui.screens
+
+/// Draws the model picker dialog over the session or Home.
+pub fn draw_models(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_behind(mut s, area, mut state, pal)
+    ez.tui.kit.dim_backdrop(mut s, pal)
+    let around_w: u64 = if area.w < 30 || area.h < 16 { 0 } else { 4 }
+    let width: u64 = std.num.min(area.w.saturating_sub(around_w), 84)
+    let height: u64 = std.num.min(area.h.saturating_sub(around_w), 24)
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect {
+        x: area.x + area.w.saturating_sub(width) / 2,
+        y: area.y + area.h.saturating_sub(height) / 2,
+        w: width,
+        h: height,
+    }
+    if place.x < area.x + 4 {
+        ez.tui.kit.fill(mut s, ez.tui.kit.Rect { x: area.x, y: place.y, w: area.w, h: height }, pal.canvas())
+    }
+    draw_model_pane(mut s, place, state, pal)
+    let foot: u64 = place.bottom().saturating_sub(2)
+    let list: ez.tui.kit.Rect = ez.tui.kit.Rect {
+        x: place.x + 4,
+        y: place.y + 2,
+        w: width.saturating_sub(7),
+        h: foot.saturating_sub(place.y + 3),
+    }
+    if list.h < 3 || list.w < 12 { return }
+    let lines: Vec<ez.tui.store.PickLine> = state.pick_lines()
+    draw_pick_search(mut s, ez.tui.kit.Rect { x: list.x, y: list.y, w: list.w, h: 1 }, model_note(lines.view_of(), state), state, pal)
+    let top: u64 = 2
+    let has_models: bool = false
+    for r in ez.tui.store.pick_rows(lines.view_of()) { if r is .Model(_) { has_models = true; break } }
+    if state.pick.provider is .Some(_) && has_models {
+        draw_pick_table_head(mut s, ez.tui.kit.Rect { x: list.x, y: list.y + top, w: list.w, h: 1 }, pal)
+        top += 1
+    }
+    let shown: ez.tui.kit.Rect = ez.tui.kit.Rect { x: list.x, y: list.y + top, w: list.w, h: list.h.saturating_sub(top) }
+    draw_pick_lines(mut s, shown, lines.view_of(), "models:row", mut state, pal)
+    draw_model_foot(mut s, ez.tui.kit.Rect { x: place.x + 3, y: foot, w: width.saturating_sub(6), h: 1 }, mut state, pal)
+}
+
+priv fn draw_model_pane(mut s: ez.tui.kit.Surface, place: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let here: ez.tui.kit.Txt = pal.cyan().bold()
+    let has_prov: bool = state.pick.provider is .Some(_)
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("model", if has_prov { pal.dim() } else { here })]
+    match state.pick.provider.clone() {
+        .Some(name) => {
+            title.push(ez.tui.kit.sg(" › ", pal.line()))
+            title.push(ez.tui.kit.sg(state.provider_title(name), here))
+        },
+        .None => {},
+    }
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("esc", pal.ink_bold()), ez.tui.kit.sg(" close", pal.dim())]
+    let _ = ez.tui.kit.Pane.new(.Cyan, title).right(right).depth(.Raised).draw(mut s, place, pal)
+    match state.catalog.checked_at {
+        .Some(at) if state.now_unix > 0 => {
+            let words: str = " updated ${ago_text(state.now_unix.saturating_sub(at))} "
+            ez.tui.kit.put_right(mut s, place.right().saturating_sub(2), place.bottom().saturating_sub(1), [ez.tui.kit.sg(words, pal.dim())])
+        },
+        _ => {},
+    }
+}
+
+priv fn ago_text(seconds: u64) -> str {
+    if seconds < 60 { "just now" }
+    else if seconds < 3_600 { "${seconds / 60} min ago" }
+    else if seconds < 86_400 { "${seconds / 3_600} h ago" }
+    else { "${seconds / 86_400} d ago" }
+}
+
+priv fn model_note(lines: [ez.tui.store.PickLine], state: ez.tui.store.AppState) -> str {
+    if !state.query.trim().is_empty() {
+        let found: u64 = 0
+        for r in ez.tui.store.pick_rows(lines) { if r is .Model(_) { found += 1 } }
+        return "${found} found"
+    }
+    match state.pick.provider.clone() {
+        .Some(provider) => model_count(provider, state),
+        .None => "${state.connected().len()} connected",
+    }
+}
+
+priv fn draw_model_foot(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let searching: bool = !state.query.is_empty()
+    let has_prov: bool = state.pick.provider is .Some(_)
+    let enter_word: str = if searching || has_prov { "use" } else { "open" }
+    let (key, word, hit): (str, str, str) = if searching { ("esc", "clear", "key:back") }
+        else if has_prov { ("esc", "providers", "key:back") }
+        else { ("type", "search", "") }
+    let x: u64 = row.x
+    let pairs: [(str, str, str); 2] = [("⏎", enter_word, "models:use"), (key, word, hit)]
+    for pair in pairs {
+        let start: u64 = x
+        x = ez.tui.kit.put_str(mut s, x, row.y, row.right().saturating_sub(x), pair.0, pal.ink_bold())
+        x = ez.tui.kit.put_str(mut s, x + 1, row.y, row.right().saturating_sub(x + 1), pair.1, pal.dim())
+        if !pair.2.is_empty() {
+            state.add_hit(ez.tui.kit.Rect { x: start, y: row.y, w: x.saturating_sub(start), h: 1 }, pair.2)
+        }
+        x += 3
+    }
+}

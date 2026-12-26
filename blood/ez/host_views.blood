@@ -1,0 +1,154 @@
+/// Views of a session's changes, rewind points and git branch for the host.
+namespace ez.host_views
+
+/// The git branch a folder is on, read from the repository's own files.
+pub fn branch(folder: str) -> Option<str> needs { std.sys.Fs } {
+    let .Some(git) = git_dir(folder) else { return Option.None }
+    let head_path: str = std.path.join(git, "HEAD")
+    let text: Option<str> = try { Option.Some(std.sys.Fs.read_text(head_path)?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => Option.None,
+    }
+    let .Some(raw) = text else { return Option.None }
+    let head: str = raw.trim().clone()
+    let ref_name: Option<str> = try { Option.Some(std.text.strip_prefix(head.clone(), "ref: ")?) } catch { std.NotFound { .. } => Option.None }
+    match ref_name {
+        .Some(name) => {
+            let short_name: Option<str> = try { Option.Some(std.text.strip_prefix(name.clone(), "refs/heads/")?) } catch { std.NotFound { .. } => Option.None }
+            match short_name {
+                .Some(short) => Option.Some(short.clone()),
+                .None => Option.Some(name.clone()),
+            }
+        },
+        .None => {
+            let short: str = ""
+            let count: u64 = 0
+            for ch: u32 in head.chars() {
+                if count >= 7u64 { break }
+                short.push(std.text.from_scalar(ch))
+                count += 1u64
+            }
+            Option.Some(short)
+        },
+    }
+}
+
+priv fn git_dir(folder: str) -> Option<str> needs { std.sys.Fs } {
+    let current: str = folder.clone()
+    while true {
+        let git: str = std.path.join(current.clone(), ".git")
+        let exists: bool = try { std.sys.Fs.exists(git.clone())? } catch { std.sys.IoError { .. } => false }
+        if exists {
+            let stat: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.stat(git.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+            match stat {
+                .Some(meta) => if meta.kind is std.sys.FileKind.Dir { return Option.Some(git.clone()) },
+                .None => {},
+            }
+            let link: Option<str> = try { Option.Some(std.sys.Fs.read_text(git.clone())?) } catch {
+                std.sys.IoError { .. } | std.Malformed { .. } => Option.None,
+            }
+            match link {
+                .Some(text) => {
+                    let trimmed: str = text.trim().clone()
+                    let place_opt: Option<str> = try { Option.Some(std.text.strip_prefix(trimmed.clone(), "gitdir: ")?) } catch { std.NotFound { .. } => Option.None }
+                    match place_opt {
+                        .Some(place) => {
+                            if place.starts_with("/") {
+                                return Option.Some(place.clone())
+                            }
+                            let parent: Option<str> = try { Option.Some(std.path.parent(git.clone())?) } catch { std.NotFound { .. } => Option.None }
+                            match parent {
+                                .Some(base) => return Option.Some(std.path.join(base, place.clone())),
+                                .None => {},
+                            }
+                        },
+                        .None => {},
+                    }
+                },
+                .None => {},
+            }
+        }
+        let parent: Option<str> = try { Option.Some(std.path.parent(current.clone())?) } catch { std.NotFound { .. } => Option.None }
+        match parent {
+            .Some(up) => if up == current { return Option.None } else { current = up },
+            .None => return Option.None,
+        }
+    }
+    Option.None
+}
+
+priv fn has_nul(bytes: [u8]) -> bool {
+    for b in bytes { if b == 0u8 { return true } }
+    false
+}
+
+priv fn diff_of(change: ez.core.FileChange) -> str {
+    let before_bytes: Vec<u8> = match change.before.clone() { .Some(b) => b.clone(), .None => [] }
+    let after_bytes: Vec<u8> = match change.after.clone() { .Some(b) => b.clone(), .None => [] }
+    if has_nul(before_bytes.view_of()) || has_nul(after_bytes.view_of()) {
+        return "a binary file".clone()
+    }
+    let before: str = std.text.from_utf8_lossy(before_bytes.view_of())
+    let after: str = std.text.from_utf8_lossy(after_bytes.view_of())
+    ez.tools.unified_diff(before, after)
+}
+
+/// Every file that differs from how the session found it, with its difference.
+pub fn file_diffs(checkpoints: ez.core.CheckpointStore, cwd: str) -> Vec<ez.tui.store.FileDiff>
+    needs { std.sys.Fs }
+{
+    let out: Vec<ez.tui.store.FileDiff> = Vec.new()
+    for change in checkpoints.changes_since(0u64) {
+        if change.before != change.after {
+            out.push(ez.tui.store.FileDiff {
+                file: ez.core.summary(change.clone(), cwd.clone()),
+                diff: diff_of(change.clone()),
+                changed_outside: change.changed_outside,
+            })
+        }
+    }
+    out
+}
+
+priv fn short_path(path: str, cwd: str) -> str {
+    let prefix: str = cwd.clone()
+    prefix.push("/")
+    if path == cwd { "".clone() }
+    else if path.starts_with(prefix.clone()) { path[prefix.len()..path.len()].clone() }
+    else { path.clone() }
+}
+
+priv fn effect(change: ez.core.FileChange) -> ez.tui.store.FileEffect {
+    if change.changed_outside { return ez.tui.store.FileEffect.Kept }
+    match change.before.clone() {
+        .None => return ez.tui.store.FileEffect.Removed,
+        .Some(before) => {
+            let after_bytes: Vec<u8> = match change.after.clone() { .Some(b) => b.clone(), .None => [] }
+            let before_text: str = std.text.from_utf8_lossy(before.view_of())
+            let after_text: str = std.text.from_utf8_lossy(after_bytes.view_of())
+            let (added, removed) = ez.tools.line_changes(before_text, after_text)
+            ez.tui.store.FileEffect.Undone { added, removed }
+        },
+    }
+}
+
+/// Every turn the session can go back to, oldest first, starting with 0 for its start.
+pub fn rewind_points(checkpoints: ez.core.CheckpointStore, cwd: str) -> Vec<ez.tui.store.RewindPoint>
+    needs { std.sys.Fs }
+{
+    let out: Vec<ez.tui.store.RewindPoint> = Vec.new()
+    let turns = checkpoints.turns()
+    if turns.len() == 0 { return out }
+    let first_files: Vec<(str, ez.tui.store.FileEffect)> = Vec.new()
+    for change in checkpoints.changes_since(0u64) {
+        first_files.push((short_path(change.path.clone(), cwd.clone()), effect(change.clone())))
+    }
+    out.push(ez.tui.store.RewindPoint { turn: 0u64, label: "", files: first_files })
+    for mark in turns {
+        let files: Vec<(str, ez.tui.store.FileEffect)> = Vec.new()
+        for change in checkpoints.changes_since(mark.turn) {
+            files.push((short_path(change.path.clone(), cwd.clone()), effect(change.clone())))
+        }
+        out.push(ez.tui.store.RewindPoint { turn: mark.turn, label: mark.label.clone(), files })
+    }
+    out
+}

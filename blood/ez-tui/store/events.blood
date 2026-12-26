@@ -1,0 +1,353 @@
+/// Folds ez-protocol events into the session they belong to.
+namespace ez.tui.store
+
+/// What a session needs to know of the rest of the app to take in an event.
+pub struct Now {
+    pub tick_ms: u64
+    pub at: str
+    pub catalog: ez.models.Catalog
+}
+
+/// Hands an event to the session it belongs to.
+pub fn AppState.apply_event(mut s: AppState, event: ez.protocol.Event) {
+    let at: str = ez.tui.kit.time_of_day(s.now_unix, s.utc_offset)
+    let now: Now = Now { tick_ms: s.tick_ms, at, catalog: s.catalog.clone() }
+    let sid: str = event.session_id().to_owned()
+    let files: bool = match event { .FilesChanged { .. } => true, _ => false }
+    if sid == s.view.id {
+        s.view.apply(event, now)
+        if files && s.screen is .Diff { s.tell(SessionAction.ListChanges) }
+        return
+    }
+    for i in 0..s.tabs.before.len() {
+        if s.tabs.before[i].id == sid {
+            let was: bool = s.tabs.before[i].is_busy()
+            s.tabs.before[i].apply(event, now)
+            let busy_now: bool = s.tabs.before[i].is_busy()
+            s.tabs.before[i].done_unseen = s.tabs.before[i].done_unseen || (was && !busy_now)
+            return
+        }
+    }
+    for i in 0..s.tabs.after.len() {
+        if s.tabs.after[i].id == sid {
+            let was: bool = s.tabs.after[i].is_busy()
+            s.tabs.after[i].apply(event, now)
+            let busy_now: bool = s.tabs.after[i].is_busy()
+            s.tabs.after[i].done_unseen = s.tabs.after[i].done_unseen || (was && !busy_now)
+            return
+        }
+    }
+}
+
+struct FinishedTurn {
+    duration_ms: u64
+    usage: ez.protocol.TokenUsage
+    cost_micros: u64
+    context_tokens: u64
+    unpriced: bool
+}
+
+/// Folds one event into the session.
+pub fn SessionView.apply(mut v: SessionView, event: ez.protocol.Event, now: Now) {
+    match event {
+        .SessionStarted { cwd, model, .. } => {
+            v.cwd = ez.tui.kit.tilde(cwd)
+            v.model = model.clone()
+        },
+        .MessageUser { message_id, text, .. } => {
+            let steer: bool = v.turn_active
+            for i in 0..v.steering.len() {
+                if v.steering[i] == text {
+                    let kept: Vec<str> = Vec.new()
+                    for j in 0..v.steering.len() { if j != i { kept.push(v.steering[j].clone()) } }
+                    v.steering = kept
+                    break
+                }
+            }
+            if !v.turn_active {
+                v.turn_active = true
+                v.turn_unpriced = false
+                v.turn_started_ms = .Some(now.tick_ms)
+                v.turn_start_usage = v.usage
+                v.turn_start_cost = v.cost_usd
+            }
+            if v.title == UNTITLED {
+                let first: str = match text.lines().get_view(0) { .Some(line) => line.to_owned(), .None => "session" }
+                let cut: str = ""
+                let n: u64 = 0
+                for ch: u32 in first.chars() {
+                    if n >= 36 { break }
+                    cut.push_scalar(ch)
+                    n += 1
+                }
+                v.title = cut
+            }
+            v.transcript.push(TranscriptItem.User { id: message_id.clone(), at: now.at.clone(), text: text.clone(), steer })
+        },
+        .ThinkingDelta { text, .. } => {
+            v.speed.add(text.clone(), now.tick_ms)
+            let last: u64 = v.transcript.len()
+            if last > 0 {
+                match v.transcript[last - 1].clone() {
+                    .Thinking { at, text: buf, started_ms, ended_ms: _, open } => {
+                        let joined: str = buf.clone()
+                        joined.push(text.clone())
+                        v.transcript[last - 1] = TranscriptItem.Thinking { at, text: joined, started_ms, ended_ms: .None, open }
+                        return
+                    },
+                    _ => {},
+                }
+            }
+            v.finish_thinking(now.tick_ms)
+            v.transcript.push(TranscriptItem.Thinking { at: now.at.clone(), text: text.clone(), started_ms: now.tick_ms, ended_ms: .None, open: false })
+        },
+        .MessageDelta { text, .. } => {
+            v.speed.add(text.clone(), now.tick_ms)
+            v.finish_thinking(now.tick_ms)
+            let last: u64 = v.transcript.len()
+            if last > 0 {
+                match v.transcript[last - 1].clone() {
+                    .Reply { at, text: buf } => {
+                        let joined: str = buf.clone()
+                        joined.push(text.clone())
+                        v.transcript[last - 1] = TranscriptItem.Reply { at, text: joined }
+                        return
+                    },
+                    _ => {},
+                }
+            }
+            v.transcript.push(TranscriptItem.Reply { at: now.at.clone(), text: text.clone() })
+        },
+        .MessageDone { usage, truncated, .. } => {
+            v.finish_thinking(now.tick_ms)
+            v.usage.input_tokens = v.usage.input_tokens.saturating_add(usage.input_tokens)
+            v.usage.output_tokens = v.usage.output_tokens.saturating_add(usage.output_tokens)
+            v.usage.cache_read_tokens = v.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens)
+            v.usage.cache_write_tokens = v.usage.cache_write_tokens.saturating_add(usage.cache_write_tokens)
+            v.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens
+            match now.catalog.get(v.model.clone()) {
+                .Some(entry) => match entry.cost_usd(usage) {
+                    .Some(cost) => v.cost_usd += cost,
+                    .None => { v.unpriced = true; v.turn_unpriced = true },
+                },
+                .None => { v.unpriced = true; v.turn_unpriced = true },
+            }
+            if truncated {
+                v.transcript.push(note("reply reached token limit; partial tool calls dropped"))
+            }
+        },
+        .Status { state, .. } => {
+            v.member_state = state
+            if state != .Thinking { v.finish_thinking(now.tick_ms) }
+            if state is .Idle {
+                v.steering.clear()
+                v.pending_approval = .None
+                v.finish_turn(now)
+            }
+        },
+        .ToolCall { call_id, name, input, .. } => {
+            v.finish_thinking(now.tick_ms)
+            if name == "todo" {
+                match read_todo(input.clone()) {
+                    .Some(todo) => v.todo = todo,
+                    .None => {},
+                }
+            }
+            v.transcript.push(TranscriptItem.Tool {
+                call_id: call_id.clone(), arg: subject(name.clone(), input), name: name.clone(), output: .None,
+                failed: false, started_ms: now.tick_ms, ended_ms: .None, open: false,
+            })
+        },
+        .ToolResultEvent { call_id, result, .. } => {
+            let (text, failed): (str, bool) = match result {
+                .Ok { output } => (ez.tui.store.output(output), false),
+                .Error { message } => (message.clone(), true),
+            }
+            let idx: u64 = v.transcript.len()
+            while idx > 0 {
+                idx -= 1
+                match v.transcript[idx].clone() {
+                    .Tool { call_id: id, name, arg, output: _, failed: _, started_ms, ended_ms: _, open } => {
+                        if id == call_id {
+                            v.transcript[idx] = TranscriptItem.Tool {
+                                call_id: id, name, arg, output: .Some(text.clone()),
+                                failed, started_ms, ended_ms: .Some(now.tick_ms), open,
+                            }
+                            break
+                        }
+                    },
+                    _ => {},
+                }
+            }
+        },
+        .SessionRetrying { message, attempt, wait_ms, .. } => {
+            v.finish_thinking(now.tick_ms)
+            let out: str = message.clone()
+            out.push(" · try ")
+            out.push_u64(attempt.to_u64() + 1)
+            out.push(" in ")
+            out.push_u64(wait_ms / 1000)
+            out.push("s")
+            v.transcript.push(note(out))
+        },
+        .TurnStopped { .. } => {
+            v.pending_approval = .None
+            v.transcript.push(note("stopped"))
+        },
+        .SessionRewound { turn, message_id, restored, kept, .. } => {
+            let at: Option<u64> = find_user(v.transcript, message_id)
+            match at {
+                .Some(pos) => {
+                    v.transcript.truncate(pos)
+                    v.drawn.clear()
+                    v.context_from = std.num.min(v.context_from, pos)
+                },
+                .None => {},
+            }
+            v.reconcile_after_rewind()
+            v.transcript.push(TranscriptItem.Notice { mark: .Back, text: rewound(turn, restored.len(), kept), summary_tokens: 0 })
+        },
+        .FilesChanged { files, .. } => v.files = files.clone(),
+        .ReplyKept { .. } => {},
+        .ModelSwitched { model, .. } => {
+            let prior: Option<ez.protocol.ModelId> = v.switched_from.clone()
+            let from: ez.protocol.ModelId = match prior {
+                .Some(m) => { v.switched_from = .None; m },
+                .None => v.model.clone(),
+            }
+            let notice = ez.models.switch_model(from, model.clone(), v.usage.cache_read_tokens)
+            v.model = model.clone()
+            v.transcript.push(TranscriptItem.Notice { mark: .Switch, text: notice.message, summary_tokens: 0 })
+        },
+        .SessionCompacted { summary, .. } => {
+            let tokens: u64 = (summary.len() + 3) / 4
+            v.context_summary_tokens = tokens
+            v.context_tokens = tokens
+            v.context_from = v.transcript.len()
+            v.transcript.push(TranscriptItem.Notice { mark: .Note, text: "compacted: the model goes on from a summary", summary_tokens: tokens })
+        },
+        .SessionError { message, retryable, .. } => {
+            v.finish_thinking(now.tick_ms)
+            v.pending_approval = .None
+            v.finish_failed_turn(now)
+            v.key_error = false
+            v.transcript.push(TranscriptItem.Error { message: message.clone(), retryable })
+            v.member_state = .Idle
+        },
+    }
+}
+
+priv fn find_user(items: [TranscriptItem], message_id: str) -> Option<u64> {
+    for i in 0..items.len() {
+        match items[i] {
+            .User { id, .. } if id == message_id => return .Some(i),
+            _ => {},
+        }
+    }
+    .None
+}
+
+/// Takes the question away once it is answered.
+pub fn SessionView.close_approval(mut v: SessionView, tick_ms: u64) -> Option<PendingApproval> {
+    let maybe: Option<PendingApproval> = v.pending_approval.clone()
+    let asked: PendingApproval = match maybe {
+        .Some(a) => a,
+        .None => return .None,
+    }
+    v.pending_approval = .None
+    let idx: u64 = v.transcript.len()
+    while idx > 0 {
+        idx -= 1
+        match v.transcript[idx].clone() {
+            .Tool { call_id, name, arg, output, failed, started_ms: _, ended_ms: .None, open } => {
+                v.transcript[idx] = TranscriptItem.Tool { call_id, name, arg, output, failed, started_ms: tick_ms, ended_ms: .None, open }
+                break
+            },
+            _ => {},
+        }
+    }
+    .Some(asked)
+}
+
+fn SessionView.finish_thinking(mut v: SessionView, tick_ms: u64) {
+    let last: u64 = v.transcript.len()
+    if last == 0 { return }
+    match v.transcript[last - 1].clone() {
+        .Thinking { at, text, started_ms, ended_ms: .None, open } => {
+            v.transcript[last - 1] = TranscriptItem.Thinking { at, text, started_ms, ended_ms: .Some(tick_ms), open }
+        },
+        _ => {},
+    }
+}
+
+fn SessionView.finish_turn(mut v: SessionView, now: Now) {
+    match v.take_turn(now) {
+        .None => {},
+        .Some(end) => v.transcript.push(TranscriptItem.TurnEnd {
+            at: now.at.clone(), duration_ms: end.duration_ms, usage: end.usage,
+            cost_micros: end.cost_micros, context_tokens: end.context_tokens,
+            unpriced: end.unpriced, failed: false,
+        }),
+    }
+}
+
+fn SessionView.finish_failed_turn(mut v: SessionView, now: Now) {
+    match v.take_turn(now) {
+        .None => {},
+        .Some(end) => v.transcript.push(TranscriptItem.TurnEnd {
+            at: now.at.clone(), duration_ms: end.duration_ms, usage: end.usage,
+            cost_micros: end.cost_micros, context_tokens: end.context_tokens,
+            unpriced: end.unpriced, failed: true,
+        }),
+    }
+}
+
+fn SessionView.take_turn(mut v: SessionView, now: Now) -> Option<FinishedTurn> {
+    v.finish_thinking(now.tick_ms)
+    if !v.turn_active { return .None }
+    let duration_ms: u64 = v.turn_ms(now.tick_ms)
+    let usage: ez.protocol.TokenUsage = ez.protocol.TokenUsage {
+        input_tokens: v.usage.input_tokens.saturating_sub(v.turn_start_usage.input_tokens),
+        output_tokens: v.usage.output_tokens.saturating_sub(v.turn_start_usage.output_tokens),
+        cache_read_tokens: v.usage.cache_read_tokens.saturating_sub(v.turn_start_usage.cache_read_tokens),
+        cache_write_tokens: v.usage.cache_write_tokens.saturating_sub(v.turn_start_usage.cache_write_tokens),
+    }
+    let cost_micros: u64 = (std.num.max(v.cost_usd - v.turn_start_cost, 0.0) * 1_000_000.0).round().to_u64()
+    let end: FinishedTurn = FinishedTurn {
+        duration_ms, usage, cost_micros,
+        context_tokens: v.context_tokens, unpriced: v.turn_unpriced,
+    }
+    v.turn_unpriced = false
+    v.turn_active = false
+    v.turn_started_ms = .None
+    v.turn_ran_ms = 0
+    .Some(end)
+}
+
+/// How long the active turn has run, also before this window came to it.
+pub fn SessionView.turn_ms(v: SessionView, tick_ms: u64) -> u64 {
+    let started: u64 = match v.turn_started_ms { .Some(s) => s, .None => tick_ms }
+    let here: u64 = tick_ms.saturating_sub(started)
+    v.turn_ran_ms + here
+}
+
+priv fn rewound(turn: u64, restored: u64, kept: Vec<str>) -> str {
+    let text: str = if turn == 0 { "rewound to the start" } else {
+        let out: str = "rewound to turn "
+        out.push_u64(turn)
+        out
+    }
+    if restored == 1 {
+        text.push(" · 1 file restored")
+    } else if restored > 1 {
+        text.push(" · ")
+        text.push_u64(restored)
+        text.push(" files restored")
+    }
+    if kept.len() > 0 {
+        text.push(" · kept ")
+        text.push(std.text.join(kept, ", "))
+        text.push(", changed outside ez")
+    }
+    text
+}

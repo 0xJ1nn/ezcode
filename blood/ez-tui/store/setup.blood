@@ -1,0 +1,211 @@
+/// Setup: five questions, one per step, matching the Rust build.
+namespace ez.tui.store
+
+/// Looks in the order setup offers them.
+pub const SETUP_LOOKS: [ez.core.Look; 4] = [ez.core.Look.Void, ez.core.Look.Paper, ez.core.Look.Mono, ez.core.Look.Term16]
+
+/// One question of the five-step setup.
+@derive(Copy, std.Eq, std.Show)
+pub enum SetupStep {
+    /// Colours and theme.
+    Look
+    /// Provider and API key.
+    Provider
+    /// Model of that provider.
+    Model
+    /// Default permissions.
+    Permissions
+    /// Summary and finish.
+    Ready
+}
+
+/// Every step in order.
+pub fn SetupStep.all() -> [SetupStep; 5] {
+    [SetupStep.Look, SetupStep.Provider, SetupStep.Model, SetupStep.Permissions, SetupStep.Ready]
+}
+
+/// The step at `index`; past the end returns `Ready`.
+pub fn SetupStep.at(index: u64) -> SetupStep {
+    let all: [SetupStep; 5] = SetupStep.all()
+    all[std.num.min(index, all.len() - 1)]
+}
+
+/// Index of this step in `SetupStep.all()`.
+pub fn SetupStep.place(step: SetupStep) -> u64 {
+    match step {
+        .Look => 0,
+        .Provider => 1,
+        .Model => 2,
+        .Permissions => 3,
+        .Ready => 4,
+    }
+}
+
+/// Opens setup at a specific step, looking for keys and local servers right away.
+pub fn AppState.open_setup_at(mut s: AppState, step: SetupStep) {
+    let target: Screen = match s.screen {
+        .Intro | .QuickStart => .QuickStart,
+        .Onboarding => match s.setup_return { .Some(x) => x, .None => .Home },
+        .Palette => if s.back.len() > 0 { s.back[s.back.len() - 1] } else { .Session },
+        other => other,
+    }
+    s.close_login()
+    s.key_awaited = false
+    s.setup_return = .Some(target)
+    s.screen = .Onboarding
+    s.page_scroll = 0
+    s.queue_focus = .None
+    s.pick.provider = .None
+    s.go_to_step(step)
+    s.push_action(UiAction.RerunDoctor)
+}
+
+/// Permission modes setup offers (`Bypass` only if already chosen).
+pub fn AppState.setup_modes(s: AppState) -> Vec<ez.tui.ModeSpec> {
+    let out: Vec<ez.tui.ModeSpec> = Vec.new()
+    for mode in ez.tui.modes() {
+        if mode.mode != ez.core.PermissionMode.Bypass || s.default_mode is ez.core.PermissionMode.Bypass {
+            out.push(mode.clone())
+        }
+    }
+    out
+}
+
+/// The look shown on screen; during the Look step it previews the highlighted row live.
+pub fn AppState.look_shown(s: AppState) -> ez.core.Look {
+    if s.screen is .Onboarding && SetupStep.at(s.tab) is .Look {
+        return SETUP_LOOKS[std.num.min(s.selected, SETUP_LOOKS.len() - 1)]
+    }
+    s.look
+}
+
+/// Moves setup to `step` and selects the sensible initial row.
+pub fn AppState.go_to_step(mut s: AppState, step: SetupStep) {
+    s.query = ""
+    s.tab = step.place()
+    s.pick.step = step
+    s.pick.all = false
+    match step {
+        .Look => {
+            let at: u64 = 0
+            for i in 0..SETUP_LOOKS.len() { if SETUP_LOOKS[i] == s.look { at = i; break } }
+            s.selected = at
+        },
+        .Provider | .Model => s.pick_first(),
+        .Permissions => s.selected = ez.tui.index_of(s.default_mode),
+        .Ready => s.selected = 0,
+    }
+}
+
+/// Proceeds to the Model step for `provider`.
+pub fn AppState.open_setup_model(mut s: AppState, provider: str) {
+    s.close_login()
+    s.pick.provider = .Some(provider.clone())
+    s.go_to_step(.Model)
+}
+
+/// Skips the current step without changing its setting.
+pub fn AppState.skip_step(mut s: AppState) {
+    s.close_login()
+    match SetupStep.at(s.tab) {
+        .Look => s.go_to_step(.Provider),
+        .Provider => {
+            let conn: Vec<str> = s.connected()
+            if conn.len() > 0 { s.open_setup_model(conn[0].clone()) }
+            else { s.pick.provider = .None; s.go_to_step(.Permissions) }
+        },
+        .Model => s.go_to_step(.Permissions),
+        .Permissions => s.go_to_step(.Ready),
+        .Ready => {},
+    }
+}
+
+/// Goes back one step, or leaves setup from the first step.
+pub fn AppState.back_in_setup(mut s: AppState) {
+    if s.pick_back() { return }
+    match SetupStep.at(s.tab) {
+        .Look => s.leave_setup(),
+        .Provider => s.go_to_step(.Look),
+        .Model => {
+            let prev: Option<str> = s.pick.provider.clone()
+            s.go_to_step(.Provider)
+            match prev { .Some(p) => s.pick_provider(p), .None => {} }
+        },
+        .Permissions => match s.pick.provider {
+            .None => s.go_to_step(.Provider),
+            .Some(_) => s.go_to_step(.Model),
+        },
+        .Ready => s.go_to_step(.Permissions),
+    }
+}
+
+/// Saves choices and closes setup.
+pub fn AppState.finish_setup(mut s: AppState) {
+    s.onboarded = true
+    let settings: Vec<ez.core.Setting> = [
+        ez.core.Setting.Look { look: s.look },
+        ez.core.Setting.Mode { mode: s.default_mode },
+    ]
+    if !s.view.model.id.is_empty() {
+        settings.push(ez.core.Setting.Model { model: s.view.model.clone() })
+    }
+    settings.push(ez.core.Setting.Onboarded { done: true })
+    s.push_action(UiAction.Save(settings))
+    close_setup(mut s)
+}
+
+/// Leaves setup at step 1 without showing the intro again.
+pub fn AppState.leave_setup(mut s: AppState) {
+    if !s.onboarded {
+        s.onboarded = true
+        s.push_action(UiAction.Save([ez.core.Setting.Onboarded { done: true }]))
+    }
+    close_setup(mut s)
+}
+
+priv fn close_setup(mut s: AppState) {
+    let target: Screen = match s.setup_return { .Some(t) => { s.setup_return = .None; t }, .None => .Home }
+    s.key_awaited = false
+    s.query = ""
+    s.pick = Pick {}
+    s.return_to(target)
+    s.pick_first()
+}
+
+/// Checks the API key typed into the connect form against its provider.
+pub fn AppState.check_typed_key(mut s: AppState, then_save: bool) {
+    let key: str = s.login_input.trim().clone()
+    if key.is_empty() { return }
+    let form: ConnectForm = match s.connect.clone() { .Some(f) => f, .None => return }
+    s.keys_checked += 1
+    let next = form.clone()
+    next.check = s.keys_checked
+    next.key = KeyState.Asked { then_save }
+    let address: Option<str> = if form.needs_address { .Some(form.address.trim().clone()) } else { .None }
+    s.connect = .Some(next)
+    s.push_action(UiAction.CheckKey {
+        number: s.keys_checked,
+        provider: form.provider_name(),
+        address,
+        key,
+    })
+}
+
+/// Applies the result of a provider key check if it matches the active form.
+pub fn AppState.key_checked(mut s: AppState, number: u64, said: ez.models.KeyCheck) {
+    let form: ConnectForm = match s.connect.clone() { .Some(f) => f, .None => return }
+    if form.check != number { return }
+    let then_save: bool = match form.key {
+        .Asked { then_save } => then_save,
+        _ => return,
+    }
+    let next = form.clone()
+    next.key = KeyState.Said(said.clone())
+    s.connect = .Some(next)
+    if then_save && (said is .Works || said is .Open) {
+        s.key_awaited = false
+        let secret: str = s.login_input.trim().clone()
+        s.push_action(UiAction.SaveKey { provider: form.provider_name(), key: secret })
+        s.finish_connect(form.provider_name(), .KeySaved)
+    }
+}

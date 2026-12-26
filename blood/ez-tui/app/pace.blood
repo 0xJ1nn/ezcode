@@ -1,0 +1,67 @@
+/// Decides when a frame is worth drawing, and how long nothing needs to happen.
+namespace ez.tui.app
+
+priv const INPUT_MS: u64 = 8
+priv const NEWS_MS: u64 = 33
+priv const MOTION_MS: u64 = 50
+priv const OBJECT_MS: u64 = 62
+priv const SCENE_MS: u64 = 100
+priv const AGES_MS: u64 = 30_000
+
+/// When the next frame is due.
+@derive(std.Eq, std.Show)
+pub struct Pace {
+    wanted: Option<u64> = .None
+    last_ms: Option<u64> = .None
+    moving: Option<u64> = .None
+}
+
+/// A pace that has not drawn yet.
+pub fn Pace.new() -> Pace { Pace {} }
+
+/// The user did something: draw as soon as possible.
+pub fn Pace.input(mut p: Pace) { p.want(INPUT_MS) }
+
+/// The worker sent something: draw with the next few of its kind.
+pub fn Pace.news(mut p: Pace) { p.want(NEWS_MS) }
+
+fn Pace.want(mut p: Pace, gap: u64) {
+    p.wanted = .Some(match p.wanted { .Some(have) => std.num.min(have, gap), .None => gap })
+}
+
+/// Whether something was taken in that no frame shows yet.
+pub fn Pace.behind(p: Pace) -> bool { p.wanted is .Some(_) }
+
+/// How long until the next frame is due. Zero means now.
+pub fn Pace.wait_ms(p: Pace, state: ez.tui.store.AppState) -> u64 {
+    let last: u64 = match p.last_ms { .Some(v) => v, .None => return 0 }
+    let moving: Option<u64> = match gap(state) { .Some(g) => .Some(g), .None => p.moving }
+    let chosen: Option<u64> = .None
+    match p.wanted {
+        .Some(v) => chosen = .Some(v),
+        .None => {},
+    }
+    match moving {
+        .Some(v) => match chosen {
+            .Some(c) => chosen = .Some(std.num.min(c, v)),
+            .None => chosen = .Some(v),
+        },
+        .None => {},
+    }
+    let g: u64 = match chosen { .Some(v) => v, .None => AGES_MS }
+    (last + g).saturating_sub(state.tick_ms)
+}
+
+/// A frame was drawn.
+pub fn Pace.drawn(mut p: Pace, state: ez.tui.store.AppState) {
+    p.wanted = .None
+    p.moving = gap(state)
+    p.last_ms = .Some(state.tick_ms)
+}
+
+priv fn gap(state: ez.tui.store.AppState) -> Option<u64> {
+    if state.is_working() { .Some(MOTION_MS) }
+    else if state.shows_object() { .Some(OBJECT_MS) }
+    else if state.shows_scene() { .Some(SCENE_MS) }
+    else { .None }
+}

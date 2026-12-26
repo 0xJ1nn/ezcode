@@ -1,0 +1,222 @@
+/// Changes one value in JSONC text and leaves everything else, comments included, as it was written.
+namespace ez.core
+
+priv struct JsoncMember {
+    pub key: str
+    pub start: u64
+    pub end: u64
+}
+
+priv struct JsoncObject {
+    pub open: u64
+    pub members: Vec<JsoncMember>
+}
+
+priv fn jsonc_find(object: JsoncObject, key: str) -> Option<(u64, u64)> {
+    let at = object.members.len()
+    while at > 0u64 {
+        at -= 1u64
+        let member = object.members[at].clone()
+        if member.key == key { return Option.Some((member.start, member.end)) }
+    }
+    Option.None
+}
+
+priv fn set_jsonc(text: str, keys: [str], value: std.json.Value) -> Result<str, str> {
+    if keys.len() == 0 { return Result.Err { error: "no key to set" } }
+    let last = keys[keys.len() - 1].clone()
+    let start = jsonc_skip_blank(text, 0u64)
+    if start >= text.len() {
+        let grown = text.clone()
+        grown.push("{\n}\n")
+        return set_jsonc(grown, keys, value)
+    }
+    let open = start
+    let depth = 0u64
+    while depth + 1 < keys.len() {
+        let object = match jsonc_read_object(text, open) { .Ok(found) => found, .Err(why) => return Result.Err { error: why } }
+        let target = keys[depth].clone()
+        let found = jsonc_find(object.clone(), target.clone())
+        match found {
+            .Some((found_start, _)) if text[found_start..text.len()].starts_with("{") => {
+                open = found_start
+                depth += 1u64
+                continue
+            },
+            _ => {
+                let nested = jsonc_nest(keys, depth + 1u64, value.clone())
+                return Result.Ok { value: jsonc_put(text, object, found, target.clone(), nested.clone()) }
+            },
+        }
+    }
+    let object = match jsonc_read_object(text, open) { .Ok(found) => found, .Err(why) => return Result.Err { error: why } }
+    let found = jsonc_find(object.clone(), last.clone())
+    Result.Ok { value: jsonc_put(text, object, found, last.clone(), value.clone()) }
+}
+
+priv fn jsonc_nest(keys: [str], from: u64, leaf: std.json.Value) -> std.json.Value {
+    let nested = leaf.clone()
+    let at = keys.len()
+    while at > from {
+        at -= 1u64
+        let key = keys[at].clone()
+        nested = ez.tools.json_object([(key, nested.clone())])
+    }
+    nested
+}
+
+priv fn jsonc_put(text: str, object: JsoncObject, found: Option<(u64, u64)>, key: str, value: std.json.Value) -> str {
+    let encoded = std.json.encode(value)
+    match found {
+        .Some((start, end)) => {
+            let out = ""
+            out.push(text[0u64..start].clone())
+            out.push(encoded)
+            out.push(text[end..text.len()].clone())
+            return out
+        },
+        .None => {}
+    }
+    let key_text = std.json.encode(key)
+    let member = "$key_text: $encoded"
+    if object.members.len() == 0 {
+        let before = text[0u64..object.open + 1u64].clone()
+        let after = text[object.open + 1u64..text.len()].clone()
+        let indent = jsonc_indent_of(text, object.open)
+        let trimmed = trim_start_tab_space(after)
+        let starts_newline = trimmed.starts_with("\n") || trimmed.starts_with("\r")
+        let close = if starts_newline { "" } else { "\n$indent" }
+        return "$before\n$indent  $member$close$after"
+    }
+    let last = object.members[object.members.len() - 1].clone()
+    let before = text[0u64..last.end].clone()
+    let after = text[last.end..text.len()].clone()
+    let line = try { std.text.find(after.clone(), "\n")? } catch { std.NotFound { .. } => after.len() }
+    let blank = jsonc_skip_blank(after.clone(), 0u64)
+    let has_comma = after[blank..after.len()].starts_with(",")
+    let comma = if has_comma { "" } else { "," }
+    if after[0u64..line].contains("}") {
+        return "$before, $member$after"
+    }
+    let line = if has_comma {
+        if line > blank + 1u64 { line } else { blank + 1u64 }
+    } else { line }
+    let indent = jsonc_indent_of(text, last.start)
+    let mid = after[0u64..line].clone()
+    let tail = after[line..after.len()].clone()
+    "$before$comma$mid\n$indent$member$tail"
+}
+
+priv fn trim_start_tab_space(text: str) -> str {
+    let at = 0u64
+    while at < text.len() {
+        let b = text.byte(at)
+        if b == 32u8 || b == 9u8 { at += 1u64 } else { break }
+    }
+    text[at..text.len()].clone()
+}
+
+priv fn jsonc_indent_of(text: str, at: u64) -> str {
+    let head = text[0u64..at].clone()
+    let start = match text_rfind(head, "\n") {
+        .Some(line) => line + 1u64,
+        .None => 0u64,
+    }
+    let line = text[start..text.len()].clone()
+    let trimmed = trim_start_tab_space(line.clone())
+    let width = line.len() - trimmed.len()
+    line[0u64..width].clone()
+}
+
+priv fn jsonc_read_object(text: str, open: u64) -> Result<JsoncObject, str> {
+    if open >= text.len() || !text[open..text.len()].starts_with("{") {
+        return Result.Err { error: "the file is not a JSON object" }
+    }
+    let members: Vec<JsoncMember> = Vec.new()
+    let at = open + 1u64
+    while true {
+        at = jsonc_skip_blank(text.clone(), at)
+        if at >= text.len() { return Result.Err { error: "the file is not valid JSON with comments" } }
+        let b = text.byte(at)
+        if b == 125u8 { return Result.Ok { value: JsoncObject { open, members } } }
+        if b == 44u8 { at += 1u64; continue }
+        if b == 34u8 {
+            let end = jsonc_skip_string(text.clone(), at)
+            let key: str = try { std.json.decode<str>(text[at..end].clone())? } catch { std.json.Bad { .. } => return Result.Err { error: "the file is not valid JSON with comments" } }
+            let colon = jsonc_skip_blank(text.clone(), end)
+            if colon >= text.len() || text.byte(colon) != 58u8 { return Result.Err { error: "no value for $key" } }
+            let start = jsonc_skip_blank(text.clone(), colon + 1u64)
+            let finish = jsonc_skip_value(text.clone(), start)
+            if finish == start { return Result.Err { error: "no value for $key" } }
+            members.push(JsoncMember { key: key.clone(), start, end: finish })
+            at = finish
+            continue
+        }
+        return Result.Err { error: "the file is not valid JSON with comments" }
+    }
+    Result.Err { error: "the file is not valid JSON with comments" }
+}
+
+priv fn jsonc_skip_blank(text: str, start: u64) -> u64 {
+    let at = start
+    while at < text.len() {
+        let b = text.byte(at)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 { at += 1u64; continue }
+        if b == 0xefu8 && at + 2u64 < text.len() && text.byte(at + 1u64) == 0xbbu8 && text.byte(at + 2u64) == 0xbfu8 {
+            at += 3u64
+            continue
+        }
+        if b == 47u8 && at + 1u64 < text.len() {
+            let next = text.byte(at + 1u64)
+            if next == 47u8 {
+                at += 2u64
+                while at < text.len() && text.byte(at) != 10u8 { at += 1u64 }
+                continue
+            }
+            if next == 42u8 {
+                at += 2u64
+                while at + 1u64 < text.len() && !(text.byte(at) == 42u8 && text.byte(at + 1u64) == 47u8) { at += 1u64 }
+                at = if at + 1u64 < text.len() { at + 2u64 } else { text.len() }
+                continue
+            }
+        }
+        return at
+    }
+    at
+}
+
+priv fn jsonc_skip_string(text: str, start: u64) -> u64 {
+    let end = start + 1u64
+    while end < text.len() {
+        let b = text.byte(end)
+        if b == 92u8 { end += 2u64; continue }
+        if b == 34u8 { return end + 1u64 }
+        end += 1u64
+    }
+    text.len()
+}
+
+priv fn jsonc_skip_value(text: str, start: u64) -> u64 {
+    let end = start
+    let depth = 0u64
+    while end < text.len() {
+        let b = text.byte(end)
+        if b == 34u8 { end = jsonc_skip_string(text.clone(), end) }
+        else if b == 123u8 || b == 91u8 { depth += 1u64; end += 1u64 }
+        else if (b == 125u8 || b == 93u8) && depth == 0u64 { return end }
+        else if b == 125u8 || b == 93u8 { depth -= 1u64; end += 1u64 }
+        else if b == 44u8 && depth == 0u64 { return end }
+        else if b == 47u8 && depth > 0u64 {
+            let skipped = jsonc_skip_blank(text.clone(), end)
+            end = if skipped > end + 1u64 { skipped } else { end + 1u64 }
+        }
+        else if b == 47u8 { return end }
+        else if depth == 0u64 && (b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8) { return end }
+        else { end += 1u64 }
+        if depth == 0u64 && end > 0u64 {
+            let prev = text.byte(end - 1u64)
+            if prev == 34u8 || prev == 125u8 || prev == 93u8 { return end }
+        }
+    }
+    end
+}

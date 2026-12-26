@@ -1,0 +1,88 @@
+/// How a saved session reads in a list: what it is doing, its title, where it works and how old it is.
+namespace ez.tui.screens
+
+/// What a list has room for.
+@derive(Copy, std.Eq)
+pub enum Detail {
+    /// Age only.
+    Age
+    /// Folder and age.
+    Folder
+}
+
+/// Draws one session in one row.
+pub fn draw_row(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, state: ez.tui.store.AppState, saved: ez.tui.store.SavedSession, detail: Detail, picked: bool, pal: ez.tui.theme.Palette) {
+    if picked { ez.tui.kit.select_row(mut s, row.x, row.y, row.w, pal) }
+    let open: Option<ez.tui.store.SessionView> = find_open(state, saved.id.clone())
+    let (sign, hue): (u32, ez.tui.theme.Hue) = match open {
+        .Some(view) => ez.tui.styles.mark(state, view),
+        .None => ('·', .Line),
+    }
+    let _ = ez.tui.kit.put_str(mut s, row.x + 1, row.y, 1, std.text.from_scalar(sign), pal.fg(pal.hue_color(hue)))
+    let when: (str, ez.tui.kit.Txt) = standing(state, saved.clone(), pal)
+    let folder: str = ez.tui.kit.clip(ez.tui.kit.tilde(saved.folder.clone()), 30)
+    let meta: Vec<ez.tui.kit.Seg> = Vec.new()
+    match detail {
+        .Age => {},
+        .Folder => {
+            let f: str = folder.clone()
+            f.push("  ")
+            meta.push(ez.tui.kit.sg(f, pal.line()))
+        },
+    }
+    meta.push(ez.tui.kit.sg(when.0, when.1))
+    let used: u64 = ez.tui.kit.seg_len(meta.view_of())
+    let room: u64 = row.w.saturating_sub(used + 5)
+    let ink: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.text() }
+    let _ = ez.tui.kit.put_str(mut s, row.x + 3, row.y, row.w, ez.tui.kit.clip(saved.title, room), ink)
+    ez.tui.kit.put_right(mut s, row.x + row.w.saturating_sub(1), row.y, meta)
+}
+
+/// What a session is doing, or how long ago it was used.
+pub fn standing(state: ez.tui.store.AppState, saved: ez.tui.store.SavedSession, pal: ez.tui.theme.Palette) -> (str, ez.tui.kit.Txt) {
+    match find_open(state, saved.id.clone()) {
+        .Some(view) if view.needs_you() => ("needs you", pal.acc_bold()),
+        .Some(view) if view.is_busy() => ("running", pal.ok()),
+        .Some(view) if view.done_unseen => ("done", pal.ok()),
+        _ => (ez.tui.kit.age(saved.active_at, state.now_unix, state.utc_offset), pal.dim()),
+    }
+}
+
+/// The same in two lines: the title over where it works and with what.
+pub fn draw_row_pair(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, state: ez.tui.store.AppState, saved: ez.tui.store.SavedSession, picked: bool, pal: ez.tui.theme.Palette) {
+    let open: Option<ez.tui.store.SessionView> = find_open(state, saved.id.clone())
+    let (sign, hue): (u32, ez.tui.theme.Hue) = match open {
+        .Some(view) => ez.tui.styles.mark(state, view),
+        .None => ('·', .Line),
+    }
+    let right: u64 = row.x + row.w.saturating_sub(1)
+    if picked && !pal.is_lit() { let _ = ez.tui.kit.put_str(mut s, row.x, row.y, 1, "›", pal.acc_bold()) }
+    let _ = ez.tui.kit.put_str(mut s, row.x + 1, row.y, 1, std.text.from_scalar(sign), pal.fg(pal.hue_color(hue)))
+    let when: (str, ez.tui.kit.Txt) = standing(state, saved.clone(), pal)
+    let room: u64 = row.w.saturating_sub(ez.tui.prompt.wrap.cells(when.0.clone()) + 6)
+    let ink: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.text() }
+    let _ = ez.tui.kit.put_str(mut s, row.x + 3, row.y, row.w, ez.tui.kit.clip(saved.title.clone(), room), ink)
+    ez.tui.kit.put_right(mut s, right, row.y, [ez.tui.kit.sg(when.0, when.1)])
+    let turns: str = if saved.turns == 1 {
+        "1 turn"
+    } else {
+        let t: str = ""
+        t.push_u64(saved.turns)
+        t.push(" turns")
+        t
+    }
+    let room2: u64 = row.w.saturating_sub(ez.tui.prompt.wrap.cells(turns.clone()) + 6)
+    let about: str = ez.tui.kit.tilde(saved.folder.clone())
+    about.push("  ")
+    about.push(saved.model.clone())
+    let _ = ez.tui.kit.put_str(mut s, row.x + 3, row.y + 1, row.w, ez.tui.kit.clip(about, room2), pal.dim())
+    ez.tui.kit.put_right(mut s, right, row.y + 1, [ez.tui.kit.sg(turns, pal.dim())])
+}
+
+/// The open view of a saved session, if any.
+pub fn find_open(state: ez.tui.store.AppState, id: str) -> Option<ez.tui.store.SessionView> {
+    for view in state.sessions_open() {
+        if view.id == id { return .Some(view.clone()) }
+    }
+    .None
+}

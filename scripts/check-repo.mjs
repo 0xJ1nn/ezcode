@@ -8,7 +8,7 @@ import { RULES } from "./public-text-rules.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-const TOP_DIRS = new Set([".cargo", ".github", "assets", "crates", "demos", "docs", "scripts", "site", "vendor"]);
+const TOP_DIRS = new Set([".cargo", ".github", "assets", "blood", "crates", "demos", "docs", "scripts", "site", "vendor"]);
 const TOP_FILES = new Set([
 	".editorconfig",
 	".gitattributes",
@@ -30,7 +30,7 @@ const TOP_FILES = new Set([
 	"rustfmt.toml",
 ]);
 
-const CODE = new Set([".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".sh", ".py"]);
+const CODE = new Set([".rs", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".sh", ".py", ".blood"]);
 const BINARY = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".pdf", ".zip", ".gz", ".tar"]);
 const MAX_LINES = 400;
 const RULE_TEXT = new Set([

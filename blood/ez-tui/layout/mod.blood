@@ -1,0 +1,29 @@
+/// Adaptive terminal breakpoints (narrow, medium, wide) honouring user configuration.
+namespace ez.tui.layout
+
+/// Effective screen layout tier derived from terminal width and user config.
+@derive(std.Eq, std.Show, Copy)
+pub enum SizeTier {
+    /// Under 100 columns: transcript and tabs only, compact header.
+    Narrow
+    /// 100..=139 columns: tabs on top, transcript plus right sidebar.
+    Medium
+    /// 140+ columns: three-column layout.
+    Wide
+}
+
+/// Resolves the active tier using the design board breakpoints and `LayoutMode` override.
+pub fn SizeTier.resolve(width: u64, mode: ez.core.LayoutMode) -> SizeTier {
+    match mode {
+        .Compact => .Narrow,
+        .Wide => if width >= 110 { .Wide } else if width >= 90 { .Medium } else { .Narrow },
+        .Auto => if width >= 140 { .Wide } else if width >= 100 { .Medium } else { .Narrow },
+    }
+}
+
+/// Label shown in captions and status readouts.
+pub fn SizeTier.label(t: SizeTier) -> str {
+    match t {
+        .Narrow => "narrow", .Medium => "medium", .Wide => "wide",
+    }
+}

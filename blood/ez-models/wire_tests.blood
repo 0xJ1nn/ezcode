@@ -1,0 +1,30 @@
+/// Tests for provider identity headers, shortened-key redaction, and refusal parsing.
+namespace ez.models
+
+test "identity headers include User-Agent and provider session routing" {
+    let openrouter = identity_headers("openrouter", "https://api.example.test/v1", "s-42")
+    assert openrouter.contains(("User-Agent", USER_AGENT_VALUE))
+    assert openrouter.contains(("x-session-id", "s-42"))
+    assert openrouter.contains(("x-openrouter-title", "ezCODE"))
+    assert openrouter.contains(("x-openrouter-categories", "cli-agent"))
+    let opencode = identity_headers("opencode", "https://opencode.ai/v1", "s-7")
+    assert opencode.contains(("x-opencode-client", "ezcode"))
+    assert opencode.contains(("x-opencode-session", "s-7"))
+    let plain = identity_headers("openai", "https://api.openai.com/v1", "s-42")
+    assert plain.contains(("User-Agent", USER_AGENT_VALUE))
+    assert !plain.contains(("x-session-id", "s-42"))
+}
+
+test "refusal parsing redacts shortened keys, unwraps Gemini arrays, and detects plan limits" {
+    let redacted = refusal_reason(r#"{"error":{"message":"Incorrect API key: demo-key...7890."}}"#, "demo-key-1234567890")
+    assert !redacted.contains("demo-key")
+    assert !redacted.contains("7890")
+    let gemini = refusal_reason(r#"[{"error":{"message":"no such model"}}]"#, "")
+    assert gemini == "no such model"
+    assert is_permanent_limit("plan limit reached")
+    assert !is_permanent_limit("planner unavailable")
+    assert parse_retry_after("999999999999999999999999", 0i64) == Option.Some(300_000u64)
+    assert parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT") == Option.Some(784_111_777i64)
+    assert parse_retry_after("Sun, 06 Nov 1994 08:49:37 GMT", 784_111_772i64) == Option.Some(5_000u64)
+    assert parse_http_date("Sun, 31 Feb 1994 08:49:37 GMT") == Option.None
+}

@@ -1,0 +1,120 @@
+/// The providers part of the configuration and the checks on it.
+namespace ez.core
+
+/// Limits for one model of a configured provider.
+@derive(std.Eq, Copy, std.Json)
+pub struct ProviderModelConfig {
+    /// Tokens the model can hold, when the catalog does not know.
+    pub context_window: Option<u64> = Option.None
+    /// Most tokens the model may write in one reply.
+    pub max_output: Option<u64> = Option.None
+}
+
+/// One provider in the user's config: where it answers, how it speaks and how to find its key.
+@derive(std.Eq, std.Json)
+pub struct ProviderConfig {
+    /// Address of the provider's endpoint.
+    pub base_url: Option<str> = Option.None
+    /// Wire format the provider speaks; the catalog's when absent.
+    pub format: Option<ez.models.ApiFormat> = Option.None
+    /// Environment variable that holds this provider's key.
+    pub key_env: Option<str> = Option.None
+    /// Limits by model id.
+    pub models: std.Map<str, ProviderModelConfig> = std.Map.new<str, ProviderModelConfig>()
+}
+
+priv fn refused_key(field: str, path: str) -> ConfigError {
+    ConfigError.Parse { path: path.clone(), message: "`$field` holds a key in the file; add a key with /login, or name an environment variable with key_env" }
+}
+
+priv fn need_table(name: str, value: std.json.Value, path: str) -> Result<(), ConfigError> {
+    match value {
+        .Object { .. } => Result.Ok { value: () },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } =>
+            Result.Err { error: ConfigError.Parse { path: path.clone(), message: "`$name` must be a table; add a key with /login, or name its variable with key_env" } },
+    }
+}
+
+priv fn key_field_in(object: std.json.Value) -> Option<str> {
+    for field in ["api_key", "apiKey", "key"] {
+        match ez.models.field_value(object.clone(), field.clone()) {
+            .Some(_) => return Option.Some(field.clone()),
+            .None => {}
+        }
+    }
+    Option.None
+}
+
+priv fn refuse_key_literals(value: std.json.Value, path: str) -> Result<(), ConfigError> {
+    match key_field_in(value.clone()) {
+        .Some(field) => return Result.Err { error: refused_key(field.clone(), path) },
+        .None => {}
+    }
+    let providers = match ez.models.field_value(value.clone(), "providers") {
+        .Some(found) => found.clone(),
+        .None => return Result.Ok { value: () },
+    }
+    match need_table("providers", providers.clone(), path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+    match providers {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                let name = keys[i].clone()
+                let provider = values[i].clone()
+                match need_table(name.clone(), provider.clone(), path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+                match key_field_in(provider.clone()) {
+                    .Some(field) => return Result.Err { error: refused_key(field.clone(), path) },
+                    .None => {}
+                }
+                let models = match ez.models.field_value(provider.clone(), "models") {
+                    .Some(found) => found.clone(),
+                    .None => continue,
+                }
+                match need_table("models", models.clone(), path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+                match models {
+                    .Object { keys: model_keys, values: model_values } => for j in 0..model_keys.len() {
+                        let id = model_keys[j].clone()
+                        let model = model_values[j].clone()
+                        match need_table(id.clone(), model.clone(), path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+                        match key_field_in(model.clone()) {
+                            .Some(field) => return Result.Err { error: refused_key(field.clone(), path) },
+                            .None => {}
+                        }
+                    },
+                    _ => {}
+                }
+            }
+        },
+        _ => {}
+    }
+    Result.Ok { value: () }
+}
+
+priv fn refuse_bad_key_env(value: std.json.Value, path: str) -> Result<(), ConfigError> {
+    let providers = match ez.models.field_value(value, "providers") {
+        .Some(found) => found.clone(),
+        .None => return Result.Ok { value: () },
+    }
+    match providers {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                let name = keys[i].clone()
+                let provider = values[i].clone()
+                match ez.models.field_value(provider.clone(), "key_env") {
+                    .Some(entry) => {
+                        let valid = match entry.clone() {
+                            .Str { value: variable } => valid_variable(variable.clone()),
+                            .Null => true,
+                            .Bool { .. } | .Number { .. } | .List { .. } | .Object { .. } => false,
+                        }
+                        if !valid {
+                            return Result.Err { error: ConfigError.Parse { path: path.clone(), message: "`providers.$name.key_env` needs the name of an environment variable, such as ACME_API_KEY" } }
+                        }
+                    },
+                    .None => {}
+                }
+            }
+        },
+        _ => {}
+    }
+    Result.Ok { value: () }
+}

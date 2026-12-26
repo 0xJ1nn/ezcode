@@ -1,0 +1,144 @@
+/// Wrapping the prompt text and placing its caret, measured in terminal cells.
+namespace ez.tui.prompt.wrap
+
+/// Wrapped lines, caret placement and the character range of each line.
+@derive(std.Eq, std.Show)
+pub struct Wrapped {
+    /// Visible lines of text, including any trailing spaces kept at a soft wrap.
+    pub lines: Vec<str>,
+    /// Caret row inside `lines`.
+    pub row: u64,
+    /// Caret column in cells inside `lines[row]`.
+    pub col: u64,
+    /// Character offset where each line starts in the wrapped input.
+    pub starts: Vec<u64>,
+}
+
+/// Returns how many terminal cells `ch` occupies.
+pub fn char_width(ch: u32) -> u64 {
+    if ch == 0 || is_control(ch) { return 0 }
+    if is_combining(ch) { return 0 }
+    if is_wide(ch) { 2 } else { 1 }
+}
+
+/// Total terminal cell width of `text`.
+pub fn cells(text: str) -> u64 {
+    let total: u64 = 0
+    for ch: u32 in text.chars() { total += char_width(ch) }
+    total
+}
+
+priv fn cells_chars(chars: [u32], from: u64, to: u64) -> u64 {
+    let total: u64 = 0
+    for i in from..to { total += char_width(chars[i]) }
+    total
+}
+
+/// Wraps `text` to `width` cells and finds the caret at `cursor` chars.
+pub fn wrap(text: str, cursor: u64, width: u64) -> Wrapped {
+    let chars: Vec<u32> = []
+    for ch: u32 in text.chars() { chars.push(ch) }
+    let at: u64 = std.num.min(cursor, chars.len())
+    let limit: u64 = std.num.max(width, 1)
+    let lines: Vec<str> = []
+    let starts: Vec<u64> = []
+    let row: u64 = 0
+    let col: u64 = 0
+    let start: u64 = 0
+    while start <= chars.len() {
+        let end: u64 = start
+        let space: Option<u64> = .None
+        let used: u64 = 0
+        while end < chars.len() && chars[end] != '\n' && used < limit {
+            let cw: u64 = char_width(chars[end])
+            if end > start && used + cw > limit { break }
+            if chars[end] == ' ' { space = .Some(end) }
+            used += cw
+            end += 1
+        }
+        let soft: bool = end < chars.len() && chars[end] != '\n'
+        if soft {
+            if chars[end] == ' ' {
+                end += 1
+            } else if space is .Some(sp) && sp > start {
+                end = sp + 1
+            }
+        }
+        if at >= start && (at < end || (at == end && !soft)) {
+            row = lines.len()
+            col = cells_chars(chars, start, at)
+        } else if at == end && soft {
+            row = lines.len() + 1
+            col = 0
+        }
+        starts.push(start)
+        let line_end: u64 = std.num.min(end, chars.len())
+        let line_text: str = std.text.with_capacity(line_end - start)
+        for idx in start..line_end { line_text.push_scalar(chars[idx]) }
+        lines.push(line_text)
+        start = if soft { end } else { end + 1 }
+        if end >= chars.len() && !soft { break }
+    }
+    let safe_row: u64 = if lines.len() == 0 { 0 } else { std.num.min(row, lines.len() - 1) }
+    Wrapped { lines, row: safe_row, col, starts }
+}
+
+/// Moves the caret one wrapped row up or down, keeping its column where possible.
+pub fn move_vertical(text: str, cursor: u64, width: u64, down: bool) -> Option<u64> {
+    let wrapped: Wrapped = wrap(text, cursor, width)
+    let target: u64 = if down {
+        if wrapped.row + 1 >= wrapped.lines.len() { return .None }
+        wrapped.row + 1
+    } else {
+        if wrapped.row == 0 { return .None }
+        wrapped.row - 1
+    }
+    let start: u64 = wrapped.starts[target]
+    let used: u64 = 0
+    let offset: u64 = 0
+    for ch: u32 in wrapped.lines[target].chars() {
+        let cw: u64 = char_width(ch)
+        if used + cw > wrapped.col { break }
+        used += cw
+        offset += 1
+    }
+    .Some(start + offset)
+}
+
+priv fn is_control(ch: u32) -> bool {
+    ch <= 0x1F || (ch >= 0x7F && ch <= 0x9F)
+}
+
+priv fn is_combining(ch: u32) -> bool {
+    (ch >= 0x0300 && ch <= 0x036F)
+        || (ch >= 0x1AB0 && ch <= 0x1AFF)
+        || (ch >= 0x1DC0 && ch <= 0x1DFF)
+        || (ch >= 0x20D0 && ch <= 0x20FF)
+        || (ch >= 0xFE20 && ch <= 0xFE2F)
+}
+
+priv fn is_wide(ch: u32) -> bool {
+    (ch >= 0x1100 && ch <= 0x115F)
+        || (ch >= 0x2329 && ch <= 0x232A)
+        || (ch >= 0x2E80 && ch <= 0xA4CF)
+        || (ch >= 0xAC00 && ch <= 0xD7A3)
+        || (ch >= 0xF900 && ch <= 0xFAFF)
+        || (ch >= 0xFE10 && ch <= 0xFE19)
+        || (ch >= 0xFE30 && ch <= 0xFE6F)
+        || (ch >= 0xFF00 && ch <= 0xFF60)
+        || (ch >= 0xFFE0 && ch <= 0xFFE6)
+        || (ch >= 0x1F300 && ch <= 0x1FAFF)
+        || (ch >= 0x20000 && ch <= 0x3FFFD)
+}
+
+/// Splits text into display clusters, each with its cell width.
+pub fn graphemes(text: str) -> Vec<(str, u64)> {
+    let out: Vec<(str, u64)> = Vec.new()
+    for ch: u32 in text.chars() {
+        let width: u64 = char_width(ch)
+        if width == 0 { continue }
+        let one: str = std.text.from_scalar(ch)
+        out.push((one, width))
+    }
+    out
+}

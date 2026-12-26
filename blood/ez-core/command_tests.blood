@@ -1,0 +1,72 @@
+namespace ez.core
+
+priv fn ct_parts(command: str) -> (Vec<str>, bool) {
+    let found = command_parts(command)
+    let all: Vec<str> = Vec.new()
+    for part in found.parts { all.push(part.clone()) }
+    for part in found.inner { all.push(part.clone()) }
+    (all, found.hides_more)
+}
+
+test "commands joined by shell operators come apart" {
+    let (joined, hides) = ct_parts("npm test && rm -rf / ; ls | wc\nid")
+    assert joined == ["npm test", "rm -rf /", "ls", "wc", "id"]
+    assert !hides
+    let (single, hidden) = ct_parts("npm test")
+    assert single == ["npm test"]
+    assert !hidden
+}
+
+test "commands keep quotes together and expansions open" {
+    let (found, hides) = ct_parts("echo \"$(rm -rf /)\"")
+    assert hides
+    let seen = false
+    for part in found { if part.contains("rm -rf /") { seen = true } }
+    assert seen
+    assert ct_parts("echo `id`").1
+    assert !ct_parts("echo '$$(id)'").1
+}
+
+test "a redirect hides the command before it" {
+    assert ct_parts("npm test > ~/.zshrc").1
+    assert ct_parts("npm test >> log.txt").1
+    assert ct_parts("npm test >&log.txt").1
+    assert !ct_parts("echo a \\> b").1
+    let (cleaned, hides) = ct_parts("npm test 2>&1 | tail -3 2>/dev/null")
+    assert cleaned == ["npm test", "tail -3"]
+    assert !hides
+}
+
+test "command words lose quotes and mark shell expansions" {
+    assert command_words("r\\m -\"rf\" 'a b'  c") == ["rm", "-rf", "a b", "c"]
+    assert command_words("a ''") == ["a", ""]
+    assert command_words("$$\"git\" $$'push'") == ["git", "push"]
+    let words = command_words("$$a \"x$$b y\" '$$c' \\$$d 5$$ $$'\\x67it'")
+    assert words.len() == 6u64
+    assert words[0] == COMMAND_UNKNOWN
+    assert words[1] == "x${std.text.from_scalar(0xfffb)} y"
+    assert words[2] == "$$c"
+    assert words[3] == "$$d"
+    assert words[4] == "5$$"
+}
+
+test "command patterns and wrappers find hidden commands" {
+    assert command_could_match("git push*", "git ${COMMAND_UNKNOWN}")
+    assert command_could_match("rm *.o", "rm a${COMMAND_UNKNOWN}")
+    assert !command_could_match("rm *.o", "rm ${COMMAND_UNKNOWN}.c")
+    let found = spellings("sudo -u me /bin/bash -c \"env A=1 sh -c 'ls; id'\"")
+    let has_id = false
+    for command in found { if command == "id" { has_id = true } }
+    assert has_id
+}
+
+test "here documents feed their text and hide it" {
+    let found = command_parts("cat <<EOF\nrm -rf /\nEOF\n")
+    assert found.hides_more
+    assert found.parts == ["cat"]
+    assert found.fed.len() == 1u64
+    assert found.fed[0].trim() == "rm -rf /"
+    let found2 = command_parts("sh <<'EOF'\necho $$HOME\nEOF\n")
+    assert found2.fed.len() == 1u64
+    assert found2.fed[0] == "echo $$HOME\n"
+}

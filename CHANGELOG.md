@@ -8,6 +8,10 @@ version and date, and its text becomes the GitHub release notes.
 
 The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 
+### Experimental Blood build
+
+- An experimental port of `ez` to Blood lives in `blood/`. Its preview releases use the tag `blood-v<version>-preview.<n>` and the command `ezb`, and never replace a stable `v*` release.
+
 ### Models
 
 - Models from the live list carry their own endpoint and API format when the list overrides the provider's, so one provider can route Anthropic, Gemini, Responses, Chat and Mistral models to the right place. Configured `base_url` and `format` still win. (#295)

@@ -1,0 +1,52 @@
+/// Tests for the perspective raised cube loader and the four Home scenes.
+namespace ez.motion.tests
+
+test "raised cube fills its box over its whole sway" {
+    let cases: [(u16, u16); 5] = [(76u16, 9u16), (116u16, 20u16), (156u16, 30u16), (40u16, 30u16), (196u16, 40u16)]
+    for pair in cases {
+        let (width, height): (u16, u16) = pair
+        let (cols, rows): (u16, u16) = ez.motion.loaders.raised.size(width, height)
+        assert rows == height || cols + 4u16 > width
+        let f0: ez.motion.Frame = ez.motion.loaders.raised.frame(0, width, height)
+        let f1: ez.motion.Frame = ez.motion.loaders.raised.frame(2856, width, height)
+        let f2: ez.motion.Frame = ez.motion.loaders.raised.frame(8568, width, height)
+        let filled: u64 = 0
+        for y in 0..height.to_u64() {
+            let drawn: bool = false
+            for x in 0..width.to_u64() {
+                if f0.rows[y][x].ch != ' ' || f1.rows[y][x].ch != ' ' || f2.rows[y][x].ch != ' ' {
+                    drawn = true
+                    break
+                }
+            }
+            if drawn { filled += 1 }
+        }
+        assert filled + 1 >= rows.to_u64()
+    }
+}
+
+test "a box too small for the raised cube stays empty" {
+    assert ez.motion.loaders.raised.size(80u16, ez.motion.loaders.raised.LEAST_ROWS - 1u16) == (0u16, 0u16)
+    assert ez.motion.loaders.raised.size(8u16, 40u16) == (0u16, 0u16)
+    assert ez.motion.loaders.raised.frame(0, 80u16, 3u16).to_plain_text().trim().is_empty()
+    assert ez.motion.loaders.raised.frame(0, 0u16, 0u16).rows.len() == 0
+}
+
+test "every Home scene is drawn in ASCII with expected ids" {
+    let all: Vec<ez.motion.scenes.Scene> = ez.motion.scenes.scenes()
+    assert all.len() == 4
+    assert all[0].id == "hole"
+    assert all[1].id == "chevron"
+    assert all[2].id == "fighter"
+    assert all[3].id == "world"
+    for scene in all {
+        let (cols, rows): (u16, u16) = scene.size(76u16, 8u16)
+        assert cols > 0u16 && rows >= ez.motion.scenes.LEAST_ROWS
+        let frame: ez.motion.Frame = scene.frame(0, cols, rows)
+        for row in frame.rows {
+            for cell in row {
+                assert cell.ch < 128u32
+            }
+        }
+    }
+}

@@ -1,0 +1,220 @@
+namespace ez.core
+
+priv struct GateState {
+    pub questions: Vec<Question> = []
+    pub replies: Vec<ApprovalReply> = []
+    pub ask_user: bool = true
+}
+
+priv fn test_gate_state(replies: Vec<ApprovalReply>, ask_user: bool) -> std.sync.Shared<std.sync.Mutex<GateState>> {
+    std.sync.Shared.new_mutex<GateState>(GateState { replies: replies.clone(), ask_user })
+}
+
+priv fn test_gate_questions(state: std.sync.Shared<std.sync.Mutex<GateState>>) -> Vec<Question> {
+    std.sync.Shared.with_mutex<GateState, Vec<Question>>(state, |mut inner: GateState| inner.questions.clone())
+}
+
+priv fn test_gate_answer(state: std.sync.Shared<std.sync.Mutex<GateState>>, question: Question) -> ApprovalReply {
+    std.sync.Shared.with_mutex<GateState, ApprovalReply>(state, |mut inner: GateState| {
+        inner.questions.push(question.clone())
+        if inner.replies.len() == 0 { return ApprovalReply.Deny }
+        let first = inner.replies[0].clone()
+        let rest: Vec<ApprovalReply> = Vec.new()
+        for i in 1..inner.replies.len() { rest.push(inner.replies[i].clone()) }
+        inner.replies = rest
+        first
+    })
+}
+
+priv layer TestGate(move state: std.sync.Shared<std.sync.Mutex<GateState>>): ApprovalGate {
+    fn approve(question: Question) -> ApprovalReply {
+        test_gate_answer(state, question.clone())
+    }
+    fn asks_user() -> bool {
+        std.sync.Shared.with_mutex<GateState, bool>(state, |mut inner: GateState| inner.ask_user)
+    }
+}
+
+priv fn gt_setup(id: str, mode: PermissionMode) -> SessionSetup {
+    SessionSetup {
+        id: id.clone(),
+        cwd: "/p",
+        model: ez.protocol.ModelId { provider: "fake", id: "model" },
+        rules: PermissionRules { mode, sandbox: true, allow: [], deny: [] },
+        effort: ez.models.Effort.Medium,
+        system_prompt: "rules",
+    }
+}
+
+test "an always answer allows the same call until the turn ends" {
+    let input = ez.tools.json_object([("path", ez.tools.json_string("a.txt"))])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "edit", input: input.clone() },
+        ez.models.FakeTurn.Tool { name: "edit", input: input.clone() },
+        ez.models.FakeTurn.Text { chunks: ["done"] },
+    ])
+    let gate_state = test_gate_state([ApprovalReply.AllowAlways], true)
+    let gate_observe = gate_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        TestGate(move gate_state),
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(gt_setup("s-g1", PermissionMode.Ask))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("edit it", source.token())
+        match end { .Done { text } => assert text == "done", _ => assert false }
+        let questions = test_gate_questions(gate_observe)
+        assert questions.len() == 1u64
+        assert questions[0].verb == "edit"
+        let calls = test_tool_calls(tools_observe)
+        assert calls.len() == 2u64
+        std.sync.Shared.release_mutex<GateState>(move gate_observe)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "a reply answer refuses with the user's words" {
+    let input = ez.tools.json_object([("path", ez.tools.json_string("a.txt"))])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "edit", input: input.clone() },
+        ez.models.FakeTurn.Text { chunks: ["done"] },
+    ])
+    let gate_state = test_gate_state([ApprovalReply.Reply { text: "not now" }], true)
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        TestGate(move gate_state),
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(gt_setup("s-g2", PermissionMode.Ask))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("edit it", source.token())
+        match end { .Done { text } => assert text == "done", _ => assert false }
+        assert test_tool_calls(tools_observe).len() == 0u64
+        let refused = false
+        for event in session.record.clone() {
+            match event {
+                .ToolResultEvent { result, .. } => match result {
+                    .Error { message } => if message == "not run; the user said: not now" { refused = true },
+                    .Ok { .. } => {}
+                },
+                _ => {}
+            }
+        }
+        assert refused
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "auto mode checks a risky step with the model" {
+    let input = ez.tools.json_object([
+        ("command", ez.tools.json_string("curl x")),
+        ("outside", ez.tools.json_string("needs network")),
+    ])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "shell", input: input.clone() },
+        ez.models.FakeTurn.Text { chunks: ["YES"] },
+        ez.models.FakeTurn.Text { chunks: ["done"] },
+    ])
+    let observer = provider_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(gt_setup("s-g3", PermissionMode.Auto))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("fetch", source.token())
+        match end { .Done { text } => assert text == "done", _ => assert false }
+        assert test_tool_calls(tools_observe).len() == 1u64
+        let requests = std.sync.Shared.with_mutex<ez.models.FakeProvider, Vec<ez.models.Request>>(observer, |mut p: ez.models.FakeProvider| p.requests())
+        assert requests.len() == 3u64
+        assert requests[1].effort is ez.models.Effort.Low
+        assert requests[1].tools.len() == 0u64
+        match requests[1].messages[0].clone() {
+            .System { text } => assert text.contains("You check single steps"),
+            _ => assert false,
+        }
+        std.sync.Shared.release_mutex<ez.models.FakeProvider>(move observer)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "auto mode refuses when the checker says no" {
+    let input = ez.tools.json_object([
+        ("command", ez.tools.json_string("curl x")),
+        ("outside", ez.tools.json_string("needs network")),
+    ])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "shell", input: input.clone() },
+        ez.models.FakeTurn.Text { chunks: ["NO: sends keys away"] },
+        ez.models.FakeTurn.Text { chunks: ["after refusal"] },
+    ])
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(gt_setup("s-g4", PermissionMode.Auto))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("fetch", source.token())
+        match end { .Done { text } => assert text == "after refusal", _ => assert false }
+        assert test_tool_calls(tools_observe).len() == 0u64
+        let refused = false
+        for event in session.record.clone() {
+            match event {
+                .ToolResultEvent { result, .. } => match result {
+                    .Error { message } => if message.contains("Auto mode checked this step and refused it: sends keys away") { refused = true },
+                    .Ok { .. } => {}
+                },
+                _ => {}
+            }
+        }
+        assert refused
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}

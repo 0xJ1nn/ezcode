@@ -1,0 +1,155 @@
+/// The open sessions, one per tab. The one on screen is `AppState.view`; the rest wait here.
+namespace ez.tui.store
+
+/// The sessions behind the one on screen, in tab order.
+pub struct Tabs {
+    /// Sessions left of the open tab.
+    pub before: Vec<SessionView> = []
+    /// Sessions right of it.
+    pub after: Vec<SessionView> = []
+}
+
+/// Position of the open tab, counting from 0.
+pub fn Tabs.current(t: Tabs) -> u64 { t.before.len() }
+
+/// Every open session in tab order.
+pub fn AppState.sessions_open(s: AppState) -> Vec<SessionView> {
+    let out: Vec<SessionView> = Vec.new()
+    for view in s.tabs.before.view_of() { out.push(view.clone()) }
+    out.push(s.view.clone())
+    for view in s.tabs.after.view_of() { out.push(view.clone()) }
+    out
+}
+
+/// The open session with this id, on screen or not.
+pub fn AppState.session_get(s: AppState, id: str) -> Option<SessionView> {
+    if s.view.id == id { return .Some(s.view.clone()) }
+    for view in s.tabs.before.view_of() { if view.id == id { return .Some(view.clone()) } }
+    for view in s.tabs.after.view_of() { if view.id == id { return .Some(view.clone()) } }
+    .None
+}
+
+/// Whether a session with this id is open.
+pub fn AppState.session_exists(s: AppState, id: str) -> bool {
+    s.session_get(id) is .Some(_)
+}
+
+/// Puts another tab on screen. An index past the last tab changes nothing.
+pub fn AppState.show_tab(mut s: AppState, index: u64) {
+    while index < s.tabs.current() {
+        let left: Option<SessionView> = take_last(s.tabs.before)
+        match left {
+            .None => break,
+            .Some(l) => {
+                s.tabs.before = drop_last(s.tabs.before)
+                let shown: SessionView = s.view.clone()
+                s.view = l
+                s.tabs.after = prepend(s.tabs.after, shown)
+            },
+        }
+    }
+    while index > s.tabs.current() && index <= s.tabs.current() + s.tabs.after.len() {
+        match first_of(s.tabs.after) {
+            .None => break,
+            .Some(right) => {
+                s.tabs.after = drop_first(s.tabs.after)
+                let shown: SessionView = s.view.clone()
+                s.view = right
+                s.tabs.before.push(shown)
+            },
+        }
+    }
+    s.view.done_unseen = false
+    s.queue_focus = .None
+}
+
+priv fn take_last(v: Vec<SessionView>) -> Option<SessionView> {
+    if v.len() == 0 { return .None }
+    .Some(v[v.len() - 1].clone())
+}
+
+priv fn drop_last(v: Vec<SessionView>) -> Vec<SessionView> {
+    let out: Vec<SessionView> = Vec.new()
+    if v.len() == 0 { return out }
+    for i in 0..v.len() - 1 { out.push(v[i].clone()) }
+    out
+}
+
+priv fn first_of(v: Vec<SessionView>) -> Option<SessionView> {
+    if v.len() == 0 { .None } else { .Some(v[0].clone()) }
+}
+
+priv fn drop_first(v: Vec<SessionView>) -> Vec<SessionView> {
+    let out: Vec<SessionView> = Vec.new()
+    for i in 1..v.len() { out.push(v[i].clone()) }
+    out
+}
+
+priv fn prepend(v: Vec<SessionView>, move item: SessionView) -> Vec<SessionView> {
+    let out: Vec<SessionView> = [item]
+    for i in 0..v.len() { out.push(v[i].clone()) }
+    out
+}
+
+/// Moves to the next open tab, wrapping around.
+pub fn AppState.next_tab(mut s: AppState) { s.cycle_tab(1i64) }
+
+/// Moves to the previous open tab, wrapping around.
+pub fn AppState.previous_tab(mut s: AppState) { s.cycle_tab(-1i64) }
+
+/// Moves through open tabs by a signed step.
+pub fn AppState.cycle_tab(mut s: AppState, step: i64) {
+    let count: u64 = s.sessions_open().len()
+    if count < 2 { return }
+    let current: i64 = s.tabs.current().to_i64()
+    let c: i64 = count.to_i64()
+    let raw: i64 = current + step + c
+    let next: u64 = (raw % c).to_u64() % count
+    s.show_tab(next)
+    s.open_screen(.Session)
+}
+
+/// Opens a session in a new last tab and shows it.
+pub fn AppState.open_tab(mut s: AppState, view: SessionView) {
+    if s.view.is_empty() && s.view.input.is_empty() {
+        s.view = view.clone()
+        s.queue_focus = .None
+        return
+    }
+    s.tabs.after.push(view.clone())
+    let target: u64 = s.tabs.current() + s.tabs.after.len()
+    s.show_tab(target)
+}
+
+/// Removes a hidden tab by id, if it is open.
+pub fn AppState.remove_hidden_tab(mut s: AppState, id: str) {
+    let b: Vec<SessionView> = Vec.new()
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id != id { b.push(s.tabs.before[i].clone()) } }
+    s.tabs.before = b
+    let a: Vec<SessionView> = Vec.new()
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id != id { a.push(s.tabs.after[i].clone()) } }
+    s.tabs.after = a
+}
+
+/// Closes the tab on screen and shows its neighbour.
+pub fn AppState.close_tab(mut s: AppState) -> Option<SessionView> {
+    let next: Option<SessionView> = if s.tabs.after.len() == 0 {
+        take_last(s.tabs.before)
+    } else {
+        first_of(s.tabs.after)
+    };
+    match next {
+        .None => .None,
+        .Some(n) => {
+            if s.tabs.after.len() == 0 {
+                s.tabs.before = drop_last(s.tabs.before)
+            } else {
+                s.tabs.after = drop_first(s.tabs.after)
+            }
+            let closed: SessionView = s.view.clone()
+            s.view = n
+            s.view.done_unseen = false
+            .Some(closed)
+        },
+    }
+}

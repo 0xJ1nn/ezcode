@@ -1,0 +1,253 @@
+/// How each tool is started: as after a fresh install, with the benchmark's model, and fenced in.
+namespace ez.bench.tools
+
+/// The tools in the order of the report.
+pub const TOOLS: [str; 4] = ["ez", "claude", "codex", "opencode"]
+
+/// The folder of one run. The tool can write here and nowhere else.
+pub struct Room {
+    /// The canonical root folder.
+    pub root: str,
+    priv hidden: str,
+}
+
+/// Creates the room's folders and hides `hidden` from the tool.
+pub fn Room.with_hidden(root: str, hidden: str) -> Room needs { std.sys.Fs } fails { ez.bench.Fault } {
+    for folder in ["work", "home", "tmp"] {
+        ez.bench.process.make_dir(ez.bench.process.join(root, folder))?
+    }
+    Room { root: ez.bench.process.resolve(root)?, hidden: hidden.clone() }
+}
+
+/// The folder where the task is solved.
+pub fn Room.work(r: Room) -> str {
+    ez.bench.process.join(r.root, "work")
+}
+
+/// The command that cannot write outside the room, read the user's files or reach the network.
+pub fn Room.command(r: Room, program: str, port: Option<u16>) -> ez.bench.process.CommandSpec needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    if !(std.os.target() is .MacOs) {
+        fail ez.bench.Fault.Message { text: "the tasks need the sandbox of macOS" }
+    }
+    let resolved: str = ez.bench.process.resolve(program)?
+    let home_raw: str = std.sys.Env.var("HOME") ?? ""
+    if home_raw.len() == 0 { fail ez.bench.Fault.Message { text: "HOME is not set" } }
+    let home: str = ez.bench.process.resolve(home_raw)?
+    let program_parent: str = try { std.path.parent(resolved.clone())? } catch { std.NotFound { .. } => resolved.clone() }
+    let request = Fence {
+        room: r.root.clone(),
+        home: home.clone(),
+        program: program_parent,
+        hidden: r.hidden.clone(),
+        port,
+        taken: [],
+    }
+    let profile: str = fence(mut request)?
+    let raw_path: str = std.sys.Env.var("PATH") ?? ""
+    let kept: Vec<str> = []
+    let parts: Vec<str> = raw_path.split(":")
+    for folder in move parts {
+        if folder.len() > 0 && !folder.starts_with(home) {
+            kept.push(folder)
+        }
+    }
+    let path: str = std.text.join(kept, ":")
+    let env: Vec<str> = [
+        "PATH=${path}",
+        "HOME=${ez.bench.process.join(r.root, "home")}",
+        "TMPDIR=${ez.bench.process.join(r.root, "tmp")}",
+        "TMPPREFIX=${ez.bench.process.join(r.root, "tmp/zsh")}",
+        "LANG=en_US.UTF-8",
+    ]
+    ez.bench.process.CommandSpec {
+        program: "/usr/bin/sandbox-exec",
+        args: ["-p", profile, resolved],
+        cwd: r.work(),
+        env,
+    }
+}
+
+/// Runs a command to its end, or until `limit`. `None` when it was stopped.
+pub fn Room.run(r: Room, spec: ez.bench.process.CommandSpec, log: str, limit: std.time.Duration) -> Option<(bool, f64)> needs { std.sys.Process, std.sys.Clock } fails { ez.bench.Fault } {
+    let log_path: str = ez.bench.process.join(r.root, log)
+    let options: std.sys.SpawnOptions = std.sys.SpawnOptions {
+        stdin: .Null,
+        stdout: .File { path: log_path, append: false },
+        stderr: .MergeStdout,
+        own_group: true,
+        reset_sigpipe: false,
+        detached: false,
+    }
+    let child: std.sys.IoChild = try {
+        std.sys.spawn_io(ez.bench.process.command(spec), options)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot start the command" },
+    }
+    let pid: u32 = std.sys.IoChild.pid(child)
+    let started: u64 = std.sys.Clock.now()
+    let limit_ns: u64 = if limit.ns > 0 { limit.ns.to_u64() } else { 0u64 }
+    let ended: Option<std.sys.Exit> = try {
+        child.wait_within(limit_ns)?
+    } catch {
+        std.sys.IoError { .. } => {
+            child.abort()
+            fail ez.bench.Fault.Message { text: "the command failed to run" }
+        },
+    }
+    let elapsed: f64 = (std.sys.Clock.now() - started).to_f64() / 1_000_000_000.0
+    if pid > 0u32 { kill_group(pid) }
+    match ended {
+        .Some(exit) => {
+            let _ = child.close() ?? std.sys.Output { status: .Unknown, stdout: "", stderr: "" }
+            .Some((ez.bench.process.exit_ok(exit), elapsed))
+        },
+        .None => {
+            child.abort()
+            .None
+        },
+    }
+}
+
+priv fn kill_group(pid: u32) needs { std.sys.Process } {
+    let kill = std.sys.command("/bin/kill")
+    std.sys.arg(mut kill, "-9")
+    std.sys.arg(mut kill, "--")
+    std.sys.arg(mut kill, "-${pid}")
+    let _ = try { std.sys.Process.run_status(kill)? } catch { std.sys.IoError { .. } => std.sys.Output { status: .Unknown, stdout: "", stderr: "" } }
+}
+
+priv fn quote_subpath(path: str) -> str {
+    "(subpath ${std.json.encode(path)})"
+}
+
+/// The room, home, program and hidden folders of a seatbelt profile.
+pub struct Fence {
+    /// The room folder the tool may write.
+    pub room: str,
+    /// The user's home folder, which the tool may not read.
+    pub home: str,
+    /// The program folder the tool may read.
+    pub program: str,
+    /// An extra folder the tool may not read.
+    pub hidden: str,
+    /// The one local port the tool may reach.
+    pub port: Option<u16>,
+    /// Ports already listening on this computer.
+    pub taken: Vec<u16>,
+}
+
+/// Builds the seatbelt profile for a room.
+pub fn fence_text(req: Fence) -> str {
+    let hidden_paths: Vec<str> = []
+    if req.hidden.len() > 0 { hidden_paths.push(req.hidden.clone()) }
+    if std.path.parent_view(req.room) is .Some(parent) {
+        if parent.len() > 0 { hidden_paths.push(parent.to_owned()) }
+    }
+    let hidden_text: str = ""
+    for one in hidden_paths { hidden_text.push(quote_subpath(one)) }
+    let local: str = ""
+    if req.port is .Some(open) {
+        local.push("(allow network-bind network-inbound (local ip \"localhost:*\"))")
+        local.push("(allow network-outbound (remote ip \"localhost:*\"))")
+        for busy in req.taken {
+            if busy != open {
+                local.push("(deny network-outbound (remote ip \"localhost:${busy}\"))")
+            }
+        }
+    }
+    let out: str = "(version 1)(allow default)\n"
+    out.push("(deny file-write*)(allow file-write* ${quote_subpath(req.room)} (subpath \"/dev\"))\n")
+    out.push("(deny file-read-data ${quote_subpath(req.home)})(allow file-read-data ${quote_subpath(req.program)})\n")
+    out.push("(deny file-read-data ${hidden_text})(allow file-read-data ${quote_subpath(req.room)})\n")
+    out.push("(deny network*)(allow network* (local unix-socket ${quote_subpath(req.room)}) (remote unix-socket ${quote_subpath(req.room)}))${local}\n")
+    out.push("(deny mach-lookup (global-name \"com.apple.SecurityServer\") (global-name \"com.apple.securityd.xpc\"))")
+    out
+}
+
+priv fn fence(mut req: Fence) -> str needs { std.sys.Process } fails { ez.bench.Fault } {
+    if req.port is .Some(_) { req.taken = taken_ports()? }
+    fence_text(req)
+}
+
+/// The ports on which something already listens on this computer.
+pub fn taken_ports() -> Vec<u16> needs { std.sys.Process } fails { ez.bench.Fault } {
+    let cmd = std.sys.command("/usr/sbin/lsof")
+    std.sys.arg(mut cmd, "-nP")
+    std.sys.arg(mut cmd, "-iTCP")
+    std.sys.arg(mut cmd, "-sTCP:LISTEN")
+    std.sys.arg(mut cmd, "-Fn")
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run lsof" },
+    }
+    let seen: Set<u16> = Set.new<u16>()
+    for line in output.stdout.lines() {
+        let trimmed: str = line.trim().clone()
+        let colon: Option<u64> = try { .Some(trimmed.rfind(":")?) } catch { std.NotFound { .. } => .None }
+        if colon is .Some(index) {
+            let port: Option<u16> = try { .Some(std.num.parse_u16(trimmed[index + 1..].trim())?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+            if port is .Some(number) { seen.insert(number) }
+        }
+    }
+    let sorted: Vec<u16> = []
+    for port in seen.items_view() { sorted.push(port) }
+    sorted.sort()
+    sorted
+}
+
+/// The command that gives `tool` a task.
+pub fn start(tool: str, program: str, room: Room, port: u16, model: str, task: str) -> ez.bench.process.CommandSpec needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    let address: str = "http://127.0.0.1:${port}"
+    let home: str = ez.bench.process.join(room.root, "home")
+    let spec: ez.bench.process.CommandSpec = room.command(program, .Some(port))?
+    if tool == "ez" {
+        let quoted_model: str = std.json.encode(model)
+        let config: str = "{\"provider\":\"bench\",\"model\":${quoted_model},\"base_url\":\"${address}/v1\",\"onboarded\":true,\"permissions\":{\"sandbox\":false}}"
+        ez.bench.process.write_file(ez.bench.process.join(home, ".config/ezcode/config.jsonc"), config)?
+        spec.args.push("--yes")
+        spec.args.push("--json")
+        spec.args.push(task.clone())
+        return spec
+    }
+    if tool == "claude" {
+        for arg in ["-p", task.clone(), "--model", model.clone(), "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", "Bash", "Edit", "Write", "Read"] {
+            spec.args.push(arg.clone())
+        }
+        spec.env.push("CLAUDE_CODE_TMPDIR=${ez.bench.process.join(room.root, "tmp")}")
+        spec.env.push("ANTHROPIC_BASE_URL=${address}")
+        spec.env.push("ANTHROPIC_AUTH_TOKEN=none")
+        spec.env.push("ANTHROPIC_DEFAULT_HAIKU_MODEL=${model}")
+        spec.env.push("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+        return spec
+    }
+    if tool == "codex" {
+        let quoted_model: str = std.json.encode(model)
+        let config: str = "model = ${quoted_model}\nmodel_provider = \"bench\"\napproval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n\n[model_providers.bench]\nname = \"bench\"\nbase_url = \"${address}/v1\"\nwire_api = \"responses\"\n"
+        ez.bench.process.write_file(ez.bench.process.join(home, ".codex/config.toml"), config)?
+        spec.args.push("exec")
+        spec.args.push("--json")
+        spec.args.push(task.clone())
+        return spec
+    }
+    if tool == "opencode" {
+        let quoted_model: str = std.json.encode(model)
+        let qualified: str = "bench/${model}"
+        let quoted_qualified: str = std.json.encode(qualified)
+        let config: str = "{\"$$schema\":\"https://opencode.ai/config.json\",\"model\":${quoted_qualified},\"small_model\":${quoted_qualified},\"providers\":{\"bench\":{\"name\":\"bench\",\"package\":\"@opencode/ai/providers/openai-compatible\",\"settings\":{\"baseURL\":\"${address}/v1\",\"apiKey\":\"none\"},\"models\":{${quoted_model}:{\"name\":${quoted_model}}}}}}"
+        ez.bench.process.write_file(ez.bench.process.join(home, ".config/opencode/opencode.json"), config)?
+        let search: str = ".cache/opencode/bin/rg"
+        let here: str = ez.bench.process.join(std.sys.Env.var("HOME") ?? "", search)
+        if ez.bench.process.exists(here) {
+            ez.bench.process.make_dir(ez.bench.process.join(home.clone(), ".cache/opencode/bin"))?
+            try { let _ = std.sys.Fs.copy_file(here, ez.bench.process.join(home, search))? } catch {
+                std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot copy rg into the room" },
+            }
+        }
+        for arg in ["run", "--standalone", "--auto", "--format", "json", "--model", qualified.clone(), task.clone()] {
+            spec.args.push(arg.clone())
+        }
+        return spec
+    }
+    fail ez.bench.Fault.Message { text: "there is no tool called ${tool}" }
+}

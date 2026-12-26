@@ -1,0 +1,35 @@
+/// Tests for unified diff row parsing.
+namespace ez.tui.tests
+
+priv fn line(sign: u32, old: Option<u64>, new: Option<u64>, text: str) -> ez.tui.kit.DiffRow {
+    ez.tui.kit.DiffRow.Line(ez.tui.kit.DiffLine { sign, old, new, text: text.clone() })
+}
+
+test "diff numbers follow both files" {
+    let diff = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -38,3 +38,4 @@\n keep\n-old\n+new\n+more\n last\n\\ No newline at end of file"
+    let expected: Vec<ez.tui.kit.DiffRow> = [
+        ez.tui.kit.DiffRow.Hunk("@@ -38,3 +38,4 @@"),
+        line(' ', .Some(38), .Some(38), "keep"),
+        line('-', .Some(39), .None, "old"),
+        line('+', .None, .Some(39), "new"),
+        line('+', .None, .Some(40), "more"),
+        line(' ', .Some(40), .Some(41), "last"),
+    ]
+    assert ez.tui.kit.diff_rows(diff) == expected
+}
+
+test "a removed comment is not a file header" {
+    let rows = ez.tui.kit.diff_rows("@@ -1,2 +1,1 @@\n--- drop table\n++++ x")
+    let expected_removed = line('-', .Some(1), .None, "-- drop table")
+    assert rows[1] == expected_removed
+    let expected_added = line('+', .None, .Some(1), "+++ x")
+    assert rows[2] == expected_added
+}
+
+test "diff lines without a hunk have no numbers" {
+    let expected: Vec<ez.tui.kit.DiffRow> = [
+        line('+', .None, .None, "a"),
+        line('-', .None, .None, "b"),
+    ]
+    assert ez.tui.kit.diff_rows("+a\n-b") == expected
+}

@@ -1,0 +1,2 @@
+/// Sessions, the turn loop, permissions, config, checkpoints and secrets.
+namespace ez.core

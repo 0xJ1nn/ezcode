@@ -1,0 +1,33 @@
+/// Finds text in the session and draws the find bar.
+namespace ez.tui.screens
+
+/// Draws the find box with the count and the keys.
+pub fn draw_find_box(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, find: ez.tui.store.Find, pal: ez.tui.theme.Palette) {
+    let status: Vec<ez.tui.kit.Seg> = Vec.new()
+    if find.count > 0 {
+        let at: u64 = match find.at { .Some(v) => v + 1, .None => 1 }
+        let text: str = ""
+        text.push_u64(at)
+        text.push(" of ")
+        text.push_u64(find.count)
+        status.push(ez.tui.kit.sg(text, pal.ink()))
+        status.push(ez.tui.kit.sg("  ⏎ next  ⇧⏎ back  esc", pal.dim()))
+    } else if !find.query.is_empty() {
+        status.push(ez.tui.kit.sg("no matches", pal.dim()))
+    }
+    let head: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("find ", pal.dim()), ez.tui.kit.sg("▕ ", pal.line())]
+    let tail: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("▌", pal.acc()), ez.tui.kit.sg(" ▏  ", pal.line())]
+    let used: u64 = ez.tui.kit.seg_len(head.view_of()) + ez.tui.kit.seg_len(tail.view_of()) + ez.tui.kit.seg_len(status.view_of())
+    let room: u64 = area.w.saturating_sub(used)
+    let segs: Vec<ez.tui.kit.Seg> = clone_s(head.view_of())
+    segs.push(ez.tui.kit.sg(ez.tui.kit.clip(find.query, room), pal.ink_bold()))
+    for item in move tail { segs.push(item) }
+    for item in move status { segs.push(item) }
+    let _ = ez.tui.kit.put_segs(mut s, area.x, area.y, area.w, segs)
+}
+
+priv fn clone_s(segs: [ez.tui.kit.Seg]) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for item in segs { out.push(item.clone()) }
+    out
+}

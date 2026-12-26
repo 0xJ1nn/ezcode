@@ -1,0 +1,149 @@
+/// Rewind: pick the turn that stays, and see what would go back.
+namespace ez.tui.screens
+
+/// Draws the dialog over the session.
+pub fn draw_rewind(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_behind(mut s, area, mut state, pal)
+    let dialog: ez.tui.kit.Rect = center_dialog(mut s, area, 118, 30, "rewind", .Warn, pal)
+    if state.view.rewind_points.len() < 2 {
+        let y: u64 = dialog.y + dialog.h / 3
+        ez.tui.kit.put_center(mut s, dialog.x, dialog.w, y, [ez.tui.kit.sg("Nothing to rewind yet.", pal.ink())])
+        ez.tui.kit.put_center(mut s, dialog.x, dialog.w, y + 2, [ez.tui.kit.sg("Each turn becomes a point you can go back to.", pal.dim())])
+        return
+    }
+    if state.selected >= state.view.rewind_points.len() { state.selected = state.view.rewind_points.len() - 1 }
+    let narrow: bool = dialog.w < 90
+    let list_w: u64 = if narrow { dialog.w } else { std.num.min(dialog.w * 45 / 100, 46) }
+    let rows: u64 = if narrow { 5 } else { dialog.h.saturating_sub(4) }
+    let list: ez.tui.kit.Rect = ez.tui.kit.Rect { x: dialog.x + 1, y: dialog.y + 1, w: list_w.saturating_sub(1), h: rows + 1 }
+    draw_turns(mut s, list, mut state, pal)
+    let side: ez.tui.kit.Rect = if narrow {
+        ez.tui.kit.Rect { x: dialog.x + 1, y: list.y + list.h + 1, w: dialog.w.saturating_sub(2), h: dialog.y + dialog.h - (list.y + list.h + 1) }
+    } else {
+        let x: u64 = dialog.x + list_w + 3
+        if !pal.is_lit() {
+            let ground: ez.tui.kit.Rect = ez.tui.kit.Rect { x: x - 1, y: dialog.y, w: dialog.x + dialog.w - (x - 1), h: dialog.h }
+            ez.tui.kit.tint_rect(mut s, ground, pal.s3)
+        }
+        ez.tui.kit.Rect { x, y: dialog.y + 1, w: dialog.x + dialog.w - (x + 1), h: dialog.h.saturating_sub(1) }
+    }
+    let picked: Option<ez.tui.store.RewindPoint> = nth_rev(state.view.rewind_points, state.selected)
+    match picked {
+        .Some(point) => {
+            for hit in draw_effect(mut s, side, state, point, pal) { state.add_hit(hit.0, hit.1) }
+        },
+        .None => {},
+    }
+}
+
+priv fn nth_rev(points: Vec<ez.tui.store.RewindPoint>, from_end: u64) -> Option<ez.tui.store.RewindPoint> {
+    if from_end >= points.len() { return .None }
+    .Some(points[points.len() - 1 - from_end].clone())
+}
+
+priv fn draw_turns(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let _ = ez.tui.kit.put_str(mut s, area.x, area.y, area.w, "turns", pal.dim())
+    let view: u64 = std.num.max(area.h.saturating_sub(1), 1)
+    let first: u64 = state.selected.saturating_sub(view - 1)
+    for offset in 0..view {
+        let index: u64 = first + offset
+        if index >= state.view.rewind_points.len() { break }
+        let point: ez.tui.store.RewindPoint = match nth_rev(state.view.rewind_points.clone(), index) {
+            .Some(p) => p,
+            .None => break,
+        }
+        let y: u64 = area.y + 1 + offset
+        let picked: bool = index == state.selected
+        if picked { ez.tui.kit.select_row(mut s, area.x, y, area.w, pal) }
+        let room: u64 = area.w.saturating_sub(6)
+        let label: str = if point.turn == 0 { "before the first message" } else { point.label.clone() }
+        let num: str = if point.turn < 10 { " " } else { "" }
+        num.push_u64(point.turn)
+        num.push("  ")
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(num, pal.dim()), ez.tui.kit.sg(ez.tui.kit.clip(label, room), pal.ink())]
+        let _ = ez.tui.kit.put_segs(mut s, area.x + 1, y, area.w.saturating_sub(1), segs)
+        let target: str = "rewind:"
+        target.push_u64(index)
+        state.add_hit(ez.tui.kit.Rect { x: area.x, y, w: area.w, h: 1 }, target)
+    }
+}
+
+priv fn draw_effect(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, point: ez.tui.store.RewindPoint, pal: ez.tui.theme.Palette) -> Vec<(ez.tui.kit.Rect, str)> {
+    let y: u64 = area.y
+    let y = y
+    if state.selected == 0 {
+        let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg("the session is here", pal.ink_bold())])
+        y += 1
+        let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg("Pick an earlier turn to go back to it.", pal.dim())])
+        return []
+    }
+    let head: str = if point.turn == 0 { "back to the start" } else {
+        let t: str = "back to turn "
+        t.push_u64(point.turn)
+        t
+    }
+    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg(head, pal.ink_bold())])
+    y += 2
+    if point.files.len() > 0 {
+        let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg("files go back", pal.dim())])
+        y += 1
+        let room: u64 = std.num.max(area.h.saturating_sub(11), 1)
+        let take: u64 = std.num.min(point.files.len(), room)
+        for i in 0..take {
+            let pair: (str, ez.tui.store.FileEffect) = point.files[i].clone()
+            let (word, style): (str, ez.tui.kit.Txt) = match pair.1 {
+                .Undone { added, removed } => {
+                    let t: str = "+"
+                    t.push_u64(added)
+                    t.push(" −")
+                    t.push_u64(removed)
+                    t.push(" undone")
+                    (t, pal.dim())
+                },
+                .Removed => ("removed", pal.err()),
+                .Kept => ("stays, changed outside ez", pal.warn()),
+            }
+            let width: u64 = std.num.clamp(area.w.saturating_sub(29), 12, 40)
+            let path: str = ez.tui.kit.pad(ez.tui.kit.clip(pair.0.clone(), width), width)
+            let text: str = "  "
+            text.push(path)
+            text.push(" ")
+            let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg(text, pal.ink()), ez.tui.kit.sg(word, style)])
+            y += 1
+        }
+        if point.files.len() > room {
+            let t: str = "  and "
+            t.push_u64(point.files.len() - room)
+            t.push(" more")
+            let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg(t, pal.dim())])
+            y += 1
+        }
+        y += 1
+    }
+    let turns: str = if state.selected == 1 { "turn" } else { "turns" }
+    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg("chat goes back", pal.dim())])
+    y += 1
+    let hidden: str = "  "
+    hidden.push_u64(state.selected)
+    hidden.push(" ")
+    hidden.push(turns)
+    hidden.push(" hidden, kept in history")
+    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg(hidden, pal.ink())])
+    y += 2
+    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg("stays", pal.dim())])
+    y += 1
+    let stays: str = "  files git ignores, anything outside "
+    stays.push(state.view.cwd.clone())
+    let _ = ez.tui.kit.put_segs(mut s, area.x, y, area.w, [ez.tui.kit.sg(ez.tui.kit.clip(stays, area.w), pal.ink())])
+    y += 2
+    let label: str = if point.turn == 0 { "rewind to the start" } else {
+        let t: str = "rewind to turn "
+        t.push_u64(point.turn)
+        t
+    }
+    let y: u64 = std.num.min(y, area.y + area.h.saturating_sub(1))
+    let go: u64 = ez.tui.kit.button(mut s, area.x, y, "⏎", label, true, pal)
+    let end: u64 = ez.tui.kit.button(mut s, go + 2, y, "esc", "cancel", false, pal)
+    [(ez.tui.kit.Rect { x: area.x, y, w: go.saturating_sub(area.x), h: 1 }, "rewind:go"),
+     (ez.tui.kit.Rect { x: go + 2, y, w: end.saturating_sub(go + 2), h: 1 }, "key:back")]
+}

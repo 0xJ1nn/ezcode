@@ -1,0 +1,22 @@
+/// What the full pages are filled with. Each piece has one job; a page sets them side by side.
+namespace ez.tui.kit
+
+/// Widens each value to a column of its own, with a gap after it, so they fill `width`.
+pub fn spread(values: [f32], width: u16) -> Vec<f32> {
+    let w: u64 = width.to_u64()
+    let start: u64 = values.len() - std.num.min(values.len(), w / 2)
+    let shown_len: u64 = values.len() - start
+    let cells: u64 = std.num.clamp(w / std.num.max(shown_len, 1), 1, 6)
+    let used: u64 = std.num.min(cells * shown_len, w)
+    let out: Vec<f32> = Vec.filled(w - used, 0.0)
+    for i in 0..shown_len {
+        let value: f32 = values[start + i]
+        for _ in 1..cells { out.push(value) }
+        out.push(0.0)
+    }
+    let k: u64 = w - used
+    let rotated: Vec<f32> = Vec.with_capacity(out.len())
+    for i in k..out.len() { rotated.push(out[i]) }
+    for i in 0..k { rotated.push(out[i]) }
+    rotated
+}

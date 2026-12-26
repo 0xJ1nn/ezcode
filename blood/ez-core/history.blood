@@ -1,0 +1,149 @@
+/// The conversation sent to a provider, rebuilt from events and kept valid.
+namespace ez.core
+
+/// What a call that never ran, or never finished, reports to the model.
+pub const STOPPED: str = "stopped by the user before it finished"
+
+/// Rebuilds the conversation a session's events describe, ready to send.
+pub fn messages_from_events(events: [ez.protocol.Event]) -> Vec<ez.models.Message> {
+    let messages = said(events)
+    answer_open_calls(mut messages)
+    messages
+}
+
+priv struct HistoryReply {
+    pub text: str = ""
+    pub calls: Vec<ez.models.ToolCall> = []
+    pub kept: Option<ez.models.KeptReply> = Option.None
+}
+
+priv fn history_reply_empty(reply: HistoryReply) -> bool {
+    reply.text.is_empty() && reply.calls.len() == 0 && reply.kept is Option.None
+}
+
+priv fn history_close(mut reply: HistoryReply, mut out: Vec<ez.models.Message>) {
+    if !reply.text.is_empty() || reply.calls.len() > 0 {
+        out.push(ez.models.Message.Model { text: reply.text.clone(), calls: reply.calls.clone(), kept: reply.kept.clone() })
+    }
+    reply.text = ""
+    reply.calls = []
+    reply.kept = Option.None
+}
+
+priv fn said(events: [ez.protocol.Event]) -> Vec<ez.models.Message> {
+    let out: Vec<ez.models.Message> = Vec.new()
+    let reply = HistoryReply {}
+    let index = 0u64
+    for event in events {
+        let current = event.clone()
+        match current.clone() {
+            .MessageUser { text, images, .. } => {
+                history_close(mut reply, mut out)
+                let _ = answer_open_calls(mut out)
+                out.push(ez.models.Message.User { text: text.clone() })
+                for image in images { out.push(ez.models.Message.Image(image.clone())) }
+            },
+            .MessageDelta { text, .. } => {
+                if reply.calls.len() > 0 { history_close(mut reply, mut out) }
+                if history_reply_empty(reply.clone()) { let _ = answer_open_calls(mut out) }
+                reply.text.push(text.clone())
+            },
+            .ToolCall { call_id, name, input, .. } => {
+                if history_reply_empty(reply.clone()) { let _ = answer_open_calls(mut out) }
+                reply.calls.push(ez.models.ToolCall { call_id: call_id.clone(), name: name.clone(), input: input.clone() })
+            },
+            .ReplyKept { model, reply: whole, .. } => {
+                if history_reply_empty(reply.clone()) { let _ = answer_open_calls(mut out) }
+                reply.kept = Option.Some(ez.models.KeptReply { model: model.clone(), reply: whole.clone() })
+            },
+            .ToolResultEvent { call_id, result, .. } => {
+                history_close(mut reply, mut out)
+                out.push(ez.models.Message.Tool { call_id: call_id.clone(), result: result.clone() })
+            },
+            .MessageDone { .. } => history_close(mut reply, mut out),
+            .SessionError { .. } => reply = HistoryReply {},
+            .SessionRewound { message_id, .. } => {
+                reply = HistoryReply {}
+                let kept: Option<u64> = Option.None
+                for i in 0..index {
+                    match events[i].clone() {
+                        .MessageUser { message_id: id, .. } if id == message_id => { kept = Option.Some(i); break },
+                        _ => {}
+                    }
+                }
+                let end = kept ?? index
+                let prefix: Vec<ez.protocol.Event> = Vec.new()
+                for i in 0..end { prefix.push(events[i].clone()) }
+                out = messages_from_events(prefix.view_of())
+            },
+            .SessionCompacted { summary, kept, prompt, prompt_images, .. } => {
+                history_close(mut reply, mut out)
+                let keep_count = std.num.min<u64>(kept.clone(), out.len())
+                let start = out.len() - keep_count
+                let tail = out.slice(start, out.len())
+                out.clear()
+                out.push(summary_message(summary.clone()))
+                match prompt {
+                    .Some(text) => {
+                        out.push(ez.models.Message.User { text: text.clone() })
+                        for image in prompt_images { out.push(ez.models.Message.Image(image.clone())) }
+                    },
+                    .None => {}
+                }
+                for message in tail { out.push(message.clone()) }
+            },
+            .SessionStarted { .. }
+            | .ThinkingDelta { .. }
+            | .Status { .. }
+            | .SessionRetrying { .. }
+            | .TurnStopped { .. }
+            | .ModelSwitched { .. }
+            | .FilesChanged { .. } => {}
+        }
+        index += 1u64
+    }
+    history_close(mut reply, mut out)
+    out
+}
+
+/// The calls of the last reply that have no result.
+pub fn open_calls(events: [ez.protocol.Event]) -> Vec<str> {
+    let messages = said(events)
+    answer_open_calls(mut messages)
+}
+
+/// Gives every call of the last reply that has no result a stopped result.
+pub fn answer_open_calls(mut messages: Vec<ez.models.Message>) -> Vec<str> {
+    let at: Option<u64> = Option.None
+    let index = 0u64
+    for message in messages.clone() {
+        match message {
+            .Model { .. } => at = Option.Some(index),
+            _ => {}
+        }
+        index += 1u64
+    }
+    let Some(model_at) = at else { return Vec.new() }
+    let calls = match messages[model_at].clone() {
+        .Model { text: _, calls: list, kept: _ } => list,
+        _ => return Vec.new(),
+    }
+    let open: Vec<str> = Vec.new()
+    for call in calls {
+        let answered = false
+        for i in model_at..messages.len() {
+            match messages[i].clone() {
+                .Tool { call_id, .. } if call_id == call.call_id => { answered = true; break },
+                _ => {}
+            }
+        }
+        if !answered { open.push(call.call_id.clone()) }
+    }
+    for id in open.clone() {
+        messages.push(ez.models.Message.Tool {
+            call_id: id.clone(),
+            result: ez.protocol.ToolResult.Error { message: STOPPED.clone() },
+        })
+    }
+    open
+}

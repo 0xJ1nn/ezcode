@@ -1,0 +1,248 @@
+/// The request body every provider that speaks the OpenAI Chat Completions format accepts.
+namespace ez.models
+
+/// Builds the JSON body that asks for the request's next turn as a stream.
+pub fn chat_body(request: Request, compat: Compat) -> std.json.Value {
+    let messages: Vec<std.json.Value> = Vec.new()
+    for message in request.messages {
+        let body = message_body(message, request.clone(), compat)
+        match message {
+            Message.Image(_) => {
+                if messages.len() > 0 {
+                    let last = messages[messages.len() - 1].clone()
+                    if field_str(last.clone(), "role") == Option.Some("user") {
+                        let joined = join_image(last, body.clone())
+                        messages[messages.len() - 1] = joined
+                        continue
+                    }
+                }
+                messages.push(body)
+            },
+            _ => messages.push(body),
+        }
+    }
+    let body = json_object([
+        ("model", json_string(request.model.id.clone())),
+        ("messages", json_vec_list(messages)),
+        ("stream", json_bool(true)),
+    ])
+    let fields: Vec<(str, std.json.Value)> = Vec.new()
+    fields.push(("model", json_string(request.model.id.clone())))
+    fields.push(("messages", field_value(body, "messages") ?? json_list([])))
+    fields.push(("stream", json_bool(true)))
+    match request.limits.max_output {
+        .Some(max) => fields.push((compat.max_tokens_key(), json_u64(max))),
+        .None => {}
+    }
+    if compat.include_stream_usage {
+        fields.push(("stream_options", json_object([("include_usage", json_bool(true))])))
+    }
+    let effort_fields = effort_pairs(request.clone(), compat)
+    for pair in effort_fields { fields.push(pair.clone()) }
+    if request.tools.len() > 0 {
+        let tools: Vec<std.json.Value> = Vec.new()
+        for spec in request.tools { tools.push(tool_body(spec)) }
+        fields.push(("tools", json_vec_list(tools)))
+    }
+    json_object(fields.view_of())
+}
+
+fn message_body(message: Message, request: Request, compat: Compat) -> std.json.Value {
+    let system_role = if compat.developer_role && is_reasoning_model(request.model.id.clone(), request.limits.thinks.clone()) { "developer" } else { "system" }
+    match message {
+        Message.System { text } => json_object([("role", json_string(system_role)), ("content", json_string(text.clone()))]),
+        Message.User { text } => json_object([("role", json_string("user")), ("content", json_string(text.clone()))]),
+        Message.Image(image) => {
+            let part = json_object([
+                ("type", json_string("image_url")),
+                ("image_url", json_object([("url", json_string(data_url(image.clone())))])),
+            ])
+            json_object([("role", json_string("user")), ("content", json_list([part]))])
+        },
+        Message.Model { text, calls, kept } => {
+            if calls.len() == 0 {
+                let out = json_object([("role", json_string("assistant")), ("content", json_string(text.clone()))])
+                give_back(out, kept, request.model.id.clone(), compat)
+            } else {
+                let content = if text.is_empty() { json_null() } else { json_string(text.clone()) }
+                let call_values: Vec<std.json.Value> = Vec.new()
+                for call in calls { call_values.push(call_body(call, compat)) }
+                let out = json_object([
+                    ("role", json_string("assistant")),
+                    ("content", content),
+                    ("tool_calls", json_vec_list(call_values)),
+                ])
+                give_back(out, kept, request.model.id.clone(), compat)
+            }
+        },
+        Message.Tool { call_id, result } => json_object([
+            ("role", json_string("tool")),
+            ("tool_call_id", json_string(compat.normalize_tool_id(call_id.clone()))),
+            ("content", json_string(tool_content(result.clone()))),
+        ]),
+    }
+}
+
+fn tool_content(result: ez.protocol.ToolResult) -> str {
+    match result {
+        ez.protocol.ToolResult.Ok { output } => match output {
+            .Str { value } => if value.is_empty() { "(no output)" } else { value.clone() },
+            .Null => "null",
+            .Bool { value } => if value { "true" } else { "false" },
+            .Number { value } => value.text.clone(),
+            .List { .. } | .Object { .. } => std.json.encode(output),
+        },
+        ez.protocol.ToolResult.Error { message } => "error: ${message}",
+    }
+}
+
+fn call_body(call: ToolCall, compat: Compat) -> std.json.Value {
+    json_object([
+        ("id", json_string(compat.normalize_tool_id(call.call_id.clone()))),
+        ("type", json_string("function")),
+        ("function", json_object([
+            ("name", json_string(call.name.clone())),
+            ("arguments", json_string(std.json.encode(call.input.clone()))),
+        ])),
+    ])
+}
+
+fn tool_body(tool: ToolSpec) -> std.json.Value {
+    json_object([
+        ("type", json_string("function")),
+        ("function", json_object([
+            ("name", json_string(tool.name.clone())),
+            ("description", json_string(tool.description.clone())),
+            ("parameters", tool.input_schema.clone()),
+        ])),
+    ])
+}
+
+fn join_image(message: std.json.Value, image: std.json.Value) -> std.json.Value {
+    let parts: Vec<std.json.Value> = Vec.new()
+    match field_value(message.clone(), "content") {
+        .Some(.List { items }) => for item in items.view_of() { parts.push(item.clone()) },
+        .Some(.Str { value }) => parts.push(json_object([("type", json_string("text")), ("text", json_string(value.clone()))])),
+        .Some(.Null | .Bool { .. } | .Number { .. } | .Object { .. }) | .None => {},
+    }
+    match field_value(image, "content") {
+        .Some(.List { items }) => for item in items.view_of() { parts.push(item.clone()) },
+        _ => {},
+    }
+    json_object([("role", json_string("user")), ("content", json_vec_list(parts))])
+}
+
+fn effort_pairs(request: Request, compat: Compat) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = Vec.new()
+    let thinking = request.thinking()
+    match compat.thinking {
+        .OpenAi => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => if compat.off_sends_none && !model_requires_thinking(request.model.id.clone()) { out.push(("reasoning_effort", json_string("none"))) },
+            Thinking.On { level, .. } => match level {
+                .Some(level) => out.push(("reasoning_effort", json_string(level.name()))),
+                .None => {},
+            },
+        },
+        .OpenRouter => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => if !anthropic_reasoning_is_mandatory(request.model.id.clone()) { out.push(("reasoning", json_object([("effort", json_string("none"))]))) },
+            Thinking.On { level: .Some(level), .. } => out.push(("reasoning", json_object([("effort", json_string(level.name()))]))),
+            Thinking.On { level: .None, budget: .Some(tokens) } => out.push(("reasoning", json_object([("max_tokens", json_u64(tokens))]))),
+            Thinking.On { level: .None, budget: .None } => out.push(("reasoning", json_object([("enabled", json_bool(true))]))),
+        },
+        .DeepSeek => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => out.push(("thinking", json_object([("type", json_string("disabled"))]))),
+            Thinking.On { level, .. } => {
+                out.push(("thinking", json_object([("type", json_string("enabled"))])))
+                match level {
+                    .Some(level) => if compat.reasoning_effort { out.push(("reasoning_effort", json_string(level.name()))) },
+                    .None => {},
+                }
+            },
+        },
+        .Zai => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => out.push(("thinking", json_object([("type", json_string("disabled"))]))),
+            Thinking.On { level, .. } => {
+                out.push(("thinking", json_object([("type", json_string("enabled")), ("clear_thinking", json_bool(false))])))
+                match level {
+                    .Some(level) => if compat.reasoning_effort { out.push(("reasoning_effort", json_string(level.name()))) },
+                    .None => {},
+                }
+            },
+        },
+        .Moonshot => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => out.push(("thinking", json_object([("type", json_string("disabled"))]))),
+            Thinking.On { level: .Some(level), .. } => if compat.reasoning_effort { out.push(("reasoning_effort", json_string(level.name()))) },
+            Thinking.On { level: .None, .. } => out.push(("thinking", json_object([("type", json_string("enabled"))]))),
+        },
+        .Qwen => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => out.push(("enable_thinking", json_bool(false))),
+            Thinking.On { level, .. } => {
+                out.push(("enable_thinking", json_bool(true)))
+                match level {
+                    .Some(level) => if compat.reasoning_effort { out.push(("reasoning_effort", json_string(level.name()))) },
+                    .None => {},
+                }
+            },
+        },
+        .Together => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => out.push(("reasoning", json_object([("enabled", json_bool(false))]))),
+            Thinking.On { .. } => out.push(("reasoning", json_object([("enabled", json_bool(true))]))),
+        },
+        .CloudflareWorkers => match thinking {
+            Thinking.Unsaid => {},
+            Thinking.Off => out.push(("chat_template_kwargs", json_object([("enable_thinking", json_bool(false)), ("thinking", json_bool(false))]))),
+            Thinking.On { .. } => out.push(("chat_template_kwargs", json_object([("enable_thinking", json_bool(true)), ("thinking", json_bool(true))]))),
+        },
+        .Omit => {},
+    }
+    out
+}
+
+fn give_back(message: std.json.Value, kept: Option<KeptReply>, model: str, compat: Compat) -> std.json.Value {
+    let fields: Vec<(str, std.json.Value)> = Vec.new()
+    match field_value(message.clone(), "role") {
+        .Some(.Str { value }) => fields.push(("role", json_string(value.clone()))),
+        _ => {},
+    }
+    match field_value(message.clone(), "content") {
+        .Some(value) => fields.push(("content", value.clone())),
+        .None => {},
+    }
+    match field_value(message, "tool_calls") {
+        .Some(value) => fields.push(("tool_calls", value.clone())),
+        .None => {},
+    }
+    let kept_value = KeptReply.for_model(kept, ez.protocol.ModelId { provider: "", id: model.clone() })
+    match kept_value {
+        .Some(.Object { keys, values }) => {
+            for i in 0..keys.len() {
+                let key = keys[i].clone()
+                let value = values[i].clone()
+                if (key == "reasoning" || key == "reasoning_text" || key == "reasoning_content") && compat.reasoning_fields {
+                    match value {
+                        .Str { value: text } => if !text.is_empty() { fields.push(("reasoning_content", json_string(text.clone()))) },
+                        _ => {},
+                    }
+                } else if key == "reasoning_details" || key == "reasoning_opaque" {
+                    if compat.reasoning_fields { fields.push((key.clone(), value.clone())) }
+                } else {
+                    fields.push((key.clone(), value.clone()))
+                }
+            }
+        },
+        _ => {},
+    }
+    let lower = lower_ascii(model.clone())
+    let needs_reasoning = compat.reasoning_fields && (compat.requires_reasoning_content || lower.contains("deepseek") || lower.contains("kimi"))
+    if needs_reasoning && field_value(json_object(fields.view_of()), "reasoning_content") is .None {
+        fields.push(("reasoning_content", json_string("")))
+    }
+    json_object(fields.view_of())
+}

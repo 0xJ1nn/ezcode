@@ -1,0 +1,16 @@
+/// Tests for slash query detection.
+namespace ez.tui.tests
+
+test "slash queries accept only word characters after the slash" {
+    let word = ez.tui.prompt.slash.query("/rew")
+    let expected: Option<str> = .Some("rew")
+    assert word == expected
+    let empty = ez.tui.prompt.slash.query("/")
+    let expected_empty: Option<str> = .Some("")
+    assert empty == expected_empty
+    assert ez.tui.prompt.slash.query("hello") == .None
+    assert ez.tui.prompt.slash.query("/a b") == .None
+    let name = ez.tui.prompt.slash.query("/a-b_1")
+    let expected_name: Option<str> = .Some("a-b_1")
+    assert name == expected_name
+}

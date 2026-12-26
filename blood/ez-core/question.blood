@@ -1,0 +1,85 @@
+/// What the user is asked before a tool call runs.
+namespace ez.core
+
+/// One tool call waiting for the user's word, in the words the screen shows.
+@derive(std.Eq, std.Show, std.Json)
+pub struct Question {
+    /// What it does, as in "wants to run".
+    pub verb: str
+    /// The command, file or address it does it to.
+    pub target: str
+    /// The rest of what it would do, line by line.
+    pub detail: Vec<str> = []
+    /// True when the model read a web page earlier in this turn, so "always" is not offered.
+    pub untrusted: bool = false
+}
+
+/// Describes a call to name on target, with the detail its tool adds.
+pub fn Question.new(name: str, target: str, input: std.json.Value, untrusted: bool) -> Question {
+    let (verb, shown) = if name == "shell" {
+        if leaves_sandbox(input) { ("run outside the sandbox", target.clone()) } else { ("run", target.clone()) }
+    } else if name == "edit" { ("edit", target.clone()) }
+    else if name == "write" { ("write", target.clone()) }
+    else if name == "read" { ("read", target.clone()) }
+    else if name == "web" {
+        if field_str(input, "action") == Option.Some("search") { ("search the web for", target.clone()) } else { ("open", target.clone()) }
+    } else if name == "site" { ("reach", target.clone()) }
+    else if name == "git" { ("run", "git $target") }
+    else {
+        let used = name.clone()
+        let rest = target.trim()
+        if !rest.is_empty() { used.push(" "); used.push(rest) }
+        ("use", used)
+    }
+    let lines = question_detail(name.clone(), input)
+    let details: Vec<str> = Vec.new()
+    for line in lines { details.push(visible_text(line)) }
+    let shown_visible = visible_text(shown)
+    Question { verb: verb.clone(), target: shown_visible, detail: details, untrusted }
+}
+
+priv fn field_str(value: std.json.Value, key: str) -> Option<str> {
+    match ez.models.field_value(value, key) {
+        .Some(.Str { value: text }) => Option.Some(text.clone()),
+        _ => Option.None,
+    }
+}
+
+priv fn question_detail(name: str, input: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    if name == "site" {
+        let command = field_str(input, "command") ?? ""
+        out.push("from: $command")
+    } else if name == "shell" {
+        let why = field_str(input, "outside") ?? ""
+        if !why.is_empty() {
+            for line in why.lines() { out.push("because: $line") }
+        }
+    } else if name == "write" {
+        let body = field_str(input, "content") ?? ""
+        for line in body.lines() { out.push("+ $line") }
+    } else if name == "edit" {
+        match ez.models.field_value(input, "edits") {
+            .Some(.List { items }) => for edit in items.view_of() {
+                let old = field_str(edit.clone(), "old") ?? ""
+                let new = field_str(edit.clone(), "new") ?? ""
+                for line in old.lines() { out.push("- $line") }
+                for line in new.lines() { out.push("+ $line") }
+            },
+            _ => {}
+        }
+    } else if name == "git" {
+        let message = field_str(input, "message") ?? ""
+        for line in message.lines() { out.push(line.clone()) }
+        match ez.models.field_value(input, "paths") {
+            .Some(.List { items }) => for item in items.view_of() {
+                match item.clone() {
+                    .Str { value: path } => out.push(path.clone()),
+                    _ => {}
+                }
+            },
+            _ => {}
+        }
+    }
+    out
+}

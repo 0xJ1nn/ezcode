@@ -1,0 +1,35 @@
+/// What a session changed so far, as the files panel lists it.
+namespace ez.core
+
+/// Every file the session changed and that still differs from how the session found it.
+pub fn changed_files(checkpoints: CheckpointStore, cwd: str) -> Vec<ez.protocol.ChangedFile> needs { std.sys.Fs } {
+    let changes = checkpoints.changes_since(0u64)
+    let out: Vec<ez.protocol.ChangedFile> = Vec.new()
+    for change in changes {
+        if change.before != change.after { out.push(summary(change.clone(), cwd.clone())) }
+    }
+    out
+}
+
+/// One change as a path, a kind and two counts.
+pub fn summary(change: FileChange, cwd: str) -> ez.protocol.ChangedFile {
+    let before_bytes: Vec<u8> = match change.before.clone() { .Some(bytes) => bytes, .None => [] }
+    let after_bytes: Vec<u8> = match change.after.clone() { .Some(bytes) => bytes, .None => [] }
+    let before_text = std.text.from_utf8_lossy(before_bytes.view_of())
+    let after_text = std.text.from_utf8_lossy(after_bytes.view_of())
+    let before_plain = std.bytes.of_str(before_text)
+    let after_plain = std.bytes.of_str(after_text)
+    let edits = diff.diff_lines(before_plain.view_of(), after_plain.view_of())
+    let counts = diff.stats(edits)
+    let path = change.path.clone()
+    let prefix = cwd.clone()
+    prefix.push("/")
+    if path == cwd { path = "" }
+    else if path.starts_with(prefix.clone()) { path = path[prefix.len()..path.len()].clone() }
+    let kind = match (change.before, change.after) {
+        (.None, _) => ez.protocol.FileKind.Added,
+        (.Some(_), .None) => ez.protocol.FileKind.Deleted,
+        (.Some(_), .Some(_)) => ez.protocol.FileKind.Modified,
+    }
+    ez.protocol.ChangedFile { path: path.clone(), kind, added: counts.added, removed: counts.deleted }
+}

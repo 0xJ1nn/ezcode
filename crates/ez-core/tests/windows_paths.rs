@@ -1,5 +1,7 @@
 //! Windows path spellings that permission rules must treat as the same file.
 
+#![cfg(windows)]
+
 use std::path::{Path, PathBuf};
 
 use ez_core::{CallCheck, Decision, PermissionMode, PermissionRules, check_permission};

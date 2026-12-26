@@ -1,0 +1,27 @@
+/// Tests for shared text helpers in `ez.tui.kit`.
+namespace ez.tui.tests
+
+test "a long time is told in minutes" {
+    assert ez.tui.kit.fmt_duration(4_230) == "4.2s"
+    assert ez.tui.kit.fmt_duration(41_400) == "41s"
+    assert ez.tui.kit.fmt_duration(59_700) == "1m 0s"
+    assert ez.tui.kit.fmt_duration(304_000) == "5m 4s"
+}
+
+test "clip and pad count characters" {
+    assert ez.tui.kit.clip("hello world", 8) == "hello w…"
+    assert ez.tui.kit.clip("hello", 5) == "hello"
+    assert ez.tui.kit.clip("hello", 1) == ""
+    assert ez.tui.kit.pad("abc", 5) == "abc  "
+    assert ez.tui.kit.pad("abcdef", 4) == "abcd"
+}
+
+test "token counts and percentages read short" {
+    assert ez.tui.kit.fmt_short(999) == "999"
+    assert ez.tui.kit.fmt_short(1_000) == "1k"
+    assert ez.tui.kit.fmt_short(1_500) == "1.5k"
+    assert ez.tui.kit.fmt_short(999_950) == "1M"
+    assert ez.tui.kit.fmt_short(2_000_000) == "2M"
+    assert ez.tui.kit.fmt_percent(0.001) == "<1%"
+    assert ez.tui.kit.fmt_percent(0.25) == "25%"
+}

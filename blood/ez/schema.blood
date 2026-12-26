@@ -1,0 +1,7 @@
+/// The generated JSON Schema for `config.jsonc`.
+namespace ez.schema
+
+/// The pretty-printed config schema, from `ez.core.Config.json_schema_text`.
+pub fn json_schema() -> Option<str> {
+    Option.Some(ez.core.Config.json_schema_text())
+}

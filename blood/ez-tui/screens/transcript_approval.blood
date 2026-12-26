@@ -1,0 +1,124 @@
+/// Error and permission-approval frames in the transcript.
+namespace ez.tui.screens
+
+/// Builds the error frame blocks.
+pub fn render_error(mut blocks: Vec<ez.tui.kit.Block>, message: str, retryable: bool, width: u64, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("✗ ", pal.err()), ez.tui.kit.sg("error", pal.ink_bold())]
+    let room: u64 = std.num.max(width.saturating_sub(4), 8)
+    let lines: Vec<str> = ez.tui.prompt.wrap.wrap(message, 0, room).lines
+    let rows: Vec<ez.tui.kit.FrameRow> = Vec.new()
+    for line in lines { rows.push(ez.tui.kit.FrameRow { segs: [ez.tui.kit.sg(line, pal.soft())], bg: .None }) }
+    if retryable {
+        rows.push(ez.tui.kit.FrameRow { segs: [], bg: .None })
+        rows.push(ez.tui.kit.FrameRow { segs: retry_chips(pal), bg: .None })
+    }
+    blocks.push(ez.tui.kit.Block.Frame(ez.tui.kit.FrameBlock {
+        edge: pal.c_err,
+        fill: .Some(ez.tui.kit.Wash.or((.Err, 0.22), (.Vio, 0.03), pal.faint(.Err), pal).from),
+        title, right: [], rows, sweep: .None,
+    }))
+}
+
+priv fn retry_chips(pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = ez.tui.kit.primary(" r retry now ", pal)
+    out.push(ez.tui.kit.sg(" ", pal.text()))
+    out.push(ez.tui.kit.sg(" m ", ez.tui.kit.cap_style(pal)))
+    out.push(ez.tui.kit.sg(" ", pal.text()))
+    out.push(ez.tui.kit.sg("switch model", pal.dim()))
+    out.push(ez.tui.kit.sg(" ", pal.text()))
+    out
+}
+
+priv const PREVIEW: u64 = 6
+
+/// Draws the open question.
+pub fn render_approval(mut blocks: Vec<ez.tui.kit.Block>, ask: ez.tui.store.PendingApproval, cwd: str, width: u64, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("● ", pal.acc()), ez.tui.kit.sg("needs you", pal.acc_bold())]
+    let question: ez.core.Question = ask.question.clone()
+    let verb: str = "wants to "
+    verb.push(question.verb.clone())
+    verb.push(" ")
+    let indent: u64 = ez.tui.prompt.wrap.cells(verb.clone())
+    let room: u64 = std.num.max(width.saturating_sub(indent + 6), 8)
+    let lines: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+    let wrapped = ez.tui.prompt.wrap.wrap(question.target.clone(), 0, room)
+    for i in 0..wrapped.lines.len() {
+        let lead: str = if i == 0 { "${verb}" } else { " ".repeat(indent) }
+        let line: str = " "
+        line.push(wrapped.lines[i].trim_end().clone())
+        line.push(" ")
+        lines.push([ez.tui.kit.sg(lead, pal.soft()), ez.tui.kit.sg(line, pal.ink_bold().with_bg(pal.s3))])
+    }
+    for detail in question.detail.view_of() {
+        let style: ez.tui.kit.Txt = if detail.starts_with("+") { pal.ok() }
+            else if detail.starts_with("-") { pal.err() } else { pal.text() }
+        let wrapped = ez.tui.prompt.wrap.wrap(detail.clone(), 0, std.num.max(width.saturating_sub(4), 8))
+        for line in wrapped.lines { lines.push([ez.tui.kit.sg(line, style)]) }
+    }
+    let hidden: u64 = if ask.open { 0 } else { lines.len().saturating_sub(PREVIEW) }
+    lines.truncate(lines.len() - hidden)
+    if hidden > 0 {
+        let word: str = if hidden == 1 { "line" } else { "lines" }
+        let text: str = "… "
+        text.push_u64(hidden)
+        text.push(" more ")
+        text.push(word)
+        text.push(", d shows them")
+        lines.push([ez.tui.kit.sg(text, pal.warn())])
+    }
+    let place: str = if question.untrusted { "untrusted content · always asks" } else {
+        let t: str = "in "
+        t.push(cwd)
+        t
+    }
+    lines.push([ez.tui.kit.sg(place, pal.dim())])
+    lines.push([])
+    lines.push(approval_chips(question.untrusted, pal))
+    let rows: Vec<ez.tui.kit.FrameRow> = Vec.new()
+    for line in move lines { rows.push(ez.tui.kit.FrameRow { segs: line, bg: .None }) }
+    blocks.push(ez.tui.kit.Block.Frame(ez.tui.kit.FrameBlock {
+        edge: pal.c_acc,
+        fill: .Some(ez.tui.kit.Wash.or((.Acc, 0.3), (.Vio, 0.03), pal.tint(.Acc), pal).from),
+        title, right: [], rows, sweep: .None,
+    }))
+}
+
+/// Where each answer sits in the row of buttons, as the cells it covers and its letter.
+pub fn answer_spans(untrusted: bool) -> Vec<(u64, u64, str)> {
+    let answers: [(str, str, u64); 4] = [("y", "allow once", 1), ("a", "always", 1), ("n", "no", 1), ("d", "details", 1)]
+    let out: Vec<(u64, u64, str)> = Vec.new()
+    let x: u64 = 0
+    for entry in answers {
+        if untrusted && entry.0 == "a" { continue }
+        let len: u64 = ez.tui.prompt.wrap.cells(entry.0.clone()) + ez.tui.prompt.wrap.cells(entry.1.clone()) + 3
+        out.push((x, len, entry.0))
+        x += len + entry.2
+    }
+    out
+}
+
+priv fn approval_chips(untrusted: bool, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let answers: [(str, str, u64); 4] = [("y", "allow once", 1), ("a", "always", 1), ("n", "no", 1), ("d", "details", 1)]
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for entry in answers {
+        if untrusted && entry.0 == "a" { continue }
+        if entry.0 == "y" {
+            let text: str = " "
+            text.push(entry.0.clone())
+            text.push(" ")
+            text.push(entry.1.clone())
+            text.push(" ")
+            for item in ez.tui.kit.primary(text, pal) { out.push(item.clone()) }
+        } else {
+            let key: str = " "
+            key.push(entry.0.clone())
+            key.push(" ")
+            out.push(ez.tui.kit.sg(key, ez.tui.kit.cap_style(pal)))
+            let word: str = " "
+            word.push(entry.1.clone())
+            out.push(ez.tui.kit.sg(word, pal.dim()))
+        }
+        out.push(ez.tui.kit.sg(" ".repeat(entry.2), pal.text()))
+    }
+    out
+}

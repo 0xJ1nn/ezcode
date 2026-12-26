@@ -1,0 +1,92 @@
+/// What the context is made of. Everything but the total is an estimate.
+namespace ez.tui.screens
+
+/// One part of the context.
+@derive(std.Eq, std.Show)
+pub struct ContextPart {
+    pub name: str
+    pub detail: str
+    pub tokens: u64
+    pub hue: ez.tui.theme.Hue
+}
+
+priv fn tokens(text: str) -> u64 { (text.len() + 3) / 4 }
+
+/// The parts, largest first.
+pub fn context_parts(state: ez.tui.store.AppState) -> Vec<ContextPart> {
+    let asked: u64 = 0
+    let asked_n: u64 = 0
+    let said: u64 = 0
+    let said_n: u64 = 0
+    let results: u64 = 0
+    let results_n: u64 = 0
+    let asked = asked
+    let asked_n = asked_n
+    let said = said
+    let said_n = said_n
+    let results = results
+    let results_n = results_n
+    let i: u64 = 0
+    while i < state.view.transcript.len() {
+        if i >= state.view.context_from {
+            match state.view.transcript[i].clone() {
+                .User { text, .. } => { asked_n += 1; asked += tokens(text) },
+                .Reply { text, .. } => { said_n += 1; said += tokens(text) },
+                .Tool { arg, output, .. } => {
+                    results_n += 1
+                    results += tokens(arg)
+                    match output { .Some(o) => results += tokens(o), .None => {} }
+                },
+                _ => {},
+            }
+        }
+        i += 1
+    }
+    let known: u64 = asked + said + results
+    let summary: u64 = state.view.context_summary_tokens
+    let rest: u64 = state.view.context_tokens.saturating_sub(known + summary)
+    let parts: Vec<ContextPart> = Vec.new()
+    if results > 0 { parts.push(ContextPart { name: "tools ran", detail: count(results_n, "call", "calls"), tokens: results, hue: .Cyan }) }
+    if said > 0 { parts.push(ContextPart { name: "replies", detail: count(said_n, "reply", "replies"), tokens: said, hue: .Acc }) }
+    if asked > 0 { parts.push(ContextPart { name: "you", detail: count(asked_n, "message", "messages"), tokens: asked, hue: .Vio }) }
+    if summary > 0 { parts.push(ContextPart { name: "summary", detail: "compacted conversation", tokens: summary, hue: .Rose }) }
+    if rest > 0 { parts.push(ContextPart { name: "instructions", detail: "ez, AGENTS.md and the tools", tokens: rest, hue: .Warn }) }
+    parts.sort_by({ (a, b) -> std.Ordering =>
+        if a.tokens > b.tokens { .Less } else if a.tokens < b.tokens { .Greater } else { .Equal }
+    })
+    parts
+}
+
+/// The files the model read since the last compacting, largest first.
+pub fn context_files_read(state: ez.tui.store.AppState) -> Vec<(str, u64)> {
+    let out: Vec<(str, u64)> = Vec.new()
+    let i: u64 = 0
+    while i < state.view.transcript.len() {
+        if i >= state.view.context_from {
+            match state.view.transcript[i].clone() {
+                .Tool { name, arg, output: .Some(o), failed: false, .. } if name == "read" => {
+                    let size: u64 = tokens(o)
+                    let found: bool = false
+                    for j in 0..out.len() {
+                        if out[j].0 == arg { out[j].1 += size; found = true; break }
+                    }
+                    if !found { out.push((arg, size)) }
+                },
+                _ => {},
+            }
+        }
+        i += 1
+    }
+    out.sort_by({ (a, b) -> std.Ordering =>
+        if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { .Equal }
+    })
+    out
+}
+
+priv fn count(number: u64, one: str, many: str) -> str {
+    let out: str = ""
+    out.push_u64(number)
+    out.push(" ")
+    out.push(if number == 1 { one } else { many })
+    out
+}

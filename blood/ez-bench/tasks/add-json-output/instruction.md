@@ -1,0 +1,1 @@
+Add a `--json` option to the `tally` command. It prints a JSON array with one object per group, with the keys `name`, `count` and `total`, in the same order as the table. `total` is a number. With `--json`, an input without rows prints `[]`, and errors stay on stderr with the same exit codes as today. The table output does not change. Describe the option in the README.

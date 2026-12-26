@@ -1,0 +1,112 @@
+/// A pane: a rounded hairline with its name set into the top edge.
+namespace ez.tui.kit
+
+/// How far forward a pane stands.
+@derive(Copy, std.Eq, std.Show)
+pub enum Depth {
+    /// Part of the screen.
+    Flat
+    /// Over the screen: a dialog, a list, a toast.
+    Raised
+    /// It waits for the user, or ez is at work in it.
+    Alive
+}
+
+/// What a pane looks like.
+pub struct Pane {
+    /// Its colour in a look with light.
+    pub hue: ez.tui.theme.Hue
+    /// How far forward it stands.
+    pub depth: Depth = .Flat
+    /// Its name first, then a word about it.
+    pub title: Vec<Seg> = []
+    /// Words at the right of the top edge.
+    pub right: Vec<Seg> = []
+}
+
+/// A pane with a name.
+pub fn Pane.new(hue: ez.tui.theme.Hue, move title: Vec<Seg>) -> Pane {
+    Pane { hue, depth: .Flat, title, right: [] }
+}
+
+/// The same with words at the right of the top edge.
+pub fn Pane.right(move p: Pane, move right: Vec<Seg>) -> Pane {
+    Pane { right, ..p }
+}
+
+/// The same at another depth.
+pub fn Pane.depth(move p: Pane, depth: Depth) -> Pane {
+    Pane { depth, ..p }
+}
+
+/// Draws it empty and returns the room inside.
+pub fn Pane.draw(p: Pane, mut s: Surface, area: Rect, pal: ez.tui.theme.Palette) -> Rect {
+    if area.w < 2 || area.h < 2 { return Rect { x: 0, y: 0, w: 0, h: 0 } }
+    let edge: Txt = p.edge(pal)
+    let inner: Rect = Rect { x: area.x + 1, y: area.y + 1, w: area.w - 2, h: area.h - 2 }
+    s.fill(area, pal.canvas())
+    frame(mut s, area, edge)
+    if area.w > 6 { p.words(mut s, area, pal) }
+    inner
+}
+
+/// The colour of its hairline.
+pub fn Pane.edge(p: Pane, pal: ez.tui.theme.Palette) -> Txt {
+    if pal.is_lit() {
+        let k: f32 = match p.depth {
+            .Flat => 0.42,
+            .Raised => 0.7,
+            .Alive => 1.0,
+        }
+        return pal.fg(pal.glow(p.hue, k))
+    }
+    match p.depth {
+        .Flat => pal.line(),
+        .Raised => pal.ink(),
+        .Alive => pal.fg(pal.hue_color(p.hue)),
+    }
+}
+
+priv fn Pane.words(p: Pane, mut s: Surface, area: Rect, pal: ez.tui.theme.Palette) {
+    let room: u64 = area.w - 6
+    if p.title.len() > 0 {
+        let name: str = p.title[0].text
+        let style: Txt = p.title[0].style
+        let tab: Txt = if pal.is_lit() { pal.name_tab(p.hue) } else { style }
+        let x: u64 = put_str(mut s, area.x + 2, area.y, 1, " ", tab)
+        let x: u64 = put_str(mut s, x, area.y, room, name.trim(), tab)
+        let x: u64 = put_str(mut s, x, area.y, 1, " ", tab)
+        if p.title.len() > 1 {
+            let rest: Vec<Seg> = Vec.new()
+            for i in 1..p.title.len() { rest.push(p.title[i].clone()) }
+            let end: u64 = area.x + area.w - 3
+            let x: u64 = put_segs(mut s, x, area.y, std.u64.saturating_sub(end, x), rest)
+            let _ = put_str(mut s, x, area.y, 1, " ", pal.text())
+        }
+    }
+    let len: u64 = seg_len(p.right.view_of())
+    if len > 0 && len + 6 < area.w {
+        let end: u64 = area.x + area.w - 3
+        let _ = put_str(mut s, end - len - 1, area.y, 1, " ", pal.text())
+        put_right(mut s, end, area.y, p.right)
+        let _ = put_str(mut s, end, area.y, 1, " ", pal.text())
+    }
+}
+
+/// Draws the hairline of a pane.
+pub fn frame(mut s: Surface, area: Rect, style: Txt) {
+    let right: u64 = area.x + area.w - 1
+    let bottom: u64 = area.y + area.h - 1
+    for x in area.x + 1..right {
+        let _ = put_str(mut s, x, area.y, 1, "─", style)
+        let _ = put_str(mut s, x, bottom, 1, "─", style)
+    }
+    for y in area.y + 1..bottom {
+        let _ = put_str(mut s, area.x, y, 1, "│", style)
+        let _ = put_str(mut s, right, y, 1, "│", style)
+    }
+    let _ = put_str(mut s, area.x, area.y, 1, "╭", style)
+    let _ = put_str(mut s, right, area.y, 1, "╮", style)
+    let _ = put_str(mut s, area.x, bottom, 1, "╰", style)
+    let _ = put_str(mut s, right, bottom, 1, "╯", style)
+}

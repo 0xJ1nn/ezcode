@@ -1,0 +1,124 @@
+/// Command dispatch for keys, pointer clicks and the command palette.
+namespace ez.tui.store
+
+/// Toggles a side panel and saves the choice.
+pub fn AppState.toggle_panel(mut s: AppState, side: ez.tui.layout.Side) {
+    let width: u64 = s.viewport_width
+    let tier: ez.tui.layout.SizeTier = ez.tui.layout.SizeTier.resolve(width, s.layout_mode)
+    let on: bool = s.panels.toggle(side, width, tier)
+    match side {
+        .Left => s.push_action(UiAction.Save([ez.core.Setting.LeftPanel { on }])),
+        .Right => s.push_action(UiAction.Save([ez.core.Setting.RightPanel { on }])),
+    }
+}
+
+/// Takes what was picked in the slash list: runs a command, or sends the name of a skill.
+pub fn AppState.choose(mut s: AppState, name: str, command: Option<ez.tui.commands.CommandId>) {
+    s.clear_input()
+    match command {
+        .Some(cmd) => s.run_command(cmd),
+        .None => {
+            s.input_history.push(name.clone())
+            let how: Send = by_choice(s.while_working)[0]
+            s.send(name, how)
+        },
+    }
+}
+
+/// Goes on to the next level, and says what the model on screen makes of it.
+pub fn AppState.change_effort(mut s: AppState) -> bool {
+    let model: ez.protocol.ModelId = s.view.model.clone()
+    let thinks: ez.models.Thinks = s.catalog.limits(model.clone()).thinks
+    if thinks.levels.len() == 0 && !thinks.budget && !thinks.can_stop {
+        let name: str = if model.id.is_empty() { "this model" } else { model.id.clone() }
+        let sub: str = name.clone()
+        sub.push(" has no effort levels")
+        s.toast = .Some(("effort not changed", .Some(sub), false))
+        return false
+    }
+    if thinks.levels.len() == 0 && !thinks.budget {
+        s.effort = if s.effort is .Off { .Medium } else { .Off }
+    } else {
+        s.effort = s.effort.next()
+    }
+    let asked: Option<str> = match thinks.ask(s.effort) {
+        .On { level: .Some(level), .. } if level != s.effort => {
+            let text: str = model.id.clone()
+            text.push(" thinks at ")
+            text.push(level.name())
+            .Some(text)
+        },
+        _ => .None,
+    }
+    let word: str = "effort: "
+    word.push(s.effort.name())
+    s.toast = .Some((word, asked, false))
+    true
+}
+
+/// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
+pub fn AppState.run_command(mut s: AppState, cmd: ez.tui.commands.CommandId) {
+    s.last_command = .Some(cmd)
+    s.query = ""
+    s.selected = 0
+    match cmd {
+        .Home => s.open_screen(.Home),
+        .Sessions => s.open_screen(.Sessions),
+        .NewSession => s.new_session(),
+        .Rewind => {
+            if s.view.is_busy() {
+                s.toast = .Some(("still working", .Some("wait for it, or stop it with esc"), true))
+                return
+            }
+            s.open_screen(.Rewind)
+            s.view.rewind_points = []
+            s.selected = 0
+            s.tell(SessionAction.ListRewind)
+        },
+        .Models => s.open_models(),
+        .Effort => {
+            if s.change_effort() {
+                let effort: ez.models.Effort = s.effort
+                s.push_action(UiAction.Save([ez.core.Setting.Effort { effort }]))
+            }
+        },
+        .Login => {
+            s.open_screen(.Login)
+            s.look_for_keys()
+        },
+        .Usage => s.open_screen(.Usage),
+        .Context => s.open_screen(.Context),
+        .ToggleLeft => s.toggle_panel(.Left),
+        .ToggleRight => s.toggle_panel(.Right),
+        .Loaders => s.open_screen(.Loaders),
+        .Settings => s.open_screen(.Settings),
+        .Keys => { s.open_screen(.Keys); s.tab = 0 },
+        .Setup => s.open_setup(),
+        .Doctor => { s.open_screen(.Doctor); s.push_action(UiAction.RerunDoctor) },
+        .Palette => s.open_screen(.Palette),
+        .Find => {
+            s.find = match s.find { .Some(_) => .None, .None => .Some(Find {}) }
+            s.open_screen(.Session)
+        },
+        .NextTab => s.next_tab(),
+        .PreviousTab => s.previous_tab(),
+        .CloseTab => s.close_session(),
+        .CycleMode => s.set_mode(ez.tui.next(s.view.mode)),
+        .SetMode(mode) => s.set_mode(mode),
+        .Diff => { s.open_screen(.Diff); s.tell(SessionAction.ListChanges) },
+        .Commit => {
+            if s.view.files.len() == 0 {
+                s.toast = .Some(("nothing to commit", .Some("no changes in this session"), false))
+                return
+            }
+            let ask: str = "Commit the changes of this session, with a message that says what changed and why."
+            let how: Send = by_choice(s.while_working)[0]
+            s.send(ask, how)
+        },
+        .Compact => {
+            s.view.transcript.push(note("summing up the conversation"))
+            s.tell(SessionAction.Compact)
+        },
+        .Quit => s.ask_to_quit(),
+    }
+}

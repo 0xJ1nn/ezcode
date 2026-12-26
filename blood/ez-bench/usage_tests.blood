@@ -1,0 +1,33 @@
+/// Tests for token usage counting and pricing.
+namespace ez.bench.tests
+
+priv fn counted(reply: str) -> Option<(u64, u64, u64)> {
+    try {
+        let usage = ez.bench.usage.read(reply)?
+        .Some((usage.input, usage.cached, usage.output))
+    } catch { ez.bench.Fault.Message { .. } => .None }
+}
+
+test "every usage format is counted the same way" {
+    let chat = "data: {\"choices\":[],\"usage\":null}\n\ndata: {\"usage\":{\"prompt_tokens\":100,\"prompt_tokens_details\":{\"cached_tokens\":60},\"completion_tokens\":7}}\n\ndata: [DONE]\n"
+    let messages = "event: message_start\ndata: {\"message\":{\"usage\":{\"input_tokens\":30,\"cache_read_input_tokens\":60,\"cache_creation_input_tokens\":10,\"output_tokens\":1}}}\n\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":7}}\n"
+    let responses = "data: {\"response\":{\"usage\":{\"input_tokens\":100,\"input_tokens_details\":{\"cached_tokens\":60},\"output_tokens\":7}}}\n"
+    let whole = "{\n\"usage\": {\"prompt_tokens\": 100, \"prompt_tokens_details\": {\"cached_tokens\": 60}, \"completion_tokens\": 7}\n}"
+    for reply in [chat, messages, responses, whole] {
+        assert counted(reply) == .Some((100, 60, 7))
+    }
+    assert counted("data: [DONE]") == .None
+}
+
+test "tokens from the cache have their own price" {
+    let price = ez.bench.usage.Price.from_text("1,0.1,2")?
+    let usage = ez.bench.usage.Usage {
+        requests: 1, input: 1_000_000, cached: 500_000, output: 1_000_000,
+    }
+    let cost: f64 = price.of(usage)
+    assert (cost - 2.55).abs() < 0.000_000_001
+    let bad = try { ez.bench.usage.Price.from_text("1,2")?; false } catch {
+        ez.bench.Fault.Message { .. } => true,
+    }
+    assert bad
+}

@@ -1,0 +1,61 @@
+/// Draws the scene of Home in the colours of the look.
+namespace ez.tui.screens
+
+/// Shades from the top of a scene to its foot, shared by neighbours to send less to the terminal.
+priv const SCENE_SHADES: u64 = 12
+priv const SCENE_TAU: f32 = 6.2831855
+
+/// Draws the scene in the middle of `area`, which is as high as the scene.
+pub fn draw_scene(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let size: (u64, u64) = state.scene.size(area.w, area.h)
+    let cols: u64 = size.0
+    let rows: u64 = size.1
+    if rows == 0 { return }
+    let left: u64 = area.x + (area.w - cols) / 2
+    let tick: u64 = if state.motion is .Full { state.tick_ms } else { 0 }
+    let number: u64 = ez.tui.store.HomeScene.number(tick)
+    let drift: f32 = (number.to_f32() / ez.tui.store.FRAMES.to_f32()) * SCENE_TAU * 2.0
+    let hues: [tui.Color; 4] = [pal.c_ink, pal.c_cyan, pal.c_vio, pal.c_rose]
+    let shades: Vec<tui.Color> = Vec.with_capacity(SCENE_SHADES)
+    for step in 0..SCENE_SHADES {
+        shades.push(ez.tui.theme.ramp(hues, step.to_f32() / (SCENE_SHADES - 1).to_f32()))
+    }
+    let frame: ez.motion.Frame = state.scene.frame(number, (cols, rows))
+    for j in 0..rows {
+        if area.y + j >= s.h { break }
+        for i in 0..cols {
+            if left + i >= s.w { break }
+            let ch: u32 = frame.rows[j][i].ch
+            if ch == ' ' { continue }
+            let tone: ez.motion.Tone = frame.rows[j][i].tone
+            let style: ez.tui.kit.Txt = if pal.is_lit() {
+                let down: f32 = j.to_f32() / rows.to_f32()
+                let across: f32 = i.to_f32() / cols.to_f32()
+                let wave: f32 = (drift + i.to_f32() / 9.0).sin()
+                let at: f32 = std.num.max(down * 0.8 + across * 0.2 + 0.06 * wave, 0.0)
+                let idx: u64 = std.num.min((at * (SCENE_SHADES - 1).to_f32()).round().to_u64(), SCENE_SHADES - 1)
+                let light: tui.Color = shades[idx]
+                match tone {
+                    .Accent => pal.acc_bold(),
+                    .Dim => pal.fg(ez.tui.theme.mix(pal.bg, light, 0.5)),
+                    .Ink | .Text => pal.fg(light),
+                }
+            } else {
+                scene_style(tone, pal)
+            }
+            let at: u64 = (area.y + j) * s.w + left + i
+            let cur: ez.tui.kit.Cell = s.cells[at]
+            let fg: tui.Color = if style.fg == tui.Color.default() { cur.fg } else { style.fg }
+            let bg: tui.Color = if style.bg == tui.Color.default() { cur.bg } else { style.bg }
+            s.cells[at] = ez.tui.kit.Cell { ch, fg, bg, attr: style.attr }
+        }
+    }
+}
+
+priv fn scene_style(tone: ez.motion.Tone, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match tone {
+        .Accent => pal.acc_bold(),
+        .Dim => pal.dim(),
+        .Ink | .Text => pal.for_tone(tone),
+    }
+}

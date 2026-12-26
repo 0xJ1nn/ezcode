@@ -1,0 +1,66 @@
+/// The `@` file list drawn over the prompt, and accepting the picked path.
+namespace ez.tui.prompt.files
+
+/// How a message names a file. A space in the path gets a backslash.
+pub fn mention(path: str) -> str {
+    let out: str = "@"
+    for ch: u32 in path.chars() {
+        let c: std.text.Char = std.text.Char(ch)
+        if std.text.is_whitespace(c) || ch == '\\' { out.push_byte('\\') }
+        out.push_scalar(ch)
+    }
+    out
+}
+
+/// The files that fit what is written, the likeliest first.
+pub fn candidates(state: ez.tui.store.AppState) -> Vec<str> {
+    if state.view.slash_closed { return [] }
+    match query(state.view.input.clone(), state.view.input_cursor) {
+        .Some(found) => rank(state.view.project_files.view_of(), found.1),
+        .None => [],
+    }
+}
+
+/// Writes the picked file in place of what was typed after `@`.
+pub fn accept(mut state: ez.tui.store.AppState, picked: u64) {
+    let found: Vec<str> = candidates(state)
+    if picked >= found.len() { return }
+    let path: str = found[picked].clone()
+    let (start, query_text): (u64, str) = match query(state.view.input.clone(), state.view.input_cursor) {
+        .Some(f) => f,
+        .None => return,
+    }
+    let letters: Vec<u32> = Vec.new()
+    for ch: u32 in state.view.input.chars() { letters.push(ch) }
+    let word: Vec<u32> = Vec.new()
+    for ch: u32 in mention(path).chars() { word.push(ch) }
+    word.push(' ')
+    let caret: u64 = start + word.len()
+    let next: Vec<u32> = Vec.new()
+    for i in 0..start { next.push(letters[i]) }
+    for ch in word.view_of() { next.push(ch) }
+    let skip_end: u64 = start + 1 + ez.tui.kit.count_chars(query_text)
+    for i in skip_end..letters.len() { next.push(letters[i]) }
+    let out: str = ""
+    for ch: u32 in next.view_of() { out.push_scalar(ch) }
+    state.view.input = out
+    state.view.input_cursor = caret
+    state.view.slash_pick = 0
+    state.end_recall()
+}
+
+/// Draws the files over the prompt while one is being named.
+pub fn draw_files(mut s: ez.tui.kit.Surface, prompt: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let found: Vec<str> = candidates(state)
+    if found.len() == 0 { return }
+    let rows: Vec<(str, str)> = Vec.new()
+    for path in found.view_of() { rows.push((path.clone(), "")) }
+    let popup: ez.tui.prompt.Popup = ez.tui.prompt.Popup {
+        title: "files", hue: .Warn, rows, picked: state.view.slash_pick, names: 0,
+    }
+    for place in ez.tui.prompt.draw_popup(mut s, prompt, popup, pal) {
+        let target: str = "at:"
+        target.push_u64(place.1)
+        state.add_hit(place.0, target)
+    }
+}

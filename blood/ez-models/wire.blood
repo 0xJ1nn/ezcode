@@ -1,0 +1,220 @@
+/// Sends one model request through the HTTP client and explains a refusal.
+namespace ez.models
+
+/// What one HTTP call produced.
+@derive(std.Eq)
+pub enum HttpOutcome {
+    Body { bytes: Vec<u8> }
+    Refusal {
+        message: str
+        retryable: bool
+        retry_after_ms: Option<u64>
+    }
+}
+
+/// Sends a JSON POST to a provider and buffers the reply body.
+pub fn post_model(
+    provider: str,
+    key: str,
+    url: str,
+    headers: [(str, str)],
+    body: std.json.Value,
+    session_id: str,
+) -> HttpOutcome needs { http.Client, std.sys.Clock } {
+    let req = http.ClientRequest.post(url.clone())
+        .with_max_response_bytes(64 * 1024 * 1024)
+        .with_text_body(std.json.encode(body))
+    let mut_request = req
+    for header in identity_headers(provider.clone(), url.clone(), session_id) {
+        mut_request = try { mut_request.with_header(header.0.clone(), header.1.clone())? } catch { err => return HttpOutcome.Refusal { message: "cannot set the request headers: ${std.text.show(err)}", retryable: false, retry_after_ms: Option.None } }
+    }
+    for header in headers {
+        mut_request = try { mut_request.with_header(header.0.clone(), header.1.clone())? } catch { err => return HttpOutcome.Refusal { message: "cannot set the request headers: ${std.text.show(err)}", retryable: false, retry_after_ms: Option.None } }
+    }
+    if !key.trim().is_empty() {
+        mut_request = try { mut_request.with_bearer(key.clone())? } catch { err => return HttpOutcome.Refusal { message: "cannot set the authorization header: ${std.text.show(err)}", retryable: false, retry_after_ms: Option.None } }
+    }
+    let response = try { http.Client.execute(mut_request)? } catch {
+        err => return HttpOutcome.Refusal { message: "${provider} could not be read: ${std.text.show(err)}", retryable: true, retry_after_ms: Option.None },
+    }
+    if response.status >= 200 && response.status < 300 {
+        return HttpOutcome.Body { bytes: response.body.clone() }
+    }
+    let body_text = std.text.from_utf8_lossy(response.body.view_of())
+    let reason = refusal_reason(body_text, key.clone())
+    let lower_reason = lower_ascii(reason.clone())
+    let permanent = is_permanent_limit(lower_reason)
+    let plan = response.status == 402 || (permanent && (response.status == 403 || response.status == 429))
+    let message = ""
+    if response.status == 401 {
+        message.push("the ${provider} key was refused (HTTP 401); check the key")
+    } else if plan {
+        message.push("${provider} reached a plan or quota limit (HTTP ${response.status})")
+    } else if response.status == 403 {
+        message.push("the ${provider} key was refused (HTTP 403); check the key")
+    } else if response.status == 429 {
+        message.push("${provider} is rate limiting requests (HTTP 429)")
+    } else {
+        message.push("${provider} failed or refused the request (HTTP ${response.status})")
+    }
+    if !reason.is_empty() {
+        message.push(": ")
+        message.push(reason)
+    }
+    let retryable = (response.status == 408 || response.status == 429 || (response.status >= 500 && response.status <= 599)) && !permanent
+    let retry_after: Option<u64> = if retryable {
+        parse_retry_after(response.headers.get("retry-after") ?? "", now_unix_secs())
+    } else { Option.None }
+    HttpOutcome.Refusal { message, retryable, retry_after_ms: retry_after }
+}
+
+priv fn now_unix_secs() -> i64 needs { std.sys.Clock } {
+    std.time.wall_ns() / 1_000_000_000i64
+}
+
+priv fn is_permanent_limit(words: str) -> bool {
+    if words.contains("quota") || words.contains("billing") || words.contains("credit")
+        || words.contains("balance") || words.contains("out of money")
+        || words.contains("usage limit") || words.contains("subscription")
+    {
+        return true
+    }
+    let token: str = ""
+    for i in 0..words.len() {
+        let b: u8 = words.byte(i)
+        let alnum: bool = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+        if alnum { token.push_byte(b) }
+        else {
+            if token == "plan" { return true }
+            token = ""
+        }
+    }
+    token == "plan"
+}
+
+priv fn parse_retry_after(value: str, now_secs: i64) -> Option<u64> {
+    let trimmed = value.trim()
+    if trimmed.is_empty() { return Option.None }
+    let all_digits: bool = true
+    for i in 0..trimmed.len() {
+        let b: u8 = trimmed.byte(i)
+        if b < '0' || b > '9' { all_digits = false; break }
+    }
+    if all_digits {
+        let seconds: u64 = try { std.num.parse_u64(trimmed.clone())? } catch {
+            std.Malformed { .. } | std.Overflow { .. } => 300u64,
+        }
+        return Option.Some(std.num.min<u64>(seconds, 300u64) * 1000u64)
+    }
+    let at: i64 = match parse_http_date(trimmed) { .Some(ts) => ts, .None => return Option.None }
+    let wait: i64 = if at > now_secs { at - now_secs } else { 0i64 }
+    Option.Some(std.num.min<u64>(wait.to_u64(), 300u64) * 1000u64)
+}
+
+/// Parses an IMF-fixdate such as `Sun, 06 Nov 1994 08:49:37 GMT` as Unix seconds.
+pub fn parse_http_date(value: str) -> Option<i64> {
+    let parts: Vec<str> = value.split_whitespace()
+    if parts.len() != 6u64 { return Option.None }
+    if !parts[0].ends_with(",") || parts[5] != "GMT" { return Option.None }
+    let day: u32 = try { std.num.parse_u32(parts[1].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    let month: i64 = match parts[2].clone() {
+        "Jan" => 1, "Feb" => 2, "Mar" => 3, "Apr" => 4, "May" => 5, "Jun" => 6,
+        "Jul" => 7, "Aug" => 8, "Sep" => 9, "Oct" => 10, "Nov" => 11, "Dec" => 12,
+        _ => return Option.None,
+    }
+    let year: i64 = try { std.num.parse_i64(parts[3].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    let clock: Vec<str> = parts[4].split(":")
+    if clock.len() != 3u64 { return Option.None }
+    let hour: u32 = try { std.num.parse_u32(clock[0].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    let minute: u32 = try { std.num.parse_u32(clock[1].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    let second: u32 = try { std.num.parse_u32(clock[2].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    let leap: bool = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+    let max_day: u32 = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31u32,
+        4 | 6 | 9 | 11 => 30u32,
+        _ => if leap { 29u32 } else { 28u32 },
+    }
+    if hour > 23u32 || minute > 59u32 || second > 60u32 || day < 1u32 || day > max_day { return Option.None }
+    let adj_y: i64 = if month <= 2 { year - 1 } else { year }
+    let era: i64 = (if adj_y >= 0 { adj_y } else { adj_y - 399 }) / 400
+    let yoe: i64 = adj_y - era * 400
+    let doy: i64 = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day.to_i64() - 1
+    let doe: i64 = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    let days: i64 = era * 146_097 + doe - 719_468
+    Option.Some(days * 86_400 + hour.to_i64() * 3_600 + minute.to_i64() * 60 + second.to_i64())
+}
+
+priv fn refusal_reason(body: str, key: str) -> str {
+    let trimmed = body.trim()
+    if trimmed.starts_with("<") { return "" }
+    let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(trimmed.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    let message: str = match decoded {
+        .Some(raw) => {
+            let root: std.json.Value = match raw {
+                .List { items } if items.len() > 0 => items[0].clone(),
+                other => other,
+            }
+            extract_error_message(root)
+        },
+        .None => trimmed.clone(),
+    }
+    if message.is_empty() { return "" }
+    let flattened = std.text.join(message.split_whitespace(), " ")
+    let short = truncate_flat(flattened, 300)
+    without_key(short, key)
+}
+
+priv fn extract_error_message(root: std.json.Value) -> str {
+    match root {
+        .Object { .. } => match field_value(root.clone(), "error") {
+            .Some(.Str { value }) => value.clone(),
+            .Some(err) => field_str(err, "message") ?? "",
+            .None => field_str(root.clone(), "message") ?? field_str(root.clone(), "detail") ?? field_str(root, "Message") ?? "",
+        },
+        _ => "",
+    }
+}
+
+priv fn without_key(reason: str, key: str) -> str {
+    let k: str = key.trim().clone()
+    if k.is_empty() { return reason.clone() }
+    let words: Vec<str> = Vec.new()
+    for word in reason.split_whitespace() {
+        if word.contains(k.clone()) || is_shortened_key(word.clone(), k.clone()) {
+            words.push("…")
+        } else {
+            words.push(word.clone())
+        }
+    }
+    std.text.join(words, " ")
+}
+
+priv fn is_shortened_key(word: str, key: str) -> bool {
+    if !word.contains("...") && !word.contains("…") && !word.contains("*") { return false }
+    let part: str = ""
+    for i in 0..word.len() {
+        let b: u8 = word.byte(i)
+        let ok: bool = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-'
+        if ok { part.push_byte(b) }
+        else {
+            if matches_key_part(part.clone(), key.clone()) { return true }
+            part = ""
+        }
+    }
+    matches_key_part(part, key)
+}
+
+priv fn matches_key_part(part: str, key: str) -> bool {
+    if part.len() >= 2 && (key.starts_with(part.clone()) || key.ends_with(part.clone())) { return true }
+    part.len() >= 4 && key.contains(part)
+}
+
+priv fn truncate_flat(text: str, most: u64) -> str {
+    if text.char_count() <= most { return text.clone() }
+    let out = ""
+    for c: u32 in text.chars() {
+        if out.char_count() >= most - 1 { break }
+        out.push(std.text.from_scalar(c))
+    }
+    "${out.trim_end()}…"
+}

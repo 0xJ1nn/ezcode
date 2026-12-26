@@ -1,0 +1,151 @@
+/// Who requests say they are, and the headers that keep one conversation on one backend.
+namespace ez.models
+
+/// The harness name providers see in attribution headers.
+pub const HARNESS: str = "ezcode"
+/// How every request names this client.
+pub const USER_AGENT_VALUE: str = "ezcode/0.1.0-preview.1 (+https://github.com/0xJ1nn/ezcode)"
+priv const CLIENT_VERSION: str = "ezcode/0.1.0-preview.1"
+priv const APP_TITLE: str = "ezCODE"
+priv const APP_HOME: str = "https://get-ezcode.pages.dev"
+priv const APP_CATEGORY: str = "cli-agent"
+
+/// Identity and session-routing headers for one provider request.
+pub fn identity_headers(provider: str, base_url: str, session_id: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = [("User-Agent", USER_AGENT_VALUE)]
+    if is_opencode(provider.clone(), base_url.clone()) {
+        push_attribution(mut out)
+        out.push(("x-opencode-client", HARNESS))
+    }
+    if is_openrouter(provider.clone(), base_url.clone()) {
+        out.push(("http-referer", APP_HOME))
+        out.push(("x-openrouter-title", APP_TITLE))
+        out.push(("x-openrouter-categories", APP_CATEGORY))
+    }
+    if is_vercel(provider.clone(), base_url.clone())
+        || is_fireworks(provider.clone(), base_url.clone())
+        || is_zenmux(provider.clone(), base_url.clone())
+        || is_kimi(provider.clone(), base_url.clone())
+    {
+        push_attribution(mut out)
+    }
+    if is_nvidia(provider.clone(), base_url.clone()) {
+        push_attribution(mut out)
+        out.push(("x-billing-invoke-origin", APP_TITLE))
+    }
+    if is_google(provider.clone(), base_url.clone()) {
+        out.push(("x-goog-api-client", CLIENT_VERSION))
+    }
+    if is_kilo(provider.clone(), base_url.clone()) {
+        push_attribution(mut out)
+        out.push(("x-kilocode-version", CLIENT_VERSION))
+    }
+    if is_llmgateway(provider.clone(), base_url.clone()) {
+        push_attribution(mut out)
+        out.push(("x-source", HARNESS))
+    }
+    if is_cerebras(provider.clone(), base_url.clone()) {
+        out.push(("x-cerebras-3rd-party-integration", HARNESS))
+    }
+    if is_cohere(provider.clone(), base_url.clone()) {
+        out.push(("x-client-name", HARNESS))
+    }
+    if is_commandcode(provider.clone(), base_url.clone()) {
+        match commandcode_session(session_id.clone()) {
+            .Some(value) => out.push(("commandcode-session-id", value)),
+            .None => {},
+        }
+    }
+    if valid_header_value(session_id.clone()) {
+        if is_opencode(provider.clone(), base_url.clone()) { out.push(("x-opencode-session", session_id.clone())) }
+        if is_openrouter(provider.clone(), base_url.clone()) || is_llmgateway(provider.clone(), base_url.clone()) {
+            out.push(("x-session-id", session_id.clone()))
+        }
+        if is_kilo(provider.clone(), base_url.clone()) { out.push(("x-kilocode-taskid", session_id.clone())) }
+        if is_xai(provider.clone(), base_url.clone()) { out.push(("x-grok-conv-id", session_id.clone())) }
+    }
+    out
+}
+
+priv fn push_attribution(mut out: Vec<(str, str)>) {
+    out.push(("http-referer", APP_HOME))
+    out.push(("x-title", APP_TITLE))
+}
+
+priv fn valid_header_value(value: str) -> bool {
+    if value.is_empty() { return false }
+    for i in 0..value.len() {
+        let b: u8 = value.byte(i)
+        if b < 0x20 || b == 0x7f { return false }
+    }
+    true
+}
+
+priv fn commandcode_session(raw: str) -> Option<str> {
+    if raw.is_empty() { return .None }
+    let valid: bool = raw.len() <= 256 && raw == raw.trim() && is_printable_ascii(raw.clone())
+    if valid { return .Some(raw.clone()) }
+    let a: u64 = fnv64(raw.clone(), 0xcbf29ce484222325u64)
+    let b: u64 = fnv64(raw, 0x9e3779b97f4a7c15u64)
+    .Some("sid-${hex16(a)}${hex16(b)}")
+}
+
+priv fn is_printable_ascii(raw: str) -> bool {
+    for i in 0..raw.len() {
+        let b: u8 = raw.byte(i)
+        if b < 0x20 || b > 0x7e { return false }
+    }
+    true
+}
+
+priv fn fnv64(raw: str, seed: u64) -> u64 {
+    let h: u64 = seed
+    for i in 0..raw.len() {
+        h = (h ^ raw.byte(i).to_u64()).wrapping_mul(0x0100000001b3u64)
+    }
+    h
+}
+
+priv fn hex16(v: u64) -> str {
+    let digits: str = "0123456789abcdef"
+    let out: str = ""
+    let shift: u64 = 64
+    while shift > 0 {
+        shift -= 4
+        let idx: u64 = (v >> shift) & 0xfu64
+        out.push_byte(digits.byte(idx))
+    }
+    out
+}
+
+priv fn is_opencode(p: str, u: str) -> bool { p == "opencode" || p.starts_with("opencode-") || host_is(u, "opencode.ai") }
+priv fn is_openrouter(p: str, u: str) -> bool { p == "openrouter" || host_is(u, "openrouter.ai") }
+priv fn is_vercel(p: str, u: str) -> bool { p == "vercel" || host_is(u, "ai-gateway.vercel.sh") }
+priv fn is_fireworks(p: str, u: str) -> bool { p == "fireworks" || p == "fireworks-ai" || host_is(u, "fireworks.ai") }
+priv fn is_zenmux(p: str, u: str) -> bool { p == "zenmux" || host_is(u, "zenmux.ai") }
+priv fn is_kimi(p: str, u: str) -> bool {
+    p.starts_with("kimi") || p.starts_with("moonshot")
+        || host_is(u.clone(), "kimi.com") || host_is(u.clone(), "kimi.ai")
+        || host_is(u.clone(), "moonshot.ai") || host_is(u, "moonshot.cn")
+}
+priv fn is_nvidia(p: str, u: str) -> bool { p == "nvidia" || host_is(u, "integrate.api.nvidia.com") }
+priv fn is_google(p: str, u: str) -> bool { p == "google" || p == "gemini" || host_is(u, "googleapis.com") }
+priv fn is_kilo(p: str, u: str) -> bool {
+    p == "kilo" || p == "kilocode" || p.starts_with("kilocode-") || host_is(u, "kilo.ai")
+}
+priv fn is_llmgateway(p: str, u: str) -> bool { p.starts_with("llmgateway") || host_is(u, "llmgateway.io") }
+priv fn is_cerebras(p: str, u: str) -> bool { p == "cerebras" || host_is(u, "cerebras.ai") }
+priv fn is_commandcode(p: str, u: str) -> bool { p == "commandcode" || p.starts_with("commandcode-") || host_is(u, "commandcode.ai") }
+priv fn is_xai(p: str, u: str) -> bool {
+    p == "xai" || p.starts_with("xai-") || host_is(u.clone(), "x.ai") || host_is(u, "grok.com")
+}
+priv fn is_cohere(p: str, u: str) -> bool { p == "cohere" || host_is(u.clone(), "cohere.ai") || host_is(u, "cohere.com") }
+
+priv fn host_is(base_url: str, expected: str) -> bool {
+    let parsed: Option<std.url.Url> = try { Option.Some(std.url.parse(base_url)?) } catch { std.Malformed { .. } => Option.None }
+    let .Some(url) = parsed else { return false }
+    let end: u64 = url.host.len()
+    while end > 0 && url.host.byte(end - 1) == '.' { end -= 1 }
+    let host: str = lower_ascii(url.host[0..end].clone())
+    host == expected || host.ends_with(".${expected}")
+}

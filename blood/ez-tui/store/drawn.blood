@@ -1,0 +1,13 @@
+/// What finished transcript items look like, kept between frames.
+namespace ez.tui.store
+
+/// The drawn items of one session.
+pub struct DrawnItems {
+    /// Whether the cache was cleared since the last frame.
+    pub cleared: bool = true
+}
+
+/// Forgets everything, which is needed when items are removed.
+pub fn DrawnItems.clear(mut d: DrawnItems) {
+    d.cleared = true
+}

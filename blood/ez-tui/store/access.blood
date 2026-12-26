@@ -1,0 +1,88 @@
+/// Direct access to any open session view, on screen or hidden.
+namespace ez.tui.store
+
+/// Replaces the pending approval of a session.
+pub fn AppState.set_approval(mut s: AppState, id: str, ask: Option<PendingApproval>) {
+    if s.view.id == id { s.view.pending_approval = ask.clone(); return }
+    for i in 0..s.tabs.before.len() {
+        if s.tabs.before[i].id == id { s.tabs.before[i].pending_approval = ask.clone(); return }
+    }
+    for i in 0..s.tabs.after.len() {
+        if s.tabs.after[i].id == id { s.tabs.after[i].pending_approval = ask.clone(); return }
+    }
+}
+
+/// Closes the pending approval of a session, restarting the waiting tool's clock.
+pub fn AppState.close_approval_of(mut s: AppState, id: str, tick_ms: u64) {
+    if s.view.id == id { s.view.close_approval(tick_ms); return }
+    for i in 0..s.tabs.before.len() {
+        if s.tabs.before[i].id == id { s.tabs.before[i].close_approval(tick_ms); return }
+    }
+    for i in 0..s.tabs.after.len() {
+        if s.tabs.after[i].id == id { s.tabs.after[i].close_approval(tick_ms); return }
+    }
+}
+
+/// Replaces the queued messages of a session.
+pub fn AppState.set_queue(mut s: AppState, id: str, queue: Vec<str>) {
+    if s.view.id == id { s.view.queued = queue.clone(); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].queued = queue.clone(); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].queued = queue.clone(); return } }
+}
+
+/// Changes the permission mode of a session.
+pub fn AppState.set_mode_of(mut s: AppState, id: str, mode: ez.core.PermissionMode) {
+    if s.view.id == id { s.view.mode = mode; return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].mode = mode; return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].mode = mode; return } }
+}
+
+/// Changes the git branch of a session.
+pub fn AppState.set_branch(mut s: AppState, id: str, branch: Option<str>) {
+    if s.view.id == id { s.view.branch = branch.clone(); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].branch = branch.clone(); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].branch = branch.clone(); return } }
+}
+
+/// Updates the diff viewer of a session.
+pub fn AppState.update_changes(mut s: AppState, id: str, files: Vec<FileDiff>) {
+    if s.view.id == id { s.view.changes.update(files); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].changes.update(files); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].changes.update(files); return } }
+}
+
+/// Replaces the project files known to a session.
+pub fn AppState.set_project_files(mut s: AppState, id: str, files: Vec<str>) {
+    if s.view.id == id { s.view.project_files = files.clone(); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].project_files = files.clone(); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].project_files = files.clone(); return } }
+}
+
+/// Replaces the skills known to a session.
+pub fn AppState.set_skills(mut s: AppState, id: str, skills: Vec<(str, str)>) {
+    if s.view.id == id { s.view.skills = .Some(skills.clone()); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].skills = .Some(skills.clone()); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].skills = .Some(skills.clone()); return } }
+}
+
+/// Replaces the rewind points of a session.
+pub fn AppState.set_rewind_points(mut s: AppState, id: str, points: Vec<RewindPoint>) {
+    if s.view.id == id { s.view.rewind_points = points.clone(); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].rewind_points = points.clone(); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].rewind_points = points.clone(); return } }
+}
+
+/// Marks a session's last error as a missing key.
+pub fn AppState.mark_key_error(mut s: AppState, id: str) {
+    if s.view.id == id { s.view.key_error = true; return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].key_error = true; return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].key_error = true; return } }
+}
+
+/// Appends a plain notice to a session's transcript.
+pub fn AppState.push_notice(mut s: AppState, id: str, text: str) {
+    let item: TranscriptItem = note(text)
+    if s.view.id == id { s.view.transcript.push(item.clone()); return }
+    for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].transcript.push(item.clone()); return } }
+    for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].transcript.push(item.clone()); return } }
+}

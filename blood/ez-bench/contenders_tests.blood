@@ -1,0 +1,22 @@
+/// Tests for contender setup and byte counting.
+namespace ez.bench.tests
+
+test "an npm package is counted with what it brought along" {
+    assert ez.bench.contenders.npm_package("/usr/local/bin/ez") is .None
+    assert ez.bench.contenders.npm_package("/lib/node_modules/tool/node_modules/other/bin/x") == .Some("/lib/node_modules/tool")
+    assert ez.bench.contenders.npm_package("/lib/node_modules/@maker/tool/dist/cli.js") == .Some("/lib/node_modules/@maker/tool")
+}
+
+test "a contender counts its program bytes" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("ez-contender")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let all: str = dir.join("all")?
+        let program: str = dir.join("tool")?
+        std.sys.write_text(program.clone(), "0123456789")?
+        let contender: Option<ez.bench.contenders.Contender> = ez.bench.contenders.Contender.new("custom", program, false, all)?
+        let .Some(found) = contender else { assert false; return }
+        assert found.installed_bytes()? == 10u64
+        assert !found.has_server()
+    }
+}

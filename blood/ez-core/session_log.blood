@@ -1,0 +1,308 @@
+/// Append-only JSONL session logs, and the list of saved sessions read from them.
+namespace ez.core
+
+/// Summary metadata extracted from one session JSONL log.
+@derive(std.Eq, std.Show, std.Json)
+pub struct SessionSummary {
+    pub id: str
+    pub title: str
+    pub cwd: str
+    pub model: str
+    pub started_at: str
+    pub turns: u64
+    pub active_at: u64
+    pub path: str
+}
+
+/// Errors raised while reading, appending, or indexing session logs.
+@derive(std.Eq)
+pub enum LogError {
+    Io { path: str, message: str }
+    Missing { id: str }
+    Exists { id: str }
+    Same { id: str }
+    InvalidLine { path: str, line: u64, message: str }
+    InvalidId { id: str }
+    Encode { message: str }
+}
+
+impl std.Show for LogError {
+    fn show(x: Self, mut s: str) {
+        match x {
+            .Io { path, message } => {
+                s.push("session log error for ")
+                s.push(path)
+                s.push(": ")
+                s.push(message)
+            },
+            .Missing { id } => {
+                s.push("there is no session `")
+                s.push(id)
+                s.push("`")
+            },
+            .Exists { id } => {
+                s.push("session `")
+                s.push(id)
+                s.push("` already exists")
+            },
+            .Same { id } => {
+                s.push("cannot fork session `")
+                s.push(id)
+                s.push("` into itself")
+            },
+            .InvalidLine { path, line, message } => {
+                s.push("session log ")
+                s.push(path)
+                s.push(", line ")
+                std.text.push_u64(mut s, line)
+                s.push(": ")
+                s.push(message)
+            },
+            .InvalidId { id } => {
+                s.push("invalid session id `")
+                s.push(id)
+                s.push("`")
+            },
+            .Encode { message } => {
+                s.push("cannot encode session event: ")
+                s.push(message)
+            },
+        }
+    }
+}
+
+/// True when id can name a log inside the sessions folder without leaving it.
+pub fn valid_id(id: str) -> bool {
+    if id.is_empty() || id.starts_with(".") || id.contains("..") { return false }
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        let ok = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 45u8 || b == 95u8 || b == 46u8
+        if !ok { return false }
+    }
+    true
+}
+
+/// Returns the default directory storing session JSONL logs.
+pub fn default_sessions_dir() -> Option<str> needs { std.sys.Env } {
+    let base = match std.sys.Env.var("XDG_STATE_HOME") {
+        .Some(dir) => dir,
+        .None => match std.sys.Env.var("HOME") { .Some(home) => std.path.join(home, ".local/state"), .None => return Option.None },
+    }
+    Option.Some(std.path.join(base, "ezcode/sessions"))
+}
+
+/// Manages append-only JSONL logs under one directory.
+pub struct SessionStore {
+    /// The logs folder.
+    pub dir: str
+    /// What its sessions change at the same time.
+    neighbours: Neighbours
+}
+
+/// Creates a store rooted at dir, creating the directory if needed.
+pub fn SessionStore.open(dir: str) -> Result<SessionStore, LogError> needs { std.sys.Fs } {
+    try { std.sys.Fs.make_dir_all(dir.clone())? } catch {
+        std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: dir.clone(), message: "cannot create the sessions folder" } },
+    }
+    Result.Ok { value: SessionStore { dir: dir.clone(), neighbours: Neighbours.new() } }
+}
+
+/// Another handle on the same store and neighbours.
+pub fn SessionStore.share(store: SessionStore) -> SessionStore {
+    SessionStore { dir: store.dir.clone(), neighbours: store.neighbours.share() }
+}
+
+/// Releases this store handle.
+pub fn SessionStore.close(move store: SessionStore) {
+    let SessionStore { dir: _, neighbours } = move store
+    neighbours.close()
+}
+
+/// Returns the JSONL file path for session_id.
+pub fn SessionStore.log_path(store: SessionStore, session_id: str) -> str {
+    std.path.join(store.dir.clone(), "${session_id}.jsonl")
+}
+
+/// Returns the directory that keeps the files session_id changed.
+pub fn SessionStore.files_dir(store: SessionStore, session_id: str) -> str {
+    std.path.join(store.dir.clone(), "${session_id}.files")
+}
+
+/// Where the shadows of the projects are.
+pub fn SessionStore.shadow_dir(store: SessionStore) -> str {
+    std.path.join(store.dir.clone(), "shadow")
+}
+
+/// The log of one session, ready to append events.
+pub struct SessionLog {
+    /// Path of the JSONL file.
+    pub path: str
+}
+
+/// Opens the log of a session for writing, at its end.
+pub fn SessionStore.open_log(store: SessionStore, session_id: str) -> Result<SessionLog, LogError> needs { std.sys.Fs } {
+    if !valid_id(session_id.clone()) { return Result.Err { error: LogError.InvalidId { id: session_id.clone() } } }
+    match store.load(session_id.clone()) {
+        .Ok(_) => {},
+        .Err(LogError.Missing { .. }) => {},
+        .Err(error) => return Result.Err { error },
+    }
+    let path = store.log_path(session_id.clone())
+    match session_log_repair_file(path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+    Result.Ok { value: SessionLog { path: path.clone() } }
+}
+
+/// Adds one event as a line of its own under the log lock.
+pub fn SessionLog.append(log: SessionLog, event: ez.protocol.Event) -> Result<(), LogError> needs { std.sys.Fs } {
+    let text = std.json.encode(event.clone())
+    let line = text.clone()
+    line.push("\n")
+    session_log_append_line(log.path.clone(), line)
+}
+
+/// Loads the events of session_id's log in order.
+pub fn SessionStore.load(store: SessionStore, session_id: str) -> Result<Vec<ez.protocol.Event>, LogError> needs { std.sys.Fs } {
+    if !valid_id(session_id.clone()) { return Result.Err { error: LogError.InvalidId { id: session_id.clone() } } }
+    let path = store.log_path(session_id.clone())
+    let text = try { std.sys.Fs.read_text(path.clone())? } catch {
+        std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { return Result.Err { error: LogError.Missing { id: session_id.clone() } } } else { return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot read the log" } } },
+        std.Malformed { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "the log is not UTF-8" } },
+    }
+    let events: Vec<ez.protocol.Event> = Vec.new()
+    let pieces = split_on_chars(text.clone(), "\n")
+    let complete_end = text.ends_with("\n")
+    let count = if complete_end && pieces.len() > 0 { pieces.len() - 1u64 } else { pieces.len() }
+    let number = 0u64
+    for i in 0..count {
+        number += 1u64
+        let line = pieces[i].clone()
+        if line.trim().is_empty() { continue }
+        let parsed: Option<ez.protocol.Event> = try { Option.Some(ez.protocol.parse_event(line.trim())?) } catch {
+            ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => Option.None,
+        }
+        match parsed {
+            .Some(event) => events.push(event),
+            .None => {
+                let complete = !(i + 1u64 == count && !complete_end)
+                if !complete { continue }
+                return Result.Err { error: LogError.InvalidLine { path: path.clone(), line: number, message: "line is not an event" } }
+            },
+        }
+    }
+    Result.Ok { value: events }
+}
+
+/// Adds one event as a line at the end of session_id's log.
+pub fn SessionStore.append(store: SessionStore, session_id: str, event: ez.protocol.Event) -> Result<(), LogError> needs { std.sys.Fs } {
+    if !valid_id(session_id.clone()) { return Result.Err { error: LogError.InvalidId { id: session_id.clone() } } }
+    let path = store.log_path(session_id.clone())
+    let text = std.json.encode(event.clone())
+    let line = text.clone()
+    line.push("\n")
+    session_log_append_line(path.clone(), line)
+}
+
+/// Copies the events of source_id into a new session target_id.
+pub fn SessionStore.fork(store: SessionStore, source_id: str, target_id: str) -> Result<str, LogError> needs { std.sys.Fs } {
+    if !valid_id(source_id.clone()) { return Result.Err { error: LogError.InvalidId { id: source_id.clone() } } }
+    if !valid_id(target_id.clone()) { return Result.Err { error: LogError.InvalidId { id: target_id.clone() } } }
+    if source_id == target_id { return Result.Err { error: LogError.Same { id: source_id.clone() } } }
+    let events = match store.load(source_id.clone()) { .Ok(list) => list, .Err(error) => return Result.Err { error } }
+    let target = store.log_path(target_id.clone())
+    let files_source = store.files_dir(source_id.clone())
+    let files_target = store.files_dir(target_id.clone())
+    let files_exists = try { std.sys.Fs.exists(files_target.clone())? } catch { std.sys.IoError { .. } => false }
+    if files_exists { return Result.Err { error: LogError.Exists { id: target_id.clone() } } }
+    let target_exists = try { std.sys.Fs.exists(target.clone())? } catch { std.sys.IoError { .. } => false }
+    if target_exists { return Result.Err { error: LogError.Exists { id: target_id.clone() } } }
+    let text = ""
+    for event in events {
+        let encoded = std.json.encode(event.clone())
+        let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(encoded.clone())?) } catch { std.json.Bad { .. } => Option.None }
+        let Some(value) = decoded else { return Result.Err { error: LogError.Encode { message: "cannot encode session event" } } }
+        let rewritten = log_set_session_id(value, target_id.clone())
+        text.push(std.json.encode(rewritten))
+        text.push("\n")
+    }
+    let bytes: Vec<u8> = std.bytes.of_str(text)
+    let wrote: Option<()> = try { Option.Some(std.sys.Fs.write_atomic(target.clone(), bytes)?) } catch { std.sys.IoError { .. } => Option.None }
+    if wrote.is_none() { return Result.Err { error: LogError.Io { path: target.clone(), message: "cannot write the log" } } }
+    let entries: Option<Vec<std.sys.DirEntry>> = try { Option.Some(std.sys.Fs.list(files_source.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    match entries {
+        .Some(list) => {
+            if list.len() > 0 {
+                try { std.sys.Fs.make_dir_all(files_target.clone())? } catch {
+                    std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: files_target.clone(), message: "cannot create the files folder" } },
+                }
+                for entry in list {
+                    let from = std.path.join(files_source.clone(), entry.name.clone())
+                    let to = std.path.join(files_target.clone(), entry.name.clone())
+                    try { std.sys.Fs.copy_file(from.clone(), to.clone())? } catch {
+                        std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: to.clone(), message: "cannot copy a kept file" } },
+                    }
+                }
+            }
+        },
+        .None => {}
+    }
+    Result.Ok { value: target.clone() }
+}
+
+priv fn log_set_session_id(value: std.json.Value, id: str) -> std.json.Value {
+    match value {
+        .Object { keys, values } => {
+            let pairs: Vec<(str, std.json.Value)> = Vec.new()
+            let replaced = false
+            for i in 0..keys.len() {
+                let key = keys[i].clone()
+                if key == "session_id" {
+                    pairs.push((key.clone(), ez.tools.json_string(id.clone())))
+                    replaced = true
+                } else {
+                    pairs.push((key.clone(), values[i].clone()))
+                }
+            }
+            if !replaced { pairs.push(("session_id", ez.tools.json_string(id.clone()))) }
+            ez.tools.json_object(pairs.view_of())
+        },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => value.clone(),
+    }
+}
+
+/// Deletes a session's log and the file contents kept for it.
+pub fn SessionStore.delete(store: SessionStore, session_id: str) -> Result<(), LogError> needs { std.sys.Fs } {
+    if !valid_id(session_id.clone()) { return Result.Err { error: LogError.InvalidId { id: session_id.clone() } } }
+    let files = store.files_dir(session_id.clone())
+    try { std.sys.Fs.remove_tree(files.clone())? } catch { std.sys.IoError { .. } => {} }
+    let path = store.log_path(session_id.clone())
+    let exists = try { std.sys.Fs.exists(path.clone())? } catch { std.sys.IoError { .. } => false }
+    if exists {
+        try { std.sys.Fs.remove(path.clone())? } catch {
+            std.sys.IoError { .. } => return Result.Err { error: LogError.Io { path: path.clone(), message: "cannot delete the log" } },
+        }
+    }
+    Result.Ok { value: () }
+}
+
+/// Lists the saved sessions, the last used first.
+pub fn SessionStore.list(store: SessionStore) -> Vec<SessionSummary> needs { std.sys.Fs } {
+    let items: Vec<SessionSummary> = Vec.new()
+    let entries = try { std.sys.Fs.list(store.dir.clone())? } catch { std.sys.IoError { .. } => return items }
+    for entry in entries {
+        if !entry.name.ends_with(".jsonl") { continue }
+        let id = entry.name[0u64..entry.name.len() - 6u64].clone()
+        let path = store.log_path(id.clone())
+        match summarize_log(path.clone(), id.clone()) {
+            .Some(summary) => items.push(summary.clone()),
+            .None => {}
+        }
+    }
+    items.sort_by { a, b =>
+        if b.active_at > a.active_at { return std.Ordering.Less }
+        if b.active_at < a.active_at { return std.Ordering.Greater }
+        if b.id > a.id { return std.Ordering.Less }
+        if b.id < a.id { return std.Ordering.Greater }
+        std.Ordering.Equal
+    }
+    items
+}

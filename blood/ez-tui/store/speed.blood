@@ -1,0 +1,82 @@
+/// How fast the model writes, from the text as it comes in.
+namespace ez.tui.store
+
+priv const SLOT_MS: u64 = 150
+priv const KEEP: u64 = 40
+priv const RECENT: u64 = 13
+priv const LETTERS_PER_TOKEN: f32 = 4.0
+
+/// The letters that came in over the last seconds.
+@derive(std.Eq, std.Show)
+pub struct Speed {
+    /// Letters in each time slot.
+    pub letters: Vec<u32> = []
+    /// Last slot seen.
+    pub slot: u64 = 0
+}
+
+/// Counts text that just came in.
+pub fn Speed.add(mut s: Speed, text: str, tick_ms: u64) {
+    let slot: u64 = tick_ms / SLOT_MS
+    let passed: u64 = std.num.min(std.u64.saturating_sub(slot, s.slot), KEEP)
+    for _ in 0..passed { s.letters.push(0) }
+    if s.letters.len() == 0 { s.letters.push(0) }
+    while s.letters.len() > KEEP {
+        let kept: Vec<u32> = Vec.new()
+        for i in 1..s.letters.len() { kept.push(s.letters[i]) }
+        s.letters = kept
+    }
+    s.slot = std.num.max(slot, s.slot)
+    let last: u64 = s.letters.len() - 1
+    let add: u64 = ez.tui.kit.count_chars(text)
+    s.letters[last] = s.letters[last].saturating_add(add.to_u32())
+}
+
+/// About how many tokens a second came in over the last two seconds.
+pub fn Speed.tokens_per_second(s: Speed, tick_ms: u64) -> Option<u32> {
+    let recent: Vec<f32> = s.last(tick_ms, RECENT)
+    let letters: f32 = 0.0
+    for value in recent { letters += value }
+    let begun: Option<u64> = .None
+    for i in 0..recent.len() {
+        if recent[i] > 0.0 { begun = .Some(i); break }
+    }
+    match begun {
+        .None => .None,
+        .Some(at) => {
+            let seconds: f32 = (recent.len() - at).to_f32() * SLOT_MS.to_f32() / 1000.0
+            let speed: u32 = (letters / LETTERS_PER_TOKEN / seconds).round().to_u32()
+            if speed > 0 { .Some(speed) } else { .None }
+        },
+    }
+}
+
+/// The last `count` samples, each from 0 to 1 of the fastest one, smoothed over its neighbours.
+pub fn Speed.graph(s: Speed, tick_ms: u64, count: u64) -> Vec<f32> {
+    let samples: Vec<f32> = s.last(tick_ms, count + 2)
+    let smooth: Vec<f32> = Vec.new()
+    if samples.len() >= 3 {
+        for i in 0..samples.len() - 2 {
+            smooth.push((samples[i] + samples[i + 1] + samples[i + 2]) / 3.0)
+        }
+    }
+    let most: f32 = 1.0
+    for value in smooth { if value > most { most = value } }
+    let out: Vec<f32> = Vec.new()
+    for value in smooth { out.push(value / most) }
+    out
+}
+
+priv fn Speed.last(s: Speed, tick_ms: u64, count: u64) -> Vec<f32> {
+    let since: u64 = std.num.min(std.u64.saturating_sub(tick_ms / SLOT_MS, s.slot), count)
+    let out: Vec<f32> = Vec.new()
+    for step in 0..count {
+        let back: u64 = count - 1 - step
+        let value: u32 = if back >= since {
+            let b: u64 = back - since
+            if b < s.letters.len() { s.letters[s.letters.len() - 1 - b] } else { 0 }
+        } else { 0 }
+        out.push(value.to_f32())
+    }
+    out
+}

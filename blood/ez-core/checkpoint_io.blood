@@ -1,0 +1,216 @@
+/// Reading, writing and restoring the files a checkpoint keeps.
+namespace ez.core
+
+/// What reading a file found, where only Absent means there is no file.
+pub enum DiskContent { Absent, Present(Vec<u8>), Unreadable }
+
+/// One file record saved for a turn.
+@derive(std.Json, std.Eq)
+priv struct SnapshotFileRecord {
+    pub path: str
+    pub before: Option<str> = Option.None
+    pub after: Option<str> = Option.None
+    pub shared: bool = false
+}
+
+/// One turn as saved on disk.
+@derive(std.Json, std.Eq)
+priv struct SnapshotRecord {
+    pub turn: u64
+    pub message_id: str
+    pub label: str
+    pub files: Vec<SnapshotFileRecord> = []
+}
+
+/// Reads a regular file, telling absence apart from a read error.
+pub fn disk_content(path: str) -> DiskContent needs { std.sys.Fs } {
+    let metadata: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.stat(path.clone())?) } catch {
+        std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { return DiskContent.Absent } else { return DiskContent.Unreadable },
+    }
+    let Some(st) = metadata else { return DiskContent.Absent }
+    if !(st.kind is std.sys.FileKind.File) { return DiskContent.Unreadable }
+    let bytes = try { std.sys.Fs.read(path.clone())? } catch {
+        std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { return DiskContent.Absent } else { return DiskContent.Unreadable },
+    }
+    DiskContent.Present(bytes)
+}
+
+/// The key of what stands at path itself, link or not. Only its folders are resolved.
+pub fn own_key(path: str) -> str needs { std.sys.Fs } {
+    let name = path.clone()
+    let slash: Option<u64> = text_rfind(path.clone(), "/")
+    let Some(at) = slash else { return std.path.normalize(path.clone()) }
+    if at == 0u64 { return "${path}" }
+    name = path[at + 1u64..path.len()].clone()
+    let folder = path[0u64..at].clone()
+    let resolved: Option<str> = try { Option.Some(std.sys.Fs.resolve(folder.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    let root = match resolved {
+        .Some(found) => found.clone(),
+        .None => std.path.normalize(folder.clone()),
+    }
+    std.path.join(root, name.clone())
+}
+
+/// The file a tool writes when it writes to path: a link stands for its target.
+pub fn normal_key(path: str) -> str needs { std.sys.Fs } {
+    let key = own_key(path.clone())
+    let count = 0u64
+    while count < 40u64 {
+        let is_link = try { std.sys.Fs.lstat(key.clone())? } catch { std.sys.IoError { .. } => break }
+        if !(is_link.kind is std.sys.FileKind.Symlink) { break }
+        let target: Option<str> = try { Option.Some(std.sys.Fs.read_link(key.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+        let Some(destination) = target else { break }
+        let joined = if destination.starts_with("/") { destination.clone() } else {
+            let parent: Option<str> = try { Option.Some(std.path.parent(key.clone())?) } catch { std.NotFound { .. } => Option.Some("/") }
+            match parent {
+                .Some(dir) => std.path.join(dir, destination.clone()),
+                .None => destination.clone(),
+            }
+        }
+        key = own_key(joined)
+        count += 1u64
+    }
+    key
+}
+
+/// Restores what a file held before a turn, or removes it if it did not exist.
+pub fn put_back(change: FileChange) -> Result<(), str> needs { std.sys.Fs } {
+    if own_key(change.path.clone()) != change.path { return Result.Err { error: "a folder on the way is a link now" } }
+    match change.before {
+        .Some(content) => {
+            match disk_content(change.path.clone()) {
+                DiskContent.Present(actual) => if actual == content { return Result.Ok { value: () } },
+                DiskContent.Unreadable => return Result.Err { error: "file could not be read" },
+                DiskContent.Absent => {},
+            }
+            let parent = path_parent_or_none(change.path.clone())
+            match parent {
+                .Some(dir) => if !dir.is_empty() {
+                    try { std.sys.Fs.make_dir_all(dir.clone())? } catch { std.sys.IoError { .. } => return Result.Err { error: "cannot create the folder" } }
+                },
+                .None => {}
+            }
+            try { std.sys.Fs.write_atomic(change.path.clone(), content.clone())? } catch {
+                std.sys.IoError { .. } => return Result.Err { error: "cannot write the file" },
+            }
+            Result.Ok { value: () }
+        },
+        .None => {
+            try { std.sys.Fs.remove(change.path.clone())? } catch {
+                std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { return Result.Ok { value: () } } else { return Result.Err { error: "cannot remove the file" } },
+            }
+            Result.Ok { value: () }
+        },
+    }
+}
+
+priv fn blob_hex(content: Vec<u8>) -> str {
+    let digest = std.hash.blake3(content.view_of())
+    let hex = "0123456789abcdef"
+    let out = ""
+    for byte in digest {
+        let value = byte.to_u64()
+        out.push_byte(hex.byte((value >> 4u64) & 15u64))
+        out.push_byte(hex.byte(value & 15u64))
+    }
+    out
+}
+
+priv fn keep_blob(dir: str, content: Vec<u8>) -> Option<str> needs { std.sys.Fs } {
+    let base = blob_hex(content.clone())
+    let copy = 0u32
+    while copy < 1000u32 {
+        let name = "$base-$copy"
+        let path = std.path.join(dir.clone(), name.clone())
+        let existing: Option<Vec<u8>> = try { Option.Some(std.sys.Fs.read(path.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+        match existing {
+            .Some(kept) => if kept == content { return Option.Some(name.clone()) },
+            .None => {
+                try { std.sys.Fs.write_atomic(path.clone(), content.clone())? } catch { std.sys.IoError { .. } => return Option.None }
+                return Option.Some(name.clone())
+            },
+        }
+        copy += 1u32
+    }
+    Option.None
+}
+
+/// Writes one turn to disk as it stands.
+pub fn checkpoint_save(dir: str, point: Checkpoint) needs { std.sys.Fs } {
+    try { std.sys.Fs.make_dir_all(dir.clone())? } catch { std.sys.IoError { .. } => return }
+    let records: Vec<SnapshotFileRecord> = Vec.new()
+    for pair in point.files.clone() {
+        let path = pair.0.clone()
+        let snapshot = pair.1.clone()
+        let before: Option<str> = match snapshot.before.clone() {
+            .Some(content) => keep_blob(dir.clone(), content),
+            .None => Option.None,
+        }
+        let after: Option<str> = match snapshot.after.clone() {
+            .Some(content) => keep_blob(dir.clone(), content),
+            .None => Option.None,
+        }
+        records.push(SnapshotFileRecord { path: path.clone(), before, after, shared: snapshot.shared })
+    }
+    let record = SnapshotRecord { turn: point.mark.turn, message_id: point.mark.message_id.clone(), label: point.mark.label.clone(), files: records }
+    let encoded = std.json.encode(record)
+    let record_path = std.path.join(dir.clone(), "turn-${point.mark.turn}.json")
+    let bytes: Vec<u8> = std.bytes.of_str(encoded)
+    try { std.sys.Fs.write_atomic(record_path.clone(), bytes)? } catch { std.sys.IoError { .. } => {} }
+}
+
+/// Every turn on disk, oldest first. A turn that cannot be read in full is left out.
+pub fn checkpoint_load(dir: str) -> Vec<Checkpoint> needs { std.sys.Fs } {
+    let points: Vec<Checkpoint> = Vec.new()
+    let entries = try { std.sys.Fs.list(dir.clone())? } catch { std.sys.IoError { .. } => return points }
+    for entry in entries {
+        let name = entry.name.clone()
+        if !name.starts_with("turn-") || !name.ends_with(".json") { continue }
+        let path = std.path.join(dir.clone(), name.clone())
+        let text = try { std.sys.Fs.read_text(path.clone())? } catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
+        let record: Option<SnapshotRecord> = try { Option.Some(std.json.decode<SnapshotRecord>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
+        let Some(rec) = record else { continue }
+        let files: Vec<(str, FileSnapshot)> = Vec.new()
+        let failed = false
+        for item in rec.files.clone() {
+            let before: Option<Vec<u8>> = match item.before.clone() {
+                .Some(blob) => {
+                    let blob_path = std.path.join(dir.clone(), blob.clone())
+                    let bytes: Option<Vec<u8>> = try { Option.Some(std.sys.Fs.read(blob_path.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+                    match bytes {
+                        .Some(found) => Option.Some(found.clone()),
+                        .None => { failed = true; Option.None },
+                    }
+                },
+                .None => Option.None,
+            }
+            let after: Option<Vec<u8>> = match item.after.clone() {
+                .Some(blob) => {
+                    let blob_path = std.path.join(dir.clone(), blob.clone())
+                    let bytes: Option<Vec<u8>> = try { Option.Some(std.sys.Fs.read(blob_path.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+                    match bytes {
+                        .Some(found) => Option.Some(found.clone()),
+                        .None => { failed = true; Option.None },
+                    }
+                },
+                .None => Option.None,
+            }
+            if failed { break }
+            files.push((item.path.clone(), FileSnapshot { before, after, shared: item.shared }))
+        }
+        if failed { continue }
+        files.sort_by { a, b => a.0.cmp(b.0.clone()) }
+        points.push(Checkpoint {
+            mark: TurnMark { turn: rec.turn, message_id: rec.message_id.clone(), label: rec.label.clone() },
+            files,
+        })
+    }
+    points.sort_by { a, b => a.mark.turn.cmp(b.mark.turn) }
+    points
+}
+
+/// Forgets a turn that was rewound.
+pub fn checkpoint_forget(dir: str, turn: u64) needs { std.sys.Fs } {
+    let path = std.path.join(dir.clone(), "turn-$turn.json")
+    try { std.sys.Fs.remove(path.clone())? } catch { std.sys.IoError { .. } => {} }
+}

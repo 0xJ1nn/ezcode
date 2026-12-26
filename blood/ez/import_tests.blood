@@ -1,0 +1,66 @@
+/// Tests for `ez import` name and SKILL.md generation.
+namespace ez.tests
+
+test "import names become skill names" {
+    assert ez.import.name_of("front/new page.md") == "front-new-page"
+    assert ez.import.name_of("commit.md") == "commit"
+    assert ez.import.name_of("a_b/c-d.md") == "a_b-c-d"
+}
+
+test "import heads parse frontmatter and quotes" {
+    let plain = "---\nname: release\ndescription: Ship a version: tag, notes, upload.\nlicense: MIT\n---\nBody"
+    let plain_split = ez.import.split_head(plain)
+    let .Some(plain_entry) = plain_split else { assert false; return }
+    let (plain_head, plain_body) = plain_entry
+    assert plain_head.name == "release"
+    assert !plain_head.user_only
+    assert plain_head.description == "Ship a version: tag, notes, upload."
+    assert plain_body == "Body"
+    let folded = "---\r\nname: 'it''s'\r\ndescription: >-\r\n  First line\r\n  second line.\r\n\r\nmetadata:\r\n  name: other\r\ndisable-model-invocation: true\r\n---\r\n"
+    let folded_split = ez.import.split_head(folded)
+    let .Some(folded_entry) = folded_split else { assert false; return }
+    let (folded_head, _) = folded_entry
+    assert folded_head.name == "it's"
+    assert folded_head.user_only
+    assert folded_head.description == "First line second line."
+    let quoted = "---\nname: a\ndescription: \"Say \\\"hi\\\"\n  twice\"\n---\n"
+    let quoted_split = ez.import.split_head(quoted)
+    let .Some(quoted_entry) = quoted_split else { assert false; return }
+    let (quoted_head, _) = quoted_entry
+    assert quoted_head.description == "Say \"hi\" twice"
+    for empty in ["", "# Title", "---\nname: a\n", "--- \n"] {
+        assert ez.import.split_head(empty) == .None
+    }
+}
+
+test "import builds SKILL.md text" {
+    let command = "---\ndescription: \"Don't guess: ask\"\nmodel: haiku\n---\nMake the page $$ARGUMENTS."
+    let page = ez.import.skill_text("front-new-page", command)
+    let expected_page: Option<str> = .Some("---\nname: front-new-page\ndescription: 'Don''t guess: ask'\ndisable-model-invocation: true\n---\n\nMake the page $$ARGUMENTS.\n")
+    assert page == expected_page
+    let review = ez.import.skill_text("review", "# Review the diff\n\nBe strict.")
+    let expected_review: Option<str> = .Some("---\nname: review\ndescription: 'Review the diff'\ndisable-model-invocation: true\n---\n\n# Review the diff\n\nBe strict.\n")
+    assert review == expected_review
+    assert ez.import.skill_text("blank", "   ") == .None
+}
+
+test "import report lists commands, taken names and what waits" {
+    let found = ez.import.Found {
+        items: [
+            ez.import.Item {
+                name: "front-new-page",
+                tool: "Claude Code",
+                from: "/work/project/.claude/commands/front/new page.md",
+                folder: "/work/project/.ez/skills/front-new-page",
+                text: "x",
+            },
+        ],
+        taken: [("commit", "ez has a command with this name")],
+        not_yet: [("MCP servers", "/work/project/.mcp.json")],
+    }
+    let text = ez.import.report(found, "/work/project", .Some("/home/u"))
+    let expected = "These commands can become skills in ez:\n  /front-new-page  (Claude Code, .claude/commands/front/new page.md)\n      to .ez/skills/front-new-page\n\nThese commands stay where they are:\n  /commit  ez has a command with this name\n\nez cannot import these yet:\n  MCP servers  .mcp.json\n\nInstructions and skills of these tools need no import. ez reads them where they are.\n"
+    assert text == expected
+    let empty = ez.import.Found { items: [], taken: [], not_yet: [] }
+    assert ez.import.report(empty, "/work/project", .None).starts_with("There are no commands to import from Claude Code, Codex, opencode or Cursor.\n")
+}

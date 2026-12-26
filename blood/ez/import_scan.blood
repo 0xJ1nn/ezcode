@@ -1,0 +1,131 @@
+/// Skill and command discovery for `ez import`.
+namespace ez.import
+
+/// From `cwd` up to the repository's top, without the home folder.
+pub fn project_folders(cwd: str, home: Option<str>) -> Vec<str> needs { std.sys.Fs } {
+    let all: Vec<str> = ancestors_of(cwd)
+    let top: Option<u64> = .None
+    for i in 0..all.len() {
+        if exists_quiet(join(all[i], ".git")) {
+            top = .Some(i)
+            break
+        }
+    }
+    let count: u64 = match top {
+        .Some(at) => at + 1,
+        .None => 1,
+    }
+    let out: Vec<str> = []
+    for i in 0..std.num.min(count, all.len()) {
+        let dir: str = all[i].clone()
+        if home is .Some(h) && h == dir { continue }
+        out.push(dir)
+    }
+    out
+}
+
+priv fn skill_folders(cwd: str, home: Option<str>, config: Option<str>) -> Vec<str> needs { std.sys.Fs } {
+    let folders: Vec<str> = []
+    for dir in project_folders(cwd, home) {
+        let skill_names: [str; 5] = [
+            ".ez/skills", ".agents/skills", ".claude/skills", ".opencode/skills", ".cursor/skills",
+        ]
+        for name in skill_names {
+            folders.push(join(dir, name))
+        }
+    }
+    if config is .Some(config_dir) {
+        folders.push(join(config_dir, "skills"))
+    }
+    if home is .Some(home_dir) {
+        let home_skills: [str; 4] = [
+            ".agents/skills", ".claude/skills", ".config/opencode/skills", ".cursor/skills",
+        ]
+        for name in home_skills {
+            folders.push(join(home_dir, name))
+        }
+    }
+    folders
+}
+
+priv fn skill_names(folders: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let names: Vec<str> = []
+    for folder in folders {
+        look_skills(folder, DEPTH, mut names)
+    }
+    names
+}
+
+priv fn look_skills(folder: str, depth: u64, mut names: Vec<str>) needs { std.sys.Fs } {
+    if read_skill_name(folder) is .Some(name) {
+        if !names.contains(name) {
+            names.push(name)
+        }
+        return
+    }
+    if depth == 0 { return }
+    for child in list_dirs(folder) {
+        let leaf: str = leaf_of(child)
+        if leaf.starts_with(".") || leaf == "node_modules" { continue }
+        look_skills(child, depth - 1, mut names)
+    }
+}
+
+priv fn read_skill_name(folder: str) -> Option<str> needs { std.sys.Fs } {
+    let text: str = try { std.sys.Fs.read_text(join(folder, "SKILL.md"))? } catch {
+        std.sys.IoError { .. } => return .None,
+        std.Malformed { .. } => return .None,
+    }
+    let split = split_head(text)
+    let .Some(entry) = split else { return .None }
+    let (head, _) = entry
+    let own: str = leaf_of(folder)
+    let name: str = if head.name.len() == 0 { own } else { head.name }
+    if head.description.len() == 0 { return .None }
+    for ch: u32 in name.chars() {
+        let scalar: std.text.Char = std.text.Char(ch)
+        if !(std.text.is_alphanumeric(scalar) || ch == '-' || ch == '_') {
+            return .None
+        }
+    }
+    .Some(name)
+}
+
+priv fn list_dirs(folder: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { .. } => return [] }
+    let names: Vec<str> = []
+    for entry in entries {
+        if entry.kind is .Dir {
+            names.push(entry.name.clone())
+        }
+    }
+    names.sort()
+    let out: Vec<str> = []
+    for name in names {
+        out.push(join(folder, name))
+    }
+    out
+}
+
+priv fn markdown_files(folder: str, depth: u64) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { .. } => return [] }
+    let paths: Vec<(str, bool)> = []
+    for entry in entries {
+        paths.push((entry.name.clone(), entry.kind is .Dir))
+    }
+    paths.sort_by({ (a, b) -> std.Ordering => std.text.cmp(a.0, b.0) })
+    let files: Vec<str> = []
+    for item in paths {
+        let (name, is_dir) = item
+        let full: str = join(folder, name)
+        if is_dir && depth > 0 {
+            for nested in markdown_files(full, depth - 1) {
+                files.push(nested.clone())
+            }
+        } else if !is_dir && is_markdown(name) {
+            files.push(full)
+        }
+    }
+    files
+}
+

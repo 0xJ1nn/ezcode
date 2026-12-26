@@ -1,0 +1,115 @@
+/// The slash command list drawn above the prompt.
+namespace ez.tui.prompt.slash
+
+/// Why `line` cannot be sent, when it starts with a name that is no command or skill.
+pub fn refusal(state: ez.tui.store.AppState, line: str) -> Option<str> {
+    let name: str = line.clone()
+    let rest: str = ""
+    for i in 0..line.len() {
+        let c: std.text.Char = std.text.Char(line.byte(i).to_u32())
+        if std.text.is_whitespace(c) {
+            name = line[0..i].clone()
+            rest = line[i + 1..].clone()
+            break
+        }
+    }
+    match query(name.clone()) {
+        .None => return .None,
+        .Some(q) => if q.is_empty() { return .None },
+    }
+    if ez.tui.commands.find_slash(name.clone()) is .Some(_) {
+        if !rest.is_empty() {
+            let msg: str = name.clone()
+            msg.push(" takes no text after it")
+            return .Some(msg)
+        }
+        return .None
+    }
+    let known: Vec<(str, str)> = match state.view.skills {
+        .Some(list) => list,
+        .None => state.skills.clone(),
+    }
+    for pair in known.view_of() {
+        if pair.0 == name { return .None }
+    }
+    let msg: str = "there is no command "
+    msg.push(name)
+    .Some(msg)
+}
+
+/// One row of the list: a command of ez, or a skill.
+@derive(std.Eq, std.Show)
+pub struct Entry {
+    /// What to type, with the slash.
+    pub name: str
+    /// What it is for.
+    pub note: str
+    /// The command it runs. A skill has none.
+    pub command: Option<ez.tui.commands.CommandId>
+}
+
+/// Returns what matches when the slash list should be open for `state`.
+pub fn candidates(state: ez.tui.store.AppState) -> Vec<Entry> {
+    if state.view.slash_closed { return [] }
+    let q: str = match query(state.view.input.clone()) {
+        .Some(v) => v,
+        .None => return [],
+    }
+    let found: Vec<Entry> = Vec.new()
+    let wanted: str = ez.models.lower_ascii(q.clone())
+    let prefix: Vec<Entry> = Vec.new()
+    let rest: Vec<Entry> = Vec.new()
+    for cmd in ez.tui.commands.slash_matches(q) {
+        let entry: Entry = Entry { name: cmd.slash.clone(), note: cmd.description.clone(), command: .Some(cmd.id) }
+        if entry.name.len() > 1 && ez.models.lower_ascii(entry.name[1..].clone()).starts_with(wanted) {
+            prefix.push(entry)
+        } else { rest.push(entry) }
+    }
+    let known: Vec<(str, str)> = match state.view.skills {
+        .Some(list) => list,
+        .None => state.skills.clone(),
+    }
+    for pair in known.view_of() {
+        if ez.tui.commands.find_slash(pair.0.clone()) is .Some(_) { continue }
+        if ez.models.lower_ascii(pair.0.clone()).contains(wanted) {
+            rest.push(Entry { name: pair.0.clone(), note: pair.1.clone(), command: .None })
+        }
+    }
+    for item in prefix { found.push(item.clone()) }
+    for item in rest { found.push(item.clone()) }
+    found
+}
+
+/// Draws what matches, over the prompt.
+pub fn draw_slash(mut s: ez.tui.kit.Surface, prompt: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let found: Vec<Entry> = candidates(state)
+    if found.len() == 0 { return }
+    let longest: u64 = 0
+    for item in found.view_of() {
+        let len: u64 = ez.tui.prompt.wrap.cells(item.name.clone())
+        if len > longest { longest = len }
+    }
+    let names: u64 = std.num.clamp(longest + 1, 12, 24)
+    let rows: Vec<(str, str)> = Vec.new()
+    for item in found.view_of() { rows.push((item.name.clone(), item.note.clone())) }
+    let popup: ez.tui.prompt.Popup = ez.tui.prompt.Popup {
+        title: "commands", hue: .Vio, rows, picked: state.view.slash_pick, names,
+    }
+    let places: Vec<(ez.tui.kit.Rect, u64)> = ez.tui.prompt.draw_popup(mut s, prompt, popup, pal)
+    for place in places {
+        let idx: u64 = place.1
+        if idx < found.len() {
+            let target: str = "slash:"
+            target.push(found[idx].name.clone())
+            state.add_hit(place.0, target)
+        }
+    }
+}
+
+/// Returns what is selected in the slash list.
+pub fn selected(state: ez.tui.store.AppState) -> Option<Entry> {
+    let all: Vec<Entry> = candidates(state)
+    if all.len() == 0 { return .None }
+    let at: u64 = std.num.min(state.view.slash_pick, all.len() - 1)
+    .Some(all[at].clone())
+}

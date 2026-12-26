@@ -1,0 +1,67 @@
+/// Reads JSONC: JSON with comments and trailing commas.
+namespace ez.core
+
+/// Strips line and block comments and trailing commas from JSONC text.
+pub fn strip_jsonc(input: str) -> str {
+    let no_comments = ""
+    let i = 0u64
+    let in_string = false
+    while i < input.len() {
+        let ch = input.byte(i)
+        if in_string {
+            no_comments.push_byte(ch)
+            if ch == 92u8 && i + 1 < input.len() {
+                no_comments.push_byte(input.byte(i + 1))
+                i += 2
+                continue
+            }
+            if ch == 34u8 { in_string = false }
+            i += 1
+            continue
+        }
+        if ch == 34u8 {
+            in_string = true
+            no_comments.push_byte(ch)
+            i += 1
+            continue
+        }
+        if ch == 47u8 && i + 1 < input.len() && input.byte(i + 1) == 47u8 {
+            while i < input.len() && input.byte(i) != 10u8 { i += 1 }
+            continue
+        }
+        if ch == 47u8 && i + 1 < input.len() && input.byte(i + 1) == 42u8 {
+            i += 2
+            while i + 1 < input.len() && !(input.byte(i) == 42u8 && input.byte(i + 1) == 47u8) { i += 1 }
+            i = std.num.min<u64>(i + 2, input.len())
+            continue
+        }
+        no_comments.push_byte(ch)
+        i += 1
+    }
+    strip_trailing_commas(no_comments)
+}
+
+priv fn strip_trailing_commas(input: str) -> str {
+    let out = ""
+    let i = 0u64
+    let in_string = false
+    while i < input.len() {
+        let ch = input.byte(i)
+        if in_string {
+            out.push_byte(ch)
+            if ch == 92u8 && i + 1 < input.len() { out.push_byte(input.byte(i + 1)); i += 2; continue }
+            if ch == 34u8 { in_string = false }
+            i += 1
+            continue
+        }
+        if ch == 34u8 { in_string = true; out.push_byte(ch); i += 1; continue }
+        if ch == 44u8 {
+            let j = i + 1
+            while j < input.len() && (input.byte(j) == 32u8 || input.byte(j) == 9u8 || input.byte(j) == 10u8 || input.byte(j) == 13u8) { j += 1 }
+            if j < input.len() && (input.byte(j) == 125u8 || input.byte(j) == 93u8) { i += 1; continue }
+        }
+        out.push_byte(ch)
+        i += 1
+    }
+    out
+}

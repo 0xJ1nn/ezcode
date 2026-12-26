@@ -1,0 +1,167 @@
+/// Scenes out in space: black hole and ringed world.
+namespace ez.motion.scenes
+
+priv const WORLD_R: f64 = 0.78
+
+/// Precomputed camera state for the black hole scene.
+@derive(Copy)
+pub struct HoleEye {
+    phase: f64,
+    sp: f64,
+    cp: f64,
+    sr: f64,
+    cr: f64,
+}
+
+/// Builds a black hole camera for angle `a`.
+pub fn make_hole_eye(a: f64) -> HoleEye {
+    let (sp, cp) = (0.113 + 0.03 * a.sin()).sin_cos()
+    let (sr, cr) = (-0.2f64).sin_cos()
+    HoleEye { phase: a / TAU, sp, cp, sr, cr }
+}
+
+/// Traces one gravitational-lensing ray through the black hole accretion disk.
+pub fn hole_look(e: HoleEye, u: f64, v: f64) -> Option<Spot> {
+    let px: f64 = u * e.cr - v * e.sr
+    let py: f64 = u * e.sr + v * e.cr
+    let len: f64 = len3([px, py, 1.95])
+    let up: f64 = py / len
+    let ahead: f64 = 1.95 / len
+    let ax: f64 = 0.0
+    let ay: f64 = 1.15
+    let az: f64 = -10.0
+    let wx: f64 = px / len
+    let wy: f64 = up * e.cp - ahead * e.sp
+    let wz: f64 = up * e.sp + ahead * e.cp
+    let spin: [f64; 3] = cross([ax, ay, az], [wx, wy, wz])
+    let pull: f64 = dot(spin, spin)
+    let light: f64 = 0.0
+    let left: f64 = 1.0
+    let near: f64 = 99.0
+    let fell: bool = false
+    for _ in 0..220 {
+        let r: f64 = len3([ax, ay, az])
+        near = near.min(r)
+        fell = r < 1.0
+        if fell || r > 13.0 { break }
+        let dt: f64 = (0.085 * (r - 0.7)).clamp(0.02, 0.5)
+        let r5: f64 = r * r * r * r * r
+        let bend: f64 = -1.5 * pull / r5 * dt
+        let fx: f64 = ax
+        let fy: f64 = ay
+        let fz: f64 = az
+        wx += fx * bend
+        wy += fy * bend
+        wz += fz * bend
+        ax += wx * dt
+        ay += wy * dt
+        az += wz * dt
+        if fy * ay < 0.0 {
+            let k: f64 = fy / (fy - ay)
+            let dx: f64 = fx + (ax - fx) * k
+            let dz: f64 = fz + (az - fz) * k
+            let (glow, cover) = hole_disk(dx, dz, e.phase)
+            light += left * glow
+            left *= 1.0 - cover
+        }
+    }
+    if !fell && near < 1.72 && near > 1.42 && left > 0.5 {
+        return .Some(Spot { light: light.max(0.72), part: .Accent })
+    }
+    if light > 0.07 { .Some(Spot { light: light.min(1.0), part: .Ink }) } else { .None }
+}
+
+priv fn hole_disk(x: f64, z: f64, phase: f64) -> (f64, f64) {
+    let r: f64 = len2(x, z)
+    if r <= 2.5 || r >= 6.6 { return (0.0, 0.0) }
+    let around: f64 = z.atan2(x)
+    let grain: f64 = disk_grain(r, around, phase, 0.0) + disk_grain(r, around, phase, 0.5)
+    let edge: f64 = ease((r - 2.5) / 0.35) * ease((6.6 - r) / 3.0)
+    let strength: f64 = 0.35 + 1.25 * grain
+    let coming: f64 = std.f64.pow(1.0 - 0.5 * x / r, 1.6)
+    (edge * strength * coming * 0.78, (edge * strength * 0.8).min(0.85))
+}
+
+priv fn disk_grain(r: f64, around: f64, phase: f64, k: f64) -> f64 {
+    let raw: f64 = phase * 3.0 + k
+    let f: f64 = raw - raw.floor()
+    let w: f64 = around + (f - 0.5) * 15.0 * std.f64.pow(r, -1.5)
+    let coarse: f64 = noise2(r * 5.2 + 3.0 * w.cos() + k * 40.0, 3.0 * w.sin() + 9.0)
+    let fine: f64 = noise2(r * 11.0 + 5.0 * w.cos(), 5.0 * w.sin() + k * 70.0)
+    (coarse * 0.65 + fine * 0.35) * (1.0 - (2.0 * f - 1.0).abs())
+}
+
+/// Precomputed camera state for the ringed world scene.
+@derive(Copy)
+pub struct WorldEye {
+    a: f64,
+    axis: [f64; 3],
+    sun: [f64; 3],
+    sx: f64,
+    sy: f64,
+}
+
+/// Builds a ringed world camera for angle `a`.
+pub fn make_world_eye(a: f64) -> WorldEye {
+    let axis: [f64; 3] = unit([-0.3, 0.9, 0.3])
+    let sun: [f64; 3] = unit([-0.62, 0.6, 0.5])
+    let raw: f64 = a / TAU * 2.0
+    let t: f64 = (raw - raw.floor()) * 1.5 - 0.25
+    WorldEye { a, axis, sun, sx: -1.7 + t * 3.4, sy: -0.5 + t * 0.78 + 0.1 * (t * 4.0).sin() }
+}
+
+/// Evaluates one ray of the ringed planet and passing craft.
+pub fn world_look(e: WorldEye, u: f64, v: f64) -> Option<Spot> {
+    let dx: f64 = (u - e.sx) * 0.974 + (v - e.sy) * 0.225
+    let dy: f64 = -(u - e.sx) * 0.225 + (v - e.sy) * 0.974
+    let trail: bool = dx <= -0.13 && dx > -0.95 && dy.abs() < 0.035 * (1.0 + dx * 0.7)
+    if trail || (dx > -0.13 && dx < 0.13 && dy.abs() < (0.13 - dx) * 0.3) {
+        let light: f64 = if trail { (0.95 + dx).clamp(0.2, 0.9) } else { 1.0 }
+        return .Some(Spot { light, part: .Accent })
+    }
+    let depth: f64 = WORLD_R * WORLD_R - u * u - v * v
+    let has_ground: bool = depth > 0.0
+    let gz: f64 = if has_ground { depth.sqrt() } else { 0.0 }
+    let ring_z: f64 = -(u * e.axis[0] + v * e.axis[1]) / e.axis[2]
+    let hidden: bool = has_ground && ring_z <= gz
+    if !hidden {
+        match world_rings([u, v, ring_z], e.sun) {
+            .Some(spot) => return .Some(spot),
+            .None => {},
+        }
+    }
+    if has_ground {
+        .Some(world_surface([u, v, gz], e.axis, e.sun, e.a))
+    } else {
+        .None
+    }
+}
+
+priv fn world_surface(p: [f64; 3], axis: [f64; 3], sun: [f64; 3], a: f64) -> Spot {
+    let n: [f64; 3] = [p[0] / WORLD_R, p[1] / WORLD_R, p[2] / WORLD_R]
+    let day: f64 = smooth_step(-0.12, 0.8, dot(n, sun))
+    if day <= 0.03 { return Spot { light: 0.02, part: .Shade } }
+    let y: f64 = dot(n, axis)
+    let across: [f64; 3] = unit(cross(axis, [0.0, 0.0, 1.0]))
+    let g: f64 = dot(n, across).atan2(dot(n, cross(across, axis))) + a
+    let (s, c) = g.sin_cos()
+    let clouds: f64 = noise2(c * 1.7 + 9.0, s * 1.7 + y * 4.0) + 0.5 * noise2(c * 4.0 + 20.0, s * 4.0 + y * 9.0)
+    let band: f64 = 0.5 + 0.5 * (y * 15.0 + clouds * 3.4).sin()
+    Spot { light: (day * (0.5 + 0.6 * band)).clamp(0.05, 1.0), part: .Ink }
+}
+
+priv fn world_rings(p: [f64; 3], sun: [f64; 3]) -> Option<Spot> {
+    let q: f64 = len3(p) / WORLD_R
+    if q <= 1.42 || q >= 2.05 { return .None }
+    let k: f64 = (q - 1.42) / 0.63
+    if (k - 0.56).abs() < 0.05 { return .None }
+    let light: f64 = (0.4 + 0.6 * noise2(q * 26.0, 3.0)) * smooth_step(0.0, 0.06, k) * smooth_step(1.0, 0.9, k)
+    if light <= 0.12 { return .None }
+    let lit: f64 = dot(p, sun)
+    let off: [f64; 3] = [p[0] - lit * sun[0], p[1] - lit * sun[1], p[2] - lit * sun[2]]
+    if lit < 0.0 && len3(off) < WORLD_R {
+        .Some(Spot { light: 0.06, part: .Shade })
+    } else {
+        .Some(Spot { light: (light * 0.62).clamp(0.1, 0.62), part: .Ink })
+    }
+}

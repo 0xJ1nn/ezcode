@@ -1,0 +1,330 @@
+/// Runs session work for the terminal UI host.
+namespace ez.tui_host_turn
+
+/// What a session was asked to do.
+@derive(std.Eq, std.Show)
+pub enum Work {
+    /// Send a new message.
+    Prompt(str),
+    /// Continue the conversation without a new message.
+    Continue,
+    /// Replace the conversation with a summary.
+    Compact,
+}
+
+/// How a session's work ended.
+@derive(std.Eq, std.Show)
+pub enum WorkEnd {
+    /// A turn ended.
+    Turn(ez.core.TurnEnd),
+    /// A compaction ended.
+    Compact(ez.core.CompactEnd),
+}
+
+/// Loads the events of a session, or an empty list when it has no log yet.
+pub fn load_events(store: Option<ez.core.SessionStore>, id: str) -> Result<Vec<ez.protocol.Event>, str> needs { std.sys.Fs } {
+    match store {
+        .Some(found) => match found.load(id.clone()) {
+            .Ok(events) => Result.Ok { value: events.clone() },
+            .Err(ez.core.LogError.Missing { .. }) => Result.Ok { value: Vec.new() },
+            .Err(other) => Result.Err { error: std.text.show(other) },
+        },
+        .None => Result.Ok { value: Vec.new() },
+    }
+}
+
+/// The folder a session works in.
+pub fn cwd_of(events: [ez.protocol.Event], fallback: str) -> str {
+    for event in events {
+        match event {
+            .SessionStarted { cwd, .. } => return cwd.clone(),
+            _ => {},
+        }
+    }
+    fallback.clone()
+}
+
+/// The model a session last talked to.
+pub fn model_of(events: [ez.protocol.Event], fallback: ez.protocol.ModelId) -> ez.protocol.ModelId {
+    let index: u64 = events.len()
+    while index > 0u64 {
+        index -= 1u64
+        match events[index] {
+            .SessionStarted { model, .. } | .ModelSwitched { model, .. } => return model.clone(),
+            _ => {},
+        }
+    }
+    fallback.clone()
+}
+
+/// The config a session in `cwd` runs with.
+pub fn config_for(ctx: ez.tui_host_run.HostContext, id: str, cwd: str) -> ez.core.Config needs { std.sys.Env, std.sys.Fs } {
+    let cfg: ez.core.Config = ctx.cfg.clone()
+    if cwd != ctx.cwd {
+        match ez.core.Config.load(ez.core.Config.user_path(), cwd.clone()) {
+            .Ok(theirs) => cfg.permissions = theirs.config.permissions.clone(),
+            .Err(_) => {},
+        }
+    }
+    cfg.permissions.mode = ez.tui_host_run.mode_for(ctx, id.clone())
+    cfg.permissions.sandbox = ez.tui_host_run.sandbox_for(ctx, id.clone())
+    cfg.effort = ez.tui_host_run.effort_for(ctx, id.clone())
+    cfg
+}
+
+priv fn send(updates: std.sync.Sink<ez.tui.store.UiUpdate>, update: ez.tui.store.UiUpdate) {
+    let owned: ez.tui.store.UiUpdate = update.clone()
+    let _ = updates.try_send(move owned)
+}
+
+priv fn drain_events(events_ch: std.sync.Channel<ez.protocol.Event>, updates: std.sync.Sink<ez.tui.store.UiUpdate>) {
+    while true {
+        match std.sync.Channel.try_recv(events_ch) {
+            .Ok(event) => send(updates, ez.tui.store.UiUpdate.Event(event.clone())),
+            .Err(.Empty) => break,
+            .Err(.Closed) => break,
+        }
+    }
+}
+
+/// Runs one session work item, sending its events and notices to the screen.
+pub fn run_work(
+    mut ctx: ez.tui_host_run.HostContext,
+    id: str,
+    work: Work,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock,
+    std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    let events: Vec<ez.protocol.Event> = match load_events(store, id.clone()) {
+        .Ok(found) => found,
+        .Err(error) => {
+            send(updates, ez.tui.store.UiUpdate.Toast {
+                text: "cannot open session".clone(),
+                sub: Option.Some(error.clone()),
+                error: true,
+            })
+            send(updates, ez.tui.store.UiUpdate.CloseTab(id.clone()))
+            return ()
+        },
+    }
+    let cwd: str = cwd_of(events.view_of(), ctx.cwd.clone())
+    let model: ez.protocol.ModelId = match ez.tui_host_run.model_for(ctx, id.clone()) {
+        .Some(found) => model_of(events.view_of(), found),
+        .None => model_of(events.view_of(), ez.protocol.ModelId { provider: ctx.cfg.provider.clone(), id: ctx.cfg.model.clone() }),
+    }
+    let cfg_for: ez.core.Config = config_for(ctx, id.clone(), cwd.clone())
+    let bus: ez.core.EventBus = ez.core.EventBus.new()
+    let events_ch: std.sync.Channel<ez.protocol.Event> = bus.subscribe()
+    let log: Option<ez.core.SessionStore> = match store {
+        .Some(found) => Option.Some(found.share()),
+        .None => Option.None,
+    }
+    let setup: ez.core.SessionSetup = ez.tui_session.session_setup(id.clone(), cwd.clone(), cfg_for.clone(), move bus, move log)
+    let session: ez.core.Session = if events.len() == 0u64 {
+        ez.core.Session.start(setup)
+    } else {
+        ez.core.Session.resume(setup, events.view_of())
+    }
+    defer session.close()
+    std.sync.Shared.with_mutex<ez.tui_host.GateInfo, ()>(gate, |mut info: ez.tui_host.GateInfo| {
+        info.current_session = id.clone()
+    })
+    let configured: ez.providers.Configured = ez.providers.Configured.new(cfg_for.clone())
+    let env: ez.tools.Environment = ez.tools.Environment.current()
+    let connected = ez.providers.connect_params(model.clone(), configured, ctx.catalog.clone(), env)
+    let conn: ez.providers.Connection = match connected {
+        .Ok(found) => found,
+        .Err(fault) => {
+            match work.clone() {
+                .Prompt(text) => send(updates, ez.tui.store.UiUpdate.GiveBack(id.clone(), text.clone())),
+                .Continue | .Compact => {},
+            }
+            let message: str = ez.provider_key.Fault.message(fault.clone())
+            match fault {
+                .NoAddress { provider } | .NoKey { provider, .. } => send(updates, ez.tui.store.UiUpdate.NoKey {
+                    session_id: id.clone(),
+                    provider: provider.clone(),
+                    message: message.clone(),
+                }),
+                .Message { .. } => send(updates, ez.tui.store.UiUpdate.Event(ez.protocol.Event.SessionError {
+                    session_id: id.clone(),
+                    message: message.clone(),
+                    retryable: false,
+                    retry_after_ms: Option.None,
+                })),
+            }
+            std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+            return ()
+        },
+    }
+    let source: std.tasks.CancelSource = std.tasks.CancelSource.new()
+    let token: std.tasks.CancelToken = source.token()
+    let end: WorkEnd = run_with_connection(conn, mut session, work.clone(), token)
+    source.close()
+    drain_events(events_ch, updates)
+    std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+    match session.take_save_error() {
+        .Some(error) => send(updates, ez.tui.store.UiUpdate.Notice(id.clone(), "this session is no longer saved: ${error}")),
+        .None => {},
+    }
+    match end {
+        .Compact(compact) => match compact {
+            .Done => {},
+            .Nothing => send(updates, ez.tui.store.UiUpdate.Notice(id.clone(), "there is nothing to sum up yet".clone())),
+            .Stopped => send(updates, ez.tui.store.UiUpdate.Notice(id.clone(), "stopped; the conversation is as it was".clone())),
+            .Failed { message } => send(updates, ez.tui.store.UiUpdate.Notice(id.clone(), "could not sum up: ${message}")),
+        },
+        .Turn(_) => {},
+    }
+}
+
+fn run_with_connection(
+    conn: ez.providers.Connection,
+    mut session: ez.core.Session,
+    work: Work,
+    cancel: std.tasks.CancelToken,
+) -> WorkEnd needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, http.Client, std.sys.Fs, std.sys.Env, std.sys.Clock,
+    std.sys.Process, std.tasks.Tasks,
+} {
+    match conn.format {
+        .Chat => provide { ez.models.Provider.OpenAiChat(conn.provider.clone(), conn.address.clone(), conn.key.clone()) } {
+            dispatch_work(mut session, work.clone(), cancel)
+        },
+        .Anthropic => provide { ez.models.Provider.Anthropic(conn.address.clone(), conn.key.clone()) } {
+            dispatch_work(mut session, work.clone(), cancel)
+        },
+        .Gemini => provide { ez.models.Provider.Gemini(conn.address.clone(), conn.key.clone()) } {
+            dispatch_work(mut session, work.clone(), cancel)
+        },
+        .Responses => provide { ez.models.Provider.Responses(conn.address.clone(), conn.key.clone()) } {
+            dispatch_work(mut session, work.clone(), cancel)
+        },
+        .Mistral => provide { ez.models.Provider.Mistral(conn.address.clone(), conn.key.clone()) } {
+            dispatch_work(mut session, work.clone(), cancel)
+        },
+        .Bedrock => provide { ez.models.Provider.Bedrock(conn.aws_region.clone(), conn.key.clone()) } {
+            dispatch_work(mut session, work.clone(), cancel)
+        },
+    }
+}
+
+fn dispatch_work(mut session: ez.core.Session, work: Work, cancel: std.tasks.CancelToken) -> WorkEnd needs {
+    ez.models.Provider, ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Fs, std.sys.Env, std.sys.Clock,
+    std.sys.Process, std.tasks.Tasks,
+} {
+    match work {
+        .Prompt(text) => WorkEnd.Turn(session.run_turn(text.clone(), cancel)),
+        .Continue => WorkEnd.Turn(session.continue_turn(cancel)),
+        .Compact => WorkEnd.Compact(session.compact(cancel)),
+    }
+}
+
+/// Switches a session's model, recording the event.
+pub fn switch_model(
+    mut ctx: ez.tui_host_run.HostContext,
+    id: str,
+    model: ez.protocol.ModelId,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    ez.tui_host_run.set_model_for(mut ctx, id.clone(), model.clone())
+    let events: Vec<ez.protocol.Event> = match load_events(store, id.clone()) {
+        .Ok(found) => found,
+        .Err(_) => Vec.new(),
+    }
+    if events.len() == 0u64 {
+        send(updates, ez.tui.store.UiUpdate.Event(ez.protocol.Event.ModelSwitched { session_id: id.clone(), model: model.clone() }))
+        return ()
+    }
+    let cwd: str = cwd_of(events.view_of(), ctx.cwd.clone())
+    let cfg_for: ez.core.Config = config_for(ctx, id.clone(), cwd.clone())
+    let bus: ez.core.EventBus = ez.core.EventBus.new()
+    let events_ch: std.sync.Channel<ez.protocol.Event> = bus.subscribe()
+    let log: Option<ez.core.SessionStore> = match store {
+        .Some(found) => Option.Some(found.share()),
+        .None => Option.None,
+    }
+    let setup: ez.core.SessionSetup = ez.tui_session.session_setup(id.clone(), cwd.clone(), cfg_for, move bus, move log)
+    let session: ez.core.Session = ez.core.Session.resume(setup, events.view_of())
+    defer session.close()
+    session.switch_model(model.clone())
+    drain_events(events_ch, updates)
+    std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+}
+
+/// Rewinds a session to the end of a turn, recording the event.
+pub fn rewind(
+    mut ctx: ez.tui_host_run.HostContext,
+    id: str,
+    turn: u64,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let events: Vec<ez.protocol.Event> = match load_events(store, id.clone()) {
+        .Ok(found) => found,
+        .Err(_) => Vec.new(),
+    }
+    if events.len() == 0u64 { return () }
+    let cwd: str = cwd_of(events.view_of(), ctx.cwd.clone())
+    let cfg_for: ez.core.Config = config_for(ctx, id.clone(), cwd.clone())
+    let bus: ez.core.EventBus = ez.core.EventBus.new()
+    let events_ch: std.sync.Channel<ez.protocol.Event> = bus.subscribe()
+    let log: Option<ez.core.SessionStore> = match store {
+        .Some(found) => Option.Some(found.share()),
+        .None => Option.None,
+    }
+    let setup: ez.core.SessionSetup = ez.tui_session.session_setup(id.clone(), cwd.clone(), cfg_for, move bus, move log)
+    let session: ez.core.Session = ez.core.Session.resume(setup, events.view_of())
+    defer session.close()
+    let _ = session.rewind(turn)
+    drain_events(events_ch, updates)
+    std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+}
+
+/// Runs the user's own `!command` in a session.
+pub fn run_own(
+    mut ctx: ez.tui_host_run.HostContext,
+    id: str,
+    command: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock,
+    std.tasks.Tasks,
+} {
+    let events: Vec<ez.protocol.Event> = match load_events(store, id.clone()) {
+        .Ok(found) => found,
+        .Err(error) => {
+            send(updates, ez.tui.store.UiUpdate.Toast { text: "cannot open session".clone(), sub: Option.Some(error.clone()), error: true })
+            return ()
+        },
+    }
+    let cwd: str = cwd_of(events.view_of(), ctx.cwd.clone())
+    let cfg_for: ez.core.Config = config_for(ctx, id.clone(), cwd.clone())
+    let bus: ez.core.EventBus = ez.core.EventBus.new()
+    let events_ch: std.sync.Channel<ez.protocol.Event> = bus.subscribe()
+    let log: Option<ez.core.SessionStore> = match store {
+        .Some(found) => Option.Some(found.share()),
+        .None => Option.None,
+    }
+    let setup: ez.core.SessionSetup = ez.tui_session.session_setup(id.clone(), cwd.clone(), cfg_for, move bus, move log)
+    let session: ez.core.Session = if events.len() == 0u64 { ez.core.Session.start(setup) } else { ez.core.Session.resume(setup, events.view_of()) }
+    defer session.close()
+    std.sync.Shared.with_mutex<ez.tui_host.GateInfo, ()>(gate, |mut info: ez.tui_host.GateInfo| { info.current_session = id.clone() })
+    let source: std.tasks.CancelSource = std.tasks.CancelSource.new()
+    let token: std.tasks.CancelToken = source.token()
+    session.run_command(command.clone(), token)
+    source.close()
+    drain_events(events_ch, updates)
+    std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+    match session.take_save_error() {
+        .Some(error) => send(updates, ez.tui.store.UiUpdate.Notice(id.clone(), "this session is no longer saved: ${error}")),
+        .None => {},
+    }
+}

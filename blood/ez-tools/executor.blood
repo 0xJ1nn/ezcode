@@ -1,0 +1,38 @@
+/// The tools a model can call, behind the executor the turn loop asks.
+namespace ez.tools
+
+/// The tool specs and call runner a session uses.
+pub service ToolExecutor {
+    /// Specifications exposed to the model.
+    fn specs() -> Vec<ToolSpec>;
+    /// Runs a single named tool with its JSON arguments.
+    fn execute(name: str, input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult;
+}
+
+/// The built-in tools: read, edit, write, shell, search, web, git and todo.
+pub layer ToolExecutor.Default: ToolExecutor needs { std.sys.Fs, std.sys.Process, std.sys.Env, http.Client } {
+    fn specs() -> Vec<ToolSpec> {
+        let list: Vec<ToolSpec> = Vec.new()
+        list.push(ToolSpec { name: ReadTool.name(), description: ReadTool.description(), input_schema: ReadTool.input_schema() })
+        list.push(ToolSpec { name: EditTool.name(), description: EditTool.description(), input_schema: EditTool.input_schema() })
+        list.push(ToolSpec { name: WriteTool.name(), description: WriteTool.description(), input_schema: WriteTool.input_schema() })
+        list.push(ToolSpec { name: ShellTool.name(), description: ShellTool.description(), input_schema: ShellTool.input_schema() })
+        list.push(ToolSpec { name: SearchTool.name(), description: SearchTool.description(), input_schema: SearchTool.input_schema() })
+        list.push(ToolSpec { name: WebTool.name(), description: WebTool.description(), input_schema: WebTool.input_schema() })
+        list.push(ToolSpec { name: GitTool.name(), description: GitTool.description(), input_schema: GitTool.input_schema() })
+        list.push(ToolSpec { name: TodoTool.name(), description: TodoTool.description(), input_schema: TodoTool.input_schema() })
+        list
+    }
+
+    fn execute(name: str, input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult {
+        if name == "read" { return ReadTool.run(input.clone(), ctx) }
+        if name == "edit" { return EditTool.run(input.clone(), ctx) }
+        if name == "write" { return WriteTool.run(input.clone(), ctx) }
+        if name == "shell" { return ShellTool.run(input.clone(), ctx) }
+        if name == "search" { return SearchTool.run(input.clone(), ctx) }
+        if name == "web" { return WebTool.new().run(input.clone(), ctx) }
+        if name == "git" { return GitTool.run(input.clone(), ctx) }
+        if name == "todo" { return TodoTool.run(input.clone(), ctx) }
+        ez.protocol.ToolResult.Error { message: "there is no tool called ${name}" }
+    }
+}

@@ -1,0 +1,83 @@
+/// Tables, drawn as columns. When they do not fit, the widest columns wrap.
+namespace ez.tui.markdown
+
+/// Gap between table columns in cells.
+priv const GAP: u64 = 3
+/// Narrowest a column may be squeezed to.
+priv const LEAST: u64 = 6
+
+/// The lines of a table no wider than `width`.
+pub fn draw_table(head: Vec<str>, rows: Vec<Vec<str>>, width: u64, pal: ez.tui.theme.Palette) -> Vec<Vec<ez.tui.kit.Seg>> {
+    let bold: ez.tui.kit.Txt = pal.ink().bold()
+    let head_cells: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+    for cell in head { head_cells.push(inline(cell, bold, pal)) }
+    let row_cells: Vec<Vec<Vec<ez.tui.kit.Seg>>> = Vec.new()
+    for row in rows {
+        let line: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+        for cell in row { line.push(inline(cell, pal.text(), pal)) }
+        row_cells.push(line)
+    }
+    let widths: Vec<u64> = column_widths(head_cells.view_of(), row_cells.view_of(), width)
+    let out: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+    for line in table_line(head_cells, widths.view_of(), pal) { out.push(line.clone()) }
+    let rule_parts: Vec<str> = Vec.new()
+    for w in widths { rule_parts.push("─".repeat(w)) }
+    let rule: str = std.text.join(rule_parts, "─".repeat(GAP))
+    out.push([ez.tui.kit.sg(rule, pal.rule())])
+    for row in row_cells {
+        for line in table_line(row, widths.view_of(), pal) { out.push(line.clone()) }
+    }
+    out
+}
+
+priv fn column_widths(head: [Vec<ez.tui.kit.Seg>], rows: [Vec<Vec<ez.tui.kit.Seg>>], width: u64) -> Vec<u64> {
+    let widths: Vec<u64> = Vec.new()
+    for cell in head { widths.push(std.num.max(ez.tui.kit.seg_len(cell.clone()), 1)) }
+    for row in rows {
+        for i in 0..std.num.min(widths.len(), row.len()) {
+            let len: u64 = ez.tui.kit.seg_len(row[i].clone())
+            if len > widths[i] { widths[i] = len }
+        }
+    }
+    let gaps: u64 = GAP * widths.len().saturating_sub(1)
+    let room: u64 = std.u64.saturating_sub(width, gaps)
+    loop {
+        let total: u64 = 0
+        for w in widths { total += w }
+        if total <= room { break }
+        let widest: u64 = 0
+        let at: u64 = 0
+        let has: bool = false
+        for i in 0..widths.len() {
+            if widths[i] > LEAST && (!has || widths[i] > widest) { widest = widths[i]; at = i; has = true }
+        }
+        if !has { break }
+        widths[at] -= 1
+    }
+    widths
+}
+
+priv fn table_line(cells: Vec<Vec<ez.tui.kit.Seg>>, widths: [u64], pal: ez.tui.theme.Palette) -> Vec<Vec<ez.tui.kit.Seg>> {
+    let wrapped: Vec<Vec<Vec<ez.tui.kit.Seg>>> = Vec.new()
+    for i in 0..cells.len() {
+        let w: u64 = if i < widths.len() { widths[i] } else { LEAST }
+        wrapped.push(ez.tui.kit.wrap_segs(cells[i].clone(), w, 0, pal))
+    }
+    let height: u64 = 1
+    for cell in wrapped.view_of() { if cell.len() > height { height = cell.len() } }
+    let out: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+    for row in 0..height {
+        let line: Vec<ez.tui.kit.Seg> = Vec.new()
+        for i in 0..wrapped.len() {
+            let width: u64 = if i < widths.len() { widths[i] } else { LEAST }
+            let part: Vec<ez.tui.kit.Seg> = if row < wrapped[i].len() { wrapped[i][row].clone() } else { [] }
+            let part_len: u64 = ez.tui.kit.seg_len(part.view_of())
+            let gap: u64 = if i + 1 < widths.len() { GAP } else { 0 }
+            let fill: u64 = std.u64.saturating_sub(width, part_len) + gap
+            for item in part { line.push(item.clone()) }
+            line.push(ez.tui.kit.sg(" ".repeat(fill), pal.text()))
+        }
+        out.push(line)
+    }
+    out
+}

@@ -1,0 +1,189 @@
+/// What fills the model's context, largest first.
+namespace ez.tui.screens
+
+priv const COMPACT: str = "ctx:compact"
+
+/// Renders the context screen: how full it is, what fills it, and a way to make room.
+pub fn draw_context(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("c", "compact", COMPACT), ("esc", "back", "key:back")], mut state, pal)
+    let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    let used: u64 = state.view.context_tokens
+    if used == 0 {
+        let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("context", pal.ink_bold())]
+        let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, title).draw(mut s, page, pal)
+        ez.tui.kit.put_center(mut s, inner.x, inner.w, inner.y + inner.h / 2, [ez.tui.kit.sg("Nothing in it yet.", pal.ink())])
+        return
+    }
+    let parts: Vec<ContextPart> = context_parts(state)
+    let whole: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: if page.w < 100 || page.h < 24 { 6 } else { 8 } }
+    draw_whole(mut s, whole, parts.view_of(), state, pal)
+    let rest: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y + whole.h, w: page.w, h: page.h - whole.h }
+    let narrow: bool = page.w < 100 || page.h < 24
+    if narrow {
+        let list_area: ez.tui.kit.Rect = ez.tui.kit.Rect { x: rest.x, y: rest.y, w: rest.w, h: rest.h.saturating_sub(1) }
+        draw_parts(mut s, list_area, parts.view_of(), pal)
+        compact_button(mut s, rest.x + 1, rest.y + rest.h.saturating_sub(1), mut state, pal)
+        return
+    }
+    let side_w: u64 = std.num.min(42, rest.w);
+    let main_w: u64 = rest.w.saturating_sub(side_w)
+    draw_parts(mut s, ez.tui.kit.Rect { x: rest.x, y: rest.y, w: main_w, h: rest.h }, parts.view_of(), pal)
+    let side: ez.tui.kit.Rect = ez.tui.kit.Rect { x: rest.x + main_w, y: rest.y, w: side_w, h: rest.h }
+    let files: Vec<(str, u64)> = context_files_read(state)
+    let files_h: u64 = if files.len() == 0 { 0 } else { std.num.min(files.len(), 6) * 2 + 3 }
+    if files_h > 0 {
+        draw_context_files(mut s, ez.tui.kit.Rect { x: side.x, y: side.y, w: side.w, h: files_h }, files.view_of(), pal)
+    }
+    draw_room(mut s, ez.tui.kit.Rect { x: side.x, y: side.y + files_h, w: side.w, h: side.h.saturating_sub(files_h) }, mut state, pal)
+}
+
+priv fn draw_whole(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, parts: [ContextPart], state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let used: u64 = state.view.context_tokens
+    let window: Option<u64> = state.context_window()
+    let about: str = " "
+    about.push(ez.tui.kit.fmt_short(used))
+    match window {
+        .Some(w) => {
+            about.push(" of ")
+            about.push(ez.tui.kit.fmt_short(w))
+        },
+        .None => {},
+    }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("context", pal.ink_bold()), ez.tui.kit.sg(about, pal.dim())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(state.model_name(), pal.cyan())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, title).right(right).draw(mut s, area, pal)
+    let words: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.kit.fmt_short(used), pal.ink_bold())]
+    match (state.context_share(), window) {
+        (.Some(share), .Some(w)) => {
+            let full: str = "  "
+            full.push(ez.tui.kit.fmt_percent(share))
+            full.push(" full")
+            let free: str = "   "
+            free.push(ez.tui.kit.fmt_short(w.saturating_sub(used)))
+            free.push(" free")
+            words.push(ez.tui.kit.sg(full, pal.text()))
+            words.push(ez.tui.kit.sg(free, pal.dim()))
+        },
+        (_, .None) => words.push(ez.tui.kit.sg("  window not known", pal.dim())),
+        _ => {},
+    }
+    let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y, inner.w, words)
+    let bar_h: u64 = inner.h.saturating_sub(3)
+    let bar: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + 2, w: inner.w.saturating_sub(2), h: bar_h }
+    let track: tui.Color = if pal.is_lit() { pal.glow(.Acc, 0.12) } else { pal.c_rule }
+    for y in bar.y..bar.y + bar.h {
+        for x in bar.x..bar.x + bar.w {
+            let at: u64 = y * s.w + x
+            let cell: ez.tui.kit.Cell = s.cells[at]
+            s.cells[at] = ez.tui.kit.Cell { ch: if pal.is_lit() { '█' } else { '░' }, fg: track, ..cell }
+        }
+    }
+    let window_w: u64 = match window { .Some(w) => std.num.max(w, used), .None => return }
+    let whole: u64 = std.num.max(window_w, 1)
+    let x: u64 = bar.x
+    for i in 0..parts.len() {
+        let part: ContextPart = parts[i].clone()
+        let cells: u64 = (part.tokens.to_f64() / whole.to_f64() * bar.w.to_f64()).round().to_u64()
+        let cells: u64 = std.num.max(cells, 1)
+        let cells: u64 = std.num.min(cells, bar.x + bar.w - x)
+        let shown: u64 = if cells > 2 { cells - 1 } else { cells }
+        let own: tui.Color = pal.hue_color(part.hue)
+        for bx in x..x + shown {
+            let at01: f32 = (bx - bar.x).to_f32() / bar.w.to_f32()
+            let color: tui.Color = if pal.is_lit() { ez.tui.theme.mix(own, pal.bg, 0.1 + 0.35 * at01) } else { own }
+            for by in bar.y..bar.y + bar.h {
+                let idx: u64 = by * s.w + bx
+                let cell: ez.tui.kit.Cell = s.cells[idx]
+                s.cells[idx] = ez.tui.kit.Cell { ch: '█', fg: color, ..cell }
+            }
+        }
+        x += cells
+    }
+}
+
+priv fn draw_parts(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, parts: [ContextPart], pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("what is in it", pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("about, in tokens", pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Vio, title).right(right).draw(mut s, area, pal)
+    let count: u64 = parts.len()
+    let step: u64 = if count * 3 < inner.h { 3 } else if count * 2 < inner.h { 2 } else { 1 }
+    let largest: u64 = 1
+    for p in parts { largest = std.num.max(largest, p.tokens) }
+    let top: u64 = inner.y + if step > 1 { 1 } else { 0 }
+    let y: u64 = top
+    for index in 0..parts.len() {
+        if y >= inner.y + inner.h { break }
+        let part: ContextPart = parts[index].clone()
+        if index == 0 {
+            ez.tui.kit.wash(mut s, ez.tui.kit.Rect { x: inner.x, y, w: inner.w, h: std.num.min(step, 2) }, (part.hue, 0.3), (.Vio, 0.1), pal)
+        }
+        let ink: ez.tui.kit.Txt = if index == 0 { pal.ink_bold() } else { pal.text() }
+        let name: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("■ ", pal.fg(pal.hue_color(part.hue))), ez.tui.kit.sg(part.name.clone(), ink)]
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y, 18, name)
+        if step > 1 {
+            let _ = ez.tui.kit.put_str(mut s, inner.x + 3, y + 1, inner.w.saturating_sub(4), part.detail.clone(), pal.dim())
+        }
+        let cells: u64 = inner.w.saturating_sub(30)
+        let share: f64 = part.tokens.to_f64() / largest.to_f64()
+        let g: Vec<ez.tui.kit.Seg> = ez.tui.kit.gauge(share, cells, [part.hue, .Vio], pal)
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 18, y, cells, g)
+        ez.tui.kit.put_right(mut s, inner.x + inner.w.saturating_sub(1), y, [ez.tui.kit.sg(ez.tui.kit.fmt_short(part.tokens), pal.ink_bold())])
+        y += step
+    }
+}
+
+priv fn draw_context_files(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, files: [(str, u64)], pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("files read", pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, area, pal)
+    let largest: u64 = if files.len() > 0 { std.num.max(files[0].1, 1) } else { 1 }
+    let names: u64 = inner.w / 2
+    let y: u64 = inner.y + 1
+    for i in 0..files.len() {
+        if y >= inner.y + inner.h { break }
+        let pair: (str, u64) = files[i].clone()
+        let name: str = path_end(pair.0.clone(), names.saturating_sub(2))
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, names, name, pal.cyan())
+        let share: f64 = pair.1.to_f64() / largest.to_f64()
+        let cells: u64 = inner.w.saturating_sub(names + 9)
+        let g: Vec<ez.tui.kit.Seg> = ez.tui.kit.gauge(share, cells, [.Ok, .Cyan], pal)
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1 + names, y, cells, g)
+        ez.tui.kit.put_right(mut s, inner.x + inner.w.saturating_sub(1), y, [ez.tui.kit.sg(ez.tui.kit.fmt_short(pair.1), pal.ink_bold())])
+        y += 2
+    }
+}
+
+priv fn draw_room(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("make room", pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, title).draw(mut s, area, pal)
+    let width: u64 = inner.w.saturating_sub(2)
+    let text: str = "Compacting asks the model for a summary and goes on from there. The transcript stays on screen."
+    let y: u64 = inner.y + 1
+    let y = y
+    let lines: Vec<str> = ez.tui.kit.wrap_text(text, width)
+    for i in 0..lines.len() {
+        if y >= inner.y + inner.h { return }
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, width, lines[i].clone(), pal.text())
+        y += 1
+    }
+    match state.context_share() {
+        .Some(share) => {
+            if y + 1 < inner.y + inner.h {
+                let now: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.kit.fmt_percent(share), pal.ink_bold())]
+                let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y + 1, 8, now)
+                let g: Vec<ez.tui.kit.Seg> = ez.tui.kit.gauge(share, width.saturating_sub(10), [.Acc, .Vio, .Rose], pal)
+                let _ = ez.tui.kit.put_segs(mut s, inner.x + 11, y + 1, width.saturating_sub(10), g)
+                y += 2
+            }
+        },
+        .None => {},
+    }
+    if y + 1 < inner.y + inner.h {
+        compact_button(mut s, inner.x + 1, y + 1, mut state, pal)
+    }
+}
+
+priv fn compact_button(mut s: ez.tui.kit.Surface, x: u64, y: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let end: u64 = ez.tui.kit.button(mut s, x, y, "c", "compact into a summary", true, pal)
+    state.add_hit(ez.tui.kit.Rect { x, y, w: end.saturating_sub(x), h: 1 }, COMPACT)
+}

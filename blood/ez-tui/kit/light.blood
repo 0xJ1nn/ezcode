@@ -1,0 +1,251 @@
+/// What rows, lines and gauges are made of: washes, beams, gauges and travelling lights.
+namespace ez.tui.kit
+
+/// Cells behind a travelling light that still glow.
+priv const TAIL: f32 = 16.0
+
+/// A surface that runs from one colour to another, left to right.
+@derive(Copy, std.Eq)
+pub struct Wash {
+    /// The colour at the left.
+    pub from: tui.Color
+    /// The colour at the right.
+    pub to: tui.Color
+}
+
+/// From one hue at a strength to another. `None` in a look without light.
+pub fn Wash.new(from: (ez.tui.theme.Hue, f32), to: (ez.tui.theme.Hue, f32), pal: ez.tui.theme.Palette) -> Option<Wash> {
+    if !pal.is_lit() { return .None }
+    .Some(Wash { from: pal.glow(from.0, from.1), to: pal.glow(to.0, to.1) })
+}
+
+/// Between two hues in a look with light, and one plain colour elsewhere.
+pub fn Wash.or(from: (ez.tui.theme.Hue, f32), to: (ez.tui.theme.Hue, f32), plain: tui.Color, pal: ez.tui.theme.Palette) -> Wash {
+    match Wash.new(from, to, pal) {
+        .Some(w) => w,
+        .None => Wash { from: plain, to: plain },
+    }
+}
+
+/// Paints it under what is already drawn.
+pub fn Wash.paint(w: Wash, mut s: Surface, area: Rect) {
+    if w.from == w.to {
+        s.tint_rect(area, w.from)
+        return
+    }
+    let y_end: u64 = std.num.min(area.y + area.h, s.h)
+    let x_end: u64 = std.num.min(area.x + area.w, s.w)
+    let last: f32 = std.num.max(area.w.saturating_sub(1), 1).to_f32()
+    for x in area.x..x_end {
+        let color: tui.Color = ez.tui.theme.mix(w.from, w.to, (x - area.x).to_f32() / last)
+        for y in area.y..y_end {
+            let at: u64 = y * s.w + x
+            let cell: Cell = s.cells[at]
+            s.cells[at] = Cell { bg: color, ..cell }
+        }
+    }
+}
+
+/// Paints a surface that runs from one hue to another, in a look with light.
+pub fn wash(mut s: Surface, area: Rect, from: (ez.tui.theme.Hue, f32), to: (ez.tui.theme.Hue, f32), pal: ez.tui.theme.Palette) {
+    match Wash.new(from, to, pal) {
+        .Some(w) => w.paint(mut s, area),
+        .None => {},
+    }
+}
+
+/// A lit row: the one that is picked.
+pub fn lit_row(mut s: Surface, area: Rect, pal: ez.tui.theme.Palette) {
+    match Wash.new((.Acc, 0.32), (.Vio, 0.12), pal) {
+        .Some(w) => w.paint(mut s, area),
+        .None => s.tint_rect(area, pal.s2),
+    }
+}
+
+/// A light on its way along a line, or no light when things stand still.
+@derive(Copy, std.Eq)
+pub struct Travel {
+    at: Option<f32>
+}
+
+/// Nothing moves.
+pub const TRAVEL_STILL: Travel = Travel { at: .None }
+
+/// The head of the light after `tick_ms`, one cell every `ms`.
+pub fn Travel.at(tick_ms: u64, ms: u64, cells: u64) -> Travel {
+    let round: u64 = (cells + 24) * ms
+    Travel { at: .Some((tick_ms % std.num.max(round, 1)).to_f32() / ms.to_f32()) }
+}
+
+/// `base` as cell `index` shows it while the light passes in `hue`.
+pub fn Travel.on(t: Travel, base: tui.Color, index: u64, hue: tui.Color, ink: tui.Color) -> tui.Color {
+    match t.at {
+        .None => base,
+        .Some(head) => {
+            let behind: f32 = head - index.to_f32()
+            if behind < 0.0 || behind >= TAIL { return base }
+            let bright: tui.Color = ez.tui.theme.mix(hue, ink, std.num.max(0.8 - behind / 7.0, 0.0))
+            ez.tui.theme.mix(base, bright, 1.0 - behind / TAIL)
+        },
+    }
+}
+
+/// A line that runs through hues.
+pub struct Beam {
+    /// The hues it runs through.
+    pub hues: Vec<ez.tui.theme.Hue>
+    /// How strong it is, 0 to 1.
+    pub k: f32
+    /// What it is drawn with.
+    pub sign: u32
+    /// The light on it.
+    pub travel: Travel = TRAVEL_STILL
+}
+
+/// The colour of each of `cells`.
+pub fn Beam.colors(b: Beam, cells: u64, pal: ez.tui.theme.Palette) -> Vec<tui.Color> {
+    let hues: Vec<tui.Color> = Vec.new()
+    for h in b.hues { hues.push(pal.hue_color(h)) }
+    let first: tui.Color = if hues.len() > 0 { hues[0] } else { pal.c_acc }
+    let last: f32 = std.num.max(cells.saturating_sub(1), 1).to_f32()
+    let out: Vec<tui.Color> = Vec.new()
+    for index in 0..cells {
+        let base: tui.Color = ez.tui.theme.mix(pal.bg, ez.tui.theme.ramp(hues.view_of(), index.to_f32() / last), b.k)
+        out.push(b.travel.on(base, index, first, pal.c_ink))
+    }
+    out
+}
+
+/// Draws it over the cells of a row that hold `over`, so corners and words stay.
+pub fn Beam.draw_over(b: Beam, mut s: Surface, x: u64, y: u64, cells: u64, over: u32, pal: ez.tui.theme.Palette) {
+    let colors: Vec<tui.Color> = b.colors(cells, pal)
+    for i in 0..colors.len() {
+        let cx: u64 = x + i
+        if cx >= s.w || y >= s.h { continue }
+        let at: u64 = y * s.w + cx
+        if s.cells[at].ch == over {
+            let cell: Cell = s.cells[at]
+            s.cells[at] = Cell { ch: b.sign, fg: colors[i], ..cell }
+        }
+    }
+}
+
+/// The same as runs of text.
+pub fn Beam.segs(b: Beam, cells: u64, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    let colors: Vec<tui.Color> = b.colors(cells, pal)
+    let out: Vec<Seg> = Vec.new()
+    for color in colors { out.push(sg(std.text.from_scalar(b.sign), pal.fg(color))) }
+    out
+}
+
+/// A gauge: the full part runs through hues, the rest is a faint track of the same.
+pub fn gauge(share: f64, cells: u64, move hues: Vec<ez.tui.theme.Hue>, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    gauge_with('▆', share, cells, move hues, pal)
+}
+
+/// The same drawn with another sign.
+pub fn gauge_with(sign: u32, share: f64, cells: u64, move hues: Vec<ez.tui.theme.Hue>, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    if !pal.is_lit() {
+        return meter_segs(share, cells, pal)
+    }
+    let share: f64 = std.num.clamp(share, 0.0, 1.0)
+    let least: u64 = if share > 0.0 { 1 } else { 0 }
+    let raw: u64 = (share * cells.to_f64()).round().to_u64()
+    let full: u64 = std.num.clamp(raw, least, std.num.max(cells, least))
+    let beam_hi: Beam = Beam { hues: hues.clone(), k: 1.0, sign, travel: TRAVEL_STILL }
+    let beam_lo: Beam = Beam { hues: hues.clone(), k: 0.2, sign, travel: TRAVEL_STILL }
+    let out: Vec<Seg> = Vec.new()
+    let hi: Vec<Seg> = beam_hi.segs(cells, pal)
+    for i in 0..std.num.min(full, hi.len()) { out.push(hi[i].clone()) }
+    let lo: Vec<Seg> = beam_lo.segs(cells, pal)
+    for i in full..lo.len() { out.push(lo[i].clone()) }
+    out
+}
+
+/// What was added and removed as small squares, at least one of each kind there is.
+pub fn squares(added: u64, removed: u64, cells: u64, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    let share: f64 = added.to_f64() / std.num.max(added + removed, 1).to_f64()
+    let most: u64 = if removed > 0 { cells.saturating_sub(1) } else { cells }
+    let least: u64 = if added > 0 { 1 } else { 0 }
+    let green: u64 = std.num.clamp((share * cells.to_f64()).round().to_u64(), least, most)
+    let rest: Txt = if removed > 0 { pal.err() } else { pal.rule() }
+    let green_text: str = "■".repeat(green)
+    let rest_text: str = "■".repeat(cells.saturating_sub(green))
+    [sg(green_text, pal.ok()), sg(rest_text, rest)]
+}
+
+/// Columns coloured by height. Each value is 0 to 1; the last one is at the right.
+pub fn columns(mut s: Surface, area: Rect, values: Vec<f32>, hues: Vec<ez.tui.theme.Hue>, pal: ez.tui.theme.Palette) {
+    let steps: [u32; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
+    let colors: Vec<tui.Color> = Vec.new()
+    for hue in hues { colors.push(pal.hue_color(hue)) }
+    let shown: u64 = std.num.min(values.len(), area.w)
+    let start: u64 = values.len() - shown
+    let left: u64 = area.x + area.w - shown
+    for col in 0..shown {
+        let x: u64 = left + col
+        let value: f32 = values[start + col]
+        let eighths: f32 = std.num.clamp(value, 0.0, 1.0) * area.h.to_f32() * 8.0
+        for row in 0..area.h {
+            let part: f32 = eighths - row.to_f32() * 8.0
+            if part <= 0.4 { break }
+            let step: u64 = std.num.clamp(part.round().to_u64(), 1, 8) - 1
+            let color: tui.Color = if pal.is_lit() {
+                ez.tui.theme.ramp(colors.view_of(), (row.to_f32() + 0.5) / area.h.to_f32())
+            } else {
+                if colors.len() > 0 { colors[0] } else { pal.c_acc }
+            }
+            let ch: u32 = steps[step]
+            let glyph: str = std.text.from_scalar(ch)
+            let y: u64 = area.y + area.h - 1 - row
+            let _ = s.put_str(x, y, 1, glyph, pal.fg(color))
+        }
+    }
+}
+
+/// A light that runs around the edge of a pane: ez is at work in it.
+pub fn around(mut s: Surface, pane: Rect, hue: ez.tui.theme.Hue, tick_ms: Option<u64>, pal: ez.tui.theme.Palette) {
+    let edges: [u32; 6] = ['╭', '╮', '╯', '╰', '─', '│']
+    let long: f32 = 22.0
+    if !pal.is_lit() || pane.w < 2 || pane.h < 2 { return }
+    let length: f32 = 2.0 * (pane.w.to_f32() + pane.h.to_f32()) - 4.0
+    let head: Option<f32> = match tick_ms {
+        .Some(ms) => .Some(((ms.to_f32() / 26.0) % length)),
+        .None => .None,
+    }
+    let still: tui.Color = pal.glow(hue, 0.55)
+    let bright: tui.Color = pal.hue_color(hue)
+    let right: u64 = pane.x + pane.w - 1
+    let bottom: u64 = pane.y + pane.h - 1
+    let w: u64 = pane.w
+    let h: u64 = pane.h
+    for step in 0..w {
+        paint_edge(mut s, pane.x + step, pane.y, step.to_f32(), edges, head, length, long, still, bright, pal)
+        paint_edge(mut s, right - step, bottom, (w + h - 2 + step).to_f32(), edges, head, length, long, still, bright, pal)
+    }
+    for step in 1..h - 1 {
+        paint_edge(mut s, right, pane.y + step, (w - 1 + step).to_f32(), edges, head, length, long, still, bright, pal)
+        paint_edge(mut s, pane.x, bottom - step, (2 * w + h - 3 + step).to_f32(), edges, head, length, long, still, bright, pal)
+    }
+}
+
+priv fn paint_edge(mut s: Surface, x: u64, y: u64, at: f32, edges: [u32; 6], head: Option<f32>, length: f32, long: f32, still: tui.Color, bright: tui.Color, pal: ez.tui.theme.Palette) {
+    if x >= s.w || y >= s.h { return }
+    let idx: u64 = y * s.w + x
+    let cell: Cell = s.cells[idx]
+    let corner: bool = false
+    for e in edges { if cell.ch == e { corner = true } }
+    if !corner { return }
+    let color: tui.Color = match head {
+        .Some(h) => {
+            let raw: f32 = (h - at) % length
+            let behind: f32 = if raw < 0.0 { raw + length } else { raw }
+            if behind < long {
+                let light: tui.Color = ez.tui.theme.mix(bright, pal.c_ink, std.num.max(0.75 - behind / 9.0, 0.0))
+                ez.tui.theme.mix(still, light, 1.0 - behind / long)
+            } else { still }
+        },
+        .None => still,
+    }
+    s.cells[idx] = Cell { fg: color, ..cell }
+}

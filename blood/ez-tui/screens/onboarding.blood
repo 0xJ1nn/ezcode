@@ -1,0 +1,129 @@
+/// Five-step setup: Look, Provider, Model, Permissions, Ready.
+namespace ez.tui.screens
+
+priv const SETUP_WIDE: u64 = 100
+priv const SETUP_TALL: u64 = 34
+priv const SETUP_ANSWERS: u64 = 5
+
+priv fn setup_step_name(step: ez.tui.store.SetupStep) -> str {
+    match step { .Look => "Look", .Provider => "Provider", .Model => "Model", .Permissions => "Permissions", .Ready => "Ready" }
+}
+
+priv fn setup_question(step: ez.tui.store.SetupStep, state: ez.tui.store.AppState) -> (str, str) {
+    match state.connect.clone() {
+        .Some(form) => return setup_key_question(form, state),
+        .None => {},
+    }
+    match step {
+        .Look => ("Make it yours", "Pick a look. The whole screen changes as you move."),
+        .Provider => ("Connect a provider", "ez looked for keys and local servers first. Pick one, or add a key."),
+        .Model => {
+            let provider: str = state.pick.provider ?? ""
+            ("Pick a model", "Only what ${state.provider_title(provider)} serves. Switch any time with /models.")
+        },
+        .Permissions => ("What may ez do on its own?", "New sessions start this way. shift+tab changes it while you work."),
+        .Ready => ("Ready", "Everything here can be changed later in Settings."),
+    }
+}
+
+/// Renders the active setup step with live look preview and the raised cube.
+pub fn draw_onboarding(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let all: [ez.tui.store.SetupStep; 5] = ez.tui.store.SetupStep.all()
+    if state.tab >= all.len() { state.tab = all.len() - 1 }
+    let step: ez.tui.store.SetupStep = ez.tui.store.SetupStep.at(state.tab)
+    let next_word: str = match state.connect.clone() {
+        .Some(form) => setup_key_next_word(form),
+        .None => if step is .Ready { "open ez" } else { "next" },
+    }
+    draw_setup_steps_bar(mut s, area, state.tab, pal)
+    let leave: str = if state.tab == 0 { "leave" } else { "back" }
+    draw_keys(mut s, area, [("↑↓", "choose", "key:choose"), ("⏎", next_word.clone(), "key:next"), ("esc", leave, "key:step:back")], mut state, pal)
+    let (x, y, width): (u64, u64, u64) = draw_setup_scene(mut s, area, state, pal)
+    let (title, about): (str, str) = setup_question(step, state)
+    let foot: u64 = area.bottom().saturating_sub(3)
+    let _ = ez.tui.kit.put_str(mut s, x, y, width, title, pal.ink_bold())
+    let yy: u64 = y + 2
+    let wrapped: Vec<str> = ez.tui.kit.wrap_text(about, width)
+    if foot.saturating_sub(1 + yy) > wrapped.len() + SETUP_ANSWERS {
+        for line in wrapped {
+            let _ = ez.tui.kit.put_str(mut s, x, yy, width, line, pal.dim())
+            yy += 1
+        }
+        yy += 1
+    }
+    let body: ez.tui.kit.Rect = ez.tui.kit.Rect { x, y: yy, w: width, h: foot.saturating_sub(1 + yy) }
+    if body.h > 0 {
+        if step is .Provider && state.connect is .Some(_) {
+            draw_setup_key_form(mut s, body, mut state, pal)
+        } else {
+            match step {
+                .Look => draw_setup_look(mut s, body, mut state, pal),
+                .Provider => draw_setup_provider_step(mut s, body, mut state, pal),
+                .Model => draw_setup_model_step(mut s, body, mut state, pal),
+                .Permissions => draw_setup_permissions(mut s, body, mut state, pal),
+                .Ready => draw_setup_ready(mut s, body, state, pal),
+            }
+        }
+    }
+    draw_setup_footer(mut s, x, foot, step, next_word, mut state, pal)
+}
+
+priv fn draw_setup_scene(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> (u64, u64, u64) {
+    if area.w >= SETUP_WIDE {
+        let column: u64 = std.num.min(area.w * 27 / 50, 66)
+        let beside: ez.tui.kit.Rect = ez.tui.kit.Rect {
+            x: area.x + column + 8,
+            y: area.y + 2,
+            w: area.w.saturating_sub(column + 11),
+            h: area.h.saturating_sub(4),
+        }
+        draw_object(mut s, beside, state, pal)
+        let top: u64 = std.num.min(std.num.max(area.h.saturating_sub(24) / 2, 3), area.h / 4)
+        return (area.x + 5, area.y + top, column)
+    }
+    let width: u64 = area.w.saturating_sub(6)
+    let x: u64 = area.x + 3
+    if area.h < SETUP_TALL {
+        return (x, area.y + 2, width)
+    }
+    let rows: u64 = std.num.min(area.h - 24, 14)
+    draw_object(mut s, ez.tui.kit.Rect { x: area.x, y: area.y + 2, w: area.w, h: rows }, state, pal)
+    (x, area.y + 3 + rows, width)
+}
+
+priv fn draw_setup_footer(mut s: ez.tui.kit.Surface, x: u64, y: u64, step: ez.tui.store.SetupStep, next_word: str, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let cx: u64 = x
+    let buttons: [(bool, str, str, str); 3] = [
+        (true, "⏎", next_word.clone(), "key:next"),
+        (!(step is .Look), "esc", "back", "key:step:back"),
+        (!(step is .Ready), "tab", "skip", "key:skip"),
+    ]
+    for btn in buttons {
+        if !btn.0 { continue }
+        let first: bool = btn.3 == "key:next"
+        let end: u64 = ez.tui.kit.button(mut s, cx, y, btn.1, btn.2, first, pal)
+        state.add_hit(ez.tui.kit.Rect { x: cx, y, w: end.saturating_sub(cx), h: 1 }, btn.3)
+        cx = end + if first { 1 } else { 0 }
+    }
+}
+
+priv fn draw_setup_steps_bar(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, at: u64, pal: ez.tui.theme.Palette) {
+    let ground: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: 1 }
+    ez.tui.kit.wash(mut s, ground, (.Acc, 0.14), (.Vio, 0.06), pal)
+    let name: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("›", pal.acc_bold()), ez.tui.kit.sg("ez", pal.ink_bold()), ez.tui.kit.sg(" setup", pal.dim())]
+    let _ = ez.tui.kit.put_segs(mut s, area.x + 1, area.y, 12, name)
+    let all: [ez.tui.store.SetupStep; 5] = ez.tui.store.SetupStep.all()
+    let chunks: Vec<ez.tui.kit.Seg> = Vec.new()
+    for i in 0..all.len() {
+        let (dot, style): (str, ez.tui.kit.Txt) = if i == at { ("● ", pal.acc()) } else if i < at { ("✓ ", pal.ok()) } else { ("○ ", pal.line()) }
+        chunks.push(ez.tui.kit.sg(dot, style))
+        if area.w >= 76 {
+            let st: ez.tui.kit.Txt = if i == at { pal.ink_bold() } else { pal.dim() }
+            chunks.push(ez.tui.kit.sg("${setup_step_name(all[i])}  ", st))
+        }
+    }
+    chunks.push(ez.tui.kit.sg("${at + 1} of ${all.len()}", pal.dim()))
+    if ez.tui.kit.seg_len(chunks.view_of()) + 12 < area.w {
+        ez.tui.kit.put_right(mut s, area.right().saturating_sub(1), area.y, chunks)
+    }
+}

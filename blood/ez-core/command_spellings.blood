@@ -1,0 +1,383 @@
+/// The other ways one command can be written, so a deny rule finds it behind quotes or a wrapper.
+namespace ez.core
+
+/// Programs and shell words that run the command written after them.
+priv const SPELL_WRAPPERS: [str; 28] = [
+    "!",
+    "builtin",
+    "busybox",
+    "caffeinate",
+    "command",
+    "coproc",
+    "do",
+    "doas",
+    "elif",
+    "else",
+    "env",
+    "exec",
+    "if",
+    "ionice",
+    "nice",
+    "noglob",
+    "nohup",
+    "setsid",
+    "stdbuf",
+    "sudo",
+    "then",
+    "time",
+    "timeout",
+    "until",
+    "watch",
+    "while",
+    "xargs",
+    "find",
+]
+
+/// Programs that run a script given to them as text.
+priv const SPELL_SHELLS: [str; 15] = [
+    "ash", "bash", "dash", "eval", "fish", "flock", "ksh", "runuser", "script", "sh", "source", "su", "trap", "watch",
+    "zsh",
+]
+
+/// The shell word that runs a file.
+priv const SPELL_DOT: str = "."
+
+/// The most words after a wrapper that are looked at.
+priv const SPELL_MOST_WORDS: u64 = 500u64
+
+/// How many commands inside commands are looked at.
+priv const SPELL_DEPTH: u64 = 4u64
+
+/// Every way a rule may know the commands in this line: written, plainly spelled, and unwrapped.
+pub fn spellings(line: str) -> Vec<str> {
+    let found: Vec<str> = Vec.new()
+    spellings_collect(line, SPELL_DEPTH, mut found)
+    found
+}
+
+priv fn spellings_collect(line: str, depth: u64, mut found: Vec<str>) {
+    let commands = command_parts(line)
+    if commands.lost { found.push(COMMAND_UNKNOWN.clone()) }
+    let parts = commands.parts.clone()
+    for part in commands.inner { parts.push(part.clone()) }
+    let is_script = false
+    for part in parts.clone() {
+        let words = command_words(part.clone())
+        if words_scripty(words.clone()) { is_script = true }
+    }
+    let written: Vec<str> = Vec.new()
+    for text in commands.fed.clone() {
+        if is_script {
+            command_script(text.clone(), depth, mut found)
+        } else {
+            for line_part in text.lines() {
+                let literal_line = command_literal(line_part.clone())
+                let nested = command_parts(literal_line)
+                for part in nested.parts { written.push(part.clone()) }
+            }
+        }
+    }
+    if commands.hides_more {
+        for piece in split_on_chars(line.clone(), ";&|\n()`") {
+            written.push(command_literal(piece.trim()))
+        }
+    }
+    for part in parts {
+        let words = command_words(part.clone())
+        if commands.pipes && reads_script(words.clone()) { found.push(COMMAND_UNKNOWN.clone()) }
+        if is_script { here_strings(words.clone(), depth, mut found) }
+        found.push(part.replace(COMMAND_UNKNOWN, "$"))
+        spell(words.clone(), depth, mut found)
+        let matched = command_matched_words(part.clone())
+        if matched != words { spell(matched, depth, mut found) }
+    }
+    let spelled: Vec<str> = Vec.new()
+    for part in written {
+        spell(command_words(part.clone()), depth, mut spelled)
+        spelled.push(part.clone())
+    }
+    for command in spelled {
+        if !is_open(command.clone()) { found.push(command.clone()) }
+    }
+}
+
+priv fn words_scripty(words: Vec<str>) -> bool {
+    for word in words.clone() {
+        if word == SPELL_DOT || has_str(SPELL_SHELLS, command_name(word.clone())) { return true }
+    }
+    if words.len() > 0 && is_unknown_word(words[0].clone()) { return true }
+    false
+}
+
+priv fn has_str(items: [str], wanted: str) -> bool {
+    for item in items { if item == wanted { return true } }
+    false
+}
+
+priv fn spell(words: Vec<str>, depth: u64, mut found: Vec<str>) {
+    let goes_on = false
+    for word in words.clone() {
+        if has_str(SPELL_SHELLS, command_name(word.clone())) || has_str(SPELL_WRAPPERS, command_name(word.clone())) {
+            goes_on = true
+        }
+    }
+    if depth == 0u64 && goes_on { found.push(COMMAND_UNKNOWN.clone()) }
+    let first = words.len()
+    for i in 0..words.len() {
+        if !is_assignment(words[i].clone()) { first = i; break }
+    }
+    unwrap_command(words.slice(first, words.len()), depth, mut found)
+}
+
+priv fn command_literal(text: str) -> str {
+    let out = ""
+    for ch: u32 in text.chars() {
+        if std.text.from_scalar(ch) == COMMAND_UNKNOWN { out.push("$") }
+        else if ch == 36u32 { out.push("\\"); out.push("$") }
+        else { out.push(std.text.from_scalar(ch)) }
+    }
+    out
+}
+
+priv fn unwrap_command(words: Vec<str>, depth: u64, mut found: Vec<str>) {
+    if words.len() == 0 { return }
+    let first = words[0].clone()
+    let rest = words.slice(1u64, words.len())
+    let program = if is_redirect(first.clone()) { first.clone() } else { command_name(first.clone()) }
+    let unknown = is_unknown_word(program.clone())
+    let spelled = if unknown && !is_open(program.clone()) { COMMAND_UNKNOWN.clone() } else { program.clone() }
+    let joined: Vec<str> = Vec.new()
+    joined.push(spelled.clone())
+    for word in rest.clone() { joined.push(word.clone()) }
+    found.push(std.text.join(joined, " "))
+    if depth == 0u64 { return }
+    if unknown || has_str(SPELL_WRAPPERS, program.clone()) || is_redirect(program.clone()) {
+        if rest.len() > SPELL_MOST_WORDS {
+            found.push(COMMAND_UNKNOWN.clone())
+            return
+        }
+        let given = command_with_input(words.clone())
+        let given_rest = given.slice(1u64, given.len())
+        let splits = false
+        for word in words.clone() {
+            if word.starts_with("-S") || word.starts_with("--split-string") { splits = true }
+        }
+        let env_at: Option<u64> = Option.None
+        for i in 0..words.len() {
+            if command_name(words[i].clone()) == "env" { env_at = Option.Some(i); break }
+        }
+        match env_at {
+            .Some(at) => {
+                if splits && words.slice(at, words.len()).len() >= 0 {
+                    for word in words.slice(at, words.len()) {
+                        if word.starts_with("-S") || word.starts_with("--split-string") {
+                            found.push(COMMAND_UNKNOWN.clone())
+                        }
+                    }
+                }
+            },
+            .None => {}
+        }
+        for start in 0..given_rest.len() {
+            if given.len() > words.len() && start + 1u64 == given_rest.len() && start > 0u64 { break }
+            let start_word = given_rest[start].clone()
+            if !is_unknown_word(command_name(start_word.clone())) || command_may_start(program.clone(), given_rest.clone(), start) {
+                unwrap_command(given_rest.slice(start, given_rest.len()), 0u64, mut found)
+            }
+            let named = command_name(start_word.clone())
+            if has_str(SPELL_SHELLS, named.clone()) || (start_word == "." && command_may_start(program.clone(), given_rest.clone(), start)) {
+                command_scripts(named.clone(), given_rest.slice(start + 1u64, given_rest.len()), depth, mut found)
+            }
+        }
+    }
+    if unknown || program == "." || has_str(SPELL_SHELLS, program.clone()) {
+        command_scripts(program.clone(), rest.clone(), depth, mut found)
+    }
+}
+
+priv fn command_may_start(wrapper: str, rest: Vec<str>, start: u64) -> bool {
+    let front = rest.slice(0u64, start)
+    if wrapper == "find" {
+        let at: Option<u64> = Option.None
+        for i in 0..front.len() {
+            let word = front[i].clone()
+            if word == "-exec" || word == "-execdir" || word == "-ok" || word == "-okdir" { at = Option.Some(i) }
+        }
+        match at {
+            .Some(index) => front = front.slice(index + 1u64, front.len()),
+            .None => return false,
+        }
+    }
+    let own = if wrapper == "timeout" || wrapper.ends_with("<") { 1u64 } else { 0u64 }
+    for i in 0..front.len() {
+        let word = front[i].clone()
+        let follows_option = i > 0u64 && (front[i - 1u64].starts_with("-") || is_redirect(front[i - 1u64].clone()))
+        let named = command_name(word.clone())
+        if has_str(SPELL_WRAPPERS, named.clone()) {
+            if named == "timeout" { own += 1u64 }
+        } else if !(word.starts_with("-") || is_redirect(word.clone()) || is_assignment(word.clone()) || follows_option) {
+            if own == 0u64 { return false }
+            own -= 1u64
+        }
+    }
+    true
+}
+
+priv fn is_redirect(word: str) -> bool {
+    let at = 0u64
+    while at < word.len() {
+        let b = word.byte(at)
+        if b >= 48u8 && b <= 57u8 { at += 1u64 } else { break }
+    }
+    if at >= word.len() { return false }
+    let b = word.byte(at)
+    b == 60u8 || b == 62u8
+}
+
+priv fn is_unknown_word(program: str) -> bool {
+    if is_open(program.clone()) { return true }
+    if program == "[" || program == "[[" { return false }
+    program.contains("*") || program.contains("?") || program.contains("[")
+}
+
+priv fn command_with_input(words: Vec<str>) -> Vec<str> {
+    let xargs: Option<u64> = Option.None
+    for i in 0..words.len() {
+        if command_name(words[i].clone()) == "xargs" { xargs = Option.Some(i); break }
+    }
+    let Some(at) = xargs else { return words.clone() }
+    let place: Option<str> = Option.None
+    let command = at + 1u64
+    for i in at + 1u64..words.len() {
+        let word = words[i].clone()
+        if word.starts_with("-I") {
+            let own = word[2u64..word.len()].clone()
+            let next = if i + 1u64 < words.len() { words[i + 1u64].clone() } else { "{}" }
+            place = Option.Some(if own.is_empty() { next } else { own.clone() })
+            command = if own.is_empty() { std.num.min<u64>(words.len(), i + 2u64) } else { i + 1u64 }
+            break
+        }
+        if word.starts_with("-i") || word.starts_with("--replace") {
+            let replacement = match text_find(word.clone(), "=") {
+                .Some(eq) => word[eq + 1u64..word.len()].clone(),
+                .None => "{}",
+            }
+            place = Option.Some(replacement)
+            command = i + 1u64
+            break
+        }
+    }
+    let unknown = COMMAND_UNKNOWN.clone()
+    let after: Vec<str> = Vec.new()
+    for i in command..words.len() {
+        let word = words[i].clone()
+        let filled = match place.clone() {
+            .Some(found) if !found.is_empty() => word.replace(found, unknown.clone()),
+            _ => word.clone(),
+        }
+        after.push(filled)
+    }
+    let out: Vec<str> = Vec.new()
+    let own = if place.is_some() { at + 1u64 } else { command }
+    for i in 0..own { out.push(words[i].clone()) }
+    for word in after { out.push(word.clone()) }
+    if place.is_none() { out.push(unknown.clone()) }
+    out
+}
+
+priv fn command_scripts(shell: str, words: Vec<str>, depth: u64, mut found: Vec<str>) {
+    let is_text = shell == "eval" || shell == "trap" || shell == "watch"
+    let takes_more = shell == "flock" || shell == "runuser" || shell == "script" || shell == "su"
+    let follows_option = false
+    for word in words.clone() {
+        if is_text {
+            command_script(word.clone(), depth, mut found)
+            continue
+        }
+        let is_option = word.starts_with("-") || word.starts_with("+")
+        if !is_option && !follows_option && !is_open(word.clone()) && !is_redirect(word.clone()) && !takes_more {
+            return
+        }
+        is_text = is_open(word.clone()) || (is_option && !word.starts_with("--") && word.contains("c"))
+        follows_option = is_option || word.ends_with("<")
+    }
+}
+
+priv fn here_strings(words: Vec<str>, depth: u64, mut found: Vec<str>) {
+    for at in 0..words.len() {
+        let word = words[at].clone()
+        let found_here = text_find(word.clone(), "<<<")
+        let Some(pos) = found_here else { continue }
+        let text = word[pos + 3u64..word.len()].clone()
+        let body = if text.is_empty() {
+            if at + 1u64 < words.len() { words[at + 1u64].clone() } else { "" }
+        } else { text.clone() }
+        command_script(body, depth, mut found)
+    }
+}
+
+priv fn shell_reads(words: Vec<str>) -> bool {
+    let first: Option<u64> = Option.None
+    for i in 0..words.len() {
+        if !is_assignment(words[i].clone()) { first = Option.Some(i); break }
+    }
+    let Some(first_at) = first else { return false }
+    let program = command_name(words[first_at].clone())
+    let rest = words.slice(first_at + 1u64, words.len())
+    let is_shell = program == "ash" || program == "bash" || program == "dash" || program == "fish" || program == "ksh" || program == "sh" || program == "source" || program == "zsh" || program == "."
+    let wraps = has_str(SPELL_WRAPPERS, program.clone()) || is_redirect(program.clone())
+    let wrapped_at: Option<u64> = Option.None
+    if wraps {
+        for start in 0..rest.len() {
+            let candidate = command_name(rest[start].clone())
+            let shell_candidate = candidate == "ash" || candidate == "bash" || candidate == "dash" || candidate == "fish" || candidate == "ksh" || candidate == "sh" || candidate == "source" || candidate == "zsh" || candidate == "."
+            if shell_candidate && command_may_start(program.clone(), rest.clone(), start) { wrapped_at = Option.Some(start); break }
+        }
+    }
+    let given = if is_shell { rest.clone() } else {
+        match wrapped_at {
+            .Some(start) => rest.slice(start + 1u64, rest.len()),
+            .None => return false,
+        }
+    }
+    let follows = false
+    for word in given {
+        let is_option = word.starts_with("-") || word.starts_with("+")
+        if is_option && !word.starts_with("--") && (word.contains("c") || word.contains("s")) {
+            return word.contains("s") && !word.contains("c")
+        }
+        let is_file = !is_option && !follows && !is_redirect(word.clone())
+        if is_file { return word.starts_with("/dev/") || word.starts_with("/proc/") }
+        follows = is_option || word.ends_with("<")
+    }
+    true
+}
+
+priv fn reads_script(words: Vec<str>) -> bool { shell_reads(words) }
+
+priv fn command_script(text: str, depth: u64, mut found: Vec<str>) {
+    if depth > 0u64 && !is_open(text.clone()) {
+        spellings_collect(text.clone(), depth - 1u64, mut found)
+    } else {
+        found.push(COMMAND_UNKNOWN.clone())
+    }
+}
+
+priv fn is_assignment(word: str) -> bool {
+    let eq = text_find(word.clone(), "=")
+    let Some(at) = eq else { return false }
+    let raw = word[0u64..at].clone()
+    let mut_end = raw.len()
+    if mut_end > 0u64 && raw.byte(mut_end - 1u64) == 43u8 { mut_end -= 1u64 }
+    let name = raw[0u64..mut_end].clone()
+    let bracket = text_find(name.clone(), "[")
+    match bracket {
+        .Some(pos) => name = name[0u64..pos].clone(),
+        .None => {}
+    }
+    if name.is_empty() { return false }
+    for ch: u32 in name.chars() {
+        if !(char_is_alnum(ch) || ch == 95u32) { return false }
+    }
+    true
+}

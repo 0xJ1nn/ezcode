@@ -1,0 +1,44 @@
+/// Keyboard paging for scrollable pages and the loader gallery.
+namespace ez.tui.input
+
+priv const PAGE: u64 = 10
+
+/// Handles navigation keys of pages that scroll or pick a tile.
+pub fn handle_page_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    if state.screen is .Keys || state.screen is .Usage || state.screen is .Doctor {
+        return scroll_page(mut state, key.code)
+    }
+    if state.screen is .Loaders { return handle_loader_key(mut state, key.code) }
+    false
+}
+
+priv fn scroll_page(mut state: ez.tui.store.AppState, code: u32) -> bool {
+    if code == terminal.KEY_UP { state.page_scroll = state.page_scroll.saturating_sub(1); return true }
+    if code == terminal.KEY_DOWN { state.page_scroll = state.page_scroll.saturating_add(1); return true }
+    if code == terminal.KEY_PAGE_UP { state.page_scroll = state.page_scroll.saturating_sub(PAGE); return true }
+    if code == terminal.KEY_PAGE_DOWN { state.page_scroll = state.page_scroll.saturating_add(PAGE); return true }
+    if code == terminal.KEY_HOME { state.page_scroll = 0; return true }
+    if code == terminal.KEY_END { state.page_scroll = std.u64.MAX; return true }
+    false
+}
+
+priv fn handle_loader_key(mut state: ez.tui.store.AppState, code: u32) -> bool {
+    let count: u64 = ez.motion.all().len()
+    if count == 0 { return false }
+    let current: u64 = std.num.min(state.selected, count - 1)
+    let cols: u64 = loaders_cols(state.viewport_width)
+    let next: u64 = if code == terminal.KEY_LEFT { current.saturating_sub(1) }
+        else if code == terminal.KEY_RIGHT { std.num.min(current + 1, count - 1) }
+        else if code == terminal.KEY_UP { current.saturating_sub(cols) }
+        else if code == terminal.KEY_DOWN { std.num.min(current + cols, count - 1) }
+        else if code == terminal.KEY_HOME { 0 }
+        else if code == terminal.KEY_END { count - 1 }
+        else { return false }
+    state.selected = next
+    true
+}
+
+/// How many loader tiles fit across a gallery of this width.
+pub fn loaders_cols(width: u64) -> u64 {
+    std.num.max(width.saturating_sub(2) / 34, 1)
+}

@@ -1,0 +1,177 @@
+/// Sessions manager (`^s`): every saved session, and where the picked one stands.
+namespace ez.tui.screens
+
+/// Renders the full Sessions manager and search screen (`^s`).
+pub fn draw_sessions(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("⏎", "resume", "key:resume"), ("esc", "back", "key:back")], mut state, pal)
+    let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    let side: u64 = if page.w < 100 { 0 } else { std.num.max(page.w * 38 / 100, 42) }
+    let left: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w - side, h: page.h }
+    let count: str = " "
+    count.push_u64(state.sessions.len())
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("sessions", pal.ink_bold()), ez.tui.kit.sg(count, pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Vio, title).draw(mut s, left, pal)
+    let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + 1, w: inner.w.saturating_sub(2), h: 1 }
+    ez.tui.kit.field(mut s, row, state.query.clone(), "search titles, folders and models", pal)
+    let found: Vec<u64> = ez.tui.input.found_sessions(state)
+    let picked: u64 = std.num.min(state.selected, found.len().saturating_sub(1))
+    state.selected = picked
+    if found.len() == 0 {
+        let words: str = if state.sessions.len() == 0 { "No sessions yet." } else { "No matching sessions." }
+        ez.tui.kit.put_center(mut s, inner.x, inner.w, inner.y + inner.h / 2, [ez.tui.kit.sg(words, pal.ink())])
+        if side > 0 {
+            let detail: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, []).draw(mut s, ez.tui.kit.Rect { x: left.x + left.w, y: page.y, w: side, h: page.h }, pal)
+            ez.tui.kit.put_center(mut s, detail.x, detail.w, detail.y + detail.h / 2, [ez.tui.kit.sg("Try a different search.", pal.dim())])
+        }
+        return
+    }
+    let saved: ez.tui.store.SavedSession = state.sessions[found[picked]].clone()
+    let list: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x, y: inner.y + 3, w: inner.w, h: inner.h.saturating_sub(5) }
+    draw_sessions_list(mut s, list, found.view_of(), mut state, pal)
+    draw_sessions_actions(mut s, inner.x + 1, inner.y + inner.h.saturating_sub(1), mut state, pal)
+    if side > 0 {
+        draw_picked_session(mut s, ez.tui.kit.Rect { x: left.x + left.w, y: page.y, w: side, h: page.h }, saved, state, pal)
+    }
+}
+
+priv fn draw_sessions_list(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, found: [u64], mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let step: u64 = if area.h >= 24 { 3 } else { 2 }
+    let view: u64 = std.num.max((area.h + 1) / step, 1)
+    let first: u64 = (state.selected + 1).saturating_sub(view)
+    let take: u64 = std.num.min(view, found.len().saturating_sub(first))
+    for offset in 0..take {
+        let at: u64 = first + offset
+        let saved: ez.tui.store.SavedSession = state.sessions[found[at]].clone()
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + offset * step, w: area.w, h: 2 }
+        if at == state.selected { ez.tui.kit.wash(mut s, place, (.Acc, 0.32), (.Vio, 0.12), pal) }
+        draw_row_pair(mut s, place, state, saved.clone(), at == state.selected, pal)
+        let target: str = "home:session:"
+        target.push(saved.id.clone())
+        state.add_hit(place, target)
+    }
+    ez.tui.kit.scrollbar(mut s, area.x + area.w, area.y, area.h, found.len(), view, first, pal)
+}
+
+priv fn draw_sessions_actions(mut s: ez.tui.kit.Surface, x: u64, y: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let buttons: [(str, str, str); 3] = [("⏎", "resume", "key:resume"), ("alt+f", "fork", "key:fork"), ("alt+x", "delete", "key:delete")]
+    let cx: u64 = x
+    let cx = cx
+    for i in 0..3 {
+        let end: u64 = ez.tui.kit.button(mut s, cx, y, buttons[i].0.clone(), buttons[i].1.clone(), i == 0, pal)
+        state.add_hit(ez.tui.kit.Rect { x: cx, y, w: end.saturating_sub(cx), h: 1 }, buttons[i].2.clone())
+        cx = end + 1
+    }
+}
+
+priv fn draw_picked_session(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, saved: ez.tui.store.SavedSession, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let open: Option<ez.tui.store.SessionView> = find_open(state, saved.id.clone())
+    let turns: str = if saved.turns == 1 { "1 turn" } else {
+        let t: str = ""
+        t.push_u64(saved.turns)
+        t.push(" turns")
+        t
+    }
+    let (now, now_style): (str, ez.tui.kit.Txt) = standing(state, saved.clone(), pal)
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(saved.title.clone(), pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(turns, pal.dim())]
+    let height: u64 = std.num.min(12, area.h)
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, title).right(right).draw(mut s, ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: height }, pal)
+    let rows: Vec<(str, str, ez.tui.kit.Txt)> = [
+        ("folder", ez.tui.kit.tilde(saved.folder.clone()), pal.ink()),
+        ("model", saved.model.clone(), pal.cyan()),
+        ("used", now, now_style),
+    ]
+    let y: u64 = inner.y + 1
+    for i in 0..rows.len() {
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y + i, 8, rows[i].0.clone(), pal.dim())
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 10, y + i, inner.w.saturating_sub(11), rows[i].1.clone(), rows[i].2)
+    }
+    let yy: u64 = y + rows.len() + 1
+    match open.clone() {
+        .Some(view) => {
+            match view.branch {
+                .Some(branch) => {
+                    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, yy, 8, "branch", pal.dim())
+                    let _ = ez.tui.kit.put_str(mut s, inner.x + 10, yy, inner.w.saturating_sub(11), branch, pal.vio())
+                    yy += 1
+                },
+                .None => {},
+            }
+            match view.cost() {
+                .Some(cost) => {
+                    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, yy, 8, "spent", pal.dim())
+                    let t: str = "$"
+                    t.push(std.text.fmt_f64_fixed(cost, 2))
+                    let _ = ez.tui.kit.put_str(mut s, inner.x + 10, yy, inner.w.saturating_sub(11), t, pal.ok())
+                    yy += 1
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, yy, 8, "go on", pal.dim())
+    let go: str = "ez --resume "
+    go.push(saved.id.clone())
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 10, yy, inner.w.saturating_sub(11), go, pal.dim())
+    let rest: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + height, w: area.w, h: area.h.saturating_sub(height) }
+    match open {
+        .Some(view) if view.transcript.len() > 0 => draw_open_session(mut s, rest, view, pal),
+        _ => {
+            if rest.h > 4 {
+                let t: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("closed", pal.ink_bold())]
+                let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Vio, t).draw(mut s, rest, pal)
+                let words: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("⏎ opens it in a tab, with its files and history.", pal.dim())]
+                let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y + 1, inner.w.saturating_sub(2), words)
+            }
+        },
+    }
+}
+
+priv fn draw_open_session(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, view: ez.tui.store.SessionView, pal: ez.tui.theme.Palette) {
+    let area: ez.tui.kit.Rect = area
+    if view.files.len() > 0 && area.h > 8 {
+        let shown: u64 = std.num.max(std.num.min(view.files.len(), area.h / 2), 1).saturating_sub(4)
+        let shown: u64 = std.num.max(std.num.min(shown, view.files.len()), 1)
+        let height: u64 = shown + 4
+        let count: str = " "
+        count.push_u64(view.files.len())
+        let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("files", pal.ink_bold()), ez.tui.kit.sg(count, pal.dim())]
+        let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Warn, title).draw(mut s, ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: height }, pal)
+        for i in 0..shown {
+            let file: ez.protocol.ChangedFile = view.files[i].clone()
+            let y: u64 = inner.y + 1 + i
+            let room: u64 = inner.w.saturating_sub(20)
+            let name: str = path_end(file.path.clone(), room)
+            let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y, inner.w, [ez.tui.kit.sg(name, pal.cyan())])
+            let right: Vec<ez.tui.kit.Seg> = ez.tui.kit.squares(file.added, file.removed, 5, pal)
+            let plus: str = " "
+            plus.push_u64(file.added)
+            let minus: str = " −"
+            minus.push_u64(file.removed)
+            right.push(ez.tui.kit.sg(ez.tui.kit.pad(plus, 5), pal.ok()))
+            right.push(ez.tui.kit.sg(ez.tui.kit.pad(minus, 5), pal.err()))
+            ez.tui.kit.put_right(mut s, inner.x + inner.w.saturating_sub(1), y, right)
+        }
+        area = ez.tui.kit.Rect { x: area.x, y: area.y + height, w: area.w, h: area.h.saturating_sub(height) }
+    }
+    if area.h < 5 { return }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("tokens by turn", pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: std.num.min(area.h, 14) }, pal)
+    let values: Vec<f32> = Vec.new()
+    let most: u64 = 1
+    for item in view.transcript.view_of() {
+        match item {
+            .TurnEnd { usage, .. } => {
+                let t: u64 = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens
+                values.push(t.to_f32())
+                if t > most { most = t }
+            },
+            _ => {},
+        }
+    }
+    for i in 0..values.len() { values[i] = values[i] / most.to_f32() }
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + 1, w: inner.w.saturating_sub(2), h: inner.h.saturating_sub(2) }
+    ez.tui.kit.columns(mut s, place, ez.tui.kit.spread(values.view_of(), place.w.to_u16()), [.Ok, .Cyan, .Acc], pal)
+}

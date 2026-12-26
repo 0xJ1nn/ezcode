@@ -1,0 +1,299 @@
+/// Splits a shell command into the commands it would run.
+namespace ez.core
+
+/// What ends a word in a shell. A carriage return does not.
+pub const COMMAND_BREAKS: str = " \t\n;&|()"
+
+/// How deep substitutions may nest before the rest is given up on.
+priv const COMMAND_NESTING: u64 = 32u64
+
+/// The separate commands inside a shell command line, and whether it hides more behind an expansion.
+pub struct CommandParts {
+    /// Each command, trimmed, in the order written.
+    pub parts: Vec<str> = []
+    /// The commands inside substitutions and backticks.
+    pub inner: Vec<str> = []
+    /// The texts of here-documents.
+    pub fed: Vec<str> = []
+    /// True when running it does something no part shows.
+    pub hides_more: bool = false
+    /// True when a command may read what another one writes.
+    pub pipes: bool = false
+    /// True when something does not close, or nests too deeply.
+    pub lost: bool = false
+}
+
+/// What ends the text a reader is in.
+@derive(Copy)
+pub enum CommandEnd { Text, Bracket }
+
+/// A reader over a command line the way a shell reads it.
+pub struct CommandReader {
+    pub chars: CharCursor
+    pub parts: Vec<str>
+    pub found: CommandParts
+    pub awaited: Vec<Awaited>
+    pub word_starts: bool
+    pub depth: u64
+    pub counts: bool
+    pub cases: u64
+    pub case_brackets: u64
+}
+
+/// Reads a command line the way a shell does.
+pub fn command_parts(command: str) -> CommandParts {
+    command_nested_parts(command, COMMAND_NESTING)
+}
+
+/// Reads a command line with a nesting budget.
+pub fn command_nested_parts(command: str, depth: u64) -> CommandParts {
+    let reader = CommandReader {
+        chars: CharCursor.new(command),
+        parts: [""],
+        found: CommandParts {},
+        awaited: [],
+        word_starts: true,
+        depth,
+        counts: false,
+        cases: 0u64,
+        case_brackets: 0u64,
+    }
+    command_read(mut reader, CommandEnd.Text)
+    let result = reader.found.clone()
+    result.parts = command_trimmed(reader.parts.clone())
+    result
+}
+
+/// Trims each part and drops the empty ones.
+pub fn command_trimmed(parts: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for part in parts {
+        let trimmed = part.trim()
+        if !trimmed.is_empty() { out.push(trimmed.clone()) }
+    }
+    out
+}
+
+/// Reads the command line into the reader's parts.
+pub fn command_read(mut reader: CommandReader, end: CommandEnd) {
+    let open = 0u64
+    while true {
+        let next = cursor_take(mut reader.chars)
+        let Some(ch) = next else { break }
+        if ch == 92u32 {
+            if cursor_take_if(mut reader.chars, 10u32) { continue }
+            command_escaped(mut reader)
+        } else if ch == 39u32 {
+            command_single_quoted(mut reader)
+        } else if ch == 34u32 {
+            command_double_quoted(mut reader)
+        } else if ch == 96u32 {
+            command_backticks(mut reader)
+        } else if ch == 36u32 {
+            command_dollar(mut reader)
+        } else if ch == 35u32 && reader.word_starts {
+            while true {
+                match cursor_peek(reader.chars) {
+                    .Some(code) if code != 10u32 => { let _ = cursor_take(mut reader.chars) },
+                    _ => break,
+                }
+            }
+        } else if ch == 60u32 && cursor_peek(reader.chars) == Option.Some(60u32) {
+            command_here_document(mut reader)
+        } else if ch == 60u32 && cursor_peek(reader.chars) == Option.Some(40u32) {
+            reader.found.pipes = true
+            command_push(mut reader, ch)
+            command_substitution(mut reader)
+        } else if ch == 62u32 && command_writes_a_file(mut reader) {
+            reader.found.hides_more = true
+            reader.found.pipes = reader.found.pipes || cursor_peek(reader.chars) == Option.Some(40u32)
+            command_push(mut reader, ch)
+        } else if ch == 62u32 {
+            command_drop_output_number(mut reader)
+        } else if ch == 10u32 {
+            command_split(mut reader)
+            command_here_bodies(mut reader)
+        } else if ch == 40u32 && command_is_list(reader.clone()) {
+            command_list(mut reader)
+        } else if (ch == 40u32 || ch == 41u32) && command_is_in_case(mut reader) {
+            command_case_bracket(mut reader, ch)
+        } else if ch == 40u32 {
+            reader.counts = reader.counts || cursor_peek(reader.chars) == Option.Some(40u32)
+            open += 1u64
+            command_split(mut reader)
+        } else if ch == 41u32 && open == 0u64 && end is CommandEnd.Bracket {
+            return
+        } else if ch == 41u32 {
+            if open > 0u64 { open -= 1u64 }
+            command_split(mut reader)
+        } else if ch == 123u32 {
+            command_open_brace(mut reader)
+        } else if ch == 125u32 && !reader.word_starts {
+            reader.found.hides_more = true
+            command_push(mut reader, ch)
+        } else if ch == 124u32 {
+            reader.found.pipes = true
+            command_split(mut reader)
+        } else if ch == 59u32 || ch == 38u32 || ch == 125u32 {
+            command_split(mut reader)
+        } else {
+            command_push(mut reader, ch)
+        }
+        reader.word_starts = char_in(ch, COMMAND_BREAKS)
+    }
+    reader.found.lost = reader.found.lost || end is CommandEnd.Bracket
+}
+
+/// Appends one scalar to the current command part.
+pub fn command_push(mut reader: CommandReader, ch: u32) {
+    if reader.parts.len() == 0 { reader.parts.push("") }
+    let last = reader.parts.len() - 1u64
+    reader.parts[last].push(std.text.from_scalar(ch))
+}
+
+/// Starts a new command part.
+pub fn command_split(mut reader: CommandReader) {
+    command_count_cases(mut reader)
+    reader.parts.push("")
+}
+
+priv fn command_count_cases(mut reader: CommandReader) {
+    if reader.parts.len() == 0 { return }
+    let part = reader.parts[reader.parts.len() - 1u64].clone()
+    let words = std.text.split_whitespace(part)
+    let leads = ["!", "do", "elif", "else", "if", "then", "time", "until", "while"]
+    let lead: Option<str> = Option.None
+    for word in words {
+        if !array_has(leads, word.clone()) { lead = Option.Some(word.clone()); break }
+    }
+    match lead {
+        .Some("case") => reader.cases += 1u64,
+        .Some("esac") => if reader.cases > 0u64 { reader.cases -= 1u64 },
+        _ => {}
+    }
+}
+
+priv fn array_has(items: [str], wanted: str) -> bool {
+    for item in items { if item == wanted { return true } }
+    false
+}
+
+priv fn command_is_in_case(mut reader: CommandReader) -> bool {
+    command_split(mut reader)
+    reader.cases > 0u64
+}
+
+priv fn command_case_bracket(mut reader: CommandReader, bracket: u32) {
+    if bracket == 40u32 {
+        reader.case_brackets += 1u64
+        return
+    }
+    if reader.case_brackets > 0u64 {
+        reader.case_brackets -= 1u64
+        return
+    }
+    if reader.parts.len() >= 2u64 {
+        let index = reader.parts.len() - 2u64
+        let pattern = reader.parts[index].clone()
+        let kept = ""
+        for ch: u32 in pattern.chars() {
+            if ch != 42u32 && ch != 63u32 && ch != 91u32 && ch != 36u32 && std.text.from_scalar(ch) != COMMAND_UNKNOWN {
+                kept.push(std.text.from_scalar(ch))
+            }
+        }
+        reader.parts[index] = kept
+    }
+}
+
+/// Reads a backslash escape, keeping it as written.
+pub fn command_escaped(mut reader: CommandReader) {
+    if cursor_take_if(mut reader.chars, 10u32) { return }
+    command_push(mut reader, 92u32)
+    let next = cursor_take(mut reader.chars)
+    match next {
+        .Some(ch) => command_push(mut reader, ch),
+        .None => {}
+    }
+}
+
+/// Reads a single-quoted string, keeping its quotes.
+pub fn command_single_quoted(mut reader: CommandReader) {
+    command_push(mut reader, 39u32)
+    while true {
+        let next = cursor_take(mut reader.chars)
+        let Some(ch) = next else { command_unclosed(mut reader); return }
+        command_push(mut reader, ch)
+        if ch == 39u32 { return }
+    }
+}
+
+/// Marks an unclosed quote.
+pub fn command_unclosed(mut reader: CommandReader) {
+    reader.found.hides_more = true
+    reader.found.lost = true
+}
+
+/// Reads a double-quoted string, keeping its quotes.
+pub fn command_double_quoted(mut reader: CommandReader) {
+    command_push(mut reader, 34u32)
+    while true {
+        let next = cursor_take(mut reader.chars)
+        let Some(ch) = next else { command_unclosed(mut reader); return }
+        if ch == 92u32 { command_escaped(mut reader) }
+        else if ch == 96u32 { command_backticks(mut reader) }
+        else if ch == 36u32 { command_dollar_in_quotes(mut reader) }
+        else { command_push(mut reader, ch) }
+        if ch == 34u32 { return }
+    }
+}
+
+priv fn command_writes_a_file(mut reader: CommandReader) -> bool {
+    while true {
+        match cursor_peek(reader.chars) {
+            .Some(code) if code == 62u32 || code == 124u32 => { let _ = cursor_take(mut reader.chars) },
+            _ => break,
+        }
+    }
+    if cursor_take_if(mut reader.chars, 38u32) {
+        let descriptor = false
+        match cursor_peek(reader.chars) {
+            .Some(code) if char_is_digit(code) || code == 45u32 => { let _ = cursor_take(mut reader.chars); descriptor = true },
+            _ => {}
+        }
+        if descriptor {
+            return match cursor_peek(reader.chars) {
+                .Some(next) => !char_in(next, COMMAND_BREAKS),
+                .None => false,
+            }
+        }
+    }
+    while cursor_take_if(mut reader.chars, 32u32) {}
+    let target = ""
+    while true {
+        match cursor_peek(reader.chars) {
+            .Some(code) if !char_in(code, COMMAND_BREAKS) => {
+                let _ = cursor_take(mut reader.chars)
+                target.push(std.text.from_scalar(code))
+            },
+            _ => break,
+        }
+    }
+    target != "/dev/null"
+}
+
+priv fn command_drop_output_number(mut reader: CommandReader) {
+    if reader.parts.len() == 0 { return }
+    let index = reader.parts.len() - 1u64
+    let last = reader.parts[index].clone()
+    let end = last.len()
+    while end > 0u64 {
+        let b = last.byte(end - 1u64)
+        if b >= 48u8 && b <= 57u8 { end -= 1u64 } else { break }
+    }
+    let command = last[0u64..end].clone()
+    let trimmed = std.text.trim_view(command.clone())
+    let whitespace_end = end < last.len() && end > 0u64 && char_is_whitespace(last.byte(end - 1u64).to_u32())
+    if trimmed.is_empty() || whitespace_end {
+        reader.parts[index] = command.clone()
+    }
+}

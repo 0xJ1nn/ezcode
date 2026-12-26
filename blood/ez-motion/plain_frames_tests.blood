@@ -1,0 +1,14 @@
+/// Golden frame comparisons for the braille loader.
+namespace ez.motion.tests
+
+test "braille loader matches exported frames at t=0, 250, and 1000" {
+    let cases: [(u64, u32); 3] = [(0, '⠋'), (250, '⠸'), (1000, '⠹')]
+    for pair in cases {
+        let bf: ez.motion.Frame = ez.motion.loaders.braille.frame(pair.0, 16, 2)
+        assert bf.rows[0][0].ch == pair.1
+        assert bf.rows[0][0].tone == .Accent
+        let row1: str = ""
+        for cell in bf.rows[1] { row1.push_scalar(cell.ch) }
+        assert row1.trim_end() == "Thinking"
+    }
+}

@@ -1,0 +1,24 @@
+/// Tests for process measurements.
+namespace ez.bench.tests
+
+test "macOS time output gives the peak resident set size" {
+    let text: str = "        1.23 real         0.01 user         0.00 sys\n            123456789  maximum resident set size\n"
+    assert ez.bench.process.parse_macos_max_rss(text) == .Some(123456789u64)
+    assert ez.bench.process.parse_macos_max_rss("no such line\n") is .None
+}
+
+test "exit status helpers agree with the reference wording" {
+    assert ez.bench.process.exit_ok(std.sys.Exit.Code { code: 0u8 })
+    assert !ez.bench.process.exit_ok(std.sys.Exit.Code { code: 1u8 })
+    assert !ez.bench.process.exit_ok(std.sys.Exit.Signal { number: 9u8 })
+    assert ez.bench.process.exit_text(std.sys.Exit.Code { code: 2u8 }) == "Some(2)"
+    assert ez.bench.process.exit_text(std.sys.Exit.Signal { number: 9u8 }) == "None"
+}
+
+test "which accepts an existing path and finds a known command" {
+    provide { std.sys.Host } {
+        assert ez.bench.process.which("/bin/sh") == .Some("/bin/sh")
+        assert ez.bench.process.which("/definitely/not/here") is .None
+        assert ez.bench.process.which("sh") is .Some
+    }
+}

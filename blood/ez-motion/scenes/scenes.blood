@@ -1,0 +1,70 @@
+/// The four pictures of Home: Event horizon, Code prompt, Starship and Ringed world.
+namespace ez.motion.scenes
+
+/// How long a scene takes until it starts over.
+pub const LOOP_MS: u64 = 12_000
+/// The frames of a loop; a scene moves on every tenth of a second.
+pub const FRAMES: u64 = 120
+/// Fewer rows cannot show a scene.
+pub const LEAST_ROWS: u16 = 5
+
+/// Which of the four scenes to draw.
+@derive(Copy, std.Eq, std.Show)
+pub enum SceneKind {
+    Hole
+    Chevron
+    Fighter
+    World
+}
+
+/// A picture of Home.
+pub struct Scene {
+    /// Stable identifier such as `hole` or `world`.
+    pub id: str
+    /// Human-readable name.
+    pub label: str
+    extent: Extent
+    kind: SceneKind
+}
+
+/// All four Home scenes in order.
+pub fn scenes() -> Vec<Scene> {
+    [
+        Scene { id: "hole", label: "Event horizon", extent: Extent { width: 3.164, height: 1.653, x: -0.071, y: 0.024 }, kind: .Hole },
+        Scene { id: "chevron", label: "Code prompt", extent: Extent { width: 1.747, height: 2.314, x: -0.024, y: -0.024 }, kind: .Chevron },
+        Scene { id: "fighter", label: "Starship", extent: Extent { width: 2.75, height: 1.55, x: -0.1, y: -0.03 }, kind: .Fighter },
+        Scene { id: "world", label: "Ringed world", extent: Extent { width: 3.2, height: 1.72, x: 0.0, y: 0.0 }, kind: .World },
+    ]
+}
+
+/// Picks a scene uniformly from `random`.
+pub fn pick(random: u64) -> Scene {
+    let all: Vec<Scene> = scenes()
+    all[random % all.len()].clone()
+}
+
+/// The columns and rows the scene fills inside a box, or `(0, 0)` when too small.
+pub fn Scene.size(scene: Scene, width: u16, height: u16) -> (u16, u16) {
+    let rows_f: f64 = (width.to_f64() * ASPECT * scene.extent.height / scene.extent.width).floor()
+    let rows: u16 = if rows_f < 0.0 { 0u16 } else { std.num.min(height, rows_f.to_u16()) }
+    if rows < LEAST_ROWS { return (0u16, 0u16) }
+    let cols: u16 = (rows.to_f64() * scene.extent.width / scene.extent.height / ASPECT).ceil().to_u16()
+    (std.num.min(cols, width), rows)
+}
+
+/// Renders frame `number` of the loop at a size given by `Scene.size`.
+pub fn Scene.frame(scene: Scene, number: u64, cols: u16, rows: u16) -> ez.motion.Frame {
+    if cols == 0 || rows < LEAST_ROWS { return ez.motion.Frame.blank(cols, rows) }
+    let phase: f64 = (number % FRAMES).to_f64() / FRAMES.to_f64()
+    let a: f64 = phase * TAU
+    match scene.kind {
+        .Hole => draw_picture(cols, rows, scene.extent, RayView.Hole(make_hole_eye(a))),
+        .Chevron => {
+            let f: ez.motion.Frame = draw_picture(cols, rows, scene.extent, RayView.Chevron(make_chevron_eye(a)))
+            fill_with_code(mut f, phase)
+            f
+        },
+        .Fighter => draw_picture(cols, rows, scene.extent, RayView.Fighter(make_ship_eye(a))),
+        .World => draw_picture(cols, rows, scene.extent, RayView.World(make_world_eye(a))),
+    }
+}

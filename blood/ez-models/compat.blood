@@ -1,0 +1,278 @@
+/// Per-provider wire compatibility: thinking fields, output limits, roles and reasoning replay.
+namespace ez.models
+
+/// How a Chat Completions server names the longest reply it may write.
+@derive(std.Eq, std.Show, Copy)
+pub enum MaxTokensField {
+    MaxTokens
+    MaxCompletionTokens
+}
+
+/// The JSON key the server reads.
+pub fn MaxTokensField.key(f: MaxTokensField) -> str {
+    match f {
+        .MaxTokens => "max_tokens",
+        .MaxCompletionTokens => "max_completion_tokens",
+    }
+}
+
+/// The shape of the thinking controls a Chat Completions provider accepts.
+@derive(std.Eq, std.Show, Copy)
+pub enum ThinkingFormat {
+    OpenAi
+    OpenRouter
+    DeepSeek
+    Zai
+    Moonshot
+    Qwen
+    Together
+    CloudflareWorkers
+    Omit
+}
+
+/// How tool-call identifiers are rewritten before they go back to a provider.
+@derive(std.Eq, std.Show, Copy)
+pub enum ToolIdStyle {
+    Standard
+    Mistral
+}
+
+/// What one provider expects from a Chat Completions request.
+@derive(std.Eq)
+pub struct Compat {
+    pub max_tokens_field: MaxTokensField = MaxTokensField.MaxCompletionTokens
+    pub thinking: ThinkingFormat = ThinkingFormat.OpenAi
+    pub reasoning_effort: bool = true
+    pub developer_role: bool = false
+    pub off_sends_none: bool = false
+    pub include_stream_usage: bool = true
+    pub requires_reasoning_content: bool = false
+    pub tool_ids: ToolIdStyle = ToolIdStyle.Standard
+    pub reasoning_fields: bool = true
+}
+
+/// Detects the compatibility profile for a provider at a base URL.
+fn named_provider(provider: str, names: [str]) -> bool {
+    for name in names {
+        if provider == name { return true }
+    }
+    false
+}
+
+pub fn Compat.for_chat(provider: str, base_url: str) -> Compat {
+    let provider = lower_ascii(provider.trim())
+    let base = lower_ascii(base_url.trim())
+    let openai = provider == "openai" || host_matches(base.clone(), "api.openai.com")
+    let azure = provider.starts_with("azure") || host_matches(base.clone(), "openai.azure.com") || host_matches(base.clone(), "azure.com")
+    let openrouter = provider == "openrouter" || host_matches(base.clone(), "openrouter.ai")
+    let deepseek = provider == "deepseek" || host_matches(base.clone(), "deepseek.com")
+    let zai = named_provider(provider.clone(), ["zai", "zhipu", "glm", "z-ai"]) || provider.starts_with("zai-") || host_matches(base.clone(), "api.z.ai") || host_matches(base.clone(), "open.bigmodel.cn") || host_matches(base.clone(), "bigmodel.cn")
+    let moonshot = provider.starts_with("kimi") || provider.starts_with("moonshot") || host_matches(base.clone(), "moonshot.ai") || host_matches(base.clone(), "moonshot.cn") || host_matches(base.clone(), "kimi.com") || host_matches(base.clone(), "kimi.ai")
+    let qwen = named_provider(provider.clone(), ["alibaba", "dashscope", "qwen", "alibaba-cloud"]) || provider.starts_with("alibaba-") || provider.starts_with("qwen-") || host_matches(base.clone(), "dashscope-intl.aliyuncs.com") || host_matches(base.clone(), "dashscope.aliyuncs.com") || host_matches(base.clone(), "qwencloudapi.com") || host_matches(base.clone(), "qianwenaiapi.com")
+    let together = named_provider(provider.clone(), ["together", "togetherai"]) || host_matches(base.clone(), "api.together.ai") || host_matches(base.clone(), "api.together.xyz")
+    let cloudflare_workers = provider == "cloudflare-workers-ai" || (host_matches(base.clone(), "api.cloudflare.com") && base.contains("/ai"))
+    let cloudflare_gateway = provider == "cloudflare-ai-gateway" || host_matches(base.clone(), "gateway.ai.cloudflare.com")
+    let nvidia = provider == "nvidia" || host_matches(base.clone(), "integrate.api.nvidia.com")
+    let cerebras = provider == "cerebras" || host_matches(base.clone(), "api.cerebras.ai")
+    let xai = provider == "xai" || provider.starts_with("xai-") || host_matches(base.clone(), "api.x.ai") || host_matches(base.clone(), "grok.com")
+    let mistral = provider == "mistral" || host_matches(base.clone(), "api.mistral.ai") || host_matches(base.clone(), "mistral.ai")
+    let groq = provider == "groq" || host_matches(base.clone(), "api.groq.com")
+    let sambanova = provider == "sambanova" || host_matches(base.clone(), "sambanova.ai")
+    let native_gemini = named_provider(provider.clone(), ["gemini", "google"]) && (base.is_empty() || host_matches(base.clone(), "generativelanguage.googleapis.com")) && !base.contains("/openai")
+    let chutes = host_matches(base.clone(), "chutes.ai")
+    let ant_ling = provider == "ant-ling" || host_matches(base.clone(), "api.ant-ling.com")
+    let thinking = if openrouter { ThinkingFormat.OpenRouter }
+        else if deepseek { ThinkingFormat.DeepSeek }
+        else if zai { ThinkingFormat.Zai }
+        else if moonshot { ThinkingFormat.Moonshot }
+        else if qwen { ThinkingFormat.Qwen }
+        else if together { ThinkingFormat.Together }
+        else if cloudflare_workers { ThinkingFormat.CloudflareWorkers }
+        else if cloudflare_gateway || nvidia || cerebras || xai || ant_ling { ThinkingFormat.Omit }
+        else { ThinkingFormat.OpenAi }
+    let use_max_tokens = deepseek || zai || moonshot || together || nvidia || cloudflare_gateway || chutes || ant_ling || mistral
+    Compat {
+        max_tokens_field: if use_max_tokens { MaxTokensField.MaxTokens } else { MaxTokensField.MaxCompletionTokens },
+        thinking,
+        reasoning_effort: thinking is ThinkingFormat.OpenAi || thinking is ThinkingFormat.OpenRouter || thinking is ThinkingFormat.DeepSeek || thinking is ThinkingFormat.Zai || thinking is ThinkingFormat.Moonshot || thinking is ThinkingFormat.Qwen,
+        developer_role: openai,
+        off_sends_none: openai || azure || mistral,
+        include_stream_usage: !mistral && !native_gemini,
+        requires_reasoning_content: deepseek || moonshot,
+        tool_ids: if mistral { ToolIdStyle.Mistral } else { ToolIdStyle.Standard },
+        reasoning_fields: !(mistral || groq || cerebras || sambanova),
+    }
+}
+
+/// The JSON key for the longest reply the model may write.
+pub fn Compat.max_tokens_key(c: Compat) -> str { c.max_tokens_field.key() }
+
+/// Builds the Chat Completions request body for a request.
+pub fn Compat.chat_body(c: Compat, request: Request) -> std.json.Value {
+    ez.models.chat_body(request, c)
+}
+
+/// Rewrites a tool-call identifier for this provider, stably.
+pub fn Compat.normalize_tool_id(c: Compat, id: str) -> str {
+    match c.tool_ids {
+        .Standard => standard_tool_id(id.clone()),
+        .Mistral => mistral_tool_id(id.clone()),
+    }
+}
+
+/// Rewrites a Chat Completions tool-call id.
+pub fn standard_tool_id(id: str) -> str {
+    let pipe: Option<u64> = try { Option.Some(std.text.find(id.clone(), "|")?) } catch { std.NotFound { .. } => Option.None }
+    if pipe is .Some(_) {
+        let at = pipe ?? 0
+        let call = sanitize_id_part(id[0..at].clone())
+        let item = sanitize_id_part(id[at + 1..id.len()].clone())
+        let combined = if item.is_empty() { call.clone() } else { "${call}_${item}" }
+        return fit_tool_id(combined, id.clone())
+    }
+    if id.len() <= 40 { return id.clone() }
+    fit_tool_id(sanitize_id_part(id.clone()), id.clone())
+}
+
+fn sanitize_id_part(part: str) -> str {
+    let out = ""
+    for i in 0..part.len() {
+        let b = part.byte(i)
+        let ok = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8 || b == 45u8
+        out.push_byte(if ok { b } else { 95u8 })
+    }
+    out.clone()
+}
+
+fn fit_tool_id(combined: str, original: str) -> str {
+    if combined.len() <= 40 { return combined.clone() }
+    let hash = short_hash(original)
+    let keep = 40u64 - hash.len() - 1
+    let out = ""
+    for c: u32 in combined.chars() {
+        if out.char_count() >= keep { break }
+        out.push(std.text.from_scalar(c))
+    }
+    "${out}_${hash}"
+}
+
+/// Deterministically maps any identifier to exactly nine ASCII alphanumeric characters.
+@overflow(wrap)
+pub fn mistral_tool_id(id: str) -> str {
+    let clean = ""
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        if (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) { clean.push_byte(b) }
+    }
+    if clean.len() == 9 { return clean }
+    let alphanum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    let hash: u64 = 0xcbf2_9ce4_8422_2325u64
+    for i in 0..id.len() { hash = (hash ^ id.byte(i).to_u64()) * 0x0100_0000_01b3u64 }
+    let out = ""
+    for _ in 0..9 {
+        out.push_byte(alphanum.byte(hash % 62u64))
+        hash = hash.rotate_right(7u64) + 0x9e37_79b9_7f4a_7c15u64
+    }
+    out.clone()
+}
+
+@overflow(wrap)
+fn short_hash(text: str) -> str {
+    let hash: u64 = 0xcbf2_9ce4_8422_2325u64
+    for i in 0..text.len() { hash = (hash ^ text.byte(i).to_u64()) * 0x0100_0000_01b3u64 }
+    let folded = ((hash ^ (hash >> 32)) & 0xffff_ffffu64).to_u32()
+    let out = ""
+    for shift in [28u64, 24u64, 20u64, 16u64, 12u64, 8u64, 4u64, 0u64] {
+        let nibble = (folded.to_u64() >> shift) & 15u64
+        out.push_byte(if nibble < 10 { 48u8 + nibble.to_u8() } else { 97u8 + (nibble - 10).to_u8() })
+    }
+    out.clone()
+}
+
+/// Whether OpenAI's developer role is appropriate for this model on this request.
+pub fn is_reasoning_model(model: str, thinks: Thinks) -> bool {
+    if thinks.levels.len() > 0 || thinks.budget || thinks.can_stop { return true }
+    let lower = lower_ascii(model.clone())
+    let short = match try { std.text.rfind(lower.clone(), "/")? } catch { std.NotFound { .. } => 0 } {
+        0 => lower.clone(),
+        at => lower[at + 1..lower.len()].clone(),
+    }
+    short.starts_with("gpt-5") || short.starts_with("gpt-6") || short.starts_with("codex") || short.starts_with("o1") || short.starts_with("o3") || short.starts_with("o4")
+}
+
+/// Whether a model is known to reject an explicit off switch for Anthropic thinking.
+pub fn anthropic_requires_thinking(model: str) -> bool {
+    let lower = lower_ascii(model.clone())
+    if lower.contains("kimi") || lower.contains("moonshot") { return true }
+    if !lower.contains("claude") { return false }
+    if lower.contains("fable") || lower.contains("mythos") { return true }
+    let version = claude_version(lower.clone())
+    match version {
+        .Some(pair) => pair.0 > 4 || (pair.0 == 4 && pair.1 >= 6),
+        .None => false,
+    }
+}
+
+/// Whether an Anthropic model routed through an aggregator rejects any disable form.
+pub fn anthropic_reasoning_is_mandatory(model: str) -> bool {
+    let lower = lower_ascii(model.clone())
+    if !(lower.contains("claude") || lower.starts_with("anthropic/")) { return false }
+    let optional = ["claude-3", "claude-opus-4-0", "claude-opus-4.0", "claude-opus-4-1", "claude-opus-4.1", "claude-sonnet-4-0", "claude-sonnet-4.0", "claude-opus-4-2025", "claude-sonnet-4-2025", "claude-opus-4-5", "claude-opus-4.5", "claude-sonnet-4-5", "claude-sonnet-4.5", "claude-haiku-4-5", "claude-haiku-4.5"]
+    for part in optional {
+        if lower.contains(part) { return false }
+    }
+    true
+}
+
+/// Whether this model is known to reject disabling thinking on OpenAI-compatible responses.
+pub fn model_requires_thinking(model: str) -> bool {
+    if anthropic_reasoning_is_mandatory(model.clone()) { return true }
+    let lower = lower_ascii(model.clone())
+    let short = match try { std.text.rfind(lower.clone(), "/")? } catch { std.NotFound { .. } => 0 } {
+        0 => lower.clone(),
+        at => lower[at + 1..lower.len()].clone(),
+    }
+    short == "gpt-5" || short.starts_with("gpt-5-") || (short.starts_with("gpt-5") && short.ends_with("-pro")) || (short.starts_with("gpt-6") && !short.starts_with("gpt-6-sol") && !short.starts_with("gpt-6-luna") && !short.starts_with("gpt-6.1-terra"))
+}
+
+fn claude_version(lower: str) -> Option<(u32, u32)> {
+    let normalized = lower.replace(".", "-")
+    let at = try { std.text.find(normalized.clone(), "claude-")? } catch { std.NotFound { .. } => return Option.None }
+    let rest = normalized[at + 7..normalized.len()].clone()
+    let tokens: Vec<str> = Vec.new()
+    for part in rest.split("-") {
+        if !part.is_empty() { tokens.push(part.clone()) }
+    }
+    if tokens.len() == 0 { return Option.None }
+    let first = tokens[0].clone()
+    let digits = true
+    for i in 0..first.len() { let b = first.byte(i); if !(b >= 48u8 && b <= 57u8) { digits = false } }
+    let index = if digits { 0u64 } else { 1u64 }
+    if index >= tokens.len() { return Option.None }
+    let major = try { std.num.parse_u64(tokens[index].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    let minor = if index + 1 < tokens.len() && tokens[index + 1].len() <= 2 {
+        try { std.num.parse_u64(tokens[index + 1].clone())? } catch { std.Malformed { .. } | std.Overflow { .. } => 0u64 }
+    } else { 0u64 }
+    Option.Some((major.to_u32(), minor.to_u32()))
+}
+
+fn host_matches(base: str, expected: str) -> bool {
+    let parsed: Option<std.url.Url> = try { Option.Some(std.url.parse(base.clone())?) } catch { std.Malformed { .. } => Option.None }
+    match parsed {
+        .Some(url) => {
+            let host = lower_ascii(url.host.clone())
+            let host = trim_host(host)
+            let expected = lower_ascii(expected.clone())
+            host == expected || host.ends_with(".${expected}")
+        },
+        .None => lower_ascii(base.clone()).contains(expected.clone()),
+    }
+}
+
+fn trim_host(host: str) -> str {
+    let out = host.clone()
+    while out.starts_with("[") { out = out[1..out.len()].clone() }
+    while out.ends_with("]") { out = out[0..out.len() - 1].clone() }
+    while out.ends_with(".") { out = out[0..out.len() - 1].clone() }
+    out.clone()
+}

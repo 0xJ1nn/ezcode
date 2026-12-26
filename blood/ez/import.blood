@@ -1,0 +1,298 @@
+/// `ez import`: turns the slash commands of other coding tools into skills.
+namespace ez.import
+
+/// Where a tool keeps slash commands in a project.
+@derive(std.Eq, std.Show)
+pub struct ToolFolder {
+    /// The tool's display name.
+    pub tool: str,
+    /// Its command folder from a project folder.
+    pub folder: str,
+}
+
+/// Where a tool keeps slash commands under the home folder.
+@derive(std.Eq, std.Show)
+pub struct HomeFolder {
+    /// The tool's display name.
+    pub tool: str,
+    /// Its command folder from home.
+    pub folder: str,
+}
+
+/// Where tools keep slash commands as Markdown files: below a project's folder.
+pub const PROJECT: [ToolFolder; 4] = [
+    ToolFolder { tool: "Claude Code", folder: ".claude/commands" },
+    ToolFolder { tool: "opencode", folder: ".opencode/commands" },
+    ToolFolder { tool: "opencode", folder: ".opencode/command" },
+    ToolFolder { tool: "Cursor", folder: ".cursor/commands" },
+]
+/// Where tools keep slash commands as Markdown files: below the user's home.
+pub const HOME: [HomeFolder; 5] = [
+    HomeFolder { tool: "Claude Code", folder: ".claude/commands" },
+    HomeFolder { tool: "Codex", folder: ".codex/prompts" },
+    HomeFolder { tool: "opencode", folder: ".config/opencode/commands" },
+    HomeFolder { tool: "opencode", folder: ".config/opencode/command" },
+    HomeFolder { tool: "Cursor", folder: ".cursor/commands" },
+]
+
+/// What `ez` has no place for yet, in either folder.
+@derive(std.Eq, std.Show)
+pub struct NotYet {
+    /// What it is.
+    pub what: str,
+    /// Its path from the folder.
+    pub path: str,
+}
+
+/// Things other tools have that `ez` has no place for yet.
+pub const NOT_YET: [NotYet; 7] = [
+    NotYet { what: "MCP servers", path: ".mcp.json" },
+    NotYet { what: "MCP servers", path: ".cursor/mcp.json" },
+    NotYet { what: "rules", path: ".cursor/rules" },
+    NotYet { what: "subagents", path: ".claude/agents" },
+    NotYet { what: "subagents", path: ".opencode/agents" },
+    NotYet { what: "subagents", path: ".config/opencode/agents" },
+    NotYet { what: "Gemini CLI commands", path: ".gemini/commands" },
+]
+
+/// How deep below a folder of commands a file may be.
+pub const DEPTH: u64 = 4
+
+/// Slash commands `ez` already has.
+pub const SLASH_COMMANDS: [str; 21] = [
+    "/rewind", "/models", "/new", "/sessions", "/compact", "/diff", "/commit",
+    "/ask", "/build", "/auto", "/bypass", "/effort", "/login", "/usage",
+    "/context", "/loaders", "/settings", "/keys", "/setup", "/doctor", "/quit",
+]
+
+/// Where to look, and where the user's own skills are.
+@derive(std.Eq, std.Show)
+pub struct Places {
+    /// The working folder.
+    pub cwd: str,
+    /// The user's home folder.
+    pub home: Option<str>,
+    /// The user's config folder for `ez`.
+    pub config: Option<str>,
+}
+
+/// The user's own folders, and `cwd`.
+pub fn Places.of(cwd: str) -> Places needs { std.sys.Env } {
+    let home: Option<str> = std.sys.Env.var("HOME")
+    let config: Option<str> = config_folder(home)
+    Places { cwd: cwd.clone(), home, config }
+}
+
+/// What to do with what was found.
+@derive(Copy, std.Eq, std.Show)
+pub enum Consent {
+    /// Only show it.
+    DryRun,
+    /// Ask first.
+    Ask,
+    /// The user already agreed.
+    Given,
+}
+
+/// Why an import could not finish.
+@derive(std.Eq, std.Show)
+pub enum Fault {
+    /// A message for the user.
+    Message { text: str },
+}
+
+/// One command that can become a skill.
+@derive(std.Eq, std.Show)
+pub struct Item {
+    /// The skill's name.
+    pub name: str,
+    /// The tool it comes from.
+    pub tool: str,
+    /// The command file.
+    pub from: str,
+    /// The skill folder to write.
+    pub folder: str,
+    /// The `SKILL.md` text.
+    pub text: str,
+}
+
+/// What was found in the folders.
+@derive(std.Eq, std.Show)
+pub struct Found {
+    /// Commands that can become skills.
+    pub items: Vec<Item>,
+    /// Commands whose name is taken, and by what.
+    pub taken: Vec<(str, str)>,
+    /// Things `ez` cannot import yet.
+    pub not_yet: Vec<(str, str)>,
+}
+
+/// Shows what other tools have, and imports it when `consent` allows.
+pub fn import(places: Places, consent: Consent) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Fault } {
+    let found: Found = find(places)
+    let text: str = report(found, places.cwd, places.home)
+    try { std.sys.Stdio.write_out(text)? } catch {
+        std.sys.IoError { kind, .. } => fail Fault.Message { text: "<stdout>: ${kind}" },
+    }
+    if found.items.len() == 0 { return 0 }
+    let count: str = if found.items.len() == 1 { "1 command" } else { "${found.items.len()} commands" }
+    if consent is .DryRun { return 0 }
+    if consent is .Ask {
+        if !std.sys.Stdio.is_tty(0) {
+            fail Fault.Message { text: "nothing was imported; add --yes to import without a question" }
+        }
+        let agreed: bool = agrees(count)?
+        if !agreed {
+            write_stdout("Nothing was imported.\n")?
+            return 0
+        }
+    }
+    for i in 0..found.items.len() {
+        write_item(found.items[i])?
+    }
+    write_stdout("${count} imported. In ez, type / to see them.\n")?
+    0
+}
+
+priv fn write_stdout(text: str) -> u8 needs { std.sys.Stdio } fails { Fault } {
+    try { std.sys.Stdio.write_out(text)?; 0 } catch {
+        std.sys.IoError { kind, .. } => fail Fault.Message { text: "<stdout>: ${kind}" },
+    }
+}
+
+priv fn write_item(item: Item) -> u8 needs { std.sys.Fs } fails { Fault } {
+    try { std.sys.Fs.make_dir_all(item.folder)? } catch {
+        std.sys.IoError { kind, .. } => fail Fault.Message { text: "cannot write ${item.folder}: ${kind}" },
+    }
+    let path: str = join(item.folder, "SKILL.md")
+    if exists_quiet(path) {
+        fail Fault.Message { text: "cannot write ${path}: file exists" }
+    }
+    try { std.sys.write_text(path, item.text)? } catch {
+        std.sys.IoError { kind, .. } => fail Fault.Message { text: "cannot write ${item.folder}: ${kind}" },
+    }
+    0
+}
+
+priv fn agrees(count: str) -> bool needs { std.sys.Stdio } fails { Fault } {
+    write_stdout("\nImport ${count}? [y/N] ")?
+    let buf: std.bytes.Bytes = std.bytes.Bytes.with_capacity(256)
+    loop {
+        let n: u64 = try { std.sys.Stdio.read_in(mut buf)? } catch {
+            std.sys.IoError { kind, .. } => fail Fault.Message { text: "<stdin>: ${kind}" },
+        }
+        if n == 0 || buf.len() >= 255 { break }
+        let found_newline: bool = for b in buf.view_of() {
+            if b == '\n' || b == '\r' { break true }
+        } else { false }
+        if found_newline { break }
+    }
+    let answer: str = buf.into_str_lossy()
+    let trimmed: str = answer.trim()
+    let lowered: str = std.text.ascii_lower_str(trimmed)
+    lowered == "y" || lowered == "yes"
+}
+
+/// Finds every importable command.
+pub fn find(places: Places) -> Found needs { std.sys.Fs } {
+    let names: Vec<str> = skill_names(skill_folders(places.cwd, places.home, places.config))
+    let found = Found { items: [], taken: [], not_yet: [] }
+    for folder in project_folders(places.cwd, places.home) {
+        for spec in PROJECT {
+            found.add(spec.tool, join(folder, spec.folder), join(folder, ".ez/skills"), mut names)
+        }
+        look_for_the_rest(folder, mut found)
+    }
+    if places.home is .Some(home) && places.config is .Some(config) {
+        for spec in HOME {
+            found.add(spec.tool, join(home, spec.folder), join(config, "skills"), mut names)
+        }
+        look_for_the_rest(home, mut found)
+    }
+    found
+}
+
+fn Found.add(
+    mut found: Found,
+    tool: str,
+    commands: str,
+    skills: str,
+    mut names: Vec<str>,
+) needs { std.sys.Fs } {
+    for from_borrow in markdown_files(commands, DEPTH) {
+        let from: str = from_borrow.clone()
+        let relative: str = strip_dir(from, commands)
+        let name: str = name_of(relative)
+        let maybe_read: Option<str> = try { .Some(std.sys.Fs.read_text(from)?) } catch {
+            std.sys.IoError { .. } => .None,
+            std.Malformed { .. } => .None,
+        }
+        let .Some(text) = maybe_read else { continue }
+        let maybe_text = skill_text(name, text)
+        let .Some(skill_md) = maybe_text else { continue }
+        let folder: str = join(skills, name)
+        if is_slash_command("/${name}") {
+            found.taken.push((name, "ez has a command with this name"))
+        } else if names.contains(name) || exists_quiet(folder) {
+            found.taken.push((name, "there is a skill with this name"))
+        } else {
+            names.push(name.clone())
+            found.items.push(Item {
+                name,
+                tool: tool.clone(),
+                from,
+                folder,
+                text: skill_md,
+            })
+        }
+    }
+}
+
+priv fn look_for_the_rest(folder: str, mut found: Found) needs { std.sys.Fs } {
+    for spec in NOT_YET {
+        let path: str = join(folder, spec.path)
+        if exists_quiet(path) {
+            found.not_yet.push((spec.what.clone(), path))
+        }
+    }
+}
+
+priv fn is_slash_command(name: str) -> bool {
+    for command in SLASH_COMMANDS {
+        if command == name { return true }
+    }
+    false
+}
+
+/// The list, with paths as seen from `cwd`.
+pub fn report(found: Found, cwd: str, home: Option<str>) -> str {
+    let text: str = ""
+    if found.items.len() == 0 {
+        text.push("There are no commands to import from Claude Code, Codex, opencode or Cursor.\n")
+    } else {
+        text.push("These commands can become skills in ez:\n")
+    }
+    for item in found.items {
+        let from: str = short_path(item.from, cwd, home)
+        let folder: str = short_path(item.folder, cwd, home)
+        text.push("  /${item.name}  (${item.tool}, ${from})\n")
+        text.push("      to ${folder}\n")
+    }
+    if found.taken.len() > 0 {
+        text.push("\nThese commands stay where they are:\n")
+    }
+    for pair in found.taken {
+        let (name, why) = pair
+        text.push("  /${name}  ${why}\n")
+    }
+    if found.not_yet.len() > 0 {
+        text.push("\nez cannot import these yet:\n")
+    }
+    for pair in found.not_yet {
+        let (what, path) = pair
+        let shown: str = short_path(path, cwd, home)
+        text.push("  ${what}  ${shown}\n")
+    }
+    text.push("\nInstructions and skills of these tools need no import. ez reads them where they are.\n")
+    text
+}
