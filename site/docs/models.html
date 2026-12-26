@@ -54,7 +54,7 @@
 <tr><td>Ollama</td><td><code>ollama</code></td><td>No key</td></tr>
 <tr><td>LM Studio</td><td><code>lmstudio</code></td><td>No key</td></tr>
 </tbody></table></div>
-<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set.</p>
+<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set. It authenticates with the bearer token in <code>AWS_BEARER_TOKEN_BEDROCK</code> only: ez does not sign requests with AWS SigV4, so AWS access key and secret credentials are not supported.</p>
 <p>ez signs in with API keys only. You cannot sign in with a Claude Pro or Max or a ChatGPT Plus or Pro subscription.</p>
 
 <h2 id="local">Local models</h2>

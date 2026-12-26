@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::chat_reasoning::ChatReasoning;
+use crate::chat_reasoning::{ALIASES, ChatReasoning};
 use crate::chat_usage::read_usage;
 use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
 use crate::sse::SseParser;
@@ -55,29 +55,39 @@ impl ChatDecoder {
     }
 
     fn chunk(&mut self, chunk: &Value) {
-        if let Some(usage) = chunk.get("usage").filter(|usage| usage.is_object()) {
+        let choice = chunk.pointer("/choices/0");
+        let usage = chunk.get("usage").filter(|usage| usage.is_object()).or_else(|| {
+            choice
+                .and_then(|choice| choice.get("usage"))
+                .filter(|usage| usage.is_object())
+        });
+        if let Some(usage) = usage {
             self.reply.usage = read_usage(usage);
         }
-        let choice = chunk.pointer("/choices/0");
         let finish_reason = choice
             .and_then(|choice| choice.get("finish_reason"))
             .and_then(Value::as_str);
-        let error = chunk.get("error").filter(|error| !error.is_null());
-        if error.is_some() || finish_reason == Some("error") {
-            self.fail_mid_reply(error.unwrap_or(&Value::Null));
+        if let Some(error) = chunk.get("error").filter(|error| !error.is_null()) {
+            self.fail_mid_reply(error);
             return;
         }
-        self.done |= finish_reason.is_some();
-        self.reply.truncated |= finish_reason == Some("length");
+        if let Some(reason) = finish_reason
+            && !self.finished_with(reason)
+        {
+            return;
+        }
         let Some(delta) = choice.and_then(|choice| choice.get("delta")) else {
             return;
         };
         self.reasoning.read(delta);
-        let text = |field: &str| delta.get(field).and_then(Value::as_str).filter(|text| !text.is_empty());
-        // Some servers send the same thinking under both names, so only the first is read.
-        let thinking = text("reasoning_content").or_else(|| text("reasoning"));
+        let thinking = ALIASES.iter().find_map(|field| {
+            delta
+                .get(*field)
+                .and_then(Value::as_str)
+                .filter(|text| !text.is_empty())
+        });
         self.reply.thinking(thinking.unwrap_or_default());
-        self.reply.text(text("content").unwrap_or_default());
+        self.reply.text(text(delta, "/content").unwrap_or_default());
         // Mistral sends a list of typed pieces once the model thinks.
         for piece in delta.get("content").and_then(Value::as_array).into_iter().flatten() {
             let text = |path: &str| piece.pointer(path).and_then(Value::as_str).unwrap_or_default();
@@ -90,23 +100,49 @@ impl ChatDecoder {
         }
     }
 
+    /// Applies a `finish_reason`; false when the reply ended in an error.
+    fn finished_with(&mut self, reason: &str) -> bool {
+        match reason.to_ascii_lowercase().as_str() {
+            "stop" | "end" | "tool_calls" | "function_call" | "stop_sequence" => {
+                self.done = true;
+                true
+            }
+            "length" | "max_tokens" | "max_output_tokens" => {
+                self.done = true;
+                self.reply.truncated = true;
+                true
+            }
+            "error" => {
+                self.fail_mid_reply(&Value::Null);
+                false
+            }
+            "content_filter" => {
+                self.reply.fail_mid_reply(reason, false);
+                false
+            }
+            "network_error" => {
+                self.reply.fail_mid_reply(reason, true);
+                false
+            }
+            _ => {
+                self.reply.fail_mid_reply(reason, false);
+                false
+            }
+        }
+    }
+
     fn call(&mut self, position: u64, call: &Value) {
         let index = call.get("index").and_then(Value::as_u64).unwrap_or(position);
         let pending = self.calls.entry(index).or_default();
-        let text = |path: &str| {
-            call.pointer(path)
-                .and_then(Value::as_str)
-                .filter(|text| !text.is_empty())
-        };
-        if let Some(id) = text("/id") {
+        if let Some(id) = text(call, "/id") {
             id.clone_into(&mut pending.id);
         }
-        if let Some(name) = text("/function/name") {
+        if let Some(name) = text(call, "/function/name") {
             name.clone_into(&mut pending.name);
         }
         pending
             .arguments
-            .push_str(text("/function/arguments").unwrap_or_default());
+            .push_str(text(call, "/function/arguments").unwrap_or_default());
     }
 
     /// Ends the turn with an error the provider sent inside a reply it had started.
@@ -123,6 +159,13 @@ impl ChatDecoder {
         // Without a status, the provider had still accepted the request, so it may work again.
         self.reply.fail_mid_reply(reason, status.is_none_or(is_retryable));
     }
+}
+
+fn text<'a>(value: &'a Value, path: &str) -> Option<&'a str> {
+    value
+        .pointer(path)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
 }
 
 impl ReplyDecoder for ChatDecoder {

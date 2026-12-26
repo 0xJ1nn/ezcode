@@ -37,9 +37,10 @@ impl GoogleGemini {
     }
 
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
+        let base = self.base_url.trim_end_matches('/');
+        let root = base.strip_suffix("/v1beta").unwrap_or(base);
         let url = format!(
-            "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
-            self.base_url.trim_end_matches('/'),
+            "{root}/v1beta/models/{}:streamGenerateContent?alt=sse",
             request.model.id
         );
         let builder = self
@@ -98,8 +99,13 @@ impl GeminiDecoder {
             return;
         };
         if let Some(error) = value.get("error") {
-            let reason = error.get("message").and_then(Value::as_str);
-            self.reply.fail_mid_reply(reason.unwrap_or("stream error"), true);
+            let reason = error.get("message").and_then(Value::as_str).unwrap_or("stream error");
+            let status = error
+                .get("code")
+                .or_else(|| error.get("status"))
+                .and_then(|code| code.as_u64().or_else(|| code.as_str()?.parse().ok()));
+            self.reply
+                .fail_mid_reply(reason, status.is_none_or(|code| matches!(code, 429 | 500..=599)));
             return;
         }
         if let Some(reason) = value.pointer("/promptFeedback/blockReason").and_then(Value::as_str) {
@@ -122,14 +128,33 @@ impl GeminiDecoder {
         let Some(candidate) = value.pointer("/candidates/0") else {
             return;
         };
-        if let Some(reason) = candidate.get("finishReason").and_then(Value::as_str) {
-            self.done = true;
-            self.reply.truncated |= reason == "MAX_TOKENS";
+        if let Some(reason) = candidate.get("finishReason").and_then(Value::as_str)
+            && !self.finished_with(reason)
+        {
+            return;
         }
         let parts = candidate.pointer("/content/parts").and_then(Value::as_array);
         for part in parts.into_iter().flatten() {
             self.parts.push(part.clone());
             self.part(part);
+        }
+    }
+
+    fn finished_with(&mut self, reason: &str) -> bool {
+        match reason.to_ascii_uppercase().as_str() {
+            "STOP" => {
+                self.done = true;
+                true
+            }
+            "MAX_TOKENS" | "CONTINUATION" => {
+                self.done = true;
+                self.reply.truncated = true;
+                true
+            }
+            other => {
+                self.reply.fail_mid_reply(other, false);
+                false
+            }
         }
     }
 
@@ -163,6 +188,10 @@ impl ReplyDecoder for GeminiDecoder {
             self.handle_data(&event.data);
         }
         if self.done {
+            if self.parts.is_empty() && self.calls.is_empty() {
+                self.reply.fail_mid_reply("the model returned an empty reply", true);
+                return;
+            }
             let parts = std::mem::take(&mut self.parts);
             let signed = parts.iter().any(|part| part.get("thoughtSignature").is_some());
             let kept = signed.then_some(Value::Array(parts));

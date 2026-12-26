@@ -86,6 +86,8 @@ pub struct Limits {
     pub thinks: Thinks,
     /// The longest reply it can write, in tokens, when known.
     pub max_output: Option<u64>,
+    /// The context window the model can hold, when known.
+    pub context_window: Option<u64>,
     /// How many tokens a conversation may reach before it has to be compacted, when known.
     pub compact_at: Option<u64>,
     /// Whether it reads images, when known.

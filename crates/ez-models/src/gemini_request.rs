@@ -61,6 +61,10 @@ pub fn gemini_body(request: &Request) -> Value {
         }
     }
     let mut body = json!({ "contents": contents });
+    let mut generation = serde_json::Map::new();
+    if let Some(max) = request.limits.max_output {
+        generation.insert("maxOutputTokens".to_owned(), json!(max));
+    }
     let thinking = match request.thinking() {
         Thinking::Unsaid => None,
         Thinking::Off => Some(json!({ "thinkingBudget": 0 })),
@@ -72,7 +76,10 @@ pub fn gemini_body(request: &Request) -> Value {
         }
     };
     if let Some(thinking) = thinking {
-        body["generationConfig"] = json!({ "thinkingConfig": thinking });
+        generation.insert("thinkingConfig".to_owned(), thinking);
+    }
+    if !generation.is_empty() {
+        body["generationConfig"] = Value::Object(generation);
     }
     if !system_parts.is_empty() {
         body["systemInstruction"] = json!({ "parts": system_parts });

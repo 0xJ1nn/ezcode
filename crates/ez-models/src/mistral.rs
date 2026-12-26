@@ -46,23 +46,7 @@ pub fn normalize_request(mut request: Request) -> Request {
 
 /// Deterministically maps any identifier to exactly 9 ASCII alphanumeric characters.
 pub fn normalize_tool_id(id: &str) -> String {
-    let clean: String = id.chars().filter(char::is_ascii_alphanumeric).collect();
-    if clean.len() == 9 {
-        return clean;
-    }
-    const ALPHANUM: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in id.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    let mut out = String::with_capacity(9);
-    for _ in 0..9 {
-        let idx = (hash as usize) % ALPHANUM.len();
-        out.push(ALPHANUM[idx] as char);
-        hash = hash.rotate_right(7).wrapping_add(0x9e37_79b9_7f4a_7c15);
-    }
-    out
+    crate::compat::mistral_tool_id(id)
 }
 
 #[cfg(test)]

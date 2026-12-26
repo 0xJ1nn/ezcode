@@ -279,6 +279,7 @@ impl Catalog {
         Limits {
             thinks: entry.thinks.clone(),
             max_output: entry.max_output,
+            context_window: Some(entry.context_window),
             compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
             // Under one name some places serve the model with images and others without, so only its own entry counts.
             reads_images: self.get(model).and_then(|own| own.reads_images),

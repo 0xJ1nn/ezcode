@@ -3,6 +3,7 @@
 use ez_protocol::ToolResult;
 use serde_json::{Value, json};
 
+use crate::compat::anthropic_requires_thinking;
 use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request};
 use crate::turns::add_turn;
@@ -78,13 +79,18 @@ pub fn anthropic_body(request: &Request) -> Value {
         last.insert("cache_control".to_owned(), json!({ "type": "ephemeral" }));
     }
     mark_history(&mut messages);
+    let output = request.limits.max_output.unwrap_or(MAX_OUTPUT);
+    let max_tokens = match request.limits.context_window {
+        Some(window) if window > 1 => output.min(window - 1),
+        _ => output,
+    };
     let mut body = json!({
         "model": request.model.id,
-        "max_tokens": request.limits.max_output.unwrap_or(MAX_OUTPUT),
+        "max_tokens": max_tokens,
         "stream": true,
         "messages": messages,
     });
-    add_thinking(&mut body, request.thinking());
+    add_thinking(&mut body, request.thinking(), &request.model.id);
     if !system_blocks.is_empty() {
         body["system"] = Value::Array(system_blocks);
     }
@@ -122,10 +128,15 @@ fn mark_history(messages: &mut [Value]) {
 }
 
 /// Asks a Claude model to think, and to say what it thought: newer ones leave that out unless asked.
-pub(crate) fn add_thinking(fields: &mut Value, thinking: Thinking) {
+pub(crate) fn add_thinking(fields: &mut Value, thinking: Thinking, model: &str) {
     match thinking {
         Thinking::Unsaid => {}
-        Thinking::Off => fields["thinking"] = json!({ "type": "disabled" }),
+        Thinking::Off => {
+            // Adaptive Claude families and Kimi reject a disabled block; let the server default apply.
+            if !anthropic_requires_thinking(model) {
+                fields["thinking"] = json!({ "type": "disabled" });
+            }
+        }
         Thinking::On { level, budget } => {
             fields["thinking"] = match budget {
                 Some(tokens) => json!({ "type": "enabled", "budget_tokens": tokens }),

@@ -1,8 +1,9 @@
 //! Builds JSON request bodies for the OpenAI Responses API (`/responses`).
 
-use ez_protocol::ToolResult;
+use ez_protocol::{Image, ToolResult};
 use serde_json::{Value, json};
 
+use crate::compat::model_requires_thinking;
 use crate::effort::{Effort, Thinking};
 use crate::image::data_url;
 use crate::provider::{KeptReply, Message, Request};
@@ -17,10 +18,7 @@ pub fn responses_body(request: &Request) -> Value {
             Message::User { text } => {
                 input.push(json!({ "role": "user", "content": text }));
             }
-            Message::Image(image) => {
-                let part = json!({ "type": "input_image", "image_url": data_url(image) });
-                input.push(json!({ "role": "user", "content": [part] }));
-            }
+            Message::Image(image) => push_image(&mut input, image),
             Message::Model { text, calls, kept } => {
                 if let Some(Value::Array(items)) = KeptReply::for_model(kept.as_ref(), &request.model) {
                     input.extend(items.iter().cloned());
@@ -63,12 +61,16 @@ pub fn responses_body(request: &Request) -> Value {
     });
     let effort = match request.thinking() {
         Thinking::Unsaid => None,
+        Thinking::Off if model_requires_thinking(&request.model.id) => None,
         Thinking::Off => Some("none"),
         Thinking::On { level, .. } => level.map(Effort::name),
     };
     if let Some(effort) = effort {
         body["reasoning"] = json!({ "effort": effort, "summary": "auto" });
         body["include"] = json!(["reasoning.encrypted_content"]);
+    }
+    if let Some(max) = request.limits.max_output {
+        body["max_output_tokens"] = json!(max);
     }
     if !instructions.is_empty() {
         body["instructions"] = Value::String(instructions.join("\n\n"));
@@ -89,4 +91,27 @@ pub fn responses_body(request: &Request) -> Value {
         body["tools"] = Value::Array(tools);
     }
     body
+}
+
+/// Joins an image into the user message before it, or starts one when there is none.
+fn push_image(input: &mut Vec<Value>, image: &Image) {
+    let part = json!({ "type": "input_image", "image_url": data_url(image) });
+    let Some(last) = input.last_mut().filter(|last| last["role"] == "user") else {
+        input.push(json!({ "role": "user", "content": [part] }));
+        return;
+    };
+    let content = last.get("content").cloned().unwrap_or(Value::Null);
+    match content {
+        Value::Array(mut parts) => {
+            parts.push(part);
+            last["content"] = Value::Array(parts);
+        }
+        Value::String(text) => {
+            last["content"] = json!([
+                { "type": "input_text", "text": text },
+                part,
+            ]);
+        }
+        _ => last["content"] = json!([part]),
+    }
 }
