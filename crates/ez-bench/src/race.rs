@@ -12,7 +12,8 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 
 use crate::contenders::Contender;
-use crate::speed::{median, memory_mb};
+use crate::process::memory_mb;
+use crate::speed::median;
 use crate::terminal::Terminal;
 
 const ROUNDS: usize = 25;
@@ -30,7 +31,8 @@ const METHOD: &str = "Each start is timed from the launch in a new 120x40 termin
     finished, an empty project folder, a provider that cannot be reached and automatic updates off, and was started \
     once before for 8 s. ezCODE and opencode have another window open, so that their background servers are running, \
     except where the server is stopped before each start. Memory is the footprint of all processes of a tool 8 s \
-    after its first screen, its background server included. Disk is the program, or the npm package with its \
+    after its first screen, its background server included: what they have for themselves, also when it is compressed \
+    or swapped out, without the pages of program files. Disk is the program, or the npm package with its \
     dependencies; Node.js itself is not counted.";
 
 struct Runner {
