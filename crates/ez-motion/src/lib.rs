@@ -1,4 +1,4 @@
-//! Loaders and scenes as pure frame functions: ASCII 3D, spinners, pictures and progress.
+//! Loaders and scenes as pure frame functions: ASCII 3D, a spinner and pictures.
 
 pub mod loader;
 pub mod loaders;
@@ -22,40 +22,10 @@ pub const ALL: &[Loader] = &[
         frame: loaders::raised::frame,
     },
     Loader {
-        id: "scan",
-        label: "Scan",
-        fps: 16,
-        frame: loaders::scan::frame,
-    },
-    Loader {
-        id: "crew",
-        label: "Crew",
-        fps: 16,
-        frame: loaders::crew::frame,
-    },
-    Loader {
-        id: "links",
-        label: "Links",
-        fps: 16,
-        frame: loaders::links::frame,
-    },
-    Loader {
         id: "braille",
         label: "Braille",
         fps: 12,
         frame: loaders::braille::frame,
-    },
-    Loader {
-        id: "bar",
-        label: "Bar",
-        fps: 20,
-        frame: loaders::bar::frame,
-    },
-    Loader {
-        id: "decode",
-        label: "Decode",
-        fps: 20,
-        frame: loaders::decode::frame,
     },
 ];
 
