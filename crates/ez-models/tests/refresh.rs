@@ -85,7 +85,7 @@ fn a_list_is_taken_whole_with_models_providers_and_cache() -> Fallible {
     let url = serve_once(response(body))?;
     let folder = std::env::temp_dir().join(format!("ez-refresh-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-5.json");
+    let cache = folder.join("catalog-6.json");
     let mut catalog = Catalog::builtin();
     let count = runtime()?.block_on(catalog.refresh_from_url(&url, Some(&cache)))?;
     assert_eq!(count, 2);
@@ -114,7 +114,7 @@ fn upstream_is_asked_only_for_changes_and_what_it_dropped_is_gone() -> Fallible 
     let (url, asked) = serve(vec![tagged("one", first), same, tagged("two", next)])?;
     let folder = std::env::temp_dir().join(format!("ez-refresh-etag-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-5.json");
+    let cache = folder.join("catalog-6.json");
     let runtime = runtime()?;
 
     let mut catalog = Catalog::builtin();
@@ -155,7 +155,7 @@ fn a_broken_list_is_not_partly_merged_or_cached() -> Fallible {
     let url = serve_once(response(body))?;
     let folder = std::env::temp_dir().join(format!("ez-refresh-broken-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-5.json");
+    let cache = folder.join("catalog-6.json");
     let mut catalog = Catalog::builtin();
     assert!(
         runtime()?
@@ -222,7 +222,7 @@ fn a_failed_catalog_request_says_its_cause_without_the_query() -> Fallible {
 fn a_stale_copy_stays_on_a_failed_fetch_and_refresh_backs_off() -> Fallible {
     let folder = std::env::temp_dir().join(format!("ez-refresh-stale-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-5.json");
+    let cache = folder.join("catalog-6.json");
     std::fs::write(&cache, saved_json(&[("acme", "old")]))?;
     let long_ago = SystemTime::now() - Duration::from_secs(25 * 60 * 60);
     File::options().append(true).open(&cache)?.set_modified(long_ago)?;
@@ -248,7 +248,7 @@ fn a_stale_copy_stays_on_a_failed_fetch_and_refresh_backs_off() -> Fallible {
 fn a_fresh_copy_is_read_without_a_request_and_newer_copies_are_picked_up() -> Fallible {
     let folder = std::env::temp_dir().join(format!("ez-refresh-shared-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-5.json");
+    let cache = folder.join("catalog-6.json");
     std::fs::write(&cache, saved_json(&[("acme", "old")]))?;
     let minute_ago = SystemTime::now() - Duration::from_secs(60);
     File::options().append(true).open(&cache)?.set_modified(minute_ago)?;
@@ -268,7 +268,7 @@ fn a_fresh_copy_is_read_without_a_request_and_newer_copies_are_picked_up() -> Fa
 fn an_invalid_cache_is_not_read_as_an_empty_list() -> Fallible {
     let folder = std::env::temp_dir().join(format!("ez-refresh-invalid-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-5.json");
+    let cache = folder.join("catalog-6.json");
     std::fs::write(&cache, "{not json")?;
     let catalog = Catalog::load(Some(&cache), None);
     assert!(catalog.entries.is_empty());
