@@ -11,3 +11,25 @@ mod shell;
 mod support;
 mod web;
 mod write;
+
+#[test]
+fn every_tool_schema_is_an_object() {
+    use ez_tools::{EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
+
+    let tools: Vec<(&str, serde_json::Value)> = vec![
+        ("read", ReadTool.input_schema()),
+        ("write", WriteTool.input_schema()),
+        ("edit", EditTool.input_schema()),
+        ("search", SearchTool.input_schema()),
+        ("git", GitTool.input_schema()),
+        ("web", WebTool::new().input_schema()),
+        ("todo", TodoTool.input_schema()),
+    ];
+    let mut tools = tools;
+    #[cfg(unix)]
+    tools.push(("shell", ez_tools::ShellTool.input_schema()));
+
+    for (name, schema) in tools {
+        assert_eq!(schema["type"], "object", "{name}: {schema}");
+    }
+}

@@ -95,7 +95,7 @@ impl Tool for WebTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(WebInput).to_value()
+        crate::tool::input_schema::<WebInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {

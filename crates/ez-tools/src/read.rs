@@ -37,7 +37,7 @@ impl Tool for ReadTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(ReadInput).to_value()
+        crate::tool::input_schema::<ReadInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {

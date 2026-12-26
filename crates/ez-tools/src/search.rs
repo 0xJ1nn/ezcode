@@ -50,7 +50,7 @@ impl Tool for SearchTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(SearchInput).to_value()
+        crate::tool::input_schema::<SearchInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
