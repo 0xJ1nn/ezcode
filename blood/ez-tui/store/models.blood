@@ -43,7 +43,7 @@ pub fn AppState.models_found(s: AppState) -> Vec<ez.models.ModelEntry> {
 pub fn AppState.offered(s: AppState) -> Vec<str> {
     let names: Vec<str> = Vec.new()
     for p in s.catalog.providers.view_of() { names.push(p.id.clone()) }
-    for e in s.catalog.entries.view_of() { names.push(e.provider.clone()) }
+    for e in s.catalog.entries.values_view() { names.push(e.provider.clone()) }
     let cfg: Vec<str> = Vec.new()
     for key in s.provider_configs.keys_view() { cfg.push(key.clone()) }
     for k in move cfg { names.push(k) }
@@ -190,7 +190,7 @@ pub fn matching(catalog: ez.models.Catalog, query: str, providers: Vec<str>) -> 
     let words: Vec<str> = Vec.new()
     for w in needle.split_whitespace() { words.push(w.clone()) }
     let found: Vec<ez.models.ModelEntry> = Vec.new()
-    for entry in catalog.entries.view_of() {
+    for entry in catalog.entries.values_view() {
         let allowed: bool = false
         for p in providers.view_of() { if p == entry.provider { allowed = true; break } }
         if !allowed { continue }

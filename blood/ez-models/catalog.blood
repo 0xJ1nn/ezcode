@@ -76,14 +76,14 @@ pub struct SavedCatalog {
 
 /// Locally cached model catalog with built-in providers and override merging.
 pub struct Catalog {
-    pub entries: Vec<ModelEntry> = []
+    pub entries: std.Map<str, ModelEntry> = std.Map.new<str, ModelEntry>()
     pub providers: Vec<ProviderEntry> = []
     pub checked_at: Option<u64> = Option.None
 }
 
 /// Returns the built-in providers and no models.
 pub fn Catalog.builtin() -> Catalog {
-    Catalog { entries: [], providers: builtin_providers() }
+    Catalog { entries: std.Map.new<str, ModelEntry>(), providers: builtin_providers() }
 }
 
 /// Loads built-in providers, merges the cached catalog if present, then applies overrides.
@@ -117,7 +117,7 @@ pub fn Catalog.merge_json(mut c: Catalog, text: str) {
     let list: Option<Vec<ModelEntry>> = try { Option.Some(std.json.decode<Vec<ModelEntry>>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
     match list {
         .Some(entries) => {
-            for entry in entries { c.merge([entry.clone()]) }
+            c.merge(entries.view_of())
             return
         },
         .None => {}
@@ -125,7 +125,7 @@ pub fn Catalog.merge_json(mut c: Catalog, text: str) {
     let saved: Option<SavedCatalog> = try { Option.Some(std.json.decode<SavedCatalog>(text)?) } catch { std.json.Bad { .. } => Option.None }
     match saved {
         .Some(found) => {
-            for entry in found.models { c.merge([entry.clone()]) }
+            c.merge(found.models.view_of())
             for provider in found.providers { c.providers.push(provider.clone()) }
         },
         .None => {}
@@ -136,15 +136,7 @@ pub fn Catalog.merge_json(mut c: Catalog, text: str) {
 pub fn Catalog.merge(mut c: Catalog, list: [ModelEntry]) {
     for entry in list {
         let key = "${entry.provider}/${entry.id}"
-        let found = false
-        for i in 0..c.entries.len() {
-            if "${c.entries[i].provider}/${c.entries[i].id}" == key {
-                c.entries[i] = entry.clone()
-                found = true
-                break
-            }
-        }
-        if !found { c.entries.push(entry.clone()) }
+        c.entries.insert(key, entry.clone())
     }
 }
 
@@ -159,10 +151,7 @@ pub fn Catalog.provider(c: Catalog, id: str) -> Option<ProviderEntry> {
 /// Looks up one model by ModelId.
 pub fn Catalog.get(c: Catalog, model: ez.protocol.ModelId) -> Option<ModelEntry> {
     let key = "${model.provider}/${model.id}"
-    for entry in c.entries {
-        if "${entry.provider}/${entry.id}" == key { return Option.Some(entry.clone()) }
-    }
-    Option.None
+    c.entries.lookup(key)
 }
 
 /// What a request to this model has to respect.

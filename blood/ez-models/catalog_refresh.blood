@@ -200,15 +200,13 @@ pub fn parse_models_dev_json(raw: str) -> Result<ParsedCatalog, CatalogError> {
 
 /// Replaces the listed part of a catalog with saved entries, keeping local models and built-in providers.
 pub fn Catalog.apply_saved(mut c: Catalog, saved: SavedCatalog) {
-    let local: Vec<ModelEntry> = Vec.new()
-    for entry in c.entries.view_of() {
-        if entry.local { local.push(entry.clone()) }
-    }
     let kept: Vec<ModelEntry> = Vec.new()
-    for item in local { kept.push(item.clone()) }
+    for entry in c.entries.values_view() {
+        if entry.local { kept.push(entry.clone()) }
+    }
     let next = Catalog.builtin()
-    for entry in kept { next.merge([entry.clone()]) }
-    for entry in saved.models { next.merge([entry.clone()]) }
+    next.merge(saved.models.view_of())
+    next.merge(kept.view_of())
     for provider in saved.providers {
         let replaced = false
         for i in 0..next.providers.len() {
