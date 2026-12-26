@@ -1,4 +1,5 @@
 //! Rewinding a session takes back its own work, and not what another session did while its command ran.
+#![cfg(unix)]
 
 use std::path::PathBuf;
 

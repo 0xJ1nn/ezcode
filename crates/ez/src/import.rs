@@ -322,7 +322,11 @@ fn skill_text(name: &str, command: &str) -> Option<String> {
 
 /// The list, with paths as seen from `cwd`.
 fn report(found: &Found, cwd: &Path) -> String {
-    let short = |path: &Path| tilde(&path.strip_prefix(cwd).unwrap_or(path).display().to_string());
+    let short = |path: &Path| {
+        let text = path.strip_prefix(cwd).unwrap_or(path).display().to_string();
+        let text = if cfg!(windows) { text.replace('\\', "/") } else { text };
+        tilde(&text)
+    };
     let mut text = String::new();
     if found.items.is_empty() {
         text.push_str("There are no commands to import from Claude Code, Codex, opencode or Cursor.\n");

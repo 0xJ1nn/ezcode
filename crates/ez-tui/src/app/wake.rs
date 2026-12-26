@@ -5,7 +5,7 @@ use std::io;
 use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 
-use crossterm::event::{self, Event as TermEvent, KeyCode, KeyModifiers, MouseEventKind};
+use crossterm::event::{self, Event as TermEvent, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::store::UiUpdate;
@@ -56,6 +56,9 @@ impl Wake {
     pub(super) fn needs_fresh_frame(&self) -> bool {
         match self {
             Self::Term(TermEvent::Key(key)) => {
+                if key.kind == KeyEventKind::Release {
+                    return false;
+                }
                 let typed = matches!(key.code, KeyCode::Char(_) | KeyCode::Backspace);
                 !typed || !(key.modifiers - KeyModifiers::SHIFT).is_empty()
             }
@@ -90,5 +93,12 @@ mod tests {
         };
         assert!(!mouse(MouseEventKind::ScrollUp));
         assert!(mouse(MouseEventKind::Down(MouseButton::Left)));
+    }
+
+    #[test]
+    fn a_key_release_never_needs_a_fresh_frame() {
+        let mut key = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
+        key.kind = crossterm::event::KeyEventKind::Release;
+        assert!(!Wake::Term(Event::Key(key)).needs_fresh_frame());
     }
 }

@@ -11,7 +11,7 @@ use std::io::{self, BufWriter, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use crossterm::event::{EnableBracketedPaste, Event as TermEvent, MouseEventKind};
+use crossterm::event::{EnableBracketedPaste, Event as TermEvent, KeyEventKind, MouseEventKind};
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode};
 use crossterm::{execute, queue};
 use ez_core::images::mention;
@@ -166,6 +166,7 @@ fn take_in(
 /// Handles one terminal event and says whether it can have changed the screen.
 fn handle_terminal(state: &mut AppState, event: TermEvent) -> bool {
     match event {
+        TermEvent::Key(key) if key.kind == KeyEventKind::Release => return false,
         TermEvent::Key(key) => handle_key(state, key),
         TermEvent::Mouse(mouse) => match mouse.kind {
             MouseEventKind::Moved | MouseEventKind::Drag(_) | MouseEventKind::Up(_) => return false,

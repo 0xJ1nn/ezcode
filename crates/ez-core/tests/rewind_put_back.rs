@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use ez_core::{CheckpointStore, EventBus, PermissionRules, Session, SessionSetup, SessionStore};
+#[cfg(unix)]
+use ez_core::CheckpointStore;
+use ez_core::{EventBus, PermissionRules, Session, SessionSetup, SessionStore};
 use ez_models::Effort;
 use ez_protocol::{Event, MemberState, ModelId};
 

@@ -1,6 +1,7 @@
 //! Secret storage backed by the OS keychain (macOS Keychain or Linux secret-tool).
 
 use std::collections::BTreeMap;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,6 +13,7 @@ use crate::keychain_answers::{absent_or_error, quoted};
 #[cfg(target_os = "linux")]
 use crate::keychain_answers::{no_answer, no_secret_tool, store_result};
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const SERVICE_NAME: &str = "ezcode";
 
 /// Whether this process has found no keyring. From then on a key in a variable is used without asking first.
