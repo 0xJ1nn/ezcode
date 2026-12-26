@@ -23,6 +23,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
+- The prompt box shows how hard the model thinks and which provider it comes from, on every page. Click the effort for the next level, and the provider for the list of models. (#314)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
 - A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
 - A provider's `Retry-After` header sets how long `ez` waits before trying again, within the bounded retries. Usage, plan, subscription, quota, credit, balance and billing limits end the turn as a permanent plan or quota problem instead of retrying, including HTTP 402 and quota-worded 403 refusals.

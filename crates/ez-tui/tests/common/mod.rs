@@ -134,6 +134,16 @@ pub fn sample_dials() -> Vec<Dial> {
             label: "glm-4.6".to_owned(),
             hue: None,
         },
+        Dial {
+            id: "effort",
+            label: "medium".to_owned(),
+            hue: None,
+        },
+        Dial {
+            id: "provider",
+            label: "Zhipu AI".to_owned(),
+            hue: None,
+        },
     ]
 }
 
