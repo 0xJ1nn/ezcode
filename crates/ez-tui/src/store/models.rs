@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use ez_models::{ModelEntry, local_address};
+use ez_models::{Effort, ModelEntry, Thinking, local_address};
 use ez_protocol::{Event, MemberState};
 
 use crate::store::picks::Pick;
@@ -23,6 +23,16 @@ impl AppState {
         }
         let label = self.catalog.get(model).map(|entry| entry.label.trim());
         label.filter(|label| !label.is_empty()).unwrap_or(&model.id)
+    }
+
+    /// How hard the model on screen thinks, in a word. `None` for a model without a choice.
+    pub fn effort_in_use(&self) -> Option<&'static str> {
+        let thinks = self.catalog.limits(&self.view.model).thinks;
+        match thinks.ask(self.effort) {
+            Thinking::On { level, .. } => Some(level.unwrap_or(self.effort.max(Effort::Low)).name()),
+            Thinking::Off => Some("no thinking"),
+            Thinking::Unsaid => thinks.can_stop.then_some("thinking"),
+        }
     }
 
     /// Puts the configured model in the catalog when the catalog does not know it.

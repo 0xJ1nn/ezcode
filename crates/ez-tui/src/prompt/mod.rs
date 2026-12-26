@@ -121,8 +121,16 @@ pub fn draw(
     } else if !flat {
         fill(buf, inner, pal.text().bg(fill_color));
     }
-    let in_prompt = bar::STYLES.look(&state.styles).in_prompt();
-    draw_prompt_foot(buf, edge, state, pal, in_prompt, below);
+    let sends =
+        state.view.is_busy() && !state.view.needs_you() && !home && !lay.wrapped.lines.concat().trim().is_empty();
+    let foot = Rect::new(x, y + h - 1, width, 1);
+    let rest = (below > 0).then(|| format!("↓ {below} more"));
+    let kept = if sends {
+        send::width(state, pal)
+    } else {
+        rest.as_ref().map_or(0, |text| cells(text) + 3)
+    };
+    draw_foot(buf, foot, state, pal, rest.as_deref(), kept);
     let accent = pal.acc();
     if inner.width > 0 && inner.height > 0 {
         put_str(buf, inner.x + 1, inner.y, 4, "ez ›", accent);
@@ -152,8 +160,8 @@ pub fn draw(
         },
         pal,
     );
-    if state.view.is_busy() && !state.view.needs_you() && !home && !lay.wrapped.lines.concat().trim().is_empty() {
-        send::draw(buf, Rect::new(x, y + h - 1, width, 1), state, pal);
+    if sends {
+        send::draw(buf, foot, state, pal);
     }
     slash::draw(buf, edge, state, pal);
     files::draw(buf, edge, state, pal);
@@ -175,46 +183,39 @@ fn placeholder(state: &AppState, home: bool) -> &'static str {
     }
 }
 
-fn draw_prompt_foot(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette, in_prompt: bool, below: usize) {
-    let foot_y = area.y + area.height.saturating_sub(1);
-    let x = area.x;
-    let width = area.width;
-    let rest = if below > 0 {
-        Some((format!("↓ {below} more"), pal.dim()))
-    } else {
-        None
-    };
-    if in_prompt {
-        let dials = bar::dials(state);
-        let segs = bar::dial_words(&dials, " · ", pal);
-        let mut cx = x + 3;
-        put_str(buf, x + 2, foot_y, 1, " ", pal.text());
-        if width > 4 {
-            for (text, style) in segs {
-                let len = cells(&text) as u16;
-                if cx + len > x + width - 2 {
-                    break;
-                }
-                put_str(buf, cx, foot_y, len, &text, style);
-                if let Some(index) = dial_index(&text, &dials) {
-                    state.add_hit(Rect::new(cx, foot_y, len, 1), format!("bar:{}", dials[index].id));
-                }
-                cx += len;
-            }
-            if cx < x + width - 2 {
-                put_str(buf, cx, foot_y, 1, " ", pal.text());
-            }
+/// Draws the bottom edge: the dials at its left, and `rest` at its right. The dials leave `kept` cells free there.
+fn draw_foot(buf: &mut Buffer, foot: Rect, state: &mut AppState, pal: Palette, rest: Option<&str>, kept: usize) {
+    let (x, y, width) = (foot.x, foot.y, foot.width);
+    let rest = rest.map(|text| [(" ", pal.text()), (text, pal.dim()), (" ", pal.text())]);
+    if !bar::STYLES.look(&state.styles).in_prompt() {
+        if let Some(segs) = rest {
+            put_segs(buf, x + 2, y, width.saturating_sub(4), &segs);
         }
-        if let Some((text, style)) = rest {
-            let segs = [(" ", pal.text()), (text.as_str(), style), (" ", pal.text())];
-            put_right(buf, x + width.saturating_sub(2), foot_y, &segs);
-        }
-    } else if let Some((text, style)) = rest {
-        let segs = [(" ", pal.text()), (text.as_str(), style), (" ", pal.text())];
-        put_segs(buf, x + 2, foot_y, width.saturating_sub(4), &segs);
+        return;
     }
-}
-
-fn dial_index(text: &str, dials: &[bar::Dial]) -> Option<usize> {
-    dials.iter().position(|dial| dial.label == text)
+    let mut dials = bar::dials(state);
+    let room = usize::from(width).saturating_sub(kept + 5);
+    bar::fit(&mut dials, room, |dials| {
+        dials.iter().map(|dial| cells(&dial.label) + 3).sum::<usize>() - 3
+    });
+    put_str(buf, x + 2, y, 1, " ", pal.text());
+    let mut cx = x + 3;
+    // A separator stands between two dials, so every other word is one.
+    for (at, (text, style)) in bar::dial_words(&dials, " · ", pal).into_iter().enumerate() {
+        let len = cells(&text) as u16;
+        if cx + len + 2 > x + width {
+            break;
+        }
+        put_str(buf, cx, y, len, &text, style);
+        if at % 2 == 0 {
+            state.add_hit(Rect::new(cx, y, len, 1), format!("bar:{}", dials[at / 2].id));
+        }
+        cx += len;
+    }
+    if cx + 2 < x + width {
+        put_str(buf, cx, y, 1, " ", pal.text());
+    }
+    if let Some(segs) = rest {
+        put_right(buf, x + width.saturating_sub(2), y, &segs);
+    }
 }

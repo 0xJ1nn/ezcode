@@ -20,5 +20,5 @@
 ╰──│ ○ Auto           no questions, sandboxed and checked         │─╯                               
 ╭──│ ○ Bypass         no questions, no sandbox, no checks         │─╮                               
 │ e╰──────────────────────────────────────────────────────────────╯ │                               
-╰─ Build · scripted ────────────────────────────────────────────────╯                               
+╰─ Build · scripted · fake ─────────────────────────────────────────╯                               
                                                                                 / commands   ? help 

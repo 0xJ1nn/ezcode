@@ -82,21 +82,36 @@ pub static STYLES: Styles<BarStyle, dyn BarLook> = Styles {
     set: |choices, choice| choices.bar = choice,
 };
 
-/// Dials the app really has: permission mode and model.
+/// How many dials always show: the mode and the model.
+const ALWAYS: usize = 2;
+
+/// Dials the app really has, the ones that give way first at the end: permission mode, model, effort and provider.
 pub fn dials(state: &AppState) -> Vec<Dial> {
     let mode = modes::spec(state.view.mode);
-    vec![
+    let plain = |id, label| Dial { id, label, hue: None };
+    let mut dials = vec![
         Dial {
             id: "mode",
             label: mode.name.to_owned(),
             hue: Some(mode.hue),
         },
-        Dial {
-            id: "model",
-            label: state.model_name().to_owned(),
-            hue: None,
-        },
-    ]
+        plain("model", state.model_name().to_owned()),
+    ];
+    let model = &state.view.model;
+    if !model.id.is_empty() {
+        dials.extend(state.effort_in_use().map(|effort| plain("effort", effort.to_owned())));
+        if !model.provider.is_empty() {
+            dials.push(plain("provider", state.provider_title(&model.provider)));
+        }
+    }
+    dials
+}
+
+/// Leaves out the provider, then the effort, until the dials take no more than `room` cells.
+pub fn fit(dials: &mut Vec<Dial>, room: usize, taken: impl Fn(&[Dial]) -> usize) {
+    while dials.len() > ALWAYS && taken(dials) > room {
+        dials.pop();
+    }
 }
 
 /// Renders dial runs separated by a string.
@@ -123,8 +138,13 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let ground = Rect::new(area.x, y + 1 - height, area.width, height);
     fill(ctx.buf, ground, ctx.pal.canvas());
     wash(ctx.buf, ground, (Hue::Acc, 0.14), (Hue::Vio, 0.06), ctx.pal);
-    let dials = dials(state);
+    let mut dials = dials(state);
     let x = area.x + 1;
+    let room = area.width.saturating_sub(numbers::least(ctx, state) + 3);
+    fit(&mut dials, usize::from(room), |dials| {
+        let rects = style.dial_rects(x, y, dials, area.width);
+        rects.last().map_or(0, |(rect, _)| usize::from(rect.right() - x))
+    });
     let end = style.draw(ctx, x, y, &dials);
     let from = if style.in_prompt() { x } else { end };
     let rects = style.dial_rects(x, y, &dials, area.width);

@@ -232,8 +232,12 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         state.set_mode(entry.mode);
         return;
     }
-    if target == "bar:model" {
+    if matches!(target, "bar:model" | "bar:provider") {
         state.run_command(CommandId::Models);
+        return;
+    }
+    if target == "bar:effort" {
+        state.run_command(CommandId::Effort);
         return;
     }
     if target == "header:needs" {
