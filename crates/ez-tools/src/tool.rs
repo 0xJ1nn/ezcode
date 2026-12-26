@@ -74,6 +74,15 @@ pub trait Tool {
     fn run(&self, input: Value, ctx: &Context) -> impl Future<Output = ToolResult> + Send;
 }
 
+/// The schema of a tool's arguments, with the top-level object type providers require.
+pub(crate) fn input_schema<T: schemars::JsonSchema>() -> Value {
+    let mut schema = schemars::schema_for!(T).to_value();
+    if let Some(object) = schema.as_object_mut() {
+        object.insert("type".to_owned(), serde_json::json!("object"));
+    }
+    schema
+}
+
 /// Turns what a tool produced, or why it failed, into the result the model reads.
 pub(crate) fn text_result(result: Result<String, String>) -> ToolResult {
     match result {

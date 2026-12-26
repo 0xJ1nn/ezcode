@@ -70,7 +70,7 @@ impl Tool for GitTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(GitInput).to_value()
+        crate::tool::input_schema::<GitInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {

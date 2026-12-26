@@ -46,7 +46,7 @@ impl Tool for ShellTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(ShellInput).to_value()
+        crate::tool::input_schema::<ShellInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {

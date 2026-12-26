@@ -44,7 +44,7 @@ impl Tool for TodoTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(TodoInput).to_value()
+        crate::tool::input_schema::<TodoInput>()
     }
 
     async fn run(&self, input: Value, _ctx: &Context) -> ToolResult {

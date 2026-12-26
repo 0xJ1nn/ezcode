@@ -31,7 +31,7 @@ impl Tool for WriteTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(WriteInput).to_value()
+        crate::tool::input_schema::<WriteInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
