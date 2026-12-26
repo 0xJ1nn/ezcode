@@ -8,7 +8,6 @@ use ez_models::ToolSpec;
 use ez_protocol::ToolResult;
 use ez_sandbox::{Fence, temporary_folders};
 use ez_skills::{Skill, SkillTool};
-#[cfg(unix)]
 use ez_tools::ShellTool;
 use ez_tools::{
     ClosedFiles, Context, EditTool, Environment, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool,
@@ -54,9 +53,8 @@ impl ToolExecutor for BuiltinTools {
             spec_for(&GitTool),
             spec_for(&self.web),
             spec_for(&TodoTool),
+            spec_for(&ShellTool),
         ];
-        #[cfg(unix)]
-        specs.push(spec_for(&ShellTool));
         // Also with skills only the user may open: the conversation then holds calls of this tool.
         if !self.skills().is_empty() {
             specs.push(spec_for(&self.skill));
@@ -116,7 +114,6 @@ impl ToolExecutor for BuiltinTools {
                     self.skill.run(input, &ctx).await
                 }
             }
-            #[cfg(unix)]
             "shell" => ShellTool.run(input, &ctx).await,
             other => ToolResult::Error {
                 message: format!("unknown tool `{other}`"),

@@ -53,6 +53,10 @@ const DEPTH: usize = 4;
 pub(crate) fn spellings(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     collect(line, DEPTH, &mut found);
+    #[cfg(windows)]
+    found.extend(crate::command_powershell::spellings(
+        &crate::command_heredocs::without_heredocs(line),
+    ));
     found
 }
 

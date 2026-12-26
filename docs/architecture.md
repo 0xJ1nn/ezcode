@@ -78,13 +78,13 @@ The `ez` binary's host runs one task per open session, so sessions work side by 
 
 ## The background server
 
-On macOS and Linux, the host runs in a separate process, the background server. A turn therefore continues after the terminal that started it closes. `ez -p` and `ez --json` run without the server.
+On macOS, Linux and Windows, the host runs in a separate process, the background server. A turn therefore continues after the terminal that started it closes. `ez -p` and `ez --json` run without the server.
 
-- **Start.** `ez` starts its own binary as the server if none is running. It draws the first screen without waiting for the server. If the server cannot start, and on Windows, the host runs inside the `ez` process and a turn stops when that process exits.
+- **Start.** `ez` starts its own binary as the server if none is running. It draws the first screen without waiting for the server. If the server cannot start, the host runs inside the `ez` process and a turn stops when that process exits.
 - **Quitting.** If a session in the window is running when the user quits, `ez` asks whether to keep it running, stop it or stay. `StopAll` stops the turn and removes the work that waits for its end, so nothing more is sent to the model. A terminal that is closed directly cannot ask, and its sessions keep running.
 - **Exit.** The server exits when no window is connected and no turn is running.
 - **Single instance.** The server holds a file lock while it runs. The operating system releases the lock when the process exits for any reason, so no stale lock remains.
-- **Socket.** The server listens on a Unix socket in `~/.local/state/ezcode/server`, a folder that only the user can open. It opens no network port. Messages are JSON, one value per line: a window sends actions, and the server sends updates to draw.
+- **Socket.** The server keeps its files in `~/.local/state/ezcode/server`, a folder that only the user can open. On macOS and Linux it listens on a Unix socket there. On Windows it listens on a loopback TCP port, and the port and a random token are kept in that folder; a connection is served only after it sends the token. It accepts no connection from outside the computer. Messages are JSON, one value per line: a window sends actions, and the server sends updates to draw.
 - **Several windows.** Several windows can show one session. A window that connects receives all past events, then each new event once. Each approval request has a number, and only the first answer to that number is used.
 - **Environment.** Commands and provider keys use the environment variables of the window that opened the session. The server keeps them in memory and does not write them to disk.
 - **Unsent text.** When a window closes, its unsent text is written to a file next to the socket. Queued messages are written there when the server stops. A session whose turn was still running opens automatically in the next window in the same project.

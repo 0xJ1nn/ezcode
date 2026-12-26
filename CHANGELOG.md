@@ -56,6 +56,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Find text in a session with ctrl+f, run your own commands with `!`, and see the model's to-do list beside the conversation. (#89, #95, #109)
 - Every session is saved on your computer. Resume, fork or delete one from `/sessions`. (#94, #176)
 - When you quit during a turn, choose whether it continues in the background or stops. The next `ez` in the project shows the result. Two terminals can show one session. (#138, #193)
+- On Windows, the background server listens on a local loopback port with a token in the private server folder, so turns continue after the window closes and two windows share a session. (#327)
 - `ez` compacts a long conversation before it fills the model's context, and the turn continues. `/compact` does it at any time. (#92, #195)
 - `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
 - Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
@@ -88,7 +89,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 ### Permissions
 
 - Four modes: Ask, Build, Auto and Bypass. Build edits the project and runs commands in a sandbox without asking. Auto never asks and has the model check risky steps. Bypass has neither sandbox nor checks. (#100, #150)
-- On macOS, a command in the sandbox can change only the project, temporary folders and its own cache, and cannot open your keychain, folders with keys such as `~/.ssh`, or files such as `.env`. In Build, `ez` asks before a command reaches a new site. There is no sandbox on Linux yet, so Build asks before each command there. (#150, #152)
+- On macOS, a command in the sandbox can change only the project, temporary folders and its own cache, and cannot open your keychain, folders with keys such as `~/.ssh`, or files such as `.env`. In Build, `ez` asks before a command reaches a new site. There is no sandbox on Linux or Windows yet, so Build asks before each command there. (#150, #152)
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
@@ -108,6 +109,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - On Windows, settings, sessions, the model list and instruction files are found under the user profile when `HOME` is not set. (#320)
 - On Windows, saved provider keys are stored in Windows Credential Manager. (#319)
 - On Windows, copying text and pasting images use the system clipboard, links open in the default browser, and the clock uses the local time zone. (#321)
+- On Windows, commands run in PowerShell and deny rules follow PowerShell syntax, aliases, wrappers, variables and case. (#325)
 
 ### Tools
 
@@ -178,6 +180,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as `info`, not a warning. (#91)
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
+- On Windows, the release includes `ez-windows-x86_64.tar.gz` with `ez.exe` and `install.ps1`, and `ez update` replaces the running program after checking the digest with certutil. (#326)
+- The repository's check task runs on Windows. (#328)
 - On Linux the program is 10 MB for ARM and 13 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)

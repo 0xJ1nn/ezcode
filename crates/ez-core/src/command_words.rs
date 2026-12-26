@@ -7,7 +7,7 @@ use std::str::Chars;
 pub(crate) const UNKNOWN: char = '\u{fffc}';
 
 /// The same between double quotes, where it stays one word whatever it holds.
-const QUOTED: char = '\u{fffb}';
+pub(crate) const QUOTED: char = '\u{fffb}';
 
 /// True when only the shell knows a part of the text.
 pub(crate) fn is_open(text: &str) -> bool {

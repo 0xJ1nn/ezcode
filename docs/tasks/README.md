@@ -54,3 +54,8 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-033](EZ-033-windows-home.md) one home folder helper for Windows | M1 | ez-models | M | done |
 | [EZ-034](EZ-034-windows-keys.md) save keys in Windows Credential Manager | M1 | ez-core | M | done |
 | [EZ-035](EZ-035-windows-system.md) clipboard, browser and clock on Windows | M1 | ez | M | done |
+| [EZ-036](EZ-036-windows-shell.md) run commands in PowerShell on Windows | M1 | ez-tools | M | done |
+| [EZ-037](EZ-037-windows-install.md) install and update ez on Windows | M1 | ez | M | done |
+| [EZ-038](EZ-038-windows-server.md) run the background server on Windows | M1 | ez | M | done |
+| [EZ-039](EZ-039-windows-checks.md) pass the checks and release check on Windows | M1 | xtask | M | done |
+| [EZ-040](EZ-040-windows-docs.md) name Windows support in the public docs | M1 | repo | S | ready |

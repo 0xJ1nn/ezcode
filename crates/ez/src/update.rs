@@ -1,7 +1,7 @@
 //! `ez update`: puts the newest release in the place of the running program.
 //!
-//! A release has the tag `v0.2.0` and one file per system, such as `ez-macos-aarch64.tar.gz` or
-//! `ez-linux-x86_64.tar.gz`, with the program `ez` at its top level.
+//! A release has the tag `v0.2.0` and one file per system, such as `ez-macos-aarch64.tar.gz`,
+//! `ez-linux-x86_64.tar.gz` or `ez-windows-x86_64.tar.gz`, with the program at its top level.
 
 use std::env::consts::{ARCH, OS};
 use std::path::{Path, PathBuf};
@@ -18,6 +18,7 @@ use tokio::process::Command;
 const NEWEST: &str = "https://api.github.com/repos/0xJ1nn/ezcode/releases/latest";
 
 /// The tools that print the SHA-256 digest of a file: the first is on macOS, the second on Linux.
+#[cfg(not(windows))]
 const DIGEST_TOOLS: [(&str, &[&str]); 2] = [("shasum", &["-a", "256"]), ("sha256sum", &[])];
 
 /// A release as GitHub describes it.
@@ -110,11 +111,16 @@ async fn install(client: &Client, asset: &Asset, version: &str, work: &Path, pro
         digest_of(&archive).await? == wanted,
         "the file does not match its SHA-256 digest and was deleted"
     );
+    let program_name = if cfg!(windows) { "ez.exe" } else { "ez" };
     let mut tar = Command::new("tar");
-    tar.arg("-xzf").arg(&archive).arg("-C").arg(work).arg("ez");
+    tar.arg("-xzf")
+        .arg(plain(&archive))
+        .arg("-C")
+        .arg(plain(work))
+        .arg(program_name);
     output(&mut tar).await.context("cannot unpack the file")?;
-    let new = work.join("ez");
-    let said = output(Command::new(&new).arg("--version"))
+    let new = work.join(program_name);
+    let said = output(Command::new(plain(&new)).arg("--version"))
         .await
         .context("the new ez does not start on this system")?;
     ensure!(
@@ -122,9 +128,47 @@ async fn install(client: &Client, asset: &Asset, version: &str, work: &Path, pro
         "the file is not ez {version}, it says `{}`",
         said.trim()
     );
-    fs::rename(&new, program)
-        .await
-        .with_context(|| format!("cannot replace {}", program.display()))
+    replace_program(&new, program).await
+}
+
+/// Puts the new program in place. Windows keeps a running program locked, so the old one is renamed first.
+async fn replace_program(new: &Path, program: &Path) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        let parent = program.parent().context("the program is in no folder")?;
+        let old = parent.join(format!(".ez-old-{}", std::process::id()));
+        let _ = fs::remove_file(&old).await;
+        fs::rename(program, &old)
+            .await
+            .with_context(|| format!("cannot move the old program from {}", program.display()))?;
+        if let Err(error) = fs::rename(new, program).await {
+            let _ = fs::rename(&old, program).await;
+            return Err(error).with_context(|| format!("cannot replace {}", program.display()));
+        }
+        let _ = fs::remove_file(&old).await;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        fs::rename(new, program)
+            .await
+            .with_context(|| format!("cannot replace {}", program.display()))
+    }
+}
+
+/// A path without the verbatim prefix Windows adds, for programs that do not understand it.
+#[cfg(windows)]
+fn plain(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) => PathBuf::from(rest),
+        None => path.to_path_buf(),
+    }
+}
+
+#[cfg(not(windows))]
+fn plain(path: &Path) -> PathBuf {
+    path.to_path_buf()
 }
 
 async fn download(client: &Client, address: &str, to: &PathBuf) -> anyhow::Result<()> {
@@ -137,15 +181,34 @@ async fn download(client: &Client, address: &str, to: &PathBuf) -> anyhow::Resul
     Ok(())
 }
 
+#[cfg(not(windows))]
 async fn digest_of(file: &Path) -> anyhow::Result<String> {
     for (tool, args) in DIGEST_TOOLS {
         if let Ok(said) = output(Command::new(tool).args(args).arg(file)).await
             && let Some(digest) = said.split_whitespace().next()
         {
-            return Ok(digest.to_owned());
+            return Ok(digest.to_ascii_lowercase());
         }
     }
     bail!("cannot check the file: neither shasum nor sha256sum works")
+}
+
+#[cfg(windows)]
+async fn digest_of(file: &Path) -> anyhow::Result<String> {
+    let said = output(
+        Command::new("certutil")
+            .args(["-hashfile"])
+            .arg(plain(file))
+            .arg("SHA256"),
+    )
+    .await
+    .context("cannot check the file: certutil did not run")?;
+    let digest = said
+        .lines()
+        .map(|line| line.trim().replace(' ', ""))
+        .find(|line| line.len() == 64 && line.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .context("cannot check the file: certutil gave no SHA-256 digest")?;
+    Ok(digest.to_ascii_lowercase())
 }
 
 /// What a program prints, if it succeeds.
@@ -296,3 +359,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "update_windows_tests.rs"]
+mod windows_tests;

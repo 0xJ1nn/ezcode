@@ -1,7 +1,6 @@
 //! `ez server` and `ez server stop`.
 
 use std::io::{BufReader, ErrorKind, Read};
-use std::os::unix::net::UnixStream;
 
 use anyhow::{Context, Result};
 use ez_tui::kit::tilde;
@@ -10,7 +9,7 @@ use crate::host::SessionStatus;
 use crate::output;
 use crate::server::call::{greet, read};
 use crate::server::wire::Welcome;
-use crate::server::{Hello, Place, Program, WIRE, Wants};
+use crate::server::{Hello, Place, Program, Stream, WIRE, Wants};
 
 const NONE: &str = "the background server is not running; ez starts it automatically";
 const STOP_NONE: &str = "the background server is not running";
@@ -61,7 +60,7 @@ pub(crate) fn stop(place: &Place) -> Result<()> {
 }
 
 /// Reaches the server. None when there is none, which is not the same as one that does not answer.
-fn reach(place: &Place, wants: Wants) -> Result<Option<(Welcome, BufReader<UnixStream>)>> {
+fn reach(place: &Place, wants: Wants) -> Result<Option<(Welcome, BufReader<Stream>)>> {
     let Program { path, stamp } = Program::this()?;
     let hello = Hello {
         wire: WIRE,

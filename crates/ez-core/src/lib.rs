@@ -10,7 +10,11 @@ mod checkpoint_put_back;
 pub mod clock;
 mod command_expansions;
 mod command_here;
+#[cfg(windows)]
+mod command_heredocs;
 mod command_parts;
+#[cfg(windows)]
+mod command_powershell;
 mod command_spellings;
 mod command_words;
 pub mod compact;
