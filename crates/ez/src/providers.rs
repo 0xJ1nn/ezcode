@@ -120,7 +120,7 @@ pub(crate) fn connect(
     env: &Environment,
     key: Option<String>,
 ) -> Result<Connected> {
-    let (address, format) = target(model, configured, catalog)?;
+    let (address, format) = target(&model.provider, configured, catalog)?;
     let mut limits = catalog.limits(model);
     let entry = configured.providers.get(&model.provider);
     let spec = entry.and_then(|provider| provider.models.get(&model.id));
@@ -138,16 +138,23 @@ pub(crate) fn connect(
     }
     let adapter = adapter(&model.provider, address.as_deref(), format, env, key).map_err(|mut error| {
         if let Some(no_key) = error.downcast_mut::<NoKey>() {
-            no_key.variable = KeychainStore::variable(&model.provider, configured.key_env(&model.provider));
+            let listed = catalog
+                .provider(&model.provider)
+                .and_then(|entry| entry.key_env.as_deref());
+            let key_env = configured.key_env(&model.provider).or(listed);
+            no_key.variable = KeychainStore::variable(&model.provider, key_env);
         }
         error
     })?;
     Ok(Connected { adapter, limits })
 }
 
-/// Resolves where a model answers and which format it speaks.
-fn target(model: &ModelId, configured: &Configured, catalog: &Catalog) -> Result<(Option<String>, ApiFormat)> {
-    let provider = model.provider.as_str();
+/// Resolves where a provider answers and which format it speaks.
+pub(crate) fn target(
+    provider: &str,
+    configured: &Configured,
+    catalog: &Catalog,
+) -> Result<(Option<String>, ApiFormat)> {
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");
     }

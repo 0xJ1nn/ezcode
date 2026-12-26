@@ -34,6 +34,12 @@ pub struct ProviderEntry {
     pub address: Option<String>,
     /// The wire format it speaks.
     pub format: ApiFormat,
+    /// The variable its own documentation keeps the key in, when that is not the one its name gives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_env: Option<String>,
+    /// Its page about models and keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docs: Option<String>,
 }
 
 struct Builtin {
@@ -167,7 +173,20 @@ pub fn builtin_providers() -> impl Iterator<Item = ProviderEntry> {
         name: entry.name.to_owned(),
         address: entry.address.map(str::to_owned),
         format: entry.format,
+        key_env: None,
+        docs: None,
     })
+}
+
+/// Whether the list may name this variable for a key. The list comes over the network, so it cannot point at
+/// anything else in the environment, nor at the key of a provider ez knows itself.
+pub(crate) fn key_variable(name: &str) -> bool {
+    let plain = name
+        .bytes()
+        .all(|byte| matches!(byte, b'A'..=b'Z' | b'0'..=b'9' | b'_'));
+    let is_key = name.ends_with("_API_KEY") && name.starts_with(|first: char| first.is_ascii_uppercase());
+    let owner = name.trim_end_matches("_API_KEY").to_ascii_lowercase();
+    plain && is_key && !BUILTIN.iter().any(|entry| entry.id == owner)
 }
 
 /// The API format an npm client library speaks. Unknown libraries use Chat.

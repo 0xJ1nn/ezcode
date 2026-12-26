@@ -1,8 +1,7 @@
-//! Providers that are already known: their models in setup, their address, and a key that waits.
+//! Providers that are already known: their address, and a key that waits.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_core::ProviderConfig;
-use ez_models::{Catalog, ModelEntry};
 use ez_protocol::ModelId;
 use ez_tui::input::handle_key;
 use ez_tui::store::connect::ConnectField;
@@ -39,68 +38,6 @@ fn write(state: &mut AppState, text: &str) {
 
 fn text(state: &mut AppState, width: u16, height: u16) -> String {
     frame::rows(state, width, height).join("\n")
-}
-
-fn entry(provider: &str, id: &str) -> ModelEntry {
-    ModelEntry {
-        provider: provider.to_owned(),
-        id: id.to_owned(),
-        label: id.to_owned(),
-        context_window: 1_000,
-        input_per_million: Some(0.0),
-        output_per_million: Some(0.0),
-        cache_read_per_million: None,
-        cache_write_per_million: None,
-        local: false,
-        supports_tools: true,
-        max_input: None,
-        reads_images: None,
-        max_output: None,
-        thinks: ez_models::Thinks::default(),
-    }
-}
-
-#[test]
-fn a_new_list_of_models_leaves_the_picked_one_picked() {
-    let mut state = fresh(Screen::Home);
-    state.open_setup();
-    state.tab = 1;
-    state.query = "lab/".to_owned();
-    state.selected = 1;
-    // Drawn before the server has answered.
-    text(&mut state, 120, 40);
-    let mut catalog = Catalog::default();
-    catalog.merge(vec![entry("lab", "m-1"), entry("lab", "m-2")]);
-    state.take_catalog(catalog.clone());
-    press(&mut state, KeyCode::Down);
-    catalog.merge(vec![entry("lab", "a-0")]);
-    state.take_catalog(catalog.clone());
-    press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model.id, "m-2");
-
-    state.tab = 1;
-    state.query = "lab/my-own".to_owned();
-    state.selected = 1;
-    state.take_catalog(catalog);
-    press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model.id, "my-own");
-}
-
-#[test]
-fn a_known_provider_can_wait_for_its_key_in_setup() {
-    let mut state = fresh(Screen::Home);
-    let mut catalog = Catalog::default();
-    catalog.merge(vec![entry("lab", "m-1")]);
-    state.catalog = catalog;
-    state
-        .provider_configs
-        .insert("lab".to_owned(), at("https://models.example/v1"));
-    state.open_setup();
-    write(&mut state, "lab");
-    press(&mut state, KeyCode::Enter);
-    assert!(state.connect.is_some());
-    press(&mut state, KeyCode::Enter);
-    assert_eq!((state.tab, state.query.as_str()), (1, "lab/"));
 }
 
 #[test]

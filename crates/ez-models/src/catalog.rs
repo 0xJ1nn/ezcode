@@ -7,9 +7,10 @@ use std::sync::Arc;
 use ez_protocol::{ImageType, ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
+use crate::catalog_refresh::{read_saved, written_at};
 use crate::effort::Thinks;
 use crate::provider::{Limits, compact_at};
-use crate::providers::{ProviderEntry, builtin_providers, trusted_address};
+use crate::providers::{ProviderEntry, builtin_providers, key_variable, trusted_address};
 
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -50,6 +51,9 @@ pub struct ModelEntry {
     /// What can be chosen about its thinking.
     #[serde(default)]
     pub thinks: Thinks,
+    /// When it came out, as `2026-12-14`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released: Option<String>,
 }
 
 impl ModelEntry {
@@ -125,6 +129,9 @@ pub fn switch_model(current: &ModelId, next: &ModelId, cached_tokens: u64) -> Sw
 pub(crate) struct SavedCatalog {
     pub(crate) models: Vec<ModelEntry>,
     pub(crate) providers: Vec<ProviderEntry>,
+    /// What upstream calls this version of the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) etag: Option<String>,
 }
 
 /// Locally cached model catalog with built-in providers and override merging.
@@ -138,6 +145,10 @@ pub struct Catalog {
     pub(crate) configured: Arc<BTreeSet<String>>,
     /// Whether the list itself is here, read from the saved copy or fetched.
     pub(crate) is_listed: bool,
+    /// What upstream calls the version of the list that is here.
+    pub(crate) etag: Option<String>,
+    /// When upstream last said what is in the list, in seconds since 1970.
+    pub checked_at: Option<u64>,
 }
 
 impl Catalog {
@@ -145,12 +156,10 @@ impl Catalog {
     pub fn load(cache_path: Option<&Path>, overrides_path: Option<&Path>) -> Self {
         let mut catalog = Self::builtin();
         if let Some(path) = cache_path
-            && let Ok(text) = std::fs::read_to_string(path)
-            && let Ok(saved) = serde_json::from_str::<SavedCatalog>(&text)
+            && let Some(saved) = read_saved(path)
         {
-            catalog.merge(saved.models);
-            catalog.merge_providers(saved.providers);
-            catalog.is_listed = true;
+            catalog.replace_list(saved);
+            catalog.checked_at = written_at(path);
         }
         if let Some(path) = cache_path {
             catalog.load_local(path);
@@ -171,7 +180,24 @@ impl Catalog {
             providers: Arc::new(providers),
             configured: Arc::new(BTreeSet::new()),
             is_listed: false,
+            etag: None,
+            checked_at: None,
         }
+    }
+
+    /// Puts a new list in place of the old one, so what upstream dropped is gone here too. The models that servers
+    /// of the user named stay.
+    pub(crate) fn replace_list(&mut self, saved: SavedCatalog) {
+        let own: Vec<ModelEntry> = self.local_models().cloned().collect();
+        self.entries = Arc::default();
+        self.merge(saved.models);
+        let missing = |entry: &ModelEntry| self.get(&entry.model_id()).is_none();
+        let own = own.into_iter().filter(missing).collect();
+        self.merge(own);
+        self.providers = Self::builtin().providers;
+        self.merge_providers(saved.providers);
+        self.is_listed = true;
+        self.etag = saved.etag;
     }
 
     /// Merges a JSON array of `ModelEntry` records, or a saved catalog, into the catalog.
@@ -192,15 +218,20 @@ impl Catalog {
         }
     }
 
-    /// Adds providers from the list, keeping the built-in table and trusted addresses only.
+    /// Adds providers from the list. A built-in one keeps what ez knows about it and only gets its page.
     pub fn merge_providers(&mut self, list: Vec<ProviderEntry>) {
         let builtin: BTreeSet<String> = builtin_providers().map(|entry| entry.id).collect();
         let providers = Arc::make_mut(&mut self.providers);
         for mut entry in list {
+            entry.docs = entry.docs.as_deref().and_then(trusted_address);
             if builtin.contains(&entry.id) {
+                if let Some(known) = providers.get_mut(&entry.id) {
+                    known.docs = entry.docs;
+                }
                 continue;
             }
             entry.address = entry.address.as_deref().and_then(trusted_address);
+            entry.key_env = entry.key_env.filter(|name| key_variable(name));
             providers.insert(entry.id.clone(), entry);
         }
     }
@@ -208,6 +239,13 @@ impl Catalog {
     /// Looks up one provider by id.
     pub fn provider(&self, id: &str) -> Option<&ProviderEntry> {
         self.providers.get(id)
+    }
+
+    /// The models of one provider, by id.
+    pub fn models_of(&self, provider: &str) -> impl Iterator<Item = &ModelEntry> {
+        // `0` comes right after `/`, so this is every name that starts with the provider and a slash.
+        let names = format!("{provider}/")..format!("{provider}0");
+        self.entries.range(names).map(|(_, entry)| entry)
     }
 
     /// Looks up one model by `ModelId`.

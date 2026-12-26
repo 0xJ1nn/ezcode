@@ -1,24 +1,24 @@
- ›ez setup     ● Provider ● Model ○ Look ○ Permissions ○ Motion ○ Ready  2 of 6 
+ ›ez setup          ✓ Look  ✓ Provider  ✓ Model  ● Permissions  ○ Ready  4 of 5 
                                                                                 
+   What may ez do on its own?                                                   
                                                                                 
+   New sessions start this way. shift+tab changes it while you work.            
                                                                                 
-    Which models?                                                               
+   ○ Ask     asks before every change and command                               
                                                                                 
-    Search by provider/model, or pick later: your first message then asks.      
-    You can switch at any time, also in the middle of a session.                
+ › ● Build   edits freely, asks to leave the sandbox                            
                                                                                 
-      lab-1/▌                                     1 found                       
-                                                                                
-     Pick later                                                                 
-   › lab-1/swift-9                                                              
-                                                                                
-                                                                                
+   ○ Auto    no questions, sandboxed and checked                                
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
-     ⏎ next ›     esc  back                                                     
                                                                                 
-  ⏎  next   esc  back   ↑↓  choose                                       ? help 
+                                                                                
+                                                                                
+                                                                                
+    ⏎ next    esc  back   tab  skip                                             
+                                                                                
+  ↑↓  choose   ⏎  next   esc  back                                       ? help 

@@ -2,16 +2,12 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::Setting;
-use ez_models::Catalog;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
-use crate::input::connect::{advance_provider, open_login_selected};
-use crate::modes::{self, MODES};
+use crate::input::connect::open_login_selected;
 use crate::preferences::PREFERENCES;
-use crate::screens::models::picker_rows;
-use crate::screens::onboarding::{LOOKS, MOTIONS, Step};
-use crate::store::connect::ProviderList;
+use crate::store::picks::PickRow;
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
 use crate::styles::ELEMENTS;
 
@@ -40,6 +36,10 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             true
         }
         (Screen::Models, KeyCode::Tab) => true,
+        (Screen::Onboarding, KeyCode::Tab) => {
+            state.skip_step();
+            true
+        }
         (Screen::Models, KeyCode::Enter) => {
             activate_model_selection(state);
             true
@@ -62,59 +62,6 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
         }
         _ => false,
     }
-}
-
-/// Takes what is picked in a step of setup, and goes on to the next one.
-pub fn advance_onboarding(state: &mut AppState) {
-    match Step::at(state.tab) {
-        Step::Provider => return advance_provider(state),
-        Step::Look => state.look = LOOKS[state.selected % LOOKS.len()],
-        Step::Model => {
-            let rows = picker_rows(state);
-            let index = state.selected.min(rows.len());
-            if index > 0
-                && let Some(model) = rows.get(index - 1).and_then(|row| row.model.clone())
-            {
-                apply_model_switch(state, model);
-            }
-        }
-        Step::Permissions => {
-            state.view.mode = MODES[state.selected % MODES.len()].mode;
-            state.default_mode = state.view.mode;
-        }
-        Step::Motion => state.motion = MOTIONS[state.selected % MOTIONS.len()],
-        Step::Ready => {
-            state.onboarded = true;
-            state.push_action(UiAction::Save(vec![
-                Setting::Look(state.look),
-                Setting::Model(state.view.model.clone()),
-                Setting::Mode(state.view.mode),
-                Setting::Motion(state.motion),
-                Setting::Onboarded(true),
-            ]));
-            let target = state.setup_return.take().unwrap_or(Screen::Home);
-            state.return_to(target);
-            state.selected = 0;
-            state.query.clear();
-            return;
-        }
-    }
-    open_setup_step(state, state.tab + 1);
-}
-
-/// Opens a step of setup with the present choice picked, so Enter all the way through changes nothing.
-pub fn open_setup_step(state: &mut AppState, step: usize) {
-    state.query.clear();
-    state.tab = step.min(Step::ALL.len() - 1);
-    state.selected = match Step::at(state.tab) {
-        Step::Provider => 0,
-        Step::Look => LOOKS.iter().position(|look| *look == state.look).unwrap_or(0),
-        // Enter all the way through setup changes nothing: the step rests on "Pick later".
-        Step::Model => 0,
-        Step::Permissions => modes::index_of(state.default_mode),
-        Step::Motion => MOTIONS.iter().position(|motion| *motion == state.motion).unwrap_or(0),
-        Step::Ready => 0,
-    };
 }
 
 /// The saved sessions that fit what is written in the search field, by their place in the list.
@@ -184,71 +131,42 @@ fn save_setting(state: &mut AppState, setting: Setting) {
 /// Picks the first row that fits the search in a list with one.
 pub(crate) fn pick_first_found(state: &mut AppState) {
     if state.screen == Screen::Login {
-        state.pick_provider_row(ProviderList::Login);
-        return;
-    }
-    if state.screen == Screen::Onboarding && Step::at(state.tab) == Step::Provider {
-        state.pick_provider_row(ProviderList::Setup);
-        return;
-    }
-    let before = match state.screen {
-        Screen::Models => 0,
-        // "Pick later" stands above the models.
-        Screen::Onboarding if Step::at(state.tab) == Step::Model => 1,
-        _ => return,
-    };
-    if state.query.trim().is_empty() {
-        state.selected = 0;
-        return;
-    }
-    let written = state.query.trim().to_lowercase();
-    let found = state.models_found();
-    let same = found
-        .iter()
-        .position(|entry| format!("{}/{}", entry.provider, entry.id).to_lowercase() == written);
-    state.selected = before + same.unwrap_or(0);
-}
-
-impl AppState {
-    /// Takes the newest list of models. In setup the picked model stays picked, wherever it is now.
-    pub fn take_catalog(&mut self, catalog: Catalog) {
-        let picking = self.screen == Screen::Onboarding && Step::at(self.tab) == Step::Model;
-        let rows = if picking { picker_rows(self) } else { Vec::new() };
-        // "Pick later" stands above the models.
-        let picked = self
-            .selected
-            .checked_sub(1)
-            .and_then(|at| rows.get(at))
-            .and_then(|row| row.model.clone());
-        self.catalog = catalog;
-        self.keep_own_model();
-        let Some(picked) = picked else {
-            // Nothing could be picked from an empty list, so "Pick later" was nobody's choice.
-            if picking && rows.is_empty() && !self.query.trim().is_empty() {
-                pick_first_found(self);
-            }
-            return;
-        };
-        let now = picker_rows(self)
-            .iter()
-            .position(|row| row.model.as_ref() == Some(&picked));
-        match now {
-            Some(at) => self.selected = at + 1,
-            None => pick_first_found(self),
-        }
+        state.pick_provider_row();
+    } else if matches!(state.screen, Screen::Models | Screen::Onboarding) {
+        state.pick_first();
     }
 }
 
+/// Opens the picked provider in the model picker, or uses the picked model.
 pub(super) fn activate_model_selection(state: &mut AppState) {
-    let picked = picker_rows(state).get(state.selected).and_then(|row| row.model.clone());
-    if let Some(model) = picked {
-        apply_model_switch(state, model);
-        state.query.clear();
-        state.open_screen(Screen::Session);
+    match state.picked_row() {
+        Some(PickRow::Model(model) | PickRow::Written(model)) => {
+            apply_model_switch(state, model);
+            state.go_back();
+        }
+        Some(PickRow::Provider(name)) if state.connected().contains(&name) || state.takes_no_key(&name) => {
+            state.pick_models_of(&name);
+        }
+        Some(PickRow::Provider(name)) => {
+            state.open_screen(Screen::Login);
+            state.pick.connecting = true;
+            state.open_provider_form(&name);
+        }
+        Some(PickRow::NewServer) => {
+            state.open_screen(Screen::Login);
+            state.pick.connecting = true;
+            state.open_new_server();
+        }
+        Some(PickRow::All) => {
+            state.open_screen(Screen::Login);
+            state.selected = 0;
+        }
+        None => {}
     }
 }
 
-fn apply_model_switch(state: &mut AppState, next: ModelId) {
+/// Uses a model from now on.
+pub(crate) fn apply_model_switch(state: &mut AppState, next: ModelId) {
     if next == state.view.model {
         return;
     }

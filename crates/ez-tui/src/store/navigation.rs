@@ -46,6 +46,12 @@ impl AppState {
         let target = self.back.pop().unwrap_or(Screen::Session);
         self.query.clear();
         self.show(target);
+        // What was picked meanwhile was a row of another list.
+        if target == Screen::Models {
+            self.pick_first();
+        } else if target == Screen::Onboarding {
+            self.resume_setup();
+        }
     }
 
     /// Shows a screen returned to by setup, without adding to the way back.
@@ -62,6 +68,7 @@ impl AppState {
             self.query.clear();
         }
         if screen != Screen::Login {
+            self.pick.connecting = false;
             self.forget_typed_key();
         }
         self.screen = screen;

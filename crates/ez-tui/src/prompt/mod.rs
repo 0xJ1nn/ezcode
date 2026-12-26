@@ -164,7 +164,7 @@ fn placeholder(state: &AppState, home: bool) -> &'static str {
     let needs = state.view.pending_approval.is_some() || state.view.member_state == MemberState::NeedsYou;
     if needs {
         "y then enter to allow, or type to reply"
-    } else if home && !state.sessions.is_empty() {
+    } else if home && state.home_rows > 0 {
         "ask for anything, or press enter to resume the first session"
     } else if state.view.member_state == MemberState::Idle {
         "ask for anything"

@@ -1,0 +1,24 @@
+ ›ez setup          ✓ Look  ● Provider  ○ Model  ○ Permissions  ○ Ready  2 of 5 
+                                                                                
+   Connect a provider                                                           
+                                                                                
+   ez looked for keys and local servers first. Pick one, or add a key.          
+                                                                                
+   ready on this computer                                                       
+ › ✓ OpenCode Go        key found in OPENCODE_API_KEY              14 models    
+   ✓ OpenDesign Cloud   key saved                                   3 models    
+   ✓ Ollama             running, no key needed                      4 models    
+                                                                                
+   add a key                                                                    
+   ○ Anthropic          Claude                                                  
+   ○ OpenAI             GPT                                                     
+   ○ Google             Gemini                                                  
+   ○ OpenRouter         every maker, one key                                    
+   ○ DeepSeek                                                                   
+   or                                                                           
+   ○ Another server     any address that speaks the OpenAI format               
+   ○ All 21 providers   or type to search                                       
+                                                                                
+    ⏎ next    esc  back   tab  skip                                             
+                                                                                
+  ↑↓  choose   ⏎  next   esc  back                                       ? help 

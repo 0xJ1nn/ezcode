@@ -2,7 +2,7 @@
 
 pub mod actions;
 mod answers;
-mod connect;
+pub(crate) mod connect;
 mod diff;
 mod find;
 mod keys;
@@ -19,7 +19,7 @@ pub use pointer::handle_mouse;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::commands::{CommandId, find_slash};
-use crate::input::actions::{advance_onboarding, handle_screen_key, handle_session_alt, pick_first_found};
+use crate::input::actions::{handle_screen_key, handle_session_alt, pick_first_found};
 use crate::input::connect::handle_connect_key;
 use crate::input::find::handle_find_key;
 use crate::input::leaving::{handle_escape, handle_quit_key};
@@ -30,10 +30,6 @@ use crate::store::{AppState, Screen, Send, SessionAction};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
-    if state.screen == Screen::Intro {
-        state.open_setup();
-        return;
-    }
     if state.screen == Screen::Quit {
         handle_quit_key(state, key);
         return;
@@ -245,6 +241,7 @@ fn handle_up(state: &mut AppState) {
         }
     }
     state.selected = state.selected.saturating_sub(1);
+    state.pick.moved = true;
     clamp_home_selection(state);
 }
 
@@ -259,6 +256,7 @@ fn handle_down(state: &mut AppState) {
         }
     }
     state.selected = state.selected.saturating_add(1);
+    state.pick.moved = true;
     clamp_home_selection(state);
 }
 
@@ -269,7 +267,7 @@ fn is_prompt_key(code: KeyCode) -> bool {
 }
 
 pub(super) fn prompt_screen(screen: Screen) -> bool {
-    matches!(screen, Screen::Session | Screen::Home | Screen::QuickStart)
+    matches!(screen, Screen::Session | Screen::Home)
 }
 
 pub(super) fn handle_enter(state: &mut AppState, how: Send) {
@@ -281,14 +279,11 @@ pub(super) fn handle_enter(state: &mut AppState, how: Send) {
         return;
     }
     if state.screen == Screen::Onboarding {
-        advance_onboarding(state);
+        state.advance_setup();
         return;
     }
     if !prompt_screen(state.screen) {
         return;
-    }
-    if state.screen == Screen::QuickStart {
-        state.leave_quick_start();
     }
     if let Some(cmd) = slash::selected(state) {
         let (name, command) = (cmd.name.to_owned(), cmd.command);

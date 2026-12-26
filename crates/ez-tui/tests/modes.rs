@@ -178,6 +178,7 @@ fn effort_on_a_toggle_only_model_goes_between_off_and_the_default() {
             can_stop: true,
             budget: false,
         },
+        released: None,
     }]);
     state.effort = ez_models::Effort::Off;
     state.run_command(ez_tui::commands::CommandId::Effort);

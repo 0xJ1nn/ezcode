@@ -1,0 +1,36 @@
+  ›ez   ~/checkout                                                                                                      
+                                                                                                                        
+                                                                                                                        
+                                                                               +++++                                    
+                                                      ++++                +###########++                                
+                                              =***#%#######*+=            +##%#%###*++==-                               
+                  ╭─ model ────────────────────────────────────────────────────────────── esc close ─╮                  
+                  │                                                                                  │                  
+                  │   ▌deepseek flash▏                                                     5 found   │                  
+                  │                                                                                  │                  
+                  │   OpenCode Go                                                                    │                  
+                  │ ›   deepseek-v4.1-flash                                                 in use   │                  
+                  │     deepseek-v4.1-flash-fast                                                     │                  
+                  │                                                                                  │                  
+                  │   OpenDesign Cloud                                                               │                  
+                  │     deepseek-v4-flash                                                            │                  
+                  │     deepseek-v4.1-flash                                                          │                  
+                  │     deepseek-v4.1-flash-eco                                                      │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │                                                                                  │                  
+                  │  ⏎ use   esc clear                                                               │                  
+            ╭─────╰────────────────────────────────────────────────────────────── updated 2 min ago ─╯─────╮            
+            │ ez › ▌ask for anything                                                                       │            
+            ╰─ Build · DeepSeek V4.1 Flash ────────────────────────────────────────────────────────────────╯            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                    / commands   ? help 

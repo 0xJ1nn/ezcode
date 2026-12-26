@@ -12,12 +12,14 @@ mod drawn;
 mod find;
 pub mod header;
 pub mod help;
+pub mod home;
 pub mod home_column;
-pub mod home_intro;
 mod inspector;
 pub mod login;
 pub mod models;
+mod object;
 pub mod onboarding;
+mod pick_list;
 mod queue_dock;
 pub mod quit;
 pub mod recap;
@@ -26,6 +28,8 @@ mod scroll_page;
 pub mod session;
 mod session_rows;
 pub mod settings;
+mod setup_key;
+mod setup_steps;
 pub mod tools;
 pub mod transcript_approval;
 mod transcript_items;
@@ -54,7 +58,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     if area.is_empty() {
         return;
     }
-    let pal = Palette::for_look(state.look);
+    let pal = Palette::for_look(state.look_shown());
     fill(buf, area, pal.canvas());
     if !fits(area, state.screen) {
         put_str(
@@ -67,10 +71,8 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
         );
     } else {
         match state.screen {
-            Screen::Intro => home_intro::draw_intro(buf, area, state, pal),
-            Screen::QuickStart => home_intro::draw_quickstart(buf, area, state, pal),
             Screen::Onboarding => onboarding::draw_onboarding(buf, area, state, pal),
-            Screen::Home => home_intro::draw_home(buf, area, state, pal),
+            Screen::Home => home::draw_home(buf, area, state, pal),
             Screen::Session => session::draw_session(buf, area, state, pal),
             Screen::Palette => dialogs::draw_palette(buf, area, state, pal),
             Screen::Models => models::draw_models(buf, area, state, pal),

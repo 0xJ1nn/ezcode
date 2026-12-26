@@ -67,7 +67,7 @@ pub(crate) async fn configured_models(cfg: &Config, env: &Environment, wanting: 
     for (provider, address) in server_entries(cfg) {
         // The keychain is not opened for a key that may not be sent.
         let key = if wanting.contains(&provider) && key_allowed(&address) {
-            find_key(&provider, &configured, env).await
+            find_key(&provider, &configured, None, env).await
         } else {
             None
         };

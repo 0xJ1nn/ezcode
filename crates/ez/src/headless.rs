@@ -64,6 +64,9 @@ pub(crate) struct Request<'a> {
 
 const CATALOG_WAIT: Duration = Duration::from_secs(5);
 
+/// A script needs the limits of one model, which seldom change, so it does not wait for upstream every time.
+const CATALOG_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
+
 mod signals;
 
 use signals::start_watcher;
@@ -195,10 +198,12 @@ async fn connect_model(
 ) -> Option<Result<Connected>> {
     // The key can wait for the user to open the keychain.
     let found = async {
-        (
-            catalog_for(cfg, model).await,
-            find_key(&model.provider, configured, env).await,
-        )
+        let catalog = catalog_for(cfg, model).await;
+        let listed = catalog
+            .provider(&model.provider)
+            .and_then(|entry| entry.key_env.as_deref());
+        let key = find_key(&model.provider, configured, listed, env).await;
+        (catalog, key)
     };
     tokio::select! {
         found = found => {
@@ -260,7 +265,7 @@ async fn finish_headless(mut session: Session, end: TurnEnd, finish: Finish<'_>)
 async fn catalog_for(cfg: &Config, model: &ModelId) -> Catalog {
     let cache = default_catalog_cache_path();
     let mut catalog = Catalog::load(cache.as_deref(), None);
-    let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref())).await;
+    let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref(), CATALOG_KEEP)).await;
     if local_address(&model.provider).is_some() {
         catalog.set_local(models_here(cfg).await, cache.as_deref());
     }

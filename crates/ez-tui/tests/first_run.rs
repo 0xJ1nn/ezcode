@@ -1,7 +1,7 @@
 //! The first run chooses nothing for the user and loses nothing they wrote.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Look, Motion, PermissionMode, Setting};
+use ez_core::Setting;
 use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::commands::filter_commands;
@@ -16,7 +16,7 @@ fn fresh() -> AppState {
         provider: String::new(),
         id: String::new(),
     };
-    let mut state = AppState::new(Screen::QuickStart, "~/checkout", none);
+    let mut state = AppState::new(Screen::Home, "~/checkout", none);
     state.view.id = "s-1".to_owned();
     state
 }
@@ -65,17 +65,16 @@ fn entry(id: &str) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
+        released: None,
     }
 }
 
 #[test]
 fn the_first_message_asks_for_a_model_and_waits_for_it() {
     let mut state = fresh();
-    shots::snapshot_screen("quick_start", &mut state, 120, 40);
     write(&mut state, "add billing webhooks");
     press(&mut state, KeyCode::Enter);
-    let onboarded = UiAction::Save(vec![Setting::Onboarded(true)]);
-    assert_eq!(state.pending_actions, [onboarded, UiAction::RerunDoctor]);
+    assert_eq!(state.pending_actions, [UiAction::RerunDoctor]);
     assert_eq!(
         (state.screen, state.view.input.as_str()),
         (Screen::Models, "add billing webhooks")
@@ -83,12 +82,13 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
 
     state.own_model = Some(entry("swift-9"));
     state.catalog.merge(vec![entry("swift-9")]);
+    let key = ("models".to_owned(), "acme".to_owned(), "pass", "configured".to_owned());
+    state.checked(vec![key]);
     write(&mut state, "acme swi");
-    shots::snapshot_screen("models_search", &mut state, 120, 40);
     press(&mut state, KeyCode::Enter);
     let picked = entry("swift-9").model_id();
     assert_eq!(
-        state.pending_actions[2],
+        state.pending_actions[1],
         UiAction::Save(vec![Setting::Model(picked.clone())])
     );
     press(&mut state, KeyCode::Enter);
@@ -97,50 +97,6 @@ fn the_first_message_asks_for_a_model_and_waits_for_it() {
         state.pending_actions.last(),
         Some(&UiAction::Session("s-1".to_owned(), sent))
     );
-}
-
-#[test]
-fn every_model_in_a_long_list_can_be_reached_and_clicked() {
-    let mut state = fresh();
-    state.own_model = Some(entry("m000"));
-    for n in 0..200 {
-        let id = format!("m{n:03}");
-        state.catalog.merge(vec![entry(&id)]);
-    }
-    state.screen = Screen::Models;
-    write(&mut state, "acme");
-    for _ in 0..500 {
-        press(&mut state, KeyCode::Down);
-    }
-    let end = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(end.contains("200 found") && end.contains("m199"), "{end}");
-    click(&mut state, "models:row:196");
-    assert_eq!(state.selected, 196);
-    click(&mut state, "models:row:196");
-    assert_eq!(state.view.model.id, "m196");
-}
-
-#[test]
-fn the_model_list_is_alphabetical_and_keys_do_not_reorder_it() {
-    let mut state = fresh();
-    let from = |provider: &str| ModelEntry {
-        provider: provider.to_owned(),
-        ..entry("swift-9")
-    };
-    state
-        .catalog
-        .merge(["acme", "bedrock", "mistral", "openai"].map(from).to_vec());
-    state.query = "swift".to_owned();
-    let listed = |state: &AppState| {
-        let found = state.models_found();
-        found.iter().map(|entry| entry.provider.clone()).collect::<Vec<_>>()
-    };
-    assert_eq!(listed(&state), ["acme", "bedrock", "mistral", "openai"]);
-    let key = ("models".to_owned(), "mistral".to_owned(), "pass", String::new());
-    (state.screen, state.tab, state.selected) = (Screen::Models, 0, 2);
-    state.checked(vec![key]);
-    assert_eq!(listed(&state), ["acme", "bedrock", "mistral", "openai"]);
-    assert_eq!(state.selected, 2, "the picked model stays picked");
 }
 
 #[test]
@@ -166,18 +122,11 @@ fn a_long_error_is_shown_to_its_end() {
 }
 
 #[test]
-fn the_quick_starts_buttons_do_what_they_say() {
-    let mut state = fresh();
-    click(&mut state, "key:setup");
-    assert_eq!(state.screen, Screen::Onboarding);
-    press(&mut state, KeyCode::Enter);
-    let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("› Pick later"), "{step}");
-
+fn a_typed_setup_opens_it() {
     let mut state = fresh();
     write(&mut state, "/setup");
     press(&mut state, KeyCode::Enter);
-    assert_eq!(state.screen, Screen::Onboarding);
+    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 0));
 }
 
 #[test]
@@ -249,48 +198,6 @@ fn buttons_do_what_their_keys_do_and_a_session_is_deleted_only_when_asked_twice(
 }
 
 #[test]
-fn setup_changes_nothing_when_enter_goes_through_it_and_escape_goes_back() {
-    let mut state = fresh();
-    state.look = Look::Paper;
-    state.default_mode = PermissionMode::Build;
-    state.motion = Motion::Calm;
-    state.open_setup();
-    press(&mut state, KeyCode::Enter);
-    press(&mut state, KeyCode::Enter);
-    shots::snapshot_screen("setup_look", &mut state, 120, 40);
-    shots::snapshot_screen("setup_look", &mut state, 80, 24);
-    press(&mut state, KeyCode::Enter);
-    assert_eq!(
-        (state.tab, state.selected),
-        (3, 1),
-        "Build is picked in the fourth step"
-    );
-    shots::snapshot_screen("setup_permissions", &mut state, 120, 40);
-    press(&mut state, KeyCode::Esc);
-    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 2));
-    for _ in 0..4 {
-        press(&mut state, KeyCode::Enter);
-    }
-    assert_eq!(
-        (state.screen, state.look, state.motion),
-        (Screen::QuickStart, Look::Paper, Motion::Calm)
-    );
-    assert_eq!(state.default_mode, PermissionMode::Build);
-
-    state.open_screen(Screen::Home);
-    state.open_setup();
-    press(&mut state, KeyCode::Enter);
-    press(&mut state, KeyCode::Enter);
-    click(&mut state, "setup:2");
-    click(&mut state, "key:next");
-    assert_eq!((state.look, state.tab), (Look::Mono, 3));
-    for _ in 0..4 {
-        press(&mut state, KeyCode::Esc);
-    }
-    assert_eq!(state.screen, Screen::Home);
-}
-
-#[test]
 fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
     let mut state = fresh();
     state.screen = Screen::Palette;
@@ -308,35 +215,6 @@ fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
     write(&mut state, "usage");
     click(&mut state, "command:0");
     assert_eq!(state.screen, Screen::Usage);
-}
-
-#[test]
-fn setup_lists_models_with_search_and_pick_later_first() {
-    let mut state = fresh();
-    click(&mut state, "key:setup");
-    press(&mut state, KeyCode::Enter);
-    press(&mut state, KeyCode::Up);
-    let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("› Pick later"), "{step}");
-    assert!(step.contains("0 found"), "{step}");
-    press(&mut state, KeyCode::Enter);
-    assert_eq!((state.tab, state.view.model.id.as_str()), (2, ""), "Pick later goes on");
-    let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(!step.contains("no local models"), "{step}");
-    press(&mut state, KeyCode::Esc);
-    assert_eq!(state.tab, 1);
-
-    let installed = ModelEntry {
-        provider: "lmstudio".to_owned(),
-        local: true,
-        ..entry("qwen3")
-    };
-    state.catalog.set_local(vec![installed.clone()], None);
-    write(&mut state, "lmstudio/qwen3");
-    let step = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(step.contains("lmstudio/qwen3"), "{step}");
-    press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model, installed.model_id());
 }
 
 #[test]

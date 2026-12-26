@@ -1,14 +1,14 @@
-//! Connecting a provider: the list, the form, its refusals, and the model step after it.
+//! Connecting a provider: the list, the form, and its refusals.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::{Config, Setting};
-use ez_models::ModelEntry;
 use ez_protocol::ModelId;
 use ez_tui::input::handle_key;
 use ez_tui::store::connect::ConnectField;
 use ez_tui::store::{AppState, Screen, UiAction};
 
 mod frame;
+mod providers;
 mod shots;
 
 fn fresh(screen: Screen) -> AppState {
@@ -33,25 +33,6 @@ fn write(state: &mut AppState, text: &str) {
 
 fn text(state: &mut AppState, width: u16, height: u16) -> String {
     frame::rows(state, width, height).join("\n")
-}
-
-fn entry(provider: &str, id: &str) -> ModelEntry {
-    ModelEntry {
-        provider: provider.to_owned(),
-        id: id.to_owned(),
-        label: id.to_owned(),
-        context_window: 1_000,
-        input_per_million: Some(0.0),
-        output_per_million: Some(0.0),
-        cache_read_per_million: None,
-        cache_write_per_million: None,
-        local: false,
-        supports_tools: true,
-        max_input: None,
-        reads_images: None,
-        max_output: None,
-        thinks: ez_models::Thinks::default(),
-    }
 }
 
 fn no_key_in_frame(state: &mut AppState, key: &str) {
@@ -94,46 +75,6 @@ fn the_login_list_is_alphabetical_searchable_and_says_which_keys_exist() {
     let screen = text(&mut state, 120, 40);
     assert!(screen.contains("No address known"), "{screen}");
     assert!(screen.contains("system's keychain"), "{screen}");
-}
-
-#[test]
-fn first_run_asks_at_setup_and_skipping_goes_to_quick_start_for_good() {
-    let mut state = fresh(Screen::Intro);
-    press(&mut state, KeyCode::Char(' '));
-    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 0));
-    let screen = text(&mut state, 120, 40);
-    assert!(screen.contains("› Later"), "{screen}");
-    assert!(screen.contains("another server…"), "{screen}");
-    press(&mut state, KeyCode::Esc);
-    assert_eq!(state.screen, Screen::QuickStart);
-    assert!(state.onboarded);
-    assert_eq!(state.pending_actions, [UiAction::Save(vec![Setting::Onboarded(true)])]);
-    press(&mut state, KeyCode::Char('x'));
-    assert_eq!(state.screen, Screen::QuickStart);
-}
-
-#[test]
-fn setup_enter_through_later_changes_nothing() {
-    let mut state = fresh(Screen::Home);
-    state.open_setup();
-    let screen = text(&mut state, 120, 40);
-    assert!(screen.contains("› Later"), "{screen}");
-    for _ in 0..6 {
-        press(&mut state, KeyCode::Enter);
-    }
-    assert_eq!(state.screen, Screen::Home);
-    assert!(state.onboarded);
-    let provider_changes = state
-        .pending_actions
-        .iter()
-        .any(|action| matches!(action, UiAction::Save(settings) if settings.iter().any(|s| matches!(s, Setting::ProviderBaseUrl { .. }))));
-    assert!(!provider_changes);
-    assert!(
-        !state
-            .pending_actions
-            .iter()
-            .any(|action| matches!(action, UiAction::SaveKey { .. }))
-    );
 }
 
 #[test]
@@ -332,32 +273,6 @@ fn a_listed_provider_with_a_key_keeps_the_key_out_of_every_frame() {
 }
 
 #[test]
-fn after_connecting_a_provider_setup_opens_models_searching_for_it() {
-    let mut state = fresh(Screen::Home);
-    state.open_setup();
-    press(&mut state, KeyCode::Down);
-    press(&mut state, KeyCode::Enter);
-    write(&mut state, "lab-1");
-    press(&mut state, KeyCode::Enter);
-    write(&mut state, "https://models.example/v1");
-    press(&mut state, KeyCode::Enter);
-    write(&mut state, "sk-live-9");
-    press(&mut state, KeyCode::Enter);
-    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 1));
-    assert_eq!(state.query, "lab-1/");
-    state.catalog.merge(vec![entry("lab-1", "swift-9")]);
-    state.selected = 1;
-    let screen = text(&mut state, 120, 40);
-    assert!(screen.contains("lab-1/swift-9"), "{screen}");
-    shots::snapshot_screen("connect_model", &mut state, 120, 40);
-    shots::snapshot_screen("connect_model", &mut state, 80, 24);
-    press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model.provider, "lab-1");
-    assert_eq!(state.view.model.id, "swift-9");
-    assert_eq!(state.tab, 2);
-}
-
-#[test]
 fn a_missing_key_opens_its_form_and_an_unknown_address_opens_address_first() {
     let mut state = fresh(Screen::Session);
     state.needs_key("s-1".to_owned(), "anthropic", "No API key".to_owned());
@@ -390,4 +305,17 @@ fn a_missing_key_opens_its_form_and_an_unknown_address_opens_address_first() {
         action,
         UiAction::SaveKey { provider, key } if provider == "mylab" && key == "sk-key"
     )));
+}
+
+#[test]
+fn a_longer_list_of_providers_leaves_the_picked_one_picked() {
+    let mut state = fresh(Screen::Login);
+    let place = state.providers().iter().position(|(name, _)| name == "mistral");
+    state.selected = place.unwrap_or_default() + 1;
+    let mut longer = state.catalog.clone();
+    longer.merge(vec![providers::entry("acme", "m")]);
+    state.take_catalog(longer);
+    press(&mut state, KeyCode::Enter);
+    let opened = state.connect.as_ref().and_then(|form| form.provider.clone());
+    assert_eq!(opened.as_deref(), Some("mistral"));
 }

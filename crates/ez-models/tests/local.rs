@@ -102,6 +102,7 @@ fn model(provider: &str, id: &str, context_window: u64) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: Default::default(),
+        released: None,
     }
 }
 
@@ -176,7 +177,7 @@ fn a_server_that_does_not_run_has_no_models() -> Fallible {
 fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
     let folder: PathBuf = std::env::temp_dir().join(format!("ez-local-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-4.json");
+    let cache = folder.join("catalog-5.json");
     // An older version of ez kept models of LM Studio here that nobody had installed.
     let mut stale = listed("lmstudio", &serve(lm_studio)?)?;
     stale.truncate(1);
@@ -247,7 +248,7 @@ fn configured_local_servers_are_asked_natively_only() -> Fallible {
 fn configured_models_survive_a_list_refresh_and_the_local_cache() -> Fallible {
     let folder: PathBuf = std::env::temp_dir().join(format!("ez-configured-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let cache = folder.join("catalog-4.json");
+    let cache = folder.join("catalog-5.json");
     let mut catalog = Catalog::builtin();
     let listed = r#"{"openai":{"models":{"gpt-known":{"name":"Known","limit":{"context":8192},"cost":{"input":2.0,"output":10.0}}}}}"#;
     catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());

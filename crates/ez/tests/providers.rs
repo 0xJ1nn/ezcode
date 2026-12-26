@@ -94,7 +94,7 @@ impl Place {
             let _ = std::fs::create_dir_all(root.join(dir));
         }
         let place = Self(root);
-        place.file("cache/ezcode/catalog-4.json", r#"{"models":[],"providers":[]}"#);
+        place.file("cache/ezcode/catalog-5.json", r#"{"models":[],"providers":[]}"#);
         let tool = place.0.join("bin/secret-tool");
         place.file("bin/secret-tool", "#!/bin/sh\necho 'no keyring here' >&2\nexit 1\n");
         let _ = std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755));

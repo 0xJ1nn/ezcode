@@ -65,6 +65,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         reads_images: None,
         max_output: Some(128_000),
         thinks: ez_models::Thinks::default(),
+        released: None,
     }]);
     state.look = look;
     state.tick_ms = 1200;
@@ -191,8 +192,6 @@ fn adaptive_breakpoints_respect_width_and_user_override() {
 #[test]
 fn all_screens_render_cleanly_across_sizes_and_looks() {
     let screens = [
-        Screen::Intro,
-        Screen::QuickStart,
         Screen::Onboarding,
         Screen::Home,
         Screen::Session,

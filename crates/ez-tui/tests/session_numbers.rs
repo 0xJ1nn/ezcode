@@ -314,6 +314,7 @@ fn own(context_window: u64) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
+        released: None,
     }
 }
 

@@ -55,6 +55,7 @@ mod tests {
             reads_images: None,
             max_output: None,
             thinks: Thinks::default(),
+            released: None,
         };
         let counted = read_usage(&json!({
             "prompt_tokens": 1_000,

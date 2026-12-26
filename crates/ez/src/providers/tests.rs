@@ -52,6 +52,7 @@ fn entry(model: &ModelId) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: Default::default(),
+        released: None,
     }
 }
 
@@ -172,6 +173,7 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
         reads_images: None,
         max_output: None,
         thinks: Thinks::default(),
+        released: None,
     };
     let cases = [
         ("acme", "known", 100_000, false, Some(42_000), None),

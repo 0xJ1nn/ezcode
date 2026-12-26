@@ -31,10 +31,28 @@ impl fmt::Display for NoKey {
 
 impl std::error::Error for NoKey {}
 
-/// The key of a provider, from the keychain or `env`. The keychain can first ask the user for its password, so
-/// this can take as long as they do.
-pub(crate) async fn find_key(provider: &str, configured: &Configured, env: &Environment) -> Option<String> {
-    let key_env = configured.key_env(provider);
+/// The variable to read a provider's key from, when that is not the one its name gives: the user's own choice, or
+/// the one the list names when only that is set.
+pub(crate) fn key_variable<'a>(
+    provider: &str,
+    own: Option<&'a str>,
+    listed: Option<&'a str>,
+    env: &Environment,
+) -> Option<&'a str> {
+    let is_set = |name: &&str| env.get(name).is_some_and(|key| !key.trim().is_empty());
+    let by_name = || KeychainStore::key_in_env(provider, |name| env.get(name));
+    own.or_else(|| listed.filter(is_set).filter(|_| by_name().is_none()))
+}
+
+/// The key of a provider, from the keychain or `env`, where `listed` is the variable the list names. The keychain can
+/// first ask the user for its password, so this can take as long as they do.
+pub(crate) async fn find_key(
+    provider: &str,
+    configured: &Configured,
+    listed: Option<&str>,
+    env: &Environment,
+) -> Option<String> {
+    let key_env = key_variable(provider, configured.key_env(provider), listed, env);
     let address = configured.address(provider).or_else(|| local_address(provider));
     let seldom_has_key = key_env.is_none() && address.is_some_and(is_here);
     let (provider, key_env, env) = (provider.to_owned(), key_env.map(str::to_owned), env.clone());
@@ -98,5 +116,27 @@ mod tests {
         let refused = required_key("acme", ApiFormat::Chat, "http://models.example/v1", key);
         let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
         assert!(said.contains("plain http") && said.contains("models.example"), "{said}");
+    }
+
+    #[test]
+    fn the_variable_the_list_names_is_read_when_nothing_closer_is_set() {
+        let env = |set: &[(&str, &str)]| {
+            let owned = |(name, key): &(&str, &str)| ((*name).to_owned(), (*key).to_owned());
+            Environment::from(set.iter().map(owned).collect::<Vec<_>>())
+        };
+        let listed = Some("ACME_API_KEY");
+        let both = env(&[("ACME_API_KEY", "a"), ("ACME_GO_API_KEY", "b")]);
+        let only = env(&[("ACME_API_KEY", "a")]);
+        assert_eq!(key_variable("acme-go", None, listed, &only), listed);
+        assert_eq!(
+            key_variable("acme-go", None, listed, &both),
+            None,
+            "its own name comes first"
+        );
+        assert_eq!(key_variable("acme-go", Some("MINE"), listed, &only), Some("MINE"));
+        assert_eq!(
+            key_variable("acme-go", None, listed, &env(&[("ACME_API_KEY", " ")])),
+            None
+        );
     }
 }

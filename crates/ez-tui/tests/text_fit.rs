@@ -91,29 +91,6 @@ fn every_tool_style_marks_a_cut_output_line_with_an_ellipsis() {
 }
 
 #[test]
-fn quick_start_clips_the_folder_and_model_with_an_ellipsis() {
-    let mut state = AppState::new(Screen::QuickStart, "/work", model());
-    state.view.cwd = "/srv/projects/a-really-long-folder-name-with-more/checkout".to_owned();
-    state.view.model = ModelId {
-        provider: "provider-with-a-long-name".to_owned(),
-        id: "model-with-a-very-long-id".to_owned(),
-    };
-    let rows = frame::rows(&mut state, 60, 24);
-    let ready = rows
-        .iter()
-        .find(|row| row.contains("ez is ready in"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(ready.contains('…'), "{ready}");
-    let value = rows
-        .iter()
-        .find(|row| row.contains("model"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(value.contains('…'), "{value}");
-}
-
-#[test]
 fn home_clips_a_long_place_line_with_an_ellipsis() {
     let mut state = AppState::new(Screen::Home, "/work", model());
     state.view.cwd = "/srv/projects/a-really-long-folder-name-with-more/checkout".to_owned();
@@ -190,22 +167,18 @@ fn entry(n: usize) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
+        released: None,
     }
 }
 
 #[test]
-fn a_long_model_count_ends_with_an_ellipsis_at_60_columns() {
+fn a_long_model_count_is_whole_at_60_columns() {
     let mut state = AppState::new(Screen::Onboarding, "~/checkout", model());
-    state.screen = Screen::Onboarding;
-    state.tab = 1;
     state.catalog.merge((0..10_000).map(entry).collect());
-    let rows = frame::rows(&mut state, 60, 30);
-    let row = rows
-        .iter()
-        .find(|row| row.contains("10000"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(row.contains('…'), "{row}");
+    state.pick.provider = Some(entry(0).provider);
+    state.tab = 2;
+    let rows = frame::rows(&mut state, 60, 30).join("\n");
+    assert!(rows.contains("10000 models"), "{rows}");
 }
 
 #[test]

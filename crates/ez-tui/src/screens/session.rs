@@ -33,9 +33,10 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
                 motion: state.motion,
             };
             tabs::draw(&mut ctx, state, area.x, area.y + 1, area.width);
+            // The column leaves its first row to a header; here that is the last row of the tabs.
             body = Rect {
-                y: area.y + 1 + tab_rows,
-                height: area.height.saturating_sub(1 + tab_rows),
+                y: area.y + tab_rows,
+                height: area.height.saturating_sub(tab_rows),
                 ..area
             };
         }
@@ -146,7 +147,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
 /// Draws what the dialog sits over, where nothing of it can be clicked.
 pub(crate) fn draw_behind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     if state.back.first() == Some(&Screen::Home) {
-        crate::screens::home_intro::draw_home(buf, area, state, pal);
+        crate::screens::home::draw_home(buf, area, state, pal);
     } else {
         draw_session(buf, area, state, pal);
     }
@@ -183,7 +184,7 @@ fn draw_earlier(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette
     }
     for (y, saved) in (inner.y..).zip(&earlier) {
         let row = Rect::new(inner.x, y, inner.width, 1);
-        draw_row(buf, row, state, saved, Detail::Age, false, pal);
+        draw_row(buf, row, state, saved, Detail::Panel, false, pal);
         state.add_hit(row, format!("home:session:{}", saved.id));
     }
 }

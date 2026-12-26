@@ -14,10 +14,12 @@ use crate::theme::{Hue, Palette};
 /// What a list has room for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Detail {
-    /// Age only.
-    Age,
-    /// Folder and age.
-    Folder,
+    /// The panel beside a session: age only, and no cell to spare.
+    Panel,
+    /// Home: age only.
+    Home,
+    /// Home in a wide window: folder and age.
+    HomeFolder,
 }
 
 /// Draws one session in one row.
@@ -35,21 +37,26 @@ pub(super) fn draw_row(
     }
     let open = state.sessions_open().find(|view| view.id == saved.id);
     let (sign, hue) = open.map_or(('·', Hue::Line), |view| mark(state, view));
-    put_str(buf, row.x + 1, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
+    let inset = match detail {
+        Detail::Panel => 1,
+        Detail::Home | Detail::HomeFolder => 2,
+    };
+    let x = row.x + inset;
+    put_str(buf, x, row.y, 1, &sign.to_string(), pal.fg(pal.hue_color(hue)));
 
     let when = standing(state, saved, pal);
     let folder = clip(&tilde(&saved.folder), 30);
     let mut meta = match detail {
-        Detail::Age => Vec::new(),
-        Detail::Folder => vec![(format!("{folder}  "), pal.line())],
+        Detail::Panel | Detail::Home => Vec::new(),
+        Detail::HomeFolder => vec![(format!("{folder}  "), pal.line())],
     };
     meta.push((when.0, when.1));
     let used: usize = meta.iter().map(|(text, _)| cells(text)).sum();
-    let room = usize::from(row.width).saturating_sub(used + 5);
+    let room = usize::from(row.width).saturating_sub(used + 4 + usize::from(inset));
     let ink = if picked { pal.ink_bold() } else { pal.text() };
-    let end = put_str(buf, row.x + 3, row.y, row.width, &clip(&saved.title, room), ink);
+    let end = put_str(buf, x + 2, row.y, row.width, &clip(&saved.title, room), ink);
     let works = open.is_some_and(|view| view.is_busy() && !view.needs_you());
-    if works && !picked && pal.is_lit() && detail != Detail::Age {
+    if works && !picked && pal.is_lit() && detail == Detail::HomeFolder {
         // Work going on elsewhere, on a line that never touches the words beside it.
         let from = (end + 2).max(row.x + 29);
         let until = row.right().saturating_sub(used as u16 + 3);

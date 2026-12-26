@@ -90,7 +90,11 @@ impl Host {
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
             // Done in the window's own process, which has the terminal and the keychain at hand.
-            UiAction::Copy(_) | UiAction::PasteImage | UiAction::SaveKey { .. } => {}
+            UiAction::Copy(_)
+            | UiAction::PasteImage
+            | UiAction::SaveKey { .. }
+            | UiAction::CheckKey { .. }
+            | UiAction::OpenPage(_) => {}
         }
     }
 

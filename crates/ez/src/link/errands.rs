@@ -1,0 +1,68 @@
+//! What a window does by itself beside showing sessions: asking about a key, and opening a page.
+
+use std::process::{Command, Stdio};
+
+use ez_models::{Catalog, KeyCheck, check_key, default_catalog_cache_path};
+use ez_tui::UiUpdate;
+
+use crate::host::Updates;
+use crate::provider_key::key_allowed;
+use crate::providers::{Configured, target};
+
+/// Asks the provider whether it takes the key, which is saved nowhere yet.
+pub(super) fn ask_about(provider: &str, key: &str, configured: &Configured) -> KeyCheck {
+    let catalog = Catalog::load(default_catalog_cache_path().as_deref(), None);
+    let (address, format) = match target(provider, configured, &catalog) {
+        Ok((address, format)) => (address.unwrap_or_default(), format),
+        Err(reason) => return KeyCheck::Unknown(reason.to_string()),
+    };
+    if !address.is_empty() && !key_allowed(&address) {
+        return KeyCheck::Unknown("a key does not go over plain http; use https".to_owned());
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+    match runtime {
+        Ok(runtime) => runtime.block_on(check_key(provider, format, &address, key)),
+        Err(error) => KeyCheck::Unknown(error.to_string()),
+    }
+}
+
+/// Opens a page in the user's browser, or says where it is when there is none here.
+pub(super) fn open_page(page: &str, updates: &Updates) {
+    let tool = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let mut opener = Command::new(tool);
+    opener
+        .arg(page)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // The browser can stay a child of the tool. The end of a terminal ends the whole group of ez.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut opener, 0);
+    if !opener.status().is_ok_and(|status| status.success()) {
+        let _ = updates.send(UiUpdate::Toast {
+            text: "no browser opened here".to_owned(),
+            sub: Some(page.to_owned()),
+            error: true,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ez_core::Config;
+    use ez_models::KeyCheck;
+
+    use super::ask_about;
+    use crate::providers::Configured;
+
+    #[test]
+    fn a_key_is_not_sent_to_another_computer_in_the_clear() {
+        let mut configured = Configured::new(&Config::default());
+        configured.set_address("lab", "http://models.example/v1");
+        let said = ask_about("lab", "sk-secret", &configured);
+        assert!(
+            matches!(&said, KeyCheck::Unknown(why) if why.contains("plain http") && !why.contains("sk-secret")),
+            "{said:?}"
+        );
+    }
+}

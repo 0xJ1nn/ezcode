@@ -1,7 +1,7 @@
 //! Connecting a provider: its address, its key, and how it is listed.
 
 use ez_core::ProviderConfig;
-use ez_models::local_address;
+use ez_models::{KeyCheck, local_address};
 
 use crate::store::{AppState, Screen};
 
@@ -14,6 +14,21 @@ pub enum ConnectField {
     Address,
     /// Key kept in the keychain; may be empty.
     Key,
+}
+
+/// What is known about the key that is typed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum KeyState {
+    /// Nobody has asked.
+    #[default]
+    Typed,
+    /// The provider is being asked.
+    Asked {
+        /// Whether the key is saved as soon as the provider takes it.
+        then_save: bool,
+    },
+    /// What the provider said.
+    Said(KeyCheck),
 }
 
 /// A provider being connected, or given an address and a key.
@@ -31,6 +46,10 @@ pub struct ConnectForm {
     pub needs_address: bool,
     /// Why the field last entered was refused.
     pub error: Option<String>,
+    /// What is known about the typed key.
+    pub key: KeyState,
+    /// The number of the last check of its key, so an answer about another key is told from it.
+    pub check: u64,
 }
 
 impl ConnectForm {
@@ -52,6 +71,8 @@ impl ConnectForm {
             address: String::new(),
             needs_address: true,
             error: None,
+            key: KeyState::Typed,
+            check: 0,
         }
     }
 
@@ -64,6 +85,8 @@ impl ConnectForm {
             address: String::new(),
             needs_address: true,
             error: None,
+            key: KeyState::Typed,
+            check: 0,
         }
     }
 
@@ -76,6 +99,8 @@ impl ConnectForm {
             address: String::new(),
             needs_address: false,
             error: None,
+            key: KeyState::Typed,
+            check: 0,
         }
     }
 
@@ -98,15 +123,6 @@ impl ConnectForm {
     }
 }
 
-/// Which provider list is asking: the login screen or setup.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProviderList {
-    /// `/login`, with another server first.
-    Login,
-    /// Setup, with Later first.
-    Setup,
-}
-
 /// What the connect form saved when it finished.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConnectOutcome {
@@ -116,11 +132,9 @@ pub(crate) enum ConnectOutcome {
     KeySaved,
 }
 
-/// One row of the provider list.
+/// One row of the provider list of the login screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ProviderRow {
-    /// Skip the choice in setup.
-    Later,
     /// Add a server with its own name and address.
     NewServer,
     /// An existing provider, by name.
@@ -178,14 +192,10 @@ impl AppState {
     }
 
     /// The rows of the provider list that fit the search field.
-    pub(crate) fn provider_rows(&self, list: ProviderList) -> Vec<ProviderRow> {
+    pub(crate) fn provider_rows(&self) -> Vec<ProviderRow> {
         let query = self.query.trim().to_lowercase();
         let words: Vec<&str> = query.split_whitespace().collect();
-        let mut rows = Vec::new();
-        if list == ProviderList::Setup {
-            rows.push(ProviderRow::Later);
-        }
-        rows.push(ProviderRow::NewServer);
+        let mut rows = vec![ProviderRow::NewServer];
         for (name, _) in self.providers() {
             let text = format!("{} {}", name, provider_label(&name)).to_lowercase();
             if words.iter().all(|word| text.contains(word)) {
@@ -196,12 +206,12 @@ impl AppState {
     }
 
     /// Picks the first provider that fits what is written, or the first row when nothing is written.
-    pub(crate) fn pick_provider_row(&mut self, list: ProviderList) {
+    pub(crate) fn pick_provider_row(&mut self) {
         if self.query.trim().is_empty() {
             self.selected = 0;
             return;
         }
-        let rows = self.provider_rows(list);
+        let rows = self.provider_rows();
         let found = rows
             .iter()
             .position(|row| matches!(row, ProviderRow::Provider(_)))
@@ -251,19 +261,23 @@ impl AppState {
         }]));
     }
 
-    /// Opens the model step of setup with the newly connected provider searched.
-    pub(crate) fn open_setup_model(&mut self, provider: &str) {
-        self.close_login();
-        self.query = format!("{provider}/");
-        self.tab = 1;
-        self.selected = 1;
-    }
-
     /// Leaves the connect form after its fields are done.
     pub(crate) fn finish_connect(&mut self, provider: &str, outcome: ConnectOutcome) {
         let awaited = std::mem::take(&mut self.key_awaited);
         let setup = self.screen == Screen::Onboarding;
         self.close_login();
+        if outcome == ConnectOutcome::KeySaved {
+            // Counts as connected from now on. The check that follows the saving corrects it when that failed.
+            self.doctor_rows
+                .retain(|(group, name, ..)| group != "models" || name != provider);
+            let row = (
+                "models".to_owned(),
+                provider.to_owned(),
+                "pass",
+                "configured".to_owned(),
+            );
+            self.doctor_rows.push(row);
+        }
         if awaited {
             self.open_screen(Screen::Session);
             return;
@@ -271,6 +285,11 @@ impl AppState {
         if setup {
             self.open_setup_model(provider);
             return;
+        }
+        if self.back.last() == Some(&Screen::Models) {
+            // Connected from the picker, so its models are what comes next.
+            self.go_back();
+            self.pick_models_of(provider);
         }
         let (word, hint) = match outcome {
             ConnectOutcome::KeySaved => (format!("saving {provider} key"), "OS keychain"),

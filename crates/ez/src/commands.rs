@@ -1,6 +1,6 @@
 //! Subcommand implementations: `doctor`, `import` and `update`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
@@ -13,6 +13,7 @@ use ez_tui::theme::Capabilities;
 
 use crate::model_servers::models_here;
 use crate::output;
+use crate::provider_key::key_variable;
 use crate::saved_keys::saved_keys;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
@@ -103,45 +104,42 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
 fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(String, String, &'static str, String)> {
     let user: BTreeSet<String> = cfg.providers.keys().cloned().chain(saved_keys()).collect();
     let current = (!cfg.provider.is_empty()).then(|| cfg.provider.clone());
-    let mut names = BTreeSet::new();
     let cached = Catalog::load(default_catalog_cache_path().as_deref(), None);
-    for entry in cached.providers.values() {
-        let key_env = cfg
-            .providers
-            .get(&entry.id)
-            .and_then(|provider| provider.key_env.as_deref());
-        if KeychainStore::key_in_env_with(&entry.id, key_env, |name| env.get(name)).is_some() {
-            names.insert(entry.id.clone());
-        }
-    }
+    let key_env = |name: &str| {
+        let own = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
+        let listed = cached.provider(name).and_then(|entry| entry.key_env.as_deref());
+        key_variable(name, own, listed, env)
+    };
+    let in_env = |name: &str| KeychainStore::key_in_env_with(name, key_env(name), |variable| env.get(variable));
+    let mut names: BTreeSet<String> = cached
+        .providers
+        .keys()
+        .filter(|name| in_env(name).is_some())
+        .cloned()
+        .collect();
     names.extend(user.iter().cloned());
-    if let Some(provider) = &current {
-        names.insert(provider.clone());
-    }
-    let mut keys = BTreeMap::new();
-    for name in &names {
-        let key_env = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
-        let key = if has_keychain && (user.contains(name) || current.as_deref() == Some(name.as_str())) {
-            KeychainStore.resolve_provider_key_with(name, key_env, |name| env.get(name))
-        } else {
-            KeychainStore::key_in_env_with(name, key_env, |name| env.get(name))
-        };
-        keys.insert(name.clone(), key);
-    }
+    names.extend(current.iter().cloned());
     let answering: BTreeSet<String> = ask_servers(cfg).into_iter().map(|entry| entry.provider).collect();
     names.extend(answering.iter().cloned());
-    names
-        .into_iter()
-        .map(|name| {
-            let has_key = keys.get(&name).is_some_and(Option::is_some);
-            let (status, detail) = match (has_key, answering.contains(&name)) {
-                (true, _) => ("pass", "configured"),
-                (false, true) => ("pass", "answering"),
-                (false, false) => ("info", "no key yet"),
-            };
-            ("models".to_owned(), name, status, detail.to_owned())
-        })
-        .collect()
+    let row = |name: String| {
+        let written = in_env(&name);
+        let key = if has_keychain && (user.contains(&name) || current.as_deref() == Some(name.as_str())) {
+            KeychainStore.resolve_provider_key_with(&name, key_env(&name), |variable| env.get(variable))
+        } else {
+            written.clone()
+        };
+        let (status, detail) = if key.is_some() {
+            let variable = KeychainStore::variable(&name, key_env(&name)).filter(|_| key == written);
+            let detail = variable.map(|variable| format!("key found in {variable}"));
+            ("pass", detail.unwrap_or_else(|| "configured".to_owned()))
+        } else if answering.contains(&name) {
+            ("pass", "answering".to_owned())
+        } else {
+            ("info", "no key yet".to_owned())
+        };
+        ("models".to_owned(), name, status, detail)
+    };
+    names.into_iter().map(row).collect()
 }
 
 /// The models of the servers nearby. The runtime of `/doctor` cannot be waited on, so this has its own.
