@@ -38,11 +38,7 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
         {
             ignored.push("permissions.sandbox");
         }
-        let user_mode = user.pointer("/permissions/mode");
-        let loosens = permissions
-            .get("mode")
-            .is_some_and(|mode| mode != "ask" && Some(mode) != user_mode);
-        if loosens {
+        if loosens(permissions.get("mode"), user) {
             permissions.remove("mode");
             ignored.push("permissions.mode");
         }
@@ -53,4 +49,84 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
         }
     }
     ignored
+}
+
+/// Whether a project's mode asks less than the user's own. One ez does not know counts as less careful.
+fn loosens(mode: Option<&Value>, user: &Value) -> bool {
+    let Some(mode) = mode else {
+        return false;
+    };
+    let rank = |mode: &str| match mode {
+        "ask" => Some(0u8),
+        "build" => Some(1),
+        "auto" => Some(2),
+        "bypass" => Some(3),
+        _ => None,
+    };
+    let user_rank = match user.pointer("/permissions/mode") {
+        None => rank("build"),
+        Some(mode) => mode.as_str().and_then(rank),
+    };
+    let Some(project_rank) = mode.as_str().and_then(rank) else {
+        return true;
+    };
+    user_rank.is_none_or(|user_rank| project_rank > user_rank)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keep_safe;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn a_project_mode_may_only_add_care() {
+        let modes = ["ask", "build", "auto", "bypass"];
+        for (user_at, user) in modes.iter().enumerate() {
+            for (project_at, project) in modes.iter().enumerate() {
+                let mut config = json!({ "permissions": { "mode": project } });
+                let user_config = json!({ "permissions": { "mode": user } });
+                let ignored = keep_safe(&mut config, &user_config);
+                let kept = config.pointer("/permissions/mode").and_then(Value::as_str) == Some(*project);
+                assert_eq!(
+                    kept,
+                    project_at <= user_at,
+                    "user {user}, project {project}, ignored {ignored:?}"
+                );
+                assert_eq!(ignored.is_empty(), kept, "user {user}, project {project}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_user_mode_means_build_and_an_unknown_project_mode_is_dropped() {
+        for (project, kept) in [("ask", true), ("build", true), ("auto", false), ("bypass", false)] {
+            let mut config = json!({ "permissions": { "mode": project } });
+            let ignored = keep_safe(&mut config, &json!({}));
+            let found = config.pointer("/permissions/mode").and_then(Value::as_str) == Some(project);
+            assert_eq!(found, kept, "project {project}");
+            assert_eq!(ignored.is_empty(), kept, "project {project}");
+        }
+        let mut config = json!({ "permissions": { "mode": "root" } });
+        let ignored = keep_safe(&mut config, &json!({ "permissions": { "mode": "bypass" } }));
+        assert_eq!(ignored, ["permissions.mode"]);
+        assert!(config.pointer("/permissions/mode").is_none());
+        let mut config = json!({ "permissions": { "mode": "ask" } });
+        let ignored = keep_safe(&mut config, &json!({ "permissions": { "mode": "root" } }));
+        assert_eq!(ignored, ["permissions.mode"]);
+        assert!(config.pointer("/permissions/mode").is_none());
+    }
+
+    #[test]
+    fn a_user_mode_that_is_not_a_string_drops_the_project_mode() {
+        let bad = [Value::Null, json!(3)];
+        for user_mode in &bad {
+            for project in ["ask", "build", "auto", "bypass"] {
+                let mut config = json!({ "permissions": { "mode": project } });
+                let user = json!({ "permissions": { "mode": user_mode } });
+                let ignored = keep_safe(&mut config, &user);
+                assert_eq!(ignored, ["permissions.mode"], "user {user_mode}, project {project}");
+                assert!(config.pointer("/permissions/mode").is_none());
+            }
+        }
+    }
 }

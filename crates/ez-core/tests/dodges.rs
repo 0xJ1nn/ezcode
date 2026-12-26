@@ -309,11 +309,10 @@ fn a_fenced_command_cannot_open_files_that_hold_keys() {
     };
     let closed = ez_core::closed_patterns(&rules(&[]));
     for name in [".env", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"] {
-        assert!(closed.contains(&name.to_owned()), "{name}");
-        assert!(closed.contains(&format!("*/{name}")), "{name} in a folder");
+        assert!(closed.secrets.contains(&name.to_owned()), "{name}");
     }
     let opened = ez_core::closed_patterns(&rules(&["read .netrc"]));
-    assert!(!opened.contains(&".netrc".to_owned()));
+    assert!(opened.allowed.contains(&".netrc".to_owned()));
 }
 
 #[test]

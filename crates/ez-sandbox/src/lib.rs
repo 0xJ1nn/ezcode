@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 mod macos;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 mod places;
 mod proxy;
 
@@ -45,8 +45,14 @@ pub struct Fence {
     pub readable: Vec<PathBuf>,
     /// Folders for temporary files, which commands may change too. See [`temporary_folders`].
     pub temporary: Vec<PathBuf>,
-    /// Files of the project a rule keeps closed, as patterns from its root. `*` stands for anything.
-    pub closed: Vec<String>,
+    /// Names of secret files a command cannot read or change.
+    pub secrets: Vec<String>,
+    /// Names of files that stay readable although they match `secrets`, such as copies.
+    pub copies: Vec<String>,
+    /// Paths from the project root that an allow rule keeps readable.
+    pub allowed: Vec<String>,
+    /// Patterns for paths a deny rule keeps closed, from the project root.
+    pub denied: Vec<String>,
     /// A port on this computer that leads to the network. Without one there is no network.
     pub proxy: Option<u16>,
 }

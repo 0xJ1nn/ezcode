@@ -63,7 +63,10 @@ fn more_files_hold_secrets_but_the_sandbox_still_leaves_build_files_open() {
         ".git/config",
         ".cargo/credentials.toml",
     ] {
-        assert!(!closed.contains(&name.to_owned()), "{name} stays open to commands");
+        assert!(
+            !closed.secrets.contains(&name.to_owned()),
+            "{name} stays open to commands"
+        );
     }
 }
 

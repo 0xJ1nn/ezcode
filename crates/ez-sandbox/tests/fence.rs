@@ -52,11 +52,19 @@ impl Place {
             home: self.0.join("user"),
             readable: vec![self.0.join("user/.claude/skills")],
             temporary: vec![self.0.join("temporary")],
-            closed: ["keys/*", ".env", "*/.env", "a/*/closed.txt"]
+            secrets: Vec::new(),
+            copies: Vec::new(),
+            allowed: Vec::new(),
+            denied: ["keys/*", ".env", "*/.env", "a/*/closed.txt"]
                 .map(str::to_owned)
                 .to_vec(),
             proxy: None,
         };
+        self.run_with(&fence, line)
+    }
+
+    /// Runs a line with a fence of its own and gives back whether it worked and what it printed.
+    fn run_with(&self, fence: &Fence, line: &str) -> (bool, String) {
         let fenced = fence.wrap("/bin/sh", &["-c".to_owned(), line.to_owned()]);
         assert!(fenced.is_some());
         let Some(fenced) = fenced else {
@@ -229,4 +237,85 @@ fn certificates_can_be_checked_and_the_keychain_stays_closed() {
     for name in ["com.apple.SecurityServer", "com.apple.coreservices.launchservicesd"] {
         assert_ne!(look_up(name).trim(), "0", "{name}");
     }
+}
+
+#[test]
+fn secret_files_stay_closed_and_copies_stay_readable() {
+    if !is_available() {
+        return;
+    }
+    let place = Place::new("secret-files");
+    for (file, text) in [
+        ("project/server.key", "certificate"),
+        ("project/.env.staging2", "secret"),
+        ("project/sub/.ENV", "secret"),
+        ("project/.env.example", "example"),
+        ("project/open/.env", "allowed"),
+        ("project/skills/a/.env", "skill-secret"),
+        ("project/skills/a/run.sh", "echo skill"),
+    ] {
+        let path = place.0.join(file);
+        assert!(path.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok()));
+        assert!(std::fs::write(path, text).is_ok());
+    }
+    let fence = Fence {
+        root: place.root(),
+        home: place.0.join("user"),
+        readable: vec![place.root().join("skills/a")],
+        temporary: vec![place.0.join("temporary")],
+        secrets: ".env .env.* .netrc id_rsa id_ecdsa id_ed25519"
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+        copies: [".env*.example", ".env*.sample", ".env*.template", ".env*.dist"]
+            .map(str::to_owned)
+            .to_vec(),
+        allowed: vec!["open/.env".to_owned()],
+        denied: Vec::new(),
+        proxy: None,
+    };
+    for line in ["cat .env.staging2", "cat sub/.ENV", "cat skills/a/.env"] {
+        let (worked, text) = place.run_with(&fence, line);
+        assert!(!worked, "{line}\n{text}");
+    }
+    for (line, expected) in [
+        ("cat server.key", "certificate"),
+        ("cat .env.example", "example"),
+        ("cat open/.env", "allowed"),
+        ("sh skills/a/run.sh", "skill"),
+    ] {
+        let (worked, text) = place.run_with(&fence, line);
+        assert!(worked && text.contains(expected), "{line}\n{text}");
+    }
+}
+
+#[test]
+fn skills_stay_readable_when_claude_is_a_link_to_dotfiles() {
+    if !is_available() {
+        return;
+    }
+    let place = Place::new("dotfiles-skills");
+    let user = place.0.join("user");
+    assert!(std::fs::remove_dir_all(user.join(".claude")).is_ok());
+    let dotfiles = place.0.join("dotfiles/claude");
+    let skills = dotfiles.join("skills/a");
+    assert!(std::fs::create_dir_all(&skills).is_ok());
+    assert!(std::fs::write(skills.join("run.sh"), "echo linked-skill").is_ok());
+    assert!(std::fs::write(dotfiles.join("token"), "secret").is_ok());
+    assert!(std::os::unix::fs::symlink(&dotfiles, user.join(".claude")).is_ok());
+    let fence = Fence {
+        root: place.root(),
+        home: user.clone(),
+        readable: vec![user.join(".claude/skills")],
+        temporary: vec![place.0.join("temporary")],
+        secrets: vec![".env".to_owned()],
+        copies: vec![".env*.example".to_owned()],
+        allowed: Vec::new(),
+        denied: Vec::new(),
+        proxy: None,
+    };
+    let (worked, text) = place.run_with(&fence, "sh ../user/.claude/skills/a/run.sh");
+    assert!(worked && text.contains("linked-skill"), "{text}");
+    let (worked, text) = place.run_with(&fence, "cat ../user/.claude/token");
+    assert!(!worked && !text.contains("secret"), "{text}");
 }
