@@ -1,9 +1,10 @@
 //! Which models and providers there are to pick from.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Weak};
 
-use ez_models::{Effort, ModelEntry, Thinking, local_address};
-use ez_protocol::{Event, MemberState};
+use ez_models::{Effort, ModelEntry, Thinking, Thinks, local_address};
+use ez_protocol::{Event, MemberState, ModelId};
 
 use crate::store::picks::Pick;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
@@ -13,6 +14,15 @@ pub const NO_MODEL: &str = "no model yet";
 
 /// What a check of the setup says about a server that answers without a key.
 pub(crate) const ANSWERING: &str = "answering";
+
+/// What the model on screen lets the user choose. Kept between frames, because finding a model that is not in the
+/// list takes a search of all of it.
+pub(super) struct Choice {
+    /// The list it was found in. A changed list is at another address, and this one is not used again.
+    list: Weak<BTreeMap<String, ModelEntry>>,
+    model: ModelId,
+    thinks: Thinks,
+}
 
 impl AppState {
     /// The model on screen by name.
@@ -26,8 +36,18 @@ impl AppState {
     }
 
     /// How hard the model on screen thinks, in a word. `None` for a model without a choice.
-    pub fn effort_in_use(&self) -> Option<&'static str> {
-        let thinks = self.catalog.limits(&self.view.model).thinks;
+    pub fn effort_in_use(&mut self) -> Option<&'static str> {
+        let model = &self.view.model;
+        let is_known =
+            |known: &&Choice| known.model == *model && known.list.as_ptr() == Arc::as_ptr(&self.catalog.entries);
+        if self.choice.as_ref().filter(is_known).is_none() {
+            self.choice = Some(Choice {
+                list: Arc::downgrade(&self.catalog.entries),
+                model: model.clone(),
+                thinks: self.catalog.limits(model).thinks,
+            });
+        }
+        let thinks = &self.choice.as_ref()?.thinks;
         match thinks.ask(self.effort) {
             Thinking::On { level, .. } => Some(level.unwrap_or(self.effort.max(Effort::Low)).name()),
             Thinking::Off => Some("no thinking"),

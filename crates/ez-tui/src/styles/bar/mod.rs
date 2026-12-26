@@ -86,7 +86,7 @@ pub static STYLES: Styles<BarStyle, dyn BarLook> = Styles {
 const ALWAYS: usize = 2;
 
 /// Dials the app really has, the ones that give way first at the end: permission mode, model, effort and provider.
-pub fn dials(state: &AppState) -> Vec<Dial> {
+pub fn dials(state: &mut AppState) -> Vec<Dial> {
     let mode = modes::spec(state.view.mode);
     let plain = |id, label| Dial { id, label, hue: None };
     let mut dials = vec![
@@ -97,12 +97,13 @@ pub fn dials(state: &AppState) -> Vec<Dial> {
         },
         plain("model", state.model_name().to_owned()),
     ];
-    let model = &state.view.model;
-    if !model.id.is_empty() {
-        dials.extend(state.effort_in_use().map(|effort| plain("effort", effort.to_owned())));
-        if !model.provider.is_empty() {
-            dials.push(plain("provider", state.provider_title(&model.provider)));
-        }
+    if state.view.model.id.is_empty() {
+        return dials;
+    }
+    dials.extend(state.effort_in_use().map(|effort| plain("effort", effort.to_owned())));
+    let provider = &state.view.model.provider;
+    if !provider.is_empty() {
+        dials.push(plain("provider", state.provider_title(provider)));
     }
     dials
 }

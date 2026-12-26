@@ -114,6 +114,22 @@ fn the_effort_is_what_the_model_is_asked_for() {
 }
 
 #[test]
+fn the_effort_follows_the_model_and_the_list() {
+    let mut state = state(Screen::Session);
+    assert!(edge(&mut state, 120).contains(" · high · "));
+    thinks(&mut state, &[Effort::Medium], false, false);
+    assert!(edge(&mut state, 120).contains(" · medium · "));
+    state.view.model.id = "claude-0".to_owned();
+    assert!(edge(&mut state, 120).contains("claude-0 · Anthropic"));
+    // A server of one's own often has a model of the list, under the same name.
+    state.view.model = ModelId {
+        provider: "my-server".to_owned(),
+        id: "claude-sonnet-5-5".to_owned(),
+    };
+    assert!(edge(&mut state, 120).contains(" · medium · my-server"));
+}
+
+#[test]
 fn without_a_model_there_is_no_provider_and_no_effort() {
     let edge = edge(&mut providers::fresh(Screen::Home), 120);
     assert!(edge.contains("Build · no model yet ──"), "{edge}");
