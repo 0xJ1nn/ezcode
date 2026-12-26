@@ -88,7 +88,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 - Four modes: Ask, Build, Auto and Bypass. Build edits the project and runs commands in a sandbox without asking. Auto never asks and has the model check risky steps. Bypass has neither sandbox nor checks. (#100, #150)
 - On macOS, a command in the sandbox can change only the project, temporary folders and its own cache, and cannot open your keychain, folders with keys such as `~/.ssh`, or files such as `.env`. In Build, `ez` asks before a command reaches a new site. There is no sandbox on Linux yet, so Build asks before each command there. (#150, #152)
-- A command in the sandbox cannot open `.netrc` or `id_ecdsa` in a project, as with `.env` and the other key files. (#276)
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
@@ -102,6 +101,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Rewind records no change for a write outside the project and does not block on a folder, pipe or device in the project.
 - A web call that ends in an error still ends what the rules allow until the next message.
 - Hidden or reordering characters from replies, tool output and diffs no longer reach the terminal.
+- Commands in the sandbox cannot open files that hold secrets, such as `.env`, `.netrc` and SSH keys. Templates such as `.env.example` and files an allow rule names stay readable. (#276)
+- A project's configuration can lower the permission mode, not raise it.
 
 ### Tools
 
@@ -124,6 +125,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Tabs, the bottom bar, tokens, tool calls and thinking each come in several styles, in `/settings`. (#164)
 - Replies and questions carry no name while a session has one member. (#253)
 - A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
+- The list of models takes less memory in `ez` and in its background server. (#311)
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 - Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
 - Help shows the key beside each command on its Commands tab and every shortcut group on its Shortcuts tab; both tabs scroll in small windows.

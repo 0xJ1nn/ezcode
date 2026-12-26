@@ -17,7 +17,10 @@ async fn a_fenced_command_waits_for_an_answer_without_losing_its_time() {
             home: dir.path.join("home"),
             readable: Vec::new(),
             temporary: Vec::new(),
-            closed: Vec::new(),
+            secrets: Vec::new(),
+            copies: Vec::new(),
+            allowed: Vec::new(),
+            denied: Vec::new(),
             proxy: None,
         });
         ctx.sites = Some(ez_tools::Sites::new(std::sync::Arc::new(move |_| {
