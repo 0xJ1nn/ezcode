@@ -156,6 +156,8 @@ fn entry(n: usize) -> ModelEntry {
         provider: "acme".to_owned(),
         id: format!("model-{n:05}"),
         label: format!("Model {n}"),
+        address: None,
+        format: None,
         context_window: 1_000,
         input_per_million: None,
         output_per_million: None,

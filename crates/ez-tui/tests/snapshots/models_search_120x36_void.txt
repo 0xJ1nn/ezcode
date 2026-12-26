@@ -1,24 +1,24 @@
   ›ez   ~/checkout                                                                                                      
                                                                                                                         
-                                                                                                                        
-                                                                               +++++                                    
-                                                      ++++                +###########++                                
-                                              =***#%#######*+=            +##%#%###*++==-                               
+                                                       ..:::---::::..                                                   
+                                                  .:--=***##%%%##***+=-::.                                              
+                                               .:-+*#@%#@@%######@%%#%%#*=-:.                                           
+                                             :-+#%@%%#**=.        :=*+#%#%#+=-:.                                        
                   ╭─ model ────────────────────────────────────────────────────────────── esc close ─╮                  
                   │                                                                                  │                  
                   │   ▌deepseek flash▏                                                     5 found   │                  
                   │                                                                                  │                  
-                  │   OpenCode Go                                                                    │                  
-                  │ ›   deepseek-v4.1-flash                                                 in use   │                  
+                  │   OpenCode Go                                                                    │...               
+                  │ ›   deepseek-v4.1-flash                                                 in use   │:..               
                   │     deepseek-v4.1-flash-fast                                                     │                  
                   │                                                                                  │                  
                   │   OpenDesign Cloud                                                               │                  
                   │     deepseek-v4-flash                                                            │                  
                   │     deepseek-v4.1-flash                                                          │                  
                   │     deepseek-v4.1-flash-eco                                                      │                  
-                  │                                                                                  │                  
-                  │                                                                                  │                  
-                  │                                                                                  │                  
+                .:│                                                                                  │                  
+              .:::│                                                                                  │                  
+              ...:│                                                                                  │                  
                   │                                                                                  │                  
                   │                                                                                  │                  
                   │                                                                                  │                  

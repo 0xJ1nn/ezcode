@@ -6,7 +6,8 @@ use ez_protocol::Event;
 use futures_core::Stream;
 
 pub use crate::chat_decoder::ChatDecoder;
-use crate::chat_request::{StreamUsage, request_body};
+use crate::chat_request::request_body;
+use crate::compat::Compat;
 use crate::http;
 use crate::provider::{Provider, Request};
 use crate::reply_stream::reply_stream;
@@ -17,8 +18,13 @@ pub struct OpenAiChat {
     provider: String,
     base_url: String,
     api_key: String,
-    stream_usage: StreamUsage,
+    compat: Compat,
     client: reqwest::Client,
+}
+
+/// Builds the Chat Completions request body for `request` with `compat`.
+pub fn chat_body(request: &Request, compat: &Compat) -> serde_json::Value {
+    request_body(request, compat)
 }
 
 impl OpenAiChat {
@@ -32,18 +38,21 @@ impl OpenAiChat {
         api_key: impl Into<String>,
     ) -> Result<Self, reqwest::Error> {
         let client = http::client()?;
+        let provider = provider.into();
+        let base_url = base_url.into();
+        let compat = Compat::for_chat(&provider, &base_url);
         Ok(Self {
-            provider: provider.into(),
-            base_url: base_url.into(),
+            provider,
+            base_url,
             api_key: api_key.into(),
-            stream_usage: StreamUsage::Include,
+            compat,
             client,
         })
     }
 
     /// Leaves out `stream_options.include_usage` for servers that reject it.
     pub fn without_stream_usage(mut self) -> Self {
-        self.stream_usage = StreamUsage::Omit;
+        self.compat.include_stream_usage = false;
         self
     }
 
@@ -53,11 +62,11 @@ impl OpenAiChat {
             .post(format!("{}/chat/completions", self.base_url.trim_end_matches('/')))
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "text/event-stream")
-            .body(request_body(request, self.stream_usage).to_string());
+            .body(request_body(request, &self.compat).to_string());
         if !self.api_key.trim().is_empty() {
             builder = builder.bearer_auth(&self.api_key);
         }
-        builder
+        crate::identity::apply(builder, &self.provider, &self.base_url, &request.session_id)
     }
 }
 

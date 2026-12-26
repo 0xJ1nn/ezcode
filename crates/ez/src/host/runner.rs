@@ -293,6 +293,7 @@ impl Runner {
                 session_id,
                 message,
                 retryable: false,
+                retry_after_ms: None,
             })),
         }
     }

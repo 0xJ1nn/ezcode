@@ -173,20 +173,78 @@ pub fn builtin_providers() -> impl Iterator<Item = ProviderEntry> {
         name: entry.name.to_owned(),
         address: entry.address.map(str::to_owned),
         format: entry.format,
-        key_env: None,
+        key_env: key_envs_for(entry.id).first().map(|name| (*name).to_owned()),
         docs: None,
     })
 }
 
+/// The environment variables a provider's documentation names for its key, most standard first.
+pub fn key_envs_for(provider: &str) -> &'static [&'static str] {
+    KEY_ENVS
+        .iter()
+        .find(|(ids, _)| ids.contains(&provider))
+        .map(|(_, envs)| *envs)
+        .unwrap_or(&[])
+}
+
+const KEY_ENVS: &[(&[&str], &[&str])] = &[
+    (&["anthropic"], &["ANTHROPIC_API_KEY"]),
+    (&["openai", "openai-responses"], &["OPENAI_API_KEY"]),
+    (&["openrouter"], &["OPENROUTER_API_KEY"]),
+    (
+        &["google", "gemini"],
+        &["GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"],
+    ),
+    (&["deepseek"], &["DEEPSEEK_API_KEY"]),
+    (&["mistral"], &["MISTRAL_API_KEY"]),
+    (
+        &["zhipu", "zhipuai", "zai", "zai-coding-plan", "zhipuai-coding-plan"],
+        &["ZHIPU_API_KEY"],
+    ),
+    (&["moonshot", "moonshotai", "moonshotai-cn"], &["MOONSHOT_API_KEY"]),
+    (&["togetherai"], &["TOGETHER_API_KEY"]),
+    (&["vercel"], &["AI_GATEWAY_API_KEY"]),
+    (&["fireworks", "fireworks-ai"], &["FIREWORKS_API_KEY"]),
+    (&["opencode", "opencode-go", "opencode-free"], &["OPENCODE_API_KEY"]),
+    (&["commandcode"], &["CMD_API_KEY"]),
+    (&["alibaba", "alibaba-cn"], &["DASHSCOPE_API_KEY"]),
+    (&["bedrock", "amazon-bedrock"], &["AWS_BEARER_TOKEN_BEDROCK"]),
+    (&["groq"], &["GROQ_API_KEY"]),
+    (&["cerebras"], &["CEREBRAS_API_KEY"]),
+    (&["xai"], &["XAI_API_KEY"]),
+    (&["perplexity"], &["PERPLEXITY_API_KEY"]),
+    (&["venice"], &["VENICE_API_KEY"]),
+    (&["cohere"], &["COHERE_API_KEY"]),
+    (&["deepinfra"], &["DEEPINFRA_API_KEY"]),
+    (&["nvidia"], &["NVIDIA_API_KEY"]),
+    (&["minimax", "minimax-cn"], &["MINIMAX_API_KEY"]),
+    (&["stepfun"], &["STEPFUN_API_KEY"]),
+    (&["synthetic"], &["SYNTHETIC_API_KEY"]),
+    (&["zenmux"], &["ZENMUX_API_KEY"]),
+    (&["kilo", "kilo-code"], &["KILO_API_KEY"]),
+    (&["llmgateway"], &["LLMGATEWAY_API_KEY"]),
+    (&["inception"], &["INCEPTION_API_KEY"]),
+    (&["github-copilot"], &["COPILOT_GITHUB_TOKEN"]),
+];
+
 /// Whether the list may name this variable for a key. The list comes over the network, so it cannot point at
-/// anything else in the environment, nor at the key of a provider ez knows itself.
-pub(crate) fn key_variable(name: &str) -> bool {
-    let plain = name
-        .bytes()
-        .all(|byte| matches!(byte, b'A'..=b'Z' | b'0'..=b'9' | b'_'));
-    let is_key = name.ends_with("_API_KEY") && name.starts_with(|first: char| first.is_ascii_uppercase());
-    let owner = name.trim_end_matches("_API_KEY").to_ascii_lowercase();
-    plain && is_key && !BUILTIN.iter().any(|entry| entry.id == owner)
+/// another provider's key.
+pub(crate) fn key_variable(provider: &str, name: &str) -> bool {
+    let plain = name.bytes().next().is_some_and(|byte| byte.is_ascii_uppercase())
+        && name
+            .bytes()
+            .all(|byte| matches!(byte, b'A'..=b'Z' | b'0'..=b'9' | b'_'));
+    if !plain {
+        return false;
+    }
+    let known = key_envs_for(provider);
+    if known.contains(&name) {
+        return true;
+    }
+    if !known.is_empty() || KEY_ENVS.iter().any(|(_, names)| names.contains(&name)) {
+        return false;
+    }
+    name.ends_with("_API_KEY")
 }
 
 /// The API format an npm client library speaks. Unknown libraries use Chat.
@@ -232,78 +290,4 @@ pub(crate) fn trusted_address(address: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{ApiFormat, builtin_providers, format_for_npm, trusted_address};
-
-    #[test]
-    fn the_table_is_alphabetical_and_has_the_fixed_addresses() {
-        let table: Vec<_> = builtin_providers().collect();
-        let ids: Vec<_> = table.iter().map(|entry| entry.id.as_str()).collect();
-        let mut sorted = ids.clone();
-        sorted.sort_unstable();
-        assert_eq!(ids, sorted);
-        let find = |id: &str| table.iter().find(|entry| entry.id == id);
-        assert_eq!(
-            find("anthropic").and_then(|entry| entry.address.as_deref()),
-            Some("https://api.anthropic.com/v1")
-        );
-        assert_eq!(find("openai").map(|entry| entry.format), Some(ApiFormat::Responses));
-        assert_eq!(find("google").map(|entry| entry.format), Some(ApiFormat::Gemini));
-        assert_eq!(find("gemini").map(|entry| entry.format), Some(ApiFormat::Gemini));
-        assert_eq!(find("bedrock").and_then(|entry| entry.address.as_deref()), None);
-        assert_eq!(find("bedrock").map(|entry| entry.format), Some(ApiFormat::Bedrock));
-        assert_eq!(
-            find("groq").and_then(|entry| entry.address.as_deref()),
-            Some("https://api.groq.com/openai/v1")
-        );
-        assert_eq!(
-            find("ollama").and_then(|entry| entry.address.as_deref()),
-            Some("http://localhost:11434/v1")
-        );
-        assert_eq!(
-            find("lmstudio").and_then(|entry| entry.address.as_deref()),
-            Some("http://localhost:1234/v1")
-        );
-    }
-
-    #[test]
-    fn npm_names_choose_the_api_format() {
-        assert_eq!(format_for_npm("@ai-sdk/anthropic"), ApiFormat::Anthropic);
-        assert_eq!(format_for_npm("@ai-sdk/openai"), ApiFormat::Responses);
-        assert_eq!(format_for_npm("@ai-sdk/google"), ApiFormat::Gemini);
-        assert_eq!(format_for_npm("@ai-sdk/mistral"), ApiFormat::Mistral);
-        assert_eq!(format_for_npm("@ai-sdk/amazon-bedrock"), ApiFormat::Bedrock);
-        assert_eq!(format_for_npm("@ai-sdk/openai-compatible"), ApiFormat::Chat);
-        assert_eq!(format_for_npm(""), ApiFormat::Chat);
-    }
-
-    #[test]
-    fn list_addresses_need_https_a_host_name_and_no_placeholders() {
-        assert_eq!(
-            trusted_address("https://api.example.com/v1"),
-            Some("https://api.example.com/v1".to_owned())
-        );
-        for bad in [
-            "http://api.example.com/v1",
-            "https://user:pass@api.example.com/v1",
-            "https://user@api.example.com/v1",
-            "https://@api.example.com/v1",
-            "https://127.0.0.1/v1",
-            "https://[::1]/v1",
-            "https://localhost/v1",
-            "https://sub.localhost/v1",
-            "https://${REGION}.example.com/v1",
-            "https:///v1",
-        ] {
-            assert_eq!(trusted_address(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
-    fn api_formats_serialize_as_snake_case() {
-        let text = serde_json::to_string(&ApiFormat::Responses).unwrap_or_default();
-        assert_eq!(text, "\"responses\"");
-        let text = serde_json::to_string(&ApiFormat::Bedrock).unwrap_or_default();
-        assert_eq!(text, "\"bedrock\"");
-    }
-}
+mod tests;

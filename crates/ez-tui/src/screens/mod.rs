@@ -14,6 +14,7 @@ pub mod header;
 pub mod help;
 pub mod home;
 pub mod home_column;
+mod home_scene;
 mod inspector;
 pub mod login;
 pub mod models;

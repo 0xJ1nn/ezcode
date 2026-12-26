@@ -54,6 +54,8 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         provider: "anthropic".to_owned(),
         id: "claude-sonnet-5-5".to_owned(),
         label: "Claude Sonnet 5.5".to_owned(),
+        address: None,
+        format: None,
         context_window: 1_000_000,
         input_per_million: Some(2.0),
         output_per_million: Some(10.0),

@@ -36,10 +36,9 @@ pub(super) fn draw_object(buf: &mut Buffer, area: Rect, state: &AppState, pal: P
             let style = match cell.tone {
                 Tone::Accent if faint => pal.fg(mix(pal.bg, pal.acc, 0.55)).add_modifier(Modifier::BOLD),
                 Tone::Accent => pal.acc_bold(),
-                Tone::Ink if pal.is_lit() => pal.fg(light),
+                Tone::Ink | Tone::Text if pal.is_lit() => pal.fg(light),
                 Tone::Dim if pal.is_lit() => pal.fg(mix(pal.bg, light, 0.52)),
-                Tone::Ink => pal.ink(),
-                Tone::Dim => pal.dim(),
+                Tone::Ink | Tone::Text | Tone::Dim => pal.for_tone(cell.tone),
             };
             if let Some(shown) = buf.cell_mut((area.x + x, area.y + y)) {
                 shown.set_char(cell.ch).set_style(style);

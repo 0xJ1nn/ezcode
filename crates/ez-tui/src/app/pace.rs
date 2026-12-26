@@ -1,5 +1,7 @@
 //! Decides when a frame is worth drawing, and how long nothing needs to happen.
 
+use ez_motion::scenes::{FRAMES, LOOP_MS};
+
 use crate::store::AppState;
 
 /// The least time between two frames, however fast keys and the wheel come in.
@@ -10,6 +12,8 @@ const NEWS_MS: u64 = 33;
 const MOTION_MS: u64 = 50;
 /// The time between frames of the turning object, which moves slowly.
 const OBJECT_MS: u64 = 62;
+/// The time between frames of the scene on Home.
+const SCENE_MS: u64 = LOOP_MS / FRAMES;
 /// How often the ages of sessions are drawn again.
 const AGES_MS: u64 = 30_000;
 
@@ -63,6 +67,8 @@ fn gap(state: &AppState) -> Option<u64> {
         Some(MOTION_MS)
     } else if state.shows_object() {
         Some(OBJECT_MS)
+    } else if state.shows_scene() {
+        Some(SCENE_MS)
     } else {
         None
     }
@@ -114,11 +120,14 @@ mod tests {
     }
 
     #[test]
-    fn the_object_turns_only_with_full_motion() {
+    fn the_scene_and_the_cube_move_only_with_full_motion() {
         let mut state = session();
         let mut pace = Pace::default();
         state.screen = Screen::Home;
         state.motion = Motion::Full;
+        pace.drawn(&state);
+        assert_eq!(pace.wait_ms(&state), 100);
+        state.screen = Screen::Onboarding;
         pace.drawn(&state);
         assert_eq!(pace.wait_ms(&state), 62);
         state.motion = Motion::Off;

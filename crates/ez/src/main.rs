@@ -23,6 +23,7 @@ mod tools_adapter;
 mod tui_session;
 mod update;
 
+use std::hash::{BuildHasher, RandomState};
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -32,6 +33,7 @@ use ez_core::{Config, Loaded};
 use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::app::TuiEnd;
+use ez_tui::store::HomeScene;
 use ez_tui::store::setup::Step;
 use ez_tui::{AppState, Screen, SessionAction, UiAction, run_tui_with_bridge};
 
@@ -282,6 +284,8 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             id: cfg.model.clone(),
         },
     );
+    // The standard library seeds its hasher at random, which is all the chance a picture needs.
+    state.scene = HomeScene::new(RandomState::new().hash_one(()));
     state.look = cfg.look;
     state.motion = cfg.motion;
     state.layout_mode = cfg.layout;
@@ -313,6 +317,8 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             provider: cfg.provider.clone(),
             id: cfg.model.clone(),
             label: cfg.model.clone(),
+            address: None,
+            format: None,
             context_window: cfg.context_window.unwrap_or(0),
             input_per_million: None,
             output_per_million: None,

@@ -112,7 +112,7 @@ impl fmt::Display for NoAddress {
 
 impl std::error::Error for NoAddress {}
 
-/// Connects the provider of `model` with the key [`find_key`] found.
+/// Connects the provider of `model` with the key [`find_key_with`] found.
 pub(crate) fn connect(
     model: &ModelId,
     configured: &Configured,
@@ -120,7 +120,7 @@ pub(crate) fn connect(
     env: &Environment,
     key: Option<String>,
 ) -> Result<Connected> {
-    let (address, format) = target(&model.provider, configured, catalog)?;
+    let (address, format) = target(model, configured, catalog)?;
     let mut limits = catalog.limits(model);
     let entry = configured.providers.get(&model.provider);
     let spec = entry.and_then(|provider| provider.models.get(&model.id));
@@ -134,13 +134,12 @@ pub(crate) fn connect(
         .flatten()
         .filter(|window| *window > 0);
     if let Some(window) = own_window.or(old_window) {
+        limits.context_window = Some(window);
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
     let adapter = adapter(&model.provider, address.as_deref(), format, env, key).map_err(|mut error| {
         if let Some(no_key) = error.downcast_mut::<NoKey>() {
-            let listed = catalog
-                .provider(&model.provider)
-                .and_then(|entry| entry.key_env.as_deref());
+            let listed = listed_provider(catalog, &model.provider).and_then(|entry| entry.key_env.as_deref());
             let key_env = configured.key_env(&model.provider).or(listed);
             no_key.variable = KeychainStore::variable(&model.provider, key_env);
         }
@@ -149,26 +148,44 @@ pub(crate) fn connect(
     Ok(Connected { adapter, limits })
 }
 
-/// Resolves where a provider answers and which format it speaks.
+fn listed_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_models::ProviderEntry> {
+    catalog.provider(if provider == "openai-responses" {
+        "openai"
+    } else {
+        provider
+    })
+}
+
+/// Resolves where a model answers and which format it speaks.
 pub(crate) fn target(
-    provider: &str,
+    model: &ModelId,
     configured: &Configured,
     catalog: &Catalog,
 ) -> Result<(Option<String>, ApiFormat)> {
+    let provider = model.provider.as_str();
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");
     }
     let entry = configured.providers.get(provider);
     let user_base = configured.address(provider);
-    let listed = catalog.provider(if provider == "openai-responses" {
+    let listed = listed_provider(catalog, provider);
+    let catalog_provider = if provider == "openai-responses" {
         "openai"
     } else {
         provider
+    };
+    let model_listed = catalog.get(&ModelId {
+        provider: catalog_provider.to_owned(),
+        id: model.id.clone(),
     });
     let address = user_base
         .map(str::to_owned)
+        .or_else(|| model_listed.and_then(|entry| entry.address.clone()))
         .or_else(|| listed.and_then(|entry| entry.address.clone()));
-    let format = if let Some(format) = entry.and_then(|settings| settings.format) {
+    let format = if let Some(format) = entry
+        .and_then(|settings| settings.format)
+        .or_else(|| model_listed.and_then(|entry| entry.format))
+    {
         format
     } else if provider == "openai-responses" {
         ApiFormat::Responses

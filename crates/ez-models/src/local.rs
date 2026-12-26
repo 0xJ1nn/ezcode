@@ -13,6 +13,7 @@ use crate::catalog::{Catalog, ModelEntry};
 use crate::catalog_refresh::save;
 use crate::effort::Thinks;
 use crate::http::client;
+use crate::providers::{ApiFormat, builtin_providers};
 
 const OLLAMA: &str = "ollama";
 const LM_STUDIO: &str = "lmstudio";
@@ -35,27 +36,37 @@ pub fn local_address(provider: &str) -> Option<&'static str> {
 /// Asks both local servers and the configured servers for their models. Each configured entry is
 /// `(provider, address, optional key)`. A server that does not answer has none.
 pub async fn installed_models(configured: &[(&str, &str, Option<&str>)]) -> Vec<ModelEntry> {
+    let configured: Vec<_> = configured
+        .iter()
+        .map(|(provider, address, key)| (*provider, *address, default_format(provider), *key))
+        .collect();
+    installed_models_with(&configured).await
+}
+
+/// Like [`installed_models`], with the wire format each configured server speaks.
+pub async fn installed_models_with(configured: &[(&str, &str, ApiFormat, Option<&str>)]) -> Vec<ModelEntry> {
     let Ok(client) = client() else {
         return Vec::new();
     };
     let root = |provider: &str| {
         let own = configured
             .iter()
-            .find(|(name, _, _)| *name == provider)
-            .map(|(_, address, _)| *address);
+            .find(|(name, _, _, _)| *name == provider)
+            .map(|(_, address, _, _)| *address);
         let address = own.or_else(|| local_address(provider)).unwrap_or_default();
         address.trim_end_matches('/').trim_end_matches("/v1").to_owned()
     };
     let mut asked = JoinSet::new();
-    for (provider, address, key) in configured {
+    for (provider, address, format, key) in configured {
         if local_address(provider).is_some() {
             continue;
         }
         let client = client.clone();
         let provider = (*provider).to_owned();
         let address = (*address).to_owned();
+        let format = *format;
         let key = key.map(str::to_owned);
-        asked.spawn(async move { openai_models(client, &provider, &address, key.as_deref()).await });
+        asked.spawn(async move { server_models(client, &provider, &address, format, key.as_deref()).await });
     }
     let studio = tokio::spawn(lm_studio(client.clone(), root(LM_STUDIO)));
     let mut all = ollama(client, root(OLLAMA)).await;
@@ -66,17 +77,71 @@ pub async fn installed_models(configured: &[(&str, &str, Option<&str>)]) -> Vec<
     all
 }
 
+fn default_format(provider: &str) -> ApiFormat {
+    match provider {
+        "openai" => ApiFormat::Chat,
+        "openai-responses" => ApiFormat::Responses,
+        _ => builtin_providers()
+            .find(|entry| entry.id == provider)
+            .map_or(ApiFormat::Chat, |entry| entry.format),
+    }
+}
+
 /// Whether a server refuses to list its models without a key.
 pub async fn wants_key(address: &str) -> bool {
+    wants_key_for("", ApiFormat::Chat, address).await
+}
+
+/// Whether a server in this API format refuses to list its models without a key.
+pub async fn wants_key_for(provider: &str, format: ApiFormat, address: &str) -> bool {
     let Ok(client) = client() else {
         return false;
     };
-    let asked = client.get(models_url(address)).timeout(WAIT).send().await;
+    let Some(request) = models_request(&client, provider, format, address, None) else {
+        return false;
+    };
+    let asked = request.timeout(WAIT).send().await;
     asked.is_ok_and(|reply| matches!(reply.status().as_u16(), 401 | 403))
 }
 
-fn models_url(address: &str) -> String {
-    format!("{}/models", address.trim_end_matches('/'))
+fn models_request(
+    client: &Client,
+    provider: &str,
+    format: ApiFormat,
+    address: &str,
+    key: Option<&str>,
+) -> Option<RequestBuilder> {
+    let key = key.filter(|key| !key.trim().is_empty());
+    let base = address.trim_end_matches('/');
+    let request = match format {
+        ApiFormat::Chat | ApiFormat::Responses | ApiFormat::Mistral => {
+            let mut request = client.get(format!("{base}/models"));
+            if let Some(key) = key {
+                request = request.bearer_auth(key);
+            }
+            request
+        }
+        ApiFormat::Anthropic => {
+            let root = base.strip_suffix("/v1").unwrap_or(base);
+            let mut request = client
+                .get(format!("{root}/v1/models"))
+                .header("anthropic-version", "2023-06-01");
+            if let Some(key) = key {
+                request = request.header("x-api-key", key);
+            }
+            request
+        }
+        ApiFormat::Gemini => {
+            let root = base.strip_suffix("/v1beta").unwrap_or(base);
+            let mut request = client.get(format!("{root}/v1beta/models"));
+            if let Some(key) = key {
+                request = request.header("x-goog-api-key", key);
+            }
+            request
+        }
+        ApiFormat::Bedrock => return None,
+    };
+    Some(crate::identity::apply(request, provider, address, ""))
 }
 
 impl Catalog {
@@ -229,6 +294,8 @@ fn entry(provider: &str, id: String, label: String, local: bool) -> ModelEntry {
         provider: provider.to_owned(),
         id,
         label,
+        address: None,
+        format: None,
         context_window: 0,
         input_per_million: None,
         output_per_million: None,
@@ -244,26 +311,43 @@ fn entry(provider: &str, id: String, label: String, local: bool) -> ModelEntry {
     }
 }
 
-async fn openai_models(client: Client, provider: &str, address: &str, key: Option<&str>) -> Vec<ModelEntry> {
-    let mut request = client.get(models_url(address));
-    if let Some(key) = key.filter(|key| !key.trim().is_empty()) {
-        request = request.bearer_auth(key);
-    }
+async fn server_models(
+    client: Client,
+    provider: &str,
+    address: &str,
+    format: ApiFormat,
+    key: Option<&str>,
+) -> Vec<ModelEntry> {
+    let Some(request) = models_request(&client, provider, format, address, key) else {
+        return Vec::new();
+    };
     let Some(list) = answer(request).await else {
         return Vec::new();
     };
-    let data = list.get("data").and_then(Value::as_array).into_iter().flatten();
-    data.filter_map(|model| {
-        let id = model.get("id").and_then(Value::as_str)?;
-        let window = number(model, "/context_length")
-            .or_else(|| number(model, "/max_model_len"))
-            .unwrap_or(0);
-        Some(ModelEntry {
-            context_window: window,
-            ..entry(provider, id.to_owned(), id.to_owned(), false)
+    let items = list
+        .get("data")
+        .and_then(Value::as_array)
+        .or_else(|| list.get("models").and_then(Value::as_array))
+        .into_iter()
+        .flatten();
+    items
+        .filter_map(|model| {
+            let raw = text(model, "/id").or_else(|| text(model, "/name"))?;
+            let id = raw.strip_prefix("models/").unwrap_or(raw);
+            let window = number(model, "/context_length")
+                .or_else(|| number(model, "/max_model_len"))
+                .or_else(|| number(model, "/inputTokenLimit"))
+                .unwrap_or(0);
+            let label = text(model, "/display_name")
+                .or_else(|| text(model, "/displayName"))
+                .unwrap_or(id);
+            Some(ModelEntry {
+                context_window: window,
+                max_output: number(model, "/outputTokenLimit"),
+                ..entry(provider, id.to_owned(), label.to_owned(), false)
+            })
         })
-    })
-    .collect()
+        .collect()
 }
 
 async fn answer(request: RequestBuilder) -> Option<Value> {

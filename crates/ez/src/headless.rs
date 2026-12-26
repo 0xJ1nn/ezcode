@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::model_servers::models_here;
 use crate::output;
-use crate::provider_key::find_key;
+use crate::provider_key::find_key_with;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::{session_setup, skills_for};
@@ -202,7 +202,7 @@ async fn connect_model(
         let listed = catalog
             .provider(&model.provider)
             .and_then(|entry| entry.key_env.as_deref());
-        let key = find_key(&model.provider, configured, listed, env).await;
+        let key = find_key_with(&model.provider, configured, listed, env).await;
         (catalog, key)
     };
     tokio::select! {
@@ -267,7 +267,7 @@ async fn catalog_for(cfg: &Config, model: &ModelId) -> Catalog {
     let mut catalog = Catalog::load(cache.as_deref(), None);
     let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref(), CATALOG_KEEP)).await;
     if local_address(&model.provider).is_some() {
-        catalog.set_local(models_here(cfg).await, cache.as_deref());
+        catalog.set_local(models_here(cfg, &catalog).await, cache.as_deref());
     }
     catalog
 }

@@ -1,4 +1,4 @@
-//! The model list every session and window shares, and keeping it as new as upstream's.
+//! What every session and window shares about providers: where they are, and the model list, kept as new as upstream's.
 
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
@@ -40,6 +40,17 @@ fn write(catalog: &SharedCatalog) -> RwLockWriteGuard<'_, Catalog> {
 }
 
 impl Host {
+    /// Tells every window and open session where providers are now, as each keeps its own settings.
+    pub(super) fn share_addresses(&self, addresses: &[(String, String)]) {
+        let windows = self.windows.values().map(|window| &window.configured);
+        for configured in windows.chain(self.sessions.values().map(|slot| &slot.configured)) {
+            let mut configured = configured.lock().unwrap_or_else(PoisonError::into_inner);
+            for (provider, address) in addresses {
+                configured.set_address(provider, address);
+            }
+        }
+    }
+
     /// Asks again for the models of this window's providers, after a provider or its key changed.
     pub(super) fn refresh_catalog_for(&self, window: WindowId) {
         let Some(window) = self.windows.get(&window) else {
@@ -59,8 +70,9 @@ impl Host {
                     let _ = window.send(UiUpdate::Catalog(catalog.clone()));
                 }
             };
-            let installed = models_here(&cfg).await;
-            let wanting = wanting_keys(&cfg, &installed).await;
+            let current = lock(&shared).clone();
+            let installed = models_here(&cfg, &current).await;
+            let wanting = wanting_keys(&cfg, &installed, &current).await;
             if write(&shared).set_local(installed, cache.as_deref()) {
                 tell(lock(&shared).clone());
             }
@@ -69,7 +81,8 @@ impl Host {
             }
             // Last, since their keys can be behind a keychain that waits for its password.
             if !wanting.is_empty() {
-                let installed = configured_models(&cfg, &env, &wanting).await;
+                let current = lock(&shared).clone();
+                let installed = configured_models(&cfg, &env, &wanting, &current).await;
                 if write(&shared).set_local(installed, cache.as_deref()) {
                     tell(lock(&shared).clone());
                 }

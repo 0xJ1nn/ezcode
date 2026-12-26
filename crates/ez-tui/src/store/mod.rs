@@ -6,6 +6,7 @@ mod commands;
 pub mod connect;
 mod events;
 mod find;
+mod home_scene;
 pub mod input_buf;
 mod item;
 mod leaving;
@@ -27,6 +28,7 @@ mod view;
 pub use actions::{SessionAction, Standing, UiAction, UiUpdate};
 pub use changes::{Changes, FileDiff};
 pub use find::Find;
+pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
 pub use leaving::Leaving;
 pub use picks::Pick;
@@ -178,6 +180,8 @@ pub struct AppState {
     pub prompt_wrap_width: u16,
     /// Previously submitted prompts for `↑`/`↓` recall.
     pub input_history: Vec<String>,
+    /// The picture on Home, the same for a whole run.
+    pub scene: HomeScene,
     /// Number of session rows drawn on Home.
     pub home_rows: usize,
     /// Command palette / search query string.
@@ -274,6 +278,7 @@ impl AppState {
             viewport_height: 24,
             prompt_wrap_width: 68,
             input_history: Vec::new(),
+            scene: HomeScene::default(),
             home_rows: 0,
             query: String::new(),
             selected: 0,
@@ -314,11 +319,15 @@ impl AppState {
         self.screen == Screen::Loaders || self.sessions_open().any(SessionView::is_busy)
     }
 
-    /// Whether the turning object is on screen.
+    /// Whether the turning cube of the first run is on screen.
     pub fn shows_object(&self) -> bool {
-        let object = matches!(self.screen, Screen::Home | Screen::Onboarding)
-            || (self.screen == Screen::Session && self.view.is_empty());
-        object && self.motion == Motion::Full
+        self.screen == Screen::Onboarding && self.motion == Motion::Full
+    }
+
+    /// Whether the moving scene of Home is on screen.
+    pub fn shows_scene(&self) -> bool {
+        let home = self.screen == Screen::Home || (self.screen == Screen::Session && self.view.is_empty());
+        home && self.motion == Motion::Full
     }
 
     /// Asks the session on screen to do something.

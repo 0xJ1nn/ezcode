@@ -13,7 +13,7 @@ use ez_tui::theme::Capabilities;
 
 use crate::model_servers::models_here;
 use crate::output;
-use crate::provider_key::key_variable;
+use crate::provider_key::key_variable_with;
 use crate::saved_keys::saved_keys;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
@@ -108,9 +108,10 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
     let key_env = |name: &str| {
         let own = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
         let listed = cached.provider(name).and_then(|entry| entry.key_env.as_deref());
-        key_variable(name, own, listed, env)
+        key_variable_with(name, own, listed, env)
     };
-    let in_env = |name: &str| KeychainStore::key_in_env_with(name, key_env(name), |variable| env.get(variable));
+    let in_env =
+        |name: &str| KeychainStore::key_in_env_with(name, key_env(name).as_deref(), |variable| env.get(variable));
     let mut names: BTreeSet<String> = cached
         .providers
         .keys()
@@ -119,17 +120,20 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
         .collect();
     names.extend(user.iter().cloned());
     names.extend(current.iter().cloned());
-    let answering: BTreeSet<String> = ask_servers(cfg).into_iter().map(|entry| entry.provider).collect();
+    let answering: BTreeSet<String> = ask_servers(cfg, &cached)
+        .into_iter()
+        .map(|entry| entry.provider)
+        .collect();
     names.extend(answering.iter().cloned());
     let row = |name: String| {
         let written = in_env(&name);
         let key = if has_keychain && (user.contains(&name) || current.as_deref() == Some(name.as_str())) {
-            KeychainStore.resolve_provider_key_with(&name, key_env(&name), |variable| env.get(variable))
+            KeychainStore.resolve_provider_key_with(&name, key_env(&name).as_deref(), |variable| env.get(variable))
         } else {
             written.clone()
         };
         let (status, detail) = if key.is_some() {
-            let variable = KeychainStore::variable(&name, key_env(&name)).filter(|_| key == written);
+            let variable = KeychainStore::variable(&name, key_env(&name).as_deref()).filter(|_| key == written);
             let detail = variable.map(|variable| format!("key found in {variable}"));
             ("pass", detail.unwrap_or_else(|| "configured".to_owned()))
         } else if answering.contains(&name) {
@@ -143,12 +147,12 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
 }
 
 /// The models of the servers nearby. The runtime of `/doctor` cannot be waited on, so this has its own.
-fn ask_servers(cfg: &Config) -> Vec<ModelEntry> {
-    let cfg = cfg.clone();
+fn ask_servers(cfg: &Config, catalog: &Catalog) -> Vec<ModelEntry> {
+    let (cfg, catalog) = (cfg.clone(), catalog.clone());
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
         runtime
-            .map(|runtime| runtime.block_on(models_here(&cfg)))
+            .map(|runtime| runtime.block_on(models_here(&cfg, &catalog)))
             .unwrap_or_default()
     })
     .join()

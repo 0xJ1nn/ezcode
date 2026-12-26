@@ -37,7 +37,7 @@ impl Home {
         };
         // A list of models this fresh is not asked for again.
         std::fs::write(
-            home.root.join("cache/ezcode/catalog-5.json"),
+            home.root.join("cache/ezcode/catalog-7.json"),
             r#"{"models":[],"providers":[]}"#,
         )?;
         std::fs::write(

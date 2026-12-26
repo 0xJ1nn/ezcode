@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::host::WindowId;
 use crate::host::catalog::{SharedCatalog, lock};
 use crate::host::live::Live;
-use crate::provider_key::find_key;
+use crate::provider_key::find_key_with;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
 
@@ -40,7 +40,7 @@ async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
     let listed = lock(means.catalog)
         .provider(provider)
         .and_then(|entry| entry.key_env.clone());
-    let mut finding = Box::pin(find_key(provider, means.configured, listed.as_deref(), means.env));
+    let mut finding = Box::pin(find_key_with(provider, means.configured, listed.as_deref(), means.env));
     if let Ok(key) = tokio::time::timeout(KEYCHAIN_WAIT, &mut finding).await {
         return key;
     }

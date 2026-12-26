@@ -98,17 +98,6 @@ impl Host {
         }
     }
 
-    /// Tells every window and open session where providers are now, as each keeps its own settings.
-    fn share_addresses(&self, addresses: &[(String, String)]) {
-        let windows = self.windows.values().map(|window| &window.configured);
-        for configured in windows.chain(self.sessions.values().map(|slot| &slot.configured)) {
-            let mut configured = configured.lock().unwrap_or_else(PoisonError::into_inner);
-            for (provider, address) in addresses {
-                configured.set_address(provider, address);
-            }
-        }
-    }
-
     /// Passes an action to its session, starting the session when this is the first one.
     fn tell(&mut self, window: WindowId, id: &str, action: SessionAction) {
         let Some(from) = self.windows.get(&window) else {
@@ -155,6 +144,7 @@ impl Host {
             session_id,
             message,
             retryable: false,
+            retry_after_ms: None,
         };
         self.send(window, UiUpdate::Event(error));
         let written = match action {

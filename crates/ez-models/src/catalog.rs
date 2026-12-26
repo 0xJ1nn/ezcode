@@ -7,10 +7,10 @@ use std::sync::Arc;
 use ez_protocol::{ImageType, ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
-use crate::catalog_refresh::{read_saved, written_at};
+use crate::catalog_refresh::{RefreshGate, read_saved, written_at};
 use crate::effort::Thinks;
 use crate::provider::{Limits, compact_at};
-use crate::providers::{ProviderEntry, builtin_providers, key_variable, trusted_address};
+use crate::providers::{ApiFormat, ProviderEntry, builtin_providers, key_variable, trusted_address};
 
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -21,6 +21,12 @@ pub struct ModelEntry {
     pub id: String,
     /// Human-readable display label.
     pub label: String,
+    /// Where requests for this model go, when the list overrides its provider's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The wire format this model speaks, when the list overrides its provider's format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<ApiFormat>,
     /// Context window in tokens.
     pub context_window: u64,
     /// USD per 1M input tokens (`None` for local or unpriced models).
@@ -149,6 +155,8 @@ pub struct Catalog {
     pub(crate) etag: Option<String>,
     /// When upstream last said what is in the list, in seconds since 1970.
     pub checked_at: Option<u64>,
+    /// Failures that put later refreshes off for a while, shared by copies of this catalog.
+    pub(crate) refresh_gate: Arc<RefreshGate>,
 }
 
 impl Catalog {
@@ -182,6 +190,7 @@ impl Catalog {
             is_listed: false,
             etag: None,
             checked_at: None,
+            refresh_gate: Arc::new(RefreshGate::default()),
         }
     }
 
@@ -226,12 +235,17 @@ impl Catalog {
             entry.docs = entry.docs.as_deref().and_then(trusted_address);
             if builtin.contains(&entry.id) {
                 if let Some(known) = providers.get_mut(&entry.id) {
-                    known.docs = entry.docs;
+                    if entry.docs.is_some() {
+                        known.docs = entry.docs;
+                    }
+                    if known.key_env.is_none() {
+                        known.key_env = entry.key_env.filter(|name| key_variable(&known.id, name));
+                    }
                 }
                 continue;
             }
             entry.address = entry.address.as_deref().and_then(trusted_address);
-            entry.key_env = entry.key_env.filter(|name| key_variable(name));
+            entry.key_env = entry.key_env.filter(|name| key_variable(&entry.id, name));
             providers.insert(entry.id.clone(), entry);
         }
     }
@@ -268,6 +282,7 @@ impl Catalog {
         Limits {
             thinks: entry.thinks.clone(),
             max_output: entry.max_output,
+            context_window: Some(entry.context_window),
             compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
             // Under one name some places serve the model with images and others without, so only its own entry counts.
             reads_images: self.get(model).and_then(|own| own.reads_images),

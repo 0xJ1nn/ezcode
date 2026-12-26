@@ -46,7 +46,7 @@ fn home_down_stops_at_the_last_visible_row() {
     state.sessions = saved(10);
     let _ = frame::rows(&mut state, 120, 40);
     let shown = state.home_rows;
-    assert_eq!(shown, 5);
+    assert_eq!(shown, 6);
     for _ in 0..20 {
         handle_key(&mut state, KeyEvent::from(KeyCode::Down));
     }
@@ -59,7 +59,7 @@ fn home_down_stops_at_the_last_visible_row() {
             .iter()
             .any(|hit| hit.target == format!("home:session:s-{}", shown - 1))
     );
-    assert!(!state.hits.iter().any(|hit| hit.target == "home:session:s-5"));
+    assert!(!state.hits.iter().any(|hit| hit.target == "home:session:s-6"));
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn home_clamps_the_picked_row_when_the_list_or_window_shrinks() {
     for _ in 0..20 {
         handle_key(&mut state, KeyEvent::from(KeyCode::Down));
     }
-    assert_eq!(state.selected, 4);
+    assert_eq!(state.selected, 5);
 
     state.sessions.truncate(2);
     let _ = frame::rows(&mut state, 120, 40);
@@ -82,9 +82,9 @@ fn home_clamps_the_picked_row_when_the_list_or_window_shrinks() {
     for _ in 0..20 {
         handle_key(&mut state, KeyEvent::from(KeyCode::Down));
     }
-    assert_eq!(state.selected, 4);
+    assert_eq!(state.selected, 5);
     let _ = frame::rows(&mut state, 120, 24);
-    assert!(state.home_rows > 0 && state.home_rows < 5);
+    assert!(state.home_rows > 0 && state.home_rows < 6);
     assert_eq!(state.selected, state.home_rows - 1);
     handle_key(&mut state, KeyEvent::from(KeyCode::Enter));
     assert_eq!(state.screen, Screen::Session);

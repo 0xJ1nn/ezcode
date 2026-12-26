@@ -3,6 +3,7 @@
 use std::process::{Command, Stdio};
 
 use ez_models::{Catalog, KeyCheck, check_key, default_catalog_cache_path};
+use ez_protocol::ModelId;
 use ez_tui::UiUpdate;
 
 use crate::host::Updates;
@@ -12,7 +13,12 @@ use crate::providers::{Configured, target};
 /// Asks the provider whether it takes the key, which is saved nowhere yet.
 pub(super) fn ask_about(provider: &str, key: &str, configured: &Configured) -> KeyCheck {
     let catalog = Catalog::load(default_catalog_cache_path().as_deref(), None);
-    let (address, format) = match target(provider, configured, &catalog) {
+    // The key belongs to the provider, so no model is named.
+    let anything = ModelId {
+        provider: provider.to_owned(),
+        id: String::new(),
+    };
+    let (address, format) = match target(&anything, configured, &catalog) {
         Ok((address, format)) => (address.unwrap_or_default(), format),
         Err(reason) => return KeyCheck::Unknown(reason.to_string()),
     };
