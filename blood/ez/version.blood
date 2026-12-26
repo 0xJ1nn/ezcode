@@ -1,4 +1,4 @@
-/// Version metadata for the ez-blood binary.
+/// Version metadata for the ezb command.
 namespace ez
 
 /// The package version triple printed by `ez --version`.

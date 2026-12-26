@@ -1,7 +1,7 @@
 /target
 
 # Blood build output
-blood/ez-blood
+blood/ezb
 blood/.blood/
 blood/out/
 blood/dist/

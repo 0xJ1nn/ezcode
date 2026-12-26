@@ -1,8 +1,8 @@
-/// `ez update`: puts the newest stable release in the place of the running program.
+/// `ezb update`: puts the newest Blood preview in the place of the running program.
 namespace ez.update
 
-/// The GitHub release endpoint for the newest stable release.
-pub const NEWEST: str = "https://api.github.com/repos/0xJ1nn/ezcode/releases/latest"
+/// The GitHub releases list endpoint that holds the Blood preview releases.
+pub const RELEASES: str = "https://api.github.com/repos/0xJ1nn/ezcode/releases?per_page=30"
 
 /// One asset of a GitHub release.
 @derive(std.Json)
@@ -16,6 +16,7 @@ priv struct Asset {
 @derive(std.Json)
 priv struct Release {
     tag_name: str = ""
+    prerelease: bool = false
     assets: Vec<Asset> = []
 }
 
@@ -25,7 +26,7 @@ pub fn version() -> str { ez.VERSION }
 /// Updates the running program and says what it did.
 pub fn update() -> Result<str, str> needs { http.Client, std.sys.Fs, std.sys.Process, std.sys.Env, std.os.Libc } {
     let program: str = try { std.os.self_path()? } catch { err => return Result.Err { error: "cannot find the running program" } }
-    update_from(NEWEST, ez.VERSION, program)
+    update_from(RELEASES, ez.VERSION, program)
 }
 
 /// What to do instead when a package manager put the program there.
@@ -103,9 +104,29 @@ pub fn is_newer(next: str, current: str) -> Result<bool, str> {
         },
         .Some(a_pre) => match b.prerelease {
             .None => Result.Ok { value: false },
-            .Some(b_pre) => Result.Ok { value: a_pre > b_pre },
+            .Some(b_pre) => Result.Ok { value: prerelease_newer(a_pre, b_pre) },
         },
     }
+}
+
+fn prerelease_newer(a: str, b: str) -> bool {
+    let ap = a.split(".")
+    let bp = b.split(".")
+    let n: u64 = if ap.len() < bp.len() { ap.len() } else { bp.len() }
+    for i in 0..n {
+        let x: str = ap[i].clone()
+        let y: str = bp[i].clone()
+        if x == y { continue }
+        let xn: Option<u64> = try { Option.Some(std.num.parse_u64(x.clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+        let yn: Option<u64> = try { Option.Some(std.num.parse_u64(y.clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+        match (xn, yn) {
+            (.Some(xv), .Some(yv)) => return xv > yv,
+            (.Some(_), .None) => return false,
+            (.None, .Some(_)) => return true,
+            (.None, .None) => return x > y,
+        }
+    }
+    ap.len() > bp.len()
 }
 
 /// The SHA-256 digest of a file, from shasum or sha256sum.
@@ -188,23 +209,29 @@ pub fn update_from(newest: str, version: str, program: str) -> Result<str, str>
         return Result.Err { error: "cannot reach GitHub: status ${reply.status}" }
     }
     let text: str = std.text.from_utf8_lossy(reply.bytes())
-    let parsed: Option<Release> = try { Option.Some(std.json.decode<Release>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
-    let .Some(release) = parsed else { return Result.Err { error: "GitHub sent an unknown answer" } }
-    if release.tag_name.starts_with("blood-") || !release.tag_name.starts_with("v") {
-        return Result.Ok { value: "ez ${version}. There is no release yet." }
+    let parsed: Option<Vec<Release>> = try { Option.Some(std.json.decode<Vec<Release>>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    let .Some(releases) = parsed else { return Result.Err { error: "GitHub sent an unknown answer" } }
+    let picked: Option<(Release, str)> = Option.None
+    for release in releases {
+        if !release.prerelease { continue }
+        if !release.tag_name.starts_with("blood-v") { continue }
+        let next: str = release.tag_name[7u64..release.tag_name.len()].clone()
+        match is_newer(next.clone(), version.clone()) {
+            .Ok(true) => { picked = Option.Some((release.clone(), next)); break },
+            .Ok(false) => continue,
+            .Err(_) => continue,
+        }
     }
-    let next: str = release.tag_name[1u64..release.tag_name.len()].clone()
-    match is_newer(next.clone(), version.clone()) {
-        .Err(error) => return Result.Err { error: error.clone() },
-        .Ok(newer) => if !newer { return Result.Ok { value: "ez ${version} is up to date." } },
+    let .Some((release, next)) = picked else {
+        return Result.Ok { value: "ezb [object Object] is up to date." }
     }
-    let wanted: str = "ez-${os_name()}-${arch_name()}.tar.gz"
+    let wanted: str = "ezb-${os_name()}-${arch_name()}.tar.gz"
     let found_asset: Option<Asset> = Option.None
     for asset in release.assets.clone() {
         if asset.name == wanted { found_asset = Option.Some(asset.clone()); break }
     }
     let .Some(asset) = found_asset else {
-        return Result.Err { error: "ez ${next} has no file for this system (${wanted})" }
+        return Result.Err { error: "ezb ${next} has no file for this system (${wanted})" }
     }
     let parent: Option<str> = try { Option.Some(std.path.parent(program.clone())?) } catch { std.NotFound { .. } => Option.None }
     let .Some(dir) = parent else { return Result.Err { error: "the program is in no folder" } }
@@ -215,7 +242,7 @@ pub fn update_from(newest: str, version: str, program: str) -> Result<str, str>
     let installed: Result<(), str> = install(asset, next.clone(), work.clone(), program.clone())
     let _ = try { std.sys.Fs.remove_tree(work.clone())?; true } catch { std.sys.IoError { .. } => false }
     match installed {
-        .Ok(_) => Result.Ok { value: "Updated ez ${version} to ${next}." },
+        .Ok(_) => Result.Ok { value: "Updated ezb ${version} to ${next}." },
         .Err(error) => Result.Err { error: error.clone() },
     }
 }
@@ -242,18 +269,18 @@ priv fn install(asset: Asset, version: str, work: str, program: str) -> Result<(
     if actual != wanted {
         return Result.Err { error: "the file does not match its SHA-256 digest and was deleted" }
     }
-    let args: Vec<str> = ["-xzf".clone(), archive.clone(), "-C".clone(), work.clone(), "ez".clone()]
+    let args: Vec<str> = ["-xzf".clone(), archive.clone(), "-C".clone(), work.clone(), "ezb".clone()]
     match run_ok("tar".clone(), args) {
         .Ok(_) => {},
         .Err(_) => return Result.Err { error: "cannot unpack the file" },
     }
-    let new_program: str = std.path.join(work.clone(), "ez")
+    let new_program: str = std.path.join(work.clone(), "ezb")
     let said: str = match run_ok(new_program.clone(), ["--version".clone()]) {
         .Ok(text) => text.trim().clone(),
-        .Err(_) => return Result.Err { error: "the new ez does not start on this system" },
+        .Err(_) => return Result.Err { error: "the new ezb does not start on this system" },
     }
     if said != "ez ${version}" {
-        return Result.Err { error: "the file is not ez ${version}, it says `${said}`" }
+        return Result.Err { error: "the file is not ezb ${version}, it says `${said}`" }
     }
     let moved: bool = try { std.sys.Fs.rename(new_program.clone(), program.clone())?; true } catch { std.sys.IoError { .. } => false }
     if !moved { return Result.Err { error: "cannot replace ${program}" } }

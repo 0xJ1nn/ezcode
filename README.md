@@ -67,7 +67,7 @@ Then run `ez` in a project folder. The first run opens a short setup: the look, 
 
 ### Experimental Blood build
 
-An experimental port of `ez` to [Blood](https://github.com/anomalyco/blood) is in progress under [`blood/`](blood/README.md). It builds the `ez-blood` binary and publishes previews tagged `blood-v<version>-preview.<n>`, marked prerelease so the stable `v*` release stays the default. It is not yet at parity with the Rust build; see [blood/README.md](blood/README.md) for what works today.
+An experimental port of `ez` to [Blood](https://github.com/anomalyco/blood) is in progress under [`blood/`](blood/README.md). It builds the `ezb` command and publishes previews tagged `blood-v<version>-preview.<n>`, marked prerelease so the stable `v*` release stays the default. It is not yet at parity with the Rust build; see [blood/README.md](blood/README.md) for what works today.
 
 ## What comes next
 

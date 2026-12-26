@@ -21,7 +21,7 @@ cd blood
 blood check
 blood test
 blood lint
-blood build ez.main -o ez-blood
+blood build ez.main -o ezb
 ```
 
 `blood test` runs the tests that reach a changed file and its callers, so it is the inner loop. Run
@@ -44,7 +44,7 @@ One package per Rust crate, with the same names and layers:
 | `ez-motion` | `crates/ez-motion` | Loaders and Home scenes as pure frame functions. |
 | `ez-tui` | `crates/ez-tui` | The full-screen terminal UI on `pkg/tui` and `pkg/terminal`. |
 | `ez-bench` | `crates/ez-bench` | Speed targets and comparisons. |
-| `ez` | `crates/ez` | The `ez-blood` binary: arguments, TUI, print and JSON modes. |
+| `ez` | `crates/ez` | The `ezb` command: arguments, TUI, print and JSON modes. |
 
 Layers point down only: `ez-protocol` has no workspace dependencies; `ez-models`, `ez-tools` and `ez-sandbox`
 depend on it; `ez-core` depends on those; `ez-skills`, `ez-motion` and `ez-bench` sit above; `ez-tui` and `ez`

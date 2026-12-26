@@ -5,8 +5,8 @@ An experimental port of the `ez` CLI to [Blood](https://github.com/anomalyco/blo
 The port is in progress and is not yet at parity with the Rust build. It ships as prereleases only:
 
 - tag `blood-v<version>-preview.<n>`, marked prerelease and never latest
-- binary `ez-blood`, so the stable `ez` stays untouched
-- archives `ez-blood-macos-aarch64.tar.gz`, `ez-blood-macos-x86_64.tar.gz`, `ez-blood-linux-aarch64.tar.gz` and `ez-blood-linux-x86_64.tar.gz`
+- command `ezb`, so the stable `ez` stays untouched
+- archives `ezb-macos-aarch64.tar.gz`, `ezb-macos-x86_64.tar.gz`, `ezb-linux-aarch64.tar.gz` and `ezb-linux-x86_64.tar.gz`
 
 The stable Rust build stays the default until this port matches it.
 
@@ -21,15 +21,15 @@ blood pkg fetch
 blood check
 blood test
 blood lint
-blood build ez.main -o ez-blood
-./ez-blood --version
+blood build ez.main -o ezb
+./ezb --version
 ```
 
 Read [`AGENTS.md`](AGENTS.md) for the package layout, the rules and the commands.
 
 ## Status
 
-Every package has a working port: `ez-protocol`, `ez-models`, `ez-tools`, `ez-core`, `ez-skills`, `ez-sandbox`, `ez-motion`, `ez-tui`, `ez-bench` and the `ez-blood` binary. `blood check`, `blood test` (206 tests), `blood lint` and `blood build ez.main` pass. Print and JSON modes, the interactive TUI, setup, sessions, permissions, checkpoints and rewind, skills, the model picker, `doctor`, `schema`, `import` and `update` are wired.
+Every package has a working port: `ez-protocol`, `ez-models`, `ez-tools`, `ez-core`, `ez-skills`, `ez-sandbox`, `ez-motion`, `ez-tui`, `ez-bench` and the `ezb` command. `blood check`, `blood test` (206 tests), `blood lint` and `blood build ez.main` pass. Print and JSON modes, the interactive TUI, setup, sessions, permissions, checkpoints and rewind, skills, the model picker, `doctor`, `schema`, `import` and `update` are wired. `ezb update` follows the `blood-v` prereleases and replaces the `ezb` program.
 
 The port follows the Rust build as it stood when the port began, and the following are still missing or differ from the Rust build:
 

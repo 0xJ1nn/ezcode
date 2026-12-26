@@ -1,4 +1,4 @@
-/// The ez-blood binary: arguments, the TUI, print and JSON modes.
+/// The ezb command: arguments, the TUI, print and JSON modes.
 Package {
     name: "ez"
     version: "0.1.0"
