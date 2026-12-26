@@ -5,6 +5,7 @@ mod branch;
 mod changes_view;
 mod clipboard;
 mod commands;
+mod first_screen;
 mod headless;
 mod host;
 mod import;
@@ -33,10 +34,12 @@ use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::app::TuiEnd;
 use ez_tui::store::HomeScene;
+use ez_tui::store::setup::Step;
 use ez_tui::{AppState, Screen, SessionAction, UiAction, run_tui_with_bridge};
 
 use crate::args::{CliAction, CliArgs, ServerAction, apply_overrides, parse_args};
 use crate::commands::DoctorOutcome;
+use crate::first_screen::first_screen;
 use crate::import::Consent;
 
 /// How a run ended, when the process should exit without an error message.
@@ -181,34 +184,23 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
         output::error_line(&format!("ez: {}", ignored_note(&ignored)));
     }
     let saved = cfg.clone();
-    if matches!(args.action, CliAction::Setup) {
-        launch_tui(Launch {
-            start: Screen::Onboarding,
-            cfg,
-            saved,
-            cwd: &cwd,
-            resume_id: None,
-            ignored: &ignored,
-            args: &args,
-        })?;
+    let (start, step) = if matches!(args.action, CliAction::Setup) {
+        (Screen::Onboarding, Step::Look)
+    } else if args.resume.is_some() {
+        (Screen::Session, Step::Look)
     } else {
-        let start = if args.resume.is_some() {
-            Screen::Session
-        } else if cfg.onboarded {
-            Screen::Home
-        } else {
-            Screen::Intro
-        };
-        launch_tui(Launch {
-            start,
-            cfg,
-            saved,
-            cwd: &cwd,
-            resume_id: args.resume.clone(),
-            ignored: &ignored,
-            args: &args,
-        })?;
-    }
+        first_screen(&cfg, &ez_tools::Environment::current())
+    };
+    launch_tui(Launch {
+        start,
+        step,
+        cfg,
+        saved,
+        cwd: &cwd,
+        resume_id: args.resume.clone().filter(|_| start == Screen::Session),
+        ignored: &ignored,
+        args: &args,
+    })?;
     Ok(Outcome::Done)
 }
 
@@ -251,6 +243,8 @@ fn resumed_model(resume: &headless::Resume) -> Option<ModelId> {
 /// What the screen opens with.
 struct Launch<'a> {
     start: Screen,
+    /// Where setup starts, when that is what opens.
+    step: Step,
     cfg: Config,
     saved: Config,
     cwd: &'a Path,
@@ -265,6 +259,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     }
     let Launch {
         start,
+        step,
         mut cfg,
         saved,
         cwd,
@@ -313,7 +308,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.effort = cfg.effort;
     state.sandbox = cfg.permissions.sandbox;
     if start == Screen::Onboarding {
-        state.open_setup();
+        state.open_setup_at(step);
     }
     state.panels.left = cfg.left_panel;
     state.panels.right = cfg.right_panel;
@@ -335,6 +330,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             reads_images: None,
             max_output: None,
             thinks: ez_models::Thinks::default(),
+            released: None,
         });
     }
     state.view.branch = branch::branch(cwd);

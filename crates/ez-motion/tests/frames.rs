@@ -36,6 +36,15 @@ fn d3_loaders_match_exported_frames_and_tones() {
 }
 
 #[test]
+fn the_raised_cube_matches_its_design_at_the_size_home_gives_it() {
+    let frame = loaders::raised::frame(0, 80, 30);
+    assert_eq!(frame.to_plain_text(), read_frame_fixture("raised_large.txt"));
+    let tones = read_frame_fixture("raised_large.tone");
+    let expected: Vec<&str> = tones.lines().skip(1).step_by(2).collect();
+    assert_eq!(frame.to_tone_text(), expected.join("\n"));
+}
+
+#[test]
 fn braille_and_bar_match_exported_frames() {
     for t in [0_u64, 250, 1000] {
         let expected_braille = read_frame_fixture(&format!("braille_{t}.txt"));

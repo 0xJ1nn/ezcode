@@ -233,11 +233,14 @@ impl SessionView {
                 let from = self.switched_from.take().unwrap_or_else(|| self.model.clone());
                 let notice = switch_model(&from, &model, self.usage.cache_read_tokens);
                 self.model = model;
-                self.transcript.push(TranscriptItem::Notice {
-                    mark: Mark::Switch,
-                    text: notice.message,
-                    summary_tokens: 0,
-                });
+                // Before the first message there is no conversation for the switch to be a part of.
+                if !self.transcript.is_empty() {
+                    self.transcript.push(TranscriptItem::Notice {
+                        mark: Mark::Switch,
+                        text: notice.message,
+                        summary_tokens: 0,
+                    });
+                }
             }
             Event::SessionCompacted { summary, .. } => {
                 let tokens = (summary.len() as u64).div_ceil(4);

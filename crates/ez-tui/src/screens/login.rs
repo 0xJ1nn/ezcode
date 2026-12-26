@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 use crate::screens::connect::{draw_login_list, draw_side, selected_row};
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::AppState;
-use crate::store::connect::{ConnectField, ProviderList};
+use crate::store::connect::ConnectField;
 use crate::theme::Palette;
 
 const ADD: &str = "key:addkey";
@@ -56,6 +56,6 @@ pub fn draw_login(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         )
     };
     draw_login_list(buf, list, state, pal);
-    let picked = selected_row(state, ProviderList::Login);
+    let picked = selected_row(state);
     draw_side(buf, side, picked.as_ref(), state, pal);
 }

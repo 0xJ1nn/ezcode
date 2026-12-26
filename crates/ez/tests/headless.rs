@@ -251,7 +251,7 @@ fn headless_effort_says_when_the_model_takes_another_level() -> Fallible {
         "providers": []
     });
     std::fs::write(
-        home.root.join("cache/ezcode/catalog-6.json"),
+        home.root.join("cache/ezcode/catalog-7.json"),
         serde_json::to_vec(&catalog)?,
     )?;
     let (printed, _) = answered(&home, &["-p", "--effort", "medium", "hi"], "ok")?;

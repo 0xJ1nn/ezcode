@@ -3,6 +3,7 @@
 //! A window sends [`UiAction`]s and draws [`UiUpdate`]s. Nothing here waits for a turn. Whether a window
 //! is in this process or at the other end of a socket makes no difference here.
 
+mod catalog;
 mod live;
 mod opening;
 mod runner;
@@ -12,22 +13,23 @@ mod work;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, RwLock};
 
 use ez_core::SessionStore;
 use ez_core::config::Config;
-use ez_models::{Catalog, default_catalog_cache_path};
+use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
 use ez_tools::Environment;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
+use tokio::time::{Instant, MissedTickBehavior};
 
+use crate::host::catalog::{SharedCatalog, lock};
 pub(crate) use crate::host::live::Updates;
 use crate::host::runner::skill_rows;
 use crate::host::sessions::Slot;
 use crate::host::shelf::Shelf;
-use crate::model_servers::{configured_models, models_here, wanting_keys};
 use crate::providers::Configured;
 use crate::tui_session::skills_for;
 
@@ -184,10 +186,18 @@ impl Host {
 
     /// Works until no window is open and no session is at work, or until it is told to end.
     pub(crate) async fn run(mut self, mut msgs: mpsc::UnboundedReceiver<Msg>) -> End {
-        while let Some(msg) = msgs.recv().await {
-            self.take(msg);
-            if self.is_over() {
-                break;
+        let mut checks = tokio::time::interval_at(Instant::now() + CATALOG_CHECK, CATALOG_CHECK);
+        checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                msg = msgs.recv() => {
+                    let Some(msg) = msg else { break };
+                    self.take(msg);
+                    if self.is_over() {
+                        break;
+                    }
+                }
+                _ = checks.tick() => self.check_list(),
             }
         }
         msgs.close();
@@ -276,65 +286,9 @@ impl Host {
         });
     }
 
-    /// Asks again for the models of this window's providers, after a provider or its key changed.
-    pub(super) fn refresh_catalog_for(&self, window: WindowId) {
-        let Some(window) = self.windows.get(&window) else {
-            return;
-        };
-        let (cfg, env) = (window.start.cfg.clone(), window.start.env.clone());
-        self.refresh_catalog(cfg, env);
-    }
-
-    /// Asks for the local models first: that takes no longer than the servers on this computer do.
-    fn refresh_catalog(&self, cfg: Config, env: Environment) {
-        let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
-        tokio::spawn(async move {
-            let cache = default_catalog_cache_path();
-            let tell = |catalog: Catalog| {
-                for window in &windows {
-                    let _ = window.send(UiUpdate::Catalog(catalog.clone()));
-                }
-            };
-            let current = lock(&shared).clone();
-            let installed = models_here(&cfg, &current).await;
-            let wanting = wanting_keys(&cfg, &installed, &current).await;
-            if write(&shared).set_local(installed, cache.as_deref()) {
-                tell(lock(&shared).clone());
-            }
-            let mut catalog = lock(&shared).clone();
-            if matches!(catalog.refresh(cache.as_deref()).await, Ok(true)) {
-                // Another window may have listed the local models again in the meantime.
-                let local = lock(&shared).local_models().cloned().collect();
-                catalog.set_local(local, None);
-                *write(&shared) = catalog.clone();
-                tell(catalog);
-            }
-            // Last, since their keys can be behind a keychain that waits for its password.
-            if !wanting.is_empty() {
-                let current = lock(&shared).clone();
-                let installed = configured_models(&cfg, &env, &wanting, &current).await;
-                if write(&shared).set_local(installed, cache.as_deref()) {
-                    tell(lock(&shared).clone());
-                }
-            }
-        });
-    }
-
     fn all_updates(&self) -> Vec<Updates> {
         self.windows.values().map(|window| window.updates.clone()).collect()
     }
-}
-
-/// The catalog every session reads its model's limits from.
-type SharedCatalog = Arc<RwLock<Catalog>>;
-
-/// Reads the catalog, also after a panic elsewhere: it is only ever replaced whole.
-fn lock(catalog: &SharedCatalog) -> RwLockReadGuard<'_, Catalog> {
-    catalog.read().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn write(catalog: &SharedCatalog) -> RwLockWriteGuard<'_, Catalog> {
-    catalog.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Another project's own rules apply to a session that works there.

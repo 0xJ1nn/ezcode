@@ -1,21 +1,12 @@
 //! Opening, reopening and closing sessions.
 
-use ez_core::Setting;
 use ez_protocol::{Event, MemberState};
 
-use crate::input::actions::open_setup_step;
 use crate::prompt::paste;
 use crate::store::events::Now;
 use crate::store::{AppState, Screen, SessionAction, SessionView, Standing, TranscriptItem, UiAction};
 
 impl AppState {
-    /// Starts working. The quick start has been seen, so it does not come again.
-    pub fn leave_quick_start(&mut self) {
-        self.open_screen(Screen::Session);
-        self.onboarded = true;
-        self.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
-    }
-
     /// Shows an empty session in a tab of its own.
     pub fn new_session(&mut self) {
         let (cwd, model) = self.start.clone();
@@ -95,23 +86,6 @@ impl AppState {
                 self.open_session(id);
             }
         }
-    }
-
-    /// Opens setup at its first step, with the present choices picked.
-    pub fn open_setup(&mut self) {
-        let target = match self.screen {
-            Screen::Intro | Screen::QuickStart => Screen::QuickStart,
-            Screen::Onboarding => self.setup_return.unwrap_or(Screen::Home),
-            Screen::Palette => self.back.last().copied().unwrap_or(Screen::Session),
-            other => other,
-        };
-        self.close_login();
-        self.key_awaited = false;
-        self.setup_return = Some(target);
-        self.screen = Screen::Onboarding;
-        self.page_scroll = 0;
-        self.queue_focus = None;
-        open_setup_step(self, 0);
     }
 
     /// Fills an open tab with what the session has done before, and where it stands.

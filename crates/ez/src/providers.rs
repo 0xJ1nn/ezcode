@@ -112,7 +112,7 @@ impl fmt::Display for NoAddress {
 
 impl std::error::Error for NoAddress {}
 
-/// Connects the provider of `model` with the key [`find_key`] found.
+/// Connects the provider of `model` with the key [`find_key_with`] found.
 pub(crate) fn connect(
     model: &ModelId,
     configured: &Configured,
@@ -157,7 +157,11 @@ fn listed_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_mo
 }
 
 /// Resolves where a model answers and which format it speaks.
-fn target(model: &ModelId, configured: &Configured, catalog: &Catalog) -> Result<(Option<String>, ApiFormat)> {
+pub(crate) fn target(
+    model: &ModelId,
+    configured: &Configured,
+    catalog: &Catalog,
+) -> Result<(Option<String>, ApiFormat)> {
     let provider = model.provider.as_str();
     if provider.is_empty() {
         bail!("no model picked; use /models, or --model provider/model");

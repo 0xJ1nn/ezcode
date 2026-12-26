@@ -146,7 +146,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
 /// Draws what the dialog sits over, where nothing of it can be clicked.
 pub(crate) fn draw_behind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     if state.back.first() == Some(&Screen::Home) {
-        crate::screens::home_intro::draw_home(buf, area, state, pal);
+        crate::screens::home::draw_home(buf, area, state, pal);
     } else {
         draw_session(buf, area, state, pal);
     }

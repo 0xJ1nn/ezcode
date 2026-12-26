@@ -15,9 +15,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
+use crate::host::catalog::SharedCatalog;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
-use crate::host::{SharedCatalog, SharedConfigured, Told};
+use crate::host::{SharedConfigured, Told};
 use crate::provider_key::NoKey;
 use crate::providers::NoAddress;
 use crate::rewind_view::rewind_points;

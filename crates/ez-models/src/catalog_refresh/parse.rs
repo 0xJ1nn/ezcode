@@ -202,5 +202,6 @@ fn entry(provider: &str, id: String, meta: &Value) -> Option<ModelEntry> {
             .map(|kinds| kinds.iter().any(|kind| kind == "image")),
         max_output: limit("output"),
         thinks: Thinks::from_options(meta.get("reasoning_options")),
+        released: meta.get("release_date").and_then(Value::as_str).map(str::to_owned),
     })
 }

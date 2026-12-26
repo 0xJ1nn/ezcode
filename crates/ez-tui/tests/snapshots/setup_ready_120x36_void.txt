@@ -1,0 +1,36 @@
+ ›ez setup                                                  ✓ Look  ✓ Provider  ✓ Model  ✓ Permissions  ● Ready  5 of 5 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+     Ready                                                                                                              
+                                                                                                                        
+     Everything here can be changed later in Settings.                                                                  
+                                                                                                         =+++###++      
+     ✓ look          ez dark                                                        +***#####+=          #%#%###*++=    
+     ✓ provider      OpenCode Go  connected                                  +***%%%%%%%%%%%%%##**-      ####+------    
+     ✓ model         DeepSeek V4.1 Flash  1M context                     =@@@@@@@@@@@%%%%%%%%%%%%%%%*+   ####+------    
+     ✓ permissions   Build  asks to leave the sandbox                    ++*#@@@@@@@@@@@@@@%%%%%%%%%%%#=:++**+-----:    
+                                                                         +++++*#%@@@@@@@@@@@@@@%***+-----   =--:        
+                                                                         =++++++++#%@@@@@%**+------------               
+     Try  "explain this repo"  or  / for commands                        -+++++++++++*=------------------               
+                                                                         -=+++++++++++------------------:               
+                                                                         -===+++++++++------------------:               
+                                                                         -=====+++++++------------------                
+                                                                         -========+++=------------------                
+                                                                         -============------------------                
+                                                                         :-===========------------------                
+                                                                            :-========----------------::                
+                                                                               :-=====----------::::                    
+                                                                                  :-==----:::.                          
+                                                                                     ::.                                
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      ⏎ open ez    esc  back                                                                                            
+                                                                                                                        
+  ↑↓  choose   ⏎  open ez   esc  back                                                                            ? help 

@@ -1,7 +1,7 @@
 //! What the screen asks the host to do, and what the host tells the screen.
 
 use ez_core::{ApprovalReply, PermissionMode, Setting};
-use ez_models::{Catalog, Effort};
+use ez_models::{Catalog, Effort, KeyCheck};
 use ez_protocol::{Event as CoreEvent, ModelId};
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,19 @@ pub enum UiAction {
         /// Secret key text.
         key: String,
     },
+    /// Ask a provider whether it takes a key, before the key is saved.
+    CheckKey {
+        /// Tells this check from the ones before it.
+        number: u64,
+        /// Provider identifier.
+        provider: String,
+        /// Where it answers, when the user has just written that and it is not saved yet.
+        address: Option<String>,
+        /// Secret key text.
+        key: String,
+    },
+    /// Open a page in the browser.
+    OpenPage(String),
     /// Copy a saved session into a new one.
     ForkSession(String),
     /// Delete a saved session.
@@ -176,6 +189,9 @@ pub enum UiUpdate {
     /// Refreshed `ez doctor` rows. They are about this terminal, so they stay in its process.
     #[serde(skip)]
     DoctorRows(Vec<(String, String, &'static str, String)>),
+    /// What a provider said about the key of the check with this number. Said by the window's own process.
+    #[serde(skip)]
+    KeyChecked(u64, KeyCheck),
     /// Refreshed model catalog. Every process reads it from the same file.
     #[serde(skip)]
     Catalog(Catalog),

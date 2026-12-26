@@ -11,7 +11,7 @@ pub mod text;
 mod time;
 
 pub use diff::{DiffLine, DiffRow, diff_rows};
-pub use field::field;
+pub use field::{field, search_field};
 pub use framed::{FrameCtx, FrameRow, FrameSpec, draw_frame};
 pub use light::{Beam, Travel, Wash, around, columns, gauge, gauge_with, lit_row, squares, wash};
 pub use lines::{Block, FrameBlock, Line, RuleLine, Segs, plain};

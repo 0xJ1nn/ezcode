@@ -90,18 +90,11 @@ impl Host {
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
             // Done in the window's own process, which has the terminal and the keychain at hand.
-            UiAction::Copy(_) | UiAction::PasteImage | UiAction::SaveKey { .. } => {}
-        }
-    }
-
-    /// Tells every window and open session where providers are now, as each keeps its own settings.
-    fn share_addresses(&self, addresses: &[(String, String)]) {
-        let windows = self.windows.values().map(|window| &window.configured);
-        for configured in windows.chain(self.sessions.values().map(|slot| &slot.configured)) {
-            let mut configured = configured.lock().unwrap_or_else(PoisonError::into_inner);
-            for (provider, address) in addresses {
-                configured.set_address(provider, address);
-            }
+            UiAction::Copy(_)
+            | UiAction::PasteImage
+            | UiAction::SaveKey { .. }
+            | UiAction::CheckKey { .. }
+            | UiAction::OpenPage(_) => {}
         }
     }
 

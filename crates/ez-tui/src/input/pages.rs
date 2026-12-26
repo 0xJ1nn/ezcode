@@ -13,9 +13,7 @@ pub(super) fn handle_page_key(state: &mut AppState, key: KeyEvent) -> bool {
     match state.screen {
         Screen::Keys | Screen::Usage | Screen::Doctor => scroll_page(state, key.code),
         Screen::Loaders => handle_loader_key(state, key.code),
-        Screen::Intro
-        | Screen::QuickStart
-        | Screen::Onboarding
+        Screen::Onboarding
         | Screen::Home
         | Screen::Session
         | Screen::Palette

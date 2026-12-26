@@ -1,201 +1,123 @@
-//! The model picker: a list of models with a search field.
+//! The model picker: providers first, then the models of one.
 
-use ez_protocol::ModelId;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 
-use crate::kit::{ScrollMetrics, button, clip, field, put_right, put_segs, put_str, scrollbar, select_row, wrap_text};
-use crate::screens::dialogs::center_dialog;
+use crate::kit::{Depth, Pane, dim_backdrop, fill, put_right, put_str};
+use crate::screens::pick_list::{draw_lines, draw_search, draw_table_head, model_count};
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
+use crate::store::picks::{Line, PickRow, rows};
 use crate::theme::{Hue, Palette};
 
-const EMPTY: &str = "No models listed yet. Write provider/model, or connect a provider with /login.";
-
-const NOTHING_FITS: &str = "Nothing fits. Write provider/model to use a model that is not listed.";
-
-const AS_WRITTEN: &str = "use as written";
-
-/// One row of the model list: its name, the model it stands for, and a note at the right edge.
-#[derive(Debug, Clone)]
-pub(crate) struct PickerRow {
-    /// The name shown on the left.
-    pub(crate) name: String,
-    /// The model to use, when this row stands for one.
-    pub(crate) model: Option<ModelId>,
-    /// The note at the right edge, when there is one.
-    pub(crate) right: &'static str,
-}
-
-/// The models that fit the search, with the typed name last when it is not listed.
-pub(crate) fn picker_rows(state: &AppState) -> Vec<PickerRow> {
-    let mut rows: Vec<PickerRow> = state
-        .models_found()
-        .into_iter()
-        .map(|entry| PickerRow {
-            name: format!("{}/{}", entry.provider, entry.id),
-            model: Some(entry.model_id()),
-            right: if entry.provider == state.view.model.provider && entry.id == state.view.model.id {
-                "in use"
-            } else {
-                ""
-            },
-        })
-        .collect();
-    if let Some(written) = written_model(state)
-        && !rows.iter().any(|row| row.model.as_ref() == Some(&written))
-    {
-        rows.push(PickerRow {
-            name: format!("{}/{}", written.provider, written.id),
-            model: Some(written),
-            right: AS_WRITTEN,
-        });
-    }
-    rows
-}
-
-/// The `provider/id` typed into the search when none of the listed models has that name.
-fn written_model(state: &AppState) -> Option<ModelId> {
-    let text = state.query.trim();
-    let (provider, id) = text.split_once('/')?;
-    if provider.is_empty() || id.is_empty() || id.ends_with('/') || text.chars().any(char::is_whitespace) {
-        return None;
-    }
-    Some(ModelId {
-        provider: provider.to_owned(),
-        id: id.to_owned(),
-    })
-}
-
-/// The search field and how many of the listed models fit what is written, no further than `right`.
-pub(crate) fn draw_search(
-    buf: &mut Buffer,
-    (row, right): (Rect, u16),
-    rows: &[PickerRow],
-    state: &AppState,
-    pal: Palette,
-) {
-    let listed = |row: &&PickerRow| row.model.is_some() && row.right != AS_WRITTEN;
-    let count = rows.iter().filter(listed).count();
-    field(buf, row, &state.query, "type to search", pal);
-    let x = row.right() + 2;
-    let room = usize::from(right.saturating_sub(x));
-    let count = clip(&format!("{count} found"), room);
-    put_str(buf, x, row.y, room as u16, &count, pal.dim());
-}
-
-/// Draws the picker over the session.
+/// Draws the picker over the session or Home.
 pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    state.tab = 0;
     draw_behind(buf, area, state, pal);
-    let inner = center_dialog(buf, area, (108, 28), ("model", Hue::Cyan), pal);
-    let rows = picker_rows(state);
-    let row = Rect::new(inner.x + 1, inner.y + 1, 44.min(inner.width.saturating_sub(2)), 1);
-    draw_search(buf, (row, inner.right()), &rows, state, pal);
-    let top = inner.y + 3;
-    let foot = inner.bottom().saturating_sub(2);
-    let place = Rect::new(inner.x, top, inner.width, foot.saturating_sub(top + 1));
-    draw_rows(buf, place, &rows, state, pal, "models:row");
-    let end = button(buf, inner.x + 1, foot, "⏎", "use", true, pal);
-    state.add_hit(Rect::new(inner.x + 1, foot, end - (inner.x + 1), 1), "models:use");
-    let keys = [
-        ("↑↓", pal.ink_bold()),
-        (" move  ", pal.dim()),
-        ("providers and keys: ", pal.dim()),
-        ("/login", pal.ink_bold()),
-    ];
-    put_segs(buf, end + 2, foot, inner.right().saturating_sub(end + 2), &keys);
-}
-
-/// The list of models, one line each.
-pub(crate) fn draw_rows(
-    buf: &mut Buffer,
-    area: Rect,
-    rows: &[PickerRow],
-    state: &mut AppState,
-    pal: Palette,
-    hit: &str,
-) {
-    if rows.is_empty() {
-        let why = if state.catalog.entries.is_empty() {
-            EMPTY
-        } else {
-            NOTHING_FITS
-        };
-        for (i, line) in wrap_text(why, usize::from(area.width.saturating_sub(4)))
-            .into_iter()
-            .enumerate()
-        {
-            put_str(
-                buf,
-                area.x + 3,
-                area.y + i as u16,
-                area.width.saturating_sub(4),
-                &line,
-                pal.dim(),
-            );
-        }
-        return;
-    }
-    state.selected = state.selected.min(rows.len() - 1);
-    let view = usize::from(area.height).max(1);
-    let first = (state.selected + 1).saturating_sub(view);
-    let right = rows.iter().map(|row| row.right.chars().count()).max().unwrap_or(0) as u16;
-    let room = usize::from(area.width.saturating_sub(right + 6));
-    for (y, (index, row)) in (area.y..).zip(rows.iter().enumerate().skip(first).take(view)) {
-        let picked = index == state.selected;
-        if picked {
-            select_row(buf, area.x + 1, y, area.width.saturating_sub(2), pal);
-        }
-        let ink = if picked { pal.ink_bold() } else { pal.ink() };
-        let shown = clip_middle(&row.name, room);
-        put_name(buf, area.x + 3, y, &shown, ink, pal, row.model.is_some());
-        put_right(buf, area.right().saturating_sub(2), y, &[(row.right, pal.dim())]);
-        state.add_hit(
-            Rect::new(area.x + 1, y, area.width.saturating_sub(2), 1),
-            format!("{hit}:{index}"),
-        );
-    }
-    let metrics = ScrollMetrics {
-        total: rows.len(),
-        view,
-        off: first,
-    };
-    scrollbar(buf, area.right() - 1, area.y, view as u16, metrics, pal);
-}
-
-/// The provider and slash dim, the model id in ink.
-fn put_name(buf: &mut Buffer, x: u16, y: u16, name: &str, ink: Style, pal: Palette, model: bool) {
-    let Some((provider, id)) = name.split_once('/') else {
-        let style = if model { pal.dim() } else { ink };
-        put_str(buf, x, y, name.chars().count() as u16, name, style);
-        return;
-    };
-    let end = put_str(
-        buf,
-        x,
-        y,
-        provider.chars().count() as u16 + 1,
-        &format!("{provider}/"),
-        pal.dim(),
+    dim_backdrop(buf, pal);
+    // A small window has no room to show what is behind.
+    let around = if area.width < 30 || area.height < 16 { 0 } else { 4 };
+    let (width, height) = ((area.width - around).min(84), (area.height - around).min(24));
+    let place = Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y + (area.height - height) / 2,
+        width,
+        height,
     );
-    put_str(buf, end, y, id.chars().count() as u16, id, ink);
+    if place.x < area.x + 4 {
+        // What is behind would stand right against the edges of the dialog.
+        fill(buf, Rect::new(area.x, place.y, area.width, height), pal.canvas());
+    }
+    draw_pane(buf, place, state, pal);
+    let foot = place.bottom().saturating_sub(2);
+    let list = Rect::new(
+        place.x + 4,
+        place.y + 2,
+        width.saturating_sub(7),
+        foot.saturating_sub(place.y + 3),
+    );
+    if list.height < 3 || list.width < 12 {
+        return;
+    }
+    let lines = state.pick_lines();
+    let search = Rect { height: 1, ..list };
+    draw_search(buf, search, &note(&lines, state), state, pal);
+    let mut top = 2;
+    if state.pick.provider.is_some() && rows(&lines).any(|row| matches!(row, PickRow::Model(_))) {
+        draw_table_head(buf, Rect::new(list.x, list.y + top, list.width, 1), pal);
+        top += 1;
+    }
+    let shown = Rect::new(list.x, list.y + top, list.width, list.height.saturating_sub(top));
+    draw_lines(buf, shown, &lines, "models:row", state, pal);
+    draw_foot(
+        buf,
+        Rect::new(place.x + 3, foot, width.saturating_sub(6), 1),
+        state,
+        pal,
+    );
 }
 
-/// Keeps both ends of a long name, with an ellipsis in the middle.
-fn clip_middle(text: &str, n: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= n {
-        return text.to_owned();
+/// The frame, with where this is at its top and how old the list is at its foot.
+fn draw_pane(buf: &mut Buffer, place: Rect, state: &AppState, pal: Palette) {
+    let right = [("esc", pal.ink_bold()), (" close", pal.dim())];
+    let here = pal.cyan().add_modifier(Modifier::BOLD);
+    let provider = state.pick.provider.as_deref().map(|name| state.provider_title(name));
+    let mut title: Vec<(&str, Style)> = vec![("model", if provider.is_some() { pal.dim() } else { here })];
+    if let Some(provider) = &provider {
+        title.extend([("› ", pal.line()), (provider.as_str(), here)]);
     }
-    if n < 2 {
-        return clip(text, n);
+    Pane::new(Hue::Cyan, &title)
+        .right(&right)
+        .depth(Depth::Raised)
+        .draw(buf, place, pal);
+    let checked = state.catalog.checked_at.filter(|_| state.now_unix > 0);
+    if let Some(at) = checked {
+        let words = format!(" updated {} ", ago(state.now_unix.saturating_sub(at)));
+        put_right(buf, place.right() - 2, place.bottom() - 1, &[(words, pal.dim())]);
     }
-    let head = (n - 1) / 2;
-    let tail = n - 1 - head;
-    let mut out: String = chars[..head].iter().collect();
-    out.push('…');
-    out.extend(&chars[chars.len() - tail..]);
-    out
+}
+
+fn ago(seconds: u64) -> String {
+    match seconds {
+        0..60 => "just now".to_owned(),
+        60..3_600 => format!("{} min ago", seconds / 60),
+        3_600..86_400 => format!("{} h ago", seconds / 3_600),
+        _ => format!("{} d ago", seconds / 86_400),
+    }
+}
+
+/// How much there is, at the right of the search field.
+fn note(lines: &[Line], state: &AppState) -> String {
+    if !state.query.trim().is_empty() {
+        let found = rows(lines).filter(|row| matches!(row, PickRow::Model(_))).count();
+        return format!("{found} found");
+    }
+    match &state.pick.provider {
+        Some(provider) => model_count(provider, state),
+        None => format!("{} connected", state.connected().len()),
+    }
+}
+
+fn draw_foot(buf: &mut Buffer, row: Rect, state: &mut AppState, pal: Palette) {
+    let searching = !state.query.is_empty();
+    let enter = if searching || state.pick.provider.is_some() {
+        "use"
+    } else {
+        "open"
+    };
+    let (key, word, hit) = match (searching, state.pick.provider.is_some()) {
+        (true, _) => ("esc", "clear", "key:back"),
+        (false, true) => ("esc", "providers", "key:back"),
+        (false, false) => ("type", "search", ""),
+    };
+    let mut x = row.x;
+    for (key, word, hit) in [("⏎", enter, "models:use"), (key, word, hit)] {
+        let start = x;
+        x = put_str(buf, x, row.y, row.right().saturating_sub(x), key, pal.ink_bold());
+        x = put_str(buf, x + 1, row.y, row.right().saturating_sub(x + 1), word, pal.dim());
+        if !hit.is_empty() {
+            state.add_hit(Rect::new(start, row.y, x - start, 1), hit);
+        }
+        x += 3;
+    }
 }

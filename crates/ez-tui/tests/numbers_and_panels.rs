@@ -45,6 +45,7 @@ fn own(context_window: u64) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: ez_models::Thinks::default(),
+        released: None,
     }
 }
 
@@ -111,6 +112,7 @@ fn list_the_model(state: &mut AppState) {
         reads_images: None,
         max_output: Some(128_000),
         thinks: ez_models::Thinks::default(),
+        released: None,
     }]);
 }
 

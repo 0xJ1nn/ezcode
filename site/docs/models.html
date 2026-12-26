@@ -28,8 +28,9 @@
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="pick">Pick a model</h2>
-<p>Press <kbd>alt+p</kbd> or type <code>/models</code>. The picker is one searchable list of models, sorted by provider and id. Type to filter it, move with the arrow keys, and press <kbd>enter</kbd> to use the model. The current model has <code>in use</code> beside it. Deprecated models and OpenCode's free-tier models, which only OpenCode clients can use, are left out of the list.</p>
-<p>To use a model that is not listed, type its full <code>provider/model</code> name and pick the last row, marked <code>use as written</code>.</p>
+<p>Press <kbd>alt+p</kbd> or type <code>/models</code>. The picker starts with your providers: those that are connected, the one in use first, then popular ones that still need a key. Press <kbd>enter</kbd> on one to see its models, newest first, with the context they hold and the price of a million tokens in and out. <kbd>enter</kbd> uses the picked model and <kbd>esc</kbd> goes back to the providers. Deprecated models and OpenCode's free-tier models, which only OpenCode clients can use, are left out of the list.</p>
+<p>Type at the list of providers to search the models of every connected provider at once. A provider without a key asks for it, then shows its models. The foot of the picker says when the list was last checked; while ez is open, it checks for changes every 15 minutes.</p>
+<p>To use a model that is not listed, type its full <code>provider/model</code> name, or only its name in the list of its provider, and pick the row marked <code>use as written</code>.</p>
 <p>You can change the model during a session. To choose one for a single run, name it with <code>&lt;provider&gt;/&lt;model&gt;</code>:</p>
 <pre><code>ez --model &lt;provider&gt;/&lt;model&gt;</code></pre>
 

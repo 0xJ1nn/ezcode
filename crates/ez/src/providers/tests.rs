@@ -54,6 +54,7 @@ fn entry(model: &ModelId) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: Default::default(),
+        released: None,
     }
 }
 
@@ -156,26 +157,16 @@ fn bedrock_without_an_address_takes_its_key() {
 #[test]
 fn the_screen_and_compaction_use_the_same_configured_window() {
     use ez_core::{ProviderConfig, ProviderModelConfig};
-    use ez_models::Thinks;
     use ez_tui::{AppState, Screen};
 
-    let entry = |provider: &str, id: &str, context_window: u64| ModelEntry {
-        provider: provider.to_owned(),
-        id: id.to_owned(),
+    let listed_entry = |provider: &str, id: &str, context_window: u64| ModelEntry {
         label: id.to_owned(),
-        address: None,
-        format: None,
         context_window,
-        input_per_million: None,
-        output_per_million: None,
-        cache_read_per_million: None,
-        cache_write_per_million: None,
-        local: false,
         supports_tools: true,
-        max_input: None,
-        reads_images: None,
-        max_output: None,
-        thinks: Thinks::default(),
+        ..entry(&ModelId {
+            provider: provider.to_owned(),
+            id: id.to_owned(),
+        })
     };
     let cases = [
         ("acme", "known", 100_000, false, Some(42_000), None),
@@ -192,7 +183,7 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
         };
         let mut catalog = Catalog::default();
         if listed > 0 {
-            catalog.merge(vec![entry(provider, id, listed)]);
+            catalog.merge(vec![listed_entry(provider, id, listed)]);
         }
         let mut cfg = Config {
             provider: provider.to_owned(),
@@ -225,7 +216,7 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
             .or((listed > 0).then_some(listed));
         let mut state = AppState::new(Screen::Session, "/work", model.clone());
         state.provider_configs = cfg.providers.clone();
-        state.own_model = Some(entry(provider, id, top.unwrap_or(0)));
+        state.own_model = Some(listed_entry(provider, id, top.unwrap_or(0)));
         state.catalog = catalog.clone();
         state.keep_own_model();
         assert_eq!(state.context_window(), expected, "screen {provider}/{id}");

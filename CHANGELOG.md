@@ -14,7 +14,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Deprecated models and OpenCode's free-tier models, which other clients cannot use, are left out of the picker; a typed `provider/model` still works. (#295)
 - Providers read their documented environment variables for keys, such as `TOGETHER_API_KEY`, `AI_GATEWAY_API_KEY`, `FIREWORKS_API_KEY`, `OPENCODE_API_KEY`, `ZHIPU_API_KEY`, `DASHSCOPE_API_KEY` and Google's `GOOGLE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY`, while a configured `key_env` still wins. (#295)
 - Model discovery from a configured server uses its API format and auth headers, lists Anthropic and Gemini models with their paths and response shapes, and skips Bedrock; a failed list refresh keeps the old catalog and waits before retrying. (#295)
-- The saved model list moves to `catalog-6.json`, so an older cached list with removed models is fetched again.
+- The saved model list moves to `catalog-7.json`, so an older cached list with removed models is fetched again.
 - Match each provider's request and reply format: reasoning and effort fields, output-limit fields, stream usage, developer role, tool-call ids, reasoning replay, Gemini stop reasons and Responses completion output all map to what the provider expects. Amazon Bedrock uses a bearer token only, not AWS SigV4. (#296)
 - Every tool schema declares a top-level object type and flattens action choices into an enum, so providers that validate function parameters accept action-based tools such as git and web. (#303, #305)
 - Every provider request identifies ezCODE in its `User-Agent` and carries the provider's documented app attribution and conversation headers. OpenCode and other session-aware providers receive a stable header per conversation, so OpenCode Go accepts your requests and prompt caches stay on one backend.
@@ -35,8 +35,10 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Configure any provider under `providers` in `config.jsonc` with its address, API format, key variable and model limits. A project cannot set `providers`, and a key written in the file is refused with the way to add one. (#91)
 - Local providers take no key, and ez refuses to send a key over plain http to another host. A missing address says where to set one, and provider names give usable environment variable names such as `OPENDESIGN_API_KEY`. (#91)
 - `--base-url` and `--key-env` set one run's provider address and key variable; `--api-key` is refused because arguments are visible to other programs. (#91)
-- `/models` is one searchable list of models, sorted by provider and id, with `in use` beside the current one. (#91)
+- `/models` lists your providers first, the connected ones on top, and `enter` opens the models of one: newest first, with context and price. Typing searches the models of every connected provider. The picker says when the list was last checked. (#91)
 - Type `provider/model` to use a model that is not listed. (#91)
+- Picking a model returns to the screen the picker was opened from. Home becomes a session when the first message is sent.
+- The model list follows upstream while `ez` is open: it asks for changes every 15 minutes, and models that are gone upstream leave the list. A list that changes while the picker is open does not move the pick.
 - `/login` lists every provider and local server alphabetically with a search field, marks saved keys and local servers that need none, and takes `another server…` for a name, address and optional key. It saves the address under `providers.<name>.base_url`, puts the key in the keychain, and asks the server for its models. A provider without a known address asks for it first.
 - A keychain that cannot start dbus-launch is reported like a missing keyring, without the launcher's raw error text.
 - A `key_env` that is not a valid environment variable name is refused, without repeating its value.
@@ -132,24 +134,26 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - The `/login` key editor shows save and cancel in its footer, and a toast clears its whole box.
 - Monochrome context and usage bars draw a distinct track, long rewind path lines are clipped at the dialog edge, and an empty new session no longer mentions resuming.
 - Turning mouse support on or off in `/settings` takes effect right away, also after `--no-mouse`, and the terminal leaves mouse reporting off on exit.
+- The object in setup is drawn sharp and shaded, and fits the room the window has at any size.
+- The wheel moves the pick in lists with a search field.
 - The wheel no longer scrolls a session that has no conversation yet.
-- Setup asks `Which models?` with the same model list and search, `Pick later` first. (#91)
-- Setup steps are Provider, Model, Look, Permissions, Motion and Ready. Connecting a provider opens the Model step searching for its name.
-- The first run opens the intro, then setup at its first step, then the quick start; escaping setup goes on to the quick start and does not ask again. `/setup` returns to where you were.
+- Setup has five steps: look, provider, model, permissions and ready. `enter` takes what is picked, `esc` goes back and `tab` skips. The look changes the whole screen as you move.
+- Setup finds keys in your environment and local servers by itself. It asks the provider whether a key works before saving it, says so when it is refused, and opens the provider's page about keys with ctrl+o.
+- The first run opens setup, and Home when it ends or you leave it. While nothing is connected, `ez` starts at the provider step. `/setup` returns to where you were.
 - The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
 - The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
 - Escape steps back through screens opened from a session one at a time, such as help opened from usage.
 - Replies in Chinese, Japanese or Korean, and replies with emoji, wrap by terminal cell so nothing runs past the pane or is lost in prose, lists, tables or code.
 - An empty new session still shows the tab strip while other sessions are open.
 - A tab strip that does not fit always draws the current tab, marked and closable, and counts the hidden ones.
-- Hint lines show every key that works, including tab to change a setting, r to run doctor checks again, and /setup on the quick start screen.
+- Hint lines show every key that works, including tab to change a setting and r to run doctor checks again.
 - A long line of tool output ends with an ellipsis instead of being cut without a sign.
 - The context screen leaves its bar empty and says window not known when the model's window is unknown.
 - The queue dock counts hidden messages as above or below, and its focused hint keeps every key at narrow widths.
 - The quit dialog puts each outcome under its choice on narrow screens, and the diff action row keeps every button at 60 columns.
 - A failed turn closes with a cross instead of a check mark, keeping its time and tokens.
 - Scrollbars no longer cover the corners of panes on the usage and doctor screens.
-- Long text on the quick start, Home, model picker, help, settings, doctor and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.
+- Long text on Home, model picker, help, settings, doctor and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.
 - Find keeps its match count and escape hint beside a long query.
 - Help says tab completes a command or a file name.
 

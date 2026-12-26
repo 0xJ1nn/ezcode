@@ -1,205 +1,276 @@
-//! The model picker: one list with a search field, at every width and look.
+//! The model picker: providers first, then the models of one.
 
-use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::{Look, Setting};
+use crossterm::event::{KeyCode, MouseEvent, MouseEventKind};
+use ez_core::Setting;
 use ez_models::ModelEntry;
-use ez_protocol::ModelId;
-use ez_tui::input::handle_key;
-use ez_tui::screens::render;
+use ez_protocol::{Event, ModelId};
+use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, Screen, UiAction};
-use ez_tui::theme::Palette;
-use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use providers::{connected, entry, fresh, press, ready, write};
 
-fn fresh() -> AppState {
-    let none = ModelId {
-        provider: String::new(),
-        id: String::new(),
-    };
-    AppState::new(Screen::Session, "~/checkout", none)
+mod frame;
+mod providers;
+mod shots;
+
+fn text(state: &mut AppState) -> String {
+    frame::rows(state, 120, 36).join("\n")
 }
 
-fn entry(id: &str) -> ModelEntry {
-    ModelEntry {
-        provider: "acme".to_owned(),
-        id: id.to_owned(),
-        label: id.to_owned(),
-        address: None,
-        format: None,
-        context_window: 1_000,
-        input_per_million: Some(0.0),
-        output_per_million: Some(0.0),
-        cache_read_per_million: None,
-        cache_write_per_million: None,
-        local: false,
-        supports_tools: true,
-        max_input: None,
-        reads_images: None,
-        max_output: None,
-        thinks: ez_models::Thinks::default(),
+fn in_use(id: &str) -> AppState {
+    let mut state = connected(Screen::Home);
+    state.view.model = entry("opencode-go", id).model_id();
+    state
+}
+
+#[test]
+fn the_picker_starts_with_providers_and_opens_the_models_of_one() {
+    let mut state = in_use("deepseek-v4.1-flash");
+    (state.now_unix, state.catalog.checked_at) = (1_000_120, Some(1_000_000));
+    state.open_models();
+    assert_eq!(state.pending_actions, [UiAction::RerunDoctor]);
+    for (width, height) in [(120, 36), (80, 24)] {
+        shots::snapshot_screen("models_providers", &mut state, width, height);
     }
-}
-
-fn press(state: &mut AppState, code: KeyCode) {
-    handle_key(state, KeyEvent::from(code));
-}
-
-fn write(state: &mut AppState, text: &str) {
-    text.chars().for_each(|ch| press(state, KeyCode::Char(ch)));
-}
-
-fn picker_frame(state: &mut AppState, look: Look, width: u16, height: u16) -> (Vec<String>, Buffer) {
-    state.look = look;
-    let area = Rect::new(0, 0, width, height);
-    let mut buf = Buffer::empty(area);
-    render(&mut buf, area, state);
-    let cell = |x, y| buf.cell((x, y)).map_or(" ", |cell| cell.symbol());
-    let rows = (0..height).map(|y| (0..width).map(|x| cell(x, y)).collect()).collect();
-    (rows, buf)
-}
-
-#[test]
-fn the_picker_opens_on_the_current_model_and_lists_every_provider() {
-    let mut state = fresh();
-    let from = |provider: &str| ModelEntry {
-        provider: provider.to_owned(),
-        ..entry("swift-9")
-    };
-    state.catalog.merge(vec![from("cerebras"), from("xai")]);
-    let current = from("cerebras").model_id();
-    state.view.model = current.clone();
-    state.open_models();
-    assert_eq!(state.tab, 0);
-    let found = state.models_found();
-    let names: Vec<String> = found
-        .iter()
-        .map(|entry| format!("{}/{}", entry.provider, entry.id))
-        .collect();
-    assert!(names.windows(2).all(|pair| pair[0] <= pair[1]), "alphabetical");
-    assert!(names.contains(&"cerebras/swift-9".to_owned()));
-    assert!(names.contains(&"xai/swift-9".to_owned()));
-    assert_eq!(found[state.selected].model_id(), current);
-}
-
-#[test]
-fn a_typed_model_name_can_be_used_as_written() {
-    let mut state = fresh();
-    state.open_models();
-    write(&mut state, "xai/custom-1");
-    let rows = picker_frame(&mut state, Look::Void, 120, 40).0.join("\n");
-    assert!(rows.contains("0 found"), "{rows}");
-    assert!(rows.contains("xai/custom-1"), "{rows}");
-    assert!(rows.contains("use as written"), "{rows}");
     press(&mut state, KeyCode::Enter);
-    let picked = ModelId {
-        provider: "xai".to_owned(),
-        id: "custom-1".to_owned(),
+    for (width, height) in [(120, 36), (80, 24)] {
+        shots::snapshot_screen("models_of_one", &mut state, width, height);
+    }
+    press(&mut state, KeyCode::Esc);
+    assert_eq!(state.screen, Screen::Models, "back to the providers first");
+    write(&mut state, "deepseek flash");
+    shots::snapshot_screen("models_search", &mut state, 120, 36);
+    press(&mut state, KeyCode::Esc);
+    assert_eq!((state.screen, state.query.as_str()), (Screen::Models, ""));
+    press(&mut state, KeyCode::Esc);
+    assert_eq!(state.screen, Screen::Home);
+}
+
+#[test]
+fn only_connected_providers_are_searched_and_the_newest_model_comes_first() {
+    let mut state = connected(Screen::Home);
+    state.catalog.merge(vec![entry("mistral", "deepseek-copy")]);
+    state.open_models();
+    write(&mut state, "deepseek");
+    let shown = text(&mut state);
+    assert!(shown.contains("5 found") && !shown.contains("deepseek-copy"), "{shown}");
+    press(&mut state, KeyCode::Esc);
+    let newest = ModelEntry {
+        released: Some("2027-01-01".to_owned()),
+        ..entry("opencode-go", "zz-new")
     };
-    assert_eq!(state.view.model, picked);
-    assert!(
-        state
-            .pending_actions
-            .contains(&UiAction::Save(vec![Setting::Model(picked)]))
+    state.catalog.merge(vec![newest]);
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.model.id, "zz-new");
+}
+
+#[test]
+fn a_provider_without_a_key_asks_for_it_and_then_shows_its_models() {
+    let mut state = in_use("glm-5.4");
+    state.catalog.merge(vec![entry("anthropic", "claude-haiku-5-5")]);
+    state.open_models();
+    for _ in 0..3 {
+        press(&mut state, KeyCode::Down);
+    }
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.screen, Screen::Login);
+    press(&mut state, KeyCode::Esc);
+    assert_eq!(state.screen, Screen::Models, "back without a key");
+    for _ in 0..3 {
+        press(&mut state, KeyCode::Down);
+    }
+    press(&mut state, KeyCode::Enter);
+    write(&mut state, "k1");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(
+        (state.screen, state.pick.provider.as_deref()),
+        (Screen::Models, Some("anthropic"))
+    );
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.model.id, "claude-haiku-5-5");
+}
+
+#[test]
+fn all_providers_are_one_list_that_leads_back_to_the_picker() {
+    let mut state = connected(Screen::Home);
+    state.open_models();
+    for _ in 0..30 {
+        press(&mut state, KeyCode::Down);
+    }
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.screen, Screen::Login);
+    write(&mut state, "mistral");
+    press(&mut state, KeyCode::Enter);
+    write(&mut state, "k1");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(
+        (state.screen, state.pick.provider.as_deref()),
+        (Screen::Models, Some("mistral"))
     );
 }
 
 #[test]
-fn a_name_with_a_slash_in_the_model_can_be_written() {
-    let mut state = fresh();
+fn a_model_that_is_not_listed_can_be_used_as_written() {
+    let mut state = fresh(Screen::Session);
     state.open_models();
     write(&mut state, "openrouter/maker/custom-1");
+    let shown = text(&mut state);
+    assert!(shown.contains("0 found") && shown.contains("maker/custom-1"), "{shown}");
+    assert!(shown.contains("use as written"), "{shown}");
     press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model.provider, "openrouter");
-    assert_eq!(state.view.model.id, "maker/custom-1");
+    let picked = ModelId {
+        provider: "openrouter".to_owned(),
+        id: "maker/custom-1".to_owned(),
+    };
+    assert_eq!(state.view.model, picked);
+    let saved = UiAction::Save(vec![Setting::Model(picked)]);
+    assert!(state.pending_actions.contains(&saved));
+
+    let mut state = connected(Screen::Home);
+    state.open_models();
+    press(&mut state, KeyCode::Enter);
+    write(&mut state, "brand-new-7");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.model, entry("opencode-go", "brand-new-7").model_id());
 }
 
 #[test]
-fn searching_picks_the_name_written_or_the_first_found() {
-    let mut state = fresh();
-    let listed = |provider: &str, id: &str| ModelEntry {
-        provider: provider.to_owned(),
-        ..entry(id)
-    };
+fn a_whole_name_picks_that_model_and_not_the_first_that_contains_it() {
+    let mut state = fresh(Screen::Session);
     state.catalog.merge(vec![
-        listed("a-openai", "gpt-9"),
-        listed("openai", "gpt-9"),
-        listed("openai", "gpt-9-mini"),
-        listed("zeta", "last"),
+        entry("a-openai", "gpt-9"),
+        entry("openai", "gpt-9"),
+        entry("openai", "gpt-9-mini"),
     ]);
-    state.view.model = listed("zeta", "last").model_id();
+    state.doctor_rows = vec![ready("a-openai", "configured"), ready("openai", "configured")];
     state.open_models();
     write(&mut state, "openai/gpt-9");
     press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model, listed("openai", "gpt-9").model_id());
-
-    state.open_models();
-    write(&mut state, "gpt-9");
-    press(&mut state, KeyCode::Enter);
-    assert_eq!(state.view.model, listed("a-openai", "gpt-9").model_id());
+    assert_eq!(state.view.model, entry("openai", "gpt-9").model_id());
 }
 
 #[test]
-fn an_empty_picker_says_how_to_add_a_model() {
-    let mut state = fresh();
-    state.catalog = ez_models::Catalog::builtin();
+fn with_nothing_connected_the_picker_offers_to_connect() {
+    let mut state = fresh(Screen::Home);
+    state
+        .catalog
+        .merge((0..500).map(|n| entry("mistral", &format!("m-{n}"))).collect());
     state.open_models();
-    let rows = picker_frame(&mut state, Look::Void, 120, 40).0.join("\n");
-    assert!(rows.contains("0 found"), "{rows}");
+    let shown = text(&mut state);
     assert!(
-        rows.contains("No models listed yet. Write provider/model, or connect a provider with /login."),
-        "{rows}"
+        shown.contains("0 connected") && shown.contains("› ○ Anthropic"),
+        "{shown}"
+    );
+    assert!(!shown.contains("m-1"), "no model is listed that cannot answer: {shown}");
+    write(&mut state, "xyz");
+    let shown = text(&mut state);
+    assert!(shown.contains("Nothing fits. Write provider/model"), "{shown}");
+}
+
+#[test]
+fn picking_a_model_goes_back_to_where_the_picker_was_opened() {
+    let mut state = in_use("glm-5.4");
+    state.open_models();
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Down);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!((state.screen, state.view.model.id.as_str()), (Screen::Home, "grok-4.7"));
+    // The model in use, picked again, closes the picker the same way.
+    state.open_models();
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!((state.screen, state.view.model.id.as_str()), (Screen::Home, "grok-4.7"));
+
+    write(&mut state, "add billing webhooks");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.screen, Screen::Session, "a message sent is what opens a session");
+}
+
+#[test]
+fn a_model_picked_for_a_waiting_message_leaves_it_on_home() {
+    let mut state = connected(Screen::Home);
+    write(&mut state, "add billing webhooks");
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.screen, Screen::Models);
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(
+        (state.screen, state.view.input.as_str()),
+        (Screen::Home, "add billing webhooks")
     );
 }
 
 #[test]
-fn the_picker_has_one_page_at_every_width_and_look() {
-    for look in [Look::Void, Look::Term16] {
-        for width in [80, 100, 120] {
-            let mut state = fresh();
-            state.own_model = Some(entry("swift-9"));
-            state.catalog.merge(vec![entry("swift-9")]);
-            state.view.model = entry("swift-9").model_id();
-            state.open_models();
-            let (rows, buf) = picker_frame(&mut state, look, width, 40);
-            let text = rows.join("\n");
-            assert!(text.contains("╭─ model "), "{look:?} {width}: {text}");
-            assert!(!text.contains("sets   models"), "{text}");
-            assert!(text.contains("⏎ use   ↑↓ move  providers and keys: /login"), "{text}");
-            assert!(text.contains("1 found"), "{text}");
-            assert!(text.contains("acme/swift-9") && text.contains("in use"), "{text}");
-            assert!(!text.contains("price") && !text.contains("free"), "{text}");
-            assert!(!text.contains('━'), "{text}");
-            assert_eq!(rows.iter().filter(|row| row.contains("in use")).count(), 1, "{text}");
-            let pal = Palette::for_look(look);
-            let y = rows.iter().position(|row| row.contains("acme/swift-9"));
-            assert!(y.is_some(), "{text}");
-            let y = y.unwrap_or_default() as u16;
-            let x = rows[y as usize].find("acme/swift-9").unwrap_or_default() as u16;
-            let provider = buf.cell((x, y)).map_or_else(Default::default, |cell| cell.style().fg);
-            let id = buf
-                .cell((x + 5, y))
-                .map_or_else(Default::default, |cell| cell.style().fg);
-            assert_eq!(provider, pal.dim().fg, "{look:?} {width}");
-            assert_eq!(id, pal.ink_bold().fg, "{look:?} {width}");
-        }
-    }
+fn a_switch_before_the_first_message_is_no_part_of_the_conversation() {
+    let mut state = fresh(Screen::Session);
+    let id = state.view.id.clone();
+    let switched = |model: &str| Event::ModelSwitched {
+        session_id: id.clone(),
+        model: entry("acme", model).model_id(),
+    };
+    state.apply_event(switched("swift-9"));
+    assert!(state.view.transcript.is_empty());
+    assert_eq!(state.view.model.id, "swift-9");
+    state.apply_event(Event::MessageUser {
+        session_id: id.clone(),
+        message_id: "m-1".to_owned(),
+        text: "hello".to_owned(),
+        images: Vec::new(),
+    });
+    state.apply_event(switched("swift-8"));
+    assert_eq!(state.view.transcript.len(), 2);
 }
 
 #[test]
-fn a_long_model_name_is_clipped_in_the_middle() {
-    let mut state = fresh();
-    let long = ModelEntry {
-        provider: "a-very-long-provider-name-that-does-not-fit".to_owned(),
-        id: "a-very-long-model-name-that-does-not-fit".to_owned(),
-        ..entry("swift-9")
-    };
-    state.catalog.merge(vec![long]);
+fn a_new_list_does_not_move_the_pick_to_another_model() {
+    let mut state = fresh(Screen::Home);
+    state.doctor_rows = vec![ready("acme", "configured")];
+    state.catalog.merge(vec![entry("acme", "m2"), entry("acme", "m4")]);
     state.open_models();
-    state.query = "a-very-long".to_owned();
-    let rows = picker_frame(&mut state, Look::Void, 80, 40).0;
-    let row = rows.iter().find(|row| row.contains('…'));
-    assert!(row.is_some(), "{}", rows.join("\n"));
-    let row = row.map_or(String::new(), |row| row.to_owned());
-    assert!(row.contains("a-very-long-provider"), "{row}");
-    assert!(row.contains("-does-not-fit"), "{row}");
+    press(&mut state, KeyCode::Enter);
+    press(&mut state, KeyCode::Down);
+    let mut newer = state.catalog.clone();
+    newer.merge(vec![entry("acme", "m1"), entry("acme", "m3")]);
+    state.take_catalog(newer);
+    press(&mut state, KeyCode::Enter);
+    assert_eq!(state.view.model.id, "m4");
+}
+
+#[test]
+fn a_long_list_scrolls_with_the_wheel_and_rows_take_two_clicks() {
+    let mut state = fresh(Screen::Home);
+    state.doctor_rows = vec![ready("acme", "configured")];
+    state
+        .catalog
+        .merge((0..200).map(|n| entry("acme", &format!("m{n:03}"))).collect());
+    state.open_models();
+    press(&mut state, KeyCode::Enter);
+    let wheel = |kind, column, row| MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: crossterm::event::KeyModifiers::NONE,
+    };
+    for _ in 0..500 {
+        handle_mouse(&mut state, wheel(MouseEventKind::ScrollDown, 60, 18));
+    }
+    let end = text(&mut state);
+    assert!(end.contains("200 models") && end.contains("m199"), "{end}");
+    let row = state
+        .hits
+        .iter()
+        .find(|hit| hit.target == "models:row:196")
+        .map(|hit| hit.rect);
+    let row = row.unwrap_or_default();
+    let click = wheel(
+        MouseEventKind::Down(crossterm::event::MouseButton::Left),
+        row.x + 3,
+        row.y,
+    );
+    handle_mouse(&mut state, click);
+    assert_eq!((state.selected, state.screen), (196, Screen::Models));
+    let picked = text(&mut state);
+    assert!(picked.contains("m199"), "the list stays where it is: {picked}");
+    handle_mouse(&mut state, click);
+    assert_eq!(state.view.model.id, "m196");
 }

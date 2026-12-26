@@ -307,6 +307,7 @@ fn entry(provider: &str, id: String, label: String, local: bool) -> ModelEntry {
         reads_images: None,
         max_output: None,
         thinks: Thinks::default(),
+        released: None,
     }
 }
 

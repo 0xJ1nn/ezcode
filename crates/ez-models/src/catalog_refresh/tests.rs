@@ -1,18 +1,19 @@
-use super::{is_fresh, parse_list, parse_models_dev_json, save};
+use super::{CATALOG_CHECK, is_fresh, parse_list, parse_models_dev_json, save};
 use crate::catalog::Catalog;
 
 #[test]
 fn a_missing_copy_is_not_fresh_and_a_new_one_is() {
     let path = std::env::temp_dir().join(format!("ez-catalog-{}", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    assert!(!is_fresh(&path, super::KEEP));
+    assert!(!is_fresh(&path, CATALOG_CHECK));
     let saved = crate::catalog::SavedCatalog {
         models: Vec::new(),
         providers: Vec::new(),
         etag: None,
     };
     save(&path, &saved);
-    assert!(is_fresh(&path, super::KEEP));
+    assert!(is_fresh(&path, CATALOG_CHECK));
+    assert!(!is_fresh(&path, std::time::Duration::ZERO), "a timer always asks");
     assert!(Catalog::load(Some(&path), None).is_listed);
     assert!(std::fs::write(&path, "[]").is_ok());
     let broken = Catalog::load(Some(&path), None);
