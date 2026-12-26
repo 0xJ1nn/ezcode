@@ -41,12 +41,16 @@ fn parses_models_dev_shape_without_inventing_prices() {
                 "qwen3-coder": {
                     "name": "Qwen3 Coder",
                     "limit": { "context": 262144, "input": 200000 }
+                },
+                "zeroed": {
+                    "name": "Zeroed",
+                    "limit": { "context": 0, "input": 0, "output": 0 }
                 }
             }
         }
     }"#;
     let parsed = parse_models_dev_json(sample).unwrap_or_default();
-    assert_eq!(parsed.len(), 3);
+    assert_eq!(parsed.len(), 4);
     assert!(parsed.iter().any(|e| e.provider == "bedrock"));
     let claude = parsed.iter().find(|e| e.id == "claude-sonnet-5-5");
     assert_eq!(claude.and_then(|e| e.input_per_million), Some(2.0));
@@ -58,6 +62,10 @@ fn parses_models_dev_shape_without_inventing_prices() {
     assert_eq!(qwen.and_then(|e| e.input_per_million), None);
     assert_eq!(qwen.and_then(|e| e.max_input), Some(200_000));
     assert_eq!(qwen.and_then(|e| e.reads_images), None);
+    let zeroed = parsed.iter().find(|e| e.id == "zeroed");
+    assert_eq!(zeroed.map(|e| e.context_window), Some(128_000));
+    assert_eq!(zeroed.and_then(|e| e.max_input), None);
+    assert_eq!(zeroed.and_then(|e| e.max_output), None);
 }
 
 #[test]

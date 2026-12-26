@@ -172,6 +172,22 @@ fn responses_decoder_handles_reasoning_text_and_completed_output() {
         .collect();
     assert_eq!(texts, 1);
     assert_eq!(calls, [("c1", json!({ "path": "a" }))]);
+
+    let unencrypted = "event: response.completed\ndata: {\"response\":{\"output\":[{\"id\":\"rs_1\",\"type\":\"reasoning\",\"summary\":[],\"encrypted_content\":\"\"},{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Done.\"}]}]}}\n\n";
+    let mut decoder = ResponsesDecoder::new("openai", "s-1", "m-1");
+    decoder.for_model(ModelId {
+        provider: "openai".to_owned(),
+        id: "gpt-5".to_owned(),
+    });
+    decoder.push(unencrypted.as_bytes());
+    decoder.finish();
+    let events = drain(&mut decoder);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Event::MessageDelta { text, .. } if text == "Done."))
+    );
+    assert!(!events.iter().any(|event| matches!(event, Event::ReplyKept { .. })));
 }
 
 #[test]

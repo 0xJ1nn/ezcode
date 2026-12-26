@@ -173,6 +173,7 @@ fn entry(provider: &str, id: String, meta: &Value) -> Option<ModelEntry> {
         meta.get("limit")
             .and_then(|limit| limit.get(name))
             .and_then(Value::as_u64)
+            .filter(|value| *value > 0)
     };
     let over = meta.get("provider");
     Some(ModelEntry {

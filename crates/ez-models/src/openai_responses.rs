@@ -327,7 +327,8 @@ impl ResponsesDecoder {
         let items = std::mem::take(&mut self.items);
         let mut thoughts = items.iter().filter(|item| item["type"] == "reasoning").peekable();
         // Reasoning that is not in the item stayed with the provider, which was told to keep nothing.
-        let whole = thoughts.peek().is_some() && thoughts.all(|item| item["encrypted_content"].is_string());
+        let encrypted = |item: &Value| item["encrypted_content"].as_str().is_some_and(|text| !text.is_empty());
+        let whole = thoughts.peek().is_some() && thoughts.all(encrypted);
         let kept = whole.then_some(Value::Array(items));
         self.reply.complete(calls.into_iter().map(|(_, call)| call), kept);
     }

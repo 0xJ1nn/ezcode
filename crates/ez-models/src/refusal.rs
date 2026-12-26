@@ -73,11 +73,17 @@ fn explain(provider: &str, key: &str, status: u16, body: &str, retry_after: Opti
         || words
             .split(|ch: char| !ch.is_ascii_alphanumeric())
             .any(|word| word == "plan");
-    let mut message = match status {
-        401 | 403 => format!("the {provider} key was refused (HTTP {status}); check the key"),
-        429 if permanent => format!("{provider} reached a plan or quota limit (HTTP 429)"),
-        429 => format!("{provider} is rate limiting requests (HTTP 429)"),
-        _ => format!("{provider} failed or refused the request (HTTP {status})"),
+    let plan_or_quota = status == 402 || (permanent && matches!(status, 403 | 429));
+    let mut message = if status == 401 {
+        format!("the {provider} key was refused (HTTP 401); check the key")
+    } else if plan_or_quota {
+        format!("{provider} reached a plan or quota limit (HTTP {status})")
+    } else if status == 403 {
+        format!("the {provider} key was refused (HTTP 403); check the key")
+    } else if status == 429 {
+        format!("{provider} is rate limiting requests (HTTP 429)")
+    } else {
+        format!("{provider} failed or refused the request (HTTP {status})")
     };
     if let Some(reason) = &reason {
         // Some providers repeat the key they were given.
@@ -313,6 +319,12 @@ mod tests {
         assert!(said(503, "").retryable);
         assert!(!said(429, r#"{"error":{"message":"You exceeded your current quota"}}"#).retryable);
         assert!(!said(402, "").retryable);
+        let unpaid = said(402, r#"{"error":{"message":"This request requires more credits"}}"#);
+        assert!(!unpaid.retryable && unpaid.message.contains("plan or quota limit (HTTP 402)"));
+        let forbidden = said(403, r#"{"error":{"message":"subscription limit reached"}}"#);
+        assert!(!forbidden.retryable && forbidden.message.contains("plan or quota limit (HTTP 403)"));
+        let key = said(403, r#"{"error":{"message":"invalid api key"}}"#);
+        assert!(!key.retryable && key.message.contains("key was refused (HTTP 403)"));
     }
 
     #[test]
