@@ -57,7 +57,7 @@ impl OpenAiChat {
         if !self.api_key.trim().is_empty() {
             builder = builder.bearer_auth(&self.api_key);
         }
-        builder
+        crate::identity::apply(builder, &self.provider, &self.base_url, &request.session_id)
     }
 }
 

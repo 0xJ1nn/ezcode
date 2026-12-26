@@ -16,6 +16,7 @@ pub mod effort;
 pub mod gemini;
 mod gemini_request;
 mod http;
+mod identity;
 mod image;
 mod local;
 pub mod mistral;

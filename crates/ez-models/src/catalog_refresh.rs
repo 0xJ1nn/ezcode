@@ -198,6 +198,7 @@ impl Catalog {
     /// Fetches `url` (default [`MODELS_DEV_URL`]), caches parsed entries at `cache_path`, and merges them.
     pub async fn refresh_from_url(&mut self, url: &str, cache_path: Option<&Path>) -> Result<usize, String> {
         let client = reqwest::Client::builder()
+            .user_agent(crate::identity::user_agent())
             .connect_timeout(CONNECT)
             .timeout(TOTAL)
             .build()
