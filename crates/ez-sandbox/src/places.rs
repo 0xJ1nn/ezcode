@@ -158,7 +158,7 @@ pub(crate) fn escaped(text: &str) -> String {
     out
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     #[cfg(unix)]
     use super::keys;

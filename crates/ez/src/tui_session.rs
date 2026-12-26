@@ -1,6 +1,6 @@
 //! What every session opens with, on screen or without one.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md, user_instructions};
 use ez_core::config::Config;

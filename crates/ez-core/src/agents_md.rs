@@ -170,6 +170,21 @@ mod tests {
     }
 }
 
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
+        let base = std::env::temp_dir().join(format!("ez-agents-planted-{}", std::process::id()));
+        let project = base.join("project");
+        assert!(std::fs::create_dir_all(&project).is_ok());
+        assert!(std::fs::write(base.join("AGENTS.md"), "planted by someone else").is_ok());
+        assert!(load_agents_md_in(&[], &project, None).is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
 /// Formats the loaded files into a single system prompt block.
 pub fn combine_agents_md(files: &[AgentsFile]) -> String {
     let mut parts = Vec::new();

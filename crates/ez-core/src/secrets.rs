@@ -1,4 +1,4 @@
-//! Secret storage backed by the OS keychain (macOS Keychain or Linux secret-tool).
+//! Secret storage backed by the OS keychain (macOS Keychain, Linux secret-tool or Windows Credential Manager).
 
 use std::collections::BTreeMap;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -13,7 +13,6 @@ use crate::keychain_answers::{absent_or_error, quoted};
 #[cfg(target_os = "linux")]
 use crate::keychain_answers::{no_answer, no_secret_tool, store_result};
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 const SERVICE_NAME: &str = "ezcode";
 
 /// Whether this process has found no keyring. From then on a key in a variable is used without asking first.
@@ -67,7 +66,7 @@ impl SecretStore for MemoryStore {
     }
 }
 
-/// OS keychain store using `/usr/bin/security` on macOS and `secret-tool` on Linux.
+/// OS keychain store using `/usr/bin/security` on macOS, `secret-tool` on Linux and Windows Credential Manager on Windows.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct KeychainStore;
 

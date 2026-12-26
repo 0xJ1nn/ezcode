@@ -105,7 +105,7 @@ fn windows_spellings_of_a_secret_file_ask() {
         assert!(matches!(decision, Decision::Ask(_)), "{path} gave {decision:?}");
     }
     let output = std::process::Command::new("cmd")
-        .args(["/C", "for %I in (\".env\") do @echo %~sI"])
+        .args(["/C", "for %I in (.env) do @echo %~sI"])
         .current_dir(&project)
         .output();
     if let Ok(output) = output {

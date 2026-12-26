@@ -17,6 +17,7 @@ Permission rules enforce the same paths on Windows as on Unix, whether a separat
 - `crates/ez-core/src/permissions.rs`: change. Compare path rules without case on Windows.
 - `crates/ez-core/src/permissions/paths.rs`: create. Normalize separators and Windows file names in one place, and strip a matching project prefix without case on Windows.
 - `crates/ez-core/tests/windows_paths.rs`: create. Add Windows tests for files that run later, deny and allow rules with either separator and case, and secret file spellings.
+- `crates/ez-core/tests/sandbox_parity.rs`: change. Compare path patterns without case on Windows.
 - `docs/tasks/README.md`: change. Add this card to the index.
 
 ## Behaviour

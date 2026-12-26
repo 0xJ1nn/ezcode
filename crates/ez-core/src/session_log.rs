@@ -299,8 +299,7 @@ impl SessionStore {
                 ))
             });
             #[cfg(not(unix))]
-            let stamp = entry
-                .metadata()
+            let stamp = fs::metadata(&path)
                 .ok()
                 .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
             let Some(stamp) = stamp else {

@@ -13,7 +13,10 @@ pub fn project_files(root: &Path) -> Vec<String> {
     let mut files: Vec<String> = walk
         .flatten()
         .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
-        .filter_map(|entry| Some(entry.path().strip_prefix(root).ok()?.display().to_string()))
+        .filter_map(|entry| {
+            let text = entry.path().strip_prefix(root).ok()?.display().to_string();
+            Some(if cfg!(windows) { text.replace('\\', "/") } else { text })
+        })
         .collect();
     files.sort_unstable();
     files

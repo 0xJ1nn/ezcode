@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 mod macos;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 mod places;
 mod proxy;
 #[cfg(windows)]

@@ -24,6 +24,14 @@ The workspace compiles and runs its tests on Windows, and one key press counts o
 - `crates/ez-core/src/secrets.rs`, `crates/ez-core/src/keychain_answers.rs`: change. Keep Unix keychain imports and constants only on Unix.
 - `crates/ez/src/headless/signals.rs`, `crates/ez/src/host/mod.rs`, `crates/ez/src/main.rs`: change. Keep Unix-only signal and server state from warning on Windows, and let `ez server` report that no server runs there.
 - `crates/ez/src/import.rs`: change. Show the import report with forward slashes on Windows.
+- `scripts/check-repo.mjs`: change. Resolve the repository root from its file URL so the check runs on Windows.
+- `crates/ez-models/tests/refresh.rs`, `crates/ez-models/tests/time_limits.rs`: change. Accept the Windows wording for a refused connection.
+- `crates/ez-sandbox/src/macos.rs`, `crates/ez-sandbox/src/places.rs`: change. Run the macOS profile tests on Unix only.
+- `crates/ez-tools/src/project_files.rs`: change. List project files with forward slashes on Windows.
+- `crates/ez-core/tests/dodges.rs`, `crates/ez-core/src/agents_md.rs`: change. Test the instructions outside home without relying on the temp folder being outside the profile.
+- `crates/ez-tools/src/search.rs`: change. Report and filter search paths with forward slashes on Windows.
+- `crates/ez-core/src/images.rs`: change. Keep Windows backslashes in image mentions and parse escaped spaces.
+- `crates/ez-tools/src/project.rs`, `crates/ez-tools/src/git.rs`: change. Refuse writes under a file and rooted paths on Windows.
 - `crates/ez-tools/tests/tools/main.rs`, `crates/ez-tools/tests/tools/read.rs`, `crates/ez-core/tests/rewind_review.rs`, `crates/ez-core/tests/rewind_put_back.rs`, `crates/ez-core/tests/rewind_regressions.rs`, `crates/ez/tests/cli/network.rs`: change. Keep test setup warnings off on Windows.
 - `crates/ez-core/tests/commands_rewind.rs`, `crates/ez-core/tests/side_by_side.rs`: change. Keep the tests that run `/bin/sh` to Unix.
 - `docs/tasks/README.md`: change. Add this card to the index.

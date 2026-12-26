@@ -49,7 +49,12 @@ pub(crate) async fn writable(ctx: &Context, path: &str) -> Result<PathBuf, Strin
     let mut missing = Vec::new();
     let mut resolved = loop {
         match tokio::fs::canonicalize(&known).await {
-            Ok(resolved) => break resolved,
+            Ok(resolved) => {
+                if !missing.is_empty() && tokio::fs::metadata(&resolved).await.is_ok_and(|meta| !meta.is_dir()) {
+                    return Err(format!("cannot write {path}: a parent is not a directory"));
+                }
+                break resolved;
+            }
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 // A link to nowhere looks missing, but writing to it would follow the link.
                 if tokio::fs::symlink_metadata(&known).await.is_ok() {
@@ -65,7 +70,7 @@ pub(crate) async fn writable(ctx: &Context, path: &str) -> Result<PathBuf, Strin
         }
     };
     if !resolved.starts_with(&root) {
-        return Err(outside(path, &root));
+        return Err(format!("cannot write {path}: {}", outside(path, &root)));
     }
     resolved.extend(missing.iter().rev());
     Ok(resolved)

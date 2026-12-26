@@ -341,7 +341,11 @@ mod tests {
 
         change(&mut state);
         assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
-        assert_eq!(String::from_utf8_lossy(&out).matches("\x1b[?1000h").count(), 1);
+        if cfg!(windows) {
+            assert!(out.is_empty(), "Windows mouse capture uses the console API");
+        } else {
+            assert_eq!(String::from_utf8_lossy(&out).matches("\x1b[?1000h").count(), 1);
+        }
 
         out.clear();
         assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
@@ -349,7 +353,11 @@ mod tests {
 
         change(&mut state);
         assert!(capture.sync(state.mouse_enabled, &mut out).is_ok());
-        assert_eq!(String::from_utf8_lossy(&out).matches("\x1b[?1000l").count(), 1);
+        if cfg!(windows) {
+            assert!(out.is_empty(), "Windows mouse capture uses the console API");
+        } else {
+            assert_eq!(String::from_utf8_lossy(&out).matches("\x1b[?1000l").count(), 1);
+        }
     }
 
     #[test]
