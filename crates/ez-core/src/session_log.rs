@@ -91,10 +91,7 @@ fn check_id(id: &str) -> Result<(), LogError> {
 
 /// Returns the default directory storing session JSONL logs.
 pub fn default_sessions_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))?;
-    Some(base.join("ezcode").join("sessions"))
+    Some(ez_models::home::state_dir()?.join("ezcode").join("sessions"))
 }
 
 /// Manages append-only JSONL logs under one directory.
@@ -302,8 +299,7 @@ impl SessionStore {
                 ))
             });
             #[cfg(not(unix))]
-            let stamp = entry
-                .metadata()
+            let stamp = fs::metadata(&path)
                 .ok()
                 .and_then(|meta| Some((meta.modified().ok()?, meta.len())));
             let Some(stamp) = stamp else {
@@ -336,6 +332,8 @@ fn keep_private(dir: &Path) {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let _ = ez_sandbox::win_acl::restrict_to_current_user(dir);
+    #[cfg(not(any(unix, windows)))]
     let _ = dir;
 }

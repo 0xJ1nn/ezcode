@@ -71,7 +71,7 @@ async fn search(input: Value, ctx: &Context) -> Result<String, String> {
         None => root.clone(),
     };
     if tokio::fs::metadata(&base).await.is_ok_and(|meta| meta.is_file()) {
-        let relative = base.strip_prefix(&root).unwrap_or(&base).to_string_lossy();
+        let relative = shown_relative(base.strip_prefix(&root).unwrap_or(&base));
         if ctx.closed.contains(&relative) {
             return Ok("no matches".to_owned());
         }
@@ -104,6 +104,16 @@ async fn search(input: Value, ctx: &Context) -> Result<String, String> {
         .map_err(|error| format!("the search did not finish: {error}"))??;
     project::check_cancelled(ctx)?;
     Ok(text)
+}
+
+/// A project path with forward slashes, as the model and the closed-file rules see it.
+fn shown_relative(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.into_owned()
+    }
 }
 
 /// What one call asks for: the lines matching an expression, or the paths a glob selects.
@@ -200,7 +210,7 @@ impl Search {
                 let Ok(relative) = entry.path().strip_prefix(root) else {
                     return WalkState::Continue;
                 };
-                let relative = relative.to_string_lossy().into_owned();
+                let relative = shown_relative(relative);
                 if closed.contains(&relative) {
                     return WalkState::Continue;
                 }

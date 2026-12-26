@@ -18,7 +18,7 @@ pub fn is_image(path: &str) -> bool {
 pub fn mention(path: &str) -> String {
     let mut out = "@".to_owned();
     for letter in path.chars() {
-        if letter.is_whitespace() || letter == '\\' {
+        if letter.is_whitespace() {
             out.push('\\');
         }
         out.push(letter);
@@ -26,15 +26,25 @@ pub fn mention(path: &str) -> String {
     out
 }
 
-/// Splits text where it has a space without a backslash, and takes the backslashes out.
+/// Splits text where it has a space without a backslash, and takes the escaping backslashes out.
 pub fn words(text: &str) -> Vec<String> {
     let mut words = vec![String::new()];
-    let mut letters = text.chars();
+    let mut letters = text.chars().peekable();
     while let Some(letter) = letters.next() {
         if letter.is_whitespace() {
             words.push(String::new());
         } else if let Some(word) = words.last_mut() {
-            word.extend(if letter == '\\' { letters.next() } else { Some(letter) });
+            if letter == '\\' {
+                match letters.peek().copied() {
+                    Some(next) if next.is_whitespace() || next == '\\' => {
+                        word.push(next);
+                        letters.next();
+                    }
+                    _ => word.push('\\'),
+                }
+            } else {
+                word.push(letter);
+            }
         }
     }
     words.retain(|word| !word.is_empty());

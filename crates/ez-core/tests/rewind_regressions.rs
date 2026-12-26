@@ -11,7 +11,9 @@ use ez_core::{
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Effort, Message, ToolSpec};
-use ez_protocol::{Event, ModelId, ToolResult};
+#[cfg(unix)]
+use ez_protocol::Event;
+use ez_protocol::{ModelId, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -56,6 +58,7 @@ impl Place {
         Session::start(self.setup(cwd, bus))
     }
 
+    #[cfg(unix)]
     fn file(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.root().join(name)).ok()
     }
@@ -114,6 +117,7 @@ fn write(path: &str, content: &str) -> FakeTurn {
     }
 }
 
+#[cfg(unix)]
 fn shell(command: &str) -> FakeTurn {
     FakeTurn::Tool {
         name: "shell".to_owned(),
@@ -226,6 +230,7 @@ async fn a_symlink_file_resolves_to_its_target() {
     assert_eq!(changes[0].path, root.join("src/a.txt"), "the real file has the key");
 }
 
+#[cfg(unix)]
 async fn two_turns(place: &Place, bus: EventBus) -> Session {
     let mut session = place.session(place.root(), bus);
     for (ask, a, b) in [("one", "1", "2"), ("two", "3", "4")] {

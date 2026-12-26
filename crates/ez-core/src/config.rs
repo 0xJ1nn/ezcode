@@ -216,10 +216,7 @@ impl Config {
 
     /// Returns the default user config path (`~/.config/ezcode/config.jsonc`).
     pub fn user_path() -> Option<PathBuf> {
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-        Some(base.join("ezcode").join("config.jsonc"))
+        Some(ez_models::home::config_dir()?.join("ezcode").join("config.jsonc"))
     }
 
     /// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.

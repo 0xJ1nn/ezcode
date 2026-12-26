@@ -104,6 +104,10 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Hidden or reordering characters from replies, tool output and diffs no longer reach the terminal.
 - Commands in the sandbox cannot open files that hold secrets, such as `.env`, `.netrc` and SSH keys. Templates such as `.env.example` and files an allow rule names stay readable. (#276)
 - A project's configuration can lower the permission mode, not raise it.
+- On Windows, permission rules compare paths with either slash and without case, and treat a trailing dot, an alternate data stream or a short name as the same file. (#318)
+- On Windows, settings, sessions, the model list and instruction files are found under the user profile when `HOME` is not set. (#320)
+- On Windows, saved provider keys are stored in Windows Credential Manager. (#319)
+- On Windows, copying text and pasting images use the system clipboard, links open in the default browser, and the clock uses the local time zone. (#321)
 
 ### Tools
 

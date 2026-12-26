@@ -3,9 +3,10 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { RULES } from "./public-text-rules.mjs";
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const TOP_DIRS = new Set([".cargo", ".github", "assets", "crates", "demos", "docs", "scripts", "site", "vendor"]);
 const TOP_FILES = new Set([
