@@ -1,0 +1,26 @@
+/// Tests for the generated speed catalog and session.
+namespace ez.bench.tests
+
+test "model entries carry the catalog fields" {
+    let entry: ez.models.ModelEntry = ez.bench.speed_run.model_entry(7u64)
+    assert entry.provider == "provider-7"
+    assert entry.id == "maker/model-7"
+    assert entry.label == "Model 7"
+    assert entry.context_window == 200_000u64
+    assert entry.reads_images == .Some(true)
+    assert entry.max_output == .Some(64_000u64)
+}
+
+test "medians pick the middle value" {
+    assert ez.bench.speed.median([3.0, 900.0, 2.0, 4.0, 5.0]) == 4.0
+    assert ez.bench.speed.median([1.0, 2.0]) == 2.0
+}
+
+test "the long session ends with the last words" {
+    let text: str = ez.bench.speed_run.long_session("/work")
+    assert text.contains("\"type\":\"session.started\"")
+    assert text.contains("\"type\":\"message.done\"")
+    assert text.contains("Check part 1 of the order code")
+    assert text.contains("Check part 300 of the order code")
+    assert text.contains("Finished.")
+}

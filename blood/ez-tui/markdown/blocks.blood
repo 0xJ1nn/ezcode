@@ -1,0 +1,378 @@
+/// Splits a reply into blocks, line by line.
+namespace ez.tui.markdown
+
+/// One block of a reply. Texts still hold their inline signs.
+@derive(std.Eq, std.Show)
+pub enum MdBlock {
+    /// A heading and its level, 1 to 6.
+    Heading { level: u64, text: str },
+    /// A paragraph. Its line breaks are the writer's own and stay.
+    Paragraph { lines: Vec<str> },
+    /// One entry of a list.
+    Item {
+        /// How deep it is nested, 0 at the top.
+        depth: u64,
+        /// `•`, a number such as `2.`, or a box for a task.
+        marker: str,
+        /// Its lines.
+        lines: Vec<str>,
+    },
+    /// A quotation.
+    Quote { lines: Vec<str> },
+    /// A line across.
+    Rule,
+    /// A table. Every row has as many cells as the head.
+    Table {
+        /// The head.
+        head: Vec<str>,
+        /// The rows under it.
+        rows: Vec<Vec<str>>,
+    },
+    /// Code between fences.
+    Code {
+        /// What the opening fence says, such as a language or a path.
+        title: str,
+        /// The lines between the fences.
+        lines: Vec<str>,
+    },
+}
+
+/// Parses a reply, finished or still arriving.
+pub fn parse(text: str) -> Vec<MdBlock> {
+    let source: Vec<str> = text.lines()
+    let blocks: Vec<MdBlock> = []
+    let at: u64 = 0
+    let joins: bool = false
+    while at < source.len() {
+        let line: str = source[at].clone()
+        let trimmed: str = line.trim().clone()
+        if trimmed.len() == 0 {
+            joins = false
+            at += 1
+            continue
+        }
+        let maybe_fence = fence(trimmed)
+        if maybe_fence is .Some(mark) {
+            at = code(source, at, mark, mut blocks)
+            joins = false
+            continue
+        }
+        let maybe_end = table(source, at, mut blocks)
+        if maybe_end is .Some(end) {
+            at = end
+            joins = false
+            continue
+        }
+        at += 1
+        let maybe_heading = heading(trimmed)
+        if maybe_heading is .Some(block) {
+            blocks.push(block)
+            joins = false
+        } else if is_rule(trimmed) {
+            blocks.push(MdBlock.Rule)
+            joins = false
+        } else if item(line) is .Some(block) {
+            blocks.push(block)
+            joins = true
+        } else if trimmed.starts_with(">") {
+            let quoted: str = trimmed[1..].trim_start().clone()
+            if joins && blocks.len() > 0 {
+                let last = blocks.len() - 1
+                let prev = blocks[last].clone()
+                match prev {
+                    .Quote { lines } => {
+                        lines.push(quoted)
+                        blocks[last] = MdBlock.Quote { lines }
+                    },
+                    _ => {
+                        let created: Vec<str> = [quoted]
+                        blocks.push(MdBlock.Quote { lines: created })
+                    },
+                }
+            } else {
+                let created: Vec<str> = [quoted]
+                blocks.push(MdBlock.Quote { lines: created })
+            }
+            joins = true
+        } else {
+            if joins && blocks.len() > 0 {
+                let last = blocks.len() - 1
+                let prev = blocks[last].clone()
+                let appended: bool = match prev {
+                    .Paragraph { lines } => {
+                        lines.push(trimmed.clone())
+                        blocks[last] = MdBlock.Paragraph { lines }
+                        true
+                    },
+                    .Item { depth, marker, lines } => {
+                        lines.push(trimmed.clone())
+                        blocks[last] = MdBlock.Item { depth, marker, lines }
+                        true
+                    },
+                    .Quote { lines } => {
+                        lines.push(trimmed.clone())
+                        blocks[last] = MdBlock.Quote { lines }
+                        true
+                    },
+                    _ => false,
+                }
+                if !appended {
+                    let created: Vec<str> = [trimmed]
+                    blocks.push(MdBlock.Paragraph { lines: created })
+                }
+            } else {
+                let created: Vec<str> = [trimmed]
+                blocks.push(MdBlock.Paragraph { lines: created })
+            }
+            joins = true
+        }
+    }
+    blocks
+}
+
+priv fn fence(line: str) -> Option<str> {
+    if !line.starts_with("```") && !line.starts_with("~~~") {
+        return .None
+    }
+    let sign: u8 = line.byte(0)
+    let count: u64 = 0
+    while count < line.len() && line.byte(count) == sign {
+        count += 1
+    }
+    .Some(line[0..count].clone())
+}
+
+priv fn code(source: Vec<str>, start: u64, fence: str, mut blocks: Vec<MdBlock>) -> u64 {
+    let indent: u64 = spaces_at_start(source[start])
+    let opening: str = source[start].trim().clone()
+    let raw_title: str = opening[fence.len()..].trim().clone()
+    let title: str = if raw_title.len() == 0 { "code" } else { raw_title }
+    let inside_len: u64 = source.len() - start - 1
+    let length: u64 = loop (n: u64 = 0) {
+        if n >= inside_len { break inside_len }
+        if closes(source[start + 1 + n], fence) { break n }
+        continue(n + 1)
+    }
+    let body: Vec<str> = []
+    for offset in 0..length {
+        let line: str = source[start + 1 + offset]
+        let spaces: u64 = spaces_at_start(line)
+        let cut: u64 = std.num.min(spaces, indent)
+        body.push(line[cut..].clone())
+    }
+    blocks.push(MdBlock.Code { title, lines: body })
+    start + 1 + length + 1
+}
+
+priv fn spaces_at_start(line: str) -> u64 {
+    let count: u64 = 0
+    while count < line.len() && line.byte(count) == ' ' {
+        count += 1
+    }
+    count
+}
+
+priv fn closes(line: str, fence: str) -> bool {
+    let trimmed: str = line.trim().clone()
+    if !trimmed.starts_with(fence) {
+        return false
+    }
+    let sign: u8 = fence.byte(0)
+    for i in 0..trimmed.len() {
+        if trimmed.byte(i) != sign {
+            return false
+        }
+    }
+    true
+}
+
+priv fn heading(line: str) -> Option<MdBlock> {
+    let level: u64 = 0
+    while level < line.len() && line.byte(level) == '#' {
+        level += 1
+    }
+    if level < 1 || level > 6 || level >= line.len() {
+        return .None
+    }
+    if line.byte(level) != ' ' {
+        return .None
+    }
+    let rest: str = line[level + 1..].clone()
+    let trimmed: str = rest.trim().clone()
+    let end: u64 = trailing_hash_start(trimmed)
+    let text: str = trimmed[0..end].trim_end().clone()
+    .Some(MdBlock.Heading { level, text })
+}
+
+priv fn trailing_hash_start(text: str) -> u64 {
+    let end: u64 = text.len()
+    while end > 0 && text.byte(end - 1) == '#' {
+        end -= 1
+    }
+    end
+}
+
+priv fn is_rule(line: str) -> bool {
+    if rule_sign(line, '-') { return true }
+    if rule_sign(line, '*') { return true }
+    rule_sign(line, '_')
+}
+
+priv fn rule_sign(line: str, sign: u8) -> bool {
+    let count: u64 = 0
+    for i in 0..line.len() {
+        let b: u8 = line.byte(i)
+        if b == sign {
+            count += 1
+        } else if b != ' ' {
+            return false
+        }
+    }
+    count >= 3
+}
+
+priv fn item(line: str) -> Option<MdBlock> {
+    let text: str = line.trim_start().clone()
+    let depth: u64 = std.num.min((line.len() - text.len()) / 2, 6)
+    let bullet = bullet_rest(text)
+    let parsed: Option<(str, str)> = if bullet is .Some(found) {
+        let task_maybe = task(found)
+        if task_maybe is .Some(pair) {
+            .Some(pair)
+        } else {
+            .Some(("•", found.clone()))
+        }
+    } else {
+        let digits: u64 = leading_digits(text)
+        if digits < 1 || digits > 4 || digits + 1 >= text.len() {
+            .None
+        } else {
+            let mark_byte: u8 = text.byte(digits)
+            if (mark_byte != '.' && mark_byte != ')') || text.byte(digits + 1) != ' ' {
+                .None
+            } else {
+                let prefix: str = text[0..digits].clone()
+                .Some(("${prefix}.", text[digits + 2..].clone()))
+            }
+        }
+    }
+    let .Some(parts) = parsed else { return .None }
+    let marker: str = parts.0
+    let rest: str = parts.1
+    let lines: Vec<str> = [rest.trim().clone()]
+    .Some(MdBlock.Item { depth, marker, lines })
+}
+
+priv fn bullet_rest(text: str) -> Option<str> {
+    if text.starts_with("- ") || text.starts_with("* ") || text.starts_with("+ ") {
+        return .Some(text[2..].clone())
+    }
+    if text.starts_with("• ") {
+        return .Some(text[3..].clone())
+    }
+    .None
+}
+
+priv fn leading_digits(text: str) -> u64 {
+    let count: u64 = 0
+    while count < text.len() {
+        let b: u8 = text.byte(count)
+        if b < '0' || b > '9' { break }
+        count += 1
+    }
+    count
+}
+
+priv fn task(text: str) -> Option<(str, str)> {
+    if text.starts_with("[x] ") || text.starts_with("[X] ") {
+        return .Some(("✓", text[4..].clone()))
+    }
+    if text.starts_with("[ ] ") {
+        return .Some(("○", text[4..].clone()))
+    }
+    .None
+}
+
+/// A table is a row, then a line of dashes, then rows. Returns the line after it.
+priv fn table(source: Vec<str>, at: u64, mut blocks: Vec<MdBlock>) -> Option<u64> {
+    if at + 1 >= source.len() || !source[at].contains("|") {
+        return .None
+    }
+    let under: str = source[at + 1].trim().clone()
+    if !is_table_rule(under) {
+        return .None
+    }
+    let head: Vec<str> = cells(source[at])
+    let end: u64 = loop (row: u64 = at + 2) {
+        if row >= source.len() { break source.len() }
+        let trimmed: str = source[row].trim().clone()
+        if trimmed.len() == 0 || !source[row].contains("|") { break row }
+        continue(row + 1)
+    }
+    let rows: Vec<Vec<str>> = []
+    for row_idx in at + 2..end {
+        let row: Vec<str> = cells(source[row_idx])
+        if row.len() > head.len() {
+            let keep: u64 = std.num.max(head.len(), 1) - 1
+            let tail_parts: Vec<str> = row.slice(keep, row.len())
+            let tail: str = std.text.join(tail_parts, " | ")
+            row.truncate(keep)
+            row.push(tail)
+        }
+        while row.len() < head.len() {
+            row.push("")
+        }
+        rows.push(row)
+    }
+    blocks.push(MdBlock.Table { head, rows })
+    .Some(end)
+}
+
+priv fn is_table_rule(line: str) -> bool {
+    if !line.contains("-") || !line.contains("|") {
+        return false
+    }
+    for i in 0..line.len() {
+        let b: u8 = line.byte(i)
+        if b != '-' && b != '|' && b != ':' && b != ' ' {
+            return false
+        }
+    }
+    true
+}
+
+priv fn cells(line: str) -> Vec<str> {
+    let trimmed: str = line.trim().clone()
+    let body: str = if trimmed.starts_with("|") { trimmed[1..].clone() } else { trimmed }
+    let body: str = if body.ends_with("|") && body.len() > 0 { body[0..body.len() - 1].clone() } else { body }
+    let chars: Vec<u32> = []
+    for ch: u32 in body.chars() { chars.push(ch) }
+    let cells: Vec<str> = [""]
+    let in_code: bool = false
+    let i: u64 = 0
+    while i < chars.len() {
+        let ch: u32 = chars[i]
+        if ch == '|' && !in_code {
+            cells.push("")
+            i += 1
+            continue
+        }
+        if ch == '`' {
+            in_code = !in_code
+        }
+        if ch == '\\' && i + 1 < chars.len() && chars[i + 1] == '|' {
+            let last = cells.len() - 1
+            cells[last].push_scalar('|')
+            i += 2
+            continue
+        }
+        let last = cells.len() - 1
+        cells[last].push_scalar(ch)
+        i += 1
+    }
+    let out: Vec<str> = []
+    for cell in cells {
+        out.push(cell.trim().clone())
+    }
+    out
+}

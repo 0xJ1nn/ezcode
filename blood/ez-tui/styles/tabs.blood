@@ -1,0 +1,318 @@
+/// Session tabs over the transcript pane: plain view struct and the five styles.
+namespace ez.tui.styles
+
+/// Which hairline the transcript pane takes from the tab row.
+@derive(Copy, std.Eq, std.Show)
+pub enum TabEdge {
+    /// Pane hairline uses the line colour.
+    Line
+    /// Pane hairline uses the quiet rule colour.
+    Rule
+}
+
+/// What a session is doing, as its tab tells it.
+@derive(Copy, std.Eq, std.Show)
+pub enum Doing {
+    /// Nothing.
+    Waits
+    /// A turn runs.
+    Works
+    /// It asked something.
+    NeedsYou
+    /// A turn ended while another session was on screen.
+    Done
+}
+
+/// One tab as a style sees it.
+@derive(std.Eq, std.Show)
+pub struct Tab {
+    /// Stable index in the open-session list.
+    pub index: u64
+    /// Session identifier.
+    pub id: str
+    /// Clipped display text.
+    pub text: str
+    /// Width of the text in characters.
+    pub len: u64
+    /// Whether this is the open session.
+    pub cur: bool
+    /// One-based tab number.
+    pub n: u64
+    /// What the session is doing.
+    pub doing: Doing
+    /// State mark glyph.
+    pub mark: u32
+    /// Colour of the state mark.
+    pub mark_hue: ez.tui.theme.Hue
+    /// Left cell of the tab.
+    pub x: u64
+    /// Top row of the tab.
+    pub y: u64
+}
+
+/// What a session is doing now.
+pub fn doing(open: ez.tui.store.SessionView) -> Doing {
+    if open.needs_you() { .NeedsYou }
+    else if open.is_busy() { .Works }
+    else if open.done_unseen { .Done }
+    else { .Waits }
+}
+
+/// The sign that says what a session is doing.
+pub fn mark(state: ez.tui.store.AppState, open: ez.tui.store.SessionView) -> (u32, ez.tui.theme.Hue) {
+    match doing(open) {
+        .NeedsYou => ('●', .Acc),
+        .Works => {
+            let spin: str = ez.tui.kit.spin_glyph(state.motion, state.tick_ms)
+            (char_at(spin, 0), .Acc)
+        },
+        .Done => ('✓', .Ok),
+        .Waits => ('·', .Line),
+    }
+}
+
+priv fn char_at(text: str, at: u64) -> u32 {
+    let i: u64 = 0
+    for ch: u32 in text.chars() {
+        if i == at { return ch }
+        i += 1
+    }
+    '·'
+}
+
+/// Rows the style occupies above the transcript pane.
+pub fn tab_rows(style: ez.core.TabsStyle) -> u64 {
+    match style { .Boxes => 3, _ => 1 }
+}
+
+/// Hairline the transcript pane takes.
+pub fn tab_edge(style: ez.core.TabsStyle) -> TabEdge {
+    match style { .Folder => .Line, _ => .Rule }
+}
+
+/// Gap in cells between adjacent tabs.
+pub fn tab_gap(style: ez.core.TabsStyle) -> u64 {
+    match style { .Boxes => 0, .Underline => 3, _ => 1 }
+}
+
+/// Cells one tab occupies.
+pub fn tab_size(style: ez.core.TabsStyle, tab: Tab) -> u64 {
+    match style {
+        .Folder => tab.len + if tab.cur { 8 } else { 4 },
+        .Blocks => tab.len + if tab.cur { 6 } else { 4 },
+        .Underline => tab.len + if tab.cur { 4 } else { 2 },
+        .Numbers => tab.len + 6,
+        .Boxes => tab.len + if tab.cur { 7 } else { 5 },
+    }
+}
+
+/// Where the closing sign sits, counted from the tab's left cell.
+pub fn tab_close(style: ez.core.TabsStyle, tab: Tab) -> Option<u64> {
+    if !tab.cur { return .None }
+    match style {
+        .Folder => .Some(tab.len + 5),
+        .Blocks => .Some(tab.len + 4),
+        .Underline => .Some(tab.len + 3),
+        .Boxes => .Some(tab.len + 4),
+        .Numbers => .None,
+    }
+}
+
+priv fn tabs_view(state: ez.tui.store.AppState) -> Vec<Tab> {
+    let current: u64 = state.tabs.current()
+    let open: Vec<ez.tui.store.SessionView> = state.sessions_open()
+    let out: Vec<Tab> = Vec.new()
+    for i in 0..open.len() {
+        let (m, hue): (u32, ez.tui.theme.Hue) = mark(state, open[i].clone())
+        out.push(Tab {
+            index: i, id: open[i].id.clone(), text: open[i].title.clone(),
+            len: ez.tui.prompt.wrap.cells(open[i].title), cur: i == current, n: i + 1,
+            doing: doing(open[i].clone()), mark: m, mark_hue: hue, x: 0, y: 0,
+        })
+    }
+    out
+}
+
+priv fn clip_tabs(style: ez.core.TabsStyle, move tabs: Vec<Tab>, room: u64) -> Vec<Tab> {
+    let max: u64 = 28
+    while max > 7 && layout_width(style, tabs.view_of(), max) > room {
+        max -= 1
+    }
+    for i in 0..tabs.len() {
+        let limit: u64 = if tabs[i].cur { 28 } else { max }
+        tabs[i].text = ez.tui.kit.clip(tabs[i].text.clone(), limit)
+        tabs[i].len = ez.tui.prompt.wrap.cells(tabs[i].text)
+    }
+    tabs
+}
+
+priv fn layout_width(style: ez.core.TabsStyle, tabs: [Tab], max: u64) -> u64 {
+    let total: u64 = 0
+    let gap: u64 = tab_gap(style)
+    for i in 0..tabs.len() {
+        let limit: u64 = if tabs[i].cur { 28 } else { max }
+        let text: str = ez.tui.kit.clip(tabs[i].text.clone(), limit)
+        let len: u64 = ez.tui.prompt.wrap.cells(text.clone())
+        let t: Tab = tab_with(tabs[i].clone(), text, len)
+        total += tab_size(style, t) + gap
+    }
+    total
+}
+
+priv fn tab_with(move tab: Tab, text: str, len: u64) -> Tab {
+    tab.text = text.clone()
+    tab.len = len
+    tab
+}
+
+/// Lays out and draws the open tabs at `(x, y)`, registering click targets.
+pub fn draw_tabs(mut s: ez.tui.kit.Surface, ctx: DrawCtx, mut state: ez.tui.store.AppState, x: u64, y: u64, width: u64) {
+    let style: ez.core.TabsStyle = state.styles.tabs
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let gap: u64 = tab_gap(style)
+    let tabs: Vec<Tab> = clip_tabs(style, tabs_view(state), width.saturating_sub(9))
+    ez.tui.kit.fill(mut s, ez.tui.kit.Rect { x, y, w: width, h: tab_rows(style) }, pal.canvas())
+    let end: u64 = x + width.saturating_sub(6)
+    let current: Option<u64> = .None
+    for i in 0..tabs.len() { if tabs[i].cur { current = .Some(i); break } }
+    let reserved: u64 = match current {
+        .Some(idx) => tab_size(style, tabs[idx].clone()) + gap,
+        .None => 0,
+    }
+    let cx: u64 = x + 2
+    let hidden: u64 = 0
+    let before_done: bool = false
+    let after_full: bool = false
+    for index in 0..tabs.len() {
+        let size: u64 = tab_size(style, tabs[index].clone())
+        let before: bool = match current { .Some(cur) => index < cur, .None => false }
+        let open: bool = if before { !before_done } else { !after_full }
+        let reserve: u64 = if before { reserved } else { 0 }
+        let fits: bool = tabs[index].cur || (open && cx + size + reserve <= end)
+        if !fits {
+            hidden += 1
+            if before { before_done = true } else { after_full = true }
+            continue
+        }
+        if tabs[index].cur { before_done = true; after_full = false }
+        tabs[index].x = cx
+        tabs[index].y = y
+        draw_tab(mut s, style, tabs[index].clone(), ctx, pal)
+        let target: str = "tab:"
+        target.push_u64(tabs[index].index)
+        state.add_hit(ez.tui.kit.Rect { x: cx, y, w: size, h: tab_rows(style) }, target)
+        match tab_close(style, tabs[index].clone()) {
+            .Some(at) => state.add_hit(ez.tui.kit.Rect { x: cx + at, y: y + tab_rows(style) / 2, w: 1, h: 1 }, "tab:close"),
+            .None => {},
+        }
+        cx = cx.saturating_add(size).saturating_add(gap)
+    }
+    let line: u64 = y + tab_rows(style) / 2
+    let cx: u64 = cx
+    if hidden > 0 {
+        let target: str = "tab:hidden:"
+        target.push_u64(hidden)
+        let label: str = "+"
+        label.push_u64(hidden)
+        let after: u64 = ez.tui.kit.put_str(mut s, cx + 1, line, width, label, pal.dim())
+        state.add_hit(ez.tui.kit.Rect { x: cx + 1, y: line, w: after.saturating_sub(cx + 1), h: 1 }, target)
+        cx = after + 1
+    }
+    let plus_x: u64 = cx + 1
+    let plus: ez.tui.kit.Txt = if pal.is_lit() { pal.vio().bold() } else { pal.key() }
+    let _ = ez.tui.kit.put_str(mut s, plus_x, line, width, "+", plus)
+    state.add_hit(ez.tui.kit.Rect { x: plus_x, y: line, w: 1, h: 1 }, "rail:new")
+}
+
+priv fn draw_tab(mut s: ez.tui.kit.Surface, style: ez.core.TabsStyle, tab: Tab, ctx: DrawCtx, pal: ez.tui.theme.Palette) {
+    let width: u64 = tab_size(style, tab.clone())
+    match style {
+        .Folder => {
+            if !tab.cur {
+                ez.tui.kit.tint_rect(mut s, ez.tui.kit.Rect { x: tab.x, y: tab.y, w: width, h: 1 }, pal.s1)
+                let _ = ez.tui.kit.put_str(mut s, tab.x + 1, tab.y, 1, char_str(tab.mark), pal.fg(pal.hue_color(tab.mark_hue)))
+                let _ = ez.tui.kit.put_str(mut s, tab.x + 3, tab.y, tab.len, tab.text, pal.dim())
+                return
+            }
+            let end: u64 = tab.x + tab.len + 7
+            let _ = ez.tui.kit.put_str(mut s, tab.x, tab.y, 1, "╭", pal.line())
+            let _ = ez.tui.kit.put_str(mut s, end, tab.y, 1, "╮", pal.line())
+            let row: str = "╯"
+            row.push(" ".repeat(end - tab.x - 1))
+            row.push("╰")
+            let _ = ez.tui.kit.put_str(mut s, tab.x, tab.y + 1, width + 1, row, pal.line())
+            let _ = ez.tui.kit.put_str(mut s, tab.x + 2, tab.y, 1, char_str(tab.mark), pal.fg(pal.hue_color(tab.mark_hue)))
+            let _ = ez.tui.kit.put_str(mut s, tab.x + 4, tab.y, tab.len, tab.text, pal.ink_bold())
+            let _ = ez.tui.kit.put_str(mut s, end - 2, tab.y, 1, "×", pal.dim())
+        },
+        .Blocks => {
+            let bg: tui.Color = if tab.cur { pal.s3 } else { pal.s1 }
+            ez.tui.kit.tint_rect(mut s, ez.tui.kit.Rect { x: tab.x, y: tab.y, w: width, h: 1 }, bg)
+            let _ = ez.tui.kit.put_str(mut s, tab.x + 1, tab.y, 1, char_str(tab.mark), pal.fg(pal.hue_color(tab.mark_hue)).with_bg(bg))
+            let text_style: ez.tui.kit.Txt = (if tab.cur { pal.ink_bold() } else { pal.dim() }).with_bg(bg)
+            let end: u64 = ez.tui.kit.put_str(mut s, tab.x + 3, tab.y, tab.len, tab.text, text_style)
+            if tab.cur { let _ = ez.tui.kit.put_str(mut s, end + 1, tab.y, 1, "×", pal.dim().with_bg(bg)) }
+        },
+        .Underline => {
+            let lit: ez.tui.kit.Rect = ez.tui.kit.Rect { x: tab.x.saturating_sub(1), y: tab.y, w: width + 2, h: 1 }
+            if tab.cur { ez.tui.kit.wash(mut s, lit, (.Acc, 0.34), (.Vio, 0.2), pal) }
+            else if tab.doing is .NeedsYou { ez.tui.kit.wash(mut s, lit, (.Acc, 0.16), (.Acc, 0.16), pal) }
+            let _ = ez.tui.kit.put_str(mut s, tab.x, tab.y, 1, char_str(tab.mark), pal.fg(pal.hue_color(tab.mark_hue)))
+            let text: ez.tui.kit.Txt = if tab.cur { pal.ink_bold() }
+                else if tab.doing is .NeedsYou && pal.is_lit() { pal.acc() }
+                else if (tab.doing is .Works || tab.doing is .Done) && pal.is_lit() { pal.text() }
+                else { pal.dim() }
+            let end: u64 = ez.tui.kit.put_str(mut s, tab.x + 2, tab.y, tab.len, tab.text, text)
+            if tab.cur { let _ = ez.tui.kit.put_str(mut s, end + 1, tab.y, 1, "×", pal.dim()) }
+            if pal.is_lit() { underline_line(mut s, lit, tab, ctx, pal) }
+            else if tab.cur {
+                let rule: str = "━".repeat(tab.len + 4)
+                let _ = ez.tui.kit.put_str(mut s, tab.x, tab.y + 1, width + 2, rule, pal.acc())
+            }
+        },
+        .Numbers => {
+            let label: str = " "
+            label.push_u64(tab.n)
+            label.push(" ")
+            label.push(tab.text.clone())
+            label.push(" ")
+            let body: ez.tui.kit.Txt = if tab.cur {
+                ez.tui.kit.Txt { fg: pal.bg, bg: pal.c_ink }.bold()
+            } else { pal.dim().with_bg(pal.s1) }
+            let end: u64 = ez.tui.kit.put_str(mut s, tab.x, tab.y, label.len(), label, body)
+            let mark_text: str = char_str(tab.mark)
+            mark_text.push(" ")
+            let _ = ez.tui.kit.put_str(mut s, end, tab.y, 4, mark_text, pal.fg(pal.hue_color(tab.mark_hue)).with_bg(pal.s1))
+        },
+        .Boxes => {
+            let edge: ez.tui.kit.Txt = if tab.cur { pal.acc() } else { pal.rule() }
+            let area: ez.tui.kit.Rect = ez.tui.kit.Rect { x: tab.x, y: tab.y, w: width, h: 3 }
+            ez.tui.kit.fill(mut s, area, pal.canvas())
+            ez.tui.kit.frame(mut s, area, edge)
+            let _ = ez.tui.kit.put_str(mut s, tab.x + 1, tab.y + 1, 1, char_str(tab.mark), pal.fg(pal.hue_color(tab.mark_hue)))
+            let text_style: ez.tui.kit.Txt = if tab.cur { pal.ink_bold() } else { pal.dim() }
+            let end: u64 = ez.tui.kit.put_str(mut s, tab.x + 3, tab.y + 1, tab.len, tab.text, text_style)
+            if tab.cur { let _ = ez.tui.kit.put_str(mut s, end + 1, tab.y + 1, 1, "×", pal.dim()) }
+        },
+    }
+}
+
+priv fn char_str(ch: u32) -> str { std.text.from_scalar(ch) }
+
+priv fn underline_line(mut s: ez.tui.kit.Surface, lit: ez.tui.kit.Rect, tab: Tab, ctx: DrawCtx, pal: ez.tui.theme.Palette) {
+    let hue: ez.tui.theme.Hue = match tab.doing {
+        .NeedsYou => .Acc,
+        .Works | .Done => .Ok,
+        .Waits => if tab.cur { .Acc } else { return },
+    }
+    let moves: bool = tab.doing is .Works && ctx.motion is .Full
+    let cells: u64 = lit.w
+    let beam: ez.tui.kit.Beam = if tab.cur {
+        let travel: ez.tui.kit.Travel = if moves { ez.tui.kit.Travel.at(ctx.tick_ms, 28, cells) } else { ez.tui.kit.TRAVEL_STILL }
+        ez.tui.kit.Beam { hues: [.Acc, .Vio], k: 1.0, sign: '━', travel }
+    } else {
+        let travel: ez.tui.kit.Travel = if moves { ez.tui.kit.Travel.at(ctx.tick_ms, 60, cells) } else { ez.tui.kit.TRAVEL_STILL }
+        ez.tui.kit.Beam { hues: [hue], k: 0.55, sign: '─', travel }
+    }
+    beam.draw_over(mut s, lit.x, lit.y + 1, lit.w, '─', pal)
+}

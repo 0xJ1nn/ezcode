@@ -1,0 +1,75 @@
+/// One-letter answers to what the session last asked, sent with Enter like any other text.
+namespace ez.tui.input
+
+/// Takes `text` as an answer when the session is waiting for one.
+pub fn answer(mut state: ez.tui.store.AppState, text: str) -> bool {
+    if state.view.pending_approval is .Some(_) {
+        if !choose(mut state, text.clone()) {
+            reply(mut state, ez.core.ApprovalReply.Reply { text: text.clone() })
+        }
+        return true
+    }
+    let failed: bool = match last_event(state) {
+        .Some(.Error { retryable: true, .. }) => true,
+        _ => false,
+    }
+    if text == "r" && failed {
+        state.tell(ez.tui.store.SessionAction.Retry)
+        return true
+    }
+    if text == "m" && failed {
+        state.run_command(.Models)
+        return true
+    }
+    false
+}
+
+/// Applies one of the letters on the open question, typed or clicked.
+pub fn choose(mut state: ez.tui.store.AppState, letter: str) -> bool {
+    let untrusted: bool = match state.view.pending_approval {
+        .Some(ask) => ask.question.untrusted,
+        .None => return false,
+    }
+    if letter == "y" { reply(mut state, ez.core.ApprovalReply.AllowOnce); return true }
+    if letter == "a" {
+        if untrusted {
+            state.toast = .Some(("always is off here", .Some("y allows it once, n says no"), true))
+        } else {
+            reply(mut state, ez.core.ApprovalReply.AllowAlways)
+        }
+        return true
+    }
+    if letter == "n" { reply(mut state, ez.core.ApprovalReply.Deny); return true }
+    if letter == "d" {
+        match state.view.pending_approval.clone() {
+            .Some(ask) => {
+                let next = ask
+                next.open = !next.open
+                state.view.pending_approval = .Some(next)
+            },
+            .None => {},
+        }
+        return true
+    }
+    false
+}
+
+pub fn reply(mut state: ez.tui.store.AppState, reply: ez.core.ApprovalReply) {
+    let now: u64 = state.tick_ms
+    match state.view.close_approval(now) {
+        .Some(asked) => state.tell(ez.tui.store.SessionAction.Approve(asked.number, reply.clone())),
+        .None => {},
+    }
+}
+
+priv fn last_event(state: ez.tui.store.AppState) -> Option<ez.tui.store.TranscriptItem> {
+    let i: u64 = state.view.transcript.len()
+    while i > 0 {
+        i -= 1
+        match state.view.transcript[i].clone() {
+            .TurnEnd { .. } => {},
+            other => return .Some(other),
+        }
+    }
+    .None
+}

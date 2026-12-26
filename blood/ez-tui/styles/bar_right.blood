@@ -1,0 +1,132 @@
+/// The numbers under the prompt, and the menu over the mode control.
+namespace ez.tui.styles
+
+priv const CONTEXT: str = "header:ctx"
+priv const USAGE: str = "stage:cost"
+priv const COMMANDS: str = "key:palette"
+priv const HELP: str = "key:keys"
+
+/// Draws right to left from the window's edge. `from` is the first free cell after the controls.
+pub fn draw_numbers(mut s: ez.tui.kit.Surface, mut state: ez.tui.store.AppState, y: u64, from: u64, pal: ez.tui.theme.Palette, tick_ms: u64, motion: ez.core.Motion) {
+    let edge: u64 = s.w.saturating_sub(1)
+    let room: u64 = std.u64.saturating_sub(edge, from + 1)
+    let parts: Vec<(str, ez.tui.kit.Txt, Option<str>)> = pick_parts(state, pal, room, tick_ms, motion)
+    let width: u64 = parts_width(parts.view_of())
+    let x: u64 = std.num.max(std.u64.saturating_sub(edge, width), from)
+    for part in parts {
+        let len: u64 = ez.tui.prompt.wrap.cells(part.0)
+        let _ = ez.tui.kit.put_str(mut s, x, y, len, part.0.clone(), part.1)
+        match part.2 {
+            .Some(target) => state.add_hit(ez.tui.kit.Rect { x, y, w: len, h: 1 }, target),
+            .None => {},
+        }
+        x = x.saturating_add(len)
+    }
+}
+
+priv fn parts_width(parts: [(str, ez.tui.kit.Txt, Option<str>)]) -> u64 {
+    let total: u64 = 0
+    for part in parts { total += ez.tui.prompt.wrap.cells(part.0) }
+    total
+}
+
+priv fn pick_parts(state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, room: u64, tick_ms: u64, motion: ez.core.Motion) -> Vec<(str, ez.tui.kit.Txt, Option<str>)> {
+    for level in 0..5 {
+        let parts: Vec<(str, ez.tui.kit.Txt, Option<str>)> = build_parts(state, pal, level, tick_ms, motion)
+        if parts_width(parts.view_of()) <= room { return parts }
+    }
+    build_parts(state, pal, 5, tick_ms, motion)
+}
+
+priv fn build_parts(state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, level: u64, tick_ms: u64, motion: ez.core.Motion) -> Vec<(str, ez.tui.kit.Txt, Option<str>)> {
+    let parts: Vec<(str, ez.tui.kit.Txt, Option<str>)> = Vec.new()
+    let used: u64 = state.view.context_tokens
+    if level < 5 && used > 0 {
+        let share: Option<f64> = state.context_share()
+        if share is .Some(_) && level < 2 {
+            let sh: f64 = match share { .Some(v) => v, .None => 0.0 }
+            let meter: Vec<ez.tui.kit.Seg> = ez.tui.kit.gauge(sh, 8, [.Acc, .Vio, .Rose, .Err], pal)
+            for item in meter { parts.push((item.text, item.style, .Some(CONTEXT))) }
+            parts.push((" ", pal.text(), .Some(CONTEXT)))
+        }
+        match share {
+            .Some(sh) => parts.push((ez.tui.kit.fmt_percent(sh), pal.ink(), .Some(CONTEXT))),
+            .None => {},
+        }
+        if level < 3 || share is .None {
+            let lead: str = if share is .Some(_) { " " } else { "" }
+            let text: str = lead.clone()
+            text.push(ez.tui.kit.fmt_short(used))
+            parts.push((text, pal.dim(), .Some(CONTEXT)))
+        }
+        parts.push(("   ", pal.text(), .None))
+        match state.view.cache_percent() {
+            .Some(cached) => {
+                let text: str = ""
+                text.push_u64(cached)
+                text.push("%")
+                parts.push((text, pal.ink(), .Some(USAGE)))
+                parts.push((if level < 4 { " cache" } else { "c" }, pal.dim(), .Some(USAGE)))
+                parts.push(("   ", pal.text(), .None))
+            },
+            .None => {},
+        }
+    }
+    match state.view.cost() {
+        .Some(cost) => {
+            let text: str = "$"
+            text.push(std.text.fmt_f64_fixed(cost, 2))
+            parts.push((text, pal.ok(), .Some(USAGE)))
+            parts.push(("    ", pal.text(), .None))
+        },
+        .None => {},
+    }
+    let words: bool = level < 1
+    parts.push(("/", pal.ink_bold(), .Some(COMMANDS)))
+    parts.push((if words { " commands   " } else { "  " }, pal.dim(), .Some(COMMANDS)))
+    parts.push(("?", pal.ink_bold(), .Some(HELP)))
+    if words { parts.push((" help", pal.dim(), .Some(HELP))) }
+    parts
+}
+
+/// Draws the menu over the mode control: what the session may do.
+pub fn draw_mode_menu(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let picked: u64 = match state.mode_menu { .Some(p) => p, .None => return }
+    let corner: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x + 1, y: area.y + area.h - 1, w: 1, h: 1 }
+    let control: ez.tui.kit.Rect = corner
+    let i: u64 = state.hits.len()
+    while i > 0 {
+        i -= 1
+        if state.hits[i].target == "bar:mode" {
+            control = state.hits[i].rect
+            break
+        }
+    }
+    let modes_all: Vec<ez.tui.ModeSpec> = ez.tui.modes()
+    let width: u64 = std.num.min(64, area.w.saturating_sub(4))
+    let height: u64 = modes_all.len() + 2
+    let max_x: u64 = std.u64.saturating_sub(area.x + area.w, width + 1)
+    let x: u64 = std.num.min(control.x, max_x)
+    let y: u64 = std.num.max(control.y.saturating_sub(height), area.y)
+    let frame_rect: ez.tui.kit.Rect = ez.tui.kit.Rect { x, y, w: width, h: height }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("what it may do", pal.ink_bold())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Vio, title).depth(.Raised)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, frame_rect, pal)
+    let current: u64 = ez.tui.index_of(state.view.mode)
+    for index in 0..modes_all.len() {
+        let entry: ez.tui.ModeSpec = modes_all[index].clone()
+        let row_y: u64 = inner.y + index
+        let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: x + 1, y: row_y, w: width.saturating_sub(2), h: 1 }
+        if index == picked { ez.tui.kit.lit_row(mut s, row, pal) }
+        let on: bool = index == current
+        let segs: Vec<ez.tui.kit.Seg> = [
+            ez.tui.kit.sg(if on { "● " } else { "○ " }, pal.fg(pal.hue_color(entry.hue))),
+            ez.tui.kit.sg(ez.tui.kit.pad(entry.name, 15), if on { pal.ink_bold() } else { pal.text() }),
+            ez.tui.kit.sg(entry.note, pal.dim()),
+        ]
+        let _ = ez.tui.kit.put_segs(mut s, x + 2, row_y, width.saturating_sub(4), segs)
+        let target: str = "mode:"
+        target.push_u64(index)
+        state.add_hit(row, target)
+    }
+}

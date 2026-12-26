@@ -1,0 +1,275 @@
+/// What the session used: money, tokens, cache and time, turn by turn.
+namespace ez.tui.screens
+
+/// One finished turn.
+@derive(std.Eq)
+pub struct Turn {
+    pub usage: ez.protocol.TokenUsage
+    pub cost_micros: u64
+    pub ms: u64
+}
+
+/// Tokens in a finished turn.
+pub fn Turn.tokens(t: Turn) -> u64 {
+    t.usage.input_tokens + t.usage.output_tokens + t.usage.cache_read_tokens
+}
+
+/// Renders the token and cost Usage screen.
+pub fn draw_usage(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("esc", "back", "key:back")], mut state, pal)
+    let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    let usage_total: ez.protocol.TokenUsage = state.view.usage
+    let total: u64 = usage_total.input_tokens + usage_total.output_tokens + usage_total.cache_read_tokens
+    if total == 0 {
+        state.page_scroll = 0
+        let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("usage", pal.ink_bold())]
+        let _ = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, page, pal)
+        let y: u64 = page.y + page.h / 2
+        ez.tui.kit.put_center(mut s, page.x, page.w, y.saturating_sub(1), [ez.tui.kit.sg("No usage yet.", pal.ink())])
+        ez.tui.kit.put_center(mut s, page.x, page.w, y + 1, [ez.tui.kit.sg("Tokens and cost appear here after the first turn.", pal.dim())])
+        return
+    }
+    let ts: Vec<Turn> = usage_turns(state)
+    let roomy: bool = area.w >= 100 && page.h >= 30
+    if !roomy {
+        draw_usage_compact(mut s, page, mut state, ts.view_of(), pal)
+        return
+    }
+    state.page_scroll = 0
+    let tiles_h: u64 = 8
+    draw_tiles(mut s, ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: tiles_h }, state, ts.view_of(), pal)
+    let rest: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y + tiles_h, w: page.w, h: page.h - tiles_h }
+    let left_w: u64 = rest.w * 11 / 20
+    let left: ez.tui.kit.Rect = ez.tui.kit.Rect { x: rest.x, y: rest.y, w: left_w, h: rest.h }
+    let right: ez.tui.kit.Rect = ez.tui.kit.Rect { x: rest.x + left_w, y: rest.y, w: rest.w - left_w, h: rest.h }
+    let graph_h: u64 = std.num.min(13, left.h)
+    draw_usage_turns(mut s, ez.tui.kit.Rect { x: left.x, y: left.y, w: left.w, h: graph_h }, ts.view_of(), state.view.is_busy() || state.view.turn_active, pal)
+    if left.h > graph_h + 4 {
+        draw_usage_list(mut s, ez.tui.kit.Rect { x: left.x, y: left.y + graph_h, w: left.w, h: left.h - graph_h }, ts.view_of(), pal)
+    }
+    let kinds_h: u64 = std.num.min(13, right.h)
+    draw_usage_kinds(mut s, ez.tui.kit.Rect { x: right.x, y: right.y, w: right.w, h: kinds_h }, usage_total, pal)
+    if right.h > kinds_h + 4 {
+        draw_usage_model(mut s, ez.tui.kit.Rect { x: right.x, y: right.y + kinds_h, w: right.w, h: right.h - kinds_h }, state, pal)
+    }
+}
+
+/// The finished turns, oldest first.
+pub fn usage_turns(state: ez.tui.store.AppState) -> Vec<Turn> {
+    let out: Vec<Turn> = Vec.new()
+    for item in state.view.transcript.view_of() {
+        match item {
+            .TurnEnd { duration_ms, usage, cost_micros, .. } => out.push(Turn { usage: usage, cost_micros: cost_micros, ms: duration_ms }),
+            _ => {},
+        }
+    }
+    out
+}
+
+priv fn tile_data(state: ez.tui.store.AppState, turns: [Turn]) -> Vec<(str, str, str, ez.tui.theme.Hue)> {
+    let usage: ez.protocol.TokenUsage = state.view.usage
+    let total: u64 = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens
+    let spent: str = match state.view.cost() { .Some(cost) => {
+        let t: str = "$"
+        t.push(std.text.fmt_f64_fixed(cost, 2))
+        t
+    }, .None => "—" }
+    let spent_unit: str = if state.view.cost() is .Some(_) { "this session" } else { "price not known" }
+    let cached: u64 = match state.view.cache_percent() { .Some(v) => v, .None => 0 }
+    let read: u64 = usage.input_tokens + usage.cache_read_tokens
+    let flow: str = ez.tui.kit.fmt_short(read)
+    flow.push(" in, ")
+    flow.push(ez.tui.kit.fmt_short(usage.output_tokens))
+    flow.push(" out")
+    let ms: u64 = 0
+    for t in turns { ms += t.ms }
+    let cached_text: str = ""
+    cached_text.push_u64(cached)
+    cached_text.push("%")
+    [
+        ("spent", spent, spent_unit, .Ok),
+        ("tokens", ez.tui.kit.fmt_short(total), flow, .Acc),
+        ("cache", cached_text, "read from the cache", .Vio),
+        ("time", ez.tui.kit.fmt_duration(ms), "in finished turns", .Rose),
+    ]
+}
+
+priv fn draw_tiles(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, turns: [Turn], pal: ez.tui.theme.Palette) {
+    let data: Vec<(str, str, str, ez.tui.theme.Hue)> = tile_data(state, turns)
+    let width: u64 = area.w / 4
+    for i in 0..4 {
+        let x: u64 = area.x + i * width
+        let w: u64 = if i == 3 { area.x + area.w - x } else { width }
+        draw_tile(mut s, ez.tui.kit.Rect { x, y: area.y, w, h: area.h }, data[i].clone(), pal)
+    }
+}
+
+/// All four tiles in a two by two grid for narrow windows.
+pub fn draw_usage_tile_grid(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, turns: [Turn], pal: ez.tui.theme.Palette) {
+    let data: Vec<(str, str, str, ez.tui.theme.Hue)> = tile_data(state, turns)
+    let cell_w: u64 = area.w / 2
+    let cell_h: u64 = area.h / 2
+    for i in 0..4 {
+        let column: u64 = i % 2
+        let row: u64 = i / 2
+        let x: u64 = area.x + column * cell_w
+        let w: u64 = if column == 1 { area.x + area.w - x } else { cell_w }
+        let y: u64 = area.y + row * cell_h
+        let h: u64 = if row == 1 { area.y + area.h - y } else { cell_h }
+        draw_tile(mut s, ez.tui.kit.Rect { x, y, w, h }, data[i].clone(), pal)
+    }
+}
+
+priv fn draw_tile(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, data: (str, str, str, ez.tui.theme.Hue), pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(data.0.clone(), pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(data.3, title).draw(mut s, area, pal)
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y, inner.w.saturating_sub(2), data.1.clone(), pal.fg(pal.hue_color(data.3)).bold())
+    if inner.h > 2 {
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y + 2, inner.w.saturating_sub(2), data.2.clone(), pal.dim())
+    }
+}
+
+/// The tokens by turn chart.
+pub fn draw_usage_turns(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, turns: [Turn], running: bool, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("tokens by turn", pal.ink_bold())]
+    let most: u64 = 0
+    for t in turns { most = std.num.max(most, t.tokens()) }
+    let peak: str = ez.tui.kit.fmt_short(most)
+    peak.push(" at most")
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(peak, pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, title).right(right).draw(mut s, area, pal)
+    if inner.h < 4 { return }
+    if turns.len() == 0 {
+        let hint: str = if running { "The first turn is still running." } else { "No finished turns yet." }
+        ez.tui.kit.put_center(mut s, inner.x, inner.w, inner.y + inner.h / 2, [ez.tui.kit.sg(hint, pal.dim())])
+        return
+    }
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + 1, w: inner.w.saturating_sub(2), h: inner.h.saturating_sub(3) }
+    let values: Vec<f32> = parts_values(turns, place.w)
+    ez.tui.kit.columns(mut s, place, values, [.Acc, .Cyan, .Ok, .Warn], pal)
+    let _ = ez.tui.kit.put_str(mut s, place.x, inner.y + inner.h - 1, place.w, "first turn shown", pal.line())
+    let last: str = "turn "
+    last.push_u64(turns.len())
+    ez.tui.kit.put_right(mut s, place.x + place.w, inner.y + inner.h - 1, [ez.tui.kit.sg(last, pal.ink_bold())])
+}
+
+priv fn parts_values(turns: [Turn], width: u64) -> Vec<f32> {
+    let values: Vec<f32> = Vec.new()
+    let most: f64 = 0.0
+    for t in turns {
+        let v: f64 = t.tokens().to_f64()
+        if v > most { most = v }
+    }
+    for t in turns {
+        let v: f64 = t.tokens().to_f64()
+        values.push(if most > 0.0 { (v / most).to_f32() } else { 0.0 })
+    }
+    ez.tui.kit.spread(values.view_of(), width.to_u16())
+}
+
+/// The turns in numbers, the last one first.
+pub fn draw_usage_list(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, turns: [Turn], pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("turn by turn", pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("tokens   cached     time    cost", pal.dim())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Vio, title).right(right).draw(mut s, area, pal)
+    let rows: Vec<u64> = Vec.new()
+    for i in 0..turns.len() { rows.push(i) }
+    rows.reverse()
+    let take: u64 = std.num.min(rows.len(), inner.h)
+    for row in 0..take {
+        let idx: u64 = rows[row]
+        let turn: Turn = turns[idx].clone()
+        let y: u64 = inner.y + row
+        let name: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("turn ", pal.dim()), ez.tui.kit.sg(ez.tui.kit.pad(std.text.show(idx + 1), 4), pal.ink_bold())]
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y, 10, name)
+        let read: u64 = std.num.max(turn.usage.input_tokens + turn.usage.cache_read_tokens, 1)
+        let cached: str = ez.tui.kit.fmt_percent(turn.usage.cache_read_tokens.to_f64() / read.to_f64())
+        let cost: str = if turn.cost_micros == 0 { "—" } else {
+            let t: str = "$"
+            t.push(std.text.fmt_f64_fixed(turn.cost_micros.to_f64() / 1_000_000.0, 3))
+            t
+        }
+        let tok: str = ez.tui.kit.pad(ez.tui.kit.fmt_short(turn.tokens()), 8)
+        let cache: str = ez.tui.kit.pad(cached, 9)
+        let dur: str = ez.tui.kit.pad(ez.tui.kit.fmt_duration(turn.ms), 9)
+        let c: str = ez.tui.kit.cat(" ", cost)
+        let numbers: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(tok, pal.ink()), ez.tui.kit.sg(cache, pal.text()), ez.tui.kit.sg(dur, pal.text()), ez.tui.kit.sg(c, pal.ok())]
+        ez.tui.kit.put_right(mut s, inner.x + inner.w.saturating_sub(2), y, numbers)
+    }
+}
+
+/// What kind of tokens they were.
+pub fn draw_usage_kinds(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, usage: ez.protocol.TokenUsage, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("what they were", pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, area, pal)
+    let total: u64 = std.num.max(usage.input_tokens + usage.output_tokens + usage.cache_read_tokens, 1)
+    let kinds: [(str, str, u64, ez.tui.theme.Hue); 3] = [
+        ("cached", "read again, for less", usage.cache_read_tokens, .Ok),
+        ("new", "read the first time", usage.input_tokens, .Acc),
+        ("written", "by the model", usage.output_tokens, .Vio),
+    ]
+    let step: u64 = if inner.h >= 10 { 3 } else { 2 }
+    let top: u64 = inner.y + if step == 3 { 1 } else { 0 }
+    let y: u64 = top
+    for i in 0..3 {
+        if y + 1 >= inner.y + inner.h { break }
+        let k: (str, str, u64, ez.tui.theme.Hue) = kinds[i].clone()
+        let share: f64 = k.2.to_f64() / total.to_f64()
+        let words: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("■ ", pal.fg(pal.hue_color(k.3))), ez.tui.kit.sg(k.0.clone(), pal.ink_bold()),
+            ez.tui.kit.sg("  ", pal.text()), ez.tui.kit.sg(k.1.clone(), pal.dim())]
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y, inner.w.saturating_sub(16), words)
+        let size: str = ez.tui.kit.fmt_short(k.2)
+        size.push("  ")
+        let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(size, pal.ink_bold()), ez.tui.kit.sg(ez.tui.kit.fmt_percent(share), pal.dim())]
+        ez.tui.kit.put_right(mut s, inner.x + inner.w.saturating_sub(1), y, right)
+        let g: Vec<ez.tui.kit.Seg> = ez.tui.kit.gauge(share, inner.w.saturating_sub(2), [k.3, .Vio], pal)
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y + 1, inner.w.saturating_sub(2), g)
+        y += step
+    }
+}
+
+/// The model prices pane.
+pub fn draw_usage_model(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("prices", pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Cyan, title).draw(mut s, area, pal)
+    let model: ez.protocol.ModelId = state.view.model.clone()
+    let entry: Option<ez.models.ModelEntry> = state.catalog.get(model.clone())
+    let y: u64 = inner.y + 1
+    let name: str = model.provider.clone()
+    name.push("/")
+    name.push(model.id.clone())
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, inner.w.saturating_sub(2), "model", pal.dim())
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 10, y, inner.w.saturating_sub(11), name, pal.ink())
+    y += 1
+    match entry {
+        .Some(e) => {
+            let rows: [(str, Option<f64>); 3] = [("new", e.input_per_million), ("cached", e.cache_read_per_million), ("written", e.output_per_million)]
+            for pair in rows {
+                if y >= inner.y + inner.h { break }
+                let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, 8, pair.0, pal.dim())
+                let price: str = match pair.1 {
+                    .Some(p) => {
+                        let t: str = "$"
+                        t.push(std.text.fmt_f64_fixed(p, 2))
+                        t.push(" per million")
+                        t
+                    },
+                    .None => "not known",
+                }
+                let _ = ez.tui.kit.put_str(mut s, inner.x + 10, y, inner.w.saturating_sub(11), price, pal.ink())
+                y += 1
+            }
+        },
+        .None => {
+            let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, inner.w.saturating_sub(2), "prices not known", pal.dim())
+            y += 1
+        },
+    }
+    let note: str = "An estimate from the list prices. Your provider's bill is what counts."
+    for line in ez.tui.kit.wrap_text(note, inner.w.saturating_sub(2)) {
+        if y >= inner.y + inner.h { break }
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, inner.w.saturating_sub(2), line, pal.dim())
+        y += 1
+    }
+}

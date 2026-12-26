@@ -1,0 +1,246 @@
+/// The five ways a tool call step is drawn.
+namespace ez.tui.styles
+
+/// Draws one tool call in the chosen style.
+pub fn draw_tool(view: ToolView, style: ez.core.ToolsStyle, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    match style {
+        .Framed => draw_framed(view, width, ctx),
+        .Tree => draw_tree(view, width, ctx),
+        .Cards => draw_cards(view, width, ctx),
+        .Columns => draw_columns(view, width, ctx),
+        .Badges => draw_badges(view, width, ctx),
+    }
+}
+
+priv fn draw_framed(view: ToolView, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let hue_style: ez.tui.kit.Txt = pal.fg(pal.hue_color(view.hue))
+    let mark: str = std.text.from_scalar(mark_char(view.clone(), ctx, false))
+    let head: Vec<ez.tui.kit.Seg> = [
+        ez.tui.kit.sg(mark, hue_style),
+        ez.tui.kit.sg(" ", pal.text()),
+        ez.tui.kit.sg(view.verb.clone(), pal.ink_bold()),
+        ez.tui.kit.sg("  ", pal.text()),
+        ez.tui.kit.sg(view.arg.clone(), framed_arg_style(view.clone(), pal)),
+    ]
+    let head: Vec<ez.tui.kit.Seg> = append_segs(move head, counts(view.clone(), pal))
+    let right: Vec<ez.tui.kit.Seg> = link_segs(view.clone(), pal, pal.acc().underline())
+    let right: Vec<ez.tui.kit.Seg> = append_segs(move right, result_segs(view.clone(), pal))
+    let right: Vec<ez.tui.kit.Seg> = match view.t {
+        .Some(t) => {
+            let text: str = "  "
+            text.push(t)
+            append_one(move right, ez.tui.kit.sg(text, pal.line()))
+        },
+        .None => right,
+    }
+    if view.lines.len() == 0 {
+        let lead: ez.tui.kit.Seg = if view.foldable { ez.tui.kit.sg("▸ ", hue_style) } else { ez.tui.kit.sg("  ", hue_style) }
+        let left: Vec<ez.tui.kit.Seg> = [lead]
+        for item in head { left.push(item.clone()) }
+        return [ez.tui.kit.plain(ez.tui.kit.lr(left, right, width, pal))]
+    }
+    [ez.tui.kit.Block.Frame(ez.tui.kit.FrameBlock {
+        edge: pal.edge(view.hue),
+        fill: .Some(pal.faint(view.hue)),
+        title: head,
+        right,
+        rows: frame_rows(view.clone(), width, pal),
+        sweep: if view.run { .Some(pal.hue_color(view.hue)) } else { .None },
+    })]
+}
+
+priv fn framed_arg_style(view: ToolView, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match view.arg_hue {
+        .Some(hue) => pal.fg(pal.hue_color(hue)),
+        .None => tone_style(.Text, view.hue, pal),
+    }
+}
+
+priv fn draw_tree(view: ToolView, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let color: tui.Color = pal.hue_color(view.hue)
+    let mark: str = std.text.from_scalar(mark_char(view.clone(), ctx, true))
+    let arg_limit: u64 = arg_room(view.clone(), width, pal, ez.tui.prompt.wrap.cells(view.verb) + 4)
+    let verb_seg: ez.tui.kit.Seg = if pal.is_lit() {
+        let text: str = " "
+        text.push(view.verb.clone())
+        text.push(" ")
+        ez.tui.kit.sg(text, pal.badge(view.hue, 0.3, pal.ink_bold()))
+    } else { ez.tui.kit.sg(view.verb.clone(), pal.ink_bold()) }
+    let gap: str = if pal.is_lit() { " " } else { "  " }
+    let arg_text: str = gap.clone()
+    arg_text.push(ez.tui.kit.clip(view.arg.clone(), arg_limit))
+    let left: Vec<ez.tui.kit.Seg> = [
+        ez.tui.kit.sg(ez.tui.kit.cat(mark.clone(), " "), pal.fg(color)),
+        verb_seg,
+        ez.tui.kit.sg(arg_text, tree_arg_style(view.clone(), pal)),
+    ]
+    for item in counts(view.clone(), pal) { left.push(item.clone()) }
+    for item in churn(view.clone(), pal) { left.push(item.clone()) }
+    let right: Vec<ez.tui.kit.Seg> = Vec.new()
+    match view.link {
+        .Some(link) => {
+            right.push(ez.tui.kit.sg(link.0, pal.dim().underline()))
+            right.push(ez.tui.kit.sg("  ", pal.text()))
+        },
+        .None => {},
+    }
+    match view.d { .Some(d) => right.push(ez.tui.kit.sg(d, pal.line())), .None => {} }
+    let out: Vec<ez.tui.kit.Block> = [ez.tui.kit.plain(ez.tui.kit.lr(left, right, width, pal))]
+    let room: u64 = width.saturating_sub(4)
+    let branch: ez.tui.kit.Txt = if pal.is_lit() { pal.fg(pal.glow(view.hue, 0.55)) } else { pal.line() }
+    let index: u64 = 0
+    match view.result {
+        .Some(result) => {
+            let style: ez.tui.kit.Txt = if view.hue is .Err { pal.err() } else if pal.is_lit() { pal.fg(color) } else { pal.dim() }
+            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("  └ ", branch), ez.tui.kit.sg(ez.tui.kit.clip(result, room), style)]
+            out.push(line_with_bg(segs, .None, 0))
+            index = 1
+        },
+        .None => {},
+    }
+    for line in view.lines.view_of() {
+        let bg: Option<tui.Color> = surface_color(line.bg, pal)
+        let lead: str = if index == 0 { "  └ " } else { "    " }
+        let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(lead, branch)]
+        for item in fit_line(styled(line.clone(), view.hue, pal), room, pal) { segs.push(item.clone()) }
+        out.push(line_with_bg(segs, bg, if bg is .Some(_) { 4 } else { 0 }))
+        index += 1
+    }
+    out
+}
+
+priv fn tree_arg_style(view: ToolView, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match view.arg_hue {
+        .Some(hue) => pal.fg(pal.hue_color(hue)),
+        .None => if pal.is_lit() { pal.ink() } else { pal.text() },
+    }
+}
+
+priv fn draw_cards(view: ToolView, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let hue_style: ez.tui.kit.Txt = pal.fg(pal.hue_color(view.hue)).bold()
+    let mark: str = std.text.from_scalar(mark_char(view.clone(), ctx, false))
+    let arg_limit: u64 = arg_room(view.clone(), width, pal, ez.tui.prompt.wrap.cells(view.verb) + 4)
+    let arg_text: str = "  "
+    arg_text.push(ez.tui.kit.clip(view.arg.clone(), arg_limit))
+    let left: Vec<ez.tui.kit.Seg> = [
+        ez.tui.kit.sg(ez.tui.kit.cat(mark.clone(), " "), hue_style),
+        ez.tui.kit.sg(view.verb.clone(), hue_style),
+        ez.tui.kit.sg(arg_text, pal.ink()),
+    ]
+    for item in counts(view.clone(), pal) { left.push(item.clone()) }
+    let head: Vec<ez.tui.kit.Seg> = ez.tui.kit.lr(left, result_segs(view.clone(), pal), width.saturating_sub(2), pal)
+    let out: Vec<ez.tui.kit.Block> = [ez.tui.kit.Block.Line(ez.tui.kit.Line {
+        segs: head, bg: .Some(pal.tint(view.hue)), pad: 1, from: 0,
+    })]
+    let room: u64 = width.saturating_sub(6)
+    for line in view.lines.view_of() {
+        let bg: Option<tui.Color> = match surface_color(line.bg, pal) { .Some(c) => .Some(c), .None => .Some(pal.faint(view.hue)) }
+        out.push(ez.tui.kit.Block.Line(ez.tui.kit.Line {
+            segs: fit_line(styled(line.clone(), view.hue, pal), room, pal), bg, pad: 3, from: 0,
+        }))
+    }
+    out
+}
+
+priv fn draw_columns(view: ToolView, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let hue_style: ez.tui.kit.Txt = pal.fg(pal.hue_color(view.hue)).bold()
+    let mark: str = std.text.from_scalar(mark_char(view.clone(), ctx, false))
+    let lead: Vec<ez.tui.kit.Seg> = Vec.new()
+    match view.t {
+        .Some(t) => {
+            let tail: str = skip_chars(t, 3)
+            let text: str = tail.clone()
+            text.push("  ")
+            lead.push(ez.tui.kit.sg(text, pal.line()))
+        },
+        .None => {},
+    }
+    lead.push(ez.tui.kit.sg(ez.tui.kit.cat(mark.clone(), " "), pal.fg(pal.hue_color(view.hue))))
+    lead.push(ez.tui.kit.sg(ez.tui.kit.pad(view.verb.clone(), 10), hue_style))
+    let right: Vec<ez.tui.kit.Seg> = counts(view.clone(), pal)
+    right.push(ez.tui.kit.sg("  ", pal.text()))
+    for item in result_segs(view.clone(), pal) { right.push(item.clone()) }
+    let lead_len: u64 = ez.tui.kit.seg_len(lead.view_of())
+    let arg_limit: u64 = arg_room(view.clone(), width, pal, lead_len)
+    let arg: str = ez.tui.kit.clip(view.arg.clone(), arg_limit)
+    let dots_raw: u64 = width.saturating_sub(lead_len)
+    let dots_raw: u64 = dots_raw.saturating_sub(ez.tui.prompt.wrap.cells(arg.clone()))
+    let dots_raw: u64 = dots_raw.saturating_sub(ez.tui.kit.seg_len(right.view_of()))
+    let dots: u64 = std.num.max(dots_raw.saturating_sub(1), 1)
+    let segs: Vec<ez.tui.kit.Seg> = lead
+    segs.push(ez.tui.kit.sg(arg, column_arg_style(view.clone(), pal)))
+    let dots_text: str = " "
+    dots_text.push("·".repeat(dots))
+    segs.push(ez.tui.kit.sg(dots_text, pal.rule()))
+    for item in right { segs.push(item.clone()) }
+    let out: Vec<ez.tui.kit.Block> = [line_with_bg(segs, .None, 0)]
+    let room: u64 = width.saturating_sub(9)
+    for line in view.lines.view_of() {
+        let bg: Option<tui.Color> = surface_color(line.bg, pal)
+        let full: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(" ".repeat(9), pal.text())]
+        for item in fit_line(styled(line.clone(), view.hue, pal), room, pal) { full.push(item.clone()) }
+        out.push(line_with_bg(full, bg, if bg is .Some(_) { 9 } else { 0 }))
+    }
+    out
+}
+
+priv fn column_arg_style(view: ToolView, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match view.arg_hue {
+        .Some(hue) => pal.fg(pal.hue_color(hue)),
+        .None => pal.text(),
+    }
+}
+
+priv fn draw_badges(view: ToolView, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let badge_style: ez.tui.kit.Txt = pal.fg(pal.hue_color(view.hue)).with_bg(pal.tint(view.hue)).bold()
+    let mark: str = std.text.from_scalar(mark_char(view.clone(), ctx, false))
+    let arg_limit: u64 = arg_room(view.clone(), width, pal, ez.tui.prompt.wrap.cells(view.verb) + 6)
+    let verb_text: str = " "
+    verb_text.push(view.verb.clone())
+    verb_text.push(" ")
+    let arg_text: str = "  "
+    arg_text.push(ez.tui.kit.clip(view.arg.clone(), arg_limit))
+    let left: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(verb_text, badge_style), ez.tui.kit.sg(arg_text, pal.ink())]
+    for item in counts(view.clone(), pal) { left.push(item.clone()) }
+    let right: Vec<ez.tui.kit.Seg> = result_segs(view.clone(), pal)
+    right.push(ez.tui.kit.sg(ez.tui.kit.cat(" ", mark), pal.fg(pal.hue_color(view.hue))))
+    let head: Vec<ez.tui.kit.Seg> = ez.tui.kit.lr(left, right, width, pal)
+    let out: Vec<ez.tui.kit.Block> = [line_with_bg(head, .None, 0)]
+    let room: u64 = width.saturating_sub(4)
+    for line in view.lines.view_of() {
+        let bg: Option<tui.Color> = match surface_color(line.bg, pal) { .Some(c) => .Some(c), .None => .Some(pal.s1) }
+        out.push(ez.tui.kit.Block.Line(ez.tui.kit.Line {
+            segs: fit_line(styled(line.clone(), view.hue, pal), room, pal), bg, pad: 2, from: 0,
+        }))
+    }
+    out
+}
+
+priv fn skip_chars(text: str, count: u64) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    for ch: u32 in text.chars() {
+        if i >= count { out.push_scalar(ch) }
+        i += 1
+    }
+    out
+}
+
+priv fn append_segs(move base: Vec<ez.tui.kit.Seg>, extra: Vec<ez.tui.kit.Seg>) -> Vec<ez.tui.kit.Seg> {
+    for i in 0..extra.len() { base.push(extra[i].clone()) }
+    base
+}
+
+priv fn append_one(move base: Vec<ez.tui.kit.Seg>, move extra: ez.tui.kit.Seg) -> Vec<ez.tui.kit.Seg> {
+    base.push(extra)
+    base
+}
+
+priv fn line_with_bg(move segs: Vec<ez.tui.kit.Seg>, bg: Option<tui.Color>, from: u64) -> ez.tui.kit.Block {
+    ez.tui.kit.Block.Line(ez.tui.kit.Line { segs, bg, pad: 0, from })
+}

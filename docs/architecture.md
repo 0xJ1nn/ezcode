@@ -4,6 +4,8 @@ ezCODE is one Cargo workspace of small crates, built into a single `ez` binary. 
 
 ## Why Rust
 
+The Rust workspace is the stable build. An experimental port in Blood lives in [`blood/`](../blood/README.md) and mirrors the crate layers below one Blood package per crate; it is brought to parity before it can replace this build.
+
 The aim is the fastest and most pleasant AI coding tool there is, on any machine. A native binary starts in milliseconds, draws every key within a frame, sits near zero CPU while it waits, and installs without a runtime. Rust also lets the browser, desktop and phone tools, the sandbox and the language servers live in the same codebase as the terminal UI, instead of beside it.
 
 ## Layers

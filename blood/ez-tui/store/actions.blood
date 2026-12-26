@@ -1,0 +1,152 @@
+/// What the screen asks the host to do, and what the host tells the screen.
+namespace ez.tui.store
+
+/// Something the user wants done outside the screen.
+@derive(std.Eq, std.Show)
+pub enum UiAction {
+    /// Something for one session, by its id.
+    Session(str, SessionAction)
+    /// Open a saved session.
+    Open(str)
+    /// Stop working on a session whose tab was closed.
+    Close(str)
+    /// What is written in the prompt of a session and not sent yet.
+    Draft(str, str)
+    /// Apply settings now and keep them in the user's config file.
+    Save(Vec<ez.core.Setting>)
+    /// Store a provider API key in the OS keychain.
+    SaveKey { provider: str, key: str }
+    /// Copy a saved session into a new one.
+    ForkSession(str)
+    /// Delete a saved session.
+    DeleteSession(str)
+    /// Put text on the clipboard.
+    Copy(str)
+    /// Name the image on the clipboard in the prompt.
+    PasteImage
+    /// Refresh terminal, config, tool, and key diagnostics.
+    RerunDoctor
+}
+
+/// Something the user wants one session to do.
+@derive(std.Eq, std.Show)
+pub enum SessionAction {
+    /// Send a message.
+    Prompt(str)
+    /// Have the running turn read this before its next step.
+    Steer(str)
+    /// Stop the step the turn is in and have it read this at once.
+    SteerNow(str)
+    /// Send this once the turn has ended.
+    Queue(str)
+    /// Forget a message that waits for the turn to end.
+    Unqueue(str)
+    /// Run a command the user typed, for the model to see.
+    Run(str)
+    /// List the project's files.
+    ListFiles
+    /// Answer the question with this number.
+    Approve(u64, ez.core.ApprovalReply)
+    /// Try the failed turn again, without sending anything new.
+    Retry
+    /// Stop the running turn.
+    Cancel
+    /// Stop the running turn and forget everything that waits for its end.
+    StopAll
+    /// Work out what the session changed, file by file.
+    ListChanges
+    /// Work out what going back to each turn would do.
+    ListRewind
+    /// Go back to the end of a turn, files and conversation.
+    RewindTo(u64)
+    /// Talk to another model from the next request on.
+    SwitchModel(ez.protocol.ModelId)
+    /// Change what is asked about, from the next tool call on.
+    SetMode(ez.core.PermissionMode)
+    /// Turn the sandbox for commands on or off, from the next tool call on.
+    SetSandbox(bool)
+    /// Change how hard the model thinks, from its next step on.
+    SetEffort(ez.models.Effort)
+    /// Replace the conversation with a summary of it.
+    Compact
+}
+
+/// The command in a message that begins with `!`.
+pub fn own_command(text: str) -> Option<str> {
+    if !text.starts_with("!") { return .None }
+    let command: str = text[1..].trim().clone()
+    if command.is_empty() { .None } else { .Some(command) }
+}
+
+/// What a message starts when nothing runs.
+pub fn from_message(text: str) -> SessionAction {
+    match own_command(text.clone()) {
+        .Some(command) => .Run(command),
+        .None => .Prompt(text.clone()),
+    }
+}
+
+/// Where a session stands, beyond what its events say.
+@derive(std.Eq)
+pub struct Standing {
+    /// How long the running turn has taken so far.
+    pub turn_ms: Option<u64> = .None
+    /// The question it waits on.
+    pub ask: Option<PendingApproval> = .None
+    /// Messages that go when the turn ends.
+    pub queue: Vec<str> = []
+    /// What it may do without asking.
+    pub mode: ez.core.PermissionMode = .Build
+    /// What was being written for it.
+    pub draft: str = ""
+}
+
+/// News from the host.
+pub enum UiUpdate {
+    /// Something happened in a session.
+    Event(ez.protocol.Event)
+    /// The session with this id waits for an answer.
+    Ask(str, PendingApproval)
+    /// The open question was answered.
+    Answered(str)
+    /// The messages that go when the turn ends.
+    Queue(str, Vec<str>)
+    /// What the session may do without asking.
+    Mode(str, ez.core.PermissionMode)
+    /// Sessions of this folder that went on after their window was closed.
+    Left(Vec<str>)
+    /// A line for the transcript of the session with this id.
+    Notice(str, str)
+    /// The session could not be opened; close its tab.
+    CloseTab(str)
+    /// What the session changed.
+    Changes(str, Vec<FileDiff>)
+    /// The files of the project the session works in.
+    ProjectFiles(str, Vec<str>)
+    /// The skills the user can name.
+    Skills(Option<str>, Vec<(str, str)>)
+    /// A message the session could not send.
+    GiveBack(str, str)
+    /// The session needs a key for its provider, or first an address.
+    NoKey { session_id: str, provider: str, message: str }
+    /// The image on the clipboard, saved to this file.
+    PastedImage(str)
+    /// A copy of a session was made, with this id.
+    Forked(str)
+    /// The branch the session works on.
+    Branch(str, Option<str>)
+    /// The turns the session can go back to, oldest first.
+    RewindPoints(str, Vec<RewindPoint>)
+    /// A session was opened; these are its events so far.
+    Replay { session_id: str, events: Vec<ez.protocol.Event>, standing: Standing }
+    /// The saved sessions, the last used first.
+    Sessions(Vec<SavedSession>)
+    /// Whether a background server runs the sessions.
+    Background(bool)
+    /// Refreshed doctor rows.
+    DoctorRows(Vec<(str, str, str, str)>)
+    /// Refreshed model catalog.
+    Catalog(ez.models.Catalog)
+    /// Top-right toast banner.
+    Toast { text: str, sub: Option<str>, error: bool }
+}

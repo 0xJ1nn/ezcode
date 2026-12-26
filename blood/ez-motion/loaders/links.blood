@@ -1,0 +1,16 @@
+/// The linked-rings 3D loader used when connecting tools.
+namespace ez.motion.loaders.links
+
+/// Renders the linked-rings frame at `t_ms` for the given cell size.
+pub fn frame(t_ms: u64, width: u16, height: u16) -> ez.motion.Frame {
+    ez.motion.sdf.render_d3(t_ms, width, height, ez.motion.sdf.ViewParams {
+        ax: 0.4,
+        ..ez.motion.sdf.VIEW_DEFAULT
+    }, links_field)
+}
+
+priv fn links_field(x: f64, y: f64, z: f64, _t: f64) -> (f64, u8) {
+    let a: f64 = ez.motion.sdf.sd_torus(x + 0.3, y, z, 0.42, 0.11)
+    let b: f64 = ez.motion.sdf.sd_torus(x - 0.3, z, y, 0.42, 0.11)
+    if a < b { (a, 0) } else { (b, 1) }
+}

@@ -1,0 +1,296 @@
+/// The tools in the race, each with a home folder of its own in which its setup is finished.
+namespace ez.bench.contenders
+
+/// Nothing listens here, so no tool reaches a model.
+pub const NOWHERE: str = "http://127.0.0.1:9"
+/// Its usual port may belong to a server the user has open.
+pub const OPENCODE_PORT: str = "49871"
+
+/// One comparison tool and its private folders.
+pub struct Contender {
+    /// The tool's name in the report.
+    pub name: str,
+    /// Whether its background server is stopped before each start.
+    pub alone: bool,
+    priv program: str,
+    priv root: str,
+}
+
+/// Prepares a tool in a folder below `all`. `None` when it is not installed.
+pub fn Contender.new(name: str, program: str, alone: bool, all: str) -> Option<Contender> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    let found: Option<str> = ez.bench.process.which(program)
+    if found is .None { return .None }
+    let folder: str = if alone { "${name}-alone" } else { name.clone() }
+    let root: str = ez.bench.process.join(all, folder)
+    for part in ["home", "work", "tmp"] {
+        ez.bench.process.make_dir(ez.bench.process.join(root.clone(), part))?
+    }
+    let contender: Contender = Contender {
+        name: name.clone(),
+        alone,
+        program: ez.bench.process.resolve(found ?? "")?,
+        root: ez.bench.process.resolve(root)?,
+    }
+    contender.finish_setup()?
+    .Some(contender)
+}
+
+/// The contender's private home folder.
+pub fn Contender.home(c: Contender) -> str {
+    ez.bench.process.join(c.root.clone(), "home")
+}
+
+priv fn Contender.finish_setup(c: Contender) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    let work: str = ez.bench.process.join(c.root.clone(), "work")
+    if c.name == "ez" {
+        let text: str = "{\"onboarded\":true,\"provider\":\"lab\",\"model\":\"lab-1\",\"base_url\":\"${NOWHERE}/v1\"}"
+        ez.bench.process.write_file(ez.bench.process.join(c.home(), ".config/ezcode/config.jsonc"), text)?
+        return ()
+    }
+    if c.name == "opencode" {
+        let text: str = "{\"$$schema\":\"https://opencode.ai/config.json\",\"autoupdate\":false,\"model\":\"lab/lab-1\",\"small_model\":\"lab/lab-1\",\"providers\":{\"lab\":{\"name\":\"lab\",\"package\":\"@opencode/ai/providers/openai-compatible\",\"settings\":{\"baseURL\":\"${NOWHERE}/v1\",\"apiKey\":\"none\"},\"models\":{\"lab-1\":{\"name\":\"lab-1\"}}}}}"
+        ez.bench.process.write_file(ez.bench.process.join(c.home(), ".config/opencode/opencode.json"), text)?
+        let cmd = ez.bench.process.CommandSpec {
+            program: c.program.clone(),
+            args: ["service", "set", "port", OPENCODE_PORT],
+            env: c.variables(),
+        }
+        let output: std.sys.Output = try {
+            std.sys.Process.run_status(ez.bench.process.command(cmd))?
+        } catch {
+            std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "opencode did not take a port for its server" },
+        }
+        if !ez.bench.process.exit_ok(output.status) {
+            fail ez.bench.Fault.Message { text: "opencode did not take a port for its server" }
+        }
+        return ()
+    }
+    if c.name == "claude" {
+        let quoted: str = std.json.encode(work)
+        let text: str = "{\"hasCompletedOnboarding\":true,\"theme\":\"dark\",\"projects\":{${quoted}:{\"hasTrustDialogAccepted\":true}}}"
+        ez.bench.process.write_file(ez.bench.process.join(c.home(), ".claude.json"), text)?
+        return ()
+    }
+    if c.name == "codex" {
+        let quoted: str = std.json.encode(work)
+        let text: str = "model = \"lab-1\"\nmodel_provider = \"lab\"\ncheck_for_update_on_startup = false\n\n[model_providers.lab]\nname = \"lab\"\nbase_url = \"${NOWHERE}/v1\"\nwire_api = \"responses\"\n\n[projects.${quoted}]\ntrust_level = \"trusted\"\n"
+        ez.bench.process.write_file(ez.bench.process.join(c.home(), ".codex/config.toml"), text)?
+        return ()
+    }
+    if c.name == "omp" {
+        ez.bench.process.write_file(ez.bench.process.join(c.home(), ".omp/agent/config.yml"), "update:\n  auto: false\nsetupVersion: 3\n")?
+    }
+}
+
+priv fn Contender.variables(c: Contender) -> Vec<str> needs { std.sys.Env } {
+    let path: str = std.sys.Env.var("PATH") ?? ""
+    let home: str = ez.bench.process.join(c.root.clone(), "home")
+    let tmp: str = ez.bench.process.join(c.root.clone(), "tmp")
+    let out: Vec<str> = [
+        "HOME=${home}",
+        "TMPDIR=${tmp}",
+        "PATH=${path}",
+        "LANG=en_US.UTF-8",
+        "TERM=xterm-256color",
+        "COLORTERM=truecolor",
+    ]
+    if c.name == "claude" {
+        out.push("ANTHROPIC_AUTH_TOKEN=none")
+        out.push("ANTHROPIC_BASE_URL=${NOWHERE}")
+        out.push("DISABLE_AUTOUPDATER=1")
+    } else if c.name == "omp" || c.name == "pi" {
+        out.push("ANTHROPIC_API_KEY=none")
+    }
+    out
+}
+
+/// The command that opens this contender in its private folder.
+pub fn Contender.command(c: Contender) -> ez.bench.process.CommandSpec needs { std.sys.Env } {
+    ez.bench.process.CommandSpec {
+        program: c.program.clone(),
+        cwd: ez.bench.process.join(c.root.clone(), "work"),
+        env: c.variables(),
+    }
+}
+
+/// The first line of the tool's `--version` output.
+pub fn Contender.version(c: Contender) -> str needs { std.sys.Env, std.sys.Process } fails { ez.bench.Fault } {
+    let spec = ez.bench.process.CommandSpec {
+        program: c.program.clone(),
+        args: ["--version"],
+        env: c.variables(),
+    }
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(ez.bench.process.command(spec))?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run ${c.name} --version" },
+    }
+    let all: str = ""
+    all.push(output.stdout)
+    all.push(output.stderr)
+    match all.lines().get_view(0) {
+        .Some(line) => line.trim().clone(),
+        .None => "",
+    }
+}
+
+/// The bytes its installation takes: its npm package, or else its one program.
+pub fn Contender.installed_bytes(c: Contender) -> u64 needs { std.sys.Fs } fails { ez.bench.Fault } {
+    let program: str = ez.bench.process.resolve(c.program.clone())?
+    let counted: Set<u64> = Set.new<u64>()
+    match npm_package(program.clone()) {
+        .Some(package) => bytes(package, mut counted)?,
+        .None => bytes(program, mut counted)?,
+    }
+}
+
+/// The folder of the outermost npm package this file is in.
+pub fn npm_package(file: str) -> Option<str> {
+    let parts: Vec<str> = file.split("/")
+    let marker: u64 = parts.len()
+    for i in 0..parts.len() {
+        if parts[i] == "node_modules" { marker = i; break }
+    }
+    if marker == parts.len() { return .None }
+    let name: u64 = marker + 1
+    if name >= parts.len() { return .None }
+    let end: u64 = name + 1
+    if parts[name].starts_with("@") {
+        if end >= parts.len() { return .None }
+        end += 1
+    }
+    let kept: Vec<str> = []
+    for i in 0..end { kept.push(parts[i].clone()) }
+    .Some(std.text.join(kept, "/"))
+}
+
+priv fn bytes(path: str, mut counted: Set<u64>) -> u64 needs { std.sys.Fs } fails { ez.bench.Fault } {
+    let st: std.sys.Stat = try {
+        std.sys.Fs.lstat(path.clone())?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot read ${path}" },
+    }
+    if !(st.kind is .Dir) {
+        if counted.insert(st.inode) { return st.len }
+        return 0
+    }
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(path.clone())?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot list ${path}" },
+    }
+    let total: u64 = 0
+    for entry in entries {
+        total += bytes(ez.bench.process.join(path.clone(), entry.name), mut counted)?
+    }
+    total
+}
+
+/// What it started and what those started, a background server included.
+pub fn Contender.processes(c: Contender, open: Option<u32>) -> Set<u32> needs { std.sys.Process } fails { ez.bench.Fault } {
+    let show: str = if std.os.target() is .MacOs { "-axwwE" } else { "axeww" }
+    let list_cmd = std.sys.command("ps")
+    std.sys.arg(mut list_cmd, show)
+    std.sys.arg(mut list_cmd, "-o")
+    std.sys.arg(mut list_cmd, "pid=,command=")
+    let listed: str = ez.bench.process.run_text(list_cmd, "ps")?
+    let prefix: str = "HOME=${c.home()} "
+    let found: Set<u32> = Set.new<u32>()
+    for line in listed.lines() {
+        let padded: str = "${line} "
+        if padded.contains(prefix) {
+            if line.split_whitespace().get_view(0) is .Some(word) {
+                let parsed: Option<u32> = try { .Some(std.num.parse_u32(word)?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+                if parsed is .Some(pid) {
+                    found.insert(pid)
+                }
+            }
+        }
+    }
+    if open is .Some(pid) { found.insert(pid) }
+    let parent_cmd = std.sys.command("ps")
+    std.sys.arg(mut parent_cmd, "-axo")
+    std.sys.arg(mut parent_cmd, "pid=,ppid=")
+    let parents_text: str = ez.bench.process.run_text(parent_cmd, "ps")?
+    let parents: Vec<(u32, u32)> = []
+    for line in parents_text.lines() {
+        let words: Vec<str> = line.trim().split_whitespace()
+        if words.len() >= 2 {
+            let pid: Option<u32> = try { .Some(std.num.parse_u32(words[0].clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+            let parent: Option<u32> = try { .Some(std.num.parse_u32(words[1].clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+            if pid is .Some(a) && parent is .Some(b) { parents.push((a, b)) }
+        }
+    }
+    loop {
+        let before: u64 = found.len()
+        for pair in parents {
+            if found.contains(pair.1) { found.insert(pair.0) }
+        }
+        if found.len() == before { break }
+    }
+    found
+}
+
+/// Whether it has a background server. Without an open window, the one of `ez` ends by itself.
+pub fn Contender.has_server(c: Contender) -> bool {
+    c.name == "ez" || c.name == "opencode"
+}
+
+/// The process of the background server of `ez`, as `ez server` tells it.
+pub fn Contender.ez_server(c: Contender) -> u32 needs { std.sys.Env, std.sys.Process } fails { ez.bench.Fault } {
+    let spec = ez.bench.process.CommandSpec {
+        program: c.program.clone(),
+        args: ["server"],
+        env: c.variables(),
+    }
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(ez.bench.process.command(spec))?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "ez has no background server" },
+    }
+    let said: str = output.stdout
+    let lines: Vec<str> = said.lines()
+    let line: str = if lines.len() > 0 { lines[0].clone() } else { "" }
+    let marker: str = "pid "
+    let at: Option<u64> = try { .Some(line.find(marker)?) } catch { std.NotFound { .. } => .None }
+    if at is .None {
+        fail ez.bench.Fault.Message { text: "ez has no background server: ${said}" }
+    }
+    let rest: str = line[(at ?? 0u64) + marker.len()..].trim().clone()
+    try { std.num.parse_u32(rest)? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail ez.bench.Fault.Message { text: "ez has no background server: ${said}" },
+    }
+}
+
+/// Stops its background server the way its own help says.
+pub fn Contender.stop_server(c: Contender) needs { std.sys.Env, std.sys.Process } fails { ez.bench.Fault } {
+    let word: str = if c.name == "ez" { "server" } else { "service" }
+    let spec = ez.bench.process.CommandSpec {
+        program: c.program.clone(),
+        args: [word, "stop"],
+        env: c.variables(),
+    }
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(ez.bench.process.command(spec))?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "${c.name} did not stop its server" },
+    }
+    if !ez.bench.process.exit_ok(output.status) {
+        fail ez.bench.Fault.Message { text: "${c.name} did not stop its server" }
+    }
+}
+
+/// Ends whatever it left running, and what that starts in its last moment.
+pub fn Contender.stop(c: Contender) needs { std.sys.Env, std.sys.Process, std.sys.Clock } fails { ez.bench.Fault } {
+    loop {
+        let left: Set<u32> = processes(c, .None)?
+        if left.len() == 0 { return () }
+        for pid in left.items_view() {
+            let kill = std.sys.command("/bin/kill")
+            std.sys.arg(mut kill, "-9")
+            std.sys.arg(mut kill, "${pid}")
+            let _ = try { std.sys.Process.run_status(kill)? } catch { std.sys.IoError { .. } => std.sys.Output { status: .Unknown, stdout: "", stderr: "" } }
+        }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+}

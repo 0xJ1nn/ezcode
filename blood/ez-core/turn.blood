@@ -1,0 +1,285 @@
+/// One turn: ask the model, run the tools it calls, and go on until it is done, stopped or failed.
+namespace ez.core
+
+/// How long to wait before each new try, in milliseconds.
+priv const RETRY_WAITS_MS: [u64; 3] = [1_000u64, 3_000u64, 8_000u64]
+
+/// The longest a provider's Retry-After may ask the turn to wait, in milliseconds.
+priv const MOST_RETRY_WAIT_MS: u64 = 5u64 * 60u64 * 1_000u64
+
+/// Where a tool call runs, and what it must keep to.
+pub struct CallPlace {
+    /// The project directory.
+    pub cwd: str
+    /// Stops the call.
+    pub cancel: std.tasks.CancelToken
+    /// The rules of the session, for a tool that comes across files nobody named.
+    pub rules: PermissionRules
+    /// Whether a command runs in the sandbox.
+    pub fenced: bool
+    /// Where a command in the sandbox asks for a site.
+    pub sites: SiteDesk
+    /// Whether the user started the call, rather than the model.
+    pub from_user: bool = false
+}
+
+/// How a turn ended.
+@derive(std.Eq, std.Show)
+pub enum TurnEnd {
+    /// The model finished; this is everything it said, one paragraph per reply.
+    Done { text: str }
+    /// The user stopped it.
+    Stopped
+    /// The provider failed, in words the user can act on.
+    Failed { message: str }
+}
+
+/// Turns a call place into what the tools package runs against.
+pub fn CallPlace.context(place: CallPlace) -> ez.tools.Context needs { std.sys.Env, std.tasks.Tasks } {
+    let env = ez.tools.Environment.current()
+    let readable: Vec<str> = Vec.new()
+    let fence: Option<ez.sandbox.Fence> = if place.fenced {
+        let home = std.sys.Env.var("HOME") ?? ""
+        Option.Some(ez.sandbox.Fence {
+            root: place.cwd.clone(),
+            home: home.clone(),
+            readable: readable.clone(),
+            temporary: ez.sandbox.temporary_folders(),
+            closed: closed_patterns(place.rules.clone()),
+            proxy: Option.None,
+        })
+    } else {
+        Option.None
+    }
+    ez.tools.Context {
+        cwd: place.cwd.clone(),
+        env,
+        readable,
+        closed: ez.tools.ClosedFiles.of(closed_patterns(place.rules.clone())),
+        fence,
+        sites: Option.Some(ez.tools.Sites {}),
+        cancelled: place.cancel.is_cancelled(),
+    }
+}
+
+/// Sends a message and runs the turn it starts.
+pub fn Session.run_turn(mut session: Session, user_text: str, cancel: std.tasks.CancelToken) -> TurnEnd
+    needs { ez.models.Provider, ez.tools.ToolExecutor, ApprovalGate, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.tasks.Tasks }
+{
+    let images = attached(user_text.clone(), session.cwd.clone())
+    session.begin_turn(user_text.clone(), images)
+    session.continue_turn(cancel.clone())
+}
+
+/// Goes on with the conversation as it stands, which is how a failed turn is tried again.
+pub fn Session.continue_turn(mut session: Session, cancel: std.tasks.CancelToken) -> TurnEnd
+    needs { ez.models.Provider, ez.tools.ToolExecutor, ApprovalGate, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.tasks.Tasks }
+{
+    session.repair_cut_off()
+    let said: Vec<str> = Vec.new()
+    while true {
+        session.controls.begin_step()
+        let _ = session.read_notes()
+        if cancel.is_cancelled() { return session.stop_turn() }
+        session.emit_status(ez.protocol.MemberState.Thinking)
+        let read = session.ask(cancel.clone())
+        let step_cancelled = session.controls.step_cancelled()
+        let end = read.end.clone()
+        if step_cancelled && !cancel.is_cancelled() {
+            let _ = session.keep(read.reply.clone())
+            session.close_open_calls()
+            continue
+        }
+        match end.clone() {
+            .Done => {},
+            .Stopped => {
+                let _ = session.keep(read.reply.clone())
+                if cancel.is_cancelled() { return session.stop_turn() }
+                session.close_open_calls()
+                continue
+            },
+            .Failed { message, retryable, retry_after_ms } =>
+                return session.fail_turn(message.clone(), retryable, retry_after_ms),
+        }
+        if !read.reply.text.trim().is_empty() { said.push(read.reply.text.trim().clone()) }
+        let calls = session.keep(read.reply.clone())
+        if calls.len() == 0 {
+            if session.read_notes() { continue }
+            session.emit_status(ez.protocol.MemberState.Idle)
+            return TurnEnd.Done { text: std.text.join(said, "\n\n") }
+        }
+        session.emit_status(ez.protocol.MemberState.Tool)
+        for call in calls {
+            if session.controls.step_cancelled() { break }
+            let call_id = call.call_id.clone()
+            let result = session.run_tool(call.clone(), cancel.clone())
+            session.answer(call_id, result)
+        }
+        if cancel.is_cancelled() { return session.stop_turn() }
+        session.close_open_calls()
+    }
+    TurnEnd.Stopped
+}
+
+/// Asks for one reply, and asks again when the provider drops the request before any of it arrived.
+pub fn Session.ask(mut session: Session, cancel: std.tasks.CancelToken) -> ReplyRead
+    needs { ez.models.Provider, ez.tools.ToolExecutor, std.sys.Fs, std.sys.Clock, std.tasks.Tasks }
+{
+    let attempt = 1u64
+    while true {
+        if !cancel.is_cancelled() {
+            let limit = ez.models.Provider.limits().compact_at
+            if session.is_full(limit) { let _ = session.make_room(cancel.clone()) }
+        }
+        let limits = ez.models.Provider.limits()
+        let request = ez.models.Request {
+            session_id: session.id.clone(),
+            message_id: session.next_message_id(),
+            model: session.model.clone(),
+            messages: readable(session.messages.view_of(), limits.clone()),
+            tools: session_tool_specs(),
+            effort: session.controls.effort(),
+            limits: ez.models.Limits {},
+        }
+        let events = ez.models.Provider.stream(request)
+        let read = read_reply(events, cancel.clone())
+        for event in read.passed.clone() { session.emit(event.clone()) }
+        let end = read.end.clone()
+        match end.clone() {
+            .Failed { message, retryable, retry_after_ms } => {
+                if !read.reply.is_empty() { return read }
+                if ez.models.is_too_long(message.clone()) {
+                    let roomed = session.make_room(cancel.clone())
+                    if roomed is CompactEnd.Done { continue }
+                }
+                if !retryable { return read }
+                if attempt > 3u64 { return read }
+                let fallback = RETRY_WAITS_MS[attempt - 1u64]
+                let wait_ms = match retry_after_ms {
+                    .Some(ms) => std.num.min<u64>(ms, MOST_RETRY_WAIT_MS),
+                    .None => fallback,
+                }
+                session.emit(ez.protocol.Event.SessionRetrying {
+                    session_id: session.id.clone(),
+                    message: message.clone(),
+                    attempt: attempt.to_u32(),
+                    wait_ms,
+                })
+                if cancel.is_cancelled() {
+                    let return_read = ReplyRead { reply: Reply {}, end: StreamEnd.Stopped, passed: Vec.new() }
+                    return return_read
+                }
+                std.time.sleep(std.time.millis(wait_ms.to_i64()))
+                attempt += 1u64
+                continue
+            },
+            _ => return read,
+        }
+    }
+    read_placeholder()
+}
+
+priv fn read_placeholder() -> ReplyRead {
+    ReplyRead { reply: Reply {}, end: StreamEnd.Done, passed: Vec.new() }
+}
+
+/// Adds a reply to the conversation and hands back the calls it made.
+pub fn Session.keep(mut session: Session, reply: Reply) -> Vec<ez.models.ToolCall> {
+    if reply.is_empty() { return Vec.new() }
+    session.messages.push(ez.models.Message.Model {
+        text: reply.text.clone(),
+        calls: reply.calls.clone(),
+        kept: reply.kept.clone(),
+    })
+    session.counted = Counted.new(session.messages.len(), reply.tokens)
+    reply.calls.clone()
+}
+
+/// Records what a tool call produced in the conversation and on the bus.
+pub fn Session.answer(mut session: Session, call_id: str, result: ez.protocol.ToolResult) needs { std.sys.Fs } {
+    session.emit(ez.protocol.Event.ToolResultEvent {
+        session_id: session.id.clone(),
+        call_id: call_id.clone(),
+        result: result.clone(),
+    })
+    session.messages.push(ez.models.Message.Tool { call_id: call_id.clone(), result: result.clone() })
+}
+
+/// Where this session's calls run.
+pub fn Session.place(session: Session, move cancel: std.tasks.CancelToken, fenced: bool, move sites: SiteDesk) -> CallPlace {
+    CallPlace {
+        cwd: session.cwd.clone(),
+        cancel: cancel.clone(),
+        rules: session.controls.rules(),
+        fenced,
+        sites,
+        from_user: false,
+    }
+}
+
+/// Ends a turn a crash left open: every call without a result gets one, and the turn closes.
+pub fn Session.repair_cut_off(mut session: Session) needs { std.sys.Fs } {
+    if !session.cut_off { return }
+    session.cut_off = false
+    let calls = open_calls(session.record.view_of())
+    for call_id in calls {
+        session.emit(ez.protocol.Event.ToolResultEvent {
+            session_id: session.id.clone(),
+            call_id: call_id.clone(),
+            result: refused(STOPPED.clone()),
+        })
+    }
+    session.emit_status(ez.protocol.MemberState.Idle)
+}
+
+/// Gives every call that did not run a result that says so.
+pub fn Session.close_open_calls(mut session: Session) needs { std.sys.Fs } {
+    let call_ids = answer_open_calls(mut session.messages)
+    for call_id in call_ids {
+        session.emit(ez.protocol.Event.ToolResultEvent {
+            session_id: session.id.clone(),
+            call_id: call_id.clone(),
+            result: refused(STOPPED.clone()),
+        })
+    }
+}
+
+/// Closes a stopped turn.
+pub fn Session.stop_turn(mut session: Session) -> TurnEnd
+    needs { std.sys.Fs }
+{
+    session.close_open_calls()
+    let _ = session.read_notes()
+    session.emit(ez.protocol.Event.TurnStopped { session_id: session.id.clone() })
+    session.emit_status(ez.protocol.MemberState.Idle)
+    TurnEnd.Stopped
+}
+
+/// Ends a failed turn, saying whether another try may work.
+pub fn Session.fail_turn(mut session: Session, message: str, retryable: bool, retry_after_ms: Option<u64>) -> TurnEnd
+    needs { std.sys.Fs }
+{
+    session.emit(ez.protocol.Event.SessionError {
+        session_id: session.id.clone(),
+        message: message.clone(),
+        retryable,
+        retry_after_ms,
+    })
+    session.emit_status(ez.protocol.MemberState.Idle)
+    TurnEnd.Failed { message: message.clone() }
+}
+
+/// Moves notes left during the turn into the conversation, and says whether there were any.
+pub fn Session.read_notes(mut session: Session) -> bool needs { std.sys.Fs } {
+    let notes = session.controls.take_notes()
+    for note in notes.clone() {
+        let images = attached(note.clone(), session.cwd.clone())
+        let _ = session.say(note.clone(), images)
+    }
+    notes.len() > 0
+}
+
+/// A tool result that refuses a call with a message for the model.
+pub fn refused(message: str) -> ez.protocol.ToolResult {
+    ez.protocol.ToolResult.Error { message: message.clone() }
+}

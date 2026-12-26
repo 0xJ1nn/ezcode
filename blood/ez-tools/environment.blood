@@ -1,0 +1,32 @@
+/// The variables a command starts with: those of the terminal that asked for it.
+namespace ez.tools
+
+/// The environment of one terminal. Commands run far from it still see its PATH and its keys.
+@derive(std.Eq)
+pub struct Environment {
+    /// Every variable and its value, in order.
+    pub vars: Vec<(str, str)>,
+}
+
+/// The variables this process was started with.
+pub fn Environment.current() -> Environment needs { std.sys.Env } {
+    Environment { vars: std.sys.Env.vars() }
+}
+
+/// Builds an environment from explicit variables.
+pub fn Environment.from(move vars: Vec<(str, str)>) -> Environment {
+    Environment { vars }
+}
+
+/// The value of a variable.
+pub fn Environment.get(e: Environment, name: str) -> Option<str> {
+    for pair in e.vars {
+        if pair.0 == name { return Option.Some(pair.1.clone()) }
+    }
+    Option.None
+}
+
+/// Every variable and its value.
+pub fn Environment.iter(e: Environment) -> Vec<(str, str)> {
+    e.vars.clone()
+}

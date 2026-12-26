@@ -1,0 +1,341 @@
+/// Gives every tool the same coding tasks and reports what came of it.
+namespace ez.bench.tasks
+
+/// How long the tests of a task may take.
+pub const TEST_LIMIT_SECS: i64 = 120
+
+/// A folder with `instruction.md`, `environment`, `solution/solve.sh` and `tests/test.sh`.
+pub struct Task {
+    /// The task's name.
+    pub name: str,
+    /// Its folder.
+    pub folder: str,
+}
+
+/// What came of one run.
+@derive(std.Eq, std.Show, Copy)
+pub struct Outcome {
+    /// Whether the task's tests passed.
+    pub passed: bool,
+    /// The tokens the tool used.
+    pub usage: ez.bench.usage.Usage,
+    /// How long the tool ran, in seconds.
+    pub seconds: f64,
+}
+
+@derive(std.Json)
+priv struct ResultLine {
+    tool: str,
+    task: str,
+    model: str,
+    passed: bool,
+    ended: str,
+    seconds: f64,
+    requests: u64,
+    input: u64,
+    cached: u64,
+    output: u64,
+    cost: Option<f64>,
+    problems: Vec<str>,
+}
+
+priv struct ToolRun {
+    priv tool: str,
+    priv program: str,
+    priv outcomes: Vec<Outcome>,
+}
+
+/// Runs `ez-bench tasks`.
+pub fn run(args: [str]) -> () needs { std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Net, std.sys.Threads, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns } fails { ez.bench.Fault } {
+    for arg in args {
+        if arg == "--help" {
+            ez.bench.process.write_out("${ez.bench.options.HELP}\n")?
+            return ()
+        }
+    }
+    let options: ez.bench.options.Options = ez.bench.options.parse(args)?
+    let root: str = try { find_tasks_dir()? } catch {
+        ez.bench.Fault.Message { .. } => fail ez.bench.Fault.Message { text: "cannot find the tasks folder" },
+    }
+    let wanted: Vec<Task> = tasks_from(root, options.tasks.view_of())?
+    if options.check {
+        check(wanted, root)?
+    } else {
+        compare(options, wanted, root)?
+    }
+}
+
+/// Finds the `tasks` folder by walking up from the working directory and the program.
+pub fn find_tasks_dir() -> str needs { std.sys.Fs, std.sys.FsSys, std.sys.Process } fails { ez.bench.Fault } {
+    let starts: Vec<str> = []
+    let cwd: str = std.sys.cwd() ?? ""
+    if cwd.len() > 0 { starts.push(cwd) }
+    let exe: str = std.sys.Process.self_path() ?? ""
+    if exe.len() > 0 {
+        if std.path.parent_view(exe) is .Some(dir) {
+            starts.push(dir.to_owned())
+        }
+    }
+    for start in move starts {
+        let dir: str = start
+        loop {
+            for candidate in [ez.bench.process.join(dir, "tasks"), ez.bench.process.join(dir, "ez-bench/tasks"), ez.bench.process.join(dir, "blood/ez-bench/tasks")] {
+                if ez.bench.process.exists(ez.bench.process.join(candidate, "add-json-output")) {
+                    return ez.bench.process.resolve(candidate)?
+                }
+            }
+            let next: Option<str> = try { .Some(std.path.parent(dir.clone())?) } catch { std.NotFound { .. } => .None }
+            if next is .None || (next ?? "") == dir { break }
+            dir = next ?? ""
+        }
+    }
+    fail ez.bench.Fault.Message { text: "cannot find the tasks folder" }
+}
+
+/// Lists the tasks in `root` that pass the wanted list.
+pub fn tasks_from(root: str, wanted: [str]) -> Vec<Task> needs { std.sys.Fs } fails { ez.bench.Fault } {
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(root)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot read ${root}" },
+    }
+    let tasks: Vec<Task> = []
+    for entry in move entries {
+        if entry.kind is .Dir && ez.bench.options.wants(wanted, entry.name) {
+            let folder: str = ez.bench.process.join(root, entry.name)
+            tasks.push(Task { name: entry.name, folder })
+        }
+    }
+    tasks.sort_by({ (a: Task, b: Task) -> std.Ordering => a.name.cmp(b.name) })
+    tasks
+}
+
+priv fn check(tasks: Vec<Task>, tasks_dir: str) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { ez.bench.Fault } {
+    let root: str = ez.bench.process.join(ez.bench.process.temp_dir(), "ez-bench-${std.sys.Process.pid()}")
+    let wrong: u64 = 0
+    for task in tasks {
+        let room: ez.bench.tools.Room = ez.bench.tools.Room.with_hidden(ez.bench.process.join(root, task.name), tasks_dir)?
+        prepare(task, room)?
+        let before: bool = passes(task, room)?
+        let _ = shell(room, ez.bench.process.join(task.folder, "solution/solve.sh"), "solution.log")?
+        let after: bool = passes(task, room)?
+        let fine: bool = !before && after
+        if !fine { wrong += 1 }
+        let line: str = ez.bench.report.check_line(task.name, ez.bench.report.CheckOutcome { before, after })
+        ez.bench.process.write_out("${line}\n")?
+    }
+    let _ = std.sys.Fs.remove_tree(root) ?? ()
+    if wrong > 0 {
+        fail ez.bench.Fault.Message { text: "${wrong} tasks do not work" }
+    }
+}
+
+priv fn prepare(task: Task, room: ez.bench.tools.Room) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    copy_folder(ez.bench.process.join(task.folder, "environment"), room.work())?
+    let _ = git(room, ["init", "-q"])?
+    let _ = git(room, ["add", "."])?
+    let _ = git(room, ["commit", "-q", "-m", "Start"])?
+}
+
+priv fn passes(task: Task, room: ez.bench.tools.Room) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { ez.bench.Fault } {
+    shell(room, ez.bench.process.join(task.folder, "tests/test.sh"), "tests.log")?
+}
+
+priv fn shell(room: ez.bench.tools.Room, script: str, log: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock } fails { ez.bench.Fault } {
+    let copy: str = ez.bench.process.join(room.root, "script")
+    let folder: str = try { std.path.parent(script)? } catch { std.NotFound { .. } => fail ez.bench.Fault.Message { text: "a script without a folder" } }
+    copy_folder(folder, copy)?
+    let spec: ez.bench.process.CommandSpec = room.command("/bin/sh", .None)?
+    let name: str = try { std.path.file_name(script)? } catch { std.NotFound { .. } => fail ez.bench.Fault.Message { text: "a script without a name" } }
+    spec.args.push(ez.bench.process.join(copy, name))
+    let ended: Option<(bool, f64)> = room.run(spec, log, std.time.seconds(TEST_LIMIT_SECS))?
+    let _ = std.sys.Fs.remove_tree(copy) ?? ()
+    match ended {
+        .Some(pair) => pair.0,
+        .None => false,
+    }
+}
+
+priv fn git(room: ez.bench.tools.Room, args: [str]) -> str needs { std.sys.Env, std.sys.Process } fails { ez.bench.Fault } {
+    let path: str = std.sys.Env.var("PATH") ?? ""
+    let env: Vec<str> = [
+        "HOME=${ez.bench.process.join(room.root, "home")}",
+        "PATH=${path}",
+        "TMPDIR=${ez.bench.process.join(room.root, "tmp")}",
+    ]
+    let all: Vec<str> = ["-c", "user.name=bench", "-c", "user.email=bench@localhost"]
+    let extra: Vec<str> = []
+    for arg in args { extra.push(arg.clone()) }
+    all.append_move(move extra)
+    let spec = ez.bench.process.CommandSpec {
+        program: "git",
+        args: all,
+        cwd: room.work(),
+        env,
+    }
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(ez.bench.process.command(spec))?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run git" },
+    }
+    if !ez.bench.process.exit_ok(output.status) {
+        let shown: Vec<str> = []
+        for arg in args { shown.push(arg.clone()) }
+        fail ez.bench.Fault.Message { text: "git ${std.text.join(shown, " ")}: ${output.stderr}" }
+    }
+    output.stdout
+}
+
+priv fn copy_folder(from: str, to: str) needs { std.sys.Fs } fails { ez.bench.Fault } {
+    ez.bench.process.make_dir(to)?
+    let entries: Vec<std.sys.DirEntry> = try {
+        std.sys.Fs.list(from)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot read ${from}" },
+    }
+    for entry in move entries {
+        let target: str = ez.bench.process.join(to, entry.name)
+        let source: str = ez.bench.process.join(from, entry.name)
+        if entry.kind is .Dir {
+            copy_folder(source, target)?
+        } else {
+            try { let _ = std.sys.Fs.copy_file(source, target)? } catch {
+                std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot copy into ${to}" },
+            }
+        }
+    }
+}
+
+priv fn compare(options: ez.bench.options.Options, tasks: Vec<Task>, tasks_dir: str) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Net, std.sys.Threads, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns } fails { ez.bench.Fault } {
+    let key: Option<str> = std.sys.Env.var(options.key_env.clone())
+    if key is .None { fail ez.bench.Fault.Message { text: "${options.key_env} is not set" } }
+    ez.bench.process.make_dir(options.out.clone())?
+    let results_path: str = ez.bench.process.join(options.out.clone(), "results.jsonl")
+    let results: std.os.Fd = try {
+        std.sys.Fs.open(results_path.clone(), std.sys.OpenHow.Append)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot open ${results_path}" },
+    }
+    defer std.sys.Fs.close_quiet(move results)
+    let upstream: ez.bench.proxy.Upstream = ez.bench.proxy.Upstream {
+        address: options.upstream.clone(),
+        key: key ?? "",
+        model: options.model.clone(),
+    }
+    let line: str = ez.bench.report.compare_header()
+    try { std.sys.Stdio.write_out("${line}\n")? } catch { std.sys.IoError { .. } => () }
+    let runs: Vec<ToolRun> = []
+    for tool in ez.bench.tools.TOOLS {
+        if !ez.bench.options.wants(options.tools.view_of(), tool) { continue }
+        let program: str = if tool == "ez" { options.ez.clone() } else { tool.clone() }
+        match ez.bench.process.which(program) {
+            .Some(found) => runs.push(ToolRun { tool: tool.clone(), program: found, outcomes: [] }),
+            .None => {
+                let missing: str = ""
+                missing.push_pad_end(tool.clone(), 10, std.text.Char(' '))
+                missing.push(" not installed\n")
+                try { std.sys.Stdio.write_out(missing)? } catch { std.sys.IoError { .. } => () }
+            },
+        }
+    }
+    for run in 1..=options.repeat {
+        for task in tasks {
+            for ti in 0..runs.len() {
+                let tool: str = runs[ti].tool.clone()
+                let program: str = runs[ti].program.clone()
+                let folder: str = ez.bench.process.join(options.out.clone(), "${tool}-${task.name.clone()}-${run}")
+                let room: ez.bench.tools.Room = ez.bench.tools.Room.with_hidden(folder, tasks_dir.clone())?
+                let outcome: Outcome = attempt(options.clone(), upstream.clone(), tool.clone(), program, task.clone(), room, results, tasks_dir.clone())?
+                let row: str = ez.bench.report.compare_line(tool.clone(), task.name.clone(), ez.bench.report.word(outcome.passed), outcome.seconds, outcome.usage, options.price)
+                try { std.sys.Stdio.write_out("${row}\n")? } catch { std.sys.IoError { .. } => () }
+                runs[ti].outcomes.push(outcome)
+            }
+        }
+    }
+    try { std.sys.Stdio.write_out("\n")? } catch { std.sys.IoError { .. } => () }
+    for tr in runs {
+        let all: Outcome = Outcome { passed: true, usage: ez.bench.usage.Usage {}, seconds: 0.0 }
+        let passed: u64 = 0
+        for one in tr.outcomes {
+            all.usage.add(one.usage)
+            all.seconds += one.seconds
+            if one.passed { passed += 1 }
+        }
+        let result: str = "${passed}/${tr.outcomes.len()}"
+        let row: str = ez.bench.report.compare_line(tr.tool.clone(), "all", result, all.seconds, all.usage, options.price)
+        try { std.sys.Stdio.write_out("${row}\n")? } catch { std.sys.IoError { .. } => () }
+    }
+}
+
+priv fn attempt(
+    options: ez.bench.options.Options,
+    upstream: ez.bench.proxy.Upstream,
+    tool: str,
+    program: str,
+    task: Task,
+    room: ez.bench.tools.Room,
+    results: std.os.Fd,
+    tasks_dir: str,
+) -> Outcome needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Net, std.sys.Threads, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns } fails { ez.bench.Fault } {
+    prepare(task.clone(), room)?
+    let instruction: str = try {
+        std.sys.Fs.read_text(ez.bench.process.join(task.folder.clone(), "instruction.md"))?
+    } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => fail ez.bench.Fault.Message { text: "cannot read ${task.name}/instruction.md" },
+    }
+    let proxy: ez.bench.proxy.Proxy = ez.bench.proxy.start(upstream.clone())?
+    let spec: ez.bench.process.CommandSpec = try {
+        ez.bench.tools.start(tool.clone(), program, room.clone(), proxy.port, upstream.model.clone(), instruction.trim().clone())?
+    } catch {
+        ez.bench.Fault.Message { text } => {
+            let _ = ez.bench.proxy.stop(move proxy)
+            fail ez.bench.Fault.Message { text }
+        },
+    }
+    let ended: Option<(bool, f64)> = try {
+        room.run(spec, "tool.log", options.limit)?
+    } catch {
+        ez.bench.Fault.Message { text } => {
+            let _ = ez.bench.proxy.stop(move proxy)
+            fail ez.bench.Fault.Message { text }
+        },
+    }
+    let counts: ez.bench.proxy.Counts = ez.bench.proxy.stop(move proxy)
+    let _ = git(room.clone(), ["add", "--all"])?
+    let diff: str = git(room.clone(), ["diff", "--cached"])?
+    ez.bench.process.write_file(ez.bench.process.join(room.root.clone(), "changes.diff"), diff)?
+    let passed: bool = passes(task.clone(), room)?
+    let seconds: f64 = match ended {
+        .Some(pair) => pair.1,
+        .None => options.limit.ns.to_f64() / 1_000_000_000.0,
+    }
+    let ended_text: str = match ended {
+        .Some(pair) => if pair.0 { "done" } else { "error" },
+        .None => "stopped",
+    }
+    let outcome: Outcome = Outcome { passed, usage: counts.usage, seconds }
+    let cost: Option<f64> = match options.price {
+        .Some(price) => .Some(price.of(counts.usage)),
+        .None => .None,
+    }
+    let line: ResultLine = ResultLine {
+        tool: tool.clone(),
+        task: task.name.clone(),
+        model: upstream.model.clone(),
+        passed,
+        ended: ended_text.clone(),
+        seconds,
+        requests: counts.usage.requests,
+        input: counts.usage.input,
+        cached: counts.usage.cached,
+        output: counts.usage.output,
+        cost,
+        problems: counts.problems.clone(),
+    }
+    let encoded: str = "${std.json.encode(line)}\n"
+    let bytes: Vec<u8> = std.bytes.of_str(encoded)
+    try { std.sys.Fs.write_all(results, bytes.view_of())? } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot write results.jsonl" },
+    }
+    outcome
+}

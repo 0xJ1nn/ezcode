@@ -1,0 +1,131 @@
+/// Small character checks and cursor shared by text parsing in ez-core.
+namespace ez.core
+
+/// True for a scalar in the Unicode White_Space property.
+priv fn char_is_whitespace(c: u32) -> bool {
+    if c == 32u32 || (c >= 9u32 && c <= 13u32) { return true }
+    if c == 0x85u32 || c == 0xa0u32 || c == 0x1680u32 { return true }
+    if c >= 0x2000u32 && c <= 0x200au32 { return true }
+    if c == 0x2028u32 || c == 0x2029u32 || c == 0x202fu32 || c == 0x205fu32 || c == 0x3000u32 { return true }
+    false
+}
+
+/// True for an ASCII alphanumeric scalar.
+priv fn char_is_alnum(c: u32) -> bool {
+    (c >= 48u32 && c <= 57u32) || (c >= 65u32 && c <= 90u32) || (c >= 97u32 && c <= 122u32)
+}
+
+/// True for an ASCII digit.
+priv fn char_is_digit(c: u32) -> bool { c >= 48u32 && c <= 57u32 }
+
+/// True for an ASCII letter.
+priv fn char_is_alpha(c: u32) -> bool { (c >= 65u32 && c <= 90u32) || (c >= 97u32 && c <= 122u32) }
+
+/// The ASCII lower-case form of a scalar.
+priv fn char_lower_ascii(c: u32) -> u32 {
+    if c >= 65u32 && c <= 90u32 { c + 32u32 } else { c }
+}
+
+/// The ASCII upper-case form of a scalar.
+priv fn char_upper_ascii(c: u32) -> u32 {
+    if c >= 97u32 && c <= 122u32 { c - 32u32 } else { c }
+}
+
+/// True when cos contains the scalar.
+priv fn char_in(c: u32, cos: str) -> bool {
+    for each: u32 in cos.chars() {
+        if each == c { return true }
+    }
+    false
+}
+
+/// Lowercases ASCII letters in text.
+pub fn lower_ascii(text: str) -> str {
+    let out = ""
+    for c: u32 in text.chars() {
+        out.push(std.text.from_scalar(char_lower_ascii(c)))
+    }
+    out
+}
+
+/// Finds the first position of needle in text, when present.
+priv fn text_find(text: str, needle: str) -> Option<u64> {
+    let found: Option<u64> = try { Option.Some(std.text.find(text.clone(), needle.clone())?) } catch { std.NotFound { .. } => Option.None }
+    found
+}
+
+/// Finds the last position of needle in text, when present.
+priv fn text_rfind(text: str, needle: str) -> Option<u64> {
+    let found: Option<u64> = try { Option.Some(std.text.rfind(text.clone(), needle.clone())?) } catch { std.NotFound { .. } => Option.None }
+    found
+}
+
+/// The parent folder of path, when it has one.
+priv fn path_parent_or_none(path: str) -> Option<str> {
+    let found: Option<str> = try { Option.Some(std.path.parent(path.clone())?) } catch { std.NotFound { .. } => Option.None }
+    found
+}
+
+/// Strips a prefix from text, when it starts with it.
+priv fn strip_prefix_or_none(text: str, prefix: str) -> Option<str> {
+    let found: Option<str> = try { Option.Some(std.text.strip_prefix(text.clone(), prefix.clone())?) } catch { std.NotFound { .. } => Option.None }
+    found
+}
+
+/// A cursor over the scalars of a string, by byte offset.
+priv struct CharCursor {
+    pub text: str
+    pub at: u64
+}
+
+/// A cursor at the start of text.
+pub fn CharCursor.new(text: str) -> CharCursor {
+    CharCursor { text: text.clone(), at: 0u64 }
+}
+
+/// The scalar at the cursor, without moving it.
+priv fn cursor_peek(c: CharCursor) -> Option<u32> {
+    if c.at >= c.text.len() { return Option.None }
+    let decoded = std.text.decode_char(c.text, c.at)
+    Option.Some(decoded.c)
+}
+
+/// Takes the scalar at the cursor.
+priv fn cursor_take(mut c: CharCursor) -> Option<u32> {
+    if c.at >= c.text.len() { return Option.None }
+    let decoded = std.text.decode_char(c.text, c.at)
+    c.at += decoded.len
+    Option.Some(decoded.c)
+}
+
+/// Takes the next scalar only when it equals wanted.
+priv fn cursor_take_if(mut c: CharCursor, wanted: u32) -> bool {
+    match cursor_peek(c) {
+        .Some(found) if found == wanted => { let _ = cursor_take(mut c); true },
+        _ => false,
+    }
+}
+
+/// Whether the cursor has more scalars.
+priv fn cursor_done(c: CharCursor) -> bool { c.at >= c.text.len() }
+
+/// A copy of the cursor at the same position.
+priv fn cursor_clone(c: CharCursor) -> CharCursor {
+    CharCursor { text: c.text.clone(), at: c.at }
+}
+
+/// Splits text on any scalar in delims, keeping empty pieces.
+pub fn split_on_chars(text: str, delims: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let piece = ""
+    for ch: u32 in text.chars() {
+        if char_in(ch, delims) {
+            out.push(piece.clone())
+            piece = ""
+        } else {
+            piece.push(std.text.from_scalar(ch))
+        }
+    }
+    out.push(piece.clone())
+    out
+}

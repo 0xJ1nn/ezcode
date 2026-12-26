@@ -1,0 +1,198 @@
+/// Tests for the store reducer, tabs, navigation, sending and input buffer.
+namespace ez.tui.tests
+
+priv fn test_model() -> ez.protocol.ModelId {
+    ez.protocol.ModelId { provider: "fake", id: "scripted" }
+}
+
+priv fn test_state(screen: ez.tui.store.Screen) -> ez.tui.store.AppState {
+    ez.tui.store.AppState.new(screen, "/work", test_model())
+}
+
+priv fn test_usage(input: u64, output: u64) -> ez.protocol.TokenUsage {
+    ez.protocol.TokenUsage { input_tokens: input, output_tokens: output, cache_read_tokens: 0, cache_write_tokens: 0 }
+}
+
+test "events fold into the session view and close a turn" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    let sid: str = state.view.id.clone()
+    state.tick_ms = 100
+    state.apply_event(ez.protocol.Event.SessionStarted { session_id: sid.clone(), cwd: "/work", model: test_model(), at: "2026-01-01T00:00:00Z" })
+    state.apply_event(ez.protocol.Event.MessageUser { session_id: sid.clone(), message_id: "m1", text: "hello world", images: [] })
+    assert state.view.title == "hello world"
+    assert state.view.turn_active
+    state.tick_ms = 400
+    state.apply_event(ez.protocol.Event.ThinkingDelta { session_id: sid.clone(), message_id: "m1", text: "hmm" })
+    state.apply_event(ez.protocol.Event.MessageDelta { session_id: sid.clone(), message_id: "m1", text: "hi" })
+    state.apply_event(ez.protocol.Event.MessageDone { session_id: sid.clone(), message_id: "m1", usage: test_usage(10, 5), truncated: false })
+    state.apply_event(ez.protocol.Event.Status { session_id: sid.clone(), member: "lead", state: .Idle })
+    assert !state.view.turn_active
+    assert state.view.usage.input_tokens == 10
+    assert state.view.context_tokens == 15
+    let last: ez.tui.store.TranscriptItem = state.view.transcript[state.view.transcript.len() - 1].clone()
+    match last {
+        .TurnEnd { duration_ms, usage, failed, .. } => {
+            assert duration_ms == 300
+            assert usage.output_tokens == 5
+            assert !failed
+        },
+        _ => assert false,
+    }
+}
+
+test "tool calls take their result" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    let sid: str = state.view.id.clone()
+    state.apply_event(ez.protocol.Event.MessageUser { session_id: sid.clone(), message_id: "m1", text: "read a", images: [] })
+    state.apply_event(ez.protocol.Event.ToolCall { session_id: sid.clone(), call_id: "c1", name: "read", input: ez.tools.json_object([("path", ez.tools.json_string("a.rs"))]) })
+    state.apply_event(ez.protocol.Event.ToolResultEvent { session_id: sid.clone(), call_id: "c1", result: ez.protocol.ToolResult.Ok { output: ez.tools.json_string("one\ntwo") } })
+    let found: bool = for item in state.view.transcript.view_of() {
+        match item {
+            .Tool { arg, output, failed, .. } => {
+                assert arg == "a.rs"
+                assert output is .Some("one\ntwo")
+                assert !failed
+                break true
+            },
+            _ => {},
+        }
+    } else { false }
+    assert found
+}
+
+test "tabs keep their order and never close the last one" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    let names: [str; 3] = ["a", "b", "c"]
+    for name in names {
+        let v: ez.tui.store.SessionView = ez.tui.store.SessionView.with_id(name.clone(), "/work", test_model(), .Build)
+        v.transcript.push(ez.tui.store.note(name.clone()))
+        state.open_tab(v)
+    }
+    assert state.sessions_open().len() == 3
+    state.show_tab(0)
+    assert state.view.id == "a"
+    state.show_tab(1)
+    assert state.view.id == "b"
+    state.show_tab(9)
+    assert state.view.id == "b"
+    assert state.close_tab() is .Some(_)
+    assert state.close_tab() is .Some(_)
+    assert state.close_tab() is .None
+}
+
+test "navigation remembers screens and going back walks one step" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    state.open_screen(.Usage)
+    state.open_screen(.Keys)
+    state.go_back()
+    assert state.screen is .Usage
+    state.go_back()
+    assert state.screen is .Session
+    assert state.back.len() == 0
+    state.open_screen(.Home)
+    state.open_screen(.Palette)
+    state.open_screen(.Usage)
+    state.go_back()
+    assert state.screen is .Home
+}
+
+test "sending starts a turn and queues while busy" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    state.send("first", .Queue)
+    assert state.view.member_state is .Thinking
+    assert state.pending_actions.len() == 1
+    match state.pending_actions[0] {
+        .Session(_, .Prompt(text)) => assert text == "first",
+        _ => assert false,
+    }
+    state.pending_actions.clear()
+    state.send("second", .Queue)
+    assert state.view.queued.len() == 1
+    assert state.view.queued[0] == "second"
+    state.send("third", .SteerNow)
+    assert state.view.steering.len() == 1
+    let sent: ez.tui.store.Send = ez.tui.store.by_choice(.Steer)[0]
+    assert sent is .Steer
+}
+
+test "the input buffer edits, folds long pastes and resumes drafts" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    state.insert_input("hello")
+    assert state.view.input == "hello"
+    assert state.view.input_cursor == 5
+    state.backspace_input()
+    assert state.view.input == "hell"
+    state.insert_input(" world")
+    assert state.view.input == "hell world"
+    state.delete_word_back()
+    assert state.view.input == "hell "
+    let long: str = "a\nb\nc"
+    state.insert_paste(long)
+    assert state.view.pastes.len() == 1
+    assert state.expand_input().contains("a\nb\nc")
+    state.input_history.push("earlier")
+    state.clear_input()
+    state.history_prev()
+    assert state.view.input == "earlier"
+    state.history_next()
+    assert state.view.input == ""
+    assert ez.tui.store.delete_last_word("one two") == "one "
+}
+
+test "changes keep the open file and drop approvals when the diff changes" {
+    let changes: ez.tui.store.Changes = ez.tui.store.Changes {}
+    let a: ez.tui.store.FileDiff = ez.tui.store.FileDiff {
+        file: ez.protocol.ChangedFile { path: "a", kind: .Modified, added: 1, removed: 0 },
+        diff: "1", changed_outside: false,
+    }
+    let b: ez.tui.store.FileDiff = ez.tui.store.FileDiff {
+        file: ez.protocol.ChangedFile { path: "b", kind: .Modified, added: 1, removed: 0 },
+        diff: "1", changed_outside: false,
+    }
+    changes.update([a.clone(), b.clone()])
+    changes.toggle_approved()
+    changes.next_file()
+    changes.toggle_approved()
+    let a2: ez.tui.store.FileDiff = ez.tui.store.FileDiff { diff: "2", ..a.clone() }
+    let zero: ez.tui.store.FileDiff = ez.tui.store.FileDiff {
+        file: ez.protocol.ChangedFile { path: "0", kind: .Added, added: 1, removed: 0 },
+        diff: "1", changed_outside: false,
+    }
+    changes.update([zero, a2, b.clone()])
+    assert changes.open == 2
+    assert changes.approved.len() == 1
+    assert changes.approved[0] == "b"
+    changes.update([])
+    assert changes.current() is .None
+}
+
+test "speed measures recent letters and the graph stays bounded" {
+    let speed: ez.tui.store.Speed = ez.tui.store.Speed {}
+    assert speed.tokens_per_second(9_000) is .None
+    for step in 0..40 {
+        speed.add("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", 10_000 + step * 100)
+    }
+    let now: u32 = speed.tokens_per_second(13_950) ?? 0
+    assert now >= 90 && now <= 110
+    assert speed.tokens_per_second(16_500) is .None
+    let graph: Vec<f32> = speed.graph(13_950, 27)
+    assert graph.len() == 27
+}
+
+test "quitting asks about running sessions and stopping keeps the prompt" {
+    let state: ez.tui.store.AppState = test_state(.Session)
+    state.send("work", .Queue)
+    state.send("later", .Queue)
+    assert state.running().len() == 1
+    let choices: Vec<ez.tui.store.Leaving> = state.leaving_choices()
+    assert choices.len() == 2
+    assert choices[0] is .Stay
+    state.ask_to_quit()
+    assert state.screen is .Quit
+    state.leave(.Stay)
+    assert state.screen is .Session
+    state.leave(.Stop)
+    assert state.should_quit
+    assert state.screen is .ExitRecap
+    assert state.kept_running == 0
+}

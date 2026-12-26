@@ -1,0 +1,39 @@
+/// An image in a message.
+namespace ez.protocol
+
+/// An image as model providers take it.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct Image {
+    /// Its format.
+    pub media_type: ImageType,
+    /// Its bytes in base64.
+    pub data: str,
+}
+
+/// The image formats a message can contain.
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub enum ImageType {
+    /// PNG.
+    @std.Json(rename: "image/png")
+    Png,
+    /// JPEG.
+    @std.Json(rename: "image/jpeg")
+    Jpeg,
+    /// GIF.
+    @std.Json(rename: "image/gif")
+    Gif,
+    /// WebP.
+    @std.Json(rename: "image/webp")
+    Webp,
+}
+
+/// The name after `image/`.
+pub fn ImageType.name(t: ImageType) -> str {
+    match t {
+        .Png => "png",
+        .Jpeg => "jpeg",
+        .Gif => "gif",
+        .Webp => "webp",
+    }
+}

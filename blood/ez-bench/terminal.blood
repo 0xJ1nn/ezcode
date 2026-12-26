@@ -1,0 +1,213 @@
+/// A program in a pseudo-terminal, and when it drew what.
+namespace ez.bench.terminal
+
+/// What `ez` writes after each frame.
+pub const FRAME_END: str = "\x1b[?2026l"
+/// How long a program has to draw a frame.
+pub const PATIENCE_MS: u64 = 20_000
+/// How often a typed letter repeats while waiting for it to show.
+pub const TYPING_MS: u64 = 5
+
+/// What a program may ask a terminal, and what a terminal answers.
+const QUESTIONS: [(str, str); 5] = [
+    ("\x1b[6n", "\x1b[1;1R"),
+    ("\x1b[c", "\x1b[?62;22c"),
+    ("\x1b[?u", "\x1b[?0u"),
+    ("\x1b]10;?", "\x1b]10;rgb:f4f4/f4f4/f4f4\x1b\\"),
+    ("\x1b]11;?", "\x1b]11;rgb:0505/0505/0505\x1b\\"),
+]
+
+/// A running program attached to a 120x40 pseudo-terminal.
+pub struct Terminal {
+    priv pty: pty.Pty,
+    priv seen: Vec<u8>,
+    priv started: u64,
+}
+
+/// Opens `spec` in a fresh pseudo-terminal with its echo turned off.
+pub fn open(spec: ez.bench.process.CommandSpec) -> Terminal needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { ez.bench.Fault } {
+    let args: Vec<str> = [
+        "-c",
+        "stty -echo 2>/dev/null || true; exec \"$$0\" \"$$@\"",
+        spec.program.clone(),
+    ]
+    for arg in spec.args { args.push(arg.clone()) }
+    let env: Vec<(str, str)> = []
+    for entry in spec.env {
+        let at: Option<u64> = try { .Some(entry.find("=")?) } catch { std.NotFound { .. } => .None }
+        match at {
+            .Some(index) => env.push((entry[0..index].clone(), entry[index + 1..].clone())),
+            .None => env.push((entry.clone(), "")),
+        }
+    }
+    let options: pty.SpawnOptions = pty.SpawnOptions {
+        cwd: spec.cwd.clone(),
+        env: .Clear(env),
+        size: pty.WinSize.new(40u16, 120u16),
+        raw_win_args: .None,
+    }
+    let started: u64 = std.sys.Clock.now()
+    let handle: pty.Pty = try {
+        pty.Pty.spawn("/bin/sh", args, options)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot start ${spec.program}" },
+    }
+    Terminal { pty: move handle, seen: [], started }
+}
+
+/// The process id of the running program.
+pub fn pid(t: Terminal) -> u32 {
+    pty.Pty.process_id(t.pty).raw()
+}
+
+/// Kills the program and closes its terminal.
+pub fn close(move t: Terminal) needs { pty.PtySys, std.os.Libc } {
+    let Terminal { pty: handle, seen: _, started: _ } = move t
+    let _ = pty.Pty.kill_and_close(move handle)
+}
+
+/// The time from the start of the program to the end of its first frame, in milliseconds.
+pub fn first_frame(mut t: Terminal) -> f64 needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { ez.bench.Fault } {
+    let at: u64 = wait_frame(mut t, "", PATIENCE_MS)?
+    (at - t.started).to_f64() / 1_000_000.0
+}
+
+/// The time from a key press to the end of the frame that shows it, in milliseconds.
+pub fn press(mut t: Terminal, key: str) -> f64 needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { ez.bench.Fault } {
+    loop {
+        let extra: Vec<u8> = pull(mut t, 0u64)
+        if extra.len() == 0 { break }
+    }
+    t.seen.clear()
+    let pressed: u64 = std.sys.Clock.now()
+    write_all(mut t, key)?
+    let at: u64 = wait_frame(mut t, key, PATIENCE_MS)?
+    (at - pressed).to_f64() / 1_000_000.0
+}
+
+/// Waits for a frame that writes `text`.
+pub fn frame_with(mut t: Terminal, text: str) -> () needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { ez.bench.Fault } {
+    let _ = wait_frame(mut t, text, PATIENCE_MS)?
+    ()
+}
+
+/// Types `letter` every 5 ms and says how long after the start one is on the screen.
+pub fn type_until_shown(mut t: Terminal, letter: str) -> f64 needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { ez.bench.Fault } {
+    let next: u64 = t.started
+    let asked: [u64; 5] = [0, 0, 0, 0, 0]
+    let limit: u64 = t.started + PATIENCE_MS * 1_000_000u64
+    while std.sys.Clock.now() < limit {
+        let now: u64 = std.sys.Clock.now()
+        if now >= next {
+            write_all(mut t, letter)?
+            next = now + TYPING_MS * 1_000_000u64
+        }
+        let current: u64 = std.sys.Clock.now()
+        let wait_ns: u64 = if next > current { next - current } else { 0u64 }
+        let bytes: Vec<u8> = pull(mut t, wait_ns)
+        if bytes.len() == 0 { continue }
+        let at: u64 = std.sys.Clock.now()
+        for byte in bytes { t.seen.push(byte) }
+        let needle: Vec<u8> = std.bytes.of_str(letter.clone())
+        if find_bytes(t.seen.view_of(), needle.view_of()) is .Some(_) {
+            return (at - t.started).to_f64() / 1_000_000.0
+        }
+        for i in 0..QUESTIONS.len() {
+            let question: str = QUESTIONS[i].0.clone()
+            let answer: str = QUESTIONS[i].1.clone()
+            let asked_bytes: Vec<u8> = std.bytes.of_str(question.clone())
+            let times: u64 = count_bytes(t.seen.view_of(), asked_bytes.view_of())
+            while asked[i] < times {
+                write_all(mut t, answer)?
+                asked[i] += 1
+            }
+        }
+    }
+    fail ez.bench.Fault.Message { text: "nothing typed was on the screen after 20 s" }
+}
+
+priv fn wait_frame(mut t: Terminal, text: str, patience_ms: u64) -> u64 needs { pty.PtySys, std.os.Libc, std.sys.Clock } fails { ez.bench.Fault } {
+    let until: u64 = std.sys.Clock.now() + patience_ms * 1_000_000u64
+    loop {
+        let now: u64 = std.sys.Clock.now()
+        if now >= until {
+            fail ez.bench.Fault.Message { text: "no frame with `${text}` came" }
+        }
+        let bytes: Vec<u8> = pull(mut t, until - now)
+        if bytes.len() == 0 { continue }
+        let at: u64 = std.sys.Clock.now()
+        for byte in bytes { t.seen.push(byte) }
+        let kept: Option<Vec<u8>> = {
+            let hay: [u8] = t.seen.view_of()
+            let wanted_vec: Vec<u8> = std.bytes.of_str(text.clone())
+            let wanted: [u8] = wanted_vec.view_of()
+            let start: Option<u64> = find_bytes(hay, wanted)
+            if start is .Some(from) {
+                let end_vec: Vec<u8> = std.bytes.of_str(FRAME_END)
+                let end_marker: [u8] = end_vec.view_of()
+                let tail: [u8] = hay[from..hay.len()]
+                if find_bytes(tail, end_marker) is .Some(offset) {
+                    let end: u64 = from + offset + FRAME_END.len()
+                    let rest: Vec<u8> = []
+                    for i in end..hay.len() { rest.push(hay[i]) }
+                    .Some(rest)
+                } else { .None }
+            } else { .None }
+        }
+        if kept is .Some(rest) {
+            t.seen.clear()
+            for byte in rest { t.seen.push(byte) }
+            return at
+        }
+    }
+}
+
+priv fn pull(mut t: Terminal, timeout_ns: u64) -> Vec<u8> needs { pty.PtySys, std.os.Libc } {
+    let buffer: std.bytes.Bytes = std.bytes.Bytes.new()
+    let count: u64 = try {
+        pty.Pty.read_within(mut t.pty, mut buffer, std.time.nanos(timeout_ns))?
+    } catch {
+        std.sys.IoError { .. } => return []
+    }
+    if count == 0 { return [] }
+    let view: [u8] = buffer.view_of()
+    let out: Vec<u8> = []
+    for i in 0..view.len() { out.push(view[i]) }
+    out
+}
+
+priv fn write_all(mut t: Terminal, text: str) -> () needs { pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let bytes_vec: Vec<u8> = std.bytes.of_str(text)
+    let bytes: [u8] = bytes_vec.view_of()
+    try { pty.Pty.write_all(mut t.pty, bytes)? } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot write to the terminal" },
+    }
+}
+
+/// Finds `wanted` in `hay`, returning its byte offset.
+pub fn find_bytes(hay: [u8], wanted: [u8]) -> Option<u64> {
+    if wanted.len() == 0 { return .Some(0) }
+    if hay.len() < wanted.len() { return .None }
+    for i in 0..=(hay.len() - wanted.len()) {
+        let same: bool = true
+        for j in 0..wanted.len() {
+            if hay[i + j] != wanted[j] { same = false; break }
+        }
+        if same { return .Some(i) }
+    }
+    .None
+}
+
+/// Counts non-overlapping? No, every occurrence of `wanted` in `hay`.
+pub fn count_bytes(hay: [u8], wanted: [u8]) -> u64 {
+    if wanted.len() == 0 || hay.len() < wanted.len() { return 0 }
+    let count: u64 = 0
+    for i in 0..=(hay.len() - wanted.len()) {
+        let same: bool = true
+        for j in 0..wanted.len() {
+            if hay[i + j] != wanted[j] { same = false; break }
+        }
+        if same { count += 1 }
+    }
+    count
+}

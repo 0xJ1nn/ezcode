@@ -1,0 +1,211 @@
+/// The edit tool: exact replacements in a text file, handed back as a unified diff.
+namespace ez.tools
+
+/// How many places an error lists before it stops.
+const MAX_LISTED: u64 = 5
+/// The mark some files start with, which an edit leaves in place.
+const BOM_CODE: u32 = 0xfeff
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct EditPart {
+    old: str
+    @std.Json(rename: "new")
+    replacement: str
+}
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct EditInput {
+    path: str
+    edits: Vec<EditPart>
+}
+
+/// Changes parts of a text file by exact replacement, returning a diff.
+pub struct EditTool {}
+
+pub fn EditTool.name() -> str { "edit" }
+
+pub fn EditTool.description() -> str {
+    "Change parts of a text file by exact replacement, returning a unified diff of the change."
+}
+
+pub fn EditTool.input_schema() -> std.json.Value {
+    let edit_part = json_object([
+        ("type", json_string("object")),
+        ("properties", json_object([
+            ("old", string_property("The text to replace, as the read tool showed it, without line numbers.")),
+            ("new", string_property("The text to put there.")),
+        ])),
+        ("required", json_list([json_string("old"), json_string("new")])),
+        ("additionalProperties", json_bool(false)),
+    ])
+    object_schema(
+        [("path", string_property("The file to change, relative to the project directory or inside it.")),
+         ("edits", json_object([
+             ("type", json_string("array")),
+             ("description", json_string("The replacements, each matched against the file as it was before the call.")),
+             ("items", edit_part),
+         ]))],
+        ["path", "edits"],
+    )
+}
+
+pub fn EditTool.run(input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult needs { std.sys.Fs } {
+    text_result(try edit_call(input, ctx))
+}
+
+priv fn edit_call(input: std.json.Value, ctx: Context) -> str needs { std.sys.Fs } fails { ToolError } {
+    let parsed: EditInput = try { std.json.decode<EditInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ToolError { message: "edit takes { path, edits: [{ old, new }] }" },
+    }
+    check_edits(parsed.edits.view_of())?
+    check_cancelled(ctx)?
+    let (file, bytes) = read_text(ctx, parsed.path.clone())?
+    check_cancelled(ctx)?
+    let change = rewrite(parsed.path.clone(), bytes, parsed.edits.view_of())?
+    check_cancelled(ctx)?
+    atomic_write(file, change.bytes.clone(), parsed.path.clone())?
+    change.diff
+}
+
+priv struct Change {
+    bytes: Vec<u8>
+    diff: str
+}
+
+priv fn check_edits(edits: [EditPart]) -> () fails { ToolError } {
+    if edits.len() == 0 {
+        fail ToolError { message: "edit needs at least one edit; send { path, edits: [{ old, new }] }" }
+    }
+    for index in 0..edits.len() {
+        let part = edits[index]
+        if part.old.is_empty() {
+            fail ToolError { message: "edit ${index + 1}: old is empty; name the text to replace" }
+        }
+        if part.old == part.replacement {
+            fail ToolError { message: "edit ${index + 1}: old and new are the same, so nothing would change" }
+        }
+    }
+}
+
+priv fn rewrite(path: str, bytes: Vec<u8>, edits: [EditPart]) -> Change fails { ToolError } {
+    let text = try { std.text.from_utf8_slice(bytes)? } catch {
+        std.Malformed { .. } => fail ToolError { message: "${path} is not valid UTF-8; editing it would damage it" },
+    }
+    let bom = std.text.from_scalar(BOM_CODE)
+    let has_bom = text.starts_with(bom.clone())
+    let body = if has_bom { text[bom.len()..text.len()].clone() } else { text.clone() }
+    let endings = line_endings(body.clone())
+    let working = if endings is LineEndings.Crlf { body.replace("\r\n", "\n") } else { body.clone() }
+    let edited = apply(working.clone(), endings, edits)?
+    let diff = unified_diff(working, edited.clone())
+    let stored = if endings is LineEndings.Crlf { edited.replace("\n", "\r\n") } else { edited }
+    let out: Vec<u8> = Vec.new()
+    if has_bom { out.push_bytes(std.bytes.of_str(bom)) }
+    out.push_bytes(std.bytes.of_str(stored))
+    Change { bytes: out, diff }
+}
+
+@derive(Copy, std.Eq)
+priv enum LineEndings {
+    Crlf
+    AsIs
+}
+
+priv fn line_endings(text: str) -> LineEndings {
+    let crlf = false
+    for at in 0..text.len() {
+        if text.byte(at) != 10u8 { continue }
+        if at == 0 || text.byte(at - 1) != 13u8 { return LineEndings.AsIs }
+        crlf = true
+    }
+    if crlf { LineEndings.Crlf } else { LineEndings.AsIs }
+}
+
+priv struct Span {
+    start: u64
+    end: u64
+    text: str
+    index: u64
+}
+
+priv fn apply(working: str, endings: LineEndings, edits: [EditPart]) -> str fails { ToolError } {
+    let spans: Vec<Span> = Vec.new()
+    for index in 0..edits.len() {
+        let edit = edits[index]
+        let found = matches(working.clone(), endings, edit)
+        if found.len() == 0 {
+            fail ToolError { message: "edit ${index + 1}: old was not found in the file; read the file again and copy the text without line numbers" }
+        }
+        if found.len() > 1 {
+            fail ToolError { message: elsewhere(index, working.clone(), found.view_of()) }
+        }
+        let only = found[0]
+        spans.push(Span { start: only.0, end: only.1, text: only.2, index })
+    }
+    spans.sort_by { a, b => a.start.cmp(b.start) }
+    for i in 1..spans.len() {
+        if spans[i].start < spans[i - 1].end {
+            fail ToolError { message: "edits ${spans[i - 1].index + 1} and ${spans[i].index + 1} overlap; change one so they cover different text" }
+        }
+    }
+    let edited = ""
+    let at = 0u64
+    for span in spans {
+        edited.push(working[at..span.start].clone())
+        edited.push(span.text)
+        at = span.end
+    }
+    edited.push(working[at..working.len()].clone())
+    edited
+}
+
+priv fn matches(working: str, endings: LineEndings, edit: EditPart) -> Vec<(u64, u64, str)> {
+    let old = edit.old.replace("\r\n", "\n")
+    let replacement = edit.replacement.replace("\r\n", "\n")
+    let forms: Vec<(str, str)> = [(old.clone(), replacement.clone())]
+    if endings is LineEndings.AsIs && working.contains("\r\n") && old.contains("\n") {
+        forms.push((old.replace("\n", "\r\n"), replacement.replace("\n", "\r\n")))
+    }
+    let found: Vec<(u64, u64, str)> = Vec.new()
+    for form in forms {
+        let places = occurrences(working.clone(), form.0.clone())
+        for at in places {
+            found.push((at, at + form.0.len(), form.1.clone()))
+        }
+    }
+    found.sort_by { a, b => a.0.cmp(b.0) }
+    found
+}
+
+pub fn occurrences(hay: str, needle: str) -> Vec<u64> {
+    let found: Vec<u64> = Vec.new()
+    let from = 0u64
+    while from <= hay.len() {
+        let at: Option<u64> = try { Option.Some(from + std.text.find(hay[from..hay.len()].clone(), needle.clone())?) } catch {
+            std.NotFound { .. } => Option.None,
+        }
+        match at {
+            .Some(found_at) => {
+                found.push(found_at)
+                let next = found_at + 1
+                while next < hay.len() && !hay.is_char_boundary(next) { next += 1 }
+                from = next
+            },
+            .None => break,
+        }
+    }
+    found
+}
+
+priv fn elsewhere(index: u64, working: str, found: [(u64, u64, str)]) -> str {
+    let lines: Vec<str> = Vec.new()
+    let limit = std.num.min<u64>(found.len(), MAX_LISTED)
+    for i in 0..limit {
+        let before = working[0..found[i].0].clone()
+        let line = 1 + before.lines().len()
+        lines.push("${line}")
+    }
+    "edit ${index + 1}: old appears ${found.len()} times, on lines ${std.text.join(lines, ", ")}; add a line or two around it so it matches once"
+}

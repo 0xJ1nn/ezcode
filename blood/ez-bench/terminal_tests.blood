@@ -1,0 +1,42 @@
+/// Tests for terminal byte matching and a live pseudo-terminal.
+namespace ez.bench.tests
+
+test "byte search and counting find every occurrence" {
+    let hay: Vec<u8> = std.bytes.of_str("ababa")
+    let needle: Vec<u8> = std.bytes.of_str("aba")
+    assert ez.bench.terminal.find_bytes(hay.view_of(), needle.view_of()) == .Some(0u64)
+    assert ez.bench.terminal.count_bytes(hay.view_of(), needle.view_of()) == 2u64
+    assert ez.bench.terminal.find_bytes(hay.view_of(), []) == .Some(0u64)
+}
+
+test "a pseudo-terminal shows a frame and a typed letter" {
+    provide { std.sys.Host, pty.PtySys, std.os.Libc } {
+        let esc: str = "\x1b"
+        let script: str = "printf 'hi${esc}[?2026l'; read -n 1 line; printf '%s${esc}[?2026l' \"$$line\""
+        let spec: ez.bench.process.CommandSpec = ez.bench.process.CommandSpec {
+            program: "/bin/sh",
+            args: ["-c", script],
+        }
+        let term: ez.bench.terminal.Terminal = ez.bench.terminal.open(spec)?
+        let first: Result<f64, ez.bench.Fault> = try {
+            .Ok(ez.bench.terminal.first_frame(mut term)?)
+        } catch {
+            err => .Err(err)
+        }
+        let pressed: Result<f64, ez.bench.Fault> = try {
+            .Ok(ez.bench.terminal.press(mut term, "x")?)
+        } catch {
+            err => .Err(err)
+        }
+        ez.bench.terminal.close(move term)
+        let first_ms: f64 = match first {
+            .Ok(value) => value,
+            .Err(err) => fail err,
+        }
+        let pressed_ms: f64 = match pressed {
+            .Ok(value) => value,
+            .Err(err) => fail err,
+        }
+        assert first_ms >= 0.0 && pressed_ms >= 0.0
+    }
+}

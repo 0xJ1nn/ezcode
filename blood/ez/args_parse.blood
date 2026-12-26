@@ -1,0 +1,356 @@
+/// Command-line parsing for the `ez` binary.
+namespace ez.args
+
+@derive(Copy, std.Eq)
+priv enum OutputMode { Print, Json }
+
+priv fn OutputMode.missing_prompt(mode: OutputMode) -> str {
+    match mode {
+        .Print => "-p needs a prompt string (or text on standard input)",
+        .Json => "--json needs a prompt (or text on standard input)",
+    }
+}
+
+priv fn parse_command(token: str) -> Option<CliAction> {
+    if token == "doctor" { return .Some(.Doctor) }
+    if token == "update" { return .Some(.Update) }
+    if token == "setup" { return .Some(.Setup) }
+    if token == "import" { return .Some(.Import { dry_run: false }) }
+    if token == "server" { return .Some(.Server(.Status)) }
+    if token == "schema" { return .Some(.Schema) }
+    .None
+}
+
+priv fn command_text(action: CliAction) -> str {
+    match action {
+        .Doctor => "doctor",
+        .Setup => "setup",
+        .Import { .. } => "import",
+        .Update => "update",
+        .Server(_) => "server",
+        .Schema => "schema",
+        .Tui | .Version | .Help(_) | .Print(_) | .Json(_) => "",
+    }
+}
+
+priv fn parse_server_action(token: str) -> Option<ServerAction> {
+    if token == "stop" { return .Some(.Stop) }
+    if token == "run" { return .Some(.Run) }
+    .None
+}
+
+priv fn split_eq(rest: str) -> (str, Option<str>) {
+    let found: Option<u64> = try { Option.Some(std.text.find(rest.clone(), "=")?) } catch { std.NotFound { .. } => Option.None }
+    match found {
+        .Some(at) => (rest[0..at].clone(), .Some(rest[at + 1..rest.len()].clone())),
+        .None => (rest.clone(), .None),
+    }
+}
+
+priv fn is_help_or_version(name: str) -> bool { name == "help" || name == "version" }
+
+/// Parses raw arguments (excluding `argv[0]`).
+pub fn parse_args(raw: [str]) -> CliArgs needs { std.sys.Stdio } fails { ParseError } {
+    let args = CliArgs {}
+    let words: Vec<str> = Vec.new()
+    let i: u64 = 0
+    let after: bool = false
+    let just_prompt: bool = false
+    let dry_run: bool = false
+    while i < raw.len() {
+        let token: str = raw[i].clone()
+        let prompt_flag: bool = just_prompt
+        just_prompt = false
+        if after {
+            words.push(token.clone())
+        } else if token == "--" {
+            after = true
+        } else if token.starts_with("--") {
+            let rest: str = token[2..token.len()].clone()
+            let (name, inline) = split_eq(rest)
+            if is_help_or_version(name.clone()) {
+                if inline is .Some(_) {
+                    fail ParseError.Message { text: "`${token}` does not take a value" }
+                }
+                let help: str = ez.help.for_action(args.action.clone())
+                args.action = if name == "help" { .Help(help) } else { .Version }
+                return args
+            }
+            just_prompt = try { long(mut args, token.clone(), name.clone(), inline.clone(), raw.clone(), mut i, mut dry_run)? } catch {
+                err => fail err,
+            }
+        } else if token == "-h" {
+            args.action = .Help(ez.help.for_action(args.action.clone()))
+            return args
+        } else if token == "-V" {
+            args.action = .Version
+            return args
+        } else if token == "-p" {
+            try { set_output(mut args, .Print, token.clone(), .None)? } catch { err => fail err }
+            just_prompt = true
+        } else if token == "-y" {
+            args.yes = true
+        } else if token == "-m" {
+            try { once(args.model.is_some(), token.clone())? } catch { err => fail err }
+            let value: str = try { take_value(token.clone(), .None, raw.clone(), mut i, "provider/model")? } catch { err => fail err }
+            args.model = .Some(try { model_value(value)? } catch { err => fail err })
+        } else if token == "-r" {
+            try { once(args.resume.is_some(), token.clone())? } catch { err => fail err }
+            args.resume = .Some(try { take_value(token.clone(), .None, raw.clone(), mut i, "a session id")? } catch { err => fail err })
+        } else if token.starts_with("-") && token.len() > 1 && prompt_flag {
+            words.push(token.clone())
+        } else if token.starts_with("-") && token.len() > 1 {
+            fail ParseError.Message { text: "unknown argument `${token}`; run `ez --help`" }
+        } else {
+            try { word(mut args, token.clone(), mut words)? } catch { err => fail err }
+        }
+        i += 1
+    }
+    try { validate(args.clone(), words.clone(), dry_run)? } catch { err => fail err }
+    args.action = match args.action.clone() {
+        .Print(_) => .Print(try { prompt_for(.Print, words.view_of())? } catch { err => fail err }),
+        .Json(_) => .Json(try { prompt_for(.Json, words.view_of())? } catch { err => fail err }),
+        .Import { .. } => .Import { dry_run },
+        action => action,
+    }
+    args
+}
+
+priv fn long(
+    mut args: CliArgs,
+    token: str,
+    name: str,
+    inline: Option<str>,
+    raw: [str],
+    mut i: u64,
+    mut dry_run: bool,
+) -> bool fails { ParseError } {
+    if name == "print" || name == "json" {
+        let mode: OutputMode = if name == "print" { .Print } else { .Json }
+        set_output(mut args, mode, token.clone(), inline.clone())?
+        return true
+    } else if name == "yes" {
+        set_flag(mut args.yes, token.clone(), inline.clone())?
+    } else if name == "no-mouse" {
+        set_flag(mut args.no_mouse, token.clone(), inline.clone())?
+    } else if name == "no-session" {
+        set_flag(mut args.no_session, token.clone(), inline.clone())?
+    } else if name == "dry-run" {
+        set_flag(mut dry_run, token.clone(), inline.clone())?
+    } else if name == "model" {
+        once(args.model.is_some(), token.clone())?
+        let value: str = take_value(token.clone(), inline.clone(), raw.clone(), mut i, "provider/model")?
+        args.model = .Some(model_value(value)?)
+    } else if name == "base-url" {
+        once(args.base_url.is_some(), token.clone())?
+        args.base_url = .Some(take_value(token.clone(), inline.clone(), raw.clone(), mut i, "an address")?)
+    } else if name == "key-env" {
+        once(args.key_env.is_some(), token.clone())?
+        let name: str = take_value(token.clone(), inline.clone(), raw.clone(), mut i, "a variable name")?
+        if !ez.core.valid_variable(name.clone()) {
+            fail ParseError.Message { text: "--key-env needs the name of an environment variable, such as ACME_API_KEY" }
+        }
+        args.key_env = .Some(name)
+    } else if name == "api-key" {
+        fail ParseError.Message { text: "--api-key is refused: command-line arguments are visible to other programs; use --key-env <NAME> and put the key in that variable" }
+    } else if name == "mode" {
+        once(args.mode.is_some(), token.clone())?
+        args.mode = .Some(parse_mode(take_value(token.clone(), inline.clone(), raw.clone(), mut i, "ask, build, auto or bypass")?)?)
+    } else if name == "effort" {
+        once(args.effort.is_some(), token.clone())?
+        let names: str = effort_names()
+        let found: str = take_value(token.clone(), inline.clone(), raw.clone(), mut i, names.clone())?
+        match Effort.from_name(found.clone()) {
+            .Some(effort) => args.effort = .Some(effort),
+            .None => fail ParseError.Message { text: "unknown effort `${found}`; use one of ${names}" },
+        }
+    } else if name == "layout" {
+        once(args.layout.is_some(), token.clone())?
+        args.layout = .Some(parse_layout(take_value(token.clone(), inline.clone(), raw.clone(), mut i, "auto, compact, or wide")?)?)
+    } else if name == "look" {
+        once(args.look.is_some(), token.clone())?
+        args.look = .Some(parse_look(take_value(token.clone(), inline.clone(), raw.clone(), mut i, "void, paper, mono, or term16")?)?)
+    } else if name == "motion" {
+        once(args.motion.is_some(), token.clone())?
+        args.motion = .Some(parse_motion(take_value(token.clone(), inline.clone(), raw.clone(), mut i, "full, calm, or off")?)?)
+    } else if name == "resume" {
+        once(args.resume.is_some(), token.clone())?
+        args.resume = .Some(take_value(token.clone(), inline.clone(), raw.clone(), mut i, "a session id")?)
+    } else {
+        fail ParseError.Message { text: "unknown argument `${token}`; run `ez --help`" }
+    }
+    false
+}
+
+priv fn validate(args: CliArgs, words: [str], dry_run: bool) -> () fails { ParseError } {
+    let output: bool = match args.action {
+        .Print(_) | .Json(_) => true,
+        _ => false,
+    }
+    if args.no_session && !output {
+        fail ParseError.Message { text: "`--no-session` is only valid with -p or --json" }
+    }
+    if dry_run && !(args.action is .Import { .. }) {
+        fail ParseError.Message { text: "`--dry-run` is only valid with import" }
+    }
+    if words.len() == 0 { return () }
+    let word: str = words[0].clone()
+    if output { return () }
+    if args.action is .Tui {
+        if parse_server_action(word.clone()) is .Some(_) {
+            fail ParseError.Message { text: "`${word}` is only valid after `server`; run `ez server ${word}`" }
+        }
+        fail ParseError.Message { text: "unknown argument `${word}`; run `ez --help`" }
+    }
+    let name: str = command_text(args.action)
+    fail ParseError.Message { text: "unexpected argument `${word}`; run `ez ${name} --help`" }
+}
+
+priv fn set_flag(mut value: bool, token: str, inline: Option<str>) -> () fails { ParseError } {
+    if inline is .Some(_) {
+        fail ParseError.Message { text: "`${token}` does not take a value" }
+    }
+    value = true
+}
+
+priv fn set_output(mut args: CliArgs, mode: OutputMode, token: str, inline: Option<str>) -> () fails { ParseError } {
+    if inline is .Some(_) {
+        fail ParseError.Message { text: "`${token}` does not take a value" }
+    }
+    match args.action.clone() {
+        .Tui => {
+            args.action = match mode {
+                .Print => .Print(""),
+                .Json => .Json(""),
+            }
+        },
+        .Print(_) if mode is .Print => fail ParseError.Message { text: "`${token}` may only be given once" },
+        .Json(_) if mode is .Json => fail ParseError.Message { text: "`${token}` may only be given once" },
+        .Print(_) | .Json(_) => fail ParseError.Message { text: "choose either -p or --json, not both" },
+        action => fail ParseError.Message { text: "cannot combine `${command_text(action)}` with ${token}" },
+    }
+}
+
+priv fn once(taken: bool, token: str) -> () fails { ParseError } {
+    if taken { fail ParseError.Message { text: "`${token}` may only be given once" } }
+}
+
+priv fn model_value(value: str) -> str fails { ParseError } {
+    for part in value.split("/") {
+        if part.is_empty() {
+            fail ParseError.Message { text: "`--model` needs provider/id with both parts, or a bare id" }
+        }
+    }
+    value.clone()
+}
+
+priv fn take_value(flag: str, inline: Option<str>, raw: [str], mut i: u64, needs: str) -> str fails { ParseError } {
+    let missing: str = "${flag} needs ${needs}"
+    let value: str = match inline {
+        .Some(v) => v.clone(),
+        .None => {
+            if i + 1 >= raw.len() { fail ParseError.Message { text: missing.clone() } }
+            let next: str = raw[i + 1].clone()
+            if next.starts_with("-") && next.len() > 1 { fail ParseError.Message { text: missing.clone() } }
+            i += 1
+            next
+        },
+    }
+    if value.is_empty() { fail ParseError.Message { text: missing.clone() } }
+    value
+}
+
+priv fn word(mut args: CliArgs, token: str, mut words: Vec<str>) -> () fails { ParseError } {
+    if args.action is .Print(_) || args.action is .Json(_) {
+        words.push(token.clone())
+        return ()
+    }
+    match parse_command(token.clone()) {
+        .Some(command) => {
+            match args.action.clone() {
+                .Tui => { args.action = command.clone(); return () },
+                .Print(_) => fail ParseError.Message { text: "cannot combine `${token}` with -p/--print" },
+                .Json(_) => fail ParseError.Message { text: "cannot combine `${token}` with --json" },
+                action => fail ParseError.Message { text: "cannot use two subcommands (`${command_text(action)}` and `${token}`)" },
+            }
+        },
+        .None => {},
+    }
+    match parse_server_action(token.clone()) {
+        .Some(action) => {
+            match args.action.clone() {
+                .Server(.Status) => { args.action = .Server(action); return () },
+                .Server(_) => fail ParseError.Message { text: "`server` takes one of `stop` or `run`" },
+                .Tui => fail ParseError.Message { text: "`${token}` is only valid after `server`; run `ez server ${token}`" },
+                .Print(_) | .Json(_) => { words.push(token.clone()); return () },
+                action => fail ParseError.Message { text: "unexpected argument `${token}`; run `ez ${command_text(action)} --help`" },
+            }
+        },
+        .None => {},
+    }
+    match args.action.clone() {
+        .Tui | .Print(_) | .Json(_) => { words.push(token.clone()); return () },
+        action => fail ParseError.Message { text: "unexpected argument `${token}`; run `ez ${command_text(action)} --help`" },
+    }
+}
+
+priv fn prompt_for(mode: OutputMode, words: [str]) -> str needs { std.sys.Stdio } fails { ParseError } {
+    if words.len() > 0 {
+        let parts: Vec<str> = Vec.new()
+        for w in words { parts.push(w.clone()) }
+        let prompt: str = std.text.join(parts, " ")
+        if prompt.trim().is_empty() { fail ParseError.Message { text: mode.missing_prompt() } }
+        return prompt
+    }
+    if std.sys.Stdio.is_tty(0) {
+        fail ParseError.Message { text: mode.missing_prompt() }
+    }
+    let input: str = try { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } catch {
+        std.sys.IoError { .. } => fail ParseError.Message { text: "cannot read the prompt from standard input: input failed" },
+        std.Malformed { .. } => fail ParseError.Message { text: "cannot read the prompt from standard input: input is not UTF-8" },
+    }
+    let end: u64 = input.len()
+    while end > 0u64 {
+        let b: u8 = input.byte(end - 1u64)
+        if b == 13u8 || b == 10u8 { end -= 1u64 } else { break }
+    }
+    let prompt: str = input[0..end].clone()
+    if prompt.is_empty() { fail ParseError.Message { text: mode.missing_prompt() } }
+    prompt
+}
+
+priv fn parse_mode(value: str) -> PermissionMode fails { ParseError } {
+    if value == "ask" { return .Ask }
+    if value == "build" { return .Build }
+    if value == "auto" { return .Auto }
+    if value == "bypass" { return .Bypass }
+    fail ParseError.Message { text: "unknown mode `${value}`; use ask, build, auto or bypass" }
+}
+
+priv fn parse_layout(value: str) -> LayoutMode fails { ParseError } {
+    if value == "auto" { return .Auto }
+    if value == "compact" { return .Compact }
+    if value == "wide" { return .Wide }
+    fail ParseError.Message { text: "unknown layout `${value}`; use auto, compact, or wide" }
+}
+
+priv fn parse_look(value: str) -> Look fails { ParseError } {
+    if value == "void" { return .Void }
+    if value == "paper" { return .Paper }
+    if value == "mono" { return .Mono }
+    if value == "term16" { return .Term16 }
+    fail ParseError.Message { text: "unknown look `${value}`; use void, paper, mono, or term16" }
+}
+
+priv fn parse_motion(value: str) -> Motion fails { ParseError } {
+    if value == "full" { return .Full }
+    if value == "calm" { return .Calm }
+    if value == "off" { return .Off }
+    fail ParseError.Message { text: "unknown motion `${value}`; use full, calm, or off" }
+}
+
+priv fn effort_names() -> str {
+    let parts: Vec<str> = Vec.new()
+    for effort in EFFORTS { parts.push(effort.name().clone()) }
+    std.text.join(parts, ", ")
+}

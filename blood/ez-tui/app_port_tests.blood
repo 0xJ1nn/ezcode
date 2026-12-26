@@ -1,0 +1,70 @@
+/// Tests for pacing, drafts and updates.
+namespace ez.tui.tests
+
+priv fn pace_model() -> ez.protocol.ModelId {
+    ez.protocol.ModelId { provider: "fake", id: "scripted" }
+}
+
+test "pace waits long when idle and at once after news or input" {
+    let state: ez.tui.store.AppState = ez.tui.store.AppState.new(.Session, "/work", pace_model())
+    state.view.transcript.push(ez.tui.store.note("ready"))
+    state.tick_ms = 1_000
+    let pace: ez.tui.app.Pace = ez.tui.app.Pace.new()
+    assert pace.wait_ms(state) == 0
+    pace.drawn(state)
+    assert pace.wait_ms(state) == 30_000
+    pace.news()
+    assert pace.wait_ms(state) == 33
+    pace.input()
+    assert pace.wait_ms(state) == 8
+    assert pace.behind()
+}
+
+test "a working session moves and gets one more frame when it stops" {
+    let state: ez.tui.store.AppState = ez.tui.store.AppState.new(.Session, "/work", pace_model())
+    state.view.transcript.push(ez.tui.store.note("ready"))
+    state.view.member_state = .Thinking
+    state.tick_ms = 1_000
+    let pace: ez.tui.app.Pace = ez.tui.app.Pace.new()
+    pace.drawn(state)
+    assert pace.wait_ms(state) == 50
+    state.view.member_state = .Idle
+    assert pace.wait_ms(state) == 50
+    pace.drawn(state)
+    assert pace.wait_ms(state) == 30_000
+}
+
+test "the home scene and first-run cube move only with full motion" {
+    let state: ez.tui.store.AppState = ez.tui.store.AppState.new(.Home, "/work", pace_model())
+    state.tick_ms = 1_000
+    state.motion = .Full
+    let pace: ez.tui.app.Pace = ez.tui.app.Pace.new()
+    pace.drawn(state)
+    assert pace.wait_ms(state) == 100
+    state.screen = .QuickStart
+    pace.drawn(state)
+    assert pace.wait_ms(state) == 62
+    state.motion = .Off
+    pace.drawn(state)
+    assert pace.wait_ms(state) == 30_000
+}
+
+test "the bridge applies approvals, queue, mode and notices" {
+    let state: ez.tui.store.AppState = ez.tui.store.AppState.new(.Session, "/work", pace_model())
+    let id: str = state.view.id.clone()
+    ez.tui.app.apply_update(mut state, ez.tui.store.UiUpdate.Queue(id.clone(), ["one", "two"]))
+    assert state.view.queued.len() == 2
+    ez.tui.app.apply_update(mut state, ez.tui.store.UiUpdate.Mode(id.clone(), .Auto))
+    assert state.view.mode is .Auto
+    ez.tui.app.apply_update(mut state, ez.tui.store.UiUpdate.Notice(id.clone(), "hello"))
+    assert state.view.transcript.len() == 1
+    ez.tui.app.apply_update(mut state, ez.tui.store.UiUpdate.Background(true))
+    assert state.background
+    ez.tui.app.apply_update(mut state, ez.tui.store.UiUpdate.Toast { text: "hi", sub: .None, error: false })
+    assert state.toast is .Some(_)
+}
+
+test "osc52 clipboard sequence is base64 of the text" {
+    let seq: str = ez.tui.input.osc52_sequence("hi")
+    assert seq == "\x1b]52;c;aGk=\x07"
+}

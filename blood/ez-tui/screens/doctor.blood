@@ -1,0 +1,180 @@
+/// Doctor: what works on this computer and what needs a hand, by group.
+namespace ez.tui.screens
+
+priv const RERUN: str = "key:rerun"
+priv const CALM: [ez.tui.theme.Hue; 4] = [.Cyan, .Vio, .Acc, .Rose]
+
+/// Renders the Doctor diagnostics screen.
+pub fn draw_doctor(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("r", "run again", RERUN), ("esc", "back", "key:back")], mut state, pal)
+    let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("doctor", pal.ink_bold())]
+    if state.doctor_rows.len() == 0 {
+        let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: 5 }, pal)
+        ez.tui.kit.put_center(mut s, inner.x, inner.w, inner.y + inner.h / 2, [ez.tui.kit.sg("No checks run yet.", pal.ink())])
+        return
+    }
+    let checks: Vec<(str, str, str, str)> = state.doctor_rows.clone()
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Ok, title).draw(mut s, ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: 5 }, pal)
+    draw_summary(mut s, inner, checks.view_of(), pal)
+    if inner.w > 74 {
+        let x: u64 = inner.x + inner.w.saturating_sub(15)
+        let end: u64 = ez.tui.kit.button(mut s, x, inner.y + 1, "r", "run again", false, pal)
+        state.add_hit(ez.tui.kit.Rect { x, y: inner.y + 1, w: end.saturating_sub(x), h: 1 }, RERUN)
+    }
+    let rest: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y + 5, w: page.w, h: page.h - 5 }
+    draw_groups_stacked(mut s, rest, mut state, checks.view_of(), pal)
+}
+
+priv fn grouped(checks: [(str, str, str, str)]) -> Vec<(str, Vec<(str, str, str, str)>)> {
+    let groups: Vec<(str, Vec<(str, str, str, str)>)> = Vec.new()
+    for i in 0..checks.len() {
+        let check: (str, str, str, str) = checks[i].clone()
+        let placed: bool = false
+        for j in 0..groups.len() {
+            if groups[j].0 == check.0 {
+                groups[j].1.push(check.clone())
+                placed = true
+                break
+            }
+        }
+        if !placed {
+            let list: Vec<(str, str, str, str)> = [check]
+            groups.push((checks[i].0.clone(), list))
+        }
+    }
+    groups
+}
+
+priv fn found(check: (str, str, str, str), room: u64) -> Vec<str> {
+    if check.2 == "pass" { return [check.3.clone()] }
+    ez.tui.kit.wrap_text(check.3.clone(), std.num.max(room, 10))
+}
+
+priv fn sign(status: str) -> (str, ez.tui.theme.Hue) {
+    if status == "pass" { ("✓", .Ok) }
+    else if status == "warn" { ("!", .Warn) }
+    else if status == "info" { ("·", .Cyan) }
+    else { ("✗", .Err) }
+}
+
+priv fn draw_groups_stacked(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, checks: [(str, str, str, str)], pal: ez.tui.theme.Palette) {
+    let groups: Vec<(str, Vec<(str, str, str, str)>)> = grouped(checks)
+    let total: u64 = 0
+    for group in groups.view_of() {
+        for check in group.1.view_of() { total += found(check.clone(), area.w.saturating_sub(26)).len() }
+        total += 2
+    }
+    let about_text: str = "Your terminal, the config file, the keychain, git, and whether each provider has a key. Nothing leaves this computer."
+    total += ez.tui.kit.wrap_text(about_text, area.w.saturating_sub(4)).len() + 3
+    let vp: PageViewport = begin(mut state, area, total)
+    if vp.view == 0 { return }
+    let height: u64 = std.num.max(total, vp.view)
+    let virtual_s: ez.tui.kit.Surface = ez.tui.kit.Surface.new(area.w, height)
+    ez.tui.kit.fill(mut virtual_s, ez.tui.kit.Rect { x: 0, y: 0, w: area.w, h: height }, pal.canvas())
+    let y: u64 = 0
+    let y: u64 = y
+    for gi in 0..groups.len() {
+        let name: str = groups[gi].0.clone()
+        let list: Vec<(str, str, str, str)> = groups[gi].1.clone()
+        let rows: u64 = 0
+        for check in list.view_of() { rows += found(check.clone(), area.w.saturating_sub(26)).len() }
+        let calm: ez.tui.theme.Hue = CALM[gi % 4]
+        draw_group_pane(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: area.w, h: rows + 2 }, name, list.view_of(), calm, pal)
+        y += rows + 2
+    }
+    let lines: Vec<str> = ez.tui.kit.wrap_text(about_text, area.w.saturating_sub(4))
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("what this looks at", pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(.Acc, title).draw(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: area.w, h: lines.len() + 3 }, pal)
+    for i in 0..lines.len() {
+        if inner.y + i >= inner.y + inner.h { break }
+        let _ = ez.tui.kit.put_str(mut virtual_s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), lines[i].clone(), pal.dim())
+    }
+    for row in 0..vp.view {
+        let src_y: u64 = vp.off + row
+        let dst_y: u64 = area.y + row
+        if dst_y >= area.y + area.h || src_y >= height { break }
+        for x in 0..area.w {
+            if area.x + x >= s.w { break }
+            let cell: ez.tui.kit.Cell = virtual_s.cells[src_y * virtual_s.w + x]
+            s.cells[dst_y * s.w + area.x + x] = cell
+        }
+    }
+    ez.tui.kit.scrollbar(mut s, area.x + area.w.saturating_sub(1), area.y + 1, vp.view.saturating_sub(2), total, vp.view, vp.off, pal)
+    draw_scroll_footer(mut s, area, vp, total, pal)
+}
+
+priv fn draw_group_pane(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, name: str, list: [(str, str, str, str)], calm: ez.tui.theme.Hue, pal: ez.tui.theme.Palette) {
+    let worst: ez.tui.theme.Hue = calm
+    for check in list {
+        let (_, hue): (str, ez.tui.theme.Hue) = sign(check.2)
+        if hue is .Err { worst = .Err }
+    }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(name, pal.ink_bold())]
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Pane.new(worst, title).draw(mut s, area, pal)
+    let y: u64 = inner.y
+    let y = y
+    for check in list {
+        let lines: Vec<str> = found(check.clone(), area.w.saturating_sub(26))
+        let (mark, hue): (str, ez.tui.theme.Hue) = sign(check.2)
+        let fine: bool = hue is .Ok
+        let detail: ez.tui.kit.Txt = if fine { pal.dim() } else { pal.fg(pal.hue_color(hue)) }
+        let room: u64 = inner.w.saturating_sub(22)
+        for i in 0..lines.len() {
+            if y + i >= inner.y + inner.h { break }
+            if i == 0 {
+                let name_segs: Vec<ez.tui.kit.Seg> = [
+                    ez.tui.kit.sg(ez.tui.kit.cat(mark, " "), pal.fg(pal.hue_color(hue))),
+                    ez.tui.kit.sg(ez.tui.kit.pad(check.1, 20), if fine { pal.text() } else { pal.ink_bold() }),
+                ]
+                let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y + i, inner.w.saturating_sub(2), name_segs)
+            }
+            let _ = ez.tui.kit.put_str(mut s, inner.x + 23, y + i, room, ez.tui.kit.clip(lines[i].clone(), room), detail)
+        }
+        y += lines.len()
+    }
+}
+
+priv fn draw_summary(mut s: ez.tui.kit.Surface, inner: ez.tui.kit.Rect, checks: [(str, str, str, str)], pal: ez.tui.theme.Palette) {
+    let fine: u64 = 0
+    let better: u64 = 0
+    let neutral: u64 = 0
+    let fine = fine
+    let better = better
+    let neutral = neutral
+    for check in checks {
+        if check.2 == "pass" { fine += 1 }
+        else if check.2 == "warn" { better += 1 }
+        else if check.2 == "info" { neutral += 1 }
+    }
+    let broken: u64 = checks.len() - fine - better - neutral
+    let words: Vec<ez.tui.kit.Seg> = Vec.new()
+    for check in checks {
+        let (_, hue): (str, ez.tui.theme.Hue) = sign(check.2)
+        words.push(ez.tui.kit.sg("■", pal.fg(pal.hue_color(hue))))
+    }
+    let fine_text: str = "   "
+    fine_text.push_u64(fine)
+    fine_text.push(" fine")
+    words.push(ez.tui.kit.sg(fine_text, pal.ok()))
+    if better > 0 {
+        let t: str = "   "
+        t.push_u64(better)
+        t.push(" could be better")
+        words.push(ez.tui.kit.sg(t, pal.warn()))
+    }
+    if neutral > 0 {
+        let t: str = "   "
+        t.push_u64(neutral)
+        t.push(" no key yet")
+        words.push(ez.tui.kit.sg(t, pal.dim()))
+    }
+    if broken > 0 {
+        let t: str = "   "
+        t.push_u64(broken)
+        t.push(" to fix")
+        words.push(ez.tui.kit.sg(t, pal.err()))
+    }
+    let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y + 1, inner.w.saturating_sub(2), words)
+}

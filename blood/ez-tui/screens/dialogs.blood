@@ -1,0 +1,99 @@
+/// Dialog overlays: the Command palette.
+namespace ez.tui.screens
+
+/// Draws a centered dialog frame over a dimmed backdrop.
+pub fn center_dialog(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, w: u64, h: u64, title: str, hue: ez.tui.theme.Hue, pal: ez.tui.theme.Palette) -> ez.tui.kit.Rect {
+    ez.tui.kit.dim_backdrop(mut s, pal)
+    let dw: u64 = std.num.max(std.num.min(w, area.w.saturating_sub(2)), 16)
+    let dh: u64 = std.num.max(std.num.min(h, area.h.saturating_sub(2)), 6)
+    let x: u64 = area.x + area.w.saturating_sub(dw) / 2
+    let y: u64 = area.y + area.h.saturating_sub(dh) / 2
+    if x < area.x + 2 {
+        ez.tui.kit.fill(mut s, ez.tui.kit.Rect { x: area.x, y, w: area.w, h: dh }, pal.canvas())
+    }
+    let title_segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(title, pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("esc", pal.ink_bold()), ez.tui.kit.sg(" close", pal.dim())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(hue, title_segs).right(right).depth(.Raised)
+    pane.draw(mut s, ez.tui.kit.Rect { x, y, w: dw, h: dh }, pal)
+}
+
+priv fn group_hue(group: ez.tui.commands.CommandGroup) -> ez.tui.theme.Hue {
+    match group { .Recent => .Acc, .Session => .Ok, .Models => .Cyan, .View => .Warn, .Ez => .Vio }
+}
+
+/// Row of the command list: a gap, a group heading or a command index.
+pub enum PaletteRow {
+    Gap
+    Group(ez.tui.commands.CommandGroup)
+    Command(u64)
+}
+
+priv fn palette_rows(commands: Vec<ez.tui.commands.CommandSpec>) -> Vec<PaletteRow> {
+    let rows: Vec<PaletteRow> = Vec.new()
+    let last: Option<ez.tui.commands.CommandGroup> = .None
+    for i in 0..commands.len() {
+        let group: ez.tui.commands.CommandGroup = commands[i].group
+        let same: bool = match last { .Some(l) => l == group, .None => false }
+        if !same {
+            if last is .Some(_) { rows.push(.Gap) }
+            rows.push(.Group(group))
+            last = .Some(group)
+        }
+        rows.push(.Command(i))
+    }
+    rows
+}
+
+/// Renders the searchable Command palette overlay (`^p`).
+pub fn draw_palette(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_behind(mut s, area, mut state, pal)
+    let inner: ez.tui.kit.Rect = center_dialog(mut s, area, 76, 30, "commands", .Vio, pal)
+    let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y, w: inner.w.saturating_sub(2), h: 1 }
+    ez.tui.kit.field(mut s, row, state.query.clone(), "type a command", pal)
+    let commands: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.filter_commands(state.query.clone())
+    if commands.len() == 0 {
+        ez.tui.kit.put_center(mut s, inner.x, inner.w, inner.y + 4, [ez.tui.kit.sg("No matching command.", pal.dim())])
+        return
+    }
+    if state.selected >= commands.len() { state.selected = commands.len() - 1 }
+    let rows: Vec<PaletteRow> = palette_rows(commands.clone())
+    let list: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x, y: inner.y + 2, w: inner.w, h: inner.h.saturating_sub(2) }
+    let view: u64 = std.num.max(list.h, 1)
+    let at: u64 = 0
+    for i in 0..rows.len() {
+        match rows[i].clone() {
+            .Command(idx) if idx == state.selected => { at = i; break },
+            _ => {},
+        }
+    }
+    let first: u64 = std.num.min((at + 2).saturating_sub(view), rows.len().saturating_sub(view))
+    let take: u64 = std.num.min(rows.len().saturating_sub(first), view)
+    for offset in 0..take {
+        let ri: u64 = first + offset
+        let y: u64 = list.y + offset
+        match rows[ri].clone() {
+            .Gap => {},
+            .Group(group) => {
+                let lit: ez.tui.kit.Txt = pal.fg(pal.hue_color(group_hue(group))).bold()
+                let style: ez.tui.kit.Txt = if pal.is_lit() { lit } else { pal.dim() }
+                let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, inner.w, group.title(), style)
+            },
+            .Command(index) => {
+                let command: ez.tui.commands.CommandSpec = commands[index].clone()
+                let picked: bool = index == state.selected
+                let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y, w: inner.w.saturating_sub(2), h: 1 }
+                if picked { ez.tui.kit.select_row(mut s, place.x, y, place.w, pal) }
+                let ink: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.ink() }
+                let _ = ez.tui.kit.put_str(mut s, inner.x + 3, y, inner.w.saturating_sub(18), command.label.clone(), ink)
+                let set_mode: bool = match command.id { .SetMode(_) => true, _ => false }
+                if !set_mode {
+                    ez.tui.kit.put_right(mut s, place.x + place.w - 1, y, [ez.tui.kit.sg(command.key.clone(), pal.dim())])
+                }
+                let target: str = "command:"
+                target.push_u64(index)
+                state.add_hit(place, target)
+            },
+        }
+    }
+    ez.tui.kit.scrollbar(mut s, inner.x + inner.w, list.y, list.h, rows.len(), view, first, pal)
+}

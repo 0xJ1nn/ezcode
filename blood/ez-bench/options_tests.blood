@@ -1,0 +1,50 @@
+/// Tests for the task command options.
+namespace ez.bench.tests
+
+test "task options default and require the connection flags" {
+    let checked = ez.bench.options.parse(["--check"])?
+    assert checked.check
+    assert checked.ez == "ez"
+    assert checked.repeat == 1
+    assert checked.limit == std.time.seconds(900)
+    assert ez.bench.options.wants([], "ez")
+    assert ez.bench.options.wants(["ez", "claude"], "claude")
+    assert !ez.bench.options.wants(["ez"], "claude")
+    let missing = try { ez.bench.options.parse([])?; "" } catch {
+        ez.bench.Fault.Message { text } => text,
+    }
+    assert missing == "--model, --upstream, --key-env and --out are needed\n\n${ez.bench.options.HELP}"
+}
+
+test "task options parse every flag" {
+    let parsed = ez.bench.options.parse([
+        "--model", "lab-1", "--upstream", "http://x/", "--key-env", "KEY",
+        "--price", "1,0.1,2", "--out", "out", "--ez", "/bin/ez",
+        "--tools", "ez,claude", "--tasks", "a,b", "--repeat", "3", "--minutes", "5",
+    ])?
+    assert parsed.model == "lab-1"
+    assert parsed.upstream == "http://x"
+    assert parsed.key_env == "KEY"
+    assert parsed.price == .Some(ez.bench.usage.Price { input: 1.0, cached: 0.1, output: 2.0 })
+    assert parsed.out == "out"
+    assert parsed.ez == "/bin/ez"
+    assert parsed.tools == ["ez", "claude"]
+    assert parsed.tasks == ["a", "b"]
+    assert parsed.repeat == 3
+    assert parsed.limit == std.time.seconds(300)
+}
+
+test "task option errors name the problem" {
+    let missing = try { ez.bench.options.parse(["--model"])?; "" } catch {
+        ez.bench.Fault.Message { text } => text,
+    }
+    assert missing == "--model needs a value"
+    let unknown = try { ez.bench.options.parse(["--nope", "x"])?; "" } catch {
+        ez.bench.Fault.Message { text } => text,
+    }
+    assert unknown == "unknown option --nope\n\n${ez.bench.options.HELP}"
+    let price = try { ez.bench.options.parse(["--check", "--price", "1,2"])?; "" } catch {
+        ez.bench.Fault.Message { text } => text,
+    }
+    assert price == "--price needs three numbers, as in 0.15,0.003,0.60"
+}

@@ -1,0 +1,41 @@
+/// Bracketed paste, image mentions, and text filters.
+namespace ez.tui.input
+
+/// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
+pub fn handle_paste(mut state: ez.tui.store.AppState, text: str) {
+    let normalized: str = text.replace("\r\n", "\n").replace("\r", "\n")
+    if state.view.queued.len() == 0 { state.queue_focus = .None }
+    if state.screen is .Quit || (state.screen is .Keys && state.tab != 0)
+        || (state.screen is .Session && state.queue_focus is .Some(_)) { return }
+    if state.connect is .Some(_) { paste_connect(mut state, normalized); return }
+    if state.find is .Some(_) && state.screen is .Session {
+        let line: str = normalized.replace("\n", " ")
+        find_change(mut state, line, false)
+        return
+    }
+    if is_text_filter_screen(state) {
+        let single: str = normalized.replace("\n", "")
+        search(mut state, single)
+        return
+    }
+    if !prompt_screen(state.screen) { return }
+    state.insert_paste(normalized)
+}
+
+/// Screens whose keys and pastes narrow a list instead of editing the prompt.
+pub fn is_text_filter_screen(state: ez.tui.store.AppState) -> bool {
+    if state.screen is .Palette || state.screen is .Sessions || state.screen is .Models || state.screen is .Login { return true }
+    if state.screen is .Keys && state.tab == 0 { return true }
+    if state.screen is .Onboarding {
+        let step: ez.tui.screens.Step = ez.tui.screens.step_at(state.tab)
+        if step is .Model || step is .Provider { return true }
+    }
+    false
+}
+
+/// Adds to what is searched for.
+pub fn search(mut state: ez.tui.store.AppState, text: str) {
+    if state.screen is .Keys { state.page_scroll = 0 }
+    state.query.push(text)
+    pick_first_found(mut state)
+}

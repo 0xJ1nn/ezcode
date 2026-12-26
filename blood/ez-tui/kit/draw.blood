@@ -1,0 +1,203 @@
+/// Low-level drawing helpers over a cell surface.
+namespace ez.tui.kit
+
+/// Clears `area` and paints it with the surface of `style`.
+pub fn fill(mut s: Surface, area: Rect, style: Txt) { s.fill(area, style) }
+
+/// Paints `color` as the background of `area` while keeping the glyphs already drawn there.
+pub fn tint_rect(mut s: Surface, area: Rect, color: tui.Color) { s.tint_rect(area, color) }
+
+/// Writes `text` starting at `(x, y)`, clipping cleanly at `max_width` cells.
+pub fn put_str(mut s: Surface, x: u64, y: u64, max_width: u64, text: str, style: Txt) -> u64 {
+    s.put_str(x, y, max_width, text, style)
+}
+
+/// Writes segments left to right, clipped at `max_width`.
+pub fn put_segs(mut s: Surface, x: u64, y: u64, max_width: u64, segs: Vec<Seg>) -> u64 {
+    let end: u64 = x + max_width
+    let cx: u64 = x
+    for i in 0..segs.len() {
+        if cx >= end { break }
+        cx = s.put_str(cx, y, end - cx, segs[i].text, segs[i].style)
+    }
+    cx
+}
+
+/// Right-aligns segments against `x_end` (exclusive).
+pub fn put_right(mut s: Surface, x_end: u64, y: u64, segs: Vec<Seg>) {
+    let total: u64 = seg_len(segs.view_of())
+    let start: u64 = std.u64.saturating_sub(x_end, total)
+    let _ = put_segs(mut s, start, y, std.u64.saturating_sub(x_end, start), segs)
+}
+
+/// Centres segments horizontally inside `[x, x + width)`.
+pub fn put_center(mut s: Surface, x: u64, width: u64, y: u64, segs: Vec<Seg>) {
+    let total: u64 = seg_len(segs.view_of())
+    let pad: u64 = std.u64.saturating_sub(width, total) / 2
+    let _ = put_segs(mut s, x + pad, y, std.u64.saturating_sub(width, pad), segs)
+}
+
+/// Dims every existing cell as a dialog backdrop.
+pub fn dim_backdrop(mut s: Surface, pal: ez.tui.theme.Palette) {
+    for i in 0..s.cells.len() {
+        let cell: Cell = s.cells[i]
+        let bg: tui.Color = if pal.is_lit() { ez.tui.theme.mix(cell.bg, pal.bg, 0.6) } else { pal.bg }
+        s.cells[i] = Cell { ch: cell.ch, fg: pal.c_line, bg, attr: 0 }
+    }
+}
+
+/// Draws a heavy line scrollbar thumb along a box's right border.
+pub fn scrollbar(mut s: Surface, x: u64, y: u64, height: u64, total: u64, view: u64, off: u64, pal: ez.tui.theme.Palette) {
+    if total <= view || height < 3 { return }
+    let raw: u64 = (height * view) / total
+    let thumb: u64 = std.num.clamp(raw, 1, height)
+    let max_off: u64 = std.num.max(total.saturating_sub(view), 1)
+    let top: u64 = ((height - thumb) * std.num.min(off, max_off)) / max_off
+    for row in 0..thumb {
+        let _ = put_str(mut s, x, y + top + row, 1, "┃", pal.line())
+    }
+}
+
+/// Returns the coloured meter runs for `ratio` at `width` cells.
+pub fn meter_segs(ratio: f64, width: u64, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    let clamped: f64 = std.num.clamp(ratio, 0.0, 1.0)
+    let rounded: u64 = (clamped * width.to_f64()).round().to_u64()
+    let filled: u64 = if clamped > 0.0 { std.num.clamp(rounded, 1, std.num.max(width, 1)) } else { 0 }
+    let style: Txt = if clamped > 0.9 { pal.err() } else if clamped > 0.7 { pal.warn() } else { pal.ok() }
+    let filled_text: str = "━".repeat(filled)
+    let rest_text: str = "·".repeat(width.saturating_sub(filled))
+    [sg(filled_text, style), sg(rest_text, pal.rule())]
+}
+
+/// Draws a meter of `width` cells at `(x, y)` and returns the next x position.
+pub fn put_meter(mut s: Surface, x: u64, y: u64, ratio: f64, width: u64, pal: ez.tui.theme.Palette) -> u64 {
+    let segs: Vec<Seg> = meter_segs(ratio, width, pal)
+    put_segs(mut s, x, y, width, segs)
+}
+
+/// Draws a keycap ` k ` in ink on its own surface and returns the next x position.
+pub fn keycap(mut s: Surface, x: u64, y: u64, key: str, pal: ez.tui.theme.Palette) -> u64 {
+    let text: str = std.text.join([" ", key.clone(), " "], "")
+    let width: u64 = ez.tui.prompt.wrap.cells(text)
+    put_str(mut s, x, y, width, text, cap_style(pal))
+}
+
+/// The letters of a keycap: bold where the cap is lit.
+pub fn cap_style(pal: ez.tui.theme.Palette) -> Txt {
+    let ink: Txt = if pal.is_lit() { pal.ink_bold() } else { pal.ink() }
+    ink.with_bg(pal.cap())
+}
+
+/// Lights a selected list row and draws the bold accent caret.
+pub fn select_row(mut s: Surface, x: u64, y: u64, width: u64, pal: ez.tui.theme.Palette) {
+    let row: Rect = Rect { x, y, w: width, h: 1 }
+    s.fill(row, pal.canvas())
+    lit_row(mut s, row, pal)
+    let _ = put_str(mut s, x, y, 1, "›", pal.acc_bold())
+}
+
+/// The one button to press: filled, running from the accent to violet.
+pub fn primary(text: str, pal: ez.tui.theme.Palette) -> Vec<Seg> {
+    let filled: Txt = pal.acc_rev().bold()
+    if !pal.is_lit() { return [sg(text, filled)] }
+    let n: u64 = count_chars(text)
+    let count: f32 = if n == 0 { 1.0 } else { n.to_f32() }
+    let out: Vec<Seg> = Vec.new()
+    let index: u64 = 0
+    let hues: Vec<tui.Color> = [pal.c_acc, pal.c_vio]
+    for ch: u32 in text.chars() {
+        let color: tui.Color = ez.tui.theme.ramp(hues.view_of(), index.to_f32() / count * 0.9)
+        out.push(sg(std.text.from_scalar(ch), filled.with_bg(color)))
+        index += 1
+    }
+    out
+}
+
+/// Draws a chip button: filled when `focused`, otherwise a keycap and a dim label.
+pub fn button(mut s: Surface, x: u64, y: u64, key: str, label: str, focused: bool, pal: ez.tui.theme.Palette) -> u64 {
+    if focused {
+        let text: str = if key.is_empty() {
+            std.text.join([" ", label.clone(), " "], "")
+        } else {
+            std.text.join([" ", key.clone(), " ", label.clone(), " "], "")
+        }
+        let width: u64 = ez.tui.prompt.wrap.cells(text)
+        return put_segs(mut s, x, y, width, primary(text, pal))
+    }
+    let cx: u64 = put_str(mut s, x, y, 1, " ", pal.ink())
+    if key.is_empty() {
+        let w: u64 = ez.tui.prompt.wrap.cells(label)
+        let cx: u64 = put_str(mut s, cx, y, w, label, pal.ink().underline())
+        return put_str(mut s, cx, y, 1, " ", pal.ink())
+    }
+    let cx: u64 = keycap(mut s, cx, y, key, pal)
+    let cx: u64 = put_str(mut s, cx, y, 1, " ", pal.ink())
+    let w: u64 = ez.tui.prompt.wrap.cells(label)
+    let cx: u64 = put_str(mut s, cx, y, w, label, pal.dim())
+    put_str(mut s, cx, y, 1, " ", pal.ink())
+}
+
+/// Renders an `ez-motion` `Frame` into `s` at `(x, y)`.
+pub fn render_motion_frame(mut s: Surface, x: u64, y: u64, frame: ez.motion.Frame, pal: ez.tui.theme.Palette) {
+    for row_idx in 0..frame.rows.len() {
+        let cy: u64 = y + row_idx
+        if cy >= s.h { break }
+        let row: Vec<ez.motion.Cell> = frame.rows[row_idx].clone()
+        for col_idx in 0..row.len() {
+            let cell: ez.motion.Cell = row[col_idx]
+            if cell.ch == ' ' { continue }
+            let cx: u64 = x + col_idx
+            if cx >= s.w { break }
+            let at: u64 = cy * s.w + cx
+            let style: Txt = pal.for_tone(cell.tone)
+            s.cells[at] = Cell { ch: cell.ch, fg: style.fg, bg: style.bg, attr: style.attr }
+        }
+    }
+}
+
+/// Draws a top-right toast notification.
+pub fn toast(mut s: Surface, area: Rect, marker: str, marker_style: Txt, text: str, sub: Option<str>, pal: ez.tui.theme.Palette) {
+    let w: u64 = std.num.min(std.num.max(area.w.saturating_sub(4), 0), 46)
+    if w < 10 || area.h < 5 { return }
+    let lines: Vec<str> = match sub {
+        .Some(value) => wrap_text(value, w.saturating_sub(6)),
+        .None => Vec.new(),
+    }
+    let max_lines: u64 = std.num.min(area.h.saturating_sub(4), 5)
+    let count: u64 = std.num.min(lines.len(), max_lines)
+    let h: u64 = 3 + count
+    let x: u64 = area.x + area.w - w - 1
+    let bounds: Rect = Rect { x, y: area.y + 1, w, h }
+    s.fill(bounds, pal.canvas())
+    let pane: Pane = Pane.new(.Vio, []).depth(.Raised)
+    let inner: Rect = pane.draw(mut s, bounds, pal)
+    let segs: Vec<Seg> = [sg(marker, marker_style), sg(text, pal.ink())]
+    let _ = put_segs(mut s, inner.x + 1, inner.y, std.u64.saturating_sub(inner.w, 2), segs)
+    for i in 0..count {
+        let _ = put_str(mut s, inner.x + 3, inner.y + 1 + i, std.u64.saturating_sub(inner.w, 4), lines[i], pal.dim())
+    }
+}
+
+/// Wraps plain text into lines at most `max_width` cells wide.
+pub fn wrap_text(text: str, max_width: u64) -> Vec<str> {
+    if max_width == 0 { return [""] }
+    let lines: Vec<str> = Vec.new()
+    for para in text.split("\n") {
+        let current: str = ""
+        for word in para.split_whitespace() {
+            let word_len: u64 = ez.tui.prompt.wrap.cells(word)
+            let cur_len: u64 = ez.tui.prompt.wrap.cells(current)
+            if current.is_empty() {
+                current.push(word)
+            } else if cur_len + 1 + word_len <= max_width {
+                current.push_byte(' ')
+                current.push(word)
+            } else {
+                lines.push(current.clone())
+                current = word.clone()
+            }
+        }
+        lines.push(current)
+    }
+    lines
+}

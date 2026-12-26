@@ -1,0 +1,136 @@
+/// Folding long pastes into one-character tags and opening them again.
+namespace ez.tui.prompt.paste
+
+/// One folded paste tagged by a private-use token kept in the input buffer.
+@derive(std.Eq, std.Show)
+pub struct PasteTag {
+    /// Single private-use character standing in for the paste inside the input.
+    pub token: u32,
+    /// Full pasted text sent on submit.
+    pub text: str,
+}
+
+/// Returns true when a paste of `text` should fold into a tag.
+pub fn folds(text: str) -> bool {
+    lines(text) >= 3 || char_count(text) > 150
+}
+
+/// Number of lines in a pasted text.
+pub fn lines(text: str) -> u64 {
+    text.split("\n").len()
+}
+
+/// Display label for a folded paste.
+pub fn label(text: str) -> str {
+    match lines(text) {
+        1 => "[pasted 1 line]",
+        n => "[pasted ${n} lines]",
+    }
+}
+
+/// Picks an unused private-use token for a new tag.
+pub fn allocate(tags: [PasteTag]) -> Option<u32> {
+    for candidate in 0xE000..=0xF8FF {
+        let taken: bool = for tag in tags { if tag.token == candidate { break true } } else { false }
+        if !taken { return .Some(candidate.to_u32()) }
+    }
+    for candidate in 0xF0000..=0xFFFFD {
+        let taken: bool = for tag in tags { if tag.token == candidate { break true } } else { false }
+        if !taken { return .Some(candidate.to_u32()) }
+    }
+    .None
+}
+
+/// Expands every paste token in `input` back to its full text.
+pub fn open(input: str, tags: [PasteTag]) -> str {
+    let out: str = std.text.with_capacity(input.len() + 64)
+    for ch: u32 in input.chars() {
+        if find_tag(tags, ch) is .Some(tag) {
+            out.push(tag.text)
+        } else {
+            out.push_scalar(ch)
+        }
+    }
+    out
+}
+
+priv fn find_tag(tags: [PasteTag], token: u32) -> Option<PasteTag> {
+    for tag in tags {
+        if tag.token == token { return .Some(tag.clone()) }
+    }
+    .None
+}
+
+/// Replaces one paste token with its text and returns the new input and caret.
+pub fn unfold(input: str, cursor: u64, tags: [PasteTag], token: u32) -> (str, u64) {
+    let chars: Vec<u32> = []
+    for ch: u32 in input.chars() { chars.push(ch) }
+    let pos: Option<u64> = .None
+    for i in 0..chars.len() {
+        if chars[i] == token { pos = .Some(i); break }
+    }
+    let .Some(at) = pos else { return (input.clone(), cursor) }
+    let maybe_tag = find_tag(tags, token)
+    let .Some(tag) = maybe_tag else { return (input.clone(), cursor) }
+    let out: str = ""
+    for idx in 0..chars.len() {
+        if idx == at {
+            out.push(tag.text)
+        } else {
+            out.push_scalar(chars[idx])
+        }
+    }
+    let inserted: u64 = char_count(tag.text)
+    let next: u64 = if cursor > at {
+        cursor + std.u64.saturating_sub(inserted, 1)
+    } else {
+        cursor
+    }
+    let next: u64 = std.num.min(next, char_count(out))
+    (out, next)
+}
+
+/// Returns the display text, per-character paste token map and display caret.
+pub fn display(input: str, cursor: u64, tags: [PasteTag]) -> (str, Vec<Option<u32>>, u64) {
+    let out: str = ""
+    let map: Vec<Option<u32>> = []
+    let display_cursor: u64 = 0
+    let idx: u64 = 0
+    for ch: u32 in input.chars() {
+        if idx == cursor { display_cursor = map.len() }
+        if find_tag(tags, ch) is .Some(tag) {
+            let text: str = label(tag.text)
+            for c: u32 in text.chars() {
+                out.push_scalar(c)
+                map.push(.Some(tag.token))
+            }
+        } else {
+            out.push_scalar(ch)
+            map.push(.None)
+        }
+        idx += 1
+    }
+    if cursor >= char_count(input) { display_cursor = map.len() }
+    (out, map, display_cursor)
+}
+
+/// Turns a caret in the display text back into one in `input`. Inside a tag it lands on the nearer side.
+pub fn stored_cursor(input: str, tags: [PasteTag], shown: u64) -> u64 {
+    let at: u64 = 0
+    let idx: u64 = 0
+    for ch: u32 in input.chars() {
+        let width: u64 = if find_tag(tags, ch) is .Some(tag) { char_count(label(tag.text)) } else { 1 }
+        if shown < at + width {
+            return if (shown - at) * 2 > width { idx + 1 } else { idx }
+        }
+        at += width
+        idx += 1
+    }
+    char_count(input)
+}
+
+priv fn char_count(text: str) -> u64 {
+    let count: u64 = 0
+    for _: u32 in text.chars() { count += 1 }
+    count
+}

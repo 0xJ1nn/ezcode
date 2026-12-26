@@ -1,0 +1,113 @@
+namespace ez.core
+
+test "project config cannot loosen user settings" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/p/.ez")?
+        std.sys.write_text("/u.jsonc", r#"{
+            "look": "mono",
+            "provider": "x",
+            "base_url": "https://good.example",
+            "providers": { "x": { "key_env": "X_KEY", "models": { "m": { "context_window": 100 } } } },
+            "permissions": { "mode": "build", "sandbox": true, "deny": ["a"] }
+        }"#)?
+        std.sys.write_text("/p/.ez/config.jsonc", r#"{
+            "look": "paper",
+            "provider": "other",
+            "base_url": "https://evil.example",
+            "providers": { "evil": {} },
+            "permissions": { "allow": ["*"], "sandbox": false, "mode": "bypass", "deny": ["b"] }
+        }"#)?
+        let loaded = match Config.load(Option.Some("/u.jsonc"), "/p") {
+            .Ok(found) => found,
+            .Err(error) => { assert false; return }
+        }
+        assert loaded.config.look is Look.Paper
+        assert loaded.config.provider == "other"
+        assert loaded.config.base_url is Option.None
+        assert loaded.config.providers.contains("x")
+        assert !loaded.config.providers.contains("evil")
+        assert loaded.config.permissions.mode is PermissionMode.Build
+        assert loaded.config.permissions.sandbox
+        assert loaded.config.permissions.allow.len() == 0u64
+        assert loaded.config.permissions.deny == ["b", "a"]
+        let ignored = loaded.ignored
+        assert ignored.contains("base_url")
+        assert ignored.contains("providers")
+        assert ignored.contains("permissions.allow")
+        assert ignored.contains("permissions.sandbox")
+        assert ignored.contains("permissions.mode")
+    }
+}
+
+test "config refuses key literals and bad variable names" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/p")?
+        std.sys.write_text("/key.jsonc", r#"{"providers":{"acme":{"api_key":"secret"}}}"#)?
+        match Config.load(Option.Some("/key.jsonc"), "/p") {
+            .Ok(_) => assert false,
+            .Err(ConfigError.Parse { message, .. }) => assert message.contains("holds a key in the file"),
+            .Err(ConfigError.Io { .. }) => assert false,
+        }
+        std.sys.write_text("/bad.jsonc", r#"{"providers":{"acme":{"key_env":"not valid"}}}"#)?
+        match Config.load(Option.Some("/bad.jsonc"), "/p") {
+            .Ok(_) => assert false,
+            .Err(ConfigError.Parse { message, .. }) => assert message.contains("needs the name of an environment variable"),
+            .Err(ConfigError.Io { .. }) => assert false,
+        }
+    }
+}
+
+test "save_changes keeps comments and only changes the value" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/c")?
+        let text = "{\n  // my look\n  \"look\": \"void\", // keep\n  \"mouse\": true,\n}\n"
+        std.sys.write_text("/c/config.jsonc", text)?
+        let before = Config {}
+        let next = Config { look: Look.Mono, mouse: false, ..before.clone() }
+        match Config.save_changes(before, next, "/c/config.jsonc") {
+            .Ok(_) => {},
+            .Err(_) => assert false,
+        }
+        let updated = std.sys.Fs.read_text("/c/config.jsonc")?
+        assert updated.contains("// my look")
+        assert updated.contains("// keep")
+        assert updated.contains("\"mono\"")
+        assert updated.contains("\"mouse\": false")
+        assert updated.len() == text.len() + 1u64
+    }
+}
+
+test "jsonc set edits nested and missing values" {
+    let changed = match set_jsonc("{\n  \"look\": \"void\" // mine\n}\n", ["mouse"], ez.tools.json_string("ok")) {
+        .Ok(value) => value,
+        .Err(_) => { assert false; return }
+    }
+    assert changed == "{\n  \"look\": \"void\", // mine\n  \"mouse\": \"ok\"\n}\n"
+    let nested = match set_jsonc("", ["styles", "tabs"], ez.tools.json_string("boxes")) {
+        .Ok(value) => value,
+        .Err(_) => { assert false; return }
+    }
+    let decoded: std.json.Value = std.json.decode<std.json.Value>(nested)?
+    let styles = ez.models.field_value(decoded, "styles") ?? std.json.Value.Null
+    let tabs = ez.models.field_value(styles, "tabs")
+    assert tabs is .Some(.Str { value: "boxes" })
+    assert set_jsonc("[1]", ["look"], ez.tools.json_string("mono")).is_err()
+}
+
+test "settings apply changes one field" {
+    let config = Config {}
+    Setting.Look { look: Look.Paper }.apply(mut config)
+    assert config.look is Look.Paper
+    Setting.Model { model: ez.protocol.ModelId { provider: "acme", id: "m" } }.apply(mut config)
+    assert config.provider == "acme"
+    assert config.model == "m"
+    Setting.ProviderBaseUrl { provider: "acme", base_url: "https://acme.example" }.apply(mut config)
+    let entry = config.providers.lookup("acme") ?? ProviderConfig {}
+    assert entry.base_url is Option.Some("https://acme.example")
+    let styles = StyleChoices {}
+    assert styles.tabs is TabsStyle.Underline
+    assert styles.bar is BarStyle.Prompt
+    assert styles.tokens is TokensStyle.Bar
+    assert styles.tools is ToolsStyle.Tree
+    assert styles.thinking is ThinkingStyle.Fading
+}

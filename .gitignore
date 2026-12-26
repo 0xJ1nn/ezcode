@@ -1,5 +1,11 @@
 /target
 
+# Blood build output
+blood/ez-blood
+blood/.blood/
+blood/out/
+blood/dist/
+
 # Agent and editor settings stay on your machine.
 .claude/
 .opencode/

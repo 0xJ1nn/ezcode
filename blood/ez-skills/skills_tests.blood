@@ -1,0 +1,135 @@
+namespace ez.skills
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent = try { std.path.parent(path.clone())? } catch { std.NotFound { .. } => "" }
+    if !parent.is_empty() {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+    std.sys.Fs.write(path, std.bytes.of_str(text))?
+}
+
+priv fn add_skill(folder: str, head: str, body: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(std.path.join(folder, "SKILL.md"), "---\n${head}\n---\n${body}\n")?
+}
+
+test "skills of every tool are found and the nearest counts" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        std.sys.Fs.make_dir_all("/project/api")?
+        add_skill("/project/api/.ez/skills/release", "name: release\ndescription: nearest", "a")?
+        add_skill("/project/.claude/skills/release", "name: release\ndescription: project", "b")?
+        add_skill("/user/.agents/skills/release", "name: release\ndescription: user", "c")?
+        add_skill("/project/.agents/skills/web/a11y", "description: Check a page for everyone.", "d")?
+        add_skill("/user/.config/ezcode/skills/tidy", "name: tidy\ndescription: Tidy up.", "e")?
+        add_skill("/project/.opencode/skills/tidy", "description: Project first.", "g")?
+        add_skill("/project/.cursor/skills/ship", "description: From Cursor.", "h")?
+        add_skill("/user/.config/opencode/skills/plan", "description: From opencode.", "i")?
+        add_skill("/user/.cursor/skills/plan", "description: Later.", "j")?
+        add_skill("/project/.ez/skills/broken", "name: broken", "no description")?
+        add_skill("/project/.ez/skills/odd", "name: ../../odd\ndescription: A name that is a path.", "f")?
+        let folders = skill_folders("/project/api", Option.Some("/user"), Option.Some("/user/.config/ezcode"))
+        let found = find_skills(folders)
+        let named: Vec<(str, str)> = Vec.new()
+        for skill in found { named.push((skill.name.clone(), skill.description.clone())) }
+        let expected: Vec<(str, str)> = [
+            ("a11y", "Check a page for everyone."),
+            ("plan", "From opencode."),
+            ("release", "nearest"),
+            ("ship", "From Cursor."),
+            ("tidy", "Project first."),
+        ]
+        assert named.len() == expected.len()
+        for i in 0..expected.len() {
+            assert named[i].0 == expected[i].0
+            assert named[i].1 == expected[i].1
+        }
+    }
+}
+
+test "the model gets names and not the ones kept from it" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        add_skill("/project/.ez/skills/a", "name: a\ndescription: First.", "long body")?
+        add_skill("/project/.ez/skills/b", "name: b\ndescription: Second.\ndisable-model-invocation: true", "x")?
+        let text = list_for_model(find_skills(skill_folders("/project", Option.None, Option.None)))
+        assert text.contains("\n- a: First.")
+        assert !text.contains("- b:")
+        assert !text.contains("long body")
+        let empty: Vec<Skill> = []
+        assert list_for_model(empty) == ""
+    }
+}
+
+test "a long list is shortened and says so" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        let words = ""
+        for _ in 0..200 { words.push("word ") }
+        for at in 0..300 {
+            let name = "skill-${at}"
+            add_skill("/project/.ez/skills/${name}", "name: ${name}\ndescription: ${words}", "x")?
+        }
+        let text = list_for_model(find_skills(skill_folders("/project", Option.None, Option.None)))
+        assert text.char_count() < 8_200
+        assert text.contains("more, which the user can name")
+    }
+}
+
+test "opening a skill gives its text its files and what the user added" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        add_skill("/project/.ez/skills/release", "name: release\ndescription: Ship.", r"Tag $ARGUMENTS, then read notes.md.")?
+        put("/project/.ez/skills/release/notes.md", "n")?
+        let skills = find_skills(skill_folders("/project", Option.None, Option.None))
+        let tool = SkillTool.new(skills)
+        let ctx = ez.tools.Context { cwd: "/project", env: ez.tools.Environment { vars: [] } }
+        let opened = SkillTool.run(tool, std.json.decode<std.json.Value>(r#"{"name":"release","arguments":"1.2"}"#)?, ctx)
+        let text = std.text.show(opened)
+        assert text.contains("Tag 1.2, then")
+        assert text.contains("notes.md")
+        assert !text.contains("description")
+        let missing = SkillTool.run(tool, std.json.decode<std.json.Value>(r#"{"name":"deploy"}"#)?, ctx)
+        assert std.text.show(missing).contains("there are: release")
+    }
+}
+
+test "a skill only the user may open is hidden from the model" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        add_skill("/project/.ez/skills/a", "name: a\ndescription: First.", "body a")?
+        add_skill("/project/.ez/skills/b", "name: b\ndescription: Second.\ndisable-model-invocation: true", "body b")?
+        let skills = find_skills(skill_folders("/project", Option.None, Option.None))
+        let model = SkillTool.new(skills.clone())
+        let ctx = ez.tools.Context { cwd: "/project", env: ez.tools.Environment { vars: [] } }
+        let denied = SkillTool.run(model, std.json.decode<std.json.Value>(r#"{"name":"b"}"#)?, ctx)
+        assert std.text.show(denied).contains("there is no skill b; there are: a")
+        let opened = SkillTool.for_user(skills).run(std.json.decode<std.json.Value>(r#"{"name":"b"}"#)?, ctx)
+        assert std.text.show(opened).contains("body b")
+    }
+}
+
+test "closed files and a cancelled call are not opened" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        add_skill("/project/.ez/skills/release", "name: release\ndescription: Ship.", "body")?
+        put("/project/.ez/skills/release/notes.md", "notes")?
+        put("/project/.ez/skills/release/keys.txt", "secret")?
+        let tool = SkillTool.new(find_skills(skill_folders("/project", Option.None, Option.None)))
+        let ctx = ez.tools.Context {
+            cwd: "/project",
+            env: ez.tools.Environment { vars: [] },
+            closed: ez.tools.ClosedFiles { patterns: ["*keys.txt"] },
+        }
+        let opened = SkillTool.run(tool, std.json.decode<std.json.Value>(r#"{"name":"release"}"#)?, ctx)
+        let text = std.text.show(opened)
+        assert text.contains("notes.md")
+        assert !text.contains("keys.txt")
+        let stopped = ez.tools.Context {
+            cwd: "/project",
+            env: ez.tools.Environment { vars: [] },
+            cancelled: true,
+        }
+        let cancelled = SkillTool.run(tool, std.json.decode<std.json.Value>(r#"{"name":"release"}"#)?, stopped)
+        assert std.text.show(cancelled).contains("the call was cancelled")
+    }
+}

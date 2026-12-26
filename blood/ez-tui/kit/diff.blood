@@ -1,0 +1,88 @@
+/// Reads a unified diff into rows that carry the file's own line numbers.
+namespace ez.tui.kit
+
+/// One row of a diff.
+@derive(std.Eq, std.Show)
+pub enum DiffRow {
+    /// Where a hunk starts, as its header says.
+    Hunk(str),
+    /// One line of a file.
+    Line(DiffLine),
+}
+
+/// One line of a file inside a hunk.
+@derive(std.Eq, std.Show)
+pub struct DiffLine {
+    /// `+`, `-` or a space.
+    pub sign: u32,
+    /// Its number in the old file, unless it was added.
+    pub old: Option<u64>,
+    /// Its number in the new file, unless it was removed.
+    pub new: Option<u64>,
+    /// The line without its sign.
+    pub text: str,
+}
+
+/// Every row of a diff. File headers are skipped.
+pub fn diff_rows(diff: str) -> Vec<DiffRow> {
+    let old: Option<u64> = .None
+    let new: Option<u64> = .None
+    let rows: Vec<DiffRow> = []
+    let in_hunk: bool = !diff.contains("@@ ")
+    for line_borrow in diff.lines() {
+        let line: str = line_borrow.clone()
+        if line.starts_with("@@ ") {
+            let header: str = line[3..].clone()
+            let parts: Vec<str> = []
+            for part in header.split(" ") {
+                if part.len() > 0 { parts.push(part.clone()) }
+            }
+            old = if parts.len() > 0 { start_line(parts[0]) } else { .None }
+            new = if parts.len() > 1 { start_line(parts[1]) } else { .None }
+            rows.push(DiffRow.Hunk(line))
+            in_hunk = true
+            continue
+        }
+        if line.starts_with("diff --git ") {
+            in_hunk = false
+        }
+        if !in_hunk || line.starts_with("\\ ") {
+            continue
+        }
+        let sign_code: u32 = if line.len() > 0 { line.byte(0).to_u32() } else { 32 }
+        let sign: u32 = if sign_code == '+' || sign_code == '-' || sign_code == ' ' { sign_code } else { ' ' }
+        let text: str = if sign_code == '+' || sign_code == '-' || sign_code == ' ' { line[1..].clone() } else { line }
+        let old_no: Option<u64> = if sign == '+' { .None } else { old }
+        let new_no: Option<u64> = if sign == '-' { .None } else { new }
+        rows.push(DiffRow.Line(DiffLine {
+            sign,
+            old: old_no,
+            new: new_no,
+            text: text.replace("\t", "    "),
+        }))
+        if sign != '+' {
+            old = old.map({ move n => n + 1 })
+        }
+        if sign != '-' {
+            new = new.map({ move n => n + 1 })
+        }
+    }
+    rows
+}
+
+/// `-12,3` or `+12` is a range that starts at line 12.
+priv fn start_line(range: str) -> Option<u64> {
+    let digits: str = ""
+    for ch in range.chars() {
+        if digits.len() == 0 && (ch == '-' || ch == '+') {
+            continue
+        }
+        if ch == ',' { break }
+        digits.push_scalar(ch)
+    }
+    if digits.len() == 0 { return .None }
+    try { .Some(std.text.parse_u64(digits)?) } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow {} => .None,
+    }
+}

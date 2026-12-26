@@ -1,0 +1,208 @@
+/// Streaming adapter for the Anthropic Messages API with prompt caching breakpoints.
+namespace ez.models
+
+/// Anthropic Messages API provider.
+pub layer Provider.Anthropic(base_url: str, api_key: str): Provider needs { http.Client } {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let decoder = AnthropicDecoder.new("anthropic", request.session_id.clone(), request.message_id.clone())
+        decoder.for_model(request.model.clone())
+        let base = if base_url.ends_with("/") { base_url[0..base_url.len() - 1].clone() } else { base_url.clone() }
+        let root = if base.ends_with("/v1") { base[0..base.len() - 3].clone() } else { base.clone() }
+        let url = "${root}/v1/messages"
+        let headers: Vec<(str, str)> = [("content-type", "application/json"), ("accept", "text/event-stream"), ("anthropic-version", "2023-06-01")]
+        let req_headers = add_anthropic_key(headers, api_key.clone())
+        match post_model("anthropic", "", url, req_headers, anthropic_body(request.clone()), request.session_id.clone()) {
+            HttpOutcome.Body { bytes } => {
+                decoder.push(bytes.view_of())
+                decoder.finish()
+            },
+            HttpOutcome.Refusal { message, retryable, retry_after_ms } => decoder.reply.fail_with(message, retryable, retry_after_ms),
+        }
+        let events: Vec<ez.protocol.Event> = Vec.new()
+        while true {
+            match decoder.next_event() {
+                .Some(event) => events.push(event),
+                .None => break,
+            }
+        }
+        events
+    }
+}
+
+fn add_anthropic_key(headers: Vec<(str, str)>, key: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = Vec.new()
+    for pair in headers { out.push(pair.clone()) }
+    out.push(("x-api-key", key.clone()))
+    out
+}
+
+/// Decodes Anthropic Messages SSE events into protocol events.
+pub struct AnthropicDecoder {
+    parser: SseParser
+    calls: Vec<(u64, PendingCall)> = []
+    blocks: Vec<(u64, std.json.Value)> = []
+    reply: ReplyEvents
+}
+
+pub fn AnthropicDecoder.new(provider: str, session_id: str, message_id: str) -> AnthropicDecoder {
+    AnthropicDecoder { parser: SseParser.new(), reply: ReplyEvents.new(provider, session_id, message_id) }
+}
+
+pub fn AnthropicDecoder.reply(mut d: AnthropicDecoder) -> ReplyEvents { d.reply.clone() }
+
+pub fn AnthropicDecoder.for_model(mut d: AnthropicDecoder, model: ez.protocol.ModelId) { d.reply.for_model(model) }
+
+pub fn AnthropicDecoder.next_event(mut d: AnthropicDecoder) -> Option<ez.protocol.Event> { d.reply.next_event() }
+
+pub fn AnthropicDecoder.push(mut d: AnthropicDecoder, bytes: [u8]) {
+    for event in d.parser.push(bytes) { d.handle_event(event.event, event.data.clone()) }
+}
+
+pub fn AnthropicDecoder.finish(mut d: AnthropicDecoder) {
+    match d.parser.flush() {
+        .Some(event) => d.handle_event(event.event, event.data.clone()),
+        .None => {}
+    }
+    d.reply.cut_off()
+}
+
+priv fn AnthropicDecoder.handle_event(mut d: AnthropicDecoder, event_name: Option<str>, data: str) {
+    if d.reply.finished() { return }
+    let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(data.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    let value = match decoded {
+        .Some(v) => v,
+        .None => {
+            d.reply.unreadable()
+            return
+        },
+    }
+    let kind = event_name ?? field_str(value.clone(), "type") ?? ""
+    if kind == "message_start" {
+        match field_value(value.clone(), "message") {
+            .Some(message) => match field_value(message, "usage") {
+                .Some(usage) => d.merge_usage(usage),
+                .None => {}
+            },
+            .None => {}
+        }
+    } else if kind == "content_block_start" {
+        let index = field_u64(value.clone(), "index") ?? 0
+        match field_value(value.clone(), "content_block") {
+            .Some(block) => {
+                if field_str(block.clone(), "type") == Option.Some("tool_use") {
+                    let call_index = d.call_at(index)
+                    d.calls[call_index].1.id = field_str(block.clone(), "id") ?? ""
+                    d.calls[call_index].1.name = field_str(block.clone(), "name") ?? ""
+                }
+                d.block_set(index, block)
+            },
+            .None => {}
+        }
+    } else if kind == "content_block_delta" {
+        let index = field_u64(value.clone(), "index") ?? 0
+        match field_value(value.clone(), "delta") {
+            .Some(delta) => {
+                let dtype = field_str(delta.clone(), "type") ?? ""
+                if dtype == "text_delta" {
+                    let text = field_str(delta.clone(), "text") ?? ""
+                    d.grow(index, "text", text.clone())
+                    d.reply.text(text)
+                } else if dtype == "thinking_delta" {
+                    let text = field_str(delta.clone(), "thinking") ?? ""
+                    d.grow(index, "thinking", text.clone())
+                    d.reply.thinking(text)
+                } else if dtype == "signature_delta" {
+                    d.grow(index, "signature", field_str(delta.clone(), "signature") ?? "")
+                } else if dtype == "input_json_delta" {
+                    let part = field_str(delta.clone(), "partial_json") ?? ""
+                    let call_index = d.call_at(index)
+                    d.calls[call_index].1.arguments.push(part)
+                }
+            },
+            .None => {}
+        }
+    } else if kind == "message_delta" {
+        match field_value(value.clone(), "usage") {
+            .Some(usage) => d.merge_usage(usage),
+            .None => {}
+        }
+        match field_value(value.clone(), "delta") {
+            .Some(delta) => match field_str(delta, "stop_reason") {
+                .Some(stop) => if stop == "max_tokens" || stop == "model_context_window_exceeded" { d.reply.truncated = true },
+                .None => {}
+            },
+            .None => {}
+        }
+    } else if kind == "message_stop" {
+        d.complete()
+    } else if kind == "error" {
+        let reason = match field_value(value, "error") { .Some(error) => field_str(error, "message") ?? "unknown stream error", .None => "unknown stream error" }
+        d.reply.fail_mid_reply(reason, true)
+    }
+}
+
+priv fn AnthropicDecoder.call_at(mut d: AnthropicDecoder, index: u64) -> u64 {
+    for i in 0..d.calls.len() {
+        if d.calls[i].0 == index { return i }
+    }
+    d.calls.push((index, PendingCall {}))
+    d.calls.len() - 1
+}
+
+priv fn AnthropicDecoder.block_set(mut d: AnthropicDecoder, index: u64, block: std.json.Value) {
+    for i in 0..d.blocks.len() {
+        if d.blocks[i].0 == index {
+            d.blocks[i].1 = block.clone()
+            return
+        }
+    }
+    d.blocks.push((index, block.clone()))
+}
+
+priv fn AnthropicDecoder.grow(mut d: AnthropicDecoder, index: u64, key: str, piece: str) {
+    for i in 0..d.blocks.len() {
+        if d.blocks[i].0 == index {
+            let existing = field_str(d.blocks[i].1.clone(), key.clone()) ?? ""
+            existing.push(piece.clone())
+            d.blocks[i].1 = replace_field(d.blocks[i].1.clone(), key.clone(), json_string(existing))
+            return
+        }
+    }
+}
+
+priv fn AnthropicDecoder.complete(mut d: AnthropicDecoder) {
+    let calls = d.calls.clone()
+    let blocks: Vec<std.json.Value> = Vec.new()
+    let thinks = false
+    for pair in d.blocks.clone() {
+        let block_raw = pair.1.clone()
+        let btype = field_str(block_raw.clone(), "type") ?? ""
+        if btype == "text" && (field_str(block_raw.clone(), "text") ?? "").is_empty() { continue }
+        if btype == "tool_use" {
+            let found = false
+            for call_pair in calls.clone() {
+                if call_pair.0 == pair.0 {
+                    let input = call_input(call_pair.1.arguments.clone())
+                    blocks.push(replace_field(block_raw.clone(), "input", input))
+                    found = true
+                    break
+                }
+            }
+            if found { continue }
+        }
+        if btype == "thinking" || btype == "redacted_thinking" { thinks = true }
+        blocks.push(block_raw.clone())
+    }
+    let kept: Option<std.json.Value> = if thinks { Option.Some(json_vec_list(blocks)) } else { Option.None }
+    let calls_out: Vec<PendingCall> = Vec.new()
+    for pair in calls { calls_out.push(pair.1.clone()) }
+    d.reply.complete(calls_out, kept)
+}
+priv fn AnthropicDecoder.merge_usage(mut d: AnthropicDecoder, usage: std.json.Value) {
+    let plain = d.reply.usage.input_tokens - d.reply.usage.cache_write_tokens
+    let write = field_u64(usage.clone(), "cache_creation_input_tokens") ?? d.reply.usage.cache_write_tokens
+    d.reply.usage.cache_write_tokens = write
+    d.reply.usage.input_tokens = (field_u64(usage.clone(), "input_tokens") ?? plain) + write
+    d.reply.usage.output_tokens = field_u64(usage.clone(), "output_tokens") ?? d.reply.usage.output_tokens
+    d.reply.usage.cache_read_tokens = field_u64(usage, "cache_read_input_tokens") ?? d.reply.usage.cache_read_tokens
+}

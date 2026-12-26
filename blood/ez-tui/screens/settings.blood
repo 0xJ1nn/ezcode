@@ -1,0 +1,153 @@
+/// Settings: every choice on one screen, applied as it is changed.
+namespace ez.tui.screens
+
+priv const VALUES: u64 = 21
+
+/// Renders the interactive Settings screen.
+pub fn draw_settings(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    draw_keys(mut s, area, [("↑↓", "move", "key:move"), ("tab", "change", "key:change"), ("esc", "back", "key:back")], mut state, pal)
+    let total: u64 = ez.tui.preference_count() + ez.tui.styles.element_count()
+    if state.selected >= total { state.selected = total - 1 }
+    let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    if page.w >= 120 {
+        let lw: u64 = page.w * 9 / 20
+        let left: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y, w: lw, h: page.h }
+        draw_preferences(mut s, left, mut state, pal)
+        let right: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x + lw, y: page.y, w: page.w - lw, h: page.h }
+        draw_styles(mut s, right, mut state, pal)
+        return
+    }
+    let above_h: u64 = std.num.min(ez.tui.preference_count() + 2, page.h)
+    let above: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: above_h }
+    draw_preferences(mut s, above, mut state, pal)
+    let below: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y + above.h, w: page.w, h: page.h - above.h }
+    draw_styles(mut s, below, mut state, pal)
+}
+
+priv fn draw_preferences(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("settings", pal.ink_bold())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Vio, title)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, area, pal)
+    let count: u64 = ez.tui.preference_count()
+    let step: u64 = if count * 3 < inner.h { 3 } else if count * 2 < inner.h { 2 } else { 1 }
+    let top: u64 = inner.y + if step > 1 { 1 } else { 0 }
+    for index in 0..count {
+        let y: u64 = top + index * step
+        if y >= inner.y + inner.h { break }
+        let picked: bool = index == state.selected
+        if picked && step > 1 && pal.is_lit() {
+            ez.tui.kit.wash(mut s, ez.tui.kit.Rect { x: inner.x, y, w: inner.w, h: 2 }, (.Acc, 0.32), (.Vio, 0.12), pal)
+        }
+        if picked && (step == 1 || !pal.is_lit()) { ez.tui.kit.select_row(mut s, inner.x, y, inner.w, pal) }
+        let name_style: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.text() }
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, VALUES - 2, ez.tui.preference_name(index), name_style)
+        let value: str = ez.tui.preference_value(state, index)
+        let room: u64 = inner.w.saturating_sub(VALUES + 1)
+        let _ = ez.tui.kit.put_str(mut s, inner.x + VALUES, y, room, value, pal.acc_bold())
+        if step > 1 {
+            let room2: u64 = inner.w.saturating_sub(2)
+            let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y + 1, room2, ez.tui.kit.clip(ez.tui.preference_note(index), room2), pal.dim())
+        }
+        let target: str = "setting:"
+        target.push_u64(index)
+        state.add_hit(ez.tui.kit.Rect { x: inner.x, y, w: inner.w, h: std.num.min(step, 2) }, target)
+    }
+}
+
+priv fn draw_styles(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    if area.h < 3 { return }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("styles", pal.ink_bold()), ez.tui.kit.sg(" how a session is drawn", pal.dim())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Acc, title)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, area, pal)
+    let airy: bool = inner.h >= 24
+    let y: u64 = inner.y + if airy { 1 } else { 0 }
+    let y = y
+    let count: u64 = ez.tui.styles.element_count()
+    for index in 0..count {
+        if y >= inner.y + inner.h { return }
+        y = draw_element_choice(mut s, inner, y, index, mut state, pal) + 1 + if airy { 1 } else { 0 }
+    }
+    draw_written(mut s, ez.tui.kit.Rect { x: inner.x + 1, y, w: inner.w - 2, h: inner.y + inner.h - y }, state, pal)
+}
+
+priv fn draw_written(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    if area.h < 9 { return }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("in your config", pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("~/.config/ezcode/config.jsonc", pal.dim())]
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: 9 }
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Cyan, title).right(right)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, place, pal)
+    let lines: Vec<str> = Vec.new()
+    lines.push(r#""styles": {"#)
+    let names: [str; 5] = ["tabs", "bar", "tokens", "tools", "thinking"]
+    let values: [str; 5] = [style_tabs(state), style_bar(state), style_tokens(state), style_tools(state), style_thinking(state)]
+    for i in 0..5 {
+        let line: str = r#"  ""#
+        line.push(names[i].clone())
+        line.push(r#"": ""#)
+        line.push(values[i].clone())
+        if i < 4 { line.push(r#"","#) } else { line.push(r#"""#) }
+        lines.push(line)
+    }
+    lines.push("}")
+    for i in 0..lines.len() {
+        if inner.y + i >= inner.y + inner.h { break }
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), lines[i].clone(), pal.text())
+    }
+}
+
+priv fn style_tabs(state: ez.tui.store.AppState) -> str {
+    match state.styles.tabs { .Folder => "folder", .Blocks => "blocks", .Underline => "underline", .Numbers => "numbers", .Boxes => "boxes" }
+}
+priv fn style_bar(state: ez.tui.store.AppState) -> str {
+    match state.styles.bar { .Chips => "chips", .Mode => "mode", .Words => "words", .Labels => "labels", .Prompt => "prompt" }
+}
+priv fn style_tokens(state: ez.tui.store.AppState) -> str {
+    match state.styles.tokens { .Line => "line", .Chips => "chips", .Bar => "bar", .Trace => "trace", .Ledger => "ledger" }
+}
+priv fn style_tools(state: ez.tui.store.AppState) -> str {
+    match state.styles.tools { .Framed => "framed", .Tree => "tree", .Cards => "cards", .Columns => "columns", .Badges => "badges" }
+}
+priv fn style_thinking(state: ez.tui.store.AppState) -> str {
+    match state.styles.thinking { .Full => "full", .Ticker => "ticker", .Framed => "framed", .Fading => "fading" }
+}
+
+priv fn draw_element_choice(mut s: ez.tui.kit.Surface, inner: ez.tui.kit.Rect, top: u64, index: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> u64 {
+    let selected: bool = state.selected == ez.tui.preference_count() + index
+    let options: Vec<(str, str)> = ez.tui.styles.element_options(index)
+    let chosen: u64 = ez.tui.styles.element_chosen(state.styles, index)
+    let left: u64 = inner.x + 16
+    let x: u64 = left
+    let y: u64 = top
+    let x = x
+    let y = y
+    if selected { ez.tui.kit.select_row(mut s, inner.x, y, inner.w, pal) }
+    let name_style: ez.tui.kit.Txt = if selected { pal.ink_bold() } else { pal.text() }
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, 14, ez.tui.styles.element_name(index), name_style)
+    for position in 0..options.len() {
+        let text: str = " "
+        text.push(options[position].0.clone())
+        text.push(" ")
+        let width: u64 = ez.tui.prompt.wrap.cells(text.clone())
+        if x + width >= inner.x + inner.w && y + 1 < inner.y + inner.h {
+            x = left
+            y += 1
+        }
+        let style: ez.tui.kit.Txt = if position == chosen { pal.ink_rev().bold() } else { pal.dim() }
+        let _ = ez.tui.kit.put_str(mut s, x, y, width, text, style)
+        let target: str = "style:"
+        target.push_u64(index)
+        target.push(":")
+        target.push_u64(position)
+        state.add_hit(ez.tui.kit.Rect { x, y, w: width, h: 1 }, target)
+        x += width
+    }
+    if (selected || inner.h >= 24) && y + 1 < inner.y + inner.h && chosen < options.len() {
+        y += 1
+        let room: u64 = inner.x + inner.w - (left + 1)
+        let note: str = ez.tui.kit.clip(options[chosen].1.clone(), room)
+        let _ = ez.tui.kit.put_str(mut s, left + 1, y, room, note, pal.dim())
+    }
+    y
+}

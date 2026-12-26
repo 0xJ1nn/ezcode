@@ -1,0 +1,212 @@
+/// JSONC configuration loading, project-over-user merging, and schema generation.
+namespace ez.core
+
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Look { Void, Paper, Mono, Term16 }
+
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Motion { Full, Calm, Off }
+
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum LayoutMode { Auto, Compact, Wide }
+
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum PermissionMode { Ask, Build, Auto, Bypass }
+
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum WhileWorking { Queue, Steer }
+
+/// Permission rule lists configured by the user or project.
+@derive(std.Eq, std.Json)
+pub struct PermissionRules {
+    pub mode: PermissionMode = PermissionMode.Build
+    pub sandbox: bool = true
+    pub allow: Vec<str> = []
+    pub deny: Vec<str> = []
+}
+
+/// Full ezCODE configuration loaded from user and project JSONC files.
+@derive(std.Eq, std.Json)
+pub struct Config {
+    pub look: Look = Look.Void
+    pub motion: Motion = Motion.Full
+    pub layout: LayoutMode = LayoutMode.Auto
+    pub mouse: bool = true
+    pub timestamps: bool = true
+    pub provider: str = ""
+    pub model: str = ""
+    pub effort: ez.models.Effort = ez.models.Effort.Medium
+    pub base_url: Option<str> = Option.None
+    pub context_window: Option<u64> = Option.None
+    pub providers: std.Map<str, ProviderConfig> = std.Map.new<str, ProviderConfig>()
+    pub permissions: PermissionRules = PermissionRules {}
+    pub left_panel: Option<bool> = Option.None
+    pub right_panel: Option<bool> = Option.None
+    pub while_working: WhileWorking = WhileWorking.Queue
+    pub onboarded: bool = false
+    pub styles: StyleChoices = StyleChoices {}
+}
+
+/// A loaded config, and what a project asked for that only the user may decide.
+@derive(std.Eq)
+pub struct Loaded {
+    pub config: Config
+    pub ignored: Vec<str>
+}
+
+/// Errors raised when reading or parsing configuration JSONC files.
+@derive(std.Eq)
+pub enum ConfigError {
+    Io { path: str, message: str }
+    Parse { path: str, message: str }
+}
+
+impl std.Show for ConfigError {
+    fn show(x: Self, mut s: str) {
+        match x {
+            .Io { path, message } => {
+                s.push("cannot read config file ")
+                s.push(path)
+                s.push(": ")
+                s.push(message)
+            },
+            .Parse { path, message } => {
+                s.push("invalid config in ")
+                s.push(path)
+                s.push(": ")
+                s.push(message)
+            },
+        }
+    }
+}
+
+/// Resolution of the default user config path.
+pub fn default_user_path() -> Option<str> needs { std.sys.Env } {
+    let base = match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(dir) => dir,
+        .None => match std.sys.Env.var("HOME") { .Some(home) => std.path.join(home, ".config"), .None => return Option.None },
+    }
+    Option.Some(std.path.join(base, "ezcode/config.jsonc"))
+}
+
+/// Resolution of the default user config path.
+pub fn Config.user_path() -> Option<str> needs { std.sys.Env } {
+    default_user_path()
+}
+
+/// Loads defaults, then the user's file, then what a project's .ez/config.jsonc may set.
+pub fn Config.load(user_path: Option<str>, project_dir: str) -> Result<Loaded, ConfigError> needs { std.sys.Fs } {
+    let defaults = Config {}
+    let merged: std.json.Value = try { std.json.decode<std.json.Value>(std.json.encode(defaults))? } catch {
+        std.json.Bad { .. } => return Result.Err { error: ConfigError.Parse { path: "the defaults", message: "cannot encode defaults" } },
+    }
+    let last = "the defaults"
+    let ignored: Vec<str> = Vec.new()
+    match user_path {
+        .Some(path) => {
+            let exists = try { std.sys.Fs.exists(path.clone())? } catch { std.sys.IoError { .. } => false }
+            if exists {
+                let user = match parse_file(path.clone()) { .Ok(value) => value, .Err(error) => return Result.Err { error } }
+                match refuse_key_literals(user.clone(), path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+                match refuse_bad_key_env(user.clone(), path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+                merged = merge_objects(merged, user.clone())
+                last = path.clone()
+            }
+        },
+        .None => {}
+    }
+    match project_config_path(project_dir) {
+        .Some(project_path) => {
+            let project = match parse_file(project_path.clone()) { .Ok(value) => value, .Err(error) => return Result.Err { error } }
+            let kept = keep_safe(project, merged.clone())
+            let safe_project = kept.0
+            for name in kept.1 { ignored.push(name.clone()) }
+            match refuse_key_literals(safe_project.clone(), project_path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+            match refuse_bad_key_env(safe_project.clone(), project_path.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error } }
+            merged = merge_objects(merged, safe_project.clone())
+            last = project_path.clone()
+        },
+        .None => {}
+    }
+    let encoded = std.json.encode(merged)
+    let config: Config = try { std.json.decode<Config>(encoded)? } catch {
+        std.json.Bad { .. } => return Result.Err { error: ConfigError.Parse { path: last.clone(), message: "invalid config" } },
+    }
+    Result.Ok { value: Loaded { config, ignored } }
+}
+
+priv fn config_parse_error(path: str, message: str) -> ConfigError {
+    ConfigError.Parse { path: path.clone(), message: message.clone() }
+}
+
+/// Writes the full config to a path.
+pub fn Config.save(config: Config, path: str) -> Result<(), ConfigError> needs { std.sys.Fs } {
+    let encoded = std.json.encode_pretty(config)
+    let bytes: Vec<u8> = std.bytes.of_str(encoded)
+    try { std.sys.Fs.write_atomic(path.clone(), bytes)? } catch {
+        std.sys.IoError { .. } => return Result.Err { error: ConfigError.Io { path: path.clone(), message: "cannot write the file" } },
+    }
+    Result.Ok { value: () }
+}
+
+/// Writes what differs between self and next into the file at path, and nothing else.
+pub fn Config.save_changes(config: Config, next: Config, path: str) -> Result<(), ConfigError> needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path.clone())? } catch {
+        std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { "" } else { return Result.Err { error: ConfigError.Io { path: path.clone(), message: "cannot read the file" } } },
+        std.Malformed { .. } => return Result.Err { error: ConfigError.Io { path: path.clone(), message: "the file is not UTF-8" } },
+    }
+    let before_value: std.json.Value = try { std.json.decode<std.json.Value>(std.json.encode(config))? } catch {
+        std.json.Bad { .. } => return Result.Err { error: config_parse_error(path.clone(), "cannot encode the config") },
+    }
+    let after_value: std.json.Value = try { std.json.decode<std.json.Value>(std.json.encode(next))? } catch {
+        std.json.Bad { .. } => return Result.Err { error: config_parse_error(path.clone(), "cannot encode the config") },
+    }
+    let changed = config_changes(before_value, after_value)
+    let mut_text = text.clone()
+    for item in changed {
+        match set_jsonc(mut_text.clone(), item.0.view_of(), item.1.clone()) {
+            .Ok(updated) => mut_text = updated,
+            .Err(why) => return Result.Err { error: config_parse_error(path.clone(), why.clone()) },
+        }
+    }
+    match write_whole(path.clone(), mut_text.clone()) {
+        .Ok(_) => {},
+        .Err(why) => return Result.Err { error: ConfigError.Io { path: path.clone(), message: why.clone() } },
+    }
+    Result.Ok { value: () }
+}
+
+/// The JSON Schema of the config, for editor completion.
+pub fn Config.json_schema() -> std.json.Value {
+    let properties = ez.tools.json_object([
+        ("$$schema", ez.tools.json_object([("type", ez.tools.json_string("string")), ("format", ez.tools.json_string("uri"))])),
+        ("look", ez.tools.json_object([("type", ez.tools.json_string("string")), ("enum", ez.tools.json_list([ez.tools.json_string("void"), ez.tools.json_string("paper"), ez.tools.json_string("mono"), ez.tools.json_string("term16")]))])),
+        ("motion", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
+        ("layout", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
+        ("mouse", ez.tools.json_object([("type", ez.tools.json_string("boolean"))])),
+        ("timestamps", ez.tools.json_object([("type", ez.tools.json_string("boolean"))])),
+        ("provider", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
+        ("model", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
+        ("effort", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
+        ("base_url", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("string"), ez.tools.json_string("null")]))])),
+        ("context_window", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("integer"), ez.tools.json_string("null")]))])),
+        ("providers", ez.tools.json_object([("type", ez.tools.json_string("object"))])),
+        ("permissions", ez.tools.json_object([("type", ez.tools.json_string("object"))])),
+        ("left_panel", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("boolean"), ez.tools.json_string("null")]))])),
+        ("right_panel", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("boolean"), ez.tools.json_string("null")]))])),
+        ("while_working", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
+        ("onboarded", ez.tools.json_object([("type", ez.tools.json_string("boolean"))])),
+        ("styles", ez.tools.json_object([("type", ez.tools.json_string("object"))])),
+    ])
+    ez.tools.json_object([
+        ("$$schema", ez.tools.json_string("http://json-schema.org/draft-07/schema#")),
+        ("type", ez.tools.json_string("object")),
+        ("properties", properties),
+        ("additionalProperties", ez.tools.json_bool(false)),
+    ])
+}

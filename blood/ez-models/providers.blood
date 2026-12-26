@@ -1,0 +1,186 @@
+/// Providers ez knows, their API formats, and the built-in address table.
+namespace ez.models
+
+/// The wire format a provider speaks.
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum ApiFormat {
+    Chat
+    Responses
+    Anthropic
+    Gemini
+    Mistral
+    Bedrock
+}
+
+/// One provider: its name, where it answers, and which format it speaks.
+@derive(std.Eq, std.Json)
+pub struct ProviderEntry {
+    /// Provider identifier, such as `anthropic`.
+    pub id: str
+    /// Human-readable display name.
+    pub name: str
+    /// Where requests go, when known.
+    pub address: Option<str> = Option.None
+    /// The wire format it speaks.
+    pub format: ApiFormat = ApiFormat.Chat
+    /// The variable its own documentation keeps the key in.
+    pub key_env: Option<str> = Option.None
+    /// Its page about models and keys.
+    pub docs: Option<str> = Option.None
+}
+
+priv struct Builtin {
+    id: str
+    name: str
+    address: Option<str>
+    format: ApiFormat
+}
+
+priv const BUILTIN: [Builtin; 19] = [
+    Builtin { id: "anthropic", name: "Anthropic", address: Option.Some("https://api.anthropic.com/v1"), format: ApiFormat.Anthropic },
+    Builtin { id: "bedrock", name: "Amazon Bedrock", address: Option.None, format: ApiFormat.Bedrock },
+    Builtin { id: "cerebras", name: "Cerebras", address: Option.Some("https://api.cerebras.ai/v1"), format: ApiFormat.Chat },
+    Builtin { id: "cohere", name: "Cohere", address: Option.Some("https://api.cohere.ai/compatibility/v1"), format: ApiFormat.Chat },
+    Builtin { id: "deepinfra", name: "DeepInfra", address: Option.Some("https://api.deepinfra.com/v1/openai"), format: ApiFormat.Chat },
+    Builtin { id: "deepseek", name: "DeepSeek", address: Option.Some("https://api.deepseek.com/v1"), format: ApiFormat.Chat },
+    Builtin { id: "gemini", name: "Google Gemini", address: Option.Some("https://generativelanguage.googleapis.com"), format: ApiFormat.Gemini },
+    Builtin { id: "google", name: "Google", address: Option.Some("https://generativelanguage.googleapis.com"), format: ApiFormat.Gemini },
+    Builtin { id: "groq", name: "Groq", address: Option.Some("https://api.groq.com/openai/v1"), format: ApiFormat.Chat },
+    Builtin { id: "lmstudio", name: "LM Studio", address: Option.Some("http://localhost:1234/v1"), format: ApiFormat.Chat },
+    Builtin { id: "mistral", name: "Mistral", address: Option.Some("https://api.mistral.ai/v1"), format: ApiFormat.Mistral },
+    Builtin { id: "ollama", name: "Ollama", address: Option.Some("http://localhost:11434/v1"), format: ApiFormat.Chat },
+    Builtin { id: "openai", name: "OpenAI", address: Option.Some("https://api.openai.com/v1"), format: ApiFormat.Responses },
+    Builtin { id: "openrouter", name: "OpenRouter", address: Option.Some("https://openrouter.ai/api/v1"), format: ApiFormat.Chat },
+    Builtin { id: "perplexity", name: "Perplexity", address: Option.Some("https://api.perplexity.ai"), format: ApiFormat.Chat },
+    Builtin { id: "togetherai", name: "Together AI", address: Option.Some("https://api.together.xyz/v1"), format: ApiFormat.Chat },
+    Builtin { id: "venice", name: "Venice AI", address: Option.Some("https://api.venice.ai/api/v1"), format: ApiFormat.Chat },
+    Builtin { id: "vercel", name: "Vercel AI Gateway", address: Option.Some("https://ai-gateway.vercel.sh/v1"), format: ApiFormat.Chat },
+    Builtin { id: "xai", name: "xAI", address: Option.Some("https://api.x.ai/v1"), format: ApiFormat.Chat },
+]
+
+/// The built-in provider table, in alphabetical order.
+pub fn builtin_providers() -> Vec<ProviderEntry> {
+    let out: Vec<ProviderEntry> = Vec.new()
+    for entry in BUILTIN {
+        let keys = key_envs_for(entry.id.clone())
+        out.push(ProviderEntry {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            address: entry.address.clone(),
+            format: entry.format,
+            key_env: if keys.len() > 0 { Option.Some(keys[0].clone()) } else { Option.None },
+            docs: Option.None,
+        })
+    }
+    out
+}
+
+/// The environment variables a provider's documentation names for its key, most standard first.
+pub fn key_envs_for(provider: str) -> Vec<str> {
+    if provider == "anthropic" { return ["ANTHROPIC_API_KEY"] }
+    if provider == "openai" || provider == "openai-responses" { return ["OPENAI_API_KEY"] }
+    if provider == "openrouter" { return ["OPENROUTER_API_KEY"] }
+    if provider == "google" || provider == "gemini" { return ["GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"] }
+    if provider == "deepseek" { return ["DEEPSEEK_API_KEY"] }
+    if provider == "mistral" { return ["MISTRAL_API_KEY"] }
+    if provider == "zhipu" || provider == "zhipuai" || provider == "zai" || provider == "zai-coding-plan" || provider == "zhipuai-coding-plan" { return ["ZHIPU_API_KEY"] }
+    if provider == "moonshot" || provider == "moonshotai" || provider == "moonshotai-cn" { return ["MOONSHOT_API_KEY"] }
+    if provider == "togetherai" { return ["TOGETHER_API_KEY"] }
+    if provider == "vercel" { return ["AI_GATEWAY_API_KEY"] }
+    if provider == "fireworks" || provider == "fireworks-ai" { return ["FIREWORKS_API_KEY"] }
+    if provider == "opencode" || provider == "opencode-go" || provider == "opencode-free" { return ["OPENCODE_API_KEY"] }
+    if provider == "commandcode" { return ["CMD_API_KEY"] }
+    if provider == "alibaba" || provider == "alibaba-cn" { return ["DASHSCOPE_API_KEY"] }
+    if provider == "bedrock" || provider == "amazon-bedrock" { return ["AWS_BEARER_TOKEN_BEDROCK"] }
+    if provider == "groq" { return ["GROQ_API_KEY"] }
+    if provider == "cerebras" { return ["CEREBRAS_API_KEY"] }
+    if provider == "xai" { return ["XAI_API_KEY"] }
+    if provider == "perplexity" { return ["PERPLEXITY_API_KEY"] }
+    if provider == "venice" { return ["VENICE_API_KEY"] }
+    if provider == "cohere" { return ["COHERE_API_KEY"] }
+    if provider == "deepinfra" { return ["DEEPINFRA_API_KEY"] }
+    if provider == "nvidia" { return ["NVIDIA_API_KEY"] }
+    if provider == "minimax" || provider == "minimax-cn" { return ["MINIMAX_API_KEY"] }
+    if provider == "stepfun" { return ["STEPFUN_API_KEY"] }
+    if provider == "synthetic" { return ["SYNTHETIC_API_KEY"] }
+    if provider == "zenmux" { return ["ZENMUX_API_KEY"] }
+    if provider == "kilo" || provider == "kilo-code" { return ["KILO_API_KEY"] }
+    if provider == "llmgateway" { return ["LLMGATEWAY_API_KEY"] }
+    if provider == "inception" { return ["INCEPTION_API_KEY"] }
+    if provider == "github-copilot" { return ["COPILOT_GITHUB_TOKEN"] }
+    []
+}
+
+/// Whether the list may name this variable for a key.
+pub fn key_variable(provider: str, name: str) -> bool {
+    if name.is_empty() { return false }
+    let first = name.byte(0)
+    if !(first >= 65u8 && first <= 90u8) { return false }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        let ok = (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
+        if !ok { return false }
+    }
+    let known = key_envs_for(provider.clone())
+    for candidate in known.clone() {
+        if candidate == name { return true }
+    }
+    if known.len() > 0 { return false }
+    let all = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY", "MISTRAL_API_KEY", "ZHIPU_API_KEY", "MOONSHOT_API_KEY", "TOGETHER_API_KEY"]
+    for candidate in all {
+        if candidate == name { return false }
+    }
+    name.ends_with("_API_KEY")
+}
+
+/// The API format an npm client library speaks. Unknown libraries use Chat.
+pub fn format_for_npm(npm: str) -> ApiFormat {
+    if npm == "@ai-sdk/anthropic" { return ApiFormat.Anthropic }
+    if npm == "@ai-sdk/openai" { return ApiFormat.Responses }
+    if npm == "@ai-sdk/google" { return ApiFormat.Gemini }
+    if npm == "@ai-sdk/mistral" { return ApiFormat.Mistral }
+    if npm == "@ai-sdk/amazon-bedrock" { return ApiFormat.Bedrock }
+    ApiFormat.Chat
+}
+
+/// Keeps a list address only when it is https to a public host name with no placeholders.
+pub fn trusted_address(address: str) -> Option<str> {
+    if address.contains(r"${") { return Option.None }
+    let parsed = try { std.url.parse(address.clone())? } catch { std.Malformed { .. } => return Option.None }
+    if parsed.scheme != "https" || !parsed.userinfo.is_empty() { return Option.None }
+    let rest = try { std.text.strip_prefix(address.clone(), "https://")? } catch { std.NotFound { .. } => return Option.None }
+    let slash: Option<u64> = try { Option.Some(std.text.find(rest.clone(), "/")?) } catch { std.NotFound { .. } => Option.None }
+    let authority = match slash {
+        .Some(at) => rest[0..at].clone(),
+        .None => rest.clone(),
+    }
+    if authority.is_empty() || authority.contains("@") { return Option.None }
+    let lower = lower_ascii(parsed.host.clone())
+    if lower.is_empty() || lower == "localhost" || lower.ends_with(".localhost") { return Option.None }
+    let ip: Option<std.sys.IpAddr> = try { Option.Some(std.sys.IpAddr.parse_bytes(std.bytes.of_str(lower.clone()))?) } catch { std.Malformed { .. } => Option.None }
+    match ip {
+        .Some(_) => Option.None,
+        .None => Option.Some(address.clone()),
+    }
+}
+
+/// Lowercases ASCII letters in text.
+pub fn lower_ascii(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        out.push_byte(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+    }
+    out.to_str() ?? ""
+}
+
+/// Uppercases ASCII letters in text.
+pub fn upper_ascii(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        out.push_byte(if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b })
+    }
+    out.to_str() ?? ""
+}

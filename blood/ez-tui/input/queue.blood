@@ -1,0 +1,54 @@
+/// Keyboard focus for the queue dock: pick, steer, edit or drop a queued message.
+namespace ez.tui.input
+
+/// Toggles keyboard focus on the queue dock.
+pub fn toggle_queue_focus(mut state: ez.tui.store.AppState) {
+    if state.screen != .Session { return }
+    if state.queue_focus is .Some(_) { state.queue_focus = .None; return }
+    if state.view.queued.len() == 0 { return }
+    if !state.view.input.trim().is_empty() {
+        state.toast = .Some(("the prompt is in use", .Some("send or clear what you are writing first"), true))
+        return
+    }
+    state.queue_focus = .Some(0)
+}
+
+/// Handles a key while the queue dock has focus, before typing reaches the prompt.
+pub fn handle_queue_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    if state.view.queued.len() == 0 { state.queue_focus = .None }
+    if state.screen != .Session || state.queue_focus is .None { return false }
+    if (key.mods & terminal.MOD_CTRL) != 0 || (key.mods & terminal.MOD_ALT) != 0 { return false }
+    let len: u64 = state.view.queued.len()
+    if key.code == terminal.KEY_ESCAPE { state.queue_focus = .None; return true }
+    if key.code == terminal.KEY_UP || key.code == terminal.KEY_DOWN {
+        if len == 0 { state.queue_focus = .None; return true }
+        let selected: u64 = std.num.min(match state.queue_focus { .Some(i) => i, .None => 0 }, len - 1)
+        state.queue_focus = .Some(if key.code == terminal.KEY_DOWN { std.num.min(selected + 1, len - 1) } else { selected.saturating_sub(1) })
+        return true
+    }
+    if key.code == terminal.KEY_HOME { state.queue_focus = .Some(0); return true }
+    if key.code == terminal.KEY_END { state.queue_focus = .Some(len.saturating_sub(1)); return true }
+    if key.is_char() {
+        if len > 0 {
+            let index: u64 = std.num.min(match state.queue_focus { .Some(i) => i, .None => 0 }, len - 1)
+            let ch: str = std.text.from_scalar(key.ch())
+            if ch == "s" { state.push_queued(index, .Steer) }
+            else if ch == "n" { state.push_queued(index, .SteerNow) }
+            else if ch == "e" { if state.edit_queued(index) { state.queue_focus = .None; return true } }
+            else if ch == "x" { match state.unqueue(index) { .Some(_) => {}, .None => {} } }
+            if state.view.queued.len() == 0 { state.queue_focus = .None }
+            else { state.queue_focus = .Some(std.num.min(index, state.view.queued.len() - 1)) }
+        }
+        return true
+    }
+    if key.code == terminal.KEY_DELETE {
+        if len > 0 {
+            let index: u64 = std.num.min(match state.queue_focus { .Some(i) => i, .None => 0 }, len - 1)
+            match state.unqueue(index) { .Some(_) => {}, .None => {} }
+            if state.view.queued.len() == 0 { state.queue_focus = .None }
+            else { state.queue_focus = .Some(std.num.min(index, state.view.queued.len() - 1)) }
+        }
+        return true
+    }
+    true
+}

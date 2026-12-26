@@ -1,0 +1,163 @@
+/// Thinking styles: one plain view struct and the four ways of drawing it.
+namespace ez.tui.styles
+
+/// One thinking block as a style sees it.
+@derive(std.Eq, std.Show)
+pub struct ThinkingView {
+    /// Reasoning text joined into one line.
+    pub text: str
+    /// Elapsed duration, when known.
+    pub d: Option<str>
+    /// Whether the model is still thinking.
+    pub run: bool
+    /// Whether the folded line is opened.
+    pub open: bool
+}
+
+/// Builds a thinking view and draws it with the chosen style.
+pub fn thinking_blocks_for(state: ez.tui.store.AppState, item: ez.tui.store.TranscriptItem, width: u64, ctx: DrawCtx) -> Option<Vec<ez.tui.kit.Block>> {
+    let (text, started_ms, ended_ms, open): (str, u64, Option<u64>, bool) = match item {
+        .Thinking { text, started_ms, ended_ms, open, .. } => (text.clone(), started_ms, ended_ms, open),
+        _ => return .None,
+    }
+    let end: u64 = match ended_ms { .Some(v) => v, .None => ctx.tick_ms }
+    let view: ThinkingView = ThinkingView {
+        text: text.replace("\n", " "),
+        d: if end > started_ms { .Some(ez.tui.kit.fmt_duration(end - started_ms)) } else { .None },
+        run: ended_ms is .None,
+        open,
+    }
+    let style: ez.core.ThinkingStyle = state.styles.thinking
+    if view.run || view.open {
+        .Some(draw_thinking(view, style, width, ctx, true))
+    } else {
+        .Some(draw_thinking(view, style, width, ctx, false))
+    }
+}
+
+priv fn draw_thinking(view: ThinkingView, style: ez.core.ThinkingStyle, width: u64, ctx: DrawCtx, active: bool) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    if !active {
+        if style is .Ticker { return [ticker_folded(view, width, ctx)] }
+        return [folded_line(view, width, ctx)]
+    }
+    match style {
+        .Full => {
+            let out: Vec<ez.tui.kit.Block> = [folded_line(view, width, ctx)]
+            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(view.text, thought_style(pal))]
+            for line in ez.tui.kit.wrap_segs(segs, width.saturating_sub(2), 2, pal) {
+                out.push(ez.tui.kit.plain(line.clone()))
+            }
+            out
+        },
+        .Ticker => [ticker_run(view, width, ctx)],
+        .Framed => {
+            let pal: ez.tui.theme.Palette = ctx.pal
+            let rows: Vec<ez.tui.kit.FrameRow> = Vec.new()
+            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(view.text.clone(), thought_style(pal).italic())]
+            for line in ez.tui.kit.wrap_segs(segs, width.saturating_sub(4), 0, pal) {
+                rows.push(ez.tui.kit.FrameRow { segs: line.clone(), bg: .None })
+            }
+            let right: Vec<ez.tui.kit.Seg> = match view.d {
+                .Some(d) => [ez.tui.kit.sg(d, pal.line())],
+                .None => [],
+            }
+            let sweep: Option<tui.Color> = if view.run { .Some(pal.hue_color(.Vio)) } else { .None }
+            [ez.tui.kit.Block.Frame(ez.tui.kit.FrameBlock {
+                edge: pal.edge(.Vio),
+                fill: .Some(pal.faint(.Vio)),
+                title: label(view, ctx),
+                right,
+                rows,
+                sweep,
+            })]
+        },
+        .Fading => {
+            let pal: ez.tui.theme.Palette = ctx.pal
+            let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(view.text, pal.dim())]
+            let all: Vec<Vec<ez.tui.kit.Seg>> = ez.tui.kit.wrap_segs(segs, width.saturating_sub(2), 2, pal)
+            let out: Vec<ez.tui.kit.Block> = [folded_line(view, width, ctx)]
+            if !view.run {
+                for line in all { out.push(ez.tui.kit.plain(line.clone())) }
+                return out
+            }
+            let take: u64 = std.num.min(all.len(), 3)
+            let start: u64 = all.len() - take
+            for i in 0..take {
+                let tone: u64 = 3 - take + i
+                let style: ez.tui.kit.Txt = match tone { 0 => pal.rule(), 1 => pal.line(), _ => pal.text() }
+                let restyled: Vec<ez.tui.kit.Seg> = Vec.new()
+                for item in all[start + i].view_of() { restyled.push(ez.tui.kit.sg(item.text.clone(), style)) }
+                out.push(ez.tui.kit.plain(restyled))
+            }
+            out
+        },
+    }
+}
+
+priv fn ticker_folded(view: ThinkingView, width: u64, ctx: DrawCtx) -> ez.tui.kit.Block {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let left: Vec<ez.tui.kit.Seg> = label(view, ctx)
+    let shown: str = ez.tui.kit.clip(view.text, width.saturating_sub(22))
+    left.push(ez.tui.kit.sg("  ", pal.text()))
+    left.push(ez.tui.kit.sg(shown, thought_style(pal)))
+    ez.tui.kit.plain(ez.tui.kit.lr(left, time_segs(view, pal), width, pal))
+}
+
+priv fn ticker_run(view: ThinkingView, width: u64, ctx: DrawCtx) -> ez.tui.kit.Block {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in view.text.chars() { chars.push(ch) }
+    let room: u64 = width.saturating_sub(22)
+    let k: u64 = if view.run && ctx.motion is .Full {
+        let len: u64 = chars.len()
+        std.num.min(room + ((ctx.tick_ms / 45) % (len + 20)), len)
+    } else { chars.len() }
+    let shown: str = if k > room && k >= 2 {
+        let out: str = "…"
+        for i in k - room + 1..k { out.push_scalar(chars[i]) }
+        out
+    } else {
+        let out: str = ""
+        for i in 0..k { out.push_scalar(chars[i]) }
+        out
+    }
+    let left: Vec<ez.tui.kit.Seg> = label(view, ctx)
+    left.push(ez.tui.kit.sg("  ", pal.text()))
+    left.push(ez.tui.kit.sg(shown, thought_style(pal)))
+    ez.tui.kit.plain(ez.tui.kit.lr(left, time_segs(view, pal), width, pal))
+}
+
+priv fn label(view: ThinkingView, ctx: DrawCtx) -> Vec<ez.tui.kit.Seg> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let vio: ez.tui.kit.Txt = pal.vio()
+    if view.run {
+        let spin: str = ez.tui.kit.spin_glyph(ctx.motion, ctx.tick_ms)
+        let pre: str = spin.clone()
+        pre.push(" ")
+        let out: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(pre, vio)]
+        for item in ez.tui.kit.shim("Thinking", ctx.tick_ms, ctx.motion, vio, pal) { out.push(item.clone()) }
+        return out
+    }
+    [ez.tui.kit.sg(if view.open { "▾ " } else { "▸ " }, vio), ez.tui.kit.sg("thought", vio)]
+}
+
+priv fn time_segs(view: ThinkingView, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    match view.d {
+        .Some(d) => {
+            let text: str = "  "
+            text.push(d)
+            [ez.tui.kit.sg(text, pal.line())]
+        },
+        .None => [],
+    }
+}
+
+priv fn folded_line(view: ThinkingView, width: u64, ctx: DrawCtx) -> ez.tui.kit.Block {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    ez.tui.kit.plain(ez.tui.kit.lr(label(view, ctx), time_segs(view, pal), width, pal))
+}
+
+priv fn thought_style(pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    pal.dim().italic()
+}

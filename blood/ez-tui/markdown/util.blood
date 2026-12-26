@@ -1,0 +1,19 @@
+/// Access to code blocks inside a reply.
+namespace ez.tui.markdown
+
+/// The text of the nth block of code in a reply.
+pub fn nth_code(text: str, index: u64) -> Option<str> {
+    let seen: u64 = 0
+    for block in parse(text) {
+        match block {
+            .Code { lines, .. } => {
+                if seen == index {
+                    return .Some(std.text.join(lines, "\n"))
+                }
+                seen += 1
+            },
+            _ => {},
+        }
+    }
+    .None
+}

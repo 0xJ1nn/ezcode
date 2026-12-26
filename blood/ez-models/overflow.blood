@@ -1,0 +1,54 @@
+/// Tells a conversation that is too long for the model from other failures.
+namespace ez.models
+
+/// What providers say about a conversation that is too long, in lower case.
+priv const TOO_LONG: [str; 26] = [
+    "prompt is too long",
+    "prompt too long",
+    "prompt exceeds max length",
+    "request_too_large",
+    "(http 413)",
+    "decoded body exceeds",
+    "input is too long for requested model",
+    "exceeds the context window",
+    "maximum context length",
+    "context window exceeded",
+    "input token count",
+    "maximum prompt length is",
+    "reduce the length of the messages",
+    "maximum allowed input length",
+    "longer than the model's context length",
+    "prompt token count of",
+    "available context size",
+    "greater than the context length",
+    "context window exceeds limit",
+    "exceeded model token limit",
+    "the configured context size is",
+    "context_window_exceeded",
+    "range of input length should be",
+    "context_length_exceeded",
+    "context length exceeded",
+    "too many tokens",
+]
+
+/// What a provider that is only busy says, sometimes with the same words.
+priv const BUSY: [str; 4] = ["rate limit", "too many requests", "throttl", "service unavailable"]
+
+/// Whether a request failed because the conversation is longer than the model can read.
+pub fn is_too_long(message: str) -> bool {
+    let lower = ""
+    for c: u32 in message.chars() { lower.push(std.text.from_scalar(char_lower(c))) }
+    let says = false
+    for phrase in TOO_LONG {
+        if lower.contains(phrase) { says = true }
+    }
+    let busy = false
+    for phrase in BUSY {
+        if lower.contains(phrase) { busy = true }
+    }
+    says && !busy
+}
+
+priv fn char_lower(c: u32) -> u32 {
+    if c >= 65u32 && c <= 90u32 { c + 32u32 } else { c }
+}

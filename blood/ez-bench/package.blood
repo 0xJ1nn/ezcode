@@ -1,0 +1,15 @@
+/// Speed targets and comparisons.
+Package {
+    name: "ez.bench"
+    version: "0.1.0"
+    entry: "ez.bench.main"
+    caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    test_caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "ez.protocol", caps: [] }
+        Dep { name: "ez.models", caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "pty", source: .Blood, caps: [], allow_ffi: true }
+    ]
+}

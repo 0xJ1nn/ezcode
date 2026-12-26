@@ -1,0 +1,154 @@
+/// Wire contract tests: every event matches the Rust protocol's JSON shape.
+namespace ez.protocol.tests
+
+fn object(text: str) -> std.json.Value fails { std.json.Bad } {
+    std.json.decode<std.json.Value>(text)?
+}
+
+fn encoded(e: ez.protocol.Event) -> str {
+    std.json.encode(e)
+}
+
+fn round_trip(e: ez.protocol.Event) fails { std.json.Bad, ez.protocol.ParseError } {
+    let text = encoded(e)
+    let back = ez.protocol.parse_event(text)?
+    assert back == e
+}
+
+fn model() -> ez.protocol.ModelId {
+    ez.protocol.ModelId { provider: "openai", id: "gpt-5" }
+}
+
+fn usage() -> ez.protocol.TokenUsage {
+    ez.protocol.TokenUsage {
+        input_tokens: 10,
+        output_tokens: 4,
+        cache_read_tokens: 2,
+        cache_write_tokens: 1,
+    }
+}
+
+test "every event round-trips and carries its Rust wire tag" {
+    let cases: Vec<(ez.protocol.Event, str)> = [
+        (ez.protocol.Event.SessionStarted {
+            session_id: "s-1", cwd: "/work", model: model(), at: "2026-12-19T10:00:00Z",
+        }, "session.started"),
+        (ez.protocol.Event.MessageUser {
+            session_id: "s-1", message_id: "m-1", text: "hi", images: [],
+        }, "message.user"),
+        (ez.protocol.Event.ThinkingDelta {
+            session_id: "s-1", message_id: "m-2", text: "hmm",
+        }, "thinking.delta"),
+        (ez.protocol.Event.MessageDelta {
+            session_id: "s-1", message_id: "m-2", text: "hello",
+        }, "message.delta"),
+        (ez.protocol.Event.MessageDone {
+            session_id: "s-1", message_id: "m-2", usage: usage(), truncated: false,
+        }, "message.done"),
+        (ez.protocol.Event.ReplyKept {
+            session_id: "s-1", message_id: "m-2", model: model(), reply: object(r#"{"id":"r"}"#)?,
+        }, "reply.kept"),
+        (ez.protocol.Event.Status {
+            session_id: "s-1", member: "lead", state: .Thinking,
+        }, "status"),
+        (ez.protocol.Event.ToolCall {
+            session_id: "s-1", call_id: "c-1", name: "read", input: object(r#"{"path":"a"}"#)?,
+        }, "tool.call"),
+        (ez.protocol.Event.ToolResultEvent {
+            session_id: "s-1", call_id: "c-1", result: .Ok { output: object(r#""ok""#)? },
+        }, "tool.result"),
+        (ez.protocol.Event.SessionError {
+            session_id: "s-1", message: "locked", retryable: true, retry_after_ms: .Some(250),
+        }, "session.error"),
+        (ez.protocol.Event.SessionRetrying {
+            session_id: "s-1", message: "timeout", attempt: 1, wait_ms: 500,
+        }, "session.retrying"),
+        (ez.protocol.Event.TurnStopped { session_id: "s-1" }, "turn.stopped"),
+        (ez.protocol.Event.SessionRewound {
+            session_id: "s-1", turn: 2, message_id: "m-3", restored: ["a.rs"], kept: [],
+        }, "session.rewound"),
+        (ez.protocol.Event.SessionCompacted {
+            session_id: "s-1", summary: "done", kept: 3, prompt: .Some("last"), prompt_images: [],
+        }, "session.compacted"),
+        (ez.protocol.Event.ModelSwitched {
+            session_id: "s-1", model: model(),
+        }, "model.switched"),
+        (ez.protocol.Event.FilesChanged {
+            session_id: "s-1",
+            files: [ez.protocol.ChangedFile { path: "a.rs", kind: .Modified, added: 2, removed: 1 }],
+        }, "files.changed"),
+    ]
+    for case in cases {
+        let (event, tag) = case
+        let text = encoded(event)
+        let plain = "\"type\":\"${tag}\""
+        let spaced = "\"type\": \"${tag}\""
+        assert text.contains(plain) || text.contains(spaced)
+        round_trip(event)?
+    }
+}
+
+test "omitted optional fields stay off the wire like serde's skip_serializing_if" {
+    let event = ez.protocol.Event.MessageUser {
+        session_id: "s-1", message_id: "m-1", text: "hi", images: [],
+    }
+    assert !encoded(event).contains("images")
+    let compacted = ez.protocol.Event.SessionCompacted {
+        session_id: "s-1", summary: "done", kept: 0, prompt: .None, prompt_images: [],
+    }
+    assert !encoded(compacted).contains("prompt")
+    let err = ez.protocol.Event.SessionError {
+        session_id: "s-1", message: "no", retryable: false, retry_after_ms: .None,
+    }
+    assert !encoded(err).contains("retry_after_ms")
+}
+
+test "the protocol decodes Rust's exact JSON lines" {
+    let line = r#"{"type":"message.delta","session_id":"s-1","message_id":"m-1","text":"Add"}"#
+    let event = ez.protocol.parse_event(line)?
+    assert event == ez.protocol.Event.MessageDelta {
+        session_id: "s-1", message_id: "m-1", text: "Add",
+    }
+    let tool = r#"{"type":"tool.result","session_id":"s-1","call_id":"c-1","result":{"type":"ok","output":"the file"}}"#
+    assert ez.protocol.parse_event(tool)? == ez.protocol.Event.ToolResultEvent {
+        session_id: "s-1", call_id: "c-1",
+        result: .Ok { output: object(r#""the file""#)? },
+    }
+}
+
+test "images use their media type wire names" {
+    let image = ez.protocol.Image { media_type: .Png, data: "AAAA" }
+    assert std.json.encode(image) == r#"{"media_type":"image/png","data":"AAAA"}"#
+    assert ez.protocol.ImageType.Png.name() == "png"
+    assert ez.protocol.ImageType.Jpeg.name() == "jpeg"
+    assert ez.protocol.ImageType.Gif.name() == "gif"
+    assert ez.protocol.ImageType.Webp.name() == "webp"
+}
+
+test "unknown tags and fields are refused" {
+    let unknown_tag = try {
+        let _ = ez.protocol.parse_event(r#"{"type":"session.finished","session_id":"s-1"}"#)?
+        false
+    } catch { ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => true }
+    assert unknown_tag
+    let unknown_field = try {
+        let _ = ez.protocol.parse_event(r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":"hi","extra":true}"#)?
+        false
+    } catch { ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => true }
+    assert unknown_field
+    let missing = try {
+        let _ = ez.protocol.parse_event(r#"{"type":"message.user","session_id":"s-1"}"#)?
+        false
+    } catch { ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => true }
+    assert missing
+    let bad_json = try {
+        let _ = ez.protocol.parse_event(r#"{"type":"message.user","#)?
+        false
+    } catch { ez.protocol.ParseError.Syntax { .. } | ez.protocol.ParseError.Event { .. } => true }
+    assert bad_json
+}
+
+test "session_id is the session on every variant" {
+    let event = ez.protocol.Event.TurnStopped { session_id: "s-9" }
+    assert ez.protocol.Event.session_id(event) == "s-9"
+}

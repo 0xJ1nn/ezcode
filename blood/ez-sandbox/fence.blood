@@ -1,0 +1,62 @@
+/// The fence around a command: what it can write, what it can read and what it can reach.
+namespace ez.sandbox
+
+/// What a command inside the sandbox may touch.
+@derive(std.Eq)
+pub struct Fence {
+    /// The project's folder. Commands may change it, except for what other programs run later.
+    pub root: str,
+    /// The user's home folder. The places in it that hold keys cannot be read.
+    pub home: str,
+    /// Folders that can be read although they lie in a place with keys, such as the user's skills.
+    pub readable: Vec<str> = [],
+    /// Folders for temporary files, which commands may change too.
+    pub temporary: Vec<str> = [],
+    /// Files of the project a rule keeps closed, as patterns from its root. `*` stands for anything.
+    pub closed: Vec<str> = [],
+    /// A port on this computer that leads to the network. Without one there is no network.
+    pub proxy: Option<u16> = Option.None,
+}
+
+/// A command ready to start inside the sandbox.
+@derive(std.Eq)
+pub struct Fenced {
+    /// The program to start.
+    pub program: str,
+    /// Its arguments, the command among them.
+    pub args: Vec<str>,
+    /// Variables to set for it.
+    pub env: Vec<(str, str)>,
+}
+
+/// The folders this system and its programs keep temporary files in.
+pub fn temporary_folders() -> Vec<str> needs { std.sys.Env } {
+    let folders: Vec<str> = Vec.new()
+    match std.sys.Env.var("TMPDIR") {
+        .Some(dir) => if !dir.is_empty() { folders.push(dir) },
+        .None => folders.push("/tmp"),
+    }
+    folders.push("/tmp")
+    folders
+}
+
+/// Whether this computer can fence a command. It is tried with a command that does nothing.
+pub fn is_available() -> bool needs { std.sys.Process } {
+    if std.os.target() is .MacOs {
+        macos_works()
+    } else {
+        false
+    }
+}
+
+/// The same command, inside the sandbox. `None` where there is none, so nothing runs unfenced by mistake.
+pub fn Fence.wrap(f: Fence, program: str, args: Vec<str>) -> Option<Fenced> needs { std.sys.Fs, std.sys.Env } {
+    if std.os.target() is .MacOs {
+        let fenced = macos_wrap(f, program, args)
+        let extra = environment(f.home, f.proxy)
+        for pair in extra { fenced.env.push(pair.clone()) }
+        Option.Some(fenced)
+    } else {
+        Option.None
+    }
+}

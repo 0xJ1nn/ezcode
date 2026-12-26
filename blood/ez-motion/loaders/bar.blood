@@ -1,0 +1,37 @@
+/// The progress bar loader ported from the brand loader library.
+namespace ez.motion.loaders.bar
+
+priv const LOOP_MS: f64 = 4200.0
+priv const BAR_WIDTH: u64 = 22
+
+/// Renders the looping progress bar frame at timestamp `t_ms`.
+pub fn frame(t_ms: u64, width: u16, height: u16) -> ez.motion.Frame {
+    let f: ez.motion.Frame = ez.motion.Frame.blank(width, height)
+    if height == 0 || width == 0 {
+        return f
+    }
+    f.put_str(0, 0, "applying 6 changes", .Ink)
+    if height < 3 {
+        return f
+    }
+    let v: f64 = (std.f64.rem_euclid(t_ms.to_f64(), LOOP_MS) / (LOOP_MS * 0.85)).min(1.0)
+    let filled: u64 = (v * BAR_WIDTH.to_f64()).round().to_u64()
+    let pct: u64 = (v * 100.0).round().to_u64()
+    let x: u64 = 0
+    f.set(x, 2, '[', .Ink)
+    x += 1
+    for i in 0..filled {
+        let tone: ez.motion.Tone = if i + 1 == filled { .Accent } else { .Ink }
+        f.set(x, 2, '#', tone)
+        x += 1
+    }
+    for _ in filled..BAR_WIDTH {
+        f.set(x, 2, '·', .Dim)
+        x += 1
+    }
+    let suffix: str = "] "
+    suffix.push_u64_pad_start(pct, 3, std.text.Char(' '))
+    suffix.push_byte('%')
+    f.put_str(x, 2, suffix, .Ink)
+    f
+}

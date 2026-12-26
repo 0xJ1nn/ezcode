@@ -1,0 +1,244 @@
+/// Cursor-aware prompt input buffer editing, paste folding and history recall helpers.
+namespace ez.tui.store
+
+/// Counts Unicode scalars.
+priv fn char_count(text: str) -> u64 {
+    let n: u64 = 0
+    for _: u32 in text.chars() { n += 1 }
+    n
+}
+
+/// Converts a character offset into a UTF-8 byte index clamped to `s.len()`.
+pub fn char_to_byte(s: str, char_idx: u64) -> u64 {
+    let seen: u64 = 0
+    let off: u64 = 0
+    for ch: u32 in s.chars() {
+        if seen >= char_idx { return off }
+        off += std.text.from_scalar(ch).len()
+        seen += 1
+    }
+    s.len()
+}
+
+priv fn chars_vec(text: str) -> Vec<u32> {
+    let out: Vec<u32> = Vec.new()
+    for ch: u32 in text.chars() { out.push(ch) }
+    out
+}
+
+/// Puts back what was being written, folded like a paste when it is long.
+pub fn SessionView.write_draft(mut v: SessionView, text: str) {
+    if ez.tui.prompt.paste.folds(text.clone()) {
+        match ez.tui.prompt.paste.allocate(v.pastes.view_of()) {
+            .Some(token) => {
+                v.input = ""
+                v.input.push_scalar(token)
+                v.input_kept = v.input.clone()
+                v.input_cursor = ez.tui.kit.count_chars(v.input.clone())
+                v.pastes.push(ez.tui.prompt.paste.PasteTag { token, text: text.clone() })
+                return
+            },
+            .None => {},
+        }
+    }
+    v.input = text.clone()
+    v.input_kept = v.input.clone()
+    v.input_cursor = ez.tui.kit.count_chars(v.input.clone())
+}
+
+/// Inserts text at `input_cursor` and advances the cursor.
+pub fn AppState.insert_input(mut s: AppState, text: str) {
+    let byte_idx: u64 = char_to_byte(s.view.input.clone(), s.view.input_cursor)
+    let head: str = s.view.input[0..byte_idx].clone()
+    let tail: str = s.view.input[byte_idx..s.view.input.len()].clone()
+    head.push(text.clone())
+    head.push(tail)
+    s.view.input = head
+    s.view.input_cursor += char_count(text)
+    s.end_recall()
+    s.reset_slash_ui()
+}
+
+/// Inserts a pasted text, folding long or tall pastes into a single-character tag.
+pub fn AppState.insert_paste(mut s: AppState, text: str) {
+    if !ez.tui.prompt.paste.folds(text.clone()) {
+        s.insert_input(text)
+        return
+    }
+    match ez.tui.prompt.paste.allocate(s.view.pastes.view_of()) {
+        .None => s.insert_input(text),
+        .Some(token) => {
+            s.view.pastes.push(ez.tui.prompt.paste.PasteTag { token, text: text.clone() })
+            s.insert_input(std.text.from_scalar(token))
+        },
+    }
+}
+
+/// Expands folded paste tags back into their full text.
+pub fn AppState.expand_input(s: AppState) -> str {
+    ez.tui.prompt.paste.open(s.view.input.clone(), s.view.pastes.view_of())
+}
+
+/// Removes the character immediately before `input_cursor`.
+pub fn AppState.backspace_input(mut s: AppState) {
+    if s.view.input_cursor == 0 { return }
+    let end: u64 = char_to_byte(s.view.input.clone(), s.view.input_cursor)
+    let start: u64 = char_to_byte(s.view.input.clone(), s.view.input_cursor - 1)
+    let removed: str = s.view.input[start..end].clone()
+    let head: str = s.view.input[0..start].clone()
+    let tail: str = s.view.input[end..s.view.input.len()].clone()
+    head.push(tail)
+    s.view.input = head
+    s.view.input_cursor -= 1
+    s.forget_pastes(removed)
+    s.end_recall()
+    s.reset_slash_ui()
+}
+
+/// Removes the character at `input_cursor`.
+pub fn AppState.delete_input(mut s: AppState) {
+    let len: u64 = ez.tui.kit.count_chars(s.view.input.clone())
+    if s.view.input_cursor >= len { return }
+    let start: u64 = char_to_byte(s.view.input.clone(), s.view.input_cursor)
+    let end: u64 = char_to_byte(s.view.input.clone(), s.view.input_cursor + 1)
+    let removed: str = s.view.input[start..end].clone()
+    let head: str = s.view.input[0..start].clone()
+    let tail: str = s.view.input[end..s.view.input.len()].clone()
+    head.push(tail)
+    s.view.input = head
+    s.forget_pastes(removed)
+    s.end_recall()
+    s.reset_slash_ui()
+}
+
+/// Deletes the word immediately before `input_cursor`.
+pub fn AppState.delete_word_back(mut s: AppState) {
+    let chars: Vec<u32> = chars_vec(s.view.input.clone())
+    let at: u64 = std.num.min(s.view.input_cursor, chars.len())
+    let cur: u64 = word_start(chars.view_of(), at)
+    if cur == at { return }
+    let start: u64 = char_to_byte(s.view.input.clone(), cur)
+    let end: u64 = char_to_byte(s.view.input.clone(), s.view.input_cursor)
+    let removed: str = s.view.input[start..end].clone()
+    let head: str = s.view.input[0..start].clone()
+    let tail: str = s.view.input[end..s.view.input.len()].clone()
+    head.push(tail)
+    s.view.input = head
+    s.view.input_cursor = cur
+    s.forget_pastes(removed)
+    s.end_recall()
+    s.reset_slash_ui()
+}
+
+/// Clears `input`, paste tags and resets `input_cursor` to zero.
+pub fn AppState.clear_input(mut s: AppState) {
+    s.view.input = ""
+    s.view.input_cursor = 0
+    s.view.pastes = []
+    s.end_recall()
+    s.reset_slash_ui()
+}
+
+/// Moves `input_cursor` to the previous character boundary.
+pub fn AppState.cursor_left(mut s: AppState) {
+    s.view.input_cursor = std.u64.saturating_sub(s.view.input_cursor, 1)
+}
+
+/// Moves `input_cursor` to the next character boundary.
+pub fn AppState.cursor_right(mut s: AppState) {
+    let len: u64 = ez.tui.kit.count_chars(s.view.input.clone())
+    s.view.input_cursor = std.num.min(s.view.input_cursor + 1, len)
+}
+
+/// Recalls the previous entry in `input_history` on `Up`.
+pub fn AppState.history_prev(mut s: AppState) {
+    if s.input_history.len() == 0 { return }
+    let next: u64 = match s.view.history_idx {
+        .None => {
+            s.view.history_draft = .Some((s.view.input.clone(), s.view.pastes.clone()))
+            s.input_history.len() - 1
+        },
+        .Some(idx) => std.u64.saturating_sub(idx, 1),
+    }
+    s.view.history_idx = .Some(next)
+    s.replace_with_history(next)
+}
+
+/// Advances forward in `input_history` on `Down`, giving the draft back past the latest entry.
+pub fn AppState.history_next(mut s: AppState) {
+    let idx: u64 = match s.view.history_idx { .Some(i) => i, .None => return }
+    if idx + 1 >= s.input_history.len() {
+        let draft: (str, Vec<ez.tui.prompt.paste.PasteTag>) = match s.view.history_draft.clone() {
+            .Some(pair) => pair,
+            .None => ("", []),
+        }
+        s.view.history_draft = .None
+        s.view.input = draft.0
+        s.view.pastes = draft.1
+        s.view.input_cursor = ez.tui.kit.count_chars(s.view.input.clone())
+        s.view.history_idx = .None
+        s.reset_slash_ui()
+    } else {
+        let next: u64 = idx + 1
+        s.view.history_idx = .Some(next)
+        s.replace_with_history(next)
+    }
+}
+
+/// Opens a folded paste token in place and drops its tag.
+pub fn AppState.open_paste(mut s: AppState, token: u32) {
+    let found = ez.tui.prompt.paste.unfold(s.view.input.clone(), s.view.input_cursor, s.view.pastes.view_of(), token)
+    if found.0 == s.view.input { return }
+    s.view.input = found.0
+    s.view.input_cursor = found.1
+    let kept: Vec<ez.tui.prompt.paste.PasteTag> = Vec.new()
+    for tag in s.view.pastes.view_of() { if tag.token != token { kept.push(tag.clone()) } }
+    s.view.pastes = kept
+    s.end_recall()
+    s.reset_slash_ui()
+}
+
+/// What was recalled from the history is now the user's own text.
+pub fn AppState.end_recall(mut s: AppState) {
+    s.view.history_idx = .None
+    s.view.history_draft = .None
+}
+
+fn AppState.replace_with_history(mut s: AppState, idx: u64) {
+    if idx >= s.input_history.len() { return }
+    let text: str = s.input_history[idx].clone()
+    s.view.input = text
+    s.view.input_cursor = ez.tui.kit.count_chars(s.view.input.clone())
+    s.view.pastes = []
+    s.reset_slash_ui()
+}
+
+fn AppState.forget_pastes(mut s: AppState, removed: str) {
+    let kept: Vec<ez.tui.prompt.paste.PasteTag> = Vec.new()
+    for tag in s.view.pastes.view_of() {
+        let found: bool = false
+        for ch: u32 in removed.chars() { if ch == tag.token { found = true; break } }
+        if !found { kept.push(tag.clone()) }
+    }
+    s.view.pastes = kept
+}
+
+fn AppState.reset_slash_ui(mut s: AppState) {
+    s.view.slash_pick = 0
+    s.view.slash_closed = false
+}
+
+/// Deletes the last word of `text`, with no cursor in the field.
+pub fn delete_last_word(text: str) -> str {
+    let chars: Vec<u32> = chars_vec(text)
+    let start: u64 = word_start(chars.view_of(), chars.len())
+    let byte: u64 = char_to_byte(text.clone(), start)
+    text[0..byte].clone()
+}
+
+priv fn word_start(chars: [u32], end: u64) -> u64 {
+    let cur: u64 = end
+    while cur > 0 && std.text.is_whitespace(std.text.Char(chars[cur - 1])) { cur -= 1 }
+    while cur > 0 && !std.text.is_whitespace(std.text.Char(chars[cur - 1])) { cur -= 1 }
+    cur
+}

@@ -1,0 +1,69 @@
+/// Shared text measurement, clipping and formatting helpers.
+namespace ez.tui.kit
+
+/// Clips text to `n` characters, adding an ellipsis when it does not fit.
+pub fn clip(text: str, n: u64) -> str {
+    let count: u64 = 0
+    for _ in text.chars() { count += 1 }
+    if count <= n { return text.clone() }
+    if n < 2 { return "" }
+    let out: str = std.text.with_capacity(n * 4)
+    let at: u64 = 0
+    for ch in text.chars() {
+        if at >= n - 1 { break }
+        out.push_scalar(ch)
+        at += 1
+    }
+    out.push_scalar('…')
+    out
+}
+
+/// Pads or truncates text to exactly `n` characters.
+pub fn pad(text: str, n: u64) -> str {
+    let count: u64 = 0
+    for _ in text.chars() { count += 1 }
+    if count >= n {
+        let out: str = std.text.with_capacity(n * 4)
+        let at: u64 = 0
+        for ch in text.chars() {
+            if at >= n { break }
+            out.push_scalar(ch)
+            at += 1
+        }
+        return out
+    }
+    let out: str = text.clone()
+    for _ in count..n { out.push_byte(' ') }
+    out
+}
+
+/// Formats a token count with a `k` suffix from 1000 up.
+pub fn fmt_short(n: u64) -> str {
+    if n < 1_000 { return "${n}" }
+    if n < 999_950 {
+        let raw: str = std.text.fmt_f64_fixed(n.to_f64() / 1_000.0, 1)
+        let tagged: str = "${raw}k"
+        return tagged.replace(".0k", "k")
+    }
+    let raw: str = std.text.fmt_f64_fixed(n.to_f64() / 1_000_000.0, 1)
+    let tagged: str = "${raw}M"
+    tagged.replace(".0M", "M")
+}
+
+/// How long something took, short enough for one column.
+pub fn fmt_duration(ms: u64) -> str {
+    if ms < 10_000 {
+        let raw: str = std.text.fmt_f64_fixed(ms.to_f64() / 1000.0, 1)
+        return "${raw}s"
+    }
+    let seconds: u64 = (ms.to_f64() / 1000.0).round().to_u64()
+    if seconds < 60 { return "${seconds}s" }
+    "${seconds / 60}m ${seconds % 60}s"
+}
+
+/// A share in percent. Something is never "0%".
+pub fn fmt_percent(share: f64) -> str {
+    let whole: u64 = (share * 100.0).round().to_u64()
+    if whole == 0 { return "<1%" }
+    "${whole}%"
+}

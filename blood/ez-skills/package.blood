@@ -1,0 +1,11 @@
+/// SKILL.md discovery and loading.
+Package {
+    name: "ez.skills"
+    version: "0.1.0"
+    caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    test_caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    deps: [
+        Dep { name: "ez.protocol", caps: [] }
+        Dep { name: "ez.tools", caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler], allow_ffi: true }
+    ]
+}

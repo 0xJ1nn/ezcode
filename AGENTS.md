@@ -2,7 +2,7 @@
 
 Rules for anyone changing this repository: people and coding tools alike, whatever the model or harness. Read this file first, then the `AGENTS.md` of the crate you are working in. Nothing else is required reading.
 
-ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open like opencode, runs a crew. It is one Cargo workspace built into the `ez` binary, terminal first, then a desktop app (mobile is on hold).
+ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open like opencode, runs a crew. It is one Cargo workspace built into the `ez` binary, terminal first, then a desktop app (mobile is on hold). An experimental port in Blood lives in `blood/`; the Rust build is the stable one.
 
 ## Where to look
 
@@ -21,6 +21,7 @@ ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open li
 | The terminal UI | `crates/ez-tui/AGENTS.md` | `crates/ez-tui/` |
 | The `ez` command, flags, print and JSON modes | `crates/ez/AGENTS.md` | `crates/ez/` |
 | The local HTTP and WebSocket API | `crates/ez-server/AGENTS.md` | `crates/ez-server/` |
+| The experimental Blood build | `blood/AGENTS.md` | `blood/` |
 | The landing page | this file | `site/` |
 | CI, templates, repo checks | ask a maintainer first | `.github/`, `scripts/` |
 
@@ -161,6 +162,7 @@ A red check is never fixed by weakening the check. Fix the code, or ask.
 .cargo/       Cargo configuration
 .github/      CI, issue and PR templates, CODEOWNERS
 assets/       logo, icon and README images
+blood/        the experimental Blood port, one package per crate
 crates/       the Cargo workspace, one crate per job, and xtask
 demos/        VHS tapes and the GIFs recorded from them
 docs/         architecture, roadmap, task cards

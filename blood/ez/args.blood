@@ -1,0 +1,115 @@
+/// Command-line argument parsing for the `ez` binary.
+namespace ez.args
+
+/// Permission mode override accepted on the command line.
+@derive(Copy, std.Eq, std.Show)
+pub enum PermissionMode { Ask, Build, Auto, Bypass }
+
+/// Colour look override accepted on the command line.
+@derive(Copy, std.Eq, std.Show)
+pub enum Look { Void, Paper, Mono, Term16 }
+
+/// Loader motion override accepted on the command line.
+@derive(Copy, std.Eq, std.Show)
+pub enum Motion { Full, Calm, Off }
+
+/// Adaptive layout override accepted on the command line.
+@derive(Copy, std.Eq, std.Show)
+pub enum LayoutMode { Auto, Compact, Wide }
+
+/// Thinking effort override accepted on the command line.
+@derive(Copy, std.Eq, std.Show)
+pub enum Effort { Off, Low, Medium, High, Xhigh, Max }
+
+/// Every effort level, from the least to the most.
+pub const EFFORTS: [Effort; 6] = [.Off, .Low, .Medium, .High, .Xhigh, .Max]
+
+/// The name providers, the config and the command line use.
+pub fn Effort.name(e: Effort) -> str {
+    match e {
+        .Off => "off",
+        .Low => "low",
+        .Medium => "medium",
+        .High => "high",
+        .Xhigh => "xhigh",
+        .Max => "max",
+    }
+}
+
+/// Reads an effort level by its name.
+pub fn Effort.from_name(name: str) -> Option<Effort> {
+    for effort in EFFORTS {
+        if effort.name() == name { return .Some(effort) }
+    }
+    .None
+}
+
+/// Top-level command chosen by the user on the command line.
+@derive(std.Eq, std.Show)
+pub enum CliAction {
+    /// Launch the full-screen terminal UI (default when no subcommand or prompt flag is passed).
+    Tui,
+    /// Print `ez <version>` and exit 0.
+    Version,
+    /// Print help text and exit 0.
+    Help(str),
+    /// Run a single prompt headlessly and print the reply text.
+    Print(str),
+    /// Run a single prompt headlessly and stream JSONL `ez-protocol` events.
+    Json(str),
+    /// Run terminal and environment diagnostics.
+    Doctor,
+    /// Install the newest release.
+    Update,
+    /// Launch the guided setup UI.
+    Setup,
+    /// Bring the slash commands of other coding tools over.
+    Import { dry_run: bool },
+    /// Print the generated JSON Schema for `config.jsonc`.
+    Schema,
+    /// See to the background server.
+    Server(ServerAction),
+}
+
+/// What to do about the background server.
+@derive(Copy, std.Eq, std.Show)
+pub enum ServerAction { Status, Stop, Run }
+
+/// Why the arguments could not be parsed.
+@derive(std.Eq, std.Show)
+pub enum ParseError {
+    /// The argument line is not valid.
+    Message { text: str },
+}
+
+/// Parsed CLI options and chosen action.
+@derive(std.Eq, std.Show)
+pub struct CliArgs {
+    /// Selected action.
+    pub action: CliAction = .Tui,
+    /// Optional `provider/model` override, or a bare model id.
+    pub model: Option<str> = .None,
+    /// Optional address override for this run's model provider.
+    pub base_url: Option<str> = .None,
+    /// Optional environment variable name for this run's model provider key.
+    pub key_env: Option<str> = .None,
+    /// Optional permission mode override.
+    pub mode: Option<PermissionMode> = .None,
+    /// Optional override of how hard the model thinks.
+    pub effort: Option<Effort> = .None,
+    /// Optional layout override.
+    pub layout: Option<LayoutMode> = .None,
+    /// Optional look override.
+    pub look: Option<Look> = .None,
+    /// Optional motion override.
+    pub motion: Option<Motion> = .None,
+    /// Disable terminal mouse capture.
+    pub no_mouse: bool = false,
+    /// Allow trusted actions once during headless `-p` / `--json` runs, and import without a question.
+    pub yes: bool = false,
+    /// Optional session id to resume.
+    pub resume: Option<str> = .None,
+    /// Do not save the headless session log.
+    pub no_session: bool = false,
+}
+

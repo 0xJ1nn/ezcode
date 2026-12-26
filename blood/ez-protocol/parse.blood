@@ -1,0 +1,40 @@
+/// Reading one event from JSON, with the failure path in the error.
+namespace ez.protocol
+
+/// Why a piece of JSON is not an event.
+@derive(std.Eq, std.Show)
+pub enum ParseError {
+    /// The text is not JSON, so no event could be read; the byte offset says where it stopped.
+    Syntax {
+        /// The byte offset the parser stopped on.
+        at: u64,
+        /// What the parser reported.
+        message: str,
+    },
+    /// The JSON is well formed but is not an event, or an event field is wrong.
+    Event {
+        /// The event tag being read, or `type` when that tag itself is missing or not text.
+        path: str,
+        /// What the reader reported about that event.
+        message: str,
+    },
+}
+
+@derive(std.Json)
+priv struct Tagged {
+    @std.Json(rename: "type")
+    kind: str,
+}
+
+/// Reads one event from JSON, naming the event and field that failed.
+pub fn parse_event(json: str) -> Event fails { ParseError } {
+    try { std.json.decode<std.json.Value>(json)? } catch {
+        std.json.Bad { at, expected, found, .. } =>
+            fail ParseError.Syntax { at, message: "expected ${expected}, found ${found} at byte ${at}" },
+    }
+    let path = try { std.json.decode<Tagged>(json)?.kind.clone() } catch { std.json.Bad { .. } => "type" }
+    try { std.json.decode<Event>(json)? } catch {
+        std.json.Bad { at, expected, found, .. } =>
+            fail ParseError.Event { path, message: "expected ${expected}, found ${found} at byte ${at}" },
+    }
+}

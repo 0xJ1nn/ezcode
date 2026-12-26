@@ -1,0 +1,158 @@
+/// Where a tool may reach: paths inside the project, and the text files there.
+namespace ez.tools
+
+/// The largest file a tool opens, in bytes.
+priv const PROJECT_MAX_BYTES: u64 = 10 * 1024 * 1024
+/// The prefix a NUL byte marks as a binary file.
+const BINARY_SNIFF: u64 = 8 * 1024
+
+/// Fails once the user has stopped the turn.
+pub fn check_cancelled(ctx: Context) -> () fails { ToolError } {
+    if ctx.cancelled { fail ToolError { message: CANCELLED } }
+}
+
+/// The project directory with its links resolved, which every path is compared to.
+pub fn root(ctx: Context) -> str needs { std.sys.Fs } fails { ToolError } {
+    try { std.sys.Fs.resolve(ctx.cwd)? } catch {
+        std.sys.IoError { kind, path: _ } => fail ToolError { message: "cannot resolve the project directory ${ctx.cwd}: $kind" },
+    }
+}
+
+/// Whether a resolved path stays inside the project root.
+fn within(base: str, path: str) -> bool {
+    if path == base { return true }
+    if !path.starts_with(base) { return false }
+    if base.ends_with("/") { return true }
+    path.len() > base.len() && path.byte(base.len()) == '/'
+}
+
+fn join(base: str, path: str) -> str {
+    if path.starts_with("/") { path.clone() } else if base.is_empty() { path.clone() } else { std.path.join(base, path) }
+}
+
+fn outside(path: str, base: str) -> ToolError {
+    ToolError { message: "${path} is outside the project directory $base" }
+}
+
+/// Resolves a path that exists, refusing one that leaves the project through `..` or a link.
+pub fn existing(ctx: Context, path: str) -> str needs { std.sys.Fs } fails { ToolError } {
+    let base = root(ctx)?
+    let found: str = try { std.sys.Fs.resolve(join(base.clone(), path.clone()))? } catch {
+        std.sys.IoError { kind, path: _ } => fail ToolError { message: "cannot read ${path}: $kind" },
+    }
+    if !within(base.clone(), found.clone()) { fail outside(path, base) }
+    found
+}
+
+/// Resolves a path to write, whose last parts may not exist yet, under the same rule.
+pub fn writable(ctx: Context, path: str) -> str needs { std.sys.Fs } fails { ToolError } {
+    let base = root(ctx)?
+    let known = join(base.clone(), path.clone())
+    let missing: Vec<str> = Vec.new()
+    let resolved = loop {
+        let outcome: Option<str> = try { Option.Some(std.sys.Fs.resolve(known.clone())?) } catch {
+            std.sys.IoError { kind, path: _ } => if kind is std.sys.IoKind.NotFound { Option.None } else {
+                fail ToolError { message: "cannot write ${path}: $kind" }
+            },
+        }
+        match outcome {
+            .Some(found) => break found,
+            .None => {
+                let link_exists = try { std.sys.Fs.exists(known.clone())? } catch { std.sys.IoError { .. } => false }
+                if link_exists {
+                    fail ToolError { message: "${path} goes through a link whose target does not exist" }
+                }
+                let slash = try { std.text.rfind(known.clone(), "/")? } catch {
+                    std.NotFound { .. } => fail ToolError { message: "cannot write ${path}: no parent" },
+                }
+                let name = known[slash + 1..known.len()].clone()
+                if name.is_empty() { fail ToolError { message: "cannot write ${path}: bad name" } }
+                missing.push(name)
+                known = known[0..slash].clone()
+            },
+        }
+    }
+    if !within(base.clone(), resolved.clone()) { fail outside(path, base) }
+    let out = resolved.clone()
+    let i = missing.len()
+    while i > 0 {
+        i -= 1
+        out = std.path.join(out, missing[i].clone())
+    }
+    out
+}
+
+/// Opens a text file of the project, refusing directories, large files and binary ones.
+pub fn read_text(ctx: Context, path: str) -> (str, Vec<u8>) needs { std.sys.Fs } fails { ToolError } {
+    let file = existing(ctx, path)?
+    let bytes = text_of(file.clone(), path)?
+    (file, bytes)
+}
+
+/// The text of a file to read: one of the project, of a folder the call may read too, or output a tool saved.
+pub fn read_only(ctx: Context, path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Env } fails { ToolError } {
+    let file: Option<str> = shell_output_saved(path)
+    let chosen = match file {
+        .Some(saved) => Option.Some(saved),
+        .None => {
+            let other = elsewhere_readable(ctx, path)
+            match other {
+                .Some(found) => Option.Some(found),
+                .None => Option.Some(existing(ctx, path)?),
+            }
+        },
+    }
+    match chosen {
+        .Some(found) => text_of(found, path)?,
+        .None => fail ToolError { message: "cannot read ${path}" },
+    }
+}
+
+/// The file behind an absolute path in one of the call's readable folders, links resolved.
+fn elsewhere_readable(ctx: Context, path: str) -> Option<str> needs { std.sys.Fs } {
+    if !path.starts_with("/") { return Option.None }
+    let file: str = try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => return Option.None }
+    for folder in ctx.readable {
+        let resolved: Option<str> = try { Option.Some(std.sys.Fs.resolve(folder)?) } catch { std.sys.IoError { .. } => Option.None }
+        match resolved {
+            .Some(real) => if within(real, file.clone()) { return Option.Some(file.clone()) },
+            .None => {}
+        }
+    }
+    Option.None
+}
+
+fn text_of(file: str, path: str) -> Vec<u8> needs { std.sys.Fs } fails { ToolError } {
+    let stat = try { std.sys.Fs.stat(file.clone())? } catch {
+        std.sys.IoError { kind, path: _ } => fail ToolError { message: "cannot read ${path}: $kind" },
+    }
+    if stat.kind is std.sys.FileKind.Dir {
+        fail ToolError { message: "${path} is a directory; name a file inside it" }
+    }
+    if stat.len > PROJECT_MAX_BYTES {
+        fail ToolError { message: "${path} is ${stat.len} bytes; ez stops at 10 MB" }
+    }
+    let bytes = try { std.sys.Fs.read(file)? } catch {
+        std.sys.IoError { kind, path: _ } => fail ToolError { message: "cannot read ${path}: $kind" },
+    }
+    let sniff = std.num.min<u64>(bytes.len(), BINARY_SNIFF)
+    for i in 0..sniff {
+        if bytes[i] == 0u8 { fail ToolError { message: "${path} is a binary file" } }
+    }
+    bytes
+}
+
+/// Writes bytes to a path atomically, preserving its mode and refusing links put there since.
+pub fn atomic_write(path: str, bytes: Vec<u8>, display: str) needs { std.sys.Fs } fails { ToolError } {
+    try { std.sys.Fs.write_atomic(path, bytes)? } catch {
+        std.sys.IoError { kind, path: _ } => fail ToolError { message: "cannot write ${display}: $kind" },
+    }
+}
+
+/// Writes bytes to a path atomically.
+pub fn atomic_write_slice(path: str, bytes: [u8], display: str) needs { std.sys.Fs } fails { ToolError } {
+    let copy: Vec<u8> = Vec.with_capacity(bytes.len())
+    copy.push_bytes(bytes)
+    atomic_write(path, copy, display)?
+}
+

@@ -1,0 +1,206 @@
+/// Runs one headless turn and prints its reply or events.
+namespace ez.headless
+
+/// Runs one headless turn inside the provided tool and approval layers.
+pub fn run_session(
+    request: Request,
+    cancel: std.tasks.CancelToken,
+    move seen: std.sync.Shared<std.sync.Atomic<u64>>,
+) -> u8 needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process,
+    std.sys.Clock, std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    defer std.sync.Shared.release_atomic(move seen)
+    let bus: ez.core.EventBus = ez.core.EventBus.new()
+    let events_ch: std.sync.Channel<ez.protocol.Event> = bus.subscribe()
+    let store: Option<ez.core.SessionStore> = if request.no_session {
+        Option.None
+    } else {
+        match ez.core.default_sessions_dir() {
+            .Some(dir) => match ez.core.SessionStore.open(dir) {
+                .Ok(found) => Option.Some(found),
+                .Err(error) => {
+                    std.sys.Stdio.eprintln("ez: cannot open the saved sessions folder: ${std.text.show(error)}")
+                    std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+                    ez.core.EventBus.close(move bus)
+                    return 1
+                },
+            },
+            .None => Option.None,
+        }
+    }
+    let id: str = match request.resume.clone() {
+        .Some(found) => found.id.clone(),
+        .None => ez.core.new_session_id(),
+    }
+    let setup: ez.core.SessionSetup = ez.tui_session.session_setup(id.clone(), request.cwd.clone(), request.cfg.clone(), move bus, move store)
+    let session: ez.core.Session = match request.resume.clone() {
+        .Some(found) => ez.core.Session.resume(setup, found.events.view_of()),
+        .None => ez.core.Session.start(setup),
+    }
+    defer session.close()
+    let model: ez.protocol.ModelId = match request.model_override.clone() {
+        .Some(found) => found,
+        .None => session.model.clone(),
+    }
+    let configured: ez.providers.Configured = ez.providers.Configured.new(request.cfg.clone())
+    let env: ez.tools.Environment = ez.tools.Environment.current()
+    let cache: Option<str> = ez.model_servers.catalog_cache_path()
+    let catalog: ez.models.Catalog = ez.models.Catalog.load(cache, Option.None)
+    let connected = ez.providers.connect_params(model.clone(), configured, catalog.clone(), env)
+    let conn: ez.providers.Connection = match connected {
+        .Ok(found) => found,
+        .Err(fault) => {
+            std.sys.Stdio.eprintln("ez: ${ez.provider_key.Fault.message(fault)}")
+            std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+            return 1
+        },
+    }
+    match request.model_override.clone() {
+        .Some(wanted) => {
+            if request.resume is .Some(_) && wanted != session.model {
+                session.switch_model(wanted.clone())
+            } else {
+                session.model = wanted.clone()
+            }
+        },
+        .None => {},
+    }
+    if request.output is .Text {
+        match request.effort {
+            .Some(wanted) => {
+                let name: str = if model.id.is_empty() { "this model".clone() } else { model.id.clone() }
+                let thinks: ez.models.Thinks = catalog.limits(model.clone()).thinks
+                match thinks.ask(wanted) {
+                    .Unsaid => std.sys.Stdio.eprintln("effort not changed: ${name} has no effort levels"),
+                    .On { level: Option.Some(level), .. } => if level != wanted {
+                        std.sys.Stdio.eprintln("${name} thinks at ${level.name()}")
+                    },
+                    .On { .. } | .Off => {},
+                }
+            },
+            .None => {},
+        }
+    }
+    let end: ez.core.TurnEnd = run_turn_connected(conn, mut session, request.prompt.clone(), cancel)
+    let broken: bool = false
+    let fatal: Option<str> = Option.None
+    while true {
+        match std.sync.Channel.try_recv(events_ch) {
+            .Ok(event) => {
+                match request.output {
+                    .Events => {
+                        let line: str = std.json.encode(event.clone())
+                        line.push("\n")
+                        let bytes: Vec<u8> = std.bytes.of_str(line)
+                        let wrote: bool = try { std.sys.Stdio.write_out(bytes.view_of())?; true } catch {
+                            std.sys.IoError { kind, .. } => {
+                                if kind is std.sys.IoKind.BrokenPipe {
+                                    broken = true
+                                } else {
+                                    fatal = Option.Some("cannot write a JSON event: ${kind}")
+                                }
+                                false
+                            },
+                        }
+                        let _ = wrote
+                    },
+                    .Text => match tool_error(event) {
+                        .Some(line) => std.sys.Stdio.eprintln(line),
+                        .None => {},
+                    },
+                }
+                if broken || fatal is .Some(_) { break }
+            },
+            .Err(.Empty) => break,
+            .Err(.Closed) => break,
+        }
+    }
+    std.sync.Channel.release<ez.protocol.Event>(move events_ch)
+    match session.take_save_error() {
+        .Some(error) => std.sys.Stdio.eprintln("ez: this session is no longer saved: ${error}"),
+        .None => {},
+    }
+    match fatal {
+        .Some(message) => {
+            std.sys.Stdio.eprintln("ez: ${message}")
+            return 1
+        },
+        .None => {},
+    }
+    if broken { return 0 }
+    match end {
+        .Done { text } => {
+            if request.output is .Text {
+                let said: str = if std.sys.Stdio.is_tty(1) { ez.core.visible_text(text.clone()) } else { text.clone() }
+                let line: str = said.clone()
+                line.push("\n")
+                let bytes: Vec<u8> = std.bytes.of_str(line)
+                try { std.sys.Stdio.write_out(bytes.view_of())?; 0u8 } catch { std.sys.IoError { kind, .. } => {
+                    if kind is std.sys.IoKind.BrokenPipe {
+                        0
+                    } else {
+                        std.sys.Stdio.eprintln("ez: cannot write to stdout: ${kind}")
+                        1
+                    }
+                } }
+            } else {
+                0
+            }
+        },
+        .Stopped => {
+            let signal: u64 = std.sync.Shared.with<std.sync.Atomic<u64>, u64>(seen, |atom: std.sync.Atomic<u64>| atom.load(std.sync.Ordering.Acquire))
+            if signal == 1u64 { 130 }
+            else if signal == 2u64 { 143 }
+            else {
+                std.sys.Stdio.eprintln("ez: stopped")
+                1
+            }
+        },
+        .Failed { message } => {
+            std.sys.Stdio.eprintln("ez: ${ez.core.visible_text(message.clone())}")
+            1
+        },
+    }
+}
+
+priv fn tool_error(event: ez.protocol.Event) -> Option<str> {
+    match event {
+        .ToolResultEvent { result, .. } => match result {
+            .Error { message } => Option.Some("ez: ${ez.core.visible_text(message.clone())}"),
+            .Ok { .. } => Option.None,
+        },
+        _ => Option.None,
+    }
+}
+
+priv fn run_turn_connected(
+    conn: ez.providers.Connection,
+    mut session: ez.core.Session,
+    prompt: str,
+    cancel: std.tasks.CancelToken,
+) -> ez.core.TurnEnd needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, http.Client, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process,
+    std.tasks.Tasks,
+} {
+    match conn.format {
+        .Chat => provide { ez.models.Provider.OpenAiChat(conn.provider.clone(), conn.address.clone(), conn.key.clone()) } {
+            session.run_turn(prompt.clone(), cancel)
+        },
+        .Anthropic => provide { ez.models.Provider.Anthropic(conn.address.clone(), conn.key.clone()) } {
+            session.run_turn(prompt.clone(), cancel)
+        },
+        .Gemini => provide { ez.models.Provider.Gemini(conn.address.clone(), conn.key.clone()) } {
+            session.run_turn(prompt.clone(), cancel)
+        },
+        .Responses => provide { ez.models.Provider.Responses(conn.address.clone(), conn.key.clone()) } {
+            session.run_turn(prompt.clone(), cancel)
+        },
+        .Mistral => provide { ez.models.Provider.Mistral(conn.address.clone(), conn.key.clone()) } {
+            session.run_turn(prompt.clone(), cancel)
+        },
+        .Bedrock => provide { ez.models.Provider.Bedrock(conn.aws_region.clone(), conn.key.clone()) } {
+            session.run_turn(prompt.clone(), cancel)
+        },
+    }
+}

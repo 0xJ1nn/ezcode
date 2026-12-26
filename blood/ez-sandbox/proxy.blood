@@ -1,0 +1,157 @@
+/// The way from a fenced command to the network: what a request asks for and which addresses are public.
+namespace ez.sandbox
+
+/// What one request to the proxy asks for.
+@derive(std.Eq)
+pub struct ProxyTarget {
+    /// The host, small letters and without a trailing dot.
+    pub host: str,
+    /// The port to connect to.
+    pub port: u16,
+    /// The request rewritten for the site, for a request that is not a tunnel.
+    pub head: Option<str> = Option.None,
+}
+
+/// What the first line of a request asks for. `None` when it is not a CONNECT or http:// request.
+pub fn wanted(head: str) -> Option<ProxyTarget> {
+    let at = try { std.text.find(head, "\r\n")? } catch { std.NotFound { .. } => return Option.None }
+    let line = head[0..at].clone()
+    let fields = head[at + 2..head.len()].clone()
+    let words = line.split(" ")
+    if words.len() < 3 { return Option.None }
+    let (method, target, version) = (words[0].clone(), words[1].clone(), words[2].clone())
+    if method == "CONNECT" {
+        let split = split_place(target)
+        match split {
+            .Some(place) => match place.1 {
+                .Some(port) => Option.Some(ProxyTarget { host: place.0, port, head: Option.None }),
+                .None => Option.None,
+            },
+            .None => Option.None,
+        }
+    } else {
+        let rest = try { std.text.strip_prefix(target, "http://")? } catch { std.NotFound { .. } => return Option.None }
+        let slash = try { std.text.find(rest, "/")? } catch { std.NotFound { .. } => rest.len() }
+        let place = rest[0..slash].clone()
+        let path = if slash == rest.len() { "" } else { rest[slash..rest.len()].clone() }
+        let split = split_place(place)
+        let (host, port) = match split {
+            .Some(found) => (found.0, found.1 ?? 80u16),
+            .None => return Option.None,
+        }
+        let path = if path.is_empty() { "/" } else { path }
+        let kept = ""
+        let lines = fields.split("\r\n")
+        for field in lines {
+            let name = ""
+            let colon = try { std.text.find(field, ":")? } catch { std.NotFound { .. } => field.len() }
+            if colon > 0 { name.push(field[0..colon].clone()) }
+            let lower = ascii_lower(name.clone())
+            if lower.is_empty() || lower == "connection" || lower == "proxy-connection" || lower == "proxy-authorization" || lower == "host" { continue }
+            kept.push(field.clone())
+            kept.push("\r\n")
+        }
+        let sent = "${method} ${path} ${version}\r\nHost: ${place}\r\nConnection: close\r\n${kept}\r\n"
+        Option.Some(ProxyTarget { host, port, head: Option.Some(sent) })
+    }
+}
+
+/// A host and port as shown and compared. A bracketed IPv6 literal loses its brackets and becomes its plain address.
+pub fn split_place(place: str) -> Option<(str, Option<u16>)> {
+    if place.starts_with("[") {
+        let rest = place[1..place.len()].clone()
+        let close = try { std.text.find(rest, "]")? } catch { std.NotFound { .. } => return Option.None }
+        let inside = rest[0..close].clone()
+        let after = rest[close + 1..rest.len()].clone()
+        let parsed: std.sys.Ipv6Addr = try { std.sys.Ipv6Addr.parse_bytes(std.bytes.of_str(inside))? } catch { std.Malformed { .. } => return Option.None }
+        let host = ipv6_display(parsed)
+        if after.is_empty() { return Option.Some((host, Option.None)) }
+        let digits = try { std.text.strip_prefix(after, ":")? } catch { std.NotFound { .. } => return Option.None }
+        let port = try { std.num.parse_u64(digits)? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+        if port == 0 || port > 65535 { return Option.None }
+        return Option.Some((host, Option.Some(port.to_u16())))
+    }
+    let colon = try { std.text.rfind(place, ":")? } catch { std.NotFound { .. } => return Option.Some((plain(place)?, Option.None)) }
+    let host = place[0..colon].clone()
+    let digits = place[colon + 1..place.len()].clone()
+    let port = try { std.num.parse_u64(digits)? } catch { std.Malformed { .. } | std.Overflow { .. } => return Option.None }
+    if port == 0 || port > 65535 { return Option.None }
+    Option.Some((plain(host)?, Option.Some(port.to_u16())))
+}
+
+/// A name as shown and compared: small letters, no dot at the end. `None` for anything else.
+pub fn plain(host: str) -> Option<str> {
+    let end = host.len()
+    while end > 0 && host.byte(end - 1) == '.' { end -= 1 }
+    if end == 0 { return Option.None }
+    let out = std.bytes.Bytes.new()
+    for i in 0..end {
+        let ch = host.byte(i)
+        let alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+        if !(alpha || ch == '.' || ch == '-' || ch == '_') { return Option.None }
+        out.push_byte(if ch >= 'A' && ch <= 'Z' { ch + 32u8 } else { ch })
+    }
+    Option.Some(try { out.to_str()? } catch { std.Malformed { .. } => return Option.None })
+}
+
+priv fn ascii_lower(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        out.push_byte(if b >= 'A' && b <= 'Z' { b + 32u8 } else { b })
+    }
+    out.to_str() ?? ""
+}
+
+priv fn ascii_lower_byte(ch: u8) -> u8 {
+    if ch >= 'A' && ch <= 'Z' { ch + 32u8 } else { ch }
+}
+
+priv fn ipv6_display(addr: std.sys.Ipv6Addr) -> str {
+    let bytes = addr.octets()
+    let mapped = true
+    for i in 0..10 { if bytes[i] != 0u8 { mapped = false } }
+    if mapped && bytes[10] == 0xffu8 && bytes[11] == 0xffu8 {
+        let v4 = std.sys.Ipv4Addr.from_octets([bytes[12], bytes[13], bytes[14], bytes[15]])
+        return v4.text()
+    }
+    addr.text()
+}
+
+/// Whether an address is a public one, not this computer or the local network.
+pub fn is_public(address: str) -> bool {
+    let parsed: std.sys.IpAddr = try { std.sys.IpAddr.parse_bytes(std.bytes.of_str(address))? } catch { std.Malformed { .. } => return false }
+    match parsed {
+        .V4(ip) => is_public_v4(ip.octets()),
+        .V6(ip) => is_public_v6(ip.octets()),
+    }
+}
+
+/// Whether an IPv4 octet list is public.
+pub fn is_public_v4(octets: [u8; 4]) -> bool {
+    let (first, second, third, fourth) = (octets[0], octets[1], octets[2], octets[3])
+    let shared = first == 100 && second >= 64 && second <= 127
+    let private = first == 10 || (first == 172 && second >= 16 && second <= 31) || (first == 192 && second == 168)
+    let link_local = first == 169 && second == 254
+    let loopback = first == 127
+    let unspecified = first == 0 && second == 0 && third == 0 && fourth == 0
+    let multicast = first >= 224 && first <= 239
+    let broadcast = first == 255 && second == 255 && third == 255 && fourth == 255
+    !(private || link_local || loopback || unspecified || multicast || broadcast || shared)
+}
+
+/// Whether an IPv6 octet list is public.
+pub fn is_public_v6(bytes: [u8; 16]) -> bool {
+    let mapped = true
+    for i in 0..10 { if bytes[i] != 0u8 { mapped = false } }
+    if mapped && bytes[10] == 0xffu8 && bytes[11] == 0xffu8 {
+        return is_public_v4([bytes[12], bytes[13], bytes[14], bytes[15]])
+    }
+    let loopback = bytes[15] == 1u8
+    for i in 0..15 { if bytes[i] != 0u8 { loopback = false } }
+    let unspecified = true
+    for i in 0..16 { if bytes[i] != 0u8 { unspecified = false } }
+    let multicast = bytes[0] == 0xffu8
+    let local = (bytes[0] & 0xfeu8) == 0xfcu8 || (bytes[0] == 0xfeu8 && (bytes[1] & 0xc0u8) == 0x80u8)
+    !(loopback || unspecified || multicast || local)
+}

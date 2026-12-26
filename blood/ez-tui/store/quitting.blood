@@ -1,0 +1,101 @@
+/// Quitting while sessions are running: the choices and what each does.
+namespace ez.tui.store
+
+/// The open sessions that are running or wait for an answer.
+pub fn AppState.running(s: AppState) -> Vec<SessionView> {
+    let out: Vec<SessionView> = Vec.new()
+    for view in s.sessions_open() { if view.is_busy() { out.push(view.clone()) } }
+    out
+}
+
+/// Quits, or first asks what to do with the sessions that are running.
+pub fn AppState.ask_to_quit(mut s: AppState) {
+    if s.running().len() == 0 {
+        s.quit()
+        return
+    }
+    s.leaving = s.leaving_choices()[0]
+    s.open_screen(.Quit)
+}
+
+/// What there is to choose from. The first choice never stops work.
+pub fn AppState.leaving_choices(s: AppState) -> Vec<Leaving> {
+    if s.running().len() == 0 {
+        return [.Stop, .Stay]
+    }
+    if s.background {
+        return [.KeepRunning, .Stop, .Stay]
+    }
+    [.Stay, .Stop]
+}
+
+/// The place of the picked choice.
+pub fn AppState.leaving_index(s: AppState) -> u64 {
+    let choices: Vec<Leaving> = s.leaving_choices()
+    for i in 0..choices.len() {
+        if choices[i] == s.leaving { return i }
+    }
+    0
+}
+
+/// Does what was chosen.
+pub fn AppState.leave(mut s: AppState, choice: Leaving) {
+    match choice {
+        .KeepRunning => {
+            s.kept_running = s.running().len()
+            s.quit()
+        },
+        .Stop => {
+            s.stop_running()
+            s.quit()
+        },
+        .Stay => s.go_back(),
+    }
+}
+
+/// Stops every running session. Its queued messages become what is written in its prompt.
+pub fn AppState.stop_running(mut s: AppState) {
+    if s.view.is_busy() {
+        let id: str = s.view.id.clone()
+        s.pending_actions.push(UiAction.Session(id, SessionAction.StopAll))
+        stop_into_input(mut s.view)
+    }
+    for i in 0..s.tabs.before.len() {
+        if s.tabs.before[i].is_busy() {
+            let id: str = s.tabs.before[i].id.clone()
+            s.pending_actions.push(UiAction.Session(id, SessionAction.StopAll))
+            stop_into_input(mut s.tabs.before[i])
+        }
+    }
+    for i in 0..s.tabs.after.len() {
+        if s.tabs.after[i].is_busy() {
+            let id: str = s.tabs.after[i].id.clone()
+            s.pending_actions.push(UiAction.Session(id, SessionAction.StopAll))
+            stop_into_input(mut s.tabs.after[i])
+        }
+    }
+}
+
+priv fn stop_into_input(mut v: SessionView) {
+    if v.history_idx is .Some(_) {
+        match v.history_draft {
+            .Some(pair) => {
+                v.input = pair.0
+                v.pastes = pair.1
+                v.history_draft = .None
+            },
+            .None => {},
+        }
+        v.history_idx = .None
+    }
+    for text in v.queued.view_of() {
+        if v.input.len() > 0 { v.input.push("\n\n") }
+        v.input.push(text.clone())
+    }
+    v.queued = []
+}
+
+fn AppState.quit(mut s: AppState) {
+    s.screen = .ExitRecap
+    s.should_quit = true
+}

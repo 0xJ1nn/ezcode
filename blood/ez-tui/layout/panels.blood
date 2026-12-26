@@ -1,0 +1,57 @@
+/// Which side panels show. Width decides until the user turns one on or off.
+namespace ez.tui.layout
+
+/// Cells the left panel takes.
+pub const LEFT_WIDTH: u64 = 27
+/// Cells the right panel takes.
+pub const RIGHT_WIDTH: u64 = 31
+/// The conversation never gets less than this because of a panel.
+priv const LEAST_MIDDLE: u64 = 40
+
+/// One of the two side panels.
+@derive(std.Eq, std.Show, Copy)
+pub enum Side {
+    /// Earlier sessions.
+    Left
+    /// What is happening now, to-dos and files.
+    Right
+}
+
+/// What the user chose for each panel, if anything.
+@derive(std.Eq, std.Show, Copy)
+pub struct Panels {
+    /// The choice for the left panel.
+    pub left: Option<bool> = .None
+    /// The choice for the right panel.
+    pub right: Option<bool> = .None
+    /// The panel turned on last, which stays when there is no room for both.
+    pub last: Option<Side> = .None
+}
+
+/// Which panels show in a window this wide, as left and right.
+pub fn Panels.shown(p: Panels, width: u64, tier: SizeTier) -> (bool, bool) {
+    let left_def: bool = match p.left { .Some(v) => v, .None => tier is .Wide }
+    let right_def: bool = match p.right { .Some(v) => v, .None => if tier is .Narrow { false } else { true } }
+    let left: bool = left_def && width >= LEFT_WIDTH + LEAST_MIDDLE
+    let right: bool = right_def && width >= RIGHT_WIDTH + LEAST_MIDDLE
+    if left && right && width < LEFT_WIDTH + RIGHT_WIDTH + LEAST_MIDDLE {
+        let keep_left: bool = p.last is .Some(.Left)
+        return (keep_left, !keep_left)
+    }
+    (left, right)
+}
+
+/// Turns a panel on or off, whichever it is not now, and says which it became.
+pub fn Panels.toggle(mut p: Panels, side: Side, width: u64, tier: SizeTier) -> bool {
+    let (left, right) = p.shown(width, tier)
+    let on: bool = match side {
+        .Left => !left,
+        .Right => !right,
+    }
+    match side {
+        .Left => p.left = .Some(on),
+        .Right => p.right = .Some(on),
+    }
+    if on { p.last = .Some(side) }
+    on
+}

@@ -1,0 +1,110 @@
+/// The options of `ez-bench tasks`.
+namespace ez.bench.options
+
+/// The task command's help text.
+pub const HELP: str = "ez-bench tasks: the same coding tasks for ez, Claude Code, Codex and opencode\n\n  --check               only check the tasks: their tests fail before the solution and pass after it\n  --model ID            the model every tool uses\n  --upstream URL        the address of its provider, without /v1\n  --key-env NAME        the environment variable that holds the API key\n  --price IN,CACHED,OUT dollars for a million tokens, to work out the cost\n  --out DIR             where the runs and results.jsonl go\n  --ez PATH             the ez to test (default: the one in PATH)\n  --tools A,B           only these tools: ez, claude, codex, opencode\n  --tasks A,B           only these tasks\n  --repeat N            how often each tool gets each task (default 1)\n  --minutes N           when a run is stopped (default 15)"
+
+/// The parsed options of the task command.
+@derive(std.Eq, std.Show)
+pub struct Options {
+    /// Only check the tasks.
+    pub check: bool = false,
+    /// The model every tool uses.
+    pub model: str = "",
+    /// The address of its provider, without `/v1`.
+    pub upstream: str = "",
+    /// The environment variable that holds the API key.
+    pub key_env: str = "",
+    /// Dollars for a million tokens, to work out the cost.
+    pub price: Option<ez.bench.usage.Price> = .None,
+    /// Where the runs and results.jsonl go.
+    pub out: str = "",
+    /// The ez to test.
+    pub ez: str = "ez",
+    /// Only these tools.
+    pub tools: Vec<str> = [],
+    /// Only these tasks.
+    pub tasks: Vec<str> = [],
+    /// How often each tool gets each task.
+    pub repeat: u32 = 1,
+    /// When a run is stopped.
+    pub limit: std.time.Duration = std.time.seconds(900),
+}
+
+/// Parses the task command's arguments.
+pub fn parse(args: [str]) -> Options fails { ez.bench.Fault } {
+    let options = Options {}
+    let i: u64 = 0
+    while i < args.len() {
+        let name: str = args[i].clone()
+        if name == "--check" {
+            options.check = true
+            i += 1
+            continue
+        }
+        if i + 1 >= args.len() {
+            fail ez.bench.Fault.Message { text: "${name} needs a value" }
+        }
+        let value: str = args[i + 1].clone()
+        if name == "--model" {
+            options.model = value
+        } else if name == "--upstream" {
+            let trimmed: str = value.clone()
+            while trimmed.ends_with("/") {
+                trimmed = trimmed[0..trimmed.len() - 1].clone()
+            }
+            options.upstream = trimmed
+        } else if name == "--key-env" {
+            options.key_env = value
+        } else if name == "--price" {
+            options.price = .Some(try { ez.bench.usage.Price.from_text(value)? } catch {
+                ez.bench.Fault.Message { text } => fail ez.bench.Fault.Message { text },
+            })
+        } else if name == "--out" {
+            options.out = value
+        } else if name == "--ez" {
+            options.ez = value
+        } else if name == "--tools" {
+            options.tools = split_list(value)
+        } else if name == "--tasks" {
+            options.tasks = split_list(value)
+        } else if name == "--repeat" {
+            options.repeat = try { std.num.parse_u32(value)? } catch {
+                std.Malformed { .. } => fail ez.bench.Fault.Message { text: "invalid number" },
+                std.Overflow {} => fail ez.bench.Fault.Message { text: "invalid number" },
+            }
+        } else if name == "--minutes" {
+            let mins: u64 = try { std.num.parse_u64(value)? } catch {
+                std.Malformed { .. } => fail ez.bench.Fault.Message { text: "invalid number" },
+                std.Overflow {} => fail ez.bench.Fault.Message { text: "invalid number" },
+            }
+            options.limit = std.time.seconds((mins * 60).to_i64())
+        } else {
+            fail ez.bench.Fault.Message { text: "unknown option ${name}\n\n${HELP}" }
+        }
+        i += 2
+    }
+    let needed: bool = options.model.len() == 0 || options.upstream.len() == 0
+        || options.key_env.len() == 0 || options.out.len() == 0
+    if !options.check && needed {
+        fail ez.bench.Fault.Message { text: "--model, --upstream, --key-env and --out are needed\n\n${HELP}" }
+    }
+    options
+}
+
+/// Whether `name` passes the task or tool list.
+pub fn wants(list: [str], name: str) -> bool {
+    if list.len() == 0 { return true }
+    for one in list {
+        if one == name { return true }
+    }
+    false
+}
+
+priv fn split_list(value: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in value.split(",") {
+        out.push(part.clone())
+    }
+    out
+}

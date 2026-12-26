@@ -1,0 +1,240 @@
+/// The OS keychain layer and its helpers.
+namespace ez.core
+
+priv const KEYCHAIN_SERVICE: str = "ezcode"
+
+/// The in-memory store type; tests provide the SecretStore.Memory layer.
+@derive(Copy)
+pub struct MemoryStore {}
+
+/// The keychain store, for the surface's provider key helpers.
+@derive(Copy)
+pub struct KeychainStore {}
+
+/// Reads an account from the OS keychain.
+pub fn KeychainStore.get(account: str) -> Result<Option<str>, SecretError> needs { std.sys.Process } {
+    let mapped = key_account(account.clone())
+    match check_account(mapped.clone()) {
+        .Err(_) => Result.Ok { value: Option.None },
+        .Ok(_) => keychain_get(mapped.clone()),
+    }
+}
+
+/// Stores a secret in the OS keychain.
+pub fn KeychainStore.set(account: str, secret: str) -> Result<(), SecretError> needs { std.sys.Process } {
+    keychain_set(key_account(account.clone()), secret.clone())
+}
+
+/// Removes an account from the OS keychain.
+pub fn KeychainStore.delete(account: str) -> Result<(), SecretError> needs { std.sys.Process } {
+    keychain_delete(key_account(account.clone()))
+}
+
+/// Conventional environment variable name for a provider's key.
+pub fn KeychainStore.env_var_for(provider: str) -> Option<str> { env_var_for(provider.clone()) }
+
+/// The variable a provider's key is read from.
+pub fn KeychainStore.variable(provider: str, key_env: Option<str>) -> Option<str> { variable(provider.clone(), key_env.clone()) }
+
+/// The key in the provider's variable alone, without asking the keychain.
+pub fn KeychainStore.key_in_env(provider: str, env: [(str, str)]) -> Option<str> { key_in_env_with(provider.clone(), Option.None, env) }
+
+/// The key in the configured variable, or the provider's official variable.
+pub fn KeychainStore.key_in_env_with(provider: str, key_env: Option<str>, env: [(str, str)]) -> Option<str> {
+    key_in_env_with(provider.clone(), key_env.clone(), env)
+}
+
+/// Resolves a provider key from the keychain first, falling back to its variable.
+pub fn KeychainStore.resolve_provider_key(provider: str, env: [(str, str)]) -> Option<str> needs { SecretStore } {
+    resolve_provider_key(provider.clone(), env)
+}
+
+/// Resolves a provider key with an optional configured variable name, keychain first.
+pub fn KeychainStore.resolve_provider_key_with(provider: str, key_env: Option<str>, env: [(str, str)]) -> Option<str> needs { SecretStore } {
+    resolve_provider_key_with(provider.clone(), key_env.clone(), env)
+}
+
+priv fn trim_end_text(text: str) -> str {
+    let end = text.len()
+    while end > 0u64 {
+        let b = text.byte(end - 1u64)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 { end -= 1u64 } else { break }
+    }
+    text[0u64..end].clone()
+}
+
+priv fn secret_from_output(output: std.sys.Output) -> Option<str> {
+    let value = trim_end_text(output.stdout.clone())
+    if value.is_empty() { Option.None } else { Option.Some(value.clone()) }
+}
+
+priv fn output_code(output: std.sys.Output) -> Option<i64> {
+    match output.status {
+        .Code { code } => Option.Some(code.to_i64()),
+        .Signal { .. } | .Unknown => Option.None,
+    }
+}
+
+priv fn output_succeeded(output: std.sys.Output) -> bool {
+    match output.status {
+        .Code { code } => code == 0u8,
+        .Signal { .. } | .Unknown => false,
+    }
+}
+
+priv fn keychain_get(account: str) -> Result<Option<str>, SecretError> needs { std.sys.Process } {
+    if std.os.target() is .MacOs {
+        let cmd = std.sys.command("/usr/bin/security")
+        std.sys.arg(mut cmd, "find-generic-password")
+        std.sys.arg(mut cmd, "-s")
+        std.sys.arg(mut cmd, KEYCHAIN_SERVICE.clone())
+        std.sys.arg(mut cmd, "-a")
+        std.sys.arg(mut cmd, account.clone())
+        std.sys.arg(mut cmd, "-w")
+        let output: Option<std.sys.Output> = try { Option.Some(std.sys.Process.run_status(cmd)?) } catch {
+            error => return Result.Err { error: SecretError.Backend { account: account.clone(), message: std.text.show(error) } },
+        }
+        let Some(ran) = output else { return Result.Ok { value: Option.None } }
+        if !output_succeeded(ran.clone()) {
+            let failed = absent_or_error(account.clone(), output_code(ran.clone()), ran.stderr.clone())
+            match failed { .Ok(_) => return Result.Ok { value: Option.None }, .Err(error) => return Result.Err { error: error.clone() } }
+        }
+        return Result.Ok { value: secret_from_output(ran.clone()) }
+    }
+    if std.os.target() is .Linux {
+        let cmd = std.sys.command("secret-tool")
+        std.sys.arg(mut cmd, "lookup")
+        std.sys.arg(mut cmd, "service")
+        std.sys.arg(mut cmd, KEYCHAIN_SERVICE.clone())
+        std.sys.arg(mut cmd, "account")
+        std.sys.arg(mut cmd, account.clone())
+        let output: Option<std.sys.Output> = try { Option.Some(std.sys.Process.run_status(cmd)?) } catch {
+            error => return Result.Err { error: no_secret_tool(account.clone(), error) },
+        }
+        let Some(ran) = output else { return Result.Ok { value: Option.None } }
+        if !output_succeeded(ran.clone()) { return no_answer(account.clone(), ran.stderr.clone()) }
+        return Result.Ok { value: secret_from_output(ran.clone()) }
+    }
+    Result.Ok { value: Option.None }
+}
+
+priv fn keychain_set(account: str, secret: str) -> Result<(), SecretError> needs { std.sys.Process } {
+    match check_account(account.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error: error.clone() } }
+    if std.os.target() is .MacOs {
+        if account.contains("\n") || secret.contains("\n") {
+            return Result.Err { error: SecretError.Backend { account: account.clone(), message: "a key is one line" } }
+        }
+        let cmd = std.sys.command("/usr/bin/security")
+        std.sys.arg(mut cmd, "-i")
+        let child: Option<std.sys.PipeChild> = try { Option.Some(std.sys.spawn_stdin(cmd)?) } catch {
+            error => return Result.Err { error: SecretError.Backend { account: account.clone(), message: std.text.show(error) } },
+        }
+        let Some(pipe) = child else { return Result.Ok { value: () } }
+        let line = "add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${quoted(account.clone())} -w ${quoted(secret.clone())}\n"
+        let bytes: Vec<u8> = std.bytes.of_str(line)
+        let wrote = try { pipe.write_all(bytes.view_of())?; true } catch { std.sys.IoError { .. } => false }
+        if !wrote { pipe.abort(); return Result.Err { error: SecretError.Backend { account: account.clone(), message: "cannot write to security" } } }
+        let output: Option<std.sys.Output> = try { Option.Some(pipe.close()?) } catch {
+            error => return Result.Err { error: SecretError.Backend { account: account.clone(), message: std.text.show(error) } },
+        }
+        let Some(ran) = output else { return Result.Ok { value: () } }
+        if !output_succeeded(ran.clone()) {
+            return Result.Err { error: SecretError.Backend { account: account.clone(), message: "security command refused to store the secret" } }
+        }
+        return Result.Ok { value: () }
+    }
+    if std.os.target() is .Linux {
+        let cmd = std.sys.command("secret-tool")
+        std.sys.arg(mut cmd, "store")
+        std.sys.arg(mut cmd, "--label=ezCODE")
+        std.sys.arg(mut cmd, "service")
+        std.sys.arg(mut cmd, KEYCHAIN_SERVICE.clone())
+        std.sys.arg(mut cmd, "account")
+        std.sys.arg(mut cmd, account.clone())
+        let child: Option<std.sys.PipeChild> = try { Option.Some(std.sys.spawn_stdin(cmd)?) } catch {
+            error => return Result.Err { error: no_secret_tool(account.clone(), error) },
+        }
+        let Some(pipe) = child else { return Result.Ok { value: () } }
+        let bytes: Vec<u8> = std.bytes.of_str(secret.clone())
+        let wrote = try { pipe.write_all(bytes.view_of())?; true } catch { std.sys.IoError { .. } => false }
+        if !wrote { pipe.abort(); return Result.Err { error: SecretError.Backend { account: account.clone(), message: "cannot write to secret-tool" } } }
+        let output: Option<std.sys.Output> = try { Option.Some(pipe.close()?) } catch {
+            error => return Result.Err { error: SecretError.Backend { account: account.clone(), message: std.text.show(error) } },
+        }
+        let Some(ran) = output else { return Result.Ok { value: () } }
+        return store_result(account.clone(), false, ran)
+    }
+    Result.Err { error: SecretError.Backend { account: account.clone(), message: "OS keychain is not implemented on this platform" } }
+}
+
+priv fn keychain_delete(account: str) -> Result<(), SecretError> needs { std.sys.Process } {
+    match check_account(account.clone()) { .Ok(_) => {}, .Err(error) => return Result.Err { error: error.clone() } }
+    if std.os.target() is .MacOs {
+        let cmd = std.sys.command("/usr/bin/security")
+        std.sys.arg(mut cmd, "delete-generic-password")
+        std.sys.arg(mut cmd, "-s")
+        std.sys.arg(mut cmd, KEYCHAIN_SERVICE.clone())
+        std.sys.arg(mut cmd, "-a")
+        std.sys.arg(mut cmd, account.clone())
+        let output: Option<std.sys.Output> = try { Option.Some(std.sys.Process.run_status(cmd)?) } catch {
+            error => return Result.Err { error: SecretError.Backend { account: account.clone(), message: std.text.show(error) } },
+        }
+        let Some(ran) = output else { return Result.Ok { value: () } }
+        if output_succeeded(ran.clone()) { return Result.Ok { value: () } }
+        let result = absent_or_error(account.clone(), output_code(ran.clone()), ran.stderr.clone())
+        return result
+    }
+    if std.os.target() is .Linux {
+        let cmd = std.sys.command("secret-tool")
+        std.sys.arg(mut cmd, "clear")
+        std.sys.arg(mut cmd, "service")
+        std.sys.arg(mut cmd, KEYCHAIN_SERVICE.clone())
+        std.sys.arg(mut cmd, "account")
+        std.sys.arg(mut cmd, account.clone())
+        let output: Option<std.sys.Output> = try { Option.Some(std.sys.Process.run_status(cmd)?) } catch {
+            error => return Result.Err { error: no_secret_tool(account.clone(), error) },
+        }
+        let Some(ran) = output else { return Result.Ok { value: () } }
+        if output_succeeded(ran.clone()) { return Result.Ok { value: () } }
+        match no_answer(account.clone(), ran.stderr.clone()) {
+            .Ok(_) => return Result.Ok { value: () },
+            .Err(error) => return Result.Err { error: error.clone() },
+        }
+    }
+    Result.Ok { value: () }
+}
+
+/// The OS keychain store using security on macOS and secret-tool on Linux.
+pub layer SecretStore.Keychain: SecretStore needs { std.sys.Process } {
+    fn get(account: str) -> Result<Option<str>, SecretError> {
+        let mapped = key_account(account.clone())
+        match check_account(mapped.clone()) {
+            .Err(_) => Result.Ok { value: Option.None },
+            .Ok(_) => keychain_get(mapped.clone()),
+        }
+    }
+    fn set(account: str, secret: str) -> Result<(), SecretError> {
+        keychain_set(key_account(account.clone()), secret.clone())
+    }
+    fn delete(account: str) -> Result<(), SecretError> {
+        keychain_delete(key_account(account.clone()))
+    }
+}
+
+/// A keychain layer with no backend, for a machine where secrets come from variables only.
+pub layer SecretStore.Ghost: SecretStore {
+    fn get(account: str) -> Result<Option<str>, SecretError> { Result.Ok { value: Option.None } }
+    fn set(account: str, secret: str) -> Result<(), SecretError> { Result.Ok { value: () } }
+    fn delete(account: str) -> Result<(), SecretError> { Result.Ok { value: () } }
+}
+
+/// A keychain layer that reports the keyring as unavailable.
+pub layer SecretStore.NoKeychain: SecretStore {
+    fn get(account: str) -> Result<Option<str>, SecretError> { Result.Ok { value: Option.None } }
+    fn set(account: str, secret: str) -> Result<(), SecretError> {
+        Result.Err { error: SecretError.Backend { account: account.clone(), message: "no keyring is running here" } }
+    }
+    fn delete(account: str) -> Result<(), SecretError> {
+        Result.Err { error: SecretError.Backend { account: account.clone(), message: "no keyring is running here" } }
+    }
+}

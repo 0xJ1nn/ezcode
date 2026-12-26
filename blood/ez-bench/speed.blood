@@ -1,0 +1,93 @@
+/// Speed targets and the `speed` comparison table.
+namespace ez.bench.speed
+
+/// Target for start to first frame, in milliseconds.
+pub const FIRST_FRAME_MS: f64 = 50.0
+/// Target for a key to screen, in milliseconds.
+pub const KEY_MS: f64 = 16.0
+/// Target for CPU while waiting, in percent.
+pub const IDLE_CPU_PERCENT: f64 = 1.0
+/// Target for memory with a long session, in MB.
+pub const MEMORY_MB: f64 = 80.0
+
+/// Timed cold-start invocations per CLI binary.
+pub const RUNS: u64 = 5
+/// Start measurements in the speed run.
+pub const STARTS: u64 = 11
+/// Key presses in the speed run.
+pub const KEYS: u64 = 101
+/// Idle measurement seconds.
+pub const IDLE_SECS: f64 = 10.0
+/// Turns in the long session.
+pub const TURNS: u64 = 300
+/// Models in the long session's list.
+pub const MODELS: u64 = 10_000
+/// The long session's identifier.
+pub const SESSION: str = "long"
+/// The last words of the long session.
+pub const LAST_WORDS: str = "Finished."
+
+/// One measured speed target.
+@derive(std.Eq, std.Show)
+pub struct Measured {
+    /// What was measured.
+    pub name: str,
+    /// What was seen.
+    pub value: f64,
+    /// What it must stay below.
+    pub target: f64,
+    /// The unit of both numbers.
+    pub unit: str,
+}
+
+/// Whether every measured value stays below its target.
+pub fn passes(results: [Measured]) -> bool {
+    for one in results {
+        if !(one.value < one.target) { return false }
+    }
+    true
+}
+
+/// The measurements printed beside their targets.
+pub fn judge_report(results: [Measured]) -> str {
+    let out: str = header_line()
+    for one in results {
+        let miss: str = if one.value < one.target { "" } else { "  missed" }
+        let value: str = std.text.fmt_f64_fixed(one.value, 1)
+        let target: str = std.text.fmt_f64_fixed(one.target, 0)
+        let left: str = ""
+        left.push_pad_end(one.name, 34, std.text.Char(' '))
+        left.push_byte(' ')
+        left.push_pad_start(value, 7, std.text.Char(' '))
+        left.push_byte(' ')
+        left.push_pad_end(one.unit, 2, std.text.Char(' '))
+        left.push_byte(' ')
+        left.push_pad_start(target, 7, std.text.Char(' '))
+        left.push_byte(' ')
+        left.push_pad_end(one.unit, 1, std.text.Char(' '))
+        left.push(miss)
+        out.push(left)
+        out.push_byte('\n')
+    }
+    out
+}
+
+priv fn header_line() -> str {
+    let out: str = ""
+    out.push_pad_end("", 34, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("measured", 10, std.text.Char(' '))
+    out.push_byte(' ')
+    out.push_pad_start("target", 10, std.text.Char(' '))
+    out.push_byte('\n')
+    out
+}
+
+/// The median of measured values; one slow run does not decide.
+pub fn median(values: [f64]) -> f64 {
+    if values.len() == 0 { return 0.0 }
+    let sorted: Vec<f64> = []
+    for value in values { sorted.push(value) }
+    sorted.sort()
+    sorted[sorted.len() / 2]
+}

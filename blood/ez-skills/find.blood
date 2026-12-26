@@ -1,0 +1,170 @@
+/// Finds skills where ez and other tools keep them.
+namespace ez.skills
+
+/// The folders with skills below a project's folder, those of ez first.
+const PROJECT_FOLDERS: [str; 5] = [".ez/skills", ".agents/skills", ".claude/skills", ".opencode/skills", ".cursor/skills"]
+/// The folders with the user's skills for other tools, below their home.
+const HOME_FOLDERS: [str; 4] = [".agents/skills", ".claude/skills", ".config/opencode/skills", ".cursor/skills"]
+/// How deep below such a folder a skill may be.
+const DEPTH: u64 = 4
+
+/// One skill.
+@derive(std.Eq)
+pub struct Skill {
+    /// What it is called, from the name of its folder when it does not say.
+    pub name: str
+    /// What it is for and when to use it.
+    pub description: str
+    /// The folder with its SKILL.md and everything else that belongs to it.
+    pub folder: str
+    /// Only the user may open it; the model is not told about it.
+    pub user_only: bool
+}
+
+/// Where skills for `cwd` can be, the one that counts first: from `cwd` up to the repository's top, then the user's own.
+pub fn skill_folders(cwd: str, home: Option<str>, config: Option<str>) -> Vec<str> needs { std.sys.Fs } {
+    let folders: Vec<str> = Vec.new()
+    let ancestors = ancestors_of(cwd)
+    let top_at: Option<u64> = find_top(ancestors.clone())
+    let count = match top_at { .Some(at) => at + 1, .None => 1 }
+    for i in 0..count {
+        let dir = ancestors[i].clone()
+        let is_home = match home { .Some(h) => canonical_safe(h) == canonical_safe(dir.clone()), .None => false }
+        if is_home { continue }
+        for name in PROJECT_FOLDERS {
+            folders.push(std.path.join(dir.clone(), name))
+        }
+    }
+    match config {
+        .Some(dir) => folders.push(std.path.join(dir, "skills")),
+        .None => {}
+    }
+    match home {
+        .Some(home_dir) => {
+            for name in HOME_FOLDERS {
+                folders.push(std.path.join(home_dir.clone(), name))
+            }
+        },
+        .None => {}
+    }
+    folders
+}
+
+fn canonical_safe(path: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() }
+}
+
+fn ancestors_of(cwd: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let current = cwd.clone()
+    out.push(current.clone())
+    while true {
+        match try { std.path.parent(current.clone())? } catch { std.NotFound { .. } => break } {
+            parent => {
+                if parent == current || parent.is_empty() { break }
+                out.push(parent.clone())
+                current = parent
+            },
+        }
+    }
+    out
+}
+
+fn find_top(ancestors: Vec<str>) -> Option<u64> needs { std.sys.Fs } {
+    if ancestors.len() == 0 { return Option.None }
+    for i in 0..ancestors.len() {
+        let dir = ancestors[i].clone()
+        let git = std.path.join(dir.clone(), ".git")
+        let exists = try { std.sys.Fs.exists(git)? } catch { std.sys.IoError { .. } => false }
+        if exists { return Option.Some(i) }
+    }
+    Option.None
+}
+
+/// Every skill below `folders`, by name. When two have the same name, the one in the earlier folder counts.
+pub fn find_skills(folders: [str]) -> Vec<Skill> needs { std.sys.Fs } {
+    let found: Vec<Skill> = Vec.new()
+    for folder in folders {
+        let here: Vec<Skill> = Vec.new()
+        look(folder.clone(), DEPTH, mut here)
+        for skill in here {
+            let exists = false
+            for known in found {
+                if known.name == skill.name { exists = true }
+            }
+            if !exists { found.push(skill.clone()) }
+        }
+    }
+    found.sort_by { a, b => a.name.cmp(b.name) }
+    found
+}
+
+priv fn look(folder: str, depth: u64, mut found: Vec<Skill>) needs { std.sys.Fs } {
+    match read_skill(folder.clone()) {
+        .Some(skill) => {
+            found.push(skill)
+            return
+        },
+        .None => {}
+    }
+    let entries = try { std.sys.Fs.list(folder.clone())? } catch { std.sys.IoError { .. } => return }
+    let inner: Vec<str> = Vec.new()
+    for entry in entries {
+        if entry.kind is std.sys.FileKind.Dir {
+            let path = std.path.join(folder.clone(), entry.name.clone())
+            if !is_skipped(entry.name.clone()) { inner.push(path) }
+        }
+    }
+    inner.sort()
+    if depth > 0 {
+        for sub in inner {
+            look(sub, depth - 1, mut found)
+        }
+    }
+}
+
+fn is_skipped(name: str) -> bool {
+    name.starts_with(".") || name == "node_modules"
+}
+
+priv fn read_skill(folder: str) -> Option<Skill> needs { std.sys.Fs } {
+    let text: str = try { std.sys.Fs.read_text(std.path.join(folder.clone(), "SKILL.md"))? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return Option.None,
+    }
+    let split = split_head(text)
+    let (head, _) = match split {
+        .Some(parts) => parts,
+        .None => return Option.None,
+    }
+    let own = match try { std.path.parent(std.path.join(folder.clone(), "SKILL.md"))? } catch { std.NotFound { .. } => return Option.None } {
+        parent => fileName(parent),
+    }
+    let name = if head.name.is_empty() { own } else { head.name.clone() }
+    if head.description.is_empty() || !valid_name(name.clone()) { return Option.None }
+    let real = try { std.sys.Fs.resolve(folder.clone())? } catch { std.sys.IoError { .. } => folder.clone() }
+    Option.Some(Skill {
+        name,
+        description: head.description,
+        folder: real,
+        user_only: head.user_only,
+    })
+}
+
+fn valid_name(name: str) -> bool {
+    if name.is_empty() { return false }
+    for c: u32 in name.chars() {
+        let alpha = (c >= 97u32 && c <= 122u32) || (c >= 65u32 && c <= 90u32) || (c >= 48u32 && c <= 57u32) || c >= 128u32
+        if !(alpha || c == '-' || c == '_') { return false }
+    }
+    true
+}
+
+fn fileName(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == 47u8 { end -= 1 }
+    let slash: Option<u64> = try { Option.Some(std.text.rfind(path[0..end].clone(), "/")?) } catch { std.NotFound { .. } => Option.None }
+    match slash {
+        .Some(at) => path[at + 1..end].clone(),
+        .None => path[0..end].clone(),
+    }
+}

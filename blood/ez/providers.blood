@@ -1,0 +1,175 @@
+/// Connects the configured provider: its address, its key and the API format it speaks.
+namespace ez.providers
+
+/// What the config says about the model it names. It never applies to another provider.
+@derive(std.Eq)
+pub struct Configured {
+    /// The model the config names.
+    pub model: ez.protocol.ModelId,
+    /// Legacy top-level address.
+    pub base_url: Option<str> = Option.None,
+    /// Legacy top-level context window.
+    pub context_window: Option<u64> = Option.None,
+    /// Per-provider settings.
+    pub providers: std.Map<str, ez.core.ProviderConfig> = std.Map.new<str, ez.core.ProviderConfig>(),
+}
+
+/// Builds the provider view of a loaded config.
+pub fn Configured.new(cfg: ez.core.Config) -> Configured {
+    Configured {
+        model: ez.protocol.ModelId { provider: cfg.provider.clone(), id: cfg.model.clone() },
+        base_url: cfg.base_url.clone(),
+        context_window: cfg.context_window,
+        providers: cfg.providers.clone(),
+    }
+}
+
+/// Takes in the address the user just gave a provider.
+pub fn Configured.set_address(mut c: Configured, provider: str, address: str) {
+    let current: ez.core.ProviderConfig = match c.providers.lookup(provider.clone()) {
+        .Some(entry) => entry.clone(),
+        .None => ez.core.ProviderConfig {},
+    }
+    let next: ez.core.ProviderConfig = ez.core.ProviderConfig { base_url: .Some(address.clone()), ..current }
+    c.providers.insert(provider.clone(), next)
+}
+
+/// The configured key variable of a provider, when it has one.
+pub fn Configured.key_env(c: Configured, provider: str) -> Option<str> {
+    match c.providers.lookup(provider) {
+        .Some(entry) => entry.key_env.clone(),
+        .None => Option.None,
+    }
+}
+
+/// The address the user gave a provider.
+pub fn Configured.address(c: Configured, provider: str) -> Option<str> {
+    let from_entry: Option<str> = match c.providers.lookup(provider.clone()) {
+        .Some(entry) => match entry.base_url.clone() {
+            .Some(address) => if !address.trim().is_empty() { Option.Some(address.clone()) } else { Option.None },
+            .None => Option.None,
+        },
+        .None => Option.None,
+    }
+    match from_entry {
+        .Some(found) => Option.Some(found),
+        .None => {
+            if c.model.provider == provider {
+                match c.base_url.clone() {
+                    .Some(address) => if !address.trim().is_empty() { Option.Some(address.clone()) } else { Option.None },
+                    .None => Option.None,
+                }
+            } else {
+                Option.None
+            }
+        },
+    }
+}
+
+/// A provider ready to answer, and the settings its layer needs.
+@derive(std.Eq, std.Show)
+pub struct Connection {
+    /// Provider id.
+    pub provider: str,
+    /// Base address, empty for Bedrock without an override.
+    pub address: str,
+    /// Wire format.
+    pub format: ez.models.ApiFormat,
+    /// Key to send, empty for a local server that needs none.
+    pub key: str,
+    /// AWS region for Bedrock.
+    pub aws_region: str,
+}
+
+fn listed_provider(catalog: ez.models.Catalog, provider: str) -> Option<ez.models.ProviderEntry> {
+    let listed: str = if provider == "openai-responses" { "openai" } else { provider.clone() }
+    catalog.provider(listed)
+}
+
+/// Resolves where a model answers and which format it speaks.
+pub fn target(model: ez.protocol.ModelId, configured: Configured, catalog: ez.models.Catalog) -> Result<(Option<str>, ez.models.ApiFormat), ez.provider_key.Fault> {
+    let provider: str = model.provider.clone()
+    if provider.is_empty() {
+        return Result.Err { error: ez.provider_key.Fault.Message { text: "no model picked; use /models, or --model provider/model" } }
+    }
+    let entry: Option<ez.core.ProviderConfig> = match configured.providers.lookup(provider.clone()) {
+        .Some(found) => Option.Some(found.clone()),
+        .None => Option.None,
+    }
+    let user_base: Option<str> = configured.address(provider.clone())
+    let listed: Option<ez.models.ProviderEntry> = listed_provider(catalog.clone(), provider.clone())
+    let catalog_name: str = if provider == "openai-responses" { "openai" } else { provider.clone() }
+    let model_listed: Option<ez.models.ModelEntry> = catalog.get(ez.protocol.ModelId { provider: catalog_name, id: model.id.clone() })
+    let address: Option<str> = match user_base.clone() {
+        .Some(found) => Option.Some(found),
+        .None => match model_listed.clone() {
+            .Some(found) => match found.address.clone() {
+                .Some(a) => Option.Some(a),
+                .None => match listed.clone() {
+                    .Some(entry) => entry.address.clone(),
+                    .None => Option.None,
+                },
+            },
+            .None => match listed.clone() {
+                .Some(entry) => entry.address.clone(),
+                .None => Option.None,
+            },
+        },
+    }
+    let configured_format: Option<ez.models.ApiFormat> = match entry.clone() {
+        .Some(settings) => settings.format,
+        .None => Option.None,
+    }
+    let listed_model_format: Option<ez.models.ApiFormat> = match model_listed.clone() {
+        .Some(found) => found.format,
+        .None => Option.None,
+    }
+    let picked_format: Option<ez.models.ApiFormat> = match configured_format {
+        .Some(found) => Option.Some(found),
+        .None => listed_model_format,
+    }
+    let format: ez.models.ApiFormat = match picked_format {
+        .Some(found) => found,
+        .None => {
+            if provider == "openai-responses" {
+                ez.models.ApiFormat.Responses
+            } else if provider == "openai" && user_base is .Some(_) {
+                ez.models.ApiFormat.Chat
+            } else {
+                match listed {
+                    .Some(entry) => entry.format,
+                    .None => ez.models.ApiFormat.Chat,
+                }
+            }
+        },
+    }
+    if address is .None && format != ez.models.ApiFormat.Bedrock {
+        return Result.Err { error: ez.provider_key.Fault.NoAddress { provider: provider.clone() } }
+    }
+    Result.Ok { value: (address, format) }
+}
+
+/// Resolves the provider address, format and key for one model.
+pub fn connect_params(
+    model: ez.protocol.ModelId,
+    configured: Configured,
+    catalog: ez.models.Catalog,
+    env: ez.tools.Environment,
+) -> Result<Connection, ez.provider_key.Fault> needs { ez.core.SecretStore, std.sys.Env, std.sys.Fs } {
+    let target = target(model.clone(), configured.clone(), catalog.clone())?
+    let (address, format) = target
+    let listed_key: Option<str> = match listed_provider(catalog.clone(), model.provider.clone()) {
+        .Some(entry) => entry.key_env,
+        .None => Option.None,
+    }
+    let key: Option<str> = ez.provider_key.find_key_with(model.provider.clone(), configured.clone(), listed_key, env.clone())
+    let at: str = match address.clone() {
+        .Some(found) => found,
+        .None => "",
+    }
+    let send: str = ez.provider_key.required_key(model.provider.clone(), format, at.clone(), key)?
+    let aws_region: str = if format is ez.models.ApiFormat.Bedrock {
+        env.get("AWS_REGION") ?? "us-east-1"
+    } else { "" }
+    Result.Ok { value: Connection { provider: model.provider.clone(), address: at.clone(), format, key: send, aws_region } }
+}

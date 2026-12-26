@@ -1,0 +1,15 @@
+/// Small parsing helpers.
+namespace ez.tui.kit
+
+/// Parses an unsigned integer, or none when it is malformed or too large.
+pub fn parse_u64_opt(text: str) -> Option<u64> {
+    try { .Some(std.num.parse_u64(text)?) } catch {
+        std.Malformed { .. } => .None,
+        std.Overflow { .. } => .None,
+    }
+}
+
+/// Finds `needle` in `text`, or none when absent.
+pub fn find_opt(text: str, needle: str) -> Option<u64> {
+    try { .Some(std.text.find(text, needle)?) } catch { std.NotFound { .. } => .None }
+}

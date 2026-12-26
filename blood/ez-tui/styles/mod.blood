@@ -1,0 +1,107 @@
+/// Element styles: how each part of a session is drawn, and how people pick one.
+namespace ez.tui.styles
+
+/// What every style sees: the palette, the width and the animation clock.
+@derive(Copy, std.Eq)
+pub struct DrawCtx {
+    /// Active palette.
+    pub pal: ez.tui.theme.Palette
+    /// Available width in cells.
+    pub width: u64
+    /// Elapsed animation clock in milliseconds.
+    pub tick_ms: u64
+    /// Motion intensity preference.
+    pub motion: ez.core.Motion
+}
+
+/// How many elements can be restyled.
+pub fn element_count() -> u64 { 5 }
+
+/// Name of an element shown in Settings.
+pub fn element_name(index: u64) -> str {
+    match index {
+        0 => "session tabs", 1 => "bottom bar", 2 => "tokens", 3 => "tool calls", _ => "thinking",
+    }
+}
+
+/// Names and notes of each style of an element.
+pub fn element_options(index: u64) -> Vec<(str, str)> {
+    match index {
+        0 => [
+            ("Folder", "The open tab joins its pane"),
+            ("Blocks", "The open tab is lit, the rest are quiet"),
+            ("Underline", "Lightest. A line under the open one"),
+            ("Numbers", "Numbered, like tmux"),
+            ("Boxes", "Most visible, two rows taller"),
+        ],
+        1 => [
+            ("Chips", "Each control is a small button"),
+            ("Mode first", "The mode comes first and in colour"),
+            ("Plain words", "Quietest. Words and dots"),
+            ("Labels", "A small label over each value"),
+            ("In the prompt", "Set into the edge of the prompt"),
+        ],
+        2 => [
+            ("One line", "Plain and small"),
+            ("Chips", "Each number in its own colour"),
+            ("Token bar", "See what was cached, new and written"),
+            ("Speed trace", "The speed as a moving line"),
+            ("Ledger", "Numbers over labels, easy to scan"),
+        ],
+        3 => [
+            ("Framed", "A frame per step, in its colour"),
+            ("Tree", "Dot and branch. Least ink, easy to copy"),
+            ("Cards", "Filled blocks without lines"),
+            ("Columns", "Time, step and result in columns"),
+            ("Badges", "The step is a coloured badge"),
+        ],
+        _ => [
+            ("Full text", "All of it, in grey italic"),
+            ("Ticker", "One line that keeps moving"),
+            ("Framed", "In a frame of its own"),
+            ("Fading lines", "Only the last three lines, older ones fade"),
+        ],
+    }
+}
+
+/// Position of an element's chosen style.
+pub fn element_chosen(choices: ez.core.StyleChoices, index: u64) -> u64 {
+    match index {
+        0 => match choices.tabs { .Folder => 0, .Blocks => 1, .Underline => 2, .Numbers => 3, .Boxes => 4 },
+        1 => match choices.bar { .Chips => 0, .Mode => 1, .Words => 2, .Labels => 3, .Prompt => 4 },
+        2 => match choices.tokens { .Line => 0, .Chips => 1, .Bar => 2, .Trace => 3, .Ledger => 4 },
+        3 => match choices.tools { .Framed => 0, .Tree => 1, .Cards => 2, .Columns => 3, .Badges => 4 },
+        _ => match choices.thinking { .Full => 0, .Ticker => 1, .Framed => 2, .Fading => 3 },
+    }
+}
+
+/// Chooses the style at a position; false when there is none.
+pub fn element_choose(mut choices: ez.core.StyleChoices, index: u64, option: u64) -> bool {
+    let count: u64 = element_options(index).len()
+    if option >= count { return false }
+    match index {
+        0 => {
+            choices.tabs = match option { 0 => .Folder, 1 => .Blocks, 2 => .Underline, 3 => .Numbers, _ => .Boxes }
+        },
+        1 => {
+            choices.bar = match option { 0 => .Chips, 1 => .Mode, 2 => .Words, 3 => .Labels, _ => .Prompt }
+        },
+        2 => {
+            choices.tokens = match option { 0 => .Line, 1 => .Chips, 2 => .Bar, 3 => .Trace, _ => .Ledger }
+        },
+        3 => {
+            choices.tools = match option { 0 => .Framed, 1 => .Tree, 2 => .Cards, 3 => .Columns, _ => .Badges }
+        },
+        _ => {
+            choices.thinking = match option { 0 => .Full, 1 => .Ticker, 2 => .Framed, _ => .Fading }
+        },
+    }
+    true
+}
+
+/// Moves an element to its next style, starting over after the last.
+pub fn element_cycle(mut choices: ez.core.StyleChoices, index: u64) -> ez.core.StyleChoices {
+    let next: u64 = (element_chosen(choices, index) + 1) % element_options(index).len()
+    let _ = element_choose(mut choices, index, next)
+    choices
+}

@@ -1,0 +1,78 @@
+/// Tests for prompt wrapping and caret placement.
+namespace ez.tui.tests
+
+test "empty wrapping text is one blank line" {
+    let w = ez.tui.prompt.wrap.wrap("", 0, 10)
+    assert w.lines.len() == 1
+    assert w.lines[0] == ""
+    assert w.row == 0 && w.col == 0
+}
+
+test "one line keeps its characters and caret" {
+    let w = ez.tui.prompt.wrap.wrap("hello", 2, 10)
+    let expected: Vec<str> = ["hello"]
+    assert w.lines == expected
+    assert w.row == 0 && w.col == 2
+}
+
+test "prompt wraps at a space" {
+    let w = ez.tui.prompt.wrap.wrap("hello world", 0, 5)
+    let expected: Vec<str> = ["hello ", "world"]
+    assert w.lines == expected
+}
+
+test "prompt breaks a word longer than the line" {
+    let w = ez.tui.prompt.wrap.wrap("abcdefgh", 0, 3)
+    let expected: Vec<str> = ["abc", "def", "gh"]
+    assert w.lines == expected
+}
+
+test "prompt keeps trailing spaces and blank lines" {
+    let w = ez.tui.prompt.wrap.wrap("a  \n\nb  ", 0, 10)
+    let expected: Vec<str> = ["a  ", "", "b  "]
+    assert w.lines == expected
+}
+
+test "caret stays inside wrapped text at every position" {
+    let text = "alpha beta gamma delta\nsecond line\n\nnaïve 日本語 tests"
+    let total: u64 = 0
+    for _: u32 in text.chars() { total += 1 }
+    for cursor in 0..=total {
+        let w = ez.tui.prompt.wrap.wrap(text, cursor, 7)
+        assert w.row < w.lines.len()
+        assert w.col <= 7
+    }
+}
+
+test "a space that fills the line moves the caret down" {
+    let w = ez.tui.prompt.wrap.wrap("hello ", 6, 5)
+    let expected: Vec<str> = ["hello ", ""]
+    assert w.lines == expected
+    assert w.row == 1 && w.col == 0
+}
+
+test "accented and japanese text count cells" {
+    assert ez.tui.prompt.wrap.char_width('é') == 1
+    assert ez.tui.prompt.wrap.char_width('日') == 2
+    let w = ez.tui.prompt.wrap.wrap("a日本b", 0, 4)
+    let expected: Vec<str> = ["a日", "本b"]
+    assert w.lines == expected
+    assert ez.tui.prompt.wrap.cells("日本") == 4
+}
+
+test "width one still advances" {
+    let w = ez.tui.prompt.wrap.wrap("abc", 0, 1)
+    let expected: Vec<str> = ["a", "b", "c"]
+    assert w.lines == expected
+    let j = ez.tui.prompt.wrap.wrap("日本", 0, 1)
+    assert j.lines.len() == 2
+}
+
+test "vertical moves stay on wrapped rows" {
+    let text = "alpha beta gamma"
+    let down = ez.tui.prompt.wrap.move_vertical(text, 0, 6, true)
+    assert down == .Some(6)
+    let up = ez.tui.prompt.wrap.move_vertical(text, 6, 6, false)
+    assert up == .Some(0)
+    assert ez.tui.prompt.wrap.move_vertical(text, 0, 6, false) == .None
+}

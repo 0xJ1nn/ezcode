@@ -1,0 +1,81 @@
+/// Looking up and filtering commands for the slash list, palette and help search.
+namespace ez.tui.commands
+
+/// Finds the command with slash name `name`, including its leading slash.
+pub fn find_slash(name: str) -> Option<CommandSpec> {
+    for cmd in commands() {
+        if !cmd.slash.is_empty() && cmd.slash == name { return .Some(cmd.clone()) }
+    }
+    .None
+}
+
+/// Returns registered commands with a slash name matching `query`.
+pub fn slash_matches(query: str) -> Vec<CommandSpec> {
+    let needle: str = ez.models.lower_ascii(query)
+    let named: Vec<CommandSpec> = Vec.new()
+    for cmd in commands() {
+        if !cmd.slash.is_empty() { named.push(cmd.clone()) }
+    }
+    let prefix: Vec<CommandSpec> = Vec.new()
+    for cmd in named.view_of() {
+        let rest: str = cmd.slash[1..].clone()
+        if ez.models.lower_ascii(rest).starts_with(needle) { prefix.push(cmd.clone()) }
+    }
+    if prefix.len() > 0 { return prefix }
+    let out: Vec<CommandSpec> = Vec.new()
+    for cmd in named {
+        let name: str = ez.models.lower_ascii(cmd.slash[1..].clone())
+        let desc: str = ez.models.lower_ascii(cmd.description.clone())
+        if name.contains(needle) || desc.contains(needle) { out.push(cmd.clone()) }
+    }
+    out
+}
+
+/// Filters registered commands by case-insensitive substring match.
+pub fn filter_commands(query: str) -> Vec<CommandSpec> {
+    let needle: str = ez.models.lower_ascii(query.trim())
+    let out: Vec<CommandSpec> = Vec.new()
+    for cmd in commands() {
+        if needle.is_empty() {
+            out.push(cmd.clone())
+            continue
+        }
+        let label: str = ez.models.lower_ascii(cmd.label.clone())
+        let desc: str = ez.models.lower_ascii(cmd.description.clone())
+        let group: str = ez.models.lower_ascii(cmd.group.title())
+        let key: str = ez.models.lower_ascii(cmd.key.clone())
+        if label.contains(needle) || desc.contains(needle) || group.contains(needle) || key.contains(needle) {
+            out.push(cmd.clone())
+        }
+    }
+    out
+}
+
+/// Ranks commands by fuzzy match against their label, then group, using pkg/tui.
+pub fn fuzzy_commands(query: str) -> Vec<CommandSpec> {
+    let all: Vec<CommandSpec> = commands()
+    if query.trim().is_empty() { return all }
+    let scored: Vec<(i64, u64, CommandSpec)> = Vec.new()
+    for i in 0..all.len() {
+        let cmd: CommandSpec = all[i].clone()
+        let by_label: Option<i64> = tui.fuzzy_score(query, cmd.label)
+        let score: Option<i64> = match by_label {
+            .Some(v) => .Some(v),
+            .None => match tui.fuzzy_score(query, cmd.group.title()) {
+                .Some(v) => .Some(v - 768),
+                .None => .None,
+            },
+        }
+        match score {
+            .Some(s) => scored.push((s, i, cmd)),
+            .None => {},
+        }
+    }
+    scored.sort_by({ (a, b) -> std.Ordering =>
+        if a.0 != b.0 { if a.0 > b.0 { .Less } else { .Greater } }
+        else if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal }
+    })
+    let out: Vec<CommandSpec> = Vec.new()
+    for item in scored { out.push(item.2.clone()) }
+    out
+}

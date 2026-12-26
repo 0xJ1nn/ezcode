@@ -1,0 +1,2 @@
+/// The full-screen adaptive terminal UI.
+namespace ez.tui

@@ -1,0 +1,53 @@
+/// Tests for markdown inline styles, code colouring, tables and drawing.
+namespace ez.tui.tests
+
+priv fn test_palette() -> ez.tui.theme.Palette {
+    ez.tui.theme.Palette.for_look(.Void)
+}
+
+priv fn segs_plain(segs: [ez.tui.kit.Seg]) -> str {
+    let out: str = ""
+    for item in segs { out.push(item.text.clone()) }
+    out
+}
+
+test "inline signs become runs and unmatched signs stay" {
+    let pal: ez.tui.theme.Palette = test_palette()
+    let runs: Vec<ez.tui.kit.Seg> = ez.tui.markdown.inline("a **b** *c* `d` [e](https://x.dev)", pal.text(), pal)
+    assert segs_plain(runs.view_of()) == "a b c d e (https://x.dev)"
+    let plain: Vec<ez.tui.kit.Seg> = ez.tui.markdown.inline("snake_case 5*3*2 **open", pal.text(), pal)
+    assert plain.len() == 1
+    assert plain[0].text == "snake_case 5*3*2 **open"
+}
+
+test "code lines are numbered and keywords differ from text" {
+    let pal: ez.tui.theme.Palette = test_palette()
+    let segs: Vec<ez.tui.kit.Seg> = ez.tui.markdown.code_line("fn main() {", 1, pal)
+    assert segs[0].text == "  1  "
+    assert segs[1].text == "fn"
+    assert segs[1].style.fg == pal.vio().fg
+    let line2: Vec<ez.tui.kit.Seg> = ez.tui.markdown.code_line("  // note", 12, pal)
+    assert line2[0].text == " 12  "
+    assert segs_plain(line2.view_of()).contains("// note")
+}
+
+test "tables draw a rule and wrap columns" {
+    let pal: ez.tui.theme.Palette = test_palette()
+    let head: Vec<str> = ["a", "bb"]
+    let row: Vec<str> = ["1", "2"]
+    let rows: Vec<Vec<str>> = [row]
+    let lines: Vec<Vec<ez.tui.kit.Seg>> = ez.tui.markdown.draw_table(head, rows, 40, pal)
+    assert lines.len() >= 3
+    assert segs_plain(lines[0].view_of()).contains("a")
+    assert segs_plain(lines[1].view_of()).contains("─")
+}
+
+test "draw makes frames for code blocks and keeps paragraph gaps" {
+    let pal: ez.tui.theme.Palette = test_palette()
+    let blocks: Vec<ez.tui.kit.Block> = ez.tui.markdown.draw("# Title\n\nText\n\n```rs\nfn a() {}\n```", 60, pal)
+    assert blocks.len() >= 4
+    let has_frame: bool = for b in blocks.view_of() { if b is .Frame(_) { break true } } else { false }
+    assert has_frame
+    assert ez.tui.markdown.nth_code("# t\n\n```rs\na\n```\n```b\nc\n```", 1) is .Some("c")
+    assert ez.tui.markdown.nth_code("none", 0) is .None
+}
