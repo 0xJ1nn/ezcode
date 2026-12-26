@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Loaders as pure frame functions: ASCII 3D, spinners, scenes and progress"
+description = "Loaders as pure frame functions: ASCII 3D, a spinner and the scenes of Home"
 
 [lints]
 workspace = true

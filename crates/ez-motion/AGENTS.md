@@ -1,6 +1,6 @@
 # ez-motion
 
-Layer 3, the loader library: ASCII 3D, spinners, scenes and progress as pure frame functions, ported from the brand's own code.
+Layer 3, the loader library: ASCII 3D, a spinner and the scenes of Home as pure frame functions, ported from the brand's own code.
 
 ## Belongs here
 
@@ -24,6 +24,6 @@ Layer 3, the loader library: ASCII 3D, spinners, scenes and progress as pure fra
 
 `src/scenes/table.rs` lists every scene with its size, where it is seen from and what draws it. Home shows one of them for a whole run. Adding a scene takes three edits:
 
-1. One function in the module it belongs to, such as `goals.rs`: the distance to the nearest surface, or the cells of a frame. Exactly one part is the accent and stands for ez.
+1. One function in the module it belongs to, such as `space.rs`: what a ray meets, or the distance to the nearest surface. Exactly one part is the accent and stands for ez.
 2. One row in `table.rs`.
 3. One file in `tests/scenes/` with the design's frames 17 and 50 at 76 by 12, each row as its characters and its tones.
