@@ -10,6 +10,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Models
 
+- Every provider request identifies ezCODE in its `User-Agent` and carries the provider's documented app attribution and conversation headers. OpenCode and other session-aware providers receive a stable header per conversation, so OpenCode Go accepts your requests and prompt caches stay on one backend.
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
 - While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
 - A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
