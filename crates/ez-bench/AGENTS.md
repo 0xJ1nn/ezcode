@@ -9,6 +9,8 @@ Layer 3, the benchmark harness measuring real startup time, frame render latency
 - `ez-bench race [path to ez] [results.json]` opens `ez`, opencode, omp, Claude Code, Codex CLI and pi in turn, 25 times each, and reports the median time from launch to a typed letter on the screen, the memory they use while they wait, and their size on disk. `race.rs` has the method, and `results/` the runs the website quotes. Run it on a release build, in the commit it was built from, with nothing else running.
 - `ez-bench tasks` gives the tasks in `tasks/` to `ez`, Claude Code, Codex and opencode, and reports for each run whether it passed, its time, requests, tokens and cost. `ez-bench tasks --help` lists the options. It needs the sandbox of macOS.
 
+In `speed` and `race`, memory is what the processes have for themselves, also when it is compressed or swapped out: the footprint on macOS, and `RssAnon`, `RssShmem` and `VmSwap` in `/proc/<pid>/status` on Linux. The pages of program files are left out, since how many of them are in memory depends on the page cache. `process.rs` measures it. `speed` reports the mean of 15 rounds, each with a new background server, since the memory of a server differs by about 2 MB from one start to the next.
+
 What makes the tools comparable:
 
 - A proxy on this computer (`proxy.rs`) stands between each tool and the provider. It sets the same model in every request, counts the tokens, and is the only part that has the API key.

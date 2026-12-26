@@ -4,6 +4,7 @@
 
 mod contenders;
 mod options;
+mod process;
 mod proxy;
 mod race;
 mod speed;

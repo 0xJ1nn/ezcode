@@ -11,6 +11,7 @@ use ez_protocol::{Event, ModelId, TokenUsage, ToolResult};
 use portable_pty::CommandBuilder;
 use serde_json::json;
 
+use crate::process::{cpu_seconds, memory_mb};
 use crate::terminal::Terminal;
 
 const FIRST_FRAME_MS: f64 = 50.0;
@@ -21,6 +22,10 @@ const MEMORY_MB: f64 = 80.0;
 const STARTS: usize = 11;
 const KEYS: usize = 101;
 const IDLE: Duration = Duration::from_secs(10);
+/// The allocator gives a server about 2 MB less in one start of three. A median would jump between the two sizes, so
+/// the result is the mean.
+const MEMORY_ROUNDS: usize = 15;
+const SETTLE: Duration = Duration::from_millis(500);
 /// The long session: each turn reads a file of 200 lines and gets a reply of three paragraphs.
 const TURNS: usize = 300;
 /// About as many as the public list of models has.
@@ -90,6 +95,9 @@ fn measure(home: &Home) -> Result<[Measured; 4]> {
     let before = total(&processes, cpu_seconds)?;
     std::thread::sleep(IDLE);
     let busy = total(&processes, cpu_seconds)? - before;
+    drop(terminal);
+    let memory = (0..MEMORY_ROUNDS).map(|_| memory_with_new_server(home));
+    let memory = memory.sum::<Result<f64>>()? / MEMORY_ROUNDS as f64;
     Ok([
         Measured {
             name: "start to first frame",
@@ -111,11 +119,19 @@ fn measure(home: &Home) -> Result<[Measured; 4]> {
         },
         Measured {
             name: "memory, long session, with server",
-            value: total(&processes, memory_mb)?,
+            value: memory,
             target: MEMORY_MB,
             unit: "MB",
         },
     ])
+}
+
+fn memory_with_new_server(home: &Home) -> Result<f64> {
+    home.ez(&["server", "stop"])?;
+    let mut terminal = Terminal::open(home.command(&["--resume", SESSION]))?;
+    terminal.frame_with(LAST_WORDS)?;
+    std::thread::sleep(SETTLE);
+    total(&[terminal.pid()?, home.server_pid()?], memory_mb)
 }
 
 /// In milliseconds. One slow run says more about the computer than about `ez`.
@@ -126,51 +142,6 @@ pub(crate) fn median(mut times: Vec<Duration>) -> f64 {
 
 fn total(processes: &[u32], of: fn(u32) -> Result<f64>) -> Result<f64> {
     processes.iter().map(|pid| of(*pid)).sum()
-}
-
-/// What Activity Monitor shows. `ps` leaves out memory that macOS has compressed, so its number falls when the
-/// computer is short of memory.
-#[cfg(target_os = "macos")]
-pub(crate) fn memory_mb(pid: u32) -> Result<f64> {
-    let said = Command::new("/usr/bin/footprint")
-        .args(["--format", "bytes", "-p", &pid.to_string()])
-        .output()?;
-    let said = String::from_utf8(said.stdout)?;
-    let (_, rest) = said
-        .split_once("phys_footprint: ")
-        .with_context(|| format!("footprint gave no number for process {pid}"))?;
-    let bytes = rest.split_whitespace().next().unwrap_or_default();
-    Ok(bytes.parse::<f64>()? / 1_000_000.0)
-}
-
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn memory_mb(pid: u32) -> Result<f64> {
-    Ok(ps("rss=", pid)?.parse::<f64>()? * 1024.0 / 1_000_000.0)
-}
-
-#[cfg(target_os = "macos")]
-fn cpu_seconds(pid: u32) -> Result<f64> {
-    let time = ps("time=", pid)?;
-    let (minutes, seconds) = time.rsplit_once(':').context("ps gave no time")?;
-    let minutes: f64 = minutes.rsplit(':').next().unwrap_or(minutes).parse()?;
-    Ok(minutes * 60.0 + seconds.parse::<f64>()?)
-}
-
-/// `ps` counts whole seconds here. The kernel counts hundredths.
-#[cfg(not(target_os = "macos"))]
-fn cpu_seconds(pid: u32) -> Result<f64> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"))?;
-    let (_, fields) = stat.rsplit_once(')').context("unknown process state")?;
-    let ticks = fields.split_whitespace().skip(11).take(2);
-    Ok(ticks.map(str::parse::<f64>).sum::<Result<f64, _>>()? / 100.0)
-}
-
-fn ps(field: &str, pid: u32) -> Result<String> {
-    let said = Command::new("ps")
-        .args(["-o", field, "-p", &pid.to_string()])
-        .output()?;
-    ensure!(said.status.success(), "process {pid} has ended");
-    Ok(String::from_utf8(said.stdout)?.trim().to_owned())
 }
 
 /// A home folder with a list of models and one long session.
@@ -330,9 +301,9 @@ fn long_session(work: &Path) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
-    use super::{Measured, cpu_seconds, judge, median, memory_mb};
+    use super::{Measured, judge, median};
 
     fn measured(value: f64) -> Measured {
         Measured {
@@ -353,16 +324,5 @@ mod tests {
     fn one_slow_run_does_not_decide() {
         let times = [3, 900, 2, 4, 5].map(Duration::from_millis);
         assert!((median(times.to_vec()) - 4.0).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn a_busy_process_is_seen_as_busy() -> anyhow::Result<()> {
-        let before = cpu_seconds(std::process::id())?;
-        let started = Instant::now();
-        while cpu_seconds(std::process::id())? - before < 0.05 {
-            anyhow::ensure!(started.elapsed() < Duration::from_secs(20), "no CPU time was counted");
-        }
-        assert!(memory_mb(std::process::id())? > 1.0);
-        Ok(())
     }
 }
