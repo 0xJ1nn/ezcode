@@ -122,3 +122,27 @@ fn a_model_served_elsewhere_is_known_by_its_name() {
     assert_eq!(known("deepseek-v40"), 0);
     assert_eq!(known("nobody-knows"), 0);
 }
+
+#[test]
+fn the_later_of_two_models_with_one_name_stays() {
+    let model = |id: &str, window: u32| {
+        json!({"provider": "lab", "id": id, "label": id, "context_window": window, "local": false,
+            "supports_tools": true})
+    };
+    let mut catalog = Catalog::builtin();
+    let windows = |catalog: &Catalog| {
+        let models = catalog.models_of("lab");
+        models
+            .map(|entry| (entry.id.clone(), entry.context_window))
+            .collect::<Vec<_>>()
+    };
+
+    catalog.merge_json(&json!([model("b", 1), model("a", 2), model("b", 3)]).to_string());
+    assert_eq!(windows(&catalog), [("a".to_owned(), 2), ("b".to_owned(), 3)]);
+
+    catalog.merge_json(&json!([model("c", 4), model("a", 5)]).to_string());
+    assert_eq!(
+        windows(&catalog),
+        [("a".to_owned(), 5), ("b".to_owned(), 3), ("c".to_owned(), 4)]
+    );
+}

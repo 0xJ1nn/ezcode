@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
@@ -26,7 +26,8 @@ pub struct Home {
 
 impl Home {
     pub fn new(name: &str) -> Fallible<Self> {
-        let root = std::env::temp_dir().join(format!("ez-{name}-{}", std::process::id()));
+        // The path of a socket may have about a hundred characters, and the temporary folder of macOS takes half.
+        let root = Path::new("/tmp").join(format!("ez-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for dir in ["bin", "work", "config/ezcode", "cache/ezcode", "state"] {
             std::fs::create_dir_all(root.join(dir))?;
@@ -100,8 +101,7 @@ impl Home {
     }
 
     pub fn run(&self, args: &[&str]) -> Fallible<String> {
-        let Output { stdout, .. } = self.ez(args).output()?;
-        Ok(String::from_utf8(stdout)?)
+        Ok(String::from_utf8(self.ez(args).output()?.stdout)?)
     }
 
     /// Waits for the server a terminal started to end by itself.

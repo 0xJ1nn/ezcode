@@ -352,6 +352,8 @@ fn flags_for_a_resumed_session_apply_to_its_own_provider() -> Result<(), String>
     Ok(())
 }
 
+// Only on Linux is the keyring a program that a test can replace.
+#[cfg(target_os = "linux")]
 #[test]
 fn doctor_shows_a_saved_key_of_a_provider_that_is_not_in_use() -> Result<(), String> {
     let place = Place::new("saved-key");
