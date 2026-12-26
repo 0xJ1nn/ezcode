@@ -1,0 +1,181 @@
+/// The prompt box: wrapping, growth, folding, drawing and its slash command list.
+namespace ez.tui.prompt
+
+/// Cells the prompt text starts after the left edge.
+priv const TEXT_INSET: u64 = 11
+/// Fewest text rows the box keeps.
+priv const MIN_CAP: u64 = 6
+
+/// Computed prompt layout for one frame.
+pub struct PromptLayout {
+    /// Display text with paste tags expanded.
+    pub display: str
+    /// Paste token behind each display character, if any.
+    pub tokens: Vec<Option<u32>>
+    /// Wrapped lines and caret placement.
+    pub wrapped: ez.tui.prompt.wrap.Wrapped
+    /// Visible lines inside the cap.
+    pub view: u64
+    /// First visible line index.
+    pub off: u64
+    /// Width used to wrap text in cells.
+    pub wrap_width: u64
+}
+
+/// Computes wrapped lines, viewport height and scroll offset for the prompt.
+pub fn layout(state: ez.tui.store.AppState, width: u64, screen_height: u64) -> PromptLayout {
+    let wrap_width: u64 = std.num.max(width.saturating_sub(TEXT_INSET), 1)
+    let shown = ez.tui.prompt.paste.display(state.view.input.clone(), state.view.input_cursor, state.view.pastes.view_of())
+    let wrapped = ez.tui.prompt.wrap.wrap(shown.0.clone(), shown.2, wrap_width)
+    let cap: u64 = std.num.max(MIN_CAP, screen_height / 3)
+    let total: u64 = wrapped.lines.len()
+    let view: u64 = std.num.min(total, cap)
+    let max_off: u64 = total.saturating_sub(view)
+    let off: u64 = if wrapped.row + 1 > view { std.num.min(wrapped.row + 1 - view, max_off) } else { 0 }
+    PromptLayout { display: shown.0, tokens: shown.1, wrapped, view, off, wrap_width }
+}
+
+/// Height of the prompt box including its two border rows.
+pub fn height(state: ez.tui.store.AppState, width: u64, screen_height: u64) -> u64 {
+    layout(state, width, screen_height).view + 2
+}
+
+/// Moves the caret one wrapped row up or down.
+pub fn move_caret(mut state: ez.tui.store.AppState, down: bool) -> bool {
+    let shown = ez.tui.prompt.paste.display(state.view.input.clone(), state.view.input_cursor, state.view.pastes.view_of())
+    let width: u64 = std.num.max(state.prompt_wrap_width, 1)
+    match ez.tui.prompt.wrap.move_vertical(shown.0, shown.2, width, down) {
+        .None => false,
+        .Some(target) => {
+            state.view.input_cursor = ez.tui.prompt.paste.stored_cursor(state.view.input.clone(), state.view.pastes.view_of(), target)
+            true
+        },
+    }
+}
+
+/// Draws the prompt box with its bottom row at `bottom_y` and returns its height.
+pub fn draw_prompt(mut s: ez.tui.kit.Surface, x: u64, bottom_y: u64, width: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, home: bool) -> u64 {
+    let screen_height: u64 = std.num.max(state.viewport_height, 1)
+    let lay: PromptLayout = layout(state, width, screen_height)
+    state.prompt_wrap_width = lay.wrap_width
+    let h: u64 = lay.view + 2
+    let y: u64 = bottom_y.saturating_sub(h.saturating_sub(1))
+    let needs: bool = state.view.pending_approval is .Some(_) || state.view.member_state is .NeedsYou
+    let fill_color: tui.Color = if needs { pal.tint(.Acc) } else { pal.s1 }
+    let flat: bool = pal.look is .Term16
+    let below: u64 = lay.wrapped.lines.len().saturating_sub(lay.view + lay.off)
+    let title: Vec<ez.tui.kit.Seg> = if lay.off > 0 {
+        let text: str = "↑ "
+        text.push_u64(lay.off)
+        text.push(" more")
+        [ez.tui.kit.sg(text, pal.dim())]
+    } else { [] }
+    let rtitle: Vec<ez.tui.kit.Seg> = if lay.wrapped.lines.len() > 3 {
+        let text: str = ""
+        text.push_u64(lay.wrapped.lines.len())
+        text.push(" lines")
+        [ez.tui.kit.sg(text, pal.line())]
+    } else { [] }
+    let edge: ez.tui.kit.Rect = ez.tui.kit.Rect { x, y, w: width, h }
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Acc, title).right(rtitle).depth(.Alive)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, edge, pal)
+    if pal.is_lit() {
+        let k: f32 = if needs { 0.22 } else { 0.148 }
+        ez.tui.kit.tint_rect(mut s, inner, pal.glow(.Acc, k))
+    } else if !flat {
+        ez.tui.kit.fill(mut s, inner, pal.text().with_bg(fill_color))
+    }
+    let in_prompt: bool = ez.tui.styles.bar_in_prompt(state.styles.bar)
+    draw_prompt_foot(mut s, edge, mut state, pal, in_prompt, below)
+    let accent: ez.tui.kit.Txt = pal.acc()
+    if inner.w > 0 && inner.h > 0 {
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y, 4, "ez ›", accent)
+    }
+    let tx: u64 = x + 7
+    if state.view.input.is_empty() {
+        if inner.w > 0 {
+            let _ = ez.tui.kit.put_str(mut s, tx, y + 1, 1, "▌", accent)
+            let _ = ez.tui.kit.put_str(mut s, tx + 1, y + 1, width.saturating_sub(TEXT_INSET), placeholder(state, home), pal.line())
+        }
+    } else {
+        let area: ez.tui.kit.Rect = ez.tui.kit.Rect { x: tx, y: y + 1, w: width.saturating_sub(8), h: lay.view }
+        let tags: Vec<(ez.tui.kit.Rect, u32)> = paint_text(mut s, area, lay, pal)
+        for tag in tags {
+            let target: str = "prompt:paste:"
+            target.push_u64(tag.1.to_u64())
+            state.add_hit(tag.0, target)
+        }
+    }
+    ez.tui.kit.scrollbar(mut s, x + width.saturating_sub(1), y + 1, lay.view, lay.wrapped.lines.len(), lay.view, lay.off, pal)
+    if state.view.is_busy() && !state.view.needs_you() && !home && !lines_blank(lay.wrapped.lines.view_of()) {
+        draw_send(mut s, ez.tui.kit.Rect { x, y: y + h - 1, w: width, h: 1 }, mut state, pal)
+    }
+    ez.tui.prompt.slash.draw_slash(mut s, edge, mut state, pal)
+    ez.tui.prompt.files.draw_files(mut s, edge, mut state, pal)
+    h
+}
+
+priv fn lines_blank(lines: [str]) -> bool {
+    let joined: str = ""
+    for line in lines { joined.push(line) }
+    joined.trim().len() == 0
+}
+
+priv fn placeholder(state: ez.tui.store.AppState, home: bool) -> str {
+    let needs: bool = state.view.pending_approval is .Some(_) || state.view.member_state is .NeedsYou
+    if needs { return "y then enter to allow, or type to reply" }
+    if home && state.sessions.len() > 0 { return "ask for anything, or press enter to resume the first session" }
+    if state.view.member_state is .Idle { return "ask for anything" }
+    if state.while_working is .Steer { return "type to steer the running turn" }
+    "type to add to the queue"
+}
+
+priv fn draw_prompt_foot(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, in_prompt: bool, below: u64) {
+    let foot_y: u64 = area.y + area.h.saturating_sub(1)
+    let x: u64 = area.x
+    let width: u64 = area.w
+    let rest: Option<str> = if below > 0 {
+        let text: str = "↓ "
+        text.push_u64(below)
+        text.push(" more")
+        .Some(text)
+    } else { .None }
+    if in_prompt {
+        let ds: Vec<ez.tui.styles.Dial> = ez.tui.styles.dials(state)
+        let segs: Vec<ez.tui.kit.Seg> = ez.tui.styles.dial_words(ds.clone(), " · ", pal)
+        let cx: u64 = x + 3
+        let _ = ez.tui.kit.put_str(mut s, x + 2, foot_y, 1, " ", pal.text())
+        if width > 4 {
+            for item in segs {
+                let len: u64 = ez.tui.prompt.wrap.cells(item.text.clone())
+                if cx + len > x + width - 2 { break }
+                let _ = ez.tui.kit.put_str(mut s, cx, foot_y, len, item.text.clone(), item.style)
+                for i in 0..ds.len() {
+                    if ds[i].label == item.text {
+                        let target: str = "bar:"
+                        target.push(ds[i].id.clone())
+                        state.add_hit(ez.tui.kit.Rect { x: cx, y: foot_y, w: len, h: 1 }, target)
+                        break
+                    }
+                }
+                cx += len
+            }
+            if cx < x + width - 2 { let _ = ez.tui.kit.put_str(mut s, cx, foot_y, 1, " ", pal.text()) }
+        }
+        match rest {
+            .Some(text) => {
+                let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(" ", pal.text()), ez.tui.kit.sg(text, pal.dim()), ez.tui.kit.sg(" ", pal.text())]
+                ez.tui.kit.put_right(mut s, x + width.saturating_sub(2), foot_y, segs)
+            },
+            .None => {},
+        }
+    } else {
+        match rest {
+            .Some(text) => {
+                let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(" ", pal.text()), ez.tui.kit.sg(text, pal.dim()), ez.tui.kit.sg(" ", pal.text())]
+                let _ = ez.tui.kit.put_segs(mut s, x + 2, foot_y, width.saturating_sub(4), segs)
+            },
+            .None => {},
+        }
+    }
+}

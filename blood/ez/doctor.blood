@@ -1,0 +1,257 @@
+/// `ez doctor`: terminal, setup and environment diagnostics.
+namespace ez.doctor
+
+/// What a diagnostic row reports.
+@derive(Copy, std.Eq, std.Show)
+pub enum Status { Pass, Warn, Fail, Info }
+
+/// One diagnostic row.
+@derive(std.Eq, std.Show)
+pub struct DoctorRow {
+    /// Group heading.
+    pub group: str,
+    /// Checked item.
+    pub name: str,
+    /// Pass, warn, fail or info.
+    pub status: Status,
+    /// Extra detail, or empty.
+    pub detail: str,
+}
+
+/// The mark printed for a status.
+pub fn Status.mark(s: Status) -> str {
+    match s {
+        .Pass => "OK",
+        .Warn => "WARN",
+        .Fail => "FAIL",
+        .Info => "INFO",
+    }
+}
+
+/// The line printed for one row.
+pub fn DoctorRow.line(row: DoctorRow) -> str {
+    let out: str = ""
+    out.push(pad_right(row.group, 10))
+    out.push_byte(' ')
+    out.push(pad_right(row.status.mark(), 4))
+    out.push_byte(' ')
+    if row.detail.len() == 0 {
+        out.push(row.name)
+    } else {
+        out.push(pad_right(row.name, 20))
+        out.push_byte(' ')
+        out.push(row.detail)
+    }
+    out
+}
+
+/// The whole report, one line per row.
+pub fn render(rows: Vec<DoctorRow>) -> str {
+    let out: str = ""
+    for i in 0..rows.len() {
+        out.push(rows[i].line())
+        out.push_byte('\n')
+    }
+    out
+}
+
+priv fn pad_right(text: str, width: u64) -> str {
+    let count: u64 = 0
+    for _: u32 in text.chars() { count += 1 }
+    let out: str = text.clone()
+    for _ in count..width { out.push_byte(' ') }
+    out
+}
+
+priv fn flag(ok: bool) -> Status {
+    if ok { .Pass } else { .Warn }
+}
+
+/// The terminal capability rows from `Capabilities.detect`.
+pub fn terminal_rows() -> Vec<DoctorRow> needs { std.sys.Env } {
+    let caps = ez.tui.theme.Capabilities.detect()
+    let rows: Vec<DoctorRow> = Vec.new()
+    rows.push(DoctorRow {
+        group: "terminal",
+        name: "truecolor",
+        status: flag(caps.truecolor),
+        detail: (if caps.truecolor { "enabled" } else { "not reported by this terminal; if the colours look wrong, use: ez --look term16" }).clone(),
+    })
+    rows.push(DoctorRow { group: "terminal", name: "mouse (SGR)", status: flag(caps.mouse), detail: "" })
+    rows.push(DoctorRow { group: "terminal", name: "braille glyphs", status: flag(caps.braille), detail: "" })
+    rows.push(DoctorRow {
+        group: "terminal",
+        name: "kitty keys",
+        status: flag(caps.kitty_keys),
+        detail: (if caps.kitty_keys { "detected" } else { "legacy keys active" }).clone(),
+    })
+    rows.push(DoctorRow { group: "terminal", name: "clipboard (OSC 52)", status: flag(caps.osc52), detail: "" })
+    rows
+}
+
+/// The git tool row, from `git --version`.
+pub fn git_row() -> DoctorRow needs { std.sys.Process } {
+    let cmd: std.sys.Command = std.sys.command("git")
+    std.sys.arg(mut cmd, "--version")
+    let found: Option<str> = try {
+        let out = std.sys.Process.run(cmd)?
+        .Some(out.stdout.trim().clone())
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.sys.Nonzero { .. } => .None,
+    }
+    match found {
+        .Some(version) => DoctorRow { group: "setup", name: "git", status: .Pass, detail: version },
+        .None => DoctorRow { group: "setup", name: "git", status: .Warn, detail: "not found" },
+    }
+}
+
+/// The config file row.
+pub fn config_row(cwd: str) -> DoctorRow needs { std.sys.Env, std.sys.Fs } {
+    let cfg_path: Option<str> = ez.core.Config.user_path()
+    let loaded = ez.core.Config.load(cfg_path.clone(), cwd.clone())
+    match loaded {
+        .Ok(_) => DoctorRow {
+            group: "setup",
+            name: "config",
+            status: .Pass,
+            detail: (match cfg_path.clone() {
+                .Some(path) => path.clone(),
+                .None => "defaults".clone(),
+            }).clone(),
+        },
+        .Err(err) => DoctorRow {
+            group: "setup",
+            name: "config",
+            status: .Fail,
+            detail: std.text.show(err),
+        },
+    }
+}
+
+/// The OS keychain probe row.
+pub fn keychain_row() -> DoctorRow needs { std.sys.Process } {
+    let probe = ez.core.KeychainStore.get("__probe__")
+    match probe {
+        .Ok(_) => DoctorRow {
+            group: "setup",
+            name: "keychain",
+            status: .Pass,
+            detail: (if std.os.target() is .MacOs { "macOS keychain" } else { "OS keychain" }).clone(),
+        },
+        .Err(ez.core.SecretError.Backend { message, .. }) => DoctorRow {
+            group: "setup",
+            name: "keychain",
+            status: .Warn,
+            detail: message.clone(),
+        },
+    }
+}
+
+priv fn catalog_provider(catalog: ez.models.Catalog, name: str) -> Option<ez.models.ProviderEntry> {
+    let listed: str = if name == "openai-responses" { "openai" } else { name.clone() }
+    catalog.provider(listed)
+}
+
+priv fn add_unique(mut items: Vec<str>, name: str) {
+    if !items.contains(name.clone()) { items.push(name.clone()) }
+}
+
+priv fn model_rows(
+    cfg: ez.core.Config,
+    env: ez.tools.Environment,
+    has_keychain: bool,
+    catalog: ez.models.Catalog,
+) -> Vec<DoctorRow> needs { ez.core.SecretStore, std.sys.Env, std.sys.Fs, http.Client } {
+    let pairs = env.iter()
+    let saved: Vec<str> = ez.saved_keys.saved_keys()
+    let user: Vec<str> = Vec.new()
+    for name in cfg.providers.keys_view() { add_unique(mut user, name.clone()) }
+    for name in saved.view_of() { add_unique(mut user, name.clone()) }
+    let current: Option<str> = if cfg.provider.is_empty() { Option.None } else { Option.Some(cfg.provider.clone()) }
+    let names: Vec<str> = Vec.new()
+    for entry in catalog.providers.clone() {
+        let own: Option<str> = match cfg.providers.lookup(entry.id.clone()) {
+            .Some(found) => found.key_env.clone(),
+            .None => Option.None,
+        }
+        let listed: Option<str> = entry.key_env.clone()
+        let key_env: Option<str> = ez.provider_key.key_variable_with(entry.id.clone(), own, listed, env.clone())
+        if ez.core.KeychainStore.key_in_env_with(entry.id.clone(), key_env, pairs.view_of()) is .Some(_) {
+            add_unique(mut names, entry.id.clone())
+        }
+    }
+    for name in user.view_of() { add_unique(mut names, name.clone()) }
+    match current.clone() {
+        .Some(name) => add_unique(mut names, name),
+        .None => {},
+    }
+    let answering_entries: Vec<ez.models.ModelEntry> = ez.model_servers.models_here(cfg.clone(), catalog.clone())
+    let answering: Vec<str> = Vec.new()
+    for entry in answering_entries {
+        add_unique(mut answering, entry.provider.clone())
+        add_unique(mut names, entry.provider.clone())
+    }
+    names.sort()
+    let rows: Vec<DoctorRow> = Vec.new()
+    for name in names {
+        let own: Option<str> = match cfg.providers.lookup(name.clone()) {
+            .Some(found) => found.key_env.clone(),
+            .None => .None,
+        }
+        let listed: Option<str> = match catalog_provider(catalog.clone(), name.clone()) {
+            .Some(found) => found.key_env.clone(),
+            .None => Option.None,
+        }
+        let key_env: Option<str> = ez.provider_key.key_variable_with(name.clone(), own, listed, env.clone())
+        let is_current: bool = match current.clone() {
+            .Some(cur) => cur == name.clone(),
+            .None => false,
+        }
+        let is_ours: bool = user.contains(name.clone()) || is_current
+        let key: Option<str> = if has_keychain && is_ours {
+            ez.core.KeychainStore.resolve_provider_key_with(name.clone(), key_env, pairs.view_of())
+        } else {
+            ez.core.KeychainStore.key_in_env_with(name.clone(), key_env, pairs.view_of())
+        }
+        let (status, detail): (Status, str) = match key {
+            .Some(_) => (.Pass, "configured".clone()),
+            .None => if answering.contains(name.clone()) { (.Pass, "answering".clone()) } else { (.Info, "no key yet".clone()) },
+        }
+        rows.push(DoctorRow { group: "models", name: name.clone(), status, detail })
+    }
+    rows
+}
+
+/// Runs diagnostic checks for terminal, tools and environment.
+pub fn collect_doctor_rows(cwd: str) -> Vec<DoctorRow>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, ez.core.SecretStore, http.Client }
+{
+    let rows: Vec<DoctorRow> = terminal_rows()
+    rows.push(config_row(cwd.clone()))
+    let keychain: DoctorRow = keychain_row()
+    let has_keychain: bool = keychain.status is .Pass
+    rows.push(keychain)
+    rows.push(git_row())
+    let cfg: ez.core.Config = match ez.core.Config.load(ez.core.Config.user_path(), cwd) {
+        .Ok(loaded) => loaded.config.clone(),
+        .Err(_) => ez.core.Config {},
+    }
+    let env = ez.tools.Environment.current()
+    let cache: Option<str> = ez.model_servers.catalog_cache_path()
+    let catalog: ez.models.Catalog = ez.models.Catalog.load(cache, Option.None)
+    let models: Vec<DoctorRow> = model_rows(cfg, env, has_keychain, catalog)
+    for row in models { rows.push(row.clone()) }
+    rows
+}
+
+/// Prints a formatted `ez doctor` report to stdout; 1 if any row failed.
+pub fn print_doctor(cwd: str) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, ez.core.SecretStore, http.Client }
+{
+    let rows: Vec<DoctorRow> = collect_doctor_rows(cwd)
+    let failed: bool = false
+    for row in rows.clone() { if row.status is .Fail { failed = true } }
+    let text: str = render(rows)
+    try { std.sys.Stdio.write_out(text)?; if failed { 1u8 } else { 0u8 } } catch { std.sys.IoError { .. } => 1 }
+}

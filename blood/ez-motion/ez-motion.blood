@@ -1,0 +1,24 @@
+/// Loaders as pure frame functions: ASCII 3D, spinners, scenes and progress.
+namespace ez.motion
+
+/// Every loader included in the core motion registry.
+pub fn all() -> Vec<Loader> {
+    [
+        Loader { id: "torus", label: "Torus", fps: 16, frame: ez.motion.loaders.torus.frame },
+        Loader { id: "raised", label: "Raised cube", fps: 16, frame: ez.motion.loaders.raised.frame },
+        Loader { id: "scan", label: "Scan", fps: 16, frame: ez.motion.loaders.scan.frame },
+        Loader { id: "crew", label: "Crew", fps: 16, frame: ez.motion.loaders.crew.frame },
+        Loader { id: "links", label: "Links", fps: 16, frame: ez.motion.loaders.links.frame },
+        Loader { id: "braille", label: "Braille", fps: 12, frame: ez.motion.loaders.braille.frame },
+        Loader { id: "bar", label: "Bar", fps: 20, frame: ez.motion.loaders.bar.frame },
+        Loader { id: "decode", label: "Decode", fps: 20, frame: ez.motion.loaders.decode.frame },
+    ]
+}
+
+/// Looks up a registered loader by its stable identifier.
+pub fn find(id: str) -> Option<Loader> {
+    for loader in all() {
+        if loader.id == id { return .Some(loader.clone()) }
+    }
+    .None
+}

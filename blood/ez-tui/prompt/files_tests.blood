@@ -1,0 +1,33 @@
+/// Tests for `@` file mention matching.
+namespace ez.tui.tests
+
+test "a word counts only at its start and at the caret" {
+    let first = ez.tui.prompt.files.query("fix @src/a", 10)
+    let expected_first: Option<(u64, str)> = .Some((4, "src/a"))
+    assert first == expected_first
+    let second = ez.tui.prompt.files.query("fix @src/a", 6)
+    let expected_second: Option<(u64, str)> = .Some((4, "s"))
+    assert second == expected_second
+    let empty = ez.tui.prompt.files.query("@", 1)
+    let expected_empty: Option<(u64, str)> = .Some((0, ""))
+    assert empty == expected_empty
+    assert ez.tui.prompt.files.query("me@example.com", 14) == .None
+    assert ez.tui.prompt.files.query("@a b", 4) == .None
+}
+
+test "file names come before folders and letters in order still find" {
+    let files: Vec<str> = [
+        "src/cart/mod.rs",
+        "src/lib.rs",
+        "tests/cart.rs",
+        "docs/old-cart.md",
+    ]
+    let cart = ez.tui.prompt.files.rank(files, "Cart")
+    let expected: Vec<str> = ["tests/cart.rs", "docs/old-cart.md", "src/cart/mod.rs"]
+    assert cart == expected
+    let slb = ez.tui.prompt.files.rank(files, "slb")
+    let expected_slb: Vec<str> = ["src/lib.rs"]
+    assert slb == expected_slb
+    assert ez.tui.prompt.files.rank(files, "zzz").len() == 0
+    assert ez.tui.prompt.files.rank(files, "").len() == 4
+}

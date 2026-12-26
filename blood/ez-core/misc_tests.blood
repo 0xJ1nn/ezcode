@@ -1,0 +1,191 @@
+namespace ez.core
+
+test "images mention words and readable filtering" {
+    assert is_image("a.PNG")
+    assert !is_image("a.svg")
+    let path = "/shots/Screenshot 2026-12-23 at 2.40\u{202f}PM.png"
+    let named = mention(path)
+    assert named.starts_with("@/shots/Screenshot")
+    assert named.contains("\\ ")
+    assert words(named) == ["@$path"]
+    let limits = ez.models.Limits {}
+    let messages = [ez.models.Message.Image(ez.protocol.Image { media_type: ez.protocol.ImageType.Gif, data: "ab" })]
+    let fit = readable(messages, limits.clone())
+    assert fit.len() == 1u64
+    assert fit[0] is .Image(_)
+    let blind = ez.models.Limits { reads_images: Option.Some(false), ..limits.clone() }
+    let blocked = readable(messages, blind)
+    match blocked[0].clone() {
+        .User { text } => assert text.contains("this model cannot read images"),
+        _ => assert false,
+    }
+    let picky = ez.models.Limits { refused_images: [ez.protocol.ImageType.Gif], ..limits.clone() }
+    let refused = readable(messages, picky)
+    match refused[0].clone() {
+        .User { text } => assert text.contains("does not accept gif"),
+        _ => assert false,
+    }
+    let small = ez.models.Limits { max_image: Option.Some(1u64), ..limits.clone() }
+    let too_big = readable(messages, small)
+    match too_big[0].clone() {
+        .User { text } => assert text.contains("it is 1 MB in base64 and this provider accepts 0 MB"),
+        _ => assert false,
+    }
+}
+
+test "images attached reads an image file" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/p")?
+        let png: Vec<u8> = [0x89u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8]
+        std.sys.Fs.write_atomic("/p/x.png", png)?
+        let images = attached("see @x.png.", "/p")
+        assert images.len() == 1u64
+        assert images[0].media_type is ez.protocol.ImageType.Png
+        let missing = attached("see @missing.png", "/p")
+        assert missing.len() == 0u64
+    }
+}
+
+test "visible text escapes hidden controls" {
+    let shown = visible_text("ls \u{202e}x")
+    assert shown == "ls \\u{202e}x"
+    assert is_hidden(0x202eu32)
+    assert !is_hidden(10u32)
+}
+
+test "questions describe tool calls" {
+    let git = Question.new("git", "commit", ez.tools.json_object([("message", ez.tools.json_string("one\ntwo"))]), false)
+    assert git.verb == "run"
+    assert git.target == "git commit"
+    assert git.detail == ["one", "two"]
+    let edits = ez.tools.json_list([ez.tools.json_object([("old", ez.tools.json_string("x")), ("new", ez.tools.json_string("y\nz"))])])
+    let edit = Question.new("edit", "a.rs", ez.tools.json_object([("edits", edits)]), false)
+    assert edit.detail == ["- x", "+ y", "+ z"]
+    let web = Question.new("web", "x", ez.tools.json_object([("action", ez.tools.json_string("search"))]), false)
+    assert web.verb == "search the web for"
+    let fetch = Question.new("web", "x", ez.tools.json_object([("action", ez.tools.json_string("fetch"))]), false)
+    assert fetch.verb == "open"
+    let write = Question.new("write", "f.rs", ez.tools.json_object([("content", ez.tools.json_string("a\nb"))]), false)
+    assert write.detail == ["+ a", "+ b"]
+    let hidden = Question.new("shell", "ls \u{202e}x", ez.tools.json_object([]), false)
+    assert hidden.target == "ls \\u{202e}x"
+}
+
+test "permissions deny, ask, fence and allow by mode" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let deny_rules = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: [], deny: ["shell rm -rf *"] }
+        let sneaky = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("sudo sh -c 'rm -rf /'"))]), cwd: "/p" }
+        assert check_permission(deny_rules, sneaky) is Decision.Deny { .. }
+        let bypass = PermissionRules { mode: PermissionMode.Bypass, sandbox: false, allow: [], deny: ["shell rm *"] }
+        let rm = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("rm -rf /"))]), cwd: "/p" }
+        assert check_permission(bypass, rm) is Decision.Deny { .. }
+        let ask_rules = PermissionRules { mode: PermissionMode.Ask, sandbox: false, allow: [], deny: [] }
+        let secret = CallCheck { name: "read", input: ez.tools.json_object([("path", ez.tools.json_string(".env"))]), cwd: "/p" }
+        assert check_permission(ask_rules, secret) is Decision.Ask(_)
+        let build_rules = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: [], deny: [] }
+        let edit = CallCheck { name: "edit", input: ez.tools.json_object([("path", ez.tools.json_string("src/a.rs"))]), cwd: "/p" }
+        assert check_permission(build_rules, edit) is Decision.Allow
+        let instructions = CallCheck { name: "edit", input: ez.tools.json_object([("path", ez.tools.json_string("CLAUDE.md"))]), cwd: "/p" }
+        assert check_permission(build_rules, instructions) is Decision.Ask(_)
+        let shell = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("echo hi"))]), cwd: "/p" }
+        assert check_permission(build_rules, shell) is Decision.Fenced
+        let outside = CallCheck { name: "shell", input: ez.tools.json_object([("command", ez.tools.json_string("echo hi")), ("outside", ez.tools.json_string("needs network"))]), cwd: "/p" }
+        assert check_permission(build_rules, outside) is Decision.Ask(_)
+        let site_rules = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: ["web https://example.com/"], deny: [] }
+        assert check_site(site_rules, "example.com", "curl", false) is Decision.Allow
+        assert check_site(site_rules, "example.com", "curl", true) is Decision.Ask(_)
+    }
+}
+
+test "secrets helpers and keychain account checks" {
+    assert key_account("openai-responses") == "openai"
+    assert check_account("-bad").is_err()
+    assert check_account("good").is_ok()
+    assert env_var_for("my-provider.v2") == Option.Some("MY_PROVIDER_V2_API_KEY")
+    let env = [("MY_KEY", "from-config"), ("TOGETHER_API_KEY", "from-provider")]
+    assert key_in_env_with("togetherai", Option.Some("MY_KEY"), env) == Option.Some("from-config")
+    assert key_in_env_with("togetherai", Option.None, env) == Option.Some("from-provider")
+    assert key_in_env_with("opendesign", Option.Some("bad name"), env) is Option.None
+    assert quoted("a\"b\\c") == "\"a\\\"b\\\\c\""
+    assert absent_or_error("acct", Option.Some(44i64), "ignored").is_ok()
+    match absent_or_error("acct", Option.Some(45i64), " security failed ") {
+        .Ok(_) => assert false,
+        .Err(error) => assert std.text.show(error) == "keychain error for acct: security failed",
+    }
+    provide { SecretStore.Memory } {
+        SecretStore.set("openai", "key-1")?
+        assert SecretStore.get("openai")? == Option.Some("key-1")
+        assert resolve_provider_key("openai", [("OPENAI_API_KEY", "env-key")]) == Option.Some("key-1")
+        SecretStore.delete("openai")?
+        assert resolve_provider_key("openai", [("OPENAI_API_KEY", "env-key")]) == Option.Some("env-key")
+    }
+    provide { SecretStore.Ghost } {
+        assert SecretStore.get("acct")? is Option.None
+        assert resolve_provider_key("acme", [("ACME_API_KEY", "env-key")]) == Option.Some("env-key")
+    }
+    provide { SecretStore.Keychain, std.sys.Process.Test } {
+        assert SecretStore.get("-provider")? is Option.None
+        assert SecretStore.set("-provider", "key").is_err()
+        assert SecretStore.delete("-provider").is_err()
+    }
+}
+
+test "clock formats unix time and gate replies" {
+    provide { std.sys.Clock.Fixed, std.sys.Process.Test } {
+        assert unix_secs() == 0u64
+        assert rfc3339_now() == "1970-01-01T00:00:00Z"
+        assert format_rfc3339(1_700_000_000u64) == "2023-11-14T22:13:20Z"
+        let id = new_session_id()
+        assert id.starts_with("s-0-1-")
+    }
+    let deny = DenyAllGate {}
+    assert !deny.asks_user()
+    assert deny.denial("npm install").contains("headless mode cannot ask for approval")
+    let trusted = AllowTrustedGate {}
+    let q = Question { verb: "read", target: ".env", detail: [], untrusted: true }
+    assert trusted.reply(q) is ApprovalReply.Deny
+    let trusted2 = AllowTrustedGate {}
+    let q2 = Question { verb: "read", target: "a", detail: [], untrusted: false }
+    assert trusted2.reply(q2) is ApprovalReply.AllowOnce
+    assert trusted2.denial("read .env").contains("the user must approve")
+}
+
+test "event bus publishes to subscribers" {
+    let bus = EventBus.new()
+    let channel = bus.subscribe()
+    let event = ez.protocol.Event.TurnStopped { session_id: "s" }
+    bus.publish(event.clone())
+    assert bus.events().len() == 1u64
+    match channel.try_recv() {
+        .Ok(found) => assert found is ez.protocol.Event.TurnStopped { .. },
+        .Err(_) => assert false,
+    }
+    std.sync.Channel.release(move channel)
+    bus.close()
+}
+
+test "controls share rules, notes and step cancellation" {
+    let rules = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: [], deny: [] }
+    let controls = Controls.new(rules, ez.models.Effort.Low)
+    defer controls.close()
+    let other = controls.share()
+    defer other.close()
+    assert controls.effort() is ez.models.Effort.Low
+    other.set_effort(ez.models.Effort.High)
+    assert controls.effort() is ez.models.Effort.High
+    other.set_mode(PermissionMode.Auto)
+    assert controls.rules().mode is PermissionMode.Auto
+    let q = Question { verb: "run", target: "npm test", detail: [], untrusted: false }
+    controls.always_allow(q.clone())
+    assert other.always_allows(q.clone())
+    other.forget_always()
+    assert !controls.always_allows(q.clone())
+    controls.steer("one")
+    other.steer("two")
+    assert controls.take_notes() == ["one", "two"]
+    controls.begin_step()
+    assert !controls.step_cancelled()
+    other.steer_now("now")
+    assert controls.step_cancelled()
+    assert controls.take_notes() == ["now"]
+}

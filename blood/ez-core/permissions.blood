@@ -1,0 +1,379 @@
+/// Decides whether a tool call runs, asks the user or is refused.
+namespace ez.core
+
+/// Outcome of evaluating a pending tool call against active policy rules.
+@derive(std.Eq, std.Show)
+pub enum Decision {
+    Allow
+    Fenced
+    Deny { reason: str }
+    Ask(Question)
+    Check(Question)
+}
+
+/// Metadata describing a tool invocation needing permission evaluation.
+pub struct CallCheck {
+    pub name: str
+    pub input: std.json.Value
+    pub cwd: str
+    pub untrusted: bool = false
+    pub sandbox: bool = true
+}
+
+/// Names of files that hold keys and passwords for the sandbox.
+priv const SECRET_PATTERNS: [str; 10] = [".env", ".env.local", ".env.*.local", ".env.development", ".env.production", ".env.staging", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"]
+
+/// Names of files that hold keys and passwords for the file tools.
+priv const SECRET_NAMES: [str; 6] = [".env", ".env.*", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"]
+
+/// Names of files with keys that builds and tests work with.
+priv const ASKED_NAMES: [str; 7] = ["*.pem", "*.key", "*.p8", ".git-credentials", ".npmrc", ".pypirc", ".envrc"]
+
+/// Names of .env files that hold no values and stay readable.
+priv const COPY_NAMES: [str; 4] = [".env*.example", ".env*.sample", ".env*.template", ".env*.dist"]
+
+/// The names an instruction file goes by.
+const INSTRUCTION_NAMES: [str; 6] = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "GEMINI.md", ".cursorrules", ".github/copilot-instructions.md"]
+
+/// Simple wildcard pattern matching where * matches any run of characters.
+pub fn wildcard_match(pattern: str, text: str) -> bool {
+    ez.tools.wildcard_match(pattern, text)
+}
+
+/// Evaluates whether a tool call should proceed, ask, or be refused.
+pub fn check_permission(rules: PermissionRules, call: CallCheck) -> Decision needs { std.sys.Fs } {
+    let targets = permission_targets(call.clone())
+    for target in targets.clone() {
+        match permission_denial(rules.clone(), call.name.clone(), target.clone()) {
+            .Some(reason) => return Decision.Deny { reason },
+            .None => {}
+        }
+    }
+    if rules.mode is PermissionMode.Bypass { return Decision.Allow }
+    let all_allowed = !call.untrusted && permission_all_allowed(rules.clone(), call.name.clone(), targets.clone())
+    if all_allowed { return Decision.Allow }
+    let works_alone = rules.mode is PermissionMode.Build || rules.mode is PermissionMode.Auto
+    if call.name == "read" {
+        let secret = false
+        for path in targets.clone() { if holds_secrets(path.clone()) { secret = true } }
+        if secret { return permission_ask(rules.clone(), call.clone(), targets.clone()) }
+        return Decision.Allow
+    }
+    if call.name == "search" || call.name == "skill" || call.name == "todo" { return Decision.Allow }
+    if call.name == "git" {
+        let reads = true
+        for target in targets.clone() {
+            if !(target == "status" || target == "diff" || target == "log" || target == "show" || target == "branch") { reads = false }
+        }
+        if reads { return Decision.Allow }
+    }
+    if call.name == "edit" || call.name == "write" {
+        for path in targets.clone() {
+            if holds_secrets(path.clone()) || is_instruction_file(path.clone()) {
+                return permission_ask(rules.clone(), call.clone(), targets.clone())
+            }
+        }
+        if works_alone && !permission_any_runs_later(targets.view_of()) { return Decision.Allow }
+    }
+    if (call.name == "shell" || call.name == "git") && works_alone && call.sandbox && !leaves_sandbox(call.input.clone()) {
+        return Decision.Fenced
+    }
+    if call.name == "web" && rules.mode is PermissionMode.Auto { return Decision.Allow }
+    permission_ask(rules.clone(), call.clone(), targets.clone())
+}
+
+priv fn permission_ask(rules: PermissionRules, call: CallCheck, targets: Vec<str>) -> Decision {
+    let question = Question.new(call.name.clone(), std.text.join(targets.clone(), " → "), call.input.clone(), call.untrusted)
+    if rules.mode is PermissionMode.Auto { Decision.Check(question) } else { Decision.Ask(question) }
+}
+
+/// Evaluates whether a command in the sandbox may reach a site.
+pub fn check_site(rules: PermissionRules, site: str, command: str, untrusted: bool) -> Decision {
+    let addresses: Vec<str> = ["https://$site/", "http://$site/"]
+    for pattern in rules.deny.clone() {
+        for address in addresses.clone() {
+            if permission_matches_any_text([pattern.clone()], "web", address.clone()) {
+                return Decision.Deny { reason: "blocked by deny rule for `$site`" }
+            }
+        }
+    }
+    let covered = false
+    if !untrusted {
+        for pattern in rules.allow.clone() {
+            for address in addresses.clone() {
+                if permission_matches_any_text([pattern.clone()], "web", address.clone()) { covered = true }
+            }
+        }
+    }
+    if rules.mode is PermissionMode.Bypass || covered { return Decision.Allow }
+    let input = ez.tools.json_object([("command", ez.tools.json_string(command.clone()))])
+    let question = Question.new("site", site.clone(), input, untrusted)
+    if rules.mode is PermissionMode.Auto { Decision.Check(question) } else { Decision.Ask(question) }
+}
+
+/// True when the model asks to run a command outside the sandbox, and says why.
+pub fn leaves_sandbox(input: std.json.Value) -> bool {
+    match ez.models.field_str(input, "outside") {
+        .Some(why) => !why.trim().is_empty(),
+        .None => false,
+    }
+}
+
+/// True when a tool that comes across this file passes it over.
+pub fn is_closed(rules: PermissionRules, path: str) -> bool {
+    let asks = rules.mode != PermissionMode.Bypass && holds_secrets(path.clone()) && !is_allowed(rules.clone(), "read", path.clone())
+    asks || is_denied(rules, "read", path)
+}
+
+/// The files a fenced command cannot open, as patterns from the project's root.
+pub fn closed_patterns(rules: PermissionRules) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for pattern in SECRET_PATTERNS {
+        if !is_allowed(rules.clone(), "read", pattern.clone()) {
+            out.push(pattern.clone())
+            let entry = "*/"
+            entry.push(pattern.clone())
+            out.push(entry)
+        }
+    }
+    for rule in rules.deny.clone() {
+        if rule != "*" { out.push(rule.clone()) }
+    }
+    out
+}
+
+/// True for a file that is there to hold keys and passwords, going by its name.
+pub fn holds_secrets(path: str) -> bool {
+    let lower = lower_ascii_path(path.clone())
+    let folders = lower.split("/")
+    let name = if folders.len() > 0 { folders[folders.len() - 1u64].clone() } else { "" }
+    for copy in COPY_NAMES { if wildcard_match(copy, name.clone()) { return false } }
+    for pattern in SECRET_NAMES { if wildcard_match(pattern, name.clone()) { return true } }
+    for pattern in ASKED_NAMES { if wildcard_match(pattern, name.clone()) { return true } }
+    let has_cargo = false
+    let has_git = false
+    for folder in folders {
+        if folder == ".cargo" { has_cargo = true }
+        if folder == ".git" { has_git = true }
+    }
+    if name == "credentials.toml" && has_cargo { return true }
+    if (name == "config" || name == "config.worktree") && has_git { return true }
+    false
+}
+
+priv fn lower_ascii_path(text: str) -> str {
+    let out = ""
+    for c: u32 in text.chars() {
+        if c == 92u32 { out.push("/") }
+        else { out.push(std.text.from_scalar(char_lower_ascii(c))) }
+    }
+    out
+}
+
+priv fn is_instruction_file(path: str) -> bool {
+    let lower = lower_ascii_path(path.clone())
+    for name in INSTRUCTION_NAMES {
+        let n = lower_ascii(name.clone())
+        if lower == n { return true }
+        let suffix = "/"
+        suffix.push(n.clone())
+        if lower.ends_with(suffix) { return true }
+    }
+    false
+}
+
+priv fn permission_targets(call: CallCheck) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = Vec.new()
+    if call.name == "shell" {
+        out.push(ez.models.field_str(call.input.clone(), "command") ?? "".trim())
+    } else if call.name == "web" {
+        let url = ez.models.field_str(call.input.clone(), "url") ?? ez.models.field_str(call.input.clone(), "query") ?? ""
+        out.push(url.clone())
+    } else if call.name == "git" {
+        out.push(ez.models.field_str(call.input.clone(), "action") ?? "")
+    } else {
+        match ez.models.field_str(call.input.clone(), "path") {
+            .Some(path) => {
+                let first = permission_project_path(call.cwd.clone(), path.clone())
+                out.push(first.clone())
+                match real_path(call.cwd.clone(), path.clone()) {
+                    .Some(real) => if real != first { out.push(real) },
+                    .None => {}
+                }
+            },
+            .None => out.push(""),
+        }
+    }
+    out
+}
+
+priv fn real_path_of(cwd: str, path: str) -> Option<str> needs { std.sys.Fs } {
+    let whole = if path.starts_with("/") { path.clone() } else { std.path.join(cwd.clone(), path.clone()) }
+    let resolved: Option<str> = try { Option.Some(std.sys.Fs.resolve(whole)?) } catch { std.sys.IoError { .. } => Option.None }
+    resolved
+}
+
+priv fn real_path(cwd: str, path: str) -> Option<str> needs { std.sys.Fs } {
+    let real = real_path_of(cwd.clone(), path.clone())?
+    let resolved_root: Option<str> = try { Option.Some(std.sys.Fs.resolve(cwd.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    let root = match resolved_root {
+        .Some(found) => found.clone(),
+        .None => return Option.None,
+    }
+    Option.Some(permission_project_path(root, real))
+}
+
+priv fn permission_project_path(cwd: str, path: str) -> str {
+    let clean = std.path.normalize(path.clone())
+    if clean == "." { clean = "" }
+    let prefix = cwd.clone()
+    prefix.push("/")
+    if clean == cwd { return "" }
+    if clean.starts_with(prefix.clone()) { return clean[prefix.len()..clean.len()].clone() }
+    clean
+}
+
+priv fn runs_later(path: str) -> bool {
+    for part in path.split("/") {
+        let part = lower_ascii(part.clone())
+        if part == ".git" { return true }
+        if perm_array_has(ez.sandbox.RUNS_LATER, part.clone()) { return true }
+    }
+    false
+}
+
+priv fn permission_any_runs_later(targets: [str]) -> bool {
+    for target in targets { if runs_later(target.clone()) { return true } }
+    false
+}
+
+priv fn perm_array_has(items: [str], wanted: str) -> bool {
+    for item in items { if item == wanted { return true } }
+    false
+}
+
+priv fn permission_denial(rules: PermissionRules, name: str, target: str) -> Option<str> {
+    if is_denied(rules.clone(), name.clone(), target.clone()) {
+        return Option.Some("blocked by deny rule for `$name $target`")
+    }
+    if name == "shell" {
+        match hidden_denial(rules, target.clone()) {
+            .Some(hidden) => return Option.Some("the deny rule `$hidden` may cover `$target`: it runs something that cannot be read ahead, such as a variable, a substitution, a pattern or piped text. Write the command out, with quotes around variables and `./` in front of patterns."),
+            .None => {}
+        }
+    }
+    Option.None
+}
+
+priv fn is_denied(rules: PermissionRules, name: str, target: str) -> bool {
+    if permission_matches_any(rules.deny.view_of(), name.clone(), target.clone()) { return true }
+    if name == "shell" {
+        for command in spellings(target.clone()) {
+            if permission_matches_any(rules.deny.view_of(), name.clone(), command.clone()) { return true }
+        }
+    }
+    false
+}
+
+priv fn hidden_denial(rules: PermissionRules, target: str) -> Option<str> {
+    let open: Vec<str> = Vec.new()
+    for command in spellings(target.clone()) {
+        if is_open(command.clone()) { open.push(command.clone()) }
+    }
+    for rule in rules.deny.clone() {
+        if is_for_another_tool(rule.clone()) { continue }
+        let stripped = strip_prefix_or_none(rule.clone(), "shell ")
+        let cleaned = match stripped { .Some(found) => found.clone(), .None => rule.clone() }
+        if cleaned.starts_with("*") { continue }
+        for command in open.clone() {
+            if command_could_match(cleaned.clone(), command.clone()) {
+                return Option.Some(rule.clone())
+            }
+        }
+    }
+    Option.None
+}
+
+priv fn is_for_another_tool(rule: str) -> bool {
+    let first = match text_find(rule.clone(), " ") {
+        .Some(at) => rule[0u64..at].clone(),
+        .None => rule.clone(),
+    }
+    if first.contains("://") { return true }
+    for tool in ["edit ", "read ", "search ", "skill ", "todo ", "web ", "write "] {
+        if rule.starts_with(tool) { return true }
+    }
+    false
+}
+
+priv fn is_allowed(rules: PermissionRules, name: str, target: str) -> bool {
+    if name != "shell" {
+        return permission_matches_any(rules.allow.view_of(), name.clone(), target.clone())
+    }
+    for rule in rules.allow.clone() {
+        if rule == target || rule == "*" {
+            return permission_matches_any(rules.allow.view_of(), name.clone(), target.clone())
+        }
+    }
+    let command = command_parts(target.clone())
+    if command.hides_more || command.parts.len() == 0 { return false }
+    for part in command.parts {
+        if !permission_matches_any(rules.allow.view_of(), name.clone(), part.clone()) { return false }
+    }
+    true
+}
+
+priv fn permission_all_allowed(rules: PermissionRules, name: str, targets: Vec<str>) -> bool {
+    if name != "shell" {
+        if targets.len() == 0 { return true }
+    }
+    for target in targets {
+        if !is_allowed(rules.clone(), name.clone(), target.clone()) { return false }
+    }
+    true
+}
+
+priv fn permission_matches_any(patterns: [str], name: str, target: str) -> bool {
+    for pattern in patterns {
+        if permission_matches_any_text([pattern.clone()], name.clone(), target.clone()) { return true }
+    }
+    false
+}
+
+priv fn permission_matches_any_text(patterns: [str], name: str, target: str) -> bool {
+    if name == "web" {
+        for pattern in patterns {
+            if matches_address(pattern.clone(), target.clone()) { return true }
+        }
+        return false
+    }
+    let key = "$name $target"
+    for pattern in patterns {
+        if wildcard_match(pattern.clone(), target.clone()) || wildcard_match(pattern.clone(), key.clone()) { return true }
+    }
+    false
+}
+
+priv fn matches_address(pattern: str, target: str) -> bool {
+    let stripped = strip_prefix_or_none(pattern.clone(), "web ")
+    let pat = match stripped { .Some(value) => value.clone(), .None => pattern.clone() }
+    match (address(pat), address(target)) {
+        (.Some((site, page)), .Some((asked_site, asked_page))) =>
+            wildcard_match(site.clone(), asked_site.clone()) && wildcard_match(page.clone(), asked_page.clone()),
+        _ => wildcard_match(pattern.clone(), target.clone()),
+    }
+}
+
+priv fn address(text: str) -> Option<(str, str)> {
+    let at = text_find(text.clone(), "://")
+    let Some(start_at) = at else { return Option.None }
+    let start = start_at + 3u64
+    let end = text.len()
+    let i = start
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 47u8 || b == 92u8 || b == 63u8 || b == 35u8 { end = i; break }
+        i += 1u64
+    }
+    Option.Some((lower_ascii(text[0u64..end].clone()), text[end..text.len()].clone()))
+}

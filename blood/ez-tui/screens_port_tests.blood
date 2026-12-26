@@ -1,0 +1,123 @@
+/// Snapshot-style tests for every screen rendering into a cell surface.
+namespace ez.tui.tests
+
+priv fn screen_model() -> ez.protocol.ModelId {
+    ez.protocol.ModelId { provider: "fake", id: "scripted" }
+}
+
+priv fn screen_state(screen: ez.tui.store.Screen) -> ez.tui.store.AppState {
+    ez.tui.store.AppState.new(screen, "/work", screen_model())
+}
+
+priv fn screen_text(screen: ez.tui.store.Screen) -> str {
+    let state: ez.tui.store.AppState = screen_state(screen)
+    ez.tui.screens.snapshot(state, 96, 30)
+}
+
+test "the intro and quick start render their first-run copy" {
+    assert screen_text(.Intro).contains("Made in Rust")
+    assert screen_text(.QuickStart).contains("ez is ready in /work")
+    assert screen_text(.QuickStart).contains("ask for anything")
+}
+
+test "onboarding asks the provider question first" {
+    let text: str = screen_text(.Onboarding)
+    assert text.contains("Which provider will you use?")
+    assert text.contains("setup")
+}
+
+test "home shows the folder, prompt and empty session list" {
+    let state: ez.tui.store.AppState = screen_state(.Home)
+    state.sessions_read = true
+    let text: str = ez.tui.screens.snapshot(state, 96, 30)
+    assert text.contains("/work")
+    assert text.contains("No sessions yet")
+}
+
+test "the session workspace shows header, placeholder and bar" {
+    let state: ez.tui.store.AppState = screen_state(.Session)
+    let text: str = ez.tui.screens.snapshot(state, 96, 30)
+    assert text.contains("/work")
+    assert text.contains("ask for anything")
+    assert text.contains("scripted")
+}
+
+test "a session transcript renders user, reply, tool and turn end" {
+    let state: ez.tui.store.AppState = screen_state(.Session)
+    state.view.transcript.push(ez.tui.store.TranscriptItem.User { id: "m1", at: "10:00:00", text: "say hi", steer: false })
+    state.view.transcript.push(ez.tui.store.TranscriptItem.Reply { at: "10:00:01", text: "Hello there" })
+    state.view.transcript.push(ez.tui.store.TranscriptItem.Tool {
+        call_id: "c1", name: "read", arg: "src/a.rs", output: .Some("ok"),
+        failed: false, started_ms: 0, ended_ms: .Some(10), open: false,
+    })
+    state.view.transcript.push(ez.tui.store.TranscriptItem.TurnEnd {
+        at: "10:00:02", duration_ms: 1200,
+        usage: ez.protocol.TokenUsage { input_tokens: 10, output_tokens: 5, cache_read_tokens: 0, cache_write_tokens: 0 },
+        cost_micros: 0, context_tokens: 15, unpriced: false, failed: false,
+    })
+    let text: str = ez.tui.screens.snapshot(state, 96, 30)
+    assert text.contains("say hi")
+    assert text.contains("Hello there")
+    assert text.contains("src/a.rs")
+    assert text.contains("turn 1")
+}
+
+test "dialogs and pages render their titles and empty states" {
+    assert screen_text(.Palette).contains("commands")
+    assert screen_text(.Models).contains("type to search")
+    assert screen_text(.Login).contains("providers")
+    assert screen_text(.Sessions).contains("sessions")
+    assert screen_text(.Rewind).contains("rewind")
+    assert screen_text(.Diff).contains("No changes yet.")
+    assert screen_text(.Usage).contains("No usage yet.")
+    assert screen_text(.Context).contains("Nothing in it yet.")
+    assert screen_text(.Settings).contains("settings")
+    assert screen_text(.Loaders).contains("loaders")
+    assert screen_text(.Keys).contains("help")
+    assert screen_text(.Doctor).contains("No checks run yet.")
+    assert screen_text(.Quit).contains("quit ez?")
+    let rs: ez.tui.store.AppState = screen_state(.ExitRecap)
+    rs.view.transcript.push(ez.tui.store.TranscriptItem.User { id: "m1", at: "10:00:00", text: "hi", steer: false })
+    assert ez.tui.screens.snapshot(rs, 96, 30).contains("›ez session")
+}
+
+test "a toast and a pending approval show up in the session frame" {
+    let state: ez.tui.store.AppState = screen_state(.Session)
+    state.toast = .Some(("saved", .Some("config.jsonc"), false))
+    state.view.pending_approval = .Some(ez.tui.store.PendingApproval {
+        number: 1,
+        question: ez.core.Question { verb: "run", target: "cargo test", detail: [], untrusted: false },
+        open: true,
+    })
+    state.view.transcript.push(ez.tui.store.TranscriptItem.User { id: "m1", at: "", text: "run tests", steer: false })
+    let text: str = ez.tui.screens.snapshot(state, 96, 30)
+    assert text.contains("saved")
+    assert text.contains("needs you")
+    assert text.contains("allow once")
+}
+
+test "every style choice renders the session without crashing" {
+    let state: ez.tui.store.AppState = screen_state(.Session)
+    state.view.transcript.push(ez.tui.store.TranscriptItem.Reply { at: "", text: "```rs\nfn main() {}\n```" })
+    state.view.transcript.push(ez.tui.store.TranscriptItem.Thinking { at: "", text: "reasoning", started_ms: 0, ended_ms: .Some(50), open: true })
+    state.view.transcript.push(ez.tui.store.TranscriptItem.Tool {
+        call_id: "c1", name: "edit", arg: "a.rs",
+        output: .Some("@@ -1 +1 @@\n-a\n+b"), failed: false, started_ms: 0, ended_ms: .Some(20), open: false,
+    })
+    state.view.member_state = .Thinking
+    let tabs: [ez.core.TabsStyle; 5] = [.Folder, .Blocks, .Underline, .Numbers, .Boxes]
+    let bars: [ez.core.BarStyle; 5] = [.Chips, .Mode, .Words, .Labels, .Prompt]
+    let tokens: [ez.core.TokensStyle; 5] = [.Line, .Chips, .Bar, .Trace, .Ledger]
+    let tools: [ez.core.ToolsStyle; 5] = [.Framed, .Tree, .Cards, .Columns, .Badges]
+    let thinking: [ez.core.ThinkingStyle; 4] = [.Full, .Ticker, .Framed, .Fading]
+    for i in 0..5 {
+        let st: ez.tui.store.AppState = state.clone()
+        st.styles.tabs = tabs[i]
+        st.styles.bar = bars[i]
+        st.styles.tokens = tokens[i]
+        st.styles.tools = tools[i]
+        st.styles.thinking = thinking[i % 4]
+        let text: str = ez.tui.screens.snapshot(st, 96, 30)
+        assert text.contains("ez")
+    }
+}

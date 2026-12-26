@@ -1,0 +1,36 @@
+/// What the transcript holds: messages, thinking, steps, notices and errors.
+namespace ez.tui.store
+
+/// The sign in front of a notice.
+@derive(Copy, std.Eq, std.Show)
+pub enum Mark {
+    /// Something worth a line.
+    Note
+    /// The session went back.
+    Back
+    /// The model changed.
+    Switch
+}
+
+/// One rendered transcript item in the active session.
+pub enum TranscriptItem {
+    /// User prompt message.
+    User { id: str, at: str, text: str, steer: bool }
+    /// Streamed model reasoning text.
+    Thinking { at: str, text: str, started_ms: u64, ended_ms: Option<u64>, open: bool }
+    /// Model assistant reply text.
+    Reply { at: str, text: str }
+    /// Tool call line with optional result or diff preview.
+    Tool { call_id: str, name: str, arg: str, output: Option<str>, failed: bool, started_ms: u64, ended_ms: Option<u64>, open: bool }
+    /// Inline status divider.
+    Notice { mark: Mark, text: str, summary_tokens: u64 }
+    /// Recoverable or fatal error row.
+    Error { message: str, retryable: bool }
+    /// Token line that closes a finished turn.
+    TurnEnd { at: str, duration_ms: u64, usage: ez.protocol.TokenUsage, cost_micros: u64, context_tokens: u64, unpriced: bool, failed: bool }
+}
+
+/// A plain notice.
+pub fn note(text: str) -> TranscriptItem {
+    TranscriptItem.Notice { mark: .Note, text: text.clone(), summary_tokens: 0 }
+}

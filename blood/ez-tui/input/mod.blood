@@ -1,0 +1,294 @@
+/// Keyboard, mouse hit-testing, wheel scroll, and OSC 52 clipboard helpers.
+namespace ez.tui.input
+
+/// One key event: Kitty code and modifier bits.
+@derive(Copy, std.Eq, std.Show)
+pub struct Key {
+    pub code: u32
+    pub mods: u8
+}
+
+/// Whether the key is a Unicode scalar that types text.
+pub fn Key.is_char(k: Key) -> bool { k.code >= 32 && k.code < 0x110000 && k.code < 57344 }
+
+/// Typed scalar of a character key, or zero.
+pub fn Key.ch(k: Key) -> u32 { k.code }
+
+/// Whether a key does nothing but move in the prompt or edit it.
+pub fn prompt_screen(screen: ez.tui.store.Screen) -> bool {
+    screen is .Session || screen is .Home || screen is .QuickStart
+}
+
+/// True for keys hidden from non-prompt screens.
+priv fn is_prompt_key(code: u32) -> bool {
+    code == terminal.KEY_LEFT || code == terminal.KEY_RIGHT || code == terminal.KEY_HOME || code == terminal.KEY_END
+        || code == terminal.KEY_DELETE || code == terminal.KEY_PAGE_UP || code == terminal.KEY_PAGE_DOWN
+}
+
+/// Handles one terminal event key and updates `state`.
+pub fn handle_key_event(mut state: ez.tui.store.AppState, ev: terminal.Event) {
+    match ev {
+        .Key { code, mods, kind, .. } => if kind != terminal.KEY_RELEASE { handle_key(mut state, Key { code, mods }) },
+        _ => {},
+    }
+}
+
+/// Handles one key event and updates `state`.
+pub fn handle_key(mut state: ez.tui.store.AppState, key: Key) {
+    if state.screen is .Intro {
+        state.open_setup()
+        return
+    }
+    if state.screen is .Quit {
+        handle_quit_key(mut state, key)
+        return
+    }
+    if state.connect is .Some(_) {
+        handle_connect_key(mut state, key)
+        return
+    }
+    if handle_mode_menu(mut state, key) { return }
+    if handle_queue_key(mut state, key) { return }
+    if (key.mods & terminal.MOD_CTRL) != 0 {
+        handle_control_key(mut state, key)
+        return
+    }
+    if (key.mods & terminal.MOD_ALT) != 0 {
+        if state.screen != .Sessions || !handle_session_alt(mut state, key) {
+            handle_alt_key(mut state, key)
+        }
+        return
+    }
+    if state.screen is .Session && handle_find_key(mut state, key) { return }
+    if state.screen is .Diff && handle_diff_key(mut state, key) { return }
+    if handle_page_key(mut state, key) { return }
+    if handle_slash_key(mut state, key) || handle_file_key(mut state, key) { return }
+    if !prompt_screen(state.screen) && is_prompt_key(key.code) { return }
+    if key.code == terminal.KEY_F1 {
+        state.run_command(.Keys)
+        return
+    }
+    if key.code == terminal.KEY_F1 + 1 {
+        state.run_command(.Models)
+        return
+    }
+    if key.code == terminal.KEY_TAB && (key.mods & terminal.MOD_SHIFT) != 0 {
+        run_backtab(mut state)
+        return
+    }
+    if key.code == terminal.KEY_ESCAPE { handle_escape(mut state); return }
+    if key.code == terminal.KEY_UP { handle_up(mut state); return }
+    if key.code == terminal.KEY_DOWN { handle_down(mut state); return }
+    if key.code == terminal.KEY_LEFT { state.cursor_left(); return }
+    if key.code == terminal.KEY_RIGHT { state.cursor_right(); return }
+    if key.code == terminal.KEY_HOME { state.view.input_cursor = 0; return }
+    if key.code == terminal.KEY_END { state.view.input_cursor = ez.tui.kit.count_chars(state.view.input.clone()); return }
+    if key.code == terminal.KEY_DELETE { state.delete_input(); return }
+    if key.code == terminal.KEY_PAGE_UP { state.view.scroll = state.view.scroll.saturating_add(8); return }
+    if key.code == terminal.KEY_PAGE_DOWN { state.view.scroll = state.view.scroll.saturating_sub(8); return }
+    if handle_screen_key(mut state, key) { return }
+    if key.code == terminal.KEY_TAB {
+        state.tab += 1
+        return
+    }
+    if key.is_char() && key.ch() == '?' && state.view.input.is_empty() && !is_text_filter_screen(state) {
+        state.run_command(.Keys)
+        return
+    }
+    if key.code == terminal.KEY_BACKSPACE {
+        if is_text_filter_screen(state) {
+            state.query = drop_last_char(state.query.clone())
+            pick_first_found(mut state)
+            if state.screen is .Keys { state.page_scroll = 0 }
+        } else if prompt_screen(state.screen) {
+            state.backspace_input()
+        }
+        return
+    }
+    if key.code == terminal.KEY_ENTER && (key.mods & terminal.MOD_SHIFT) != 0 && prompt_screen(state.screen) {
+        state.insert_input("\n")
+        return
+    }
+    if key.code == terminal.KEY_ENTER {
+        let how: ez.tui.store.Send = ez.tui.store.by_choice(state.while_working)[0]
+        handle_enter(mut state, how)
+        return
+    }
+    if key.is_char() {
+        let text: str = std.text.from_scalar(key.ch())
+        if is_text_filter_screen(state) {
+            search(mut state, text)
+        } else if prompt_screen(state.screen) {
+            state.insert_input(text)
+            ask_for_files(mut state)
+        }
+    }
+}
+
+fn handle_mode_menu(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    let picked: u64 = match state.mode_menu { .Some(p) => p, .None => return false }
+    if key.code == terminal.KEY_UP { state.mode_menu = .Some(picked.saturating_sub(1)); return true }
+    if key.code == terminal.KEY_DOWN {
+        let count: u64 = ez.tui.modes().len()
+        state.mode_menu = .Some(std.num.min(picked + 1, count - 1))
+        return true
+    }
+    if key.code == terminal.KEY_ENTER {
+        let all: Vec<ez.tui.ModeSpec> = ez.tui.modes()
+        let index: u64 = std.num.min(picked, all.len() - 1)
+        state.set_mode(all[index].mode)
+        return true
+    }
+    if key.code == terminal.KEY_ESCAPE { state.mode_menu = .None; return true }
+    state.mode_menu = .None
+    false
+}
+
+fn handle_slash_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    if !prompt_screen(state.screen) { return false }
+    let all: Vec<ez.tui.prompt.slash.Entry> = ez.tui.prompt.slash.candidates(state)
+    if all.len() == 0 { return false }
+    if key.code == terminal.KEY_UP { state.view.slash_pick = state.view.slash_pick.saturating_sub(1); return true }
+    if key.code == terminal.KEY_DOWN {
+        state.view.slash_pick = std.num.min(state.view.slash_pick + 1, all.len().saturating_sub(1))
+        return true
+    }
+    if key.code == terminal.KEY_TAB {
+        let idx: u64 = std.num.min(state.view.slash_pick, all.len().saturating_sub(1))
+        let cmd: ez.tui.prompt.slash.Entry = all[idx].clone()
+        let text: str = cmd.name.clone()
+        if cmd.command is .None { text.push(" ") }
+        state.view.input = text
+        state.view.input_cursor = ez.tui.kit.count_chars(state.view.input.clone())
+        state.view.pastes = []
+        state.view.history_idx = .None
+        state.view.history_draft = .None
+        state.view.slash_pick = 0
+        state.view.slash_closed = false
+        return true
+    }
+    if key.code == terminal.KEY_ESCAPE { state.view.slash_closed = true; return true }
+    if key.code == terminal.KEY_ENTER && (key.mods & terminal.MOD_SHIFT) == 0 {
+        let idx: u64 = std.num.min(state.view.slash_pick, all.len().saturating_sub(1))
+        let cmd: ez.tui.prompt.slash.Entry = all[idx].clone()
+        state.choose(cmd.name, cmd.command)
+        return true
+    }
+    false
+}
+
+fn ask_for_files(mut state: ez.tui.store.AppState) {
+    match ez.tui.prompt.files.query(state.view.input.clone(), state.view.input_cursor) {
+        .Some(found) => {
+            if prompt_screen(state.screen) && found.1.is_empty() {
+                state.tell(ez.tui.store.SessionAction.ListFiles)
+            }
+        },
+        .None => {},
+    }
+}
+
+fn handle_file_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    if !prompt_screen(state.screen) { return false }
+    let count: u64 = ez.tui.prompt.files.candidates(state).len()
+    if count == 0 { return false }
+    let picked: u64 = std.num.min(state.view.slash_pick, count - 1)
+    if key.code == terminal.KEY_UP { state.view.slash_pick = picked.saturating_sub(1); return true }
+    if key.code == terminal.KEY_DOWN { state.view.slash_pick = std.num.min(picked + 1, count - 1); return true }
+    if (key.code == terminal.KEY_TAB || key.code == terminal.KEY_ENTER) && key.mods == 0 {
+        ez.tui.prompt.files.accept(mut state, picked)
+        return true
+    }
+    if key.code == terminal.KEY_ESCAPE { state.view.slash_closed = true; return true }
+    false
+}
+
+fn run_backtab(mut state: ez.tui.store.AppState) {
+    if state.screen is .Keys {
+        state.tab = (state.tab + 1) % 2
+        state.query = ""
+        state.page_scroll = 0
+        return
+    }
+    if prompt_screen(state.screen) { state.run_command(.CycleMode) }
+}
+
+fn handle_up(mut state: ez.tui.store.AppState) {
+    if prompt_screen(state.screen) {
+        if !state.view.input.is_empty() && ez.tui.prompt.move_caret(mut state, false) { return }
+        if state.screen is .Session || !state.view.input.is_empty() {
+            state.history_prev()
+            return
+        }
+    }
+    state.selected = state.selected.saturating_sub(1)
+    clamp_home_selection(mut state)
+}
+
+fn handle_down(mut state: ez.tui.store.AppState) {
+    if prompt_screen(state.screen) {
+        if !state.view.input.is_empty() && ez.tui.prompt.move_caret(mut state, true) { return }
+        if state.screen is .Session || !state.view.input.is_empty() {
+            state.history_next()
+            return
+        }
+    }
+    state.selected = state.selected.saturating_add(1)
+    clamp_home_selection(mut state)
+}
+
+priv fn clamp_home_selection(mut state: ez.tui.store.AppState) {
+    if state.screen is .Home { state.selected = std.num.min(state.selected, state.home_rows.saturating_sub(1)) }
+}
+
+/// Runs what Enter does on the current screen.
+pub fn handle_enter(mut state: ez.tui.store.AppState, how: ez.tui.store.Send) {
+    if state.screen is .Palette {
+        let filtered: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.filter_commands(state.query.clone())
+        if state.selected < filtered.len() {
+            let id: ez.tui.commands.CommandId = filtered[state.selected].id
+            state.run_command(id)
+        }
+        return
+    }
+    if state.screen is .Onboarding {
+        advance_onboarding(mut state)
+        return
+    }
+    if !prompt_screen(state.screen) { return }
+    if state.screen is .QuickStart { state.leave_quick_start() }
+    match ez.tui.prompt.slash.selected(state) {
+        .Some(cmd) => {
+            state.choose(cmd.name, cmd.command)
+            return
+        },
+        .None => {},
+    }
+    let trimmed: str = state.view.input.trim().clone()
+    if trimmed.is_empty() { return }
+    if state.screen is .Session && answer(mut state, trimmed.clone()) {
+        state.clear_input()
+        return
+    }
+    let command: bool = state.view.input.starts_with("/")
+    if command {
+        match ez.tui.prompt.slash.refusal(state, trimmed.clone()) {
+            .Some(why) => {
+                state.toast = .Some((why, .Some("to send it to the model, put a space in front"), true))
+                return
+            },
+            .None => {},
+        }
+    }
+    let text: str = ez.tui.prompt.paste.open(trimmed.clone(), state.view.pastes.view_of())
+    state.input_history.push(text.clone())
+    state.clear_input()
+    state.toast = .None
+    if command {
+        match ez.tui.commands.find_slash(text.clone()) {
+            .Some(cmd) => { state.run_command(cmd.id); return },
+            .None => {},
+        }
+    }
+    state.send(text, how)
+}

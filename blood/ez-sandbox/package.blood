@@ -1,0 +1,8 @@
+/// The sandbox: Seatbelt on macOS, with the places a command may reach.
+Package {
+    name: "ez.sandbox"
+    version: "0.1.0"
+    caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    test_caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    deps: [Dep { name: "ez.protocol", caps: [] }]
+}

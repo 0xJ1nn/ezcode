@@ -1,0 +1,44 @@
+/// Applies host updates to the screen state.
+namespace ez.tui.app
+
+/// Applies one update from the session worker.
+pub fn apply_update(mut state: ez.tui.store.AppState, update: ez.tui.store.UiUpdate) {
+    match update {
+        .Event(event) => state.apply_event(event),
+        .Ask(id, ask) => state.set_approval(id.clone(), .Some(ask.clone())),
+        .Answered(id) => {
+            let now: u64 = state.tick_ms
+            state.close_approval_of(id, now)
+        },
+        .Queue(id, queue) => {
+            state.set_queue(id, queue)
+            if state.view.queued.len() == 0 { state.queue_focus = .None }
+        },
+        .Mode(id, mode) => state.set_mode_of(id, mode),
+        .Left(ids) => state.open_left(ids),
+        .Notice(id, text) => state.push_notice(id, text),
+        .CloseTab(id) => state.close_unopened(id),
+        .Changes(id, files) => state.update_changes(id, files),
+        .ProjectFiles(id, files) => state.set_project_files(id, files),
+        .Skills(list, skills) => match list {
+            .None => state.skills = skills.clone(),
+            .Some(id) => state.set_skills(id, skills),
+        },
+        .GiveBack(id, text) => state.give_back(id, text),
+        .NoKey { session_id, provider, message } => state.needs_key(session_id, provider, message),
+        .PastedImage(path) => {
+            let mention: str = ez.tui.prompt.files.mention(path)
+            mention.push(" ")
+            state.insert_input(mention)
+        },
+        .Forked(id) => state.open_session(id),
+        .Branch(id, branch) => state.set_branch(id, branch),
+        .RewindPoints(id, points) => state.set_rewind_points(id, points),
+        .Replay { session_id, events, standing } => state.replay(session_id, events, standing),
+        .Sessions(sessions) => { state.sessions = sessions.clone(); state.sessions_read = true },
+        .Background(on) => state.background = on,
+        .DoctorRows(rows) => state.checked(rows),
+        .Catalog(catalog) => ez.tui.input.take_catalog(mut state, catalog),
+        .Toast { text, sub, error } => state.toast = .Some((text.clone(), sub.clone(), error)),
+    }
+}

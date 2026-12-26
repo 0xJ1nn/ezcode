@@ -1,0 +1,262 @@
+/// Connecting a provider: its address, its key, and how it is listed.
+namespace ez.tui.store
+
+/// The local model servers ez knows without configuration.
+pub fn local_address(provider: str) -> Option<str> {
+    if provider == "ollama" { return .Some("http://localhost:11434/v1") }
+    if provider == "lmstudio" { return .Some("http://localhost:1234/v1") }
+    .None
+}
+
+/// One field of the connect form.
+@derive(Copy, std.Eq, std.Show)
+pub enum ConnectField {
+    /// Name of a new server.
+    Name
+    /// Address the server answers at.
+    Address
+    /// Key kept in the keychain; may be empty.
+    Key
+}
+
+/// A provider being connected, or given an address and a key.
+@derive(std.Eq, std.Show)
+pub struct ConnectForm {
+    /// The existing provider, or `None` while adding another server.
+    pub provider: Option<str>
+    /// The field being typed in.
+    pub field: ConnectField
+    /// Name of another server, while it is not saved yet.
+    pub name: str = ""
+    /// Address typed for the server.
+    pub address: str = ""
+    /// Whether this provider needs an address before its key.
+    pub needs_address: bool
+    /// Why the field last entered was refused.
+    pub error: Option<str> = .None
+}
+
+/// Whether there is no field before this one to go back to.
+pub fn ConnectForm.is_at_first_field(f: ConnectForm) -> bool {
+    match f.field {
+        .Name => true,
+        .Address => f.provider is .Some(_),
+        .Key => !f.needs_address,
+    }
+}
+
+/// A form for another server: name, address, then key.
+pub fn ConnectForm.new_server() -> ConnectForm {
+    ConnectForm { provider: .None, field: .Name, needs_address: true }
+}
+
+/// A form that starts at the address of a provider ez does not know.
+pub fn ConnectForm.address_for(name: str) -> ConnectForm {
+    ConnectForm { provider: .Some(name.clone()), field: .Address, needs_address: true }
+}
+
+/// A form that starts at the key of a provider whose address is known.
+pub fn ConnectForm.key_for(name: str) -> ConnectForm {
+    ConnectForm { provider: .Some(name.clone()), field: .Key, needs_address: false }
+}
+
+/// The fields shown in order for this form.
+pub fn ConnectForm.fields(f: ConnectForm) -> Vec<ConnectField> {
+    let fields: Vec<ConnectField> = Vec.new()
+    if f.provider is .None { fields.push(.Name) }
+    if f.needs_address { fields.push(.Address) }
+    fields.push(.Key)
+    fields
+}
+
+/// The name this form saves under.
+pub fn ConnectForm.provider_name(f: ConnectForm) -> str {
+    match f.provider {
+        .Some(name) => name.clone(),
+        .None => f.name.trim().clone(),
+    }
+}
+
+/// Which provider list is asking: the login screen or setup.
+@derive(Copy, std.Eq, std.Show)
+pub enum ProviderList {
+    /// `/login`, with another server first.
+    Login
+    /// Setup, with Later first.
+    Setup
+}
+
+/// What the connect form saved when it finished.
+@derive(Copy, std.Eq, std.Show)
+pub enum ConnectOutcome {
+    /// Only an address, with the key left empty.
+    AddressOnly
+    /// An address and a key.
+    KeySaved
+}
+
+/// One row of the provider list.
+@derive(std.Eq, std.Show)
+pub enum ProviderRow {
+    /// Skip the choice in setup.
+    Later
+    /// Add a server with its own name and address.
+    NewServer
+    /// An existing provider, by name.
+    Provider(str)
+}
+
+/// How a provider is called on screen.
+pub fn provider_label(name: str) -> str {
+    if name == "lmstudio" { "lm studio" } else { name.clone() }
+}
+
+/// Where this provider sends its requests, when that is known.
+pub fn AppState.provider_address(s: AppState, name: str) -> Option<str> {
+    match s.provider_configs.get_cloned(name.clone()) {
+        .Some(entry) => match entry.base_url {
+            .Some(address) => if !address.trim().is_empty() { return .Some(address.trim().clone()) },
+            .None => {},
+        },
+        .None => {},
+    }
+    match local_address(name.clone()) { .Some(a) => return .Some(a), .None => {} }
+    let listed: str = if name == "openai-responses" { "openai" } else { name }
+    match s.catalog.provider(listed) {
+        .Some(entry) => match entry.address {
+            .Some(address) => if !address.trim().is_empty() { .Some(address.trim().clone()) } else { .None },
+            .None => .None,
+        },
+        .None => .None,
+    }
+}
+
+/// Whether this provider is a server on this computer or the local network.
+pub fn AppState.provider_is_local(s: AppState, name: str) -> bool {
+    match s.provider_address(name) {
+        .Some(address) => ez.models.is_here(address),
+        .None => false,
+    }
+}
+
+/// Whether this is a local model runner, which asks for no key.
+pub fn AppState.takes_no_key(s: AppState, name: str) -> bool {
+    local_address(name.clone()) is .Some(_) && s.provider_is_local(name.clone()) && !(s.has_key(name) is .Some(true))
+}
+
+/// The word at the right of a provider row, when there is one.
+pub fn AppState.provider_status(s: AppState, name: str) -> Option<str> {
+    if s.has_key(name.clone()) is .Some(true) { .Some("key saved") }
+    else if s.takes_no_key(name.clone()) { .Some("no key needed") }
+    else { .None }
+}
+
+/// The rows of the provider list that fit the search field.
+pub fn AppState.provider_rows(s: AppState, list: ProviderList) -> Vec<ProviderRow> {
+    let query: str = ez.models.lower_ascii(s.query.trim())
+    let words: Vec<str> = Vec.new()
+    for w in query.split_whitespace() { words.push(w.clone()) }
+    let rows: Vec<ProviderRow> = Vec.new()
+    if list is .Setup { rows.push(.Later) }
+    rows.push(.NewServer)
+    for pair in s.providers() {
+        let text: str = ez.models.lower_ascii(pair.0.clone())
+        let label: str = ez.models.lower_ascii(provider_label(pair.0.clone()))
+        text.push(" ")
+        text.push(label)
+        let all: bool = true
+        for w in words.view_of() { if !text.contains(w) { all = false; break } }
+        if all { rows.push(.Provider(pair.0)) }
+    }
+    rows
+}
+
+/// Picks the first provider that fits what is written.
+pub fn AppState.pick_provider_row(mut s: AppState, list: ProviderList) {
+    if s.query.trim().is_empty() { s.selected = 0; return }
+    let rows: Vec<ProviderRow> = s.provider_rows(list)
+    let found: u64 = 0
+    for i in 0..rows.len() {
+        match rows[i] { .Provider(_) => { found = i; break }, _ => {} }
+    }
+    s.selected = found
+}
+
+/// Opens the form for another server with its own name and address.
+pub fn AppState.open_new_server(mut s: AppState) {
+    s.close_login()
+    s.connect = .Some(ConnectForm.new_server())
+}
+
+/// Opens the form for a provider, asking for its address first when it has none.
+pub fn AppState.open_provider_form(mut s: AppState, name: str) {
+    let form: ConnectForm = if s.provider_address(name.clone()) is .Some(_) {
+        ConnectForm.key_for(name)
+    } else {
+        ConnectForm.address_for(name)
+    }
+    s.close_login()
+    s.connect = .Some(form)
+}
+
+/// Closes the key entry form and drops what was typed in it.
+pub fn AppState.close_login(mut s: AppState) {
+    s.login_input = ""
+    s.connect = .None
+}
+
+/// The same when the user leaves the page, so no session waits for the key any more.
+pub fn AppState.forget_typed_key(mut s: AppState) {
+    s.close_login()
+    s.key_awaited = false
+}
+
+/// Records an address that was just saved into the user's config.
+pub fn AppState.save_provider_address(mut s: AppState, provider: str, address: str) {
+    let current: ez.core.ProviderConfig = match s.provider_configs.get_cloned(provider.clone()) {
+        .Some(c) => c,
+        .None => ez.core.ProviderConfig {},
+    }
+    let next: ez.core.ProviderConfig = ez.core.ProviderConfig { base_url: .Some(address.clone()), ..current }
+    s.provider_configs.insert(provider.clone(), next)
+    s.push_action(UiAction.Save([ez.core.Setting.ProviderBaseUrl { provider: provider.clone(), base_url: address.clone() }]))
+}
+
+/// Opens the model step of setup with the newly connected provider searched.
+pub fn AppState.open_setup_model(mut s: AppState, provider: str) {
+    s.close_login()
+    s.query = ""
+    s.query.push(provider)
+    s.query.push("/")
+    s.tab = 1
+    s.selected = 1
+}
+
+/// Leaves the connect form after its fields are done.
+pub fn AppState.finish_connect(mut s: AppState, provider: str, outcome: ConnectOutcome) {
+    let awaited: bool = s.key_awaited
+    s.key_awaited = false
+    let setup: bool = s.screen is .Onboarding
+    s.close_login()
+    if awaited {
+        s.open_screen(.Session)
+        return
+    }
+    if setup {
+        s.open_setup_model(provider)
+        return
+    }
+    match outcome {
+        .KeySaved => {
+            let word: str = "saving "
+            word.push(provider.clone())
+            word.push(" key")
+            s.toast = .Some((word, .Some("OS keychain"), false))
+        },
+        .AddressOnly => {
+            let word: str = "saved "
+            word.push(provider)
+            s.toast = .Some((word, .Some("config.jsonc"), false))
+        },
+    }
+}

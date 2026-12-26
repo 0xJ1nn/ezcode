@@ -1,0 +1,200 @@
+/// Decodes OpenAI Chat Completions server-sent events into session events.
+namespace ez.models
+
+/// Decodes one Chat Completions reply's server-sent events into the events of its turn.
+pub struct ChatDecoder {
+    parser: SseParser
+    calls: Vec<PendingCall> = []
+    done: bool = false
+    reasoning_text: str = ""
+    reasoning_details: Vec<std.json.Value> = []
+    reply: ReplyEvents
+}
+
+pub fn ChatDecoder.new(provider: str, session_id: str, message_id: str) -> ChatDecoder {
+    ChatDecoder { parser: SseParser.new(), reply: ReplyEvents.new(provider, session_id, message_id) }
+}
+
+pub fn ChatDecoder.reply(mut d: ChatDecoder) -> ReplyEvents { d.reply.clone() }
+
+pub fn ChatDecoder.for_model(mut d: ChatDecoder, model: ez.protocol.ModelId) {
+    d.reply.for_model(model)
+}
+
+pub fn ChatDecoder.next_event(mut d: ChatDecoder) -> Option<ez.protocol.Event> {
+    d.reply.next_event()
+}
+
+pub fn ChatDecoder.push(mut d: ChatDecoder, bytes: [u8]) {
+    for event in d.parser.push(bytes) {
+        d.event(event.data.clone())
+    }
+}
+
+pub fn ChatDecoder.finish(mut d: ChatDecoder) {
+    match d.parser.flush() {
+        .Some(event) => d.event(event.data.clone()),
+        .None => {}
+    }
+    if d.done {
+        d.complete()
+    } else {
+        d.reply.cut_off()
+    }
+}
+
+priv fn ChatDecoder.event(mut d: ChatDecoder, data: str) {
+    let text = data.trim()
+    if text.is_empty() || d.reply.finished() { return }
+    if text == "[DONE]" {
+        d.complete()
+        return
+    }
+    let chunk: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    match chunk {
+        .Some(value) => d.chunk(value),
+        .None => d.reply.unreadable(),
+    }
+}
+
+priv fn ChatDecoder.complete(mut d: ChatDecoder) {
+    let kept_fields: Vec<(str, std.json.Value)> = Vec.new()
+    if !d.reasoning_text.is_empty() {
+        kept_fields.push(("reasoning_content", json_string(d.reasoning_text.clone())))
+    }
+    if d.reasoning_details.len() > 0 {
+        kept_fields.push(("reasoning_details", json_vec_list(d.reasoning_details.clone())))
+    }
+    let kept: Option<std.json.Value> = if kept_fields.len() > 0 { Option.Some(json_object(kept_fields.view_of())) } else { Option.None }
+    let calls = d.calls.clone()
+    d.calls.clear()
+    d.reply.complete(calls, kept)
+}
+
+priv fn ChatDecoder.chunk(mut d: ChatDecoder, chunk: std.json.Value) {
+    let choice = first_choice(chunk.clone())
+    let usage: Option<std.json.Value> = match field_value(chunk.clone(), "usage") {
+        .Some(value) => match value { .Object { .. } => Option.Some(value), _ => Option.None },
+        .None => Option.None,
+    }
+    match usage {
+        .Some(usage_value) => d.reply.usage = read_chat_usage(usage_value),
+        .None => {}
+    }
+    match field_value(chunk.clone(), "error") {
+        .Some(error) => match error { .Null => {}, _ => {
+            let reason = field_str(error.clone(), "message") ?? "no reason given"
+            let code = field_u64(error.clone(), "code")
+            let retryable = match code { .Some(status) => status == 429 || (status >= 500 && status <= 599), .None => true }
+            d.reply.fail_mid_reply(reason, retryable)
+            return
+        }},
+        .None => {}
+    }
+    let finish: Option<str> = match choice { .Some(c) => field_str(c.clone(), "finish_reason"), .None => Option.None }
+    match finish {
+        .Some(reason) => if !d.finished_with(reason) { return },
+        .None => {}
+    }
+    let delta: Option<std.json.Value> = match choice { .Some(c) => field_value(c.clone(), "delta"), .None => Option.None }
+    match delta {
+        .Some(delta_value) => {
+            let reasoning: Option<str> = match field_str(delta_value.clone(), "reasoning_content") {
+                .Some(text) => Option.Some(text),
+                .None => match field_str(delta_value.clone(), "reasoning") {
+                    .Some(text) => Option.Some(text),
+                    .None => field_str(delta_value.clone(), "reasoning_text"),
+                },
+            }
+            match reasoning {
+                .Some(text) => {
+                    d.reasoning_text.push(text.clone())
+                    d.reply.thinking(text.clone())
+                },
+                .None => {}
+            }
+            match field_str(delta_value.clone(), "content") {
+                .Some(text) => d.reply.text(text.clone()),
+                .None => {}
+            }
+            match field_value(delta_value.clone(), "tool_calls") {
+                .Some(.List { items }) => {
+                    for position in 0..items.len() {
+                        d.call(position, items[position].clone())
+                    }
+                },
+                _ => {}
+            }
+        },
+        .None => {}
+    }
+}
+
+fn first_choice(chunk: std.json.Value) -> Option<std.json.Value> {
+    match field_value(chunk, "choices") {
+        .Some(.List { items }) => if items.len() > 0 { Option.Some(items[0].clone()) } else { Option.None },
+        _ => Option.None,
+    }
+}
+
+priv fn ChatDecoder.finished_with(mut d: ChatDecoder, reason: str) -> bool {
+    let lower = lower_ascii(reason.clone())
+    if lower == "stop" || lower == "end" || lower == "tool_calls" || lower == "function_call" || lower == "stop_sequence" {
+        d.done = true
+        return true
+    }
+    if lower == "length" || lower == "max_tokens" || lower == "max_output_tokens" {
+        d.done = true
+        d.reply.truncated = true
+        return true
+    }
+    if lower == "error" {
+        d.reply.fail_mid_reply("no reason given", true)
+        return false
+    }
+    if lower == "content_filter" { d.reply.fail_mid_reply(reason.clone(), false); return false }
+    if lower == "network_error" { d.reply.fail_mid_reply(reason.clone(), true); return false }
+    d.reply.fail_mid_reply(reason.clone(), false)
+    false
+}
+
+priv fn ChatDecoder.call(mut d: ChatDecoder, position: u64, call: std.json.Value) {
+    let index = field_u64(call.clone(), "index") ?? position
+    while d.calls.len() <= index { d.calls.push(PendingCall {}) }
+    let id = field_str(call.clone(), "id")
+    match id { .Some(value) => d.calls[index].id = value.clone(), .None => {} }
+    match field_value(call.clone(), "function") {
+        .Some(function) => {
+            match field_str(function.clone(), "name") {
+                .Some(name) => d.calls[index].name = name.clone(),
+                .None => {}
+            }
+            match field_str(function, "arguments") {
+                .Some(args) => d.calls[index].arguments.push(args.clone()),
+                .None => {}
+            }
+        },
+        .None => {}
+    }
+}
+
+/// Reads a usage object into token counts.
+pub fn read_chat_usage(usage: std.json.Value) -> ez.protocol.TokenUsage {
+    let prompt = field_u64(usage.clone(), "prompt_tokens") ?? 0
+    let completion = field_u64(usage.clone(), "completion_tokens") ?? 0
+    let details = field_value(usage.clone(), "prompt_tokens_details")
+    let cache_read = match details {
+        .Some(value) => field_u64(value.clone(), "cached_tokens") ?? field_u64(usage.clone(), "prompt_cache_hit_tokens") ?? field_u64(usage.clone(), "cached_tokens") ?? 0,
+        .None => field_u64(usage.clone(), "prompt_cache_hit_tokens") ?? field_u64(usage.clone(), "cached_tokens") ?? 0,
+    }
+    let cache_write = match details {
+        .Some(value) => field_u64(value, "cache_write_tokens") ?? 0,
+        .None => 0,
+    }
+    ez.protocol.TokenUsage {
+        input_tokens: if prompt > cache_read { prompt - cache_read } else { 0 },
+        output_tokens: completion,
+        cache_read_tokens: cache_read,
+        cache_write_tokens: cache_write,
+    }
+}

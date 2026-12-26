@@ -1,0 +1,2 @@
+/// The sandbox: Seatbelt on macOS, with the places a command may reach.
+namespace ez.sandbox

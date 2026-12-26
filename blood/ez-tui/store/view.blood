@@ -1,0 +1,152 @@
+/// One session as the screen knows it: its transcript, its numbers and the prompt being written for it.
+namespace ez.tui.store
+
+/// What a session nobody has written in is called.
+pub const UNTITLED: str = "new session"
+
+/// Builds a fresh session identifier.
+pub fn make_id() -> str {
+    let id: str = "s"
+    id.push_u64(std.perf.now_ns())
+    id
+}
+
+/// Everything on screen that belongs to one session. Switching tabs swaps it whole.
+pub struct SessionView {
+    /// Session identifier.
+    pub id: str
+    /// Current working directory display label.
+    pub cwd: str
+    /// Active git branch label.
+    pub branch: Option<str> = .None
+    /// Active session title.
+    pub title: str = UNTITLED
+    /// Active model identifier.
+    pub model: ez.protocol.ModelId
+    /// The model before the one picked here, until the session has switched.
+    pub switched_from: Option<ez.protocol.ModelId> = .None
+    /// Active permission mode.
+    pub mode: ez.core.PermissionMode
+    /// Current status of the solo session runner.
+    pub member_state: ez.protocol.MemberState = .Idle
+    /// Tokens in the conversation as of the last reply.
+    pub context_tokens: u64 = 0
+    /// Estimated tokens in the summary that replaced the conversation after compacting.
+    pub context_summary_tokens: u64 = 0
+    /// The first transcript item the model still has word for word.
+    pub context_from: u64 = 0
+    /// Whether some of the usage has no known price.
+    pub unpriced: bool = false
+    /// Accumulated token totals for the session.
+    pub usage: ez.protocol.TokenUsage = ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }
+    /// Accumulated USD cost estimate.
+    pub cost_usd: f64 = 0.0
+    /// Transcript entries shown in order.
+    pub transcript: Vec<TranscriptItem> = []
+    /// Whether the last transcript error came from a missing provider key.
+    pub key_error: bool = false
+    /// Scroll offset measured in lines up from bottom.
+    pub scroll: u64 = 0
+    /// Current prompt editor buffer.
+    pub input: str = ""
+    /// The text in `input` the host has already been told about.
+    pub input_kept: str = ""
+    /// Folded long pastes keyed by their single-character token.
+    pub pastes: Vec<ez.tui.prompt.paste.PasteTag> = []
+    /// Selected row in the slash command list.
+    pub slash_pick: u64 = 0
+    /// True after Esc dismissed the slash list for the current text.
+    pub slash_closed: bool = false
+    /// Character cursor offset inside `input`.
+    pub input_cursor: u64 = 0
+    /// Active recall index inside `input_history`.
+    pub history_idx: Option<u64> = .None
+    /// Unsent draft kept while walking through `input_history`, with its paste tags.
+    pub history_draft: Option<(str, Vec<ez.tui.prompt.paste.PasteTag>)> = .None
+    /// Prompts queued while a turn is running.
+    pub queued: Vec<str> = []
+    /// The model's own list of steps.
+    pub todo: Vec<TodoItem> = []
+    /// Files that differ from how the session found them.
+    pub files: Vec<ez.protocol.ChangedFile> = []
+    /// The diff viewer.
+    pub changes: Changes = Changes {}
+    /// The project's files, once `@` was typed.
+    pub project_files: Vec<str> = []
+    /// The skills this session can open, once it runs.
+    pub skills: Option<Vec<(str, str)>> = .None
+    /// Messages on their way into the running turn.
+    pub steering: Vec<str> = []
+    /// Active permission prompt awaiting a reply.
+    pub pending_approval: Option<PendingApproval> = .None
+    /// Turns the session can go back to, oldest first, starting with 0 for its start.
+    pub rewind_points: Vec<RewindPoint> = []
+    /// Whether a turn is running from the UI's point of view.
+    pub turn_active: bool = false
+    /// Whether the active turn has a reply with no known price.
+    pub turn_unpriced: bool = false
+    /// Clock reading when the active turn started.
+    pub turn_started_ms: Option<u64> = .None
+    /// How long the active turn had run when this window came to it.
+    pub turn_ran_ms: u64 = 0
+    /// How fast the model writes.
+    pub speed: Speed = Speed {}
+    /// Token usage before the active turn started.
+    pub turn_start_usage: ez.protocol.TokenUsage = ez.protocol.TokenUsage { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0 }
+    /// Cost before the active turn started.
+    pub turn_start_cost: f64 = 0.0
+    /// How many lines the transcript had when it was last drawn.
+    pub lines_drawn: u64 = 0
+    /// How the finished items look, kept between frames.
+    pub drawn: DrawnItems = DrawnItems {}
+    /// Whether a turn ended while another session was on screen.
+    pub done_unseen: bool = false
+}
+
+/// A session that has not said anything yet.
+pub fn SessionView.new(cwd: str, model: ez.protocol.ModelId, mode: ez.core.PermissionMode) -> SessionView {
+    SessionView.with_id(make_id(), cwd, model, mode)
+}
+
+/// An empty view of a session that already has an id.
+pub fn SessionView.with_id(id: str, cwd: str, model: ez.protocol.ModelId, mode: ez.core.PermissionMode) -> SessionView {
+    SessionView { id: id.clone(), cwd: cwd.clone(), model: model.clone(), mode }
+}
+
+/// Whether a turn is running or waiting for the user.
+pub fn SessionView.is_busy(v: SessionView) -> bool {
+    v.member_state != ez.protocol.MemberState.Idle
+}
+
+/// The colour of what it is doing. `None` while it does nothing.
+pub fn SessionView.hue(v: SessionView) -> Option<ez.tui.theme.Hue> {
+    if v.pending_approval is .Some(_) { return .Some(.Acc) }
+    match v.member_state {
+        .Idle => .None,
+        .Thinking => .Some(.Vio),
+        .Tool => .Some(.Ok),
+        .NeedsYou => .Some(.Acc),
+    }
+}
+
+/// Whether the session waits for the user.
+pub fn SessionView.needs_you(v: SessionView) -> bool {
+    v.pending_approval is .Some(_) || v.member_state is .NeedsYou
+}
+
+/// Whether nothing was ever said in it.
+pub fn SessionView.is_empty(v: SessionView) -> bool {
+    v.transcript.len() == 0 && !v.is_busy()
+}
+
+/// How many turns the user has started.
+pub fn SessionView.turns(v: SessionView) -> u64 {
+    let count: u64 = 0
+    for item in v.transcript.view_of() {
+        match item {
+            .User { steer: false, .. } => count += 1,
+            _ => {},
+        }
+    }
+    count
+}

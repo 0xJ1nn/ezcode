@@ -1,0 +1,63 @@
+/// Reads image files into what providers take.
+namespace ez.models
+
+/// Reads the bytes of a file. `None` when they are not an image a message can contain.
+pub fn image_from_bytes(bytes: [u8]) -> Option<ez.protocol.Image> {
+    if bytes.len() >= 4 && bytes[0] == 0x89u8 && bytes[1] == 80u8 && bytes[2] == 78u8 && bytes[3] == 71u8 {
+        return Option.Some(ez.protocol.Image { media_type: ez.protocol.ImageType.Png, data: base64(bytes) })
+    }
+    if bytes.len() >= 3 && bytes[0] == 0xffu8 && bytes[1] == 0xd8u8 && bytes[2] == 0xffu8 {
+        return Option.Some(ez.protocol.Image { media_type: ez.protocol.ImageType.Jpeg, data: base64(bytes) })
+    }
+    if bytes.len() >= 4 && bytes[0] == 71u8 && bytes[1] == 73u8 && bytes[2] == 70u8 && bytes[3] == 56u8 {
+        return Option.Some(ez.protocol.Image { media_type: ez.protocol.ImageType.Gif, data: base64(bytes) })
+    }
+    if bytes.len() >= 12 && bytes[0] == 82u8 && bytes[1] == 73u8 && bytes[2] == 70u8 && bytes[3] == 70u8 && bytes[8] == 87u8 && bytes[9] == 69u8 && bytes[10] == 66u8 && bytes[11] == 80u8 {
+        return Option.Some(ez.protocol.Image { media_type: ez.protocol.ImageType.Webp, data: base64(bytes) })
+    }
+    Option.None
+}
+
+/// The whole image as an address, which is how the OpenAI formats take it.
+pub fn data_url(image: ez.protocol.Image) -> str {
+    "data:image/${image.media_type.name()};base64,${image.data}"
+}
+
+/// The MIME type an image format is sent as.
+pub fn image_media_type(t: ez.protocol.ImageType) -> str {
+    match t {
+        .Png => "image/png",
+        .Jpeg => "image/jpeg",
+        .Gif => "image/gif",
+        .Webp => "image/webp",
+    }
+}
+
+/// Standard base64 with padding.
+pub fn base64(bytes: [u8]) -> str {
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let out = ""
+    let at = 0u64
+    while at + 3 <= bytes.len() {
+        let bits = (bytes[at].to_u64() << 16) | (bytes[at + 1].to_u64() << 8) | bytes[at + 2].to_u64()
+        out.push_byte(letters.byte((bits >> 18) & 63u64))
+        out.push_byte(letters.byte((bits >> 12) & 63u64))
+        out.push_byte(letters.byte((bits >> 6) & 63u64))
+        out.push_byte(letters.byte(bits & 63u64))
+        at += 3
+    }
+    let left = bytes.len() - at
+    if left == 1 {
+        let bits = bytes[at].to_u64() << 16
+        out.push_byte(letters.byte((bits >> 18) & 63u64))
+        out.push_byte(letters.byte((bits >> 12) & 63u64))
+        out.push("==")
+    } else if left == 2 {
+        let bits = (bytes[at].to_u64() << 16) | (bytes[at + 1].to_u64() << 8)
+        out.push_byte(letters.byte((bits >> 18) & 63u64))
+        out.push_byte(letters.byte((bits >> 12) & 63u64))
+        out.push_byte(letters.byte((bits >> 6) & 63u64))
+        out.push("=")
+    }
+    out
+}

@@ -1,0 +1,31 @@
+/// Connecting a provider: the searchable list, its side pane and the form.
+namespace ez.tui.screens
+
+/// Renders the Login and provider credential screen.
+pub fn draw_login(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    draw_header(mut s, area, mut state, pal)
+    let keys: Vec<(str, str, str)> = match state.connect {
+        .Some(form) => {
+            let word: str = if form.field is .Key { "save" } else { "next" }
+            let leave: str = if form.is_at_first_field() { "cancel" } else { "back" }
+            [("⏎", word, "key:addkey"), ("esc", leave, "key:back"), ("", "", "")]
+        },
+        .None => [("↑↓", "move", "key:move"), ("⏎", "add key", "key:addkey"), ("esc", "back", "key:back")],
+    }
+    draw_keys(mut s, area, keys, mut state, pal)
+    let page: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: area.w, h: area.h.saturating_sub(2) }
+    let open: bool = state.connect is .Some(_)
+    let (list, side): (ez.tui.kit.Rect, ez.tui.kit.Rect) = if page.w < 100 {
+        let want_side: u64 = if open { std.num.max(page.h.saturating_sub(7), 8) } else { std.num.min(8, page.h / 2) }
+        let side_h: u64 = std.num.min(want_side, page.h)
+        let list: ez.tui.kit.Rect = ez.tui.kit.Rect { x: page.x, y: page.y, w: page.w, h: page.h - side_h }
+        (list, ez.tui.kit.Rect { x: page.x, y: list.y + list.h, w: page.w, h: side_h })
+    } else {
+        let lw: u64 = std.num.min(page.w * 12 / 25, 64)
+        (ez.tui.kit.Rect { x: page.x, y: page.y, w: lw, h: page.h },
+         ez.tui.kit.Rect { x: page.x + lw, y: page.y, w: page.w - lw, h: page.h })
+    }
+    draw_login_list(mut s, list, mut state, pal)
+    let picked: Option<ez.tui.store.ProviderRow> = selected_row(state, .Login)
+    draw_side(mut s, side, picked, mut state, pal)
+}

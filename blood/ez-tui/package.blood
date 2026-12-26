@@ -1,0 +1,18 @@
+/// The full-screen adaptive terminal UI.
+Package {
+    name: "ez.tui"
+    version: "0.1.0"
+    caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    test_caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler]
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "ez.protocol", caps: [] }
+        Dep { name: "ez.models", caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler] }
+        Dep { name: "ez.core", caps: [.Fs, .Net, .Process, .Env, .Stdio, .Tty, .Clock, .Random, .Db, .Scheduler], allow_ffi: true }
+        Dep { name: "ez.motion", caps: [] }
+        Dep { name: "md", source: .Blood, caps: [] }
+        Dep { name: "tui", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+}

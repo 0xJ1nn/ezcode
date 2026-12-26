@@ -1,0 +1,291 @@
+/// Applies screen actions in the terminal UI host.
+namespace ez.tui_host_actions
+
+priv fn send(updates: std.sync.Sink<ez.tui.store.UiUpdate>, update: ez.tui.store.UiUpdate) {
+    let owned: ez.tui.store.UiUpdate = update.clone()
+    let _ = updates.try_send(move owned)
+}
+
+/// Applies one action from the screen.
+pub fn handle_action(
+    mut ctx: ez.tui_host_run.HostContext,
+    move action: ez.tui.store.UiAction,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock,
+    std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    match move action {
+        .Session(id, act) => handle_session(mut ctx, id, move act, updates, gate, store),
+        .Open(id) => open_session(ctx, id, updates, store),
+        .Close(id) => {
+            ez.tui_host_run.queue_clear(mut ctx, id.clone())
+            ez.tui_host_run.set_draft_for(mut ctx, id.clone(), "")
+        },
+        .Draft(id, text) => ez.tui_host_run.set_draft_for(mut ctx, id, text),
+        .Save(settings) => save_settings(mut ctx, settings, updates),
+        .SaveKey { provider, key } => save_key(provider, key, updates),
+        .ForkSession(id) => fork_session(ctx, id, updates, store),
+        .DeleteSession(id) => delete_session(ctx, id, updates, store),
+        .Copy(_) => {},
+        .PasteImage => send(updates, ez.tui.store.UiUpdate.Toast {
+            text: "no image on the clipboard".clone(),
+            sub: Option.None,
+            error: true,
+        }),
+        .RerunDoctor => rerun_doctor(ctx, updates),
+    }
+}
+
+fn open_session(
+    ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Fs, std.sys.Env } {
+    match ez.tui_host_turn.load_events(store, id.clone()) {
+        .Ok(events) => {
+            let cwd: str = ez.tui_host_turn.cwd_of(events.view_of(), ctx.cwd.clone())
+            let queue: Vec<str> = ez.tui_host_run.queue_for(ctx, id.clone())
+            let standing = ez.tui.store.Standing {
+                turn_ms: Option.None,
+                ask: Option.None,
+                queue: queue.clone(),
+                mode: ez.tui_host_run.mode_for(ctx, id.clone()),
+                draft: ez.tui_host_run.draft_for(ctx, id.clone()),
+            }
+            send(updates, ez.tui.store.UiUpdate.Replay { session_id: id.clone(), events, standing })
+            send(updates, ez.tui.store.UiUpdate.Branch(id.clone(), ez.host_views.branch(cwd)))
+            send(updates, ez.tui.store.UiUpdate.Queue(id.clone(), queue))
+        },
+        .Err(error) => {
+            send(updates, ez.tui.store.UiUpdate.Toast { text: "cannot open session".clone(), sub: Option.Some(error.clone()), error: true })
+            send(updates, ez.tui.store.UiUpdate.CloseTab(id.clone()))
+        },
+    }
+}
+
+fn save_settings(
+    mut ctx: ez.tui_host_run.HostContext,
+    settings: Vec<ez.core.Setting>,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+) -> () needs { std.sys.Env, std.sys.Fs } {
+    for setting in settings.clone() {
+        ez.core.Setting.apply(setting.clone(), mut ctx.cfg)
+    }
+    match ez.core.Config.user_path() {
+        .Some(path) => match ez.core.Config.save_changes(ctx.saved.clone(), ctx.cfg.clone(), path) {
+            .Ok(_) => ctx.saved = ctx.cfg.clone(),
+            .Err(error) => send(updates, ez.tui.store.UiUpdate.Toast {
+                text: "cannot save settings".clone(),
+                sub: Option.Some(std.text.show(error)),
+                error: true,
+            }),
+        },
+        .None => {},
+    }
+}
+
+fn save_key(provider: str, key: str, updates: std.sync.Sink<ez.tui.store.UiUpdate>) -> () needs { std.sys.Process, std.sys.Env, std.sys.Fs } {
+    match ez.core.KeychainStore.set(provider.clone(), key.clone()) {
+        .Ok(_) => {
+            ez.saved_keys.remember_key(provider.clone())
+            send(updates, ez.tui.store.UiUpdate.Toast {
+                text: "saved ${provider} key".clone(),
+                sub: Option.Some("stored in OS keychain".clone()),
+                error: false,
+            })
+        },
+        .Err(ez.core.SecretError.Backend { message, .. }) => send(updates, ez.tui.store.UiUpdate.Toast {
+            text: "${provider} key not saved".clone(),
+            sub: Option.Some(message.clone()),
+            error: true,
+        }),
+    }
+}
+
+fn fork_session(
+    ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process } {
+    let _ = ctx
+    match store {
+        .Some(found) => {
+            let fork: str = ez.core.new_session_id()
+            match found.fork(id.clone(), fork.clone()) {
+                .Ok(_) => send(updates, ez.tui.store.UiUpdate.Forked(fork.clone())),
+                .Err(error) => send(updates, ez.tui.store.UiUpdate.Toast {
+                    text: "cannot fork session".clone(),
+                    sub: Option.Some(std.text.show(error)),
+                    error: true,
+                }),
+            }
+        },
+        .None => {},
+    }
+}
+
+fn delete_session(
+    ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Fs, std.sys.Env } {
+    let _ = ctx
+    match store {
+        .Some(found) => match found.delete(id.clone()) {
+            .Ok(_) => send(updates, ez.tui.store.UiUpdate.Toast { text: "session deleted".clone(), sub: Option.None, error: false }),
+            .Err(error) => send(updates, ez.tui.store.UiUpdate.Toast {
+                text: "cannot delete session".clone(),
+                sub: Option.Some(std.text.show(error)),
+                error: true,
+            }),
+        },
+        .None => {},
+    }
+}
+
+fn rerun_doctor(ctx: ez.tui_host_run.HostContext, updates: std.sync.Sink<ez.tui.store.UiUpdate>) -> () needs {
+    std.sys.Env, std.sys.Fs, std.sys.Process, ez.core.SecretStore, http.Client,
+} {
+    let rows: Vec<(str, str, str, str)> = Vec.new()
+    for row in ez.doctor.collect_doctor_rows(ctx.cwd.clone()) {
+        rows.push((row.group.clone(), row.name.clone(), row.status.mark(), row.detail.clone()))
+    }
+    send(updates, ez.tui.store.UiUpdate.DoctorRows(rows))
+}
+
+priv fn drain_queue(
+    mut ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock,
+    std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    while true {
+        let next: Option<str> = ez.tui_host_run.queue_pop(mut ctx, id.clone())
+        let .Some(text) = next else { break }
+        send(updates, ez.tui.store.UiUpdate.Queue(id.clone(), ez.tui_host_run.queue_for(ctx, id.clone())))
+        ez.tui_host_turn.run_work(mut ctx, id.clone(), ez.tui_host_turn.Work.Prompt(text.clone()), updates, gate, store)
+    }
+}
+
+fn handle_session(
+    mut ctx: ez.tui_host_run.HostContext,
+    id: str,
+    move action: ez.tui.store.SessionAction,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock,
+    std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    match move action {
+        .Prompt(text) => {
+            ez.tui_host_turn.run_work(mut ctx, id.clone(), ez.tui_host_turn.Work.Prompt(text.clone()), updates, gate, store)
+            drain_queue(mut ctx, id.clone(), updates, gate, store)
+        },
+        .Steer(text) | .SteerNow(text) => {
+            ez.tui_host_turn.run_work(mut ctx, id.clone(), ez.tui_host_turn.Work.Prompt(text.clone()), updates, gate, store)
+            drain_queue(mut ctx, id.clone(), updates, gate, store)
+        },
+        .Queue(text) => {
+            ez.tui_host_run.queue_push(mut ctx, id.clone(), text.clone())
+            send(updates, ez.tui.store.UiUpdate.Queue(id.clone(), ez.tui_host_run.queue_for(ctx, id.clone())))
+            drain_queue(mut ctx, id.clone(), updates, gate, store)
+        },
+        .Unqueue(text) => {
+            ez.tui_host_run.queue_remove(mut ctx, id.clone(), text.clone())
+            send(updates, ez.tui.store.UiUpdate.Queue(id.clone(), ez.tui_host_run.queue_for(ctx, id.clone())))
+        },
+        .Run(command) => {
+            ez.tui_host_turn.run_own(mut ctx, id.clone(), command.clone(), updates, gate, store)
+            drain_queue(mut ctx, id.clone(), updates, gate, store)
+        },
+        .ListFiles => list_files(ctx, id, updates, store),
+        .Approve(_, _) => {},
+        .Retry => {
+            ez.tui_host_turn.run_work(mut ctx, id.clone(), ez.tui_host_turn.Work.Continue, updates, gate, store)
+            drain_queue(mut ctx, id.clone(), updates, gate, store)
+        },
+        .Cancel => {},
+        .StopAll => {
+            ez.tui_host_run.queue_clear(mut ctx, id.clone())
+            send(updates, ez.tui.store.UiUpdate.Queue(id.clone(), Vec.new()))
+        },
+        .ListChanges => list_changes(ctx, id, updates, store),
+        .ListRewind => list_rewind(ctx, id, updates, store),
+        .RewindTo(turn) => ez.tui_host_turn.rewind(mut ctx, id.clone(), turn, updates, store),
+        .SwitchModel(model) => ez.tui_host_turn.switch_model(mut ctx, id.clone(), model.clone(), updates, store),
+        .SetMode(mode) => {
+            ez.tui_host_run.set_mode_for(mut ctx, id.clone(), mode)
+            send(updates, ez.tui.store.UiUpdate.Mode(id.clone(), mode))
+        },
+        .SetSandbox(on) => ez.tui_host_run.set_sandbox_for(mut ctx, id.clone(), on),
+        .SetEffort(effort) => ez.tui_host_run.set_effort_for(mut ctx, id.clone(), effort),
+        .Compact => {
+            ez.tui_host_turn.run_work(mut ctx, id.clone(), ez.tui_host_turn.Work.Compact, updates, gate, store)
+            drain_queue(mut ctx, id.clone(), updates, gate, store)
+        },
+    }
+}
+
+priv fn session_cwd(ctx: ez.tui_host_run.HostContext, id: str, store: Option<ez.core.SessionStore>) -> str needs { std.sys.Fs } {
+    match ez.tui_host_turn.load_events(store, id) {
+        .Ok(events) => ez.tui_host_turn.cwd_of(events.view_of(), ctx.cwd.clone()),
+        .Err(_) => ctx.cwd.clone(),
+    }
+}
+
+fn list_files(
+    ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Fs } {
+    let cwd: str = session_cwd(ctx, id.clone(), store)
+    let files: Vec<str> = ez.tools.project_files(cwd)
+    send(updates, ez.tui.store.UiUpdate.ProjectFiles(id.clone(), files))
+}
+
+fn list_changes(
+    ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Fs } {
+    let cwd: str = session_cwd(ctx, id.clone(), store)
+    let diffs: Vec<ez.tui.store.FileDiff> = match store {
+        .Some(found) => {
+            let checkpoints = ez.core.CheckpointStore.open(found.files_dir(id.clone()))
+            ez.host_views.file_diffs(checkpoints, cwd.clone())
+        },
+        .None => Vec.new(),
+    }
+    send(updates, ez.tui.store.UiUpdate.Changes(id.clone(), diffs))
+}
+
+fn list_rewind(
+    ctx: ez.tui_host_run.HostContext,
+    id: str,
+    updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    store: Option<ez.core.SessionStore>,
+) -> () needs { std.sys.Fs } {
+    let cwd: str = session_cwd(ctx, id.clone(), store)
+    let points: Vec<ez.tui.store.RewindPoint> = match store {
+        .Some(found) => {
+            let checkpoints = ez.core.CheckpointStore.open(found.files_dir(id.clone()))
+            ez.host_views.rewind_points(checkpoints, cwd.clone())
+        },
+        .None => Vec.new(),
+    }
+    send(updates, ez.tui.store.UiUpdate.RewindPoints(id.clone(), points))
+}

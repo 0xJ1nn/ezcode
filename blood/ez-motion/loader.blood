@@ -1,0 +1,110 @@
+/// Core frame and loader types shared by every animation.
+namespace ez.motion
+
+/// Visual tone for one cell; surfaces map tones to their active palette.
+@derive(Copy, std.Eq, std.Show)
+pub enum Tone {
+    /// Primary foreground ink.
+    Ink,
+    /// Muted foreground ink.
+    Dim,
+    /// Active accent colour.
+    Accent,
+}
+
+/// One cell in a rendered animation frame.
+@derive(Copy, std.Eq, std.Show)
+pub struct Cell {
+    /// The Unicode scalar placed in this cell.
+    pub ch: u32,
+    /// The visual tone for this glyph.
+    pub tone: Tone,
+}
+
+/// A blank cell using the primary tone.
+pub const CELL_BLANK: Cell = Cell { ch: ' ', tone: .Ink }
+
+/// Creates a cell with the given scalar glyph and tone.
+pub fn Cell.new(ch: u32, tone: Tone) -> Cell {
+    Cell { ch, tone }
+}
+
+/// A rectangular grid of character cells returned by a loader at one timestamp.
+@derive(std.Eq)
+pub struct Frame {
+    /// Width of the frame in columns.
+    pub width: u16,
+    /// Height of the frame in rows.
+    pub height: u16,
+    /// Row-major cells of length `width * height`.
+    pub rows: Vec<Vec<Cell>>,
+}
+
+/// Allocates a blank frame of the given size.
+pub fn Frame.blank(width: u16, height: u16) -> Frame {
+    let row: Vec<Cell> = Vec.filled(width.to_u64(), CELL_BLANK)
+    let rows: Vec<Vec<Cell>> = Vec.with_capacity(height.to_u64())
+    for _ in 0..height {
+        rows.push(row.clone())
+    }
+    Frame { width, height, rows }
+}
+
+/// Writes a cell when coordinates lie inside the frame bounds.
+pub fn Frame.set(mut f: Frame, x: u64, y: u64, ch: u32, tone: Tone) {
+    if y < f.rows.len() && x < f.rows[y].len() {
+        f.rows[y][x] = Cell.new(ch, tone)
+    }
+}
+
+/// Writes Unicode text starting at `(x, y)` with one tone.
+pub fn Frame.put_str(mut f: Frame, x: u64, y: u64, text: str, tone: Tone) {
+    let offset: u64 = 0
+    for ch: u32 in text.chars() {
+        f.set(std.u64.saturating_add(x, offset), y, ch, tone)
+        offset += 1
+    }
+}
+
+/// Renders the frame as plain newline-separated lines without tone tags.
+pub fn Frame.to_plain_text(f: Frame) -> str {
+    let out: str = std.text.with_capacity(f.width.to_u64() * f.height.to_u64() + f.height.to_u64())
+    for i in 0..f.rows.len() {
+        if i > 0 { out.push_byte('\n') }
+        for cell in f.rows[i] {
+            out.push_scalar(cell.ch)
+        }
+    }
+    out
+}
+
+/// Renders the frame's tone grid as `A` (accent), `D` (dim), `I` (ink), or space.
+pub fn Frame.to_tone_text(f: Frame) -> str {
+    let out: str = std.text.with_capacity(f.width.to_u64() * f.height.to_u64() + f.height.to_u64())
+    for i in 0..f.rows.len() {
+        if i > 0 { out.push_byte('\n') }
+        for cell in f.rows[i] {
+            let code: u32 = if cell.ch == ' ' { ' ' } else {
+                match cell.tone {
+                    .Ink => 'I',
+                    .Dim => 'D',
+                    .Accent => 'A',
+                }
+            }
+            out.push_scalar(code)
+        }
+    }
+    out
+}
+
+/// One registered animation as a pure function of time and viewport size.
+pub struct Loader {
+    /// Stable identifier such as `torus` or `braille`.
+    pub id: str,
+    /// Human-readable display label shown in the gallery.
+    pub label: str,
+    /// Recommended frame rate in frames per second.
+    pub fps: u32,
+    /// Pure frame renderer for timestamp `t_ms` and cell dimensions.
+    pub frame: fn(u64, u16, u16) -> Frame,
+}

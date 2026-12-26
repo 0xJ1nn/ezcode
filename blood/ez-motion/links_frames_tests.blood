@@ -1,0 +1,120 @@
+/// Golden frame comparisons for the links loader.
+namespace ez.motion.tests
+
+test "links loader matches exported frame at t=0" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                                ",
+        "                                ",
+        "                 %#*+++=        ",
+        "               %*-.:::.::       ",
+        "      @*:.:-+*#=.+     -:.      ",
+        "      %%%%   *=.%%+    *=.      ",
+        "       :=+***++=-::   %*-:      ",
+        "              -::=*%%#+:        ",
+        "               :..:::.          ",
+        "                                ",
+        "                                ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                                ",
+        "                                ",
+        "                 AAAAAAA        ",
+        "               AAAAAAAAAA       ",
+        "      IIDDDDIIAAAI     AAA      ",
+        "      IIII   AAAIII    AAA      ",
+        "       DIIIIIIIIDDD   AAAA      ",
+        "              AAAAAAAAAA        ",
+        "               AAAAAAA          ",
+        "                                ",
+        "                                ",
+        "                                ",
+    ]
+    let found = ez.motion.find("links")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(0, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "links loader matches exported frame at t=250" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                                ",
+        "                                ",
+        "                 %#*+===        ",
+        "               %#=.:::..:       ",
+        "      @%-::-+*#+.      -.:      ",
+        "      *%%%#  #+.%%*   %+:-      ",
+        "        -=+++++==-:  @#=.       ",
+        "              -..=###*-:        ",
+        "               :..::.:          ",
+        "                                ",
+        "                                ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                                ",
+        "                                ",
+        "                 AAAAAAA        ",
+        "               AAAAAAAAAA       ",
+        "      IIDDDDIIAAA      AAA      ",
+        "      IIIII  AAAIII   AAAA      ",
+        "        DIIIIIIIIDD  AAAA       ",
+        "              AAAAAAAAAA        ",
+        "               AAAAAAA          ",
+        "                                ",
+        "                                ",
+        "                                ",
+    ]
+    let found = ez.motion.find("links")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(250, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "links loader matches exported frame at t=1000" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                                ",
+        "                                ",
+        "                 @#+-:          ",
+        "               @%+:::::         ",
+        "       %@%::=+%#=:  *-.         ",
+        "        +#####*=:@%+#=.         ",
+        "           :-===---:*:          ",
+        "             +:.-#*=.           ",
+        "              :::::             ",
+        "                                ",
+        "                                ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                                ",
+        "                                ",
+        "                 AAAAA          ",
+        "               AAAAAAAA         ",
+        "       IIIDDIIAAAA  AAA         ",
+        "        IIIIIIIAAIIIAAA         ",
+        "           DDIIIDDDDAA          ",
+        "             AAAAAAAA           ",
+        "              AAAAA             ",
+        "                                ",
+        "                                ",
+        "                                ",
+    ]
+    let found = ez.motion.find("links")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(1000, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+

@@ -1,0 +1,58 @@
+/// Shared viewport helpers for pages that scroll in a short or narrow window.
+namespace ez.tui.screens
+
+/// The visible part of a scrollable page.
+@derive(Copy, std.Eq)
+pub struct PageViewport {
+    /// First visible content row.
+    pub off: u64
+    /// Content rows visible at once.
+    pub view: u64
+    /// Whether a footer hint row is reserved.
+    pub scrollable: bool
+}
+
+/// Clamps the page scroll offset and reserves a footer row when content overflows.
+pub fn begin(mut state: ez.tui.store.AppState, page: ez.tui.kit.Rect, total: u64) -> PageViewport {
+    let scrollable: bool = total > page.h
+    let view: u64 = if scrollable { page.h.saturating_sub(1) } else { page.h }
+    let off: u64 = if scrollable { std.num.min(state.page_scroll, total.saturating_sub(view)) } else { 0 }
+    state.page_scroll = off
+    PageViewport { off, view, scrollable }
+}
+
+/// A short hint of how much content is above and below the viewport.
+pub fn more_label(off: u64, view: u64, total: u64) -> Option<str> {
+    let right: u64 = total.saturating_sub(off + view)
+    if off == 0 && right == 0 { return .None }
+    if off == 0 {
+        let text: str = "↓ "
+        text.push_u64(right)
+        text.push(" more")
+        return .Some(text)
+    }
+    if right == 0 {
+        let text: str = "↑ "
+        text.push_u64(off)
+        text.push(" above")
+        return .Some(text)
+    }
+    let text: str = "↑ "
+    text.push_u64(off)
+    text.push(" above   ↓ ")
+    text.push_u64(right)
+    text.push(" more")
+    .Some(text)
+}
+
+/// Draws the scroll hint on the footer row reserved by `begin`.
+pub fn draw_scroll_footer(mut s: ez.tui.kit.Surface, page: ez.tui.kit.Rect, vp: PageViewport, total: u64, pal: ez.tui.theme.Palette) {
+    if !vp.scrollable { return }
+    match more_label(vp.off, vp.view, total) {
+        .Some(more) => {
+            let y: u64 = page.y + page.h.saturating_sub(1)
+            let _ = ez.tui.kit.put_str(mut s, page.x + 1, y, page.w.saturating_sub(2), more, pal.dim())
+        },
+        .None => {},
+    }
+}

@@ -1,0 +1,301 @@
+/// Live models.dev catalog fetching, parsing, and local cache persistence.
+namespace ez.models
+
+/// Default URL serving the live models.dev model catalog JSON.
+pub const MODELS_DEV_URL: str = "https://models.dev/api.json"
+
+/// How long a saved copy is used before it is fetched again, in seconds.
+pub const KEEP_SECONDS: u64 = 24 * 60 * 60
+
+/// The largest catalog body ez accepts, in bytes.
+pub const MAX_BODY: u64 = 64 * 1024 * 1024
+
+/// Why a models.dev catalog document could not be read.
+@derive(std.Eq, std.Show)
+pub struct CatalogError {
+    /// What was wrong with the document.
+    pub message: str,
+}
+
+/// The models and providers read from a models.dev document.
+@derive(std.Eq)
+pub struct ParsedCatalog {
+    /// Every usable model the document lists.
+    pub models: Vec<ModelEntry> = []
+    /// The provider entries it names.
+    pub providers: Vec<ProviderEntry> = []
+}
+
+/// Returns the default cache path, under the user's cache folder.
+pub fn default_catalog_cache_path() -> Option<str> needs { std.sys.Env } {
+    let base: str = match std.sys.Env.var("XDG_CACHE_HOME") {
+        .Some(dir) => dir,
+        .None => match std.sys.Env.var("HOME") {
+            .Some(home) => std.path.join(home, ".cache"),
+            .None => return Option.None,
+        },
+    }
+    Option.Some(std.path.join(base, "ezcode/catalog-7.json"))
+}
+
+fn local_provider(provider: str) -> bool {
+    provider == "ollama" || provider == "lmstudio"
+}
+
+fn provider_id(name: str) -> str {
+    if name == "amazon-bedrock" { "bedrock".clone() } else { name.clone() }
+}
+
+fn value_f64(value: std.json.Value) -> Option<f64> {
+    match value {
+        .Number { value } => {
+            let parsed: Option<f64> = try { Option.Some(std.num.parse_f64(value.text.clone())?) } catch {
+                std.Malformed { .. } => Option.None,
+            }
+            parsed
+        },
+        .Null | .Bool { .. } | .Str { .. } | .List { .. } | .Object { .. } => Option.None,
+    }
+}
+
+fn price(cost: std.json.Value, name: str) -> Option<f64> {
+    match field_value(cost.clone(), name) {
+        .Some(found) => value_f64(found),
+        .None => Option.None,
+    }
+}
+
+fn limit_of(limits: std.json.Value, name: str) -> Option<u64> {
+    match field_value(limits, name) {
+        .Some(found) => match field_u64(found, "value") {
+            .Some(n) => if n > 0 { Option.Some(n) } else { Option.None },
+            .None => match found {
+                .Number { value } => {
+                    let n: Option<u64> = try { Option.Some(std.num.parse_u64(value.text.clone())?) } catch {
+                        std.Malformed { .. } | std.Overflow { .. } => Option.None,
+                    }
+                    match n { .Some(count) => if count > 0 { Option.Some(count) } else { Option.None }, .None => Option.None }
+                },
+                _ => Option.None,
+            },
+        },
+        .None => Option.None,
+    }
+}
+
+fn reads_images(meta: std.json.Value) -> Option<bool> {
+    match field_value(meta, "modalities") {
+        .Some(modalities) => match field_value(modalities, "input") {
+            .Some(.List { items }) => {
+                let found = false
+                for item in items.view_of() {
+                    match item {
+                        .Str { value } => if value == "image" { found = true },
+                        _ => {},
+                    }
+                }
+                Option.Some(found)
+            },
+            _ => Option.None,
+        },
+        .None => Option.None,
+    }
+}
+
+fn entry(provider: str, id: str, meta: std.json.Value) -> Option<ModelEntry> {
+    if field_str(meta.clone(), "status") == Option.Some("deprecated") { return Option.None }
+    let cost: Option<std.json.Value> = field_value(meta.clone(), "cost")
+    let input: Option<f64> = match cost.clone() { .Some(c) => price(c.clone(), "input"), .None => Option.None }
+    let output: Option<f64> = match cost.clone() { .Some(c) => price(c.clone(), "output"), .None => Option.None }
+    let lower_id = lower_ascii(id.clone())
+    let free_tier = (provider == "opencode" || provider == "opencode-go") && (lower_id.contains("free") || (input == Option.Some(0.0) && output == Option.Some(0.0)))
+    if free_tier { return Option.None }
+    let limits: Option<std.json.Value> = field_value(meta.clone(), "limit")
+    let context_window: u64 = match limits.clone() { .Some(l) => limit_of(l, "context") ?? 128_000, .None => 128_000 }
+    let over: Option<std.json.Value> = field_value(meta.clone(), "provider")
+    let address: Option<str> = match over.clone() {
+        .Some(o) => match field_str(o, "api") { .Some(a) => trusted_address(a), .None => Option.None },
+        .None => Option.None,
+    }
+    let format: Option<ApiFormat> = match over.clone() {
+        .Some(o) => match field_str(o, "npm") { .Some(n) => Option.Some(format_for_npm(n)), .None => Option.None },
+        .None => Option.None,
+    }
+    let label: str = field_str(meta.clone(), "name") ?? id.clone()
+    let supports_tools: bool = field_bool(meta.clone(), "tool_call") ?? true
+    let max_input: Option<u64> = match limits.clone() { .Some(l) => limit_of(l, "input"), .None => Option.None }
+    let max_output: Option<u64> = match limits.clone() { .Some(l) => limit_of(l, "output"), .None => Option.None }
+    let thinks: Thinks = Thinks.from_options(field_value(meta.clone(), "reasoning_options"))
+    Option.Some(ModelEntry {
+        provider: provider.clone(),
+        id: id.clone(),
+        label,
+        address,
+        format,
+        context_window,
+        input_per_million: input,
+        output_per_million: output,
+        cache_read_per_million: match cost.clone() { .Some(c) => price(c.clone(), "cache_read"), .None => Option.None },
+        cache_write_per_million: match cost.clone() { .Some(c) => price(c, "cache_write"), .None => Option.None },
+        local: false,
+        supports_tools,
+        max_input,
+        reads_images: reads_images(meta.clone()),
+        max_output,
+        thinks,
+    })
+}
+
+/// Parses a models.dev provider-keyed JSON document into catalog entries.
+pub fn parse_models_dev_json(raw: str) -> Result<ParsedCatalog, CatalogError> {
+    let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(raw)?) } catch { std.json.Bad { .. } => Option.None }
+    let .Some(root) = decoded else { return Result.Err { error: CatalogError { message: "invalid models.dev JSON" } } }
+    let out = ParsedCatalog {}
+    match root {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                let name: str = keys[i].clone()
+                if local_provider(name.clone()) { continue }
+                let body: std.json.Value = values[i].clone()
+                let id = provider_id(name.clone())
+                let api: Option<str> = match field_str(body.clone(), "api") { .Some(a) => Option.Some(a), .None => Option.None }
+                let npm: Option<str> = match field_str(body.clone(), "npm") { .Some(n) => Option.Some(n), .None => Option.None }
+                let label: str = field_str(body.clone(), "name") ?? id.clone()
+                let env_names: Vec<str> = Vec.new()
+                match field_value(body.clone(), "env") {
+                    .Some(.List { items }) => for item in items.view_of() {
+                        match item {
+                            .Str { value } => env_names.push(value.clone()),
+                            _ => {},
+                        }
+                    },
+                    _ => {},
+                }
+                let key_env: Option<str> = Option.None
+                for candidate in env_names.view_of() {
+                    if key_variable(id.clone(), candidate.clone()) { key_env = Option.Some(candidate.clone()); break }
+                }
+                let address: Option<str> = match api { .Some(a) => trusted_address(a), .None => Option.None }
+                let docs: Option<str> = match field_str(body.clone(), "doc") { .Some(d) => trusted_address(d), .None => Option.None }
+                let fmt: ApiFormat = format_for_npm(npm ?? "")
+                out.providers.push(ProviderEntry { id: id.clone(), name: label, address, format: fmt, key_env, docs })
+                match field_value(body.clone(), "models") {
+                    .Some(.Object { keys: model_keys, values: model_values }) => {
+                        for j in 0..model_keys.len() {
+                            let id_model: str = model_keys[j].clone()
+                            match entry(id.clone(), id_model, model_values[j].clone()) {
+                                .Some(model) => out.models.push(model),
+                                .None => {},
+                            }
+                        }
+                    },
+                    _ => {},
+                }
+            }
+        },
+        _ => return Result.Err { error: CatalogError { message: "invalid models.dev JSON" } },
+    }
+    Result.Ok { value: out }
+}
+
+/// Replaces the listed part of a catalog with saved entries, keeping local models and built-in providers.
+pub fn Catalog.apply_saved(mut c: Catalog, saved: SavedCatalog) {
+    let local: Vec<ModelEntry> = Vec.new()
+    for entry in c.entries.view_of() {
+        if entry.local { local.push(entry.clone()) }
+    }
+    let kept: Vec<ModelEntry> = Vec.new()
+    for item in local { kept.push(item.clone()) }
+    let next = Catalog.builtin()
+    for entry in kept { next.merge([entry.clone()]) }
+    for entry in saved.models { next.merge([entry.clone()]) }
+    for provider in saved.providers {
+        let replaced = false
+        for i in 0..next.providers.len() {
+            if next.providers[i].id == provider.id { next.providers[i] = provider.clone(); replaced = true; break }
+        }
+        if !replaced { next.providers.push(provider.clone()) }
+    }
+    c.entries = next.entries
+    c.providers = next.providers
+}
+
+fn now_seconds() -> u64 needs { std.sys.Clock } {
+    let ns: i64 = std.sys.Clock.wall().ns
+    if ns <= 0 { 0u64 } else { (ns / 1_000_000_000i64).to_u64() }
+}
+
+fn cache_fresh(path: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let stat: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.stat(path)?) } catch { std.sys.IoError { .. } => Option.None }
+    match stat {
+        .Some(found) => {
+            let modified: i64 = found.modified.ns
+            let now: i64 = std.time.wall_ns()
+            if modified <= 0 || now <= modified { return false }
+            let diff: i64 = now - modified
+            diff < (KEEP_SECONDS * 1_000_000_000u64).to_i64()
+        },
+        .None => false,
+    }
+}
+
+fn load_saved(path: str) -> Option<SavedCatalog> needs { std.sys.Fs } {
+    let text: Option<str> = try { Option.Some(std.sys.Fs.read_text(path)?) } catch { std.sys.IoError { .. } | std.Malformed { .. } => Option.None }
+    match text {
+        .Some(body) => {
+            let parsed: Option<SavedCatalog> = try { Option.Some(std.json.decode<SavedCatalog>(body)?) } catch { std.json.Bad { .. } => Option.None }
+            parsed
+        },
+        .None => Option.None,
+    }
+}
+
+/// Fetches the list if the copy at cache_path is missing or older than a day, and puts it in place.
+pub fn Catalog.refresh(mut c: Catalog, cache_path: Option<str>) -> bool needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    c.refresh_within(cache_path, 60_000)
+}
+
+/// Like refresh, with a time limit in milliseconds for the request.
+pub fn Catalog.refresh_within(mut c: Catalog, cache_path: Option<str>, total_ms: u64) -> bool needs { http.Client, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    match cache_path.clone() {
+        .Some(path) => {
+            if cache_fresh(path.clone()) {
+                match load_saved(path) {
+                    .Some(saved) => { c.apply_saved(saved); return true },
+                    .None => {},
+                }
+            }
+        },
+        .None => {},
+    }
+    let req = http.ClientRequest.get(MODELS_DEV_URL.clone())
+        .with_timeout(http.ClientTimeout { total_ms })
+        .with_max_response_bytes(MAX_BODY)
+    let response: Option<http.ClientResponse> = try { Option.Some(http.Client.execute(req)?) } catch {
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => Option.None,
+    }
+    let .Some(reply) = response else { return false }
+    if reply.status != 200 { return false }
+    let text: str = std.text.from_utf8_lossy(reply.bytes())
+    let parsed = match parse_models_dev_json(text) {
+        .Ok(found) => found,
+        .Err(_) => return false,
+    }
+    let saved = SavedCatalog { models: parsed.models, providers: parsed.providers, etag: Option.None }
+    c.apply_saved(saved.clone())
+    match cache_path {
+        .Some(path) => {
+            let encoded = std.json.encode(saved)
+            let bytes: Vec<u8> = std.bytes.of_str(encoded)
+            let parent: Option<str> = try { Option.Some(std.path.parent(path.clone())?) } catch { std.NotFound { .. } => Option.None }
+            match parent {
+                .Some(dir) => { let _ = try { std.sys.Fs.make_dir_all(dir)?; true } catch { std.sys.IoError { .. } => false } },
+                .None => {},
+            }
+            let _ = try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
+        },
+        .None => {},
+    }
+    c.checked_at = Option.Some(now_seconds())
+    true
+}

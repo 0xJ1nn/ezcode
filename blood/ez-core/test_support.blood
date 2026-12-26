@@ -1,0 +1,111 @@
+/// Test-only tool executor and helpers for ez-core tests.
+namespace ez.core
+
+/// One tool call the test executor saw.
+pub struct TestToolCall {
+    /// Tool name.
+    pub name: str
+    /// Arguments.
+    pub input: std.json.Value
+}
+
+/// State shared with the test executor.
+pub struct TestToolsState {
+    /// Calls made so far.
+    pub calls: Vec<TestToolCall> = []
+}
+
+/// Shared state for a test executor.
+pub fn test_tools_state() -> std.sync.Shared<std.sync.Mutex<TestToolsState>> {
+    std.sync.Shared.new_mutex<TestToolsState>(TestToolsState {})
+}
+
+/// The calls the test executor saw.
+pub fn test_tool_calls(state: std.sync.Shared<std.sync.Mutex<TestToolsState>>) -> Vec<TestToolCall> {
+    std.sync.Shared.with_mutex<TestToolsState, Vec<TestToolCall>>(state, |mut inner: TestToolsState| inner.calls.clone())
+}
+
+/// A tool executor that writes files for write calls and records every call.
+pub layer TestToolExecutor(move state: std.sync.Shared<std.sync.Mutex<TestToolsState>>): ez.tools.ToolExecutor needs { std.sys.Fs } {
+    fn specs() -> Vec<ez.tools.ToolSpec> {
+        let list: Vec<ez.tools.ToolSpec> = Vec.new()
+        for name in ["read", "write", "edit", "shell"] {
+            list.push(ez.tools.ToolSpec {
+                name: name.clone(),
+                description: "test tool",
+                input_schema: ez.tools.json_object([]),
+            })
+        }
+        list
+    }
+    fn execute(name: str, input: std.json.Value, ctx: ez.tools.Context) -> ez.protocol.ToolResult {
+        std.sync.Shared.with_mutex<TestToolsState, ()>(state, |mut inner: TestToolsState| {
+            inner.calls.push(TestToolCall { name: name.clone(), input: input.clone() })
+        })
+        if name == "write" {
+            let path = ez.models.field_str(input.clone(), "path") ?? ""
+            let content = ez.models.field_str(input.clone(), "content") ?? ""
+            let full = if path.starts_with("/") { path.clone() } else { std.path.join(ctx.cwd.clone(), path.clone()) }
+            let parent = path_parent_or_none(full.clone())
+            let dir_ok = true
+            match parent {
+                .Some(dir) => if !dir.is_empty() {
+                    dir_ok = try { std.sys.Fs.make_dir_all(dir.clone())?; true } catch { std.sys.IoError { .. } => false }
+                },
+                .None => {}
+            }
+            if !dir_ok { return ez.protocol.ToolResult.Error { message: "cannot make folder" } }
+            let wrote = try { std.sys.write_text(full.clone(), content.clone())?; true } catch { std.sys.IoError { .. } => false }
+            if !wrote { return ez.protocol.ToolResult.Error { message: "write failed" } }
+            return ez.protocol.ToolResult.Ok { output: ez.tools.json_string("wrote") }
+        }
+        if name == "shell" {
+            let command = ez.models.field_str(input.clone(), "command") ?? ""
+            if command == "make f" {
+                let full = std.path.join(ctx.cwd.clone(), "cmd.txt")
+                let made = try { std.sys.write_text(full, "made")?; true } catch { std.sys.IoError { .. } => false }
+                let _ = made
+            }
+            return ez.protocol.ToolResult.Ok { output: ez.tools.json_string("ran") }
+        }
+        ez.protocol.ToolResult.Ok { output: ez.tools.json_string("text") }
+    }
+}
+
+/// A session setup with the fake provider model and no user rules.
+pub fn test_setup(id: str, cwd: str) -> SessionSetup {
+    SessionSetup {
+        id: id.clone(),
+        cwd: cwd.clone(),
+        model: ez.protocol.ModelId { provider: "fake", id: "model" },
+        rules: PermissionRules {},
+        effort: ez.models.Effort.Medium,
+        system_prompt: "system rules",
+    }
+}
+
+/// A session setup that keeps its events in a store.
+pub fn test_setup_with_log(id: str, cwd: str, move log: SessionStore) -> SessionSetup {
+    SessionSetup {
+        id: id.clone(),
+        cwd: cwd.clone(),
+        model: ez.protocol.ModelId { provider: "fake", id: "model" },
+        rules: PermissionRules {},
+        effort: ez.models.Effort.Medium,
+        system_prompt: "system rules",
+        log: Option.Some(log),
+    }
+}
+
+/// Reads text, returning empty when it cannot.
+pub fn test_read_text(path: str) -> str needs { std.sys.Fs } {
+    let text: Option<str> = try { Option.Some(std.sys.Fs.read_text(path.clone())?) } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => Option.None,
+    }
+    match text { .Some(found) => found.clone(), .None => "" }
+}
+
+/// Whether a path exists, false when it cannot be checked.
+pub fn test_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path.clone())? } catch { std.sys.IoError { .. } => false }
+}

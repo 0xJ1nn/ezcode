@@ -1,0 +1,288 @@
+/// The events a session publishes, one variant per state change on the wire.
+namespace ez.protocol
+
+/// The provider and model that produced a turn.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct ModelId {
+    /// The provider that serves the model, such as `openai`.
+    pub provider: str,
+    /// The model's identifier inside that provider.
+    pub id: str,
+}
+
+/// What one turn cost, in tokens.
+@derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(deny_unknown_fields)
+pub struct TokenUsage {
+    /// Tokens the model read this turn, without those from the cache.
+    pub input_tokens: u64,
+    /// Tokens the model wrote this turn.
+    pub output_tokens: u64,
+    /// Input tokens the provider served from its prompt cache.
+    pub cache_read_tokens: u64,
+    /// How many of the input tokens the provider wrote to its cache, which some charge more for.
+    pub cache_write_tokens: u64 = 0,
+}
+
+/// How a tool call ended.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(tag: "type", rename_all: "lowercase", deny_unknown_fields)
+pub enum ToolResult {
+    /// The tool ran, and this is what it returned.
+    Ok {
+        /// The tool's output, in the shape that tool defines.
+        output: std.json.Value,
+    },
+    /// The tool refused or failed, with what the reader needs to act on.
+    Error {
+        /// Why the call produced no result.
+        message: str,
+    },
+}
+
+/// What a session did to a file.
+@derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "snake_case")
+pub enum FileKind {
+    /// It was not there before.
+    Added,
+    /// Its content changed.
+    Modified,
+    /// It is gone.
+    Deleted,
+}
+
+/// A file that differs from how the session found it.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(deny_unknown_fields)
+pub struct ChangedFile {
+    /// Its path from the project's folder.
+    pub path: str,
+    /// What happened to it.
+    pub kind: FileKind,
+    /// How many lines were added.
+    pub added: u64,
+    /// How many lines were removed.
+    pub removed: u64,
+}
+
+/// What a crew member is doing, as the crew list shows it.
+@derive(std.Json, std.Eq, std.Show, Copy)
+@std.Json(rename_all: "snake_case")
+pub enum MemberState {
+    /// Waiting for work.
+    Idle,
+    /// The model is thinking.
+    Thinking,
+    /// A tool call is running.
+    Tool,
+    /// Waiting on the user.
+    NeedsYou,
+}
+
+/// One state change in a session, the contract every surface renders.
+@derive(std.Json, std.Eq, std.Show)
+@std.Json(tag: "type", deny_unknown_fields)
+pub enum Event {
+    /// A session opened in a working directory with its first model.
+    @std.Json(rename: "session.started")
+    SessionStarted {
+        /// The session's identifier.
+        session_id: str,
+        /// The working directory the session runs in.
+        cwd: str,
+        /// The model the session starts with.
+        model: ModelId,
+        /// When the session opened, as an RFC 3339 timestamp.
+        at: str,
+    },
+    /// The user sent a message.
+    @std.Json(rename: "message.user")
+    MessageUser {
+        /// The session the message belongs to.
+        session_id: str,
+        /// The message's identifier.
+        message_id: str,
+        /// What the user wrote.
+        text: str,
+        /// The images the text names, in order.
+        @std.Json(omit_empty)
+        images: Vec<Image> = [],
+    },
+    /// The model streamed another chunk of its thinking, which is not part of its reply.
+    @std.Json(rename: "thinking.delta")
+    ThinkingDelta {
+        /// The session the thinking belongs to.
+        session_id: str,
+        /// The identifier of the reply the model is thinking about.
+        message_id: str,
+        /// The chunk, appended to the chunks before it.
+        text: str,
+    },
+    /// The model streamed another chunk of its reply.
+    @std.Json(rename: "message.delta")
+    MessageDelta {
+        /// The session the reply belongs to.
+        session_id: str,
+        /// The identifier shared by every chunk of this reply.
+        message_id: str,
+        /// The chunk, appended to the chunks before it.
+        text: str,
+    },
+    /// The model finished its reply.
+    @std.Json(rename: "message.done")
+    MessageDone {
+        /// The session the reply belongs to.
+        session_id: str,
+        /// The identifier the reply's chunks carried.
+        message_id: str,
+        /// What the reply cost.
+        usage: TokenUsage,
+        /// Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.
+        truncated: bool,
+    },
+    /// The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.
+    @std.Json(rename: "reply.kept")
+    ReplyKept {
+        /// The session the reply belongs to.
+        session_id: str,
+        /// The identifier the reply's chunks carried.
+        message_id: str,
+        /// The model that wrote it, the only one it means anything to.
+        model: ModelId,
+        /// What to send back, in the shape of that provider's API.
+        reply: std.json.Value,
+    },
+    /// A crew member changed what it is doing.
+    @std.Json(rename: "status")
+    Status {
+        /// The session the crew member works in.
+        session_id: str,
+        /// The crew member's role.
+        member: str,
+        /// What that role is doing now.
+        state: MemberState,
+    },
+    /// The model asked for a tool.
+    @std.Json(rename: "tool.call")
+    ToolCall {
+        /// The session the call belongs to.
+        session_id: str,
+        /// The identifier the result will carry.
+        call_id: str,
+        /// The tool's name.
+        name: str,
+        /// The arguments the model passed, in the tool's own shape.
+        input: std.json.Value,
+    },
+    /// A tool finished or failed.
+    @std.Json(rename: "tool.result")
+    ToolResultEvent {
+        /// The session the call belongs to.
+        session_id: str,
+        /// The identifier the call carried.
+        call_id: str,
+        /// What the call produced.
+        result: ToolResult,
+    },
+    /// The session failed, and says whether another attempt may work.
+    @std.Json(rename: "session.error")
+    SessionError {
+        /// The session that failed.
+        session_id: str,
+        /// What went wrong, in words the user can act on.
+        message: str,
+        /// Whether asking again may succeed.
+        retryable: bool,
+        /// How long the provider asked to wait before another try, when it said.
+        @std.Json(omit_empty)
+        retry_after_ms: Option<u64> = .None,
+    },
+    /// The provider dropped the request before replying, and it will be sent again.
+    @std.Json(rename: "session.retrying")
+    SessionRetrying {
+        /// The session waiting to try again.
+        session_id: str,
+        /// What went wrong, in words the user can act on.
+        message: str,
+        /// Which try comes next, counting the first retry as 1.
+        attempt: u32,
+        /// How long the session waits before it, in milliseconds.
+        wait_ms: u64,
+    },
+    /// The user stopped the turn. Every tool call it had made has a result before this.
+    @std.Json(rename: "turn.stopped")
+    TurnStopped {
+        /// The session whose turn stopped.
+        session_id: str,
+    },
+    /// The session went back to the end of an earlier turn. What came after stays in the log.
+    @std.Json(rename: "session.rewound")
+    SessionRewound {
+        /// The session that went back.
+        session_id: str,
+        /// The last turn that still counts; 0 is the start of the session.
+        turn: u64,
+        /// The first message that no longer counts.
+        message_id: str,
+        /// Files put back as they were.
+        restored: Vec<str>,
+        /// Files left alone because they changed outside the session.
+        kept: Vec<str>,
+    },
+    /// The conversation so far was replaced by a summary of it.
+    @std.Json(rename: "session.compacted")
+    SessionCompacted {
+        /// The session that was compacted.
+        session_id: str,
+        /// What the model now knows of the conversation.
+        summary: str,
+        /// How many of the last messages it still has word for word, after the summary.
+        kept: u64 = 0,
+        /// The newest prompt kept word for word before those last messages, when it was not among them.
+        @std.Json(omit_empty)
+        prompt: Option<str> = .None,
+        /// Images that belonged to that kept prompt.
+        @std.Json(omit_empty)
+        prompt_images: Vec<Image> = [],
+    },
+    /// The session talks to another model from its next request on.
+    @std.Json(rename: "model.switched")
+    ModelSwitched {
+        /// The session that switched.
+        session_id: str,
+        /// The model it talks to now.
+        model: ModelId,
+    },
+    /// The files the session changed, all of them, each time one changes.
+    @std.Json(rename: "files.changed")
+    FilesChanged {
+        /// The session that changed them.
+        session_id: str,
+        /// Every file that differs from how the session found it.
+        files: Vec<ChangedFile>,
+    },
+}
+
+/// The session the event belongs to.
+pub fn Event.session_id(e: Event) -> view str {
+    match e {
+        .SessionStarted { session_id, .. }
+        | .MessageUser { session_id, .. }
+        | .ThinkingDelta { session_id, .. }
+        | .MessageDelta { session_id, .. }
+        | .MessageDone { session_id, .. }
+        | .ReplyKept { session_id, .. }
+        | .Status { session_id, .. }
+        | .ToolCall { session_id, .. }
+        | .ToolResultEvent { session_id, .. }
+        | .SessionError { session_id, .. }
+        | .SessionRetrying { session_id, .. }
+        | .TurnStopped { session_id, .. }
+        | .SessionRewound { session_id, .. }
+        | .SessionCompacted { session_id, .. }
+        | .ModelSwitched { session_id, .. }
+        | .FilesChanged { session_id, .. } => session_id,
+    }
+}

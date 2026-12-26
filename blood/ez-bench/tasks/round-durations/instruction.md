@@ -1,0 +1,1 @@
+The weekly report prints times that do not exist, such as "1h 60m" and "60s". Find the cause and fix it. Every time in the report should be rounded to its smallest shown unit, and no unit should ever reach the next one. Keep the format of times that are right today.

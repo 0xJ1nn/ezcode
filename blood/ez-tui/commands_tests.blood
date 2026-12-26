@@ -1,0 +1,41 @@
+/// Tests for the command registry and filters.
+namespace ez.tui.tests
+
+test "the command registry lists every action once with its slash and click target" {
+    let all: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.commands()
+    assert all.len() == 30
+    let seen: Vec<ez.tui.commands.CommandId> = Vec.new()
+    for i in 0..all.len() {
+        let cmd: ez.tui.commands.CommandSpec = all[i].clone()
+        assert !seen.contains(cmd.id)
+        seen.push(cmd.id)
+        assert !cmd.label.is_empty()
+        assert !cmd.key.is_empty() || cmd.id is .CycleMode
+        assert !cmd.click_target.is_empty()
+        assert !cmd.description.is_empty()
+    }
+    assert ez.tui.commands.find_slash("/models") is .Some(_)
+    assert ez.tui.commands.find_slash("/nope") is .None
+    assert ez.tui.commands.find_slash("") is .None
+}
+
+test "slash matches prefer the start of the name" {
+    let found: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.slash_matches("mod")
+    assert found.len() > 0
+    assert found[0].slash == "/models"
+    let none: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.slash_matches("zzzz")
+    assert none.len() == 0
+}
+
+test "filter matches label, description, group and key" {
+    let found: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.filter_commands("rewind")
+    assert found.len() >= 1
+    assert found[0].slash == "/rewind"
+    let empty: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.filter_commands("")
+    assert empty.len() == 30
+    let key: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.filter_commands("^p")
+    assert key.len() == 1
+    assert key[0].id is .Palette
+    let fuzzy: Vec<ez.tui.commands.CommandSpec> = ez.tui.commands.fuzzy_commands("sw mod")
+    assert fuzzy.len() > 0
+}

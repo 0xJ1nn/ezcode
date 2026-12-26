@@ -1,0 +1,319 @@
+/// What the sessions beside each other change at the same time.
+namespace ez.core
+
+priv struct NeighbourEdit {
+    pub path: str
+    pub before: Option<Vec<u8>> = Option.None
+    pub after: Option<Vec<u8>> = Option.None
+}
+
+priv struct NeighbourCommand {
+    pub root: str
+    pub before_tree: Option<Tree> = Option.None
+    pub before_at: Option<u64> = Option.None
+    pub after_tree: Option<Tree> = Option.None
+}
+
+priv enum NeighbourWhat {
+    Edit(NeighbourEdit)
+    Command(NeighbourCommand)
+}
+
+priv struct NeighbourWork {
+    pub began: u64
+    pub ended: Option<u64> = Option.None
+    pub what: NeighbourWhat
+}
+
+priv struct NeighboursInner {
+    pub clock: u64 = 0u64
+    pub works: Vec<NeighbourWork> = []
+}
+
+/// The work of all sessions of one store, as far as a command that still runs needs it.
+pub struct Neighbours {
+    inner: std.sync.Shared<std.sync.Mutex<NeighboursInner>>
+}
+
+/// A new shared list of running work.
+pub fn Neighbours.new() -> Neighbours {
+    Neighbours { inner: std.sync.Shared.new_mutex<NeighboursInner>(NeighboursInner {}) }
+}
+
+/// Another handle on the same list.
+pub fn Neighbours.share(neighbours: Neighbours) -> Neighbours {
+    Neighbours { inner: neighbours.inner.share() }
+}
+
+/// Releases this handle.
+pub fn Neighbours.close(move neighbours: Neighbours) {
+    let Neighbours { inner } = move neighbours
+    std.sync.Shared.release_mutex<NeighboursInner>(move inner)
+}
+
+/// A file that is being changed, until this is finished.
+pub struct RunningEdit {
+    neighbours: Neighbours
+    began: u64
+    path: str
+}
+
+/// A command that runs, until this is finished.
+pub struct RunningCommand {
+    neighbours: Neighbours
+    began: u64
+}
+
+priv fn neighbour_read(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    let bytes: Option<Vec<u8>> = try { Option.Some(std.sys.Fs.read(path.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    match bytes {
+        .Some(found) => Option.Some(found.clone()),
+        .None => Option.None,
+    }
+}
+
+/// Tells the others that a file is about to change.
+pub fn Neighbours.edit(neighbours: Neighbours, path: str) -> RunningEdit needs { std.sys.Fs } {
+    let key = normal_key(path.clone())
+    let before = neighbour_read(key.clone())
+    let began = std.sync.Shared.with_mutex<NeighboursInner, u64>(neighbours.inner, |mut state: NeighboursInner| {
+        state.clock += 1u64
+        let began = state.clock
+        state.works.push(NeighbourWork {
+            began,
+            ended: Option.None,
+            what: NeighbourWhat.Edit(NeighbourEdit { path: key.clone(), before: before.clone(), after: Option.None }),
+        })
+        began
+    })
+    RunningEdit { neighbours: neighbours.share(), began, path: key.clone() }
+}
+
+/// Notes what the edit left the file holding and drops the handle.
+pub fn RunningEdit.finish(move edit: RunningEdit) needs { std.sys.Fs } {
+    let RunningEdit { neighbours, began, path } = move edit
+    let after = neighbour_read(path.clone())
+    std.sync.Shared.with_mutex<NeighboursInner, ()>(neighbours.inner, |mut state: NeighboursInner| {
+        let keep: Vec<NeighbourWork> = Vec.new()
+        for work in state.works.clone() {
+            let work_mut = work.clone()
+            let drop_this = false
+            match work_mut.what.clone() {
+                NeighbourWhat.Edit(item) if work.began == began => {
+                    let updated = item.clone()
+                    updated.after = after.clone()
+                    work_mut.what = NeighbourWhat.Edit(updated.clone())
+                    if updated.before == updated.after { drop_this = true }
+                },
+                _ => {}
+            }
+            if !drop_this { keep.push(work_mut.clone()) }
+        }
+        state.works = keep
+        neighbour_end(mut state, began)
+    })
+    neighbours.close()
+}
+
+/// Tells the others that a command is about to run in root, with the files before it.
+pub fn Neighbours.command(neighbours: Neighbours, root: str, before: Option<Tree>) -> Option<RunningCommand> {
+    let Some(tree) = before else { return Option.None }
+    let began = std.sync.Shared.with_mutex<NeighboursInner, u64>(neighbours.inner, |mut state: NeighboursInner| {
+        state.clock += 1u64
+        let began = state.clock
+        state.clock += 1u64
+        let ran = state.clock
+        state.works.push(NeighbourWork {
+            began,
+            ended: Option.None,
+            what: NeighbourWhat.Command(NeighbourCommand { root: root.clone(), before_tree: Option.Some(tree.clone()), before_at: Option.Some(ran), after_tree: Option.None }),
+        })
+        began
+    })
+    Option.Some(RunningCommand { neighbours: neighbours.share(), began })
+}
+
+priv struct CommandFinish {
+    pub before: Tree
+    pub edits: Vec<(NeighbourEdit, bool)>
+    pub commands: Vec<(str, Tree, Tree)>
+}
+
+priv fn neighbour_end(mut state: NeighboursInner, began: u64) {
+    state.clock += 1u64
+    let now = state.clock
+    for i in 0..state.works.len() {
+        if state.works[i].began == began && state.works[i].ended is Option.None {
+            state.works[i].ended = Option.Some(now)
+        }
+    }
+    let oldest: Option<u64> = Option.None
+    for work in state.works.clone() {
+        if work.ended is Option.None && work.what is NeighbourWhat.Command { .. } {
+            match oldest {
+                .None => oldest = Option.Some(work.began),
+                .Some(at) => if work.began < at { oldest = Option.Some(work.began) },
+            }
+        }
+    }
+    let kept: Vec<NeighbourWork> = Vec.new()
+    for work in state.works.clone() {
+        let keep = match work.ended {
+            .None => true,
+            .Some(end) => match oldest {
+                .Some(at) => end > at,
+                .None => false,
+            },
+        }
+        if keep { kept.push(work.clone()) }
+    }
+    state.works = kept
+}
+
+priv fn neighbour_edit_of(edit_path: str, path: str) -> bool needs { std.sys.Fs } {
+    if edit_path == path { return true }
+    let parent = path_parent_or_none(edit_path.clone())
+    match parent {
+        .Some(folder) => {
+            let real_folder: Option<str> = try { Option.Some(std.sys.Fs.resolve(folder.clone())?) } catch { std.sys.IoError { .. } => Option.Some(folder.clone()) }
+            match real_folder {
+                .Some(real) => {
+                    let name = match text_rfind(edit_path.clone(), "/") {
+                        .Some(at) => edit_path[at + 1u64..edit_path.len()].clone(),
+                        .None => edit_path.clone(),
+                    }
+                    if std.path.join(real, name) == path { return true }
+                },
+                .None => {}
+            }
+        },
+        .None => {}
+    }
+    let resolved: Option<str> = try { Option.Some(std.sys.Fs.resolve(edit_path.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    match resolved {
+        .Some(real) => real == path,
+        .None => false,
+    }
+}
+
+/// Ends a command that cannot be measured, releasing its handle.
+pub fn RunningCommand.abandon(move running: RunningCommand) {
+    let RunningCommand { neighbours, began } = move running
+    std.sync.Shared.with_mutex<NeighboursInner, ()>(neighbours.inner, |mut state: NeighboursInner| {
+        neighbour_end(mut state, began)
+    })
+    neighbours.close()
+}
+
+/// What the command changed, now that it is done and the files are as in after.
+pub fn RunningCommand.changes(move running: RunningCommand, shadow: Shadow, after: Tree) -> Vec<(str, FileSnapshot)> needs { std.sys.Fs } {
+    let RunningCommand { neighbours, began } = move running
+    let finished = std.sync.Shared.with_mutex<NeighboursInner, Option<CommandFinish>>(neighbours.inner, |mut state: NeighboursInner| {
+        let found = false
+        let ran_at = 0u64
+        for work in state.works.clone() {
+            if work.began == began {
+                match work.what.clone() {
+                    .Command(item) => {
+                        found = true
+                        match item.before_at {
+                            .Some(at) => ran_at = at,
+                            .None => {}
+                        }
+                    },
+                    .Edit(_) => {}
+                }
+            }
+        }
+        if !found { return Option.None }
+        for i in 0..state.works.len() {
+            if state.works[i].began == began {
+                match state.works[i].what.clone() {
+                    .Command(item) => {
+                        let updated = item.clone()
+                        updated.after_tree = Option.Some(after.clone())
+                        state.works[i].what = NeighbourWhat.Command(updated)
+                    },
+                    .Edit(_) => {}
+                }
+            }
+        }
+        let before: Option<Tree> = Option.None
+        for work in state.works.clone() {
+            if work.began == began {
+                match work.what.clone() {
+                    .Command(item) => before = item.before_tree.clone(),
+                    .Edit(_) => {}
+                }
+            }
+        }
+        let Some(before_tree) = before.clone() else { neighbour_end(mut state, began); return Option.None }
+        let edits: Vec<(NeighbourEdit, bool)> = Vec.new()
+        let commands: Vec<(str, Tree, Tree)> = Vec.new()
+        for work in state.works.clone() {
+            if work.began == began { continue }
+            match work.what.clone() {
+                .Edit(item) => {
+                    let ended_after = match work.ended {
+                        .None => true,
+                        .Some(end) => end > began,
+                    }
+                    if ended_after { edits.push((item.clone(), work.ended is Option.Some)) }
+                },
+                .Command(item) => {
+                    let ended_after = match work.ended {
+                        .None => true,
+                        .Some(end) => end > ran_at,
+                    }
+                    if ended_after {
+                        match (item.before_tree.clone(), item.before_at) {
+                            (.Some(other_before), .Some(other_ran)) => {
+                                let from = if other_ran > ran_at { other_before.clone() } else { before_tree.clone() }
+                                let to = match item.after_tree.clone() { .Some(tree) => tree, .None => after.clone() }
+                                commands.push((item.root.clone(), from.clone(), to.clone()))
+                            },
+                            _ => {}
+                        }
+                    }
+                },
+            }
+        }
+        neighbour_end(mut state, began)
+        Option.Some(CommandFinish { before: before_tree.clone(), edits, commands })
+    })
+    let Some(done) = finished else { neighbours.close(); return Vec.new() }
+    let own = shadow.changes(done.before.clone(), after.clone())
+    let out: Vec<(str, FileSnapshot)> = Vec.new()
+    for pair in own {
+        let path = pair.0.clone()
+        let snapshot = pair.1.clone()
+        let matching: Vec<(NeighbourEdit, bool)> = Vec.new()
+        for entry in done.edits.clone() {
+            if neighbour_edit_of(entry.0.path.clone(), path.clone()) { matching.push(entry.clone()) }
+        }
+        if matching.len() > 0 {
+            let first = matching[0].0.before.clone()
+            let last = matching[matching.len() - 1u64].clone()
+            if last.1 {
+                let same = match (first.clone(), last.0.after.clone()) {
+                    (.Some(before_bytes), .Some(after_bytes)) => Option.Some(before_bytes.clone()) == snapshot.before && Option.Some(after_bytes.clone()) == snapshot.after,
+                    _ => false,
+                }
+                if same { continue }
+            }
+        }
+        let shared = snapshot.shared || matching.len() > 0
+        for (root, from, to) in done.commands.clone() {
+            if root == shadow.root.clone() {
+                for unclear in shadow.changes(from.clone(), to.clone()) {
+                    if unclear.0 == path { shared = true }
+                }
+            } else if path.starts_with(root.clone()) {
+                shared = true
+            }
+        }
+        out.push((path.clone(), FileSnapshot { before: snapshot.before.clone(), after: snapshot.after.clone(), shared }))
+    }
+    neighbours.close()
+    out
+}

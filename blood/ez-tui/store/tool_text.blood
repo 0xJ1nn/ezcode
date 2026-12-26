@@ -1,0 +1,92 @@
+/// Readable text for a tool call: what it was asked to do, and what came back.
+namespace ez.tui.store
+
+priv const SUBJECT: [str; 6] = ["command", "path", "url", "query", "pattern", "action"]
+
+/// What a call works on, in a few words.
+pub fn subject(name: str, input: std.json.Value) -> str {
+    if name == "todo" {
+        match read_todo(input.clone()) {
+            .Some(todo) => return todo_subject(todo),
+            .None => {},
+        }
+    }
+    let text: str = match name {
+        "search" => {
+            let what: Option<str> = match field_text(input, "pattern") {
+                .Some(v) => .Some(v),
+                .None => field_text(input, "glob"),
+            }
+            let place: Option<str> = field_text(input, "path")
+            match (what, place) {
+                (.Some(a), .Some(b)) => "${a} in ${b}",
+                (.Some(a), .None) => a,
+                (.None, .Some(b)) => b,
+                (.None, .None) => "",
+            }
+        },
+        "skill" => join_fields(input, ["name", "arguments"]),
+        "git" => join_fields(input, ["action", "path"]),
+        _ => {
+            let found: str = ""
+            let got: bool = false
+            for key in SUBJECT {
+                if !got {
+                    match field_text(input, key) {
+                        .Some(v) => { found = v; got = true },
+                        .None => {},
+                    }
+                }
+            }
+            found
+        },
+    }
+    if text.is_empty() {
+        match input {
+            .Str { value } => return value.clone(),
+            _ => return std.json.encode(input),
+        }
+    }
+    let words: Vec<str> = Vec.new()
+    for word in text.split_whitespace() { words.push(word.clone()) }
+    std.text.join(words, " ")
+}
+
+priv fn field_text(input: std.json.Value, key: str) -> Option<str> {
+    match ez.models.field_str(input, key) {
+        .Some(value) => if value.is_empty() { .None } else { .Some(value) },
+        .None => .None,
+    }
+}
+
+priv fn join_fields(input: std.json.Value, keys: [str]) -> str {
+    let parts: Vec<str> = Vec.new()
+    for key in keys {
+        match field_text(input, key) {
+            .Some(v) => parts.push(v),
+            .None => {},
+        }
+    }
+    std.text.join(parts, " ")
+}
+
+priv fn todo_subject(todo: Vec<TodoItem>) -> str {
+    let done: u64 = 0
+    for step in todo.view_of() {
+        if step.status is .Done { done += 1 }
+    }
+    let count: str = "${done} of ${todo.len()}"
+    for step in todo.view_of() {
+        if step.status is .InProgress { return "${count} · ${step.text}" }
+    }
+    count
+}
+
+/// A result as the tool printed it. Tabs become spaces.
+pub fn output(value: std.json.Value) -> str {
+    let text: str = match value {
+        .Str { value } => value,
+        _ => std.json.encode(value),
+    }
+    text.replace("\t", "  ")
+}

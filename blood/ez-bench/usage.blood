@@ -1,0 +1,153 @@
+/// Counts tokens the same way for every tool, whichever API format it speaks.
+namespace ez.bench.usage
+
+/// The tokens of one or more requests.
+@derive(Copy, std.Eq, std.Show)
+pub struct Usage {
+    /// How many requests were made.
+    pub requests: u64 = 0,
+    /// Everything that was sent, the part from the cache included.
+    pub input: u64 = 0,
+    /// Input tokens served from the cache.
+    pub cached: u64 = 0,
+    /// Tokens written by the model.
+    pub output: u64 = 0,
+}
+
+/// Adds the counts of another reply.
+pub fn Usage.add(mut u: Usage, other: Usage) {
+    u.requests += other.requests
+    u.input += other.input
+    u.cached += other.cached
+    u.output += other.output
+}
+
+/// Dollars for a million tokens.
+@derive(Copy, std.Eq, std.Show)
+pub struct Price {
+    /// Price of fresh input tokens.
+    pub input: f64,
+    /// Price of cached input tokens.
+    pub cached: f64,
+    /// Price of output tokens.
+    pub output: f64,
+}
+
+/// Reads a price as `IN,CACHED,OUT`.
+pub fn Price.from_text(text: str) -> Price fails { ez.bench.Fault } {
+    let numbers: Vec<f64> = []
+    for part in text.split(",") {
+        let parsed: f64 = try { std.num.parse_f64(part)? } catch {
+            std.Malformed { .. } => fail ez.bench.Fault.Message { text: "invalid float literal" },
+        }
+        numbers.push(parsed)
+    }
+    if numbers.len() != 3 {
+        fail ez.bench.Fault.Message { text: "--price needs three numbers, as in 0.15,0.003,0.60" }
+    }
+    Price { input: numbers[0], cached: numbers[1], output: numbers[2] }
+}
+
+/// The cost of `usage` in dollars.
+pub fn Price.of(p: Price, usage: Usage) -> f64 {
+    let fresh: f64 = std.u64.saturating_sub(usage.input, usage.cached).to_f64()
+    (fresh * p.input + usage.cached.to_f64() * p.cached + usage.output.to_f64() * p.output) / 1_000_000.0
+}
+
+/// Reads the usage from a whole reply: one JSON value, or a stream of events.
+pub fn read(reply: str) -> Usage fails { ez.bench.Fault } {
+    let usage = Usage { requests: 1 }
+    let told: bool = false
+    let scanned = scan(usage, told, reply)
+    usage = scanned.0
+    told = scanned.1
+    for line in reply.lines() {
+        if line.starts_with("data:") {
+            let data: str = line[5..].clone()
+            let scanned = scan(usage, told, data)
+            usage = scanned.0
+            told = scanned.1
+        }
+    }
+    if told {
+        usage
+    } else {
+        fail ez.bench.Fault.Message { text: "the reply does not tell its usage" }
+    }
+}
+
+priv fn scan(start: Usage, told_start: bool, raw: str) -> (Usage, bool) {
+    let usage = start
+    let told = told_start
+    let text: str = raw.trim().clone()
+    if text.len() == 0 { return (usage, told) }
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(text)?) } catch {
+        std.json.Bad { .. } => .None,
+    }
+    let .Some(value) = parsed else { return (usage, told) }
+    if child(value, "usage") is .Some(found) && std.json.Value.is_object(found) {
+        told = true
+        usage = take(usage, found)
+    }
+    if child(value, "message") is .Some(message) {
+        if child(message, "usage") is .Some(found) && std.json.Value.is_object(found) {
+            told = true
+            usage = take(usage, found)
+        }
+    }
+    if child(value, "response") is .Some(response) {
+        if child(response, "usage") is .Some(found) && std.json.Value.is_object(found) {
+            told = true
+            usage = take(usage, found)
+        }
+    }
+    (usage, told)
+}
+
+priv fn child(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    try { .Some(std.json.Value.get(value, key)?) } catch { NotFound {} => .None }
+}
+
+priv fn num(value: std.json.Value, key: str) -> Option<u64> {
+    match child(value, key) {
+        .Some(found) => std.json.Value.as_u64(found),
+        .None => .None,
+    }
+}
+
+priv fn nested(value: std.json.Value, outer: str, inner: str) -> Option<u64> {
+    match child(value, outer) {
+        .Some(inner_value) => num(inner_value, inner),
+        .None => .None,
+    }
+}
+
+priv fn first3(a: Option<u64>, b: Option<u64>, c: Option<u64>) -> u64 {
+    if a is .Some(value) { return value }
+    if b is .Some(value) { return value }
+    if c is .Some(value) { return value }
+    0
+}
+
+priv fn first2(a: Option<u64>, b: Option<u64>) -> u64 {
+    if a is .Some(value) { return value }
+    if b is .Some(value) { return value }
+    0
+}
+
+/// Counts in a stream only grow, so the largest is the last.
+priv fn take(start: Usage, found: std.json.Value) -> Usage {
+    let usage = start
+    let cached: u64 = first3(
+        nested(found, "prompt_tokens_details", "cached_tokens"),
+        nested(found, "input_tokens_details", "cached_tokens"),
+        num(found, "cache_read_input_tokens"),
+    )
+    let apart: u64 = first2(num(found, "cache_read_input_tokens"), .None)
+        + first2(num(found, "cache_creation_input_tokens"), .None)
+    let input: u64 = first2(num(found, "prompt_tokens"), num(found, "input_tokens")) + apart
+    usage.input = std.num.max(usage.input, input)
+    usage.cached = std.num.max(usage.cached, cached)
+    usage.output = std.num.max(usage.output, first2(num(found, "completion_tokens"), num(found, "output_tokens")))
+    usage
+}

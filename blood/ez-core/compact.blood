@@ -1,0 +1,269 @@
+/// Compacting: the model sums up the conversation, and goes on from the summary.
+namespace ez.core
+
+/// The request a summary answers.
+priv const COMPACT_ASK: str = "Sum up this conversation so the work can go on from your summary alone. Do not call tools. Write what the user asked for, in their words where they matter; what was decided and why; which files were read, changed or created, and what is in them that matters now; commands that work; errors met and how they were solved; and exactly what is left to do next."
+
+/// What the model is told before a summary, so it reads it as the past and not as a request.
+pub const COMPACT_LEAD: str = "This is a summary of the conversation so far. Go on from here.\n\n"
+
+/// The most tokens that stay word for word when a conversation is compacted in the middle of a turn.
+priv const COMPACT_KEEP: u64 = 20_000u64
+
+/// How many letters of a tool result go into a summary when the whole conversation is too long to sum up.
+priv const COMPACT_SHORT: u64 = 2_000u64
+
+/// How compacting ended.
+@derive(std.Eq, std.Show)
+pub enum CompactEnd {
+    /// The conversation is now the summary.
+    Done
+    /// There is no conversation to sum up.
+    Nothing
+    /// The user stopped it; the conversation is as it was.
+    Stopped
+    /// The provider failed; the conversation is as it was.
+    Failed { message: str }
+}
+
+/// The summary as the model reads it, live and after a resume.
+pub fn summary_message(summary: str) -> ez.models.Message {
+    ez.models.Message.User { text: "${COMPACT_LEAD}$summary" }
+}
+
+/// Replaces the conversation with the model's own summary of it.
+pub fn Session.compact(mut session: Session, cancel: std.tasks.CancelToken) -> CompactEnd
+    needs { ez.models.Provider, ez.tools.ToolExecutor, std.sys.Fs, std.tasks.Tasks }
+{
+    session.emit_status(ez.protocol.MemberState.Thinking)
+    let end = session.sum_up(cancel.clone(), session.messages.len(), Option.None)
+    session.emit_status(ez.protocol.MemberState.Idle)
+    end
+}
+
+/// Compacts the conversation in the middle of a turn. The last messages stay word for word.
+pub fn Session.make_room(mut session: Session, cancel: std.tasks.CancelToken) -> CompactEnd
+    needs { ez.models.Provider, ez.tools.ToolExecutor, std.sys.Fs, std.tasks.Tasks }
+{
+    let limits = ez.models.Provider.limits()
+    let keep = match limits.compact_at {
+        .Some(limit) => std.num.min<u64>(COMPACT_KEEP, limit / 4u64),
+        .None => 0u64,
+    }
+    let total = session.messages.len()
+    let latest = latest_prompt(session.messages.view_of())
+    let from = recent(session.messages.view_of(), keep)
+    let tail_from = from
+    let prompt: Option<(u64, u64)> = Option.None
+    match latest {
+        .Some(at) => if from > at {
+            let end = at + prompt_block(session.messages.view_of(), at)
+            tail_from = if from > end { from } else { end }
+            prompt = Option.Some((at, end))
+        },
+        .None => {}
+    }
+    let summarized = 0u64
+    for index in 0..total {
+        let kept = match prompt {
+            .Some(range) => (index >= range.0 && index < range.1) || index >= tail_from,
+            .None => index >= tail_from,
+        }
+        if !kept { summarized += estimate([session.messages[index].clone()]) }
+    }
+    if summarized < keep || (tail_from == total && prompt is Option.None) {
+        return CompactEnd.Nothing
+    }
+    session.sum_up(cancel.clone(), tail_from, prompt.clone())
+}
+
+priv fn latest_prompt(messages: [ez.models.Message]) -> Option<u64> {
+    let summary: Option<u64> = Option.None
+    for i in 0..messages.len() {
+        match messages[i].clone() {
+            .System { .. } => continue,
+            .User { text } => {
+                if text.starts_with(COMPACT_LEAD) { summary = Option.Some(i) }
+                break
+            },
+            _ => break,
+        }
+    }
+    let at = messages.len()
+    while at > 0u64 {
+        at -= 1u64
+        match messages[at].clone() {
+            .User { .. } => {
+                let is_summary = match summary { .Some(index) => index == at, .None => false }
+                if !is_summary { return Option.Some(at) }
+            },
+            _ => {}
+        }
+    }
+    summary
+}
+
+priv fn prompt_block(messages: [ez.models.Message], at: u64) -> u64 {
+    let count = 1u64
+    let i = at + 1u64
+    while i < messages.len() {
+        match messages[i].clone() {
+            .Image(_) => { count += 1u64; i += 1u64 },
+            _ => break,
+        }
+    }
+    count
+}
+
+priv fn recent(messages: [ez.models.Message], keep: u64) -> u64 {
+    let from = messages.len()
+    let tokens = 0u64
+    let at = messages.len()
+    while at > 0u64 {
+        at -= 1u64
+        let message = messages[at].clone()
+        tokens += estimate([message.clone()])
+        if tokens > keep { break }
+        match message {
+            .System { .. } => break,
+            .Tool { .. } | .Image(_) => {},
+            _ => from = at,
+        }
+    }
+    from
+}
+
+priv fn shorten_messages(mut messages: Vec<ez.models.Message>) {
+    for i in 0..messages.len() {
+        match messages[i].clone() {
+            .Tool { call_id, result } => match result.clone() {
+                .Ok { output } => {
+                    let text = std.json.encode(output)
+                    if text.len() > COMPACT_SHORT {
+                        let start = ""
+                        let count = 0u64
+                        for c: u32 in text.chars() {
+                            if count >= COMPACT_SHORT { break }
+                            start.push(std.text.from_scalar(c))
+                            count += 1u64
+                        }
+                        start.push("… (cut)")
+                        messages[i] = ez.models.Message.Tool {
+                            call_id: call_id.clone(),
+                            result: ez.protocol.ToolResult.Ok { output: ez.tools.json_string(start.clone()) },
+                        }
+                    }
+                },
+                .Error { .. } => {}
+            },
+            _ => {}
+        }
+    }
+}
+
+pub fn Session.sum_up(mut session: Session, cancel: std.tasks.CancelToken, tail_from: u64, prompt: Option<(u64, u64)>) -> CompactEnd
+    needs { ez.models.Provider, ez.tools.ToolExecutor, std.sys.Fs, std.tasks.Tasks }
+{
+    let kept: Vec<ez.models.Message> = Vec.new()
+    let replied = false
+    for index in 0..session.messages.len() {
+        let is_kept = match prompt {
+            .Some(range) => (index >= range.0 && index < range.1) || index >= tail_from,
+            .None => index >= tail_from,
+        }
+        let message = session.messages[index].clone()
+        if is_kept {
+            kept.push(message.clone())
+        } else {
+            match message {
+                .Model { .. } => replied = true,
+                _ => {}
+            }
+        }
+    }
+    if !replied { return CompactEnd.Nothing }
+    let kept_prompt: Option<(str, Vec<ez.protocol.Image>)> = match prompt {
+        .Some(range) => match session.messages[range.0].clone() {
+            .User { text } => {
+                let images: Vec<ez.protocol.Image> = Vec.new()
+                for i in range.0..range.1 {
+                    match session.messages[i].clone() {
+                        .Image(image) => images.push(image.clone()),
+                        _ => {}
+                    }
+                }
+                Option.Some((text.clone(), images))
+            },
+            _ => Option.None,
+        },
+        .None => Option.None,
+    }
+    let tail_kept = session.messages.len() - std.num.min<u64>(session.messages.len(), tail_from)
+    let messages = session.messages.clone()
+    messages.push(ez.models.Message.User { text: COMPACT_ASK.clone() })
+    let asked = session.ask_for_summary(cancel.clone(), messages.clone())
+    match asked.end.clone() {
+        .Failed { message, .. } => if ez.models.is_too_long(message.clone()) {
+            shorten_messages(mut messages)
+            asked = session.ask_for_summary(cancel.clone(), messages.clone())
+        },
+        _ => {}
+    }
+    let summary = match asked.end.clone() {
+        .Stopped => return CompactEnd.Stopped,
+        .Failed { message, .. } => return CompactEnd.Failed { message: message.clone() },
+        .Done => asked.reply.text.trim().clone(),
+    }
+    if summary.is_empty() { return CompactEnd.Failed { message: "the model wrote no summary; nothing changed" } }
+    let systems: Vec<ez.models.Message> = Vec.new()
+    for message in session.messages.clone() {
+        match message {
+            .System { .. } => systems.push(message.clone()),
+            _ => {}
+        }
+    }
+    session.messages = systems
+    session.messages.push(summary_message(summary.clone()))
+    let prompt_text: Option<str> = match kept_prompt.clone() {
+        .Some((text, _)) => Option.Some(text.clone()),
+        .None => Option.None,
+    }
+    let prompt_images: Vec<ez.protocol.Image> = match kept_prompt.clone() {
+        .Some((_, images)) => images.clone(),
+        .None => Vec.new(),
+    }
+    session.emit(ez.protocol.Event.SessionCompacted {
+        session_id: session.id.clone(),
+        summary: summary.clone(),
+        kept: tail_kept,
+        prompt: prompt_text.clone(),
+        prompt_images: prompt_images.clone(),
+    })
+    for message in kept { session.messages.push(message.clone()) }
+    session.counted = Option.None
+    CompactEnd.Done
+}
+
+priv fn Session.ask_for_summary(mut session: Session, cancel: std.tasks.CancelToken, messages: Vec<ez.models.Message>) -> ReplyRead
+    needs { ez.models.Provider, ez.tools.ToolExecutor, std.tasks.Tasks, std.sys.Fs }
+{
+    let limits = ez.models.Provider.limits()
+    let request = ez.models.Request {
+        session_id: session.id.clone(),
+        message_id: session.next_message_id(),
+        model: session.model.clone(),
+        messages: readable(messages.view_of(), limits.clone()),
+        tools: session_tool_specs(),
+        effort: session.controls.effort(),
+        limits: ez.models.Limits {},
+    }
+    let events = ez.models.Provider.stream(request)
+    let read = read_reply(events, cancel.clone())
+    for event in read.passed.clone() {
+        match event.clone() {
+            .MessageDone { .. } => session.emit(event.clone()),
+            _ => {}
+        }
+    }
+    read
+}

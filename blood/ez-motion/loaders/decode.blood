@@ -1,0 +1,43 @@
+/// The decode scene loader with deterministic scrambling seeded from time.
+namespace ez.motion.loaders.decode
+
+priv const WORDS: [str; 4] = ["plan ready", "tests passing", "3 notes saved", "needs you"]
+priv const ALPHABET: str = "abcdefghijklmnopqrstuvwxyz/<>*+0123456789"
+priv const PERIOD_MS: f64 = 2600.0
+
+/// Renders the decoding phrase centred vertically at row 4 (or the middle row if shorter).
+pub fn frame(t_ms: u64, width: u16, height: u16) -> ez.motion.Frame {
+    let f: ez.motion.Frame = ez.motion.Frame.blank(width, height)
+    if width == 0 || height == 0 {
+        return f
+    }
+    let p: f64 = t_ms.to_f64() / PERIOD_MS
+    let word_index: u64 = p.floor().to_u64() % WORDS.len()
+    let word: str = WORDS[word_index]
+    let chars: Vec<u32> = []
+    for c: u32 in word.chars() { chars.push(c) }
+    let revealed_raw: u64 = (p.fract() * chars.len().to_f64() * 2.2).floor().to_u64()
+    let revealed: u64 = std.num.min(revealed_raw, chars.len())
+    let x0: u64 = width.to_u64().saturating_sub(chars.len()) / 2
+    let y: u64 = if height > 4 { 4 } else { height.to_u64() / 2 }
+    let tick: u64 = t_ms / 50
+    for i in 0..chars.len() {
+        let ch: u32 = chars[i]
+        let out_ch: u32 = if i < revealed || ch == ' ' {
+            ch
+        } else {
+            let pick: u64 = scramble_index(i, tick)
+            ALPHABET.byte(pick).to_u32()
+        }
+        let tone: ez.motion.Tone = if i < revealed || ch == ' ' { .Accent } else { .Dim }
+        f.set(x0 + i, y, out_ch, tone)
+    }
+    f
+}
+
+priv fn scramble_index(pos: u64, tick: u64) -> u64 {
+    let hash: u64 = std.u64.wrapping_mul(pos, 0x9e37_79b9_7f4a_7c15u64) ^ std.u64.wrapping_mul(tick, 0xbf58_476d_1ce4_e5b9u64)
+    let hash: u64 = std.u64.wrapping_mul(hash ^ (hash >> 30), 0x94d0_49bb_1331_11ebu64)
+    let hash: u64 = hash ^ (hash >> 31)
+    hash % ALPHABET.len()
+}

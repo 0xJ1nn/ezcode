@@ -1,0 +1,212 @@
+/// The provider list and the connect form, shared by /login and setup.
+namespace ez.tui.screens
+
+priv const ADD: str = "key:addkey"
+priv const KEYCHAIN: str = "Paste an API key. It is kept in your system's keychain, sent only to this provider, and never shown again."
+priv const LOCAL: str = "Runs on this computer. No key is needed."
+
+/// Draws the provider list pane of the login screen.
+pub fn draw_login_list(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let rows: Vec<ez.tui.store.ProviderRow> = state.provider_rows(.Login)
+    if rows.len() == 0 { return }
+    if state.selected >= rows.len() { state.selected = rows.len() - 1 }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("providers", pal.ink_bold())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Cyan, title)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, area, pal)
+    draw_connect_search(mut s, inner, rows.clone(), state, pal)
+    let top: u64 = inner.y + 2
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x, y: top, w: inner.w, h: inner.y + inner.h - top }
+    draw_rows(mut s, place, rows, "login:row", mut state, pal)
+}
+
+/// Draws the Provider step of setup, or its form while one is open.
+pub fn draw_setup_provider(mut s: ez.tui.kit.Surface, left: u64, y: u64, width: u64, foot: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    if state.connect is .Some(_) {
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left, y, w: width, h: foot.saturating_sub(y) }
+        draw_fields(mut s, place, state, pal)
+        return
+    }
+    let rows: Vec<ez.tui.store.ProviderRow> = state.provider_rows(.Setup)
+    if rows.len() == 0 { return }
+    if state.selected >= rows.len() { state.selected = rows.len() - 1 }
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left, y, w: width, h: foot.saturating_sub(y) }
+    draw_connect_search(mut s, inner, rows.clone(), state, pal)
+    let top: u64 = y + 2
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left.saturating_sub(2), y: top, w: width, h: foot.saturating_sub(top + 1) }
+    draw_rows(mut s, place, rows, "setup", mut state, pal)
+}
+
+priv fn draw_connect_search(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, rows: Vec<ez.tui.store.ProviderRow>, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: std.num.min(44, area.w), h: 1 }
+    ez.tui.kit.field(mut s, row, state.query.clone(), "type to search", pal)
+    let found: u64 = 0
+    for r in rows.view_of() { match r { .Provider(_) => found += 1, _ => {} } }
+    let text: str = ""
+    text.push_u64(found)
+    text.push(" found")
+    let _ = ez.tui.kit.put_str(mut s, row.x + row.w + 2, row.y, 20, text, pal.dim())
+}
+
+priv fn draw_rows(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, rows: Vec<ez.tui.store.ProviderRow>, hit: str, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let view: u64 = std.num.max(area.h, 1)
+    let first: u64 = std.num.max((state.selected + 1).saturating_sub(view), 0)
+    let take: u64 = std.num.min(view, rows.len().saturating_sub(first))
+    for offset in 0..take {
+        let index: u64 = first + offset
+        let y: u64 = area.y + offset
+        let picked: bool = index == state.selected
+        if picked { ez.tui.kit.select_row(mut s, area.x, y, area.w, pal) }
+        let (name, status): (str, Option<str>) = match rows[index].clone() {
+            .Later => ("Later", .None),
+            .NewServer => ("another server…", .None),
+            .Provider(n) => (ez.tui.store.provider_label(n.clone()), state.provider_status(n)),
+        }
+        let ink: ez.tui.kit.Txt = if picked { pal.ink_bold() } else { pal.text() }
+        let _ = ez.tui.kit.put_str(mut s, area.x + 2, y, area.w.saturating_sub(4), name, ink)
+        match status {
+            .Some(word) => ez.tui.kit.put_right(mut s, area.x + area.w.saturating_sub(1), y, [ez.tui.kit.sg(word, pal.dim())]),
+            .None => {},
+        }
+        let target: str = hit.clone()
+        target.push(":")
+        target.push_u64(index)
+        state.add_hit(ez.tui.kit.Rect { x: area.x, y, w: area.w, h: 1 }, target)
+    }
+}
+
+/// Draws the side pane of the login screen or the Provider step of setup.
+pub fn draw_side(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, row: Option<ez.tui.store.ProviderRow>, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let title_text: str = match state.connect {
+        .Some(form) => match form.provider {
+            .Some(name) => ez.tui.store.provider_label(name),
+            .None => "another server",
+        },
+        .None => match row {
+            .Some(.NewServer) => "another server",
+            .Some(.Later) => "later",
+            .Some(.Provider(name)) => ez.tui.store.provider_label(name),
+            .None => "providers",
+        },
+    }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(title_text, pal.ink_bold())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Cyan, title)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, area, pal)
+    if inner.w < 4 || inner.h == 0 { return }
+    let width: u64 = inner.w.saturating_sub(2)
+    let y: u64 = inner.y + if inner.h > 7 { 1 } else { 0 }
+    if state.connect is .Some(_) {
+        if state.screen is .Onboarding {
+            let _ = draw_text(mut s, inner.x + 1, y, width, inner.y + inner.h, "Enter each field in turn. Esc goes back one field.", pal)
+            return
+        }
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y, w: width, h: inner.y + inner.h - y }
+        draw_fields(mut s, place, state, pal)
+        return
+    }
+    match row {
+        .Some(.NewServer) => {
+            let _ = draw_text(mut s, inner.x + 1, y, width, inner.y + inner.h, "Add a server with its own name and address. ez saves the address in your config and asks the server for its models.", pal)
+        },
+        .Some(.Later) => {
+            let _ = draw_text(mut s, inner.x + 1, y, width, inner.y + inner.h, "Pick a provider and a model any time with /login and /models.", pal)
+        },
+        .Some(.Provider(name)) => draw_provider_side(mut s, inner, y, width, name, mut state, pal),
+        .None => {},
+    }
+}
+
+priv fn draw_provider_side(mut s: ez.tui.kit.Surface, inner: ez.tui.kit.Rect, y: u64, width: u64, name: str, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let no_key: bool = state.takes_no_key(name.clone())
+    let about: str = if no_key { LOCAL } else { KEYCHAIN }
+    let y: u64 = draw_text(mut s, inner.x + 1, y, width, inner.y + inner.h, about, pal)
+    if y >= inner.y + inner.h { return }
+    let address: str = match state.provider_address(name.clone()) {
+        .Some(a) => without_login(a),
+        .None => "No address known",
+    }
+    let line: str = "address  "
+    line.push(address)
+    let _ = ez.tui.kit.put_str(mut s, inner.x + 1, y, width, line, pal.dim())
+    let y: u64 = y + 2
+    if no_key || y >= inner.y + inner.h { return }
+    let word: str = if state.has_key(name) is .Some(true) { "replace the key" } else { "add a key" }
+    let end: u64 = ez.tui.kit.button(mut s, inner.x + 1, y, "⏎", word, true, pal)
+    state.add_hit(ez.tui.kit.Rect { x: inner.x + 1, y, w: end.saturating_sub(inner.x + 1), h: 1 }, ADD)
+}
+
+priv fn without_login(address: str) -> str {
+    let scheme: str = ""
+    let rest: str = address.clone()
+    match ez.tui.kit.find_opt(address.clone(), "://") {
+        .Some(at) => {
+            scheme = address[0..at].clone()
+            rest = address[at + 3..address.len()].clone()
+        },
+        .None => {},
+    }
+    let host_end: u64 = rest.len()
+    for i in 0..rest.len() {
+        let b: u8 = rest.byte(i)
+        if b == '/' || b == '?' || b == '#' { host_end = i; break }
+    }
+    let from: u64 = 0
+    for i in 0..host_end { if rest.byte(i) == '@' { from = i + 1 } }
+    let out: str = scheme.clone()
+    if !scheme.is_empty() { out.push("://") }
+    out.push(rest[from..rest.len()].clone())
+    out
+}
+
+priv fn draw_text(mut s: ez.tui.kit.Surface, x: u64, y: u64, width: u64, bottom: u64, text: str, pal: ez.tui.theme.Palette) -> u64 {
+    let yy: u64 = y
+    for line in ez.tui.kit.wrap_text(text, width) {
+        if yy >= bottom { break }
+        let _ = ez.tui.kit.put_str(mut s, x, yy, width, line, pal.text())
+        yy += 1
+    }
+    yy
+}
+
+priv fn draw_fields(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let form: ez.tui.store.ConnectForm = match state.connect { .Some(f) => f, .None => return }
+    let y: u64 = area.y
+    let y: u64 = y
+    let key_len: u64 = ez.tui.kit.count_chars(state.login_input.clone())
+    for field_name in form.fields() {
+        if y + 1 >= area.y + area.h { break }
+        let (label, hint, value): (str, str, str) = match field_name {
+            .Name => ("name", "server name", form.name.clone()),
+            .Address => ("address", "https://host/v1", form.address.clone()),
+            .Key => ("key", "paste the key", "•".repeat(key_len)),
+        }
+        let _ = ez.tui.kit.put_str(mut s, area.x, y, area.w, label, pal.dim())
+        y += 1
+        let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y, w: std.num.min(area.w, 64), h: 1 }
+        if form.field == field_name {
+            ez.tui.kit.field(mut s, row, value, hint, pal)
+        } else {
+            let _ = ez.tui.kit.put_str(mut s, area.x + 2, y, area.w.saturating_sub(3), value, pal.ink())
+        }
+        y += 1
+    }
+    match form.error {
+        .Some(reason) => {
+            if y < area.y + area.h {
+                for line in ez.tui.kit.wrap_text(reason, area.w) {
+                    if y >= area.y + area.h { break }
+                    let _ = ez.tui.kit.put_str(mut s, area.x, y, area.w, line, pal.err())
+                    y += 1
+                }
+            }
+        },
+        .None => {},
+    }
+}
+
+/// The row that is picked, which the side pane is about.
+pub fn selected_row(state: ez.tui.store.AppState, list: ez.tui.store.ProviderList) -> Option<ez.tui.store.ProviderRow> {
+    let rows: Vec<ez.tui.store.ProviderRow> = state.provider_rows(list)
+    if rows.len() == 0 { return .None }
+    let index: u64 = std.num.min(state.selected, rows.len() - 1)
+    .Some(rows[index].clone())
+}

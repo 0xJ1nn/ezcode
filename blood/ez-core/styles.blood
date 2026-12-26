@@ -1,0 +1,95 @@
+/// Element style choices for the terminal UI.
+namespace ez.core
+
+/// How session tabs above the transcript are drawn.
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum TabsStyle {
+    /// Open tab joins its pane.
+    Folder
+    /// Open tab is lit, the rest are quiet.
+    Blocks
+    /// Lightest; a line under the open one.
+    Underline
+    /// Numbered, like tmux.
+    Numbers
+    /// Most visible, two rows taller.
+    Boxes
+}
+
+/// How the bottom bar under the prompt is drawn.
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum BarStyle {
+    /// Each control is a small button.
+    Chips
+    /// The mode comes first and in colour.
+    Mode
+    /// Quietest; words and dots.
+    Words
+    /// A small label over each value.
+    Labels
+    /// Set into the edge of the prompt.
+    Prompt
+}
+
+/// How token counts, time and cost are drawn.
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum TokensStyle {
+    /// Plain and small.
+    Line
+    /// Each number in its own colour.
+    Chips
+    /// See what was cached, new and written.
+    Bar
+    /// The speed as a moving line.
+    Trace
+    /// Numbers over labels, easy to scan.
+    Ledger
+}
+
+/// How tool calls, edits and searches are drawn.
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum ToolsStyle {
+    /// A frame per step, in its colour.
+    Framed
+    /// Dot and branch; least ink, easy to copy.
+    Tree
+    /// Filled blocks without lines.
+    Cards
+    /// Time, step and result in columns.
+    Columns
+    /// The step is a coloured badge.
+    Badges
+}
+
+/// How thinking is drawn.
+@derive(std.Eq, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum ThinkingStyle {
+    /// All of it, in grey italic.
+    Full
+    /// One line that keeps moving.
+    Ticker
+    /// In a frame of its own.
+    Framed
+    /// Only the last three lines, older ones fade.
+    Fading
+}
+
+/// One chosen style per terminal element.
+@derive(std.Eq, std.Show, std.Json)
+pub struct StyleChoices {
+    /// Session tabs style.
+    pub tabs: TabsStyle = TabsStyle.Underline
+    /// Bottom bar style.
+    pub bar: BarStyle = BarStyle.Prompt
+    /// Token line style.
+    pub tokens: TokensStyle = TokensStyle.Bar
+    /// Tool call style.
+    pub tools: ToolsStyle = ToolsStyle.Tree
+    /// Thinking style.
+    pub thinking: ThinkingStyle = ThinkingStyle.Fading
+}

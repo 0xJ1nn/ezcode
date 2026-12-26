@@ -1,0 +1,146 @@
+/// Shared palette mapping and drawing helpers for tool styles.
+namespace ez.tui.styles
+
+priv fn tone_style(tone: Tone, hue: ez.tui.theme.Hue, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match tone {
+        .Text => pal.text(), .Ink => pal.ink(), .InkBold => pal.ink_bold(),
+        .Dim => pal.dim(), .Soft => pal.soft(), .Line => pal.line(),
+        .Acc => pal.acc(), .Ok => pal.ok(), .Warn => pal.warn(), .Err => pal.err(),
+        .Vio => pal.vio(), .Rose => pal.rose(), .Cyan => pal.cyan(),
+        .Add => pal.add(), .Del => pal.del(), .Hue => pal.fg(pal.hue_color(hue)),
+        .DimItalic => pal.dim().italic(), .DimUnderline => pal.dim().underline(),
+        .AccUnderline => pal.acc().underline(), .Key => pal.key(),
+    }
+}
+
+priv fn styled(line: ToolLine, hue: ez.tui.theme.Hue, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for i in 0..line.segs.len() { out.push(ez.tui.kit.sg(line.segs[i].0.clone(), tone_style(line.segs[i].1, hue, pal))) }
+    out
+}
+
+priv fn surface_color(surface: Option<Surface>, pal: ez.tui.theme.Palette) -> Option<tui.Color> {
+    match surface {
+        .None => .None,
+        .Some(s) => match s {
+            .S1 => .Some(pal.s1),
+            .Tint(hue) => .Some(ez.tui.kit.Wash.or((hue, 0.26), (hue, 0.1), pal.tint(hue), pal).from),
+            .Faint(hue) => .Some(pal.faint(hue)),
+        },
+    }
+}
+
+priv fn fit_line(move segs: Vec<ez.tui.kit.Seg>, width: u64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    if ez.tui.kit.seg_len(segs.view_of()) <= width { return segs }
+    if width == 0 { return [] }
+    let limit: u64 = width - 1
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    let used: u64 = 0
+    let tail: ez.tui.kit.Txt = pal.dim()
+    let stop: bool = false
+    for item in segs {
+        if stop { break }
+        let part: str = ""
+        for glyph in ez.tui.prompt.wrap.graphemes(item.text) {
+            if used + glyph.1 > limit {
+                if part.len() > 0 { out.push(ez.tui.kit.sg(part.clone(), item.style)) }
+                tail = item.style
+                stop = true
+                break
+            }
+            part.push(glyph.0)
+            used += glyph.1
+        }
+        if !stop && part.len() > 0 {
+            tail = item.style
+            out.push(ez.tui.kit.sg(part, item.style))
+        }
+    }
+    out.push(ez.tui.kit.sg("…", tail))
+    out
+}
+
+priv fn frame_rows(view: ToolView, width: u64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.FrameRow> {
+    let room: u64 = width.saturating_sub(4)
+    let out: Vec<ez.tui.kit.FrameRow> = Vec.new()
+    for line in view.lines.view_of() {
+        out.push(ez.tui.kit.FrameRow { segs: fit_line(styled(line.clone(), view.hue, pal), room, pal), bg: surface_color(line.bg, pal) })
+    }
+    out
+}
+
+priv fn mark_char(view: ToolView, ctx: DrawCtx, tree: bool) -> u32 {
+    match view.mark {
+        .Run => first_char(ez.tui.kit.spin_glyph(ctx.motion, ctx.tick_ms)) ?? '·',
+        .Fail => if tree { '●' } else { '✗' },
+        .Ok => if tree { '●' } else { '✓' },
+    }
+}
+
+priv fn counts(view: ToolView, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let add: u64 = match view.add { .Some(v) => v, .None => return [] }
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    let plus: str = "  +"
+    plus.push_u64(add)
+    out.push(ez.tui.kit.sg(plus, pal.add().bold()))
+    match view.del {
+        .Some(del) if del > 0 => {
+            let minus: str = " −"
+            minus.push_u64(del)
+            out.push(ez.tui.kit.sg(minus, pal.del().bold()))
+        },
+        _ => {},
+    }
+    out
+}
+
+priv fn churn(view: ToolView, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    match (view.add, view.del) {
+        (.Some(add), .Some(del)) if pal.is_lit() => {
+            let out: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("  ", pal.text())]
+            for item in ez.tui.kit.squares(add, del, 5, pal) { out.push(item.clone()) }
+            out
+        },
+        _ => [],
+    }
+}
+
+priv fn result_segs(view: ToolView, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    match view.result {
+        .Some(result) => {
+            let style: ez.tui.kit.Txt = if view.hue is .Err { pal.err() } else { pal.text() }
+            let text: str = result.clone()
+            text.push("  ")
+            out.push(ez.tui.kit.sg(text, style))
+        },
+        .None => {},
+    }
+    match view.d { .Some(d) => out.push(ez.tui.kit.sg(d, pal.line())), .None => {} }
+    out
+}
+
+priv fn link_segs(view: ToolView, pal: ez.tui.theme.Palette, style: ez.tui.kit.Txt) -> Vec<ez.tui.kit.Seg> {
+    match view.link {
+        .Some(link) => [ez.tui.kit.sg(link.0, style), ez.tui.kit.sg("  ", pal.text())],
+        .None => [],
+    }
+}
+
+priv fn arg_room(view: ToolView, width: u64, pal: ez.tui.theme.Palette, lead: u64) -> u64 {
+    let squares: u64 = ez.tui.kit.seg_len(churn(view.clone(), pal).view_of())
+    let link: u64 = match view.link {
+        .Some(l) => ez.tui.prompt.wrap.cells(l.0) + 2,
+        .None => 0,
+    }
+    let taken: u64 = lead + ez.tui.kit.seg_len(counts(view.clone(), pal).view_of()) + ez.tui.kit.seg_len(result_segs(view, pal).view_of()) + link + squares + 4
+    std.num.max(std.u64.saturating_sub(width, taken), 8)
+}
+
+priv fn arg_style(view: ToolView, pal: ez.tui.theme.Palette) -> ez.tui.kit.Txt {
+    match view.arg_hue {
+        .Some(hue) => pal.fg(pal.hue_color(hue)),
+        .None => if pal.is_lit() { pal.ink() } else { pal.text() },
+    }
+}
+

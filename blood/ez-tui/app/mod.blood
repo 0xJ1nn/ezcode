@@ -1,0 +1,156 @@
+/// Full-screen terminal event loop on pkg/tui and pkg/terminal.
+namespace ez.tui.app
+
+/// How the screen ended.
+@derive(std.Eq, std.Show)
+pub enum TuiEnd {
+    /// The user quit, and this text is printed after the screen closes.
+    Quit(str)
+    /// A signal with this number ended the screen.
+    Signal(i32)
+}
+
+/// Bidirectional channel bridge connecting ez-tui to the host session worker.
+pub struct TuiBridge {
+    /// Outbound user actions executed by the session runner.
+    pub actions: std.sync.Sink<ez.tui.store.UiAction>
+    /// Inbound events, approvals, and state refreshes from the session runner.
+    pub updates: std.sync.Channel<ez.tui.store.UiUpdate>
+}
+
+/// Paints a rendered surface into a terminal grid.
+pub fn paint_surface(mut g: terminal.Grid, s: ez.tui.kit.Surface) {
+    for y in 0..s.h {
+        if y >= g.rows { break }
+        for x in 0..s.w {
+            if x >= g.cols { break }
+            let cell: ez.tui.kit.Cell = s.cells[y * s.w + x]
+            let style: terminal.Style = tui.to_term_style(cell.fg, cell.bg, cell.attr)
+            terminal.put_char(mut g, x, y, std.text.Char(cell.ch), style)
+        }
+    }
+}
+
+/// Renders one frame from state into the runtime grid and returns the bytes queued.
+pub fn render_frame(mut rt: tui.Runtime<u8>, mut state: ez.tui.store.AppState, now_ns: u64) -> u64 {
+    let cols: u64 = rt.cols.to_u64()
+    let rows: u64 = rt.rows.to_u64()
+    let surface: ez.tui.kit.Surface = ez.tui.kit.Surface.new(cols, rows)
+    ez.tui.screens.render(mut surface, ez.tui.kit.Rect { x: 0, y: 0, w: cols, h: rows }, mut state)
+    rt.render_with_canvas(now_ns, |mut v| {
+        v.col(.fill()) { v => v.canvas("ez") }
+    }, |_d: tui.engine.Decl, _l: tui.engine.Laid, mut g: terminal.Grid| {
+        terminal.clear(mut g)
+        paint_surface(mut g, surface.clone())
+    })
+}
+
+/// Drains pending actions to the worker and copies text to the clipboard.
+pub fn flush_actions(mut state: ez.tui.store.AppState, bridge: TuiBridge) needs { std.sys.Stdio } {
+    let actions: Vec<ez.tui.store.UiAction> = state.pending_actions.clone()
+    state.pending_actions = []
+    for action in actions {
+        match action {
+            .Copy(text) => {
+                let seq: str = ez.tui.input.osc52_sequence(text.clone())
+                let bytes: Vec<u8> = std.bytes.of_str(seq)
+                let _ = try { let _ = std.sys.Stdio.write_out(bytes.view_of())?; 0u8 } catch { std.sys.IoError { .. } => 0u8 }
+            },
+            _ => {},
+        }
+        let _ = bridge.actions.try_send(action.clone())
+    }
+}
+
+/// Drains host updates into state and returns how many arrived.
+pub fn take_updates(mut state: ez.tui.store.AppState, bridge: TuiBridge, mut pace: Pace) -> u64 {
+    let updates: Vec<ez.tui.store.UiUpdate> = Vec.new()
+    let count: u64 = bridge.updates.drain(mut updates)
+    for i in 0..updates.len() {
+        apply_update(mut state, updates[i].clone())
+    }
+    if count > 0 { pace.news() }
+    count
+}
+
+/// Runs the full-screen TUI connected to a live session worker via `TuiBridge`.
+pub fn run_tui_with_bridge(mut state: ez.tui.store.AppState, bridge: TuiBridge) -> TuiEnd
+    needs { terminal.HostSys, terminal.TermWakeCtlSys, std.sys.Env, std.sys.Stdio, std.sys.Clock, std.os.Libc, std.os.ExitCleanup }
+{
+    let config: tui.RunConfig = tui.RunConfig { title: "ez", mouse: state.mouse_enabled }
+    let host: terminal.Host = tui.open_host(config)
+    if !host.is_tty() {
+        state.keep_drafts()
+        flush_actions(mut state, bridge)
+        let _ = terminal.Host.close(move host)
+        return .Quit("")
+    }
+    let ws: terminal.Winsize = host.size()
+    let caps: terminal.Caps = terminal.caps_from_env()
+    let rt: tui.Runtime<u8> = tui.Runtime.new<u8>(ws.ws_col, ws.ws_row, ui.tokens.Theme.Dark, caps, config)
+    rt.note_host_size(ws)
+    let started_ns: u64 = host.now()
+    let buf: [u8; 256] = [0u8; 256]
+    let events: Vec<terminal.Event> = Vec.with_capacity<terminal.Event>(32)
+    let pace: Pace = Pace {}
+    let pace = pace
+    let rt = rt
+    let host = host
+    let result: TuiEnd = loop {
+        let now_ns: u64 = host.now()
+        state.tick_ms = now_ns.saturating_sub(started_ns) / 1_000_000
+        state.now_unix = ez.core.unix_secs()
+        let _ = take_updates(mut state, bridge, mut pace)
+        state.keep_drafts()
+        if state.should_quit {
+            flush_actions(mut state, bridge)
+            break .Quit(ez.tui.screens.format_exit_recap(state))
+        }
+        let _ = render_frame(mut rt, mut state, now_ns)
+        if rt.flush(mut host) { } else {
+            flush_actions(mut state, bridge)
+            break .Quit(ez.tui.screens.format_exit_recap(state))
+        }
+        pace.drawn(state)
+        let wait: u64 = pace.wait_ms(state)
+        let deadline: u64 = now_ns.saturating_add(wait * 1_000_000)
+        let kd: u64 = rt.keys.deadline
+        let use_deadline: u64 = if kd != 0 && kd < deadline { kd } else { deadline }
+        host.sync_input_deadline(kd)
+        let got: i64 = host.read(use_deadline, mut buf)
+        if got < 0 {
+            flush_actions(mut state, bridge)
+            break .Quit(ez.tui.screens.format_exit_recap(state))
+        }
+        if got > 0 {
+            let slice: [u8] = buf[0..got.to_u64()]
+            rt.step_host_bytes(slice, host.last_read_was_report(), host.now(), mut events)
+            for i in 0..events.len() {
+                let ev: terminal.Event = events[i]
+                if ev is terminal.Event.Resize { .. } {
+                    state.viewport_width = rt.cols.to_u64()
+                    state.viewport_height = rt.rows.to_u64()
+                    continue
+                }
+                let _ = rt.route_event(ev)
+                match ev {
+                    .Key { .. } => { ez.tui.input.handle_key_event(mut state, ev); pace.input() },
+                    .Mouse { kind, .. } => if kind != terminal.MOUSE_MOVE && kind != terminal.MOUSE_DRAG {
+                        ez.tui.input.handle_mouse(mut state, ev)
+                        pace.input()
+                    },
+                    .Paste { .. } => {
+                        pace.input()
+                    },
+                    _ => {},
+                }
+            }
+            events.clear()
+        }
+        rt.compact_rx()
+    }
+    state.keep_drafts()
+    flush_actions(mut state, bridge)
+    let _ = terminal.Host.close(move host)
+    result
+}

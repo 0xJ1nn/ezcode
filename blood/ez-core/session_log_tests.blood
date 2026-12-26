@@ -1,0 +1,121 @@
+namespace ez.core
+
+priv fn lt_started(id: str) -> ez.protocol.Event {
+    ez.protocol.Event.SessionStarted { session_id: id.clone(), cwd: "/p", model: ez.protocol.ModelId { provider: "fake", id: "m" }, at: "2026-01-01T00:00:00Z" }
+}
+
+priv fn lt_user(id: str, text: str) -> ez.protocol.Event {
+    ez.protocol.Event.MessageUser { session_id: id.clone(), message_id: "m-1", text: text.clone(), images: [] }
+}
+
+test "session log repairs a torn tail before appending" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let store = match SessionStore.open("/sessions") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        defer store.close()
+        let started = lt_started("s-1")
+        let user = lt_user("s-1", "hello")
+        std.sys.write_text("/sessions/s-1.jsonl", std.json.encode(started.clone()))?
+        store.append("s-1", user.clone())?
+        let events = match store.load("s-1") { .Ok(list) => list, .Err(_) => { assert false; return } }
+        assert events.len() == 2u64
+        let torn = std.json.encode(user.clone())
+        torn.push("\n{\"type\":")
+        std.sys.write_text("/sessions/s-1.jsonl", torn)?
+        store.append("s-1", started.clone())?
+        let repaired = match store.load("s-1") { .Ok(list) => list, .Err(_) => { assert false; return } }
+        assert repaired.len() == 2u64
+        match repaired[0].clone() {
+            .MessageUser { text, .. } => assert text == "hello",
+            _ => assert false,
+        }
+    }
+}
+
+test "session log reports a bad middle line with its number" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let store = match SessionStore.open("/sessions") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        defer store.close()
+        let started = std.json.encode(lt_started("s-1"))
+        let text = "${started}\nnot json\n${started}\n"
+        std.sys.write_text("/sessions/s-1.jsonl", text)?
+        match store.load("s-1") {
+            .Ok(_) => assert false,
+            .Err(error) => {
+                let shown = std.text.show(error)
+                assert shown.contains("line 2")
+                assert shown.contains("session log /sessions/s-1.jsonl")
+            },
+        }
+        let missing_err = match store.load("nope") { .Ok(_) => "", .Err(error) => std.text.show(error) }
+        assert missing_err.contains("there is no session `nope`")
+        let invalid = match store.load("bad/id") { .Ok(_) => "", .Err(error) => std.text.show(error) }
+        assert invalid.contains("invalid session id `bad/id`")
+    }
+}
+
+test "session log forks, copies kept files and lists summaries" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let store = match SessionStore.open("/sessions") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        defer store.close()
+        store.append("s-1", lt_started("s-1"))?
+        store.append("s-1", lt_user("s-1", "first line\nsecond line"))?
+        std.sys.Fs.make_dir_all("/sessions/s-1.files")?
+        std.sys.write_text("/sessions/s-1.files/turn-1.json", "kept")?
+        let forked = match store.fork("s-1", "s-2") { .Ok(path) => path, .Err(_) => { assert false; return } }
+        assert forked.ends_with("s-2.jsonl")
+        let copied = match store.load("s-2") { .Ok(list) => list, .Err(_) => { assert false; return } }
+        assert copied.len() == 2u64
+        match copied[1].clone() {
+            .MessageUser { session_id, text, .. } => {
+                assert session_id == "s-2"
+                assert text == "first line\nsecond line"
+            },
+            _ => assert false,
+        }
+        assert std.sys.Fs.read_text("/sessions/s-2.files/turn-1.json")? == "kept"
+        let same = match store.fork("s-1", "s-1") { .Ok(_) => "", .Err(error) => std.text.show(error) }
+        assert same == "cannot fork session `s-1` into itself"
+        let exists = match store.fork("s-1", "s-2") { .Ok(_) => "", .Err(error) => std.text.show(error) }
+        assert exists == "session `s-2` already exists"
+        let listed = store.list()
+        assert listed.len() == 2u64
+        let found = false
+        for summary in listed.clone() {
+            if summary.id == "s-1" {
+                found = true
+                assert summary.title == "first line"
+                assert summary.turns == 1u64
+                assert summary.cwd == "/p"
+                assert summary.model == "fake/m"
+                assert summary.started_at == "2026-01-01T00:00:00Z"
+                assert summary.path.ends_with("s-1.jsonl")
+            }
+        }
+        assert found
+        store.delete("s-2")?
+        assert store.list().len() == 1u64
+        let log = match store.open_log("s-3") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        log.append(lt_started("s-3"))?
+        match store.load("s-3") {
+            .Ok(events) => assert events.len() == 1u64,
+            .Err(_) => assert false,
+        }
+    }
+}
+
+test "session log appends serialised events across locks" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        let store = match SessionStore.open("/sessions") { .Ok(found) => found, .Err(_) => { assert false; return } }
+        defer store.close()
+        for i in 0..20u64 {
+            let text = "message $i"
+            store.append("s-busy", lt_user("s-busy", text.clone()))?
+        }
+        let events = match store.load("s-busy") { .Ok(list) => list, .Err(_) => { assert false; return } }
+        assert events.len() == 20u64
+        match events[19].clone() {
+            .MessageUser { text, .. } => assert text == "message 19",
+            _ => assert false,
+        }
+    }
+}

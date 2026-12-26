@@ -1,0 +1,88 @@
+namespace ez.core
+
+test "checkpoints record edits and rewind them" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/p")?
+        std.sys.write_text("/p/a.txt", "one\n")?
+        let store = CheckpointStore.open("/cp")
+        let turn = store.begin_turn("m-1", "one")
+        assert turn == 1u64
+        store.record_before("/p/a.txt")
+        std.sys.write_text("/p/a.txt", "two\nthree\n")?
+        store.record_after("/p/a.txt")
+        let changes = store.changes_since(0u64)
+        assert changes.len() == 1u64
+        assert changes[0].before == Option.Some(std.bytes.of_str("one\n"))
+        assert changes[0].after == Option.Some(std.bytes.of_str("two\nthree\n"))
+        let files = changed_files(store.clone(), "/p")
+        assert files.len() == 1u64
+        assert files[0].path == "a.txt"
+        assert files[0].kind is ez.protocol.FileKind.Modified
+        assert files[0].added == 2u64
+        assert files[0].removed == 1u64
+        let outcome = store.rewind(0u64)
+        assert outcome.restored == ["/p/a.txt"]
+        assert outcome.kept.len() == 0u64
+        assert outcome.failed.len() == 0u64
+        assert std.sys.Fs.read_text("/p/a.txt")? == "one\n"
+        assert store.changes_since(0u64).len() == 0u64
+        assert store.turns().len() == 0u64
+    }
+}
+
+test "checkpoints leave alone a file changed outside the session" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/p")?
+        std.sys.write_text("/p/a.txt", "one")?
+        let store = CheckpointStore.open("/cp")
+        let _ = store.begin_turn("m-1", "one")
+        store.record_before("/p/a.txt")
+        std.sys.write_text("/p/a.txt", "two")?
+        store.record_after("/p/a.txt")
+        std.sys.write_text("/p/a.txt", "outside")?
+        let changes = store.changes_since(0u64)
+        assert changes.len() == 1u64
+        assert changes[0].changed_outside
+        let outcome = store.rewind(0u64)
+        assert outcome.kept == ["/p/a.txt"]
+        assert outcome.restored.len() == 0u64
+        assert std.sys.Fs.read_text("/p/a.txt")? == "outside"
+        assert store.turns().len() == 0u64
+    }
+}
+
+test "checkpoints restore added and deleted files across a restart" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/p")?
+        std.sys.write_text("/p/gone.txt", "bye")?
+        let store = CheckpointStore.open("/cp")
+        let _ = store.begin_turn("m-1", "first")
+        store.record_before("/p/new.txt")
+        std.sys.write_text("/p/new.txt", "hi")?
+        store.record_after("/p/new.txt")
+        store.record_before("/p/gone.txt")
+        std.sys.Fs.remove("/p/gone.txt")?
+        store.record_after("/p/gone.txt")
+        let reopened = CheckpointStore.open("/cp")
+        assert reopened.turns().len() == 1u64
+        let changes = reopened.changes_since(0u64)
+        assert changes.len() == 2u64
+        let outcome = reopened.rewind(0u64)
+        assert outcome.restored.len() == 2u64
+        assert !std.sys.Fs.exists("/p/new.txt")?
+        assert std.sys.Fs.read_text("/p/gone.txt")? == "bye"
+    }
+}
+
+test "changed file summary counts lines" {
+    let change = FileChange { path: "/p/b.txt", before: Option.Some(std.bytes.of_str("a\nb\n")), after: Option.None, changed_outside: false }
+    let summary_deleted = summary(change, "/p")
+    assert summary_deleted.path == "b.txt"
+    assert summary_deleted.kind is ez.protocol.FileKind.Deleted
+    assert summary_deleted.removed == 2u64
+    assert summary_deleted.added == 0u64
+    let added = FileChange { path: "/p/c.txt", before: Option.None, after: Option.Some(std.bytes.of_str("x\n")), changed_outside: false }
+    let summary_added = summary(added, "/p")
+    assert summary_added.kind is ez.protocol.FileKind.Added
+    assert summary_added.added == 1u64
+}

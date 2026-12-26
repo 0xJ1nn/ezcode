@@ -1,0 +1,396 @@
+/// Clicks and the wheel.
+namespace ez.tui.input
+
+/// Handles one terminal mouse event using registered click targets and wheel scroll.
+pub fn handle_mouse(mut state: ez.tui.store.AppState, ev: terminal.Event) {
+    if !state.mouse_enabled { return }
+    let (kind, col, row): (u8, u64, u64) = match ev {
+        .Mouse { kind, col, row, .. } => (kind, col.to_u64(), row.to_u64()),
+        _ => return,
+    }
+    let transcript: bool = state.screen is .Session && (state.view.transcript.len() > 0 || state.view.pending_approval is .Some(_))
+    if kind == terminal.MOUSE_SCROLL_UP && state.screen is .Diff { scroll_diff(mut state, -3); return }
+    if kind == terminal.MOUSE_SCROLL_DOWN && state.screen is .Diff { scroll_diff(mut state, 3); return }
+    if kind == terminal.MOUSE_SCROLL_UP && scrolls_page(state) { state.page_scroll = state.page_scroll.saturating_sub(3); return }
+    if kind == terminal.MOUSE_SCROLL_DOWN && scrolls_page(state) { state.page_scroll = state.page_scroll.saturating_add(3); return }
+    if kind == terminal.MOUSE_SCROLL_UP && transcript { state.view.scroll = state.view.scroll.saturating_add(3); return }
+    if kind == terminal.MOUSE_SCROLL_DOWN && transcript { state.view.scroll = state.view.scroll.saturating_sub(3); return }
+    if kind == terminal.MOUSE_PRESS {
+        handle_click(mut state, col, row)
+        if state.screen != .Login && state.screen != .Onboarding {
+            state.close_login()
+            state.key_awaited = false
+        }
+    }
+}
+
+priv fn scrolls_page(state: ez.tui.store.AppState) -> bool {
+    state.screen is .Keys || state.screen is .Usage || state.screen is .Doctor
+}
+
+priv fn handle_click(mut state: ez.tui.store.AppState, col: u64, row: u64) {
+    let target: str = match state.hit_at(col, row) { .Some(t) => t, .None => {
+        state.mode_menu = .None
+        return
+    } }
+    let in_menu: bool = target.starts_with("mode:") || target == "bar:mode"
+    if !in_menu { state.mode_menu = .None }
+    if target.starts_with("slash:") {
+        let name: str = target[6..target.len()].clone()
+        let cmd: Option<ez.tui.commands.CommandId> = match ez.tui.commands.find_slash(name.clone()) { .Some(spec) => .Some(spec.id), .None => Option.None }
+        state.choose(name, cmd)
+        return
+    }
+    if target.starts_with("prompt:paste:") {
+        let rest: str = target[13..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(code) => state.open_paste(code.to_u32()),
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("help:tab:") {
+        let rest: str = target[9..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(tab) => { state.tab = tab % 2; state.query = ""; state.page_scroll = 0 },
+            .None => {},
+        }
+        return
+    }
+    for cmd in ez.tui.commands.commands() {
+        if cmd.click_target == target {
+            state.run_command(cmd.id)
+            return
+        }
+    }
+    handle_custom_mouse(mut state, target)
+}
+
+priv fn press(mut state: ez.tui.store.AppState, code: u32, mods: u8) {
+    handle_key(mut state, Key { code, mods })
+}
+
+priv fn handle_custom_mouse(mut state: ez.tui.store.AppState, target: str) {
+    if target.starts_with("style:") {
+        let rest: str = target[6..target.len()].clone()
+        let colon: Option<u64> = try { Option.Some(std.text.find(rest.clone(), ":")?) } catch { std.NotFound { .. } => Option.None }
+        match colon {
+            .Some(at) => {
+                let e_raw: str = rest[0..at].clone()
+                let s_raw: str = rest[at + 1..rest.len()].clone()
+                let e: Option<u64> = try { Option.Some(std.num.parse_u64(e_raw)?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+                let s: Option<u64> = try { Option.Some(std.num.parse_u64(s_raw)?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+                match (e, s) {
+                    (.Some(ei), .Some(si)) => {
+                        if ez.tui.styles.element_choose(mut state.styles, ei, si) {
+                            state.push_action(ez.tui.store.UiAction.Save([ez.core.Setting.Styles { styles: state.styles.clone() }]))
+                        }
+                    },
+                    _ => {},
+                }
+            },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("home:session:") {
+        state.open_session(target[13..target.len()].clone())
+        return
+    }
+    if target.starts_with("copy:") {
+        let rest: str = target[5..target.len()].clone()
+        let colon: Option<u64> = try { Option.Some(std.text.find(rest.clone(), ":")?) } catch { std.NotFound { .. } => Option.None }
+        match colon {
+            .Some(at) => {
+                let i_raw: str = rest[0..at].clone()
+                let c_raw: str = rest[at + 1..rest.len()].clone()
+                let item: Option<u64> = try { Option.Some(std.num.parse_u64(i_raw)?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+                let code: Option<u64> = try { Option.Some(std.num.parse_u64(c_raw)?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+                match (item, code) {
+                    (.Some(idx), .Some(ci)) => {
+                        if idx < state.view.transcript.len() {
+                            match state.view.transcript[idx].clone() {
+                                .Reply { text, .. } => match ez.tui.markdown.nth_code(text, ci) {
+                                    .Some(code_text) => state.copy_text(code_text),
+                                    .None => {},
+                                },
+                                _ => {},
+                            }
+                        }
+                    },
+                    _ => {},
+                }
+            },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("diff:") {
+        let rest: str = target[5..target.len()].clone()
+        if !rest.starts_with("file:") { handle_diff_click(mut state, rest) }
+        else { handle_diff_click(mut state, rest.clone()) }
+        return
+    }
+    if target.starts_with("files:open:") {
+        open_file(mut state, target[11..target.len()].clone())
+        return
+    }
+    if target.starts_with("tool:") {
+        let rest: str = target[5..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => if index < state.view.transcript.len() {
+                match state.view.transcript[index].clone() {
+                    .Tool { call_id, name, arg, output, failed, started_ms, ended_ms, open } => {
+                        state.view.transcript[index] = ez.tui.store.TranscriptItem.Tool { call_id, name, arg, output, failed, started_ms, ended_ms, open: !open }
+                    },
+                    _ => {},
+                }
+            },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("turn:") {
+        handle_turn(mut state, target[5..target.len()].clone())
+        return
+    }
+    if target.starts_with("think:") {
+        let rest: str = target[6..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => if index < state.view.transcript.len() {
+                match state.view.transcript[index].clone() {
+                    .Thinking { at, text, started_ms, ended_ms, open } => {
+                        state.view.transcript[index] = ez.tui.store.TranscriptItem.Thinking { at, text, started_ms, ended_ms, open: !open }
+                    },
+                    _ => {},
+                }
+            },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("tab:hidden:") { state.run_command(.Sessions); return }
+    if target.starts_with("queue:") {
+        handle_queue_click(mut state, target[6..target.len()].clone())
+        return
+    }
+    if target.starts_with("at:") {
+        let rest: str = target[3..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => ez.tui.prompt.files.accept(mut state, index),
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("models:") {
+        handle_models(mut state, target[7..target.len()].clone())
+        return
+    }
+    if target.starts_with("login:row:") {
+        let rest: str = target[10..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => { state.selected = index; state.close_login() },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("setup:") {
+        let rest: str = target[6..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => state.selected = index,
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("command:") {
+        let rest: str = target[8..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => { state.selected = index; press(mut state, terminal.KEY_ENTER, 0) },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("setting:") {
+        let rest: str = target[8..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => { state.selected = index; toggle_setting(mut state) },
+            .None => {},
+        }
+        return
+    }
+    if target == "tab:close" { state.close_session(); return }
+    if target.starts_with("tab:") {
+        let rest: str = target[4..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => { state.show_tab(index); state.open_screen(.Session) },
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("quit:") {
+        let rest: str = target[5..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => {
+                let choices: Vec<ez.tui.store.Leaving> = state.leaving_choices()
+                if index < choices.len() { state.leave(choices[index]) }
+            },
+            .None => {},
+        }
+        return
+    }
+    if target == "rewind:go" { activate_rewind(mut state); return }
+    if target.starts_with("rewind:") {
+        let rest: str = target[7..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => state.selected = index,
+            .None => {},
+        }
+        return
+    }
+    if target.starts_with("answer:") {
+        let letter: str = target[7..target.len()].clone()
+        if !choose(mut state, letter.clone()) { let _ = answer(mut state, letter.clone()) }
+        return
+    }
+    if target == "bar:mode" {
+        state.mode_menu = match state.mode_menu { .Some(_) => .None, .None => .Some(ez.tui.index_of(state.view.mode)) }
+        return
+    }
+    if target.starts_with("mode:") {
+        let rest: str = target[5..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => {
+                let all: Vec<ez.tui.ModeSpec> = ez.tui.modes()
+                if index < all.len() { state.set_mode(all[index].mode) }
+            },
+            .None => {},
+        }
+        return
+    }
+    if target == "bar:model" { state.run_command(.Models); return }
+    if target == "header:needs" {
+        let open: Vec<ez.tui.store.SessionView> = state.sessions_open()
+        for i in 0..open.len() { if open[i].needs_you() { state.show_tab(i); break } }
+        state.open_screen(.Session)
+        return
+    }
+    if target == "key:latest" { state.open_screen(.Session); state.view.scroll = 0; return }
+    if target == "key:back" { handle_escape(mut state); return }
+    if target == "key:stop" && state.view.member_state != .Idle {
+        state.tell(ez.tui.store.SessionAction.Cancel)
+        return
+    }
+    if target == "key:send" || target == "key:start" {
+        let how: ez.tui.store.Send = ez.tui.store.by_choice(state.while_working)[0]
+        handle_enter(mut state, how)
+        return
+    }
+    if target == "key:setup" { state.open_setup(); return }
+    if target == "key:step:back" { handle_escape(mut state); return }
+    if target == "key:next" { advance_onboarding(mut state); return }
+    if target == "key:rerun" { state.push_action(ez.tui.store.UiAction.RerunDoctor); return }
+    if target == "ctx:compact" { state.run_command(.Compact); return }
+    if target == "key:resume" || target == "key:addkey" { press(mut state, terminal.KEY_ENTER, 0); return }
+    if target == "key:change" { press(mut state, terminal.KEY_TAB, 0); return }
+    if target == "key:fork" { press(mut state, 'f', terminal.MOD_ALT); return }
+    if target == "key:delete" { press(mut state, 'x', terminal.MOD_ALT); return }
+    if target == "key:quit" { state.run_command(.Quit); return }
+}
+
+priv fn handle_queue_click(mut state: ez.tui.store.AppState, target: str) {
+    if target == "choose:queue" { state.choose_while_working(.Queue); return }
+    if target == "choose:steer" { state.choose_while_working(.Steer); return }
+    if target == "send" { handle_enter(mut state, .Queue); return }
+    if target == "send:steer" { handle_enter(mut state, .Steer); return }
+    if target == "send:now" { handle_enter(mut state, .SteerNow); return }
+    let colon: Option<u64> = try { Option.Some(std.text.find(target.clone(), ":")?) } catch { std.NotFound { .. } => Option.None }
+    match colon {
+        .Some(at) => {
+            let action: str = target[0..at].clone()
+            let raw: str = target[at + 1..target.len()].clone()
+            match ez.tui.kit.parse_u64_opt(raw) {
+                .Some(index) => {
+                    if action == "steer" { state.push_queued(index, .Steer) }
+                    else if action == "now" { state.push_queued(index, .SteerNow) }
+                    else if action == "edit" { if state.edit_queued(index) { state.queue_focus = .None } }
+                    else if action == "drop" { match state.unqueue(index) { .Some(_) => {}, .None => {} } }
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
+}
+
+priv fn open_file(mut state: ez.tui.store.AppState, path: str) {
+    let files: Vec<ez.tui.store.FileDiff> = state.view.changes.files.clone()
+    let index: Option<u64> = .None
+    for i in 0..files.len() { if files[i].file.path == path { index = .Some(i); break } }
+    match index {
+        .None => {
+            let entries: Vec<ez.tui.store.FileDiff> = Vec.new()
+            for file in state.view.files.view_of() {
+                entries.push(ez.tui.store.FileDiff { file: file.clone(), diff: "", changed_outside: false })
+            }
+            state.view.changes.update(entries)
+            let files2: Vec<ez.tui.store.FileDiff> = state.view.changes.files.clone()
+            for i in 0..files2.len() { if files2[i].file.path == path { index = .Some(i); break } }
+        },
+        .Some(_) => {},
+    }
+    state.view.changes.show(match index { .Some(i) => i, .None => 0 })
+    state.run_command(.Diff)
+}
+
+priv fn handle_turn(mut state: ez.tui.store.AppState, action: str) {
+    let items: Vec<ez.tui.store.TranscriptItem> = state.view.transcript.clone()
+    let start: u64 = 0
+    let i: u64 = items.len()
+    while i > 0 {
+        i -= 1
+        match items[i] {
+            .User { steer: false, .. } => { start = i; break },
+            _ => {},
+        }
+    }
+    if action == "copy" {
+        let text: str = ""
+        let first: bool = true
+        for j in start..items.len() {
+            match items[j].clone() {
+                .Reply { text: t, .. } => {
+                    if !first { text.push("\n\n") }
+                    text.push(t.trim().clone())
+                    first = false
+                },
+                _ => {},
+            }
+        }
+        state.copy_text(text)
+    } else if action == "retry" {
+        if start < items.len() {
+            match items[start].clone() {
+                .User { text, .. } => state.send(text, .Queue),
+                _ => {},
+            }
+        }
+    } else if action == "fork" {
+        let id: str = state.view.id.clone()
+        state.push_action(ez.tui.store.UiAction.ForkSession(id))
+    }
+}
+
+priv fn handle_models(mut state: ez.tui.store.AppState, target: str) {
+    if target.starts_with("row:") {
+        let rest: str = target[4..target.len()].clone()
+        match ez.tui.kit.parse_u64_opt(rest) {
+            .Some(index) => {
+                if state.selected == index { activate_model_selection(mut state) }
+                else { state.selected = index }
+            },
+            .None => {},
+        }
+    } else {
+        activate_model_selection(mut state)
+    }
+}

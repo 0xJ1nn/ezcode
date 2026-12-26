@@ -1,0 +1,292 @@
+/// A checkpoint per turn: which files it changed, and what they held before and after.
+namespace ez.core
+
+/// One file as a turn found it and as the turn left it. None means there was no file.
+@derive(std.Eq)
+pub struct FileSnapshot {
+    pub before: Option<Vec<u8>> = Option.None
+    pub after: Option<Vec<u8>> = Option.None
+    pub shared: bool = false
+}
+
+/// One turn and the files it changed.
+@derive(std.Eq)
+pub struct Checkpoint {
+    pub mark: TurnMark
+    pub files: Vec<(str, FileSnapshot)> = []
+}
+
+/// A turn the session can go back to.
+@derive(std.Eq, std.Show, std.Json)
+pub struct TurnMark {
+    /// Turn number, counting from 1.
+    pub turn: u64
+    /// The message that started the turn.
+    pub message_id: str
+    /// The start of that message, for a list.
+    pub label: str
+}
+
+/// A file a session changed, across a range of turns.
+@derive(std.Eq)
+pub struct FileChange {
+    /// Absolute path.
+    pub path: str
+    /// Content before the first of those turns.
+    pub before: Option<Vec<u8>> = Option.None
+    /// Content after the last of them.
+    pub after: Option<Vec<u8>> = Option.None
+    /// True when something other than the session changed it since.
+    pub changed_outside: bool = false
+}
+
+/// What a rewind did to the files.
+@derive(std.Eq)
+pub struct RewindOutcome {
+    /// Files put back as they were.
+    pub restored: Vec<str> = []
+    /// Files left alone because they changed outside the session.
+    pub kept: Vec<str> = []
+    /// Files that could not be put back, so nothing was forgotten.
+    pub failed: Vec<str> = []
+}
+
+/// The checkpoints of one session, oldest first.
+pub struct CheckpointStore {
+    pub points: Vec<Checkpoint> = []
+    /// Directory on disk, when turns are kept there.
+    pub disk_dir: Option<str> = Option.None
+}
+
+/// Opens the checkpoints kept in dir, and keeps new ones there.
+pub fn CheckpointStore.open(dir: str) -> CheckpointStore needs { std.sys.Fs } {
+    CheckpointStore { points: checkpoint_load(dir.clone()), disk_dir: Option.Some(dir.clone()) }
+}
+
+priv fn store_save_point(store: CheckpointStore) needs { std.sys.Fs } {
+    match store.disk_dir {
+        .Some(dir) => {
+            if store.points.len() > 0 {
+                let point = store.points[store.points.len() - 1u64].clone()
+                checkpoint_save(dir.clone(), point)
+            }
+        },
+        .None => {}
+    }
+}
+
+/// Starts the next turn and returns its number.
+pub fn CheckpointStore.begin_turn(mut store: CheckpointStore, message_id: str, label: str) -> u64 needs { std.sys.Fs } {
+    let turn = if store.points.len() == 0 { 1u64 } else { store.points[store.points.len() - 1u64].mark.turn + 1u64 }
+    let mark = TurnMark { turn, message_id: message_id.clone(), label: label.clone() }
+    store.points.push(Checkpoint { mark, files: [] })
+    store_save_point(store)
+    turn
+}
+
+/// Makes a checkpoint without files for each message that began a turn.
+pub fn CheckpointStore.adopt(mut store: CheckpointStore, events: [ez.protocol.Event]) needs { std.sys.Fs } {
+    let active = false
+    for event in events {
+        match event.clone() {
+            .MessageUser { message_id, text, .. } if !active => {
+                let _ = store.begin_turn(message_id.clone(), checkpoint_label(text.clone()))
+                active = true
+            },
+            .Status { state, .. } => active = state != ez.protocol.MemberState.Idle,
+            .SessionRewound { turn, .. } => { let _ = store.rewind(turn.clone()) },
+            _ => {}
+        }
+    }
+}
+
+/// Notes what a file holds just before the current turn changes it.
+pub fn CheckpointStore.record_before(mut store: CheckpointStore, path: str) needs { std.sys.Fs } {
+    let key = normal_key(path.clone())
+    if store.points.len() == 0 { return }
+    let content: Option<Vec<u8>> = match disk_content(key.clone()) {
+        .Absent => Option.None,
+        .Unreadable => return,
+        .Present(bytes) => Option.Some(bytes),
+    }
+    let index = store.points.len() - 1u64
+    let point = store.points[index].clone()
+    let found: Option<FileSnapshot> = Option.None
+    for pair in point.files.clone() { if pair.0 == key { found = Option.Some(pair.1.clone()) } }
+    match found {
+        .Some(_) => {},
+        .None => {
+            store.points[index].files.push((key.clone(), FileSnapshot { before: content.clone(), after: content.clone(), shared: false }))
+            store.points[index].files.sort_by { a, b => a.0.cmp(b.0.clone()) }
+        },
+    }
+    store_save_point(store)
+}
+
+/// Notes what the file holds now that the turn changed it.
+pub fn CheckpointStore.record_after(mut store: CheckpointStore, path: str) needs { std.sys.Fs } {
+    let key = normal_key(path.clone())
+    if store.points.len() == 0 { return }
+    let index = store.points.len() - 1u64
+    let point = store.points[index].clone()
+    let found = false
+    for i in 0..point.files.len() {
+        if point.files[i].0 == key {
+            found = true
+            match disk_content(key.clone()) {
+                .Absent => store.points[index].files[i].1.after = Option.None,
+                .Present(bytes) => store.points[index].files[i].1.after = Option.Some(bytes),
+                .Unreadable => {
+                    store.points[index].files[i].1.shared = true
+                    store.points[index].files[i].1.after = Option.None
+                },
+            }
+        }
+    }
+    if found { store_save_point(store) }
+}
+
+/// Notes files a command changed, with what they held before and after it.
+pub fn CheckpointStore.record_changes(mut store: CheckpointStore, changes: Vec<(str, FileSnapshot)>) needs { std.sys.Fs } {
+    if store.points.len() == 0 { return }
+    let index = store.points.len() - 1u64
+    for pair in changes {
+        let path = pair.0.clone()
+        let change = pair.1.clone()
+        let point = store.points[index].clone()
+        let found = false
+        for i in 0..point.files.len() {
+            if point.files[i].0 == path {
+                found = true
+                store.points[index].files[i].1.after = change.after.clone()
+                store.points[index].files[i].1.shared = store.points[index].files[i].1.shared || change.shared
+            }
+        }
+        if !found {
+            store.points[index].files.push((path.clone(), change.clone()))
+            store.points[index].files.sort_by { a, b => a.0.cmp(b.0.clone()) }
+        }
+    }
+    store_save_point(store)
+}
+
+/// Every turn, oldest first.
+pub fn CheckpointStore.turns(store: CheckpointStore) -> Vec<TurnMark> {
+    let out: Vec<TurnMark> = Vec.new()
+    for point in store.points { out.push(point.mark.clone()) }
+    out
+}
+
+/// The files that differ because of the turns after turn, compared with what is on disk now.
+pub fn CheckpointStore.changes_since(store: CheckpointStore, turn: u64) -> Vec<FileChange> needs { std.sys.Fs } {
+    checkpoint_changes_detail(store, turn).0
+}
+
+priv fn checkpoint_changes_detail(store: CheckpointStore, turn: u64) -> (Vec<FileChange>, Vec<str>) needs { std.sys.Fs } {
+    let found: Vec<FileChange> = Vec.new()
+    for point in store.points.clone() {
+        if point.mark.turn <= turn { continue }
+        for pair in point.files {
+            let path = pair.0.clone()
+            let file = pair.1.clone()
+            let index = found.len()
+            let present = false
+            for i in 0..found.len() { if found[i].path == path { index = i; present = true; break } }
+            if !present {
+                found.push(FileChange { path: path.clone(), before: file.before.clone(), after: file.before.clone(), changed_outside: false })
+                found.sort_by { a, b => a.path.cmp(b.path.clone()) }
+                for i in 0..found.len() { if found[i].path == path { index = i; break } }
+            }
+            if file.shared || found[index].after != file.before { found[index].changed_outside = true }
+            found[index].after = file.after.clone()
+        }
+    }
+    let unreadable: Vec<str> = Vec.new()
+    let changes: Vec<FileChange> = Vec.new()
+    for ci in 0..found.len() {
+        let change = found[ci].clone()
+        let path = change.path.clone()
+        let disk: Option<Vec<u8>> = match disk_content(path.clone()) {
+            .Absent => {
+                let link: Option<std.sys.Stat> = try { Option.Some(std.sys.Fs.lstat(path.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+                let is_link = false
+                match link {
+                    .Some(stat) => if stat.kind is std.sys.FileKind.Symlink { is_link = true },
+                    .None => {}
+                }
+                if is_link {
+                    change.changed_outside = true
+                    changes.push(change.clone())
+                    continue
+                }
+                Option.None
+            },
+            .Present(content) => Option.Some(content.clone()),
+            .Unreadable => {
+                if change.before == change.after && !change.changed_outside { continue }
+                if change.changed_outside {
+                    changes.push(change.clone())
+                    continue
+                }
+                change.changed_outside = true
+                unreadable.push(path.clone())
+                changes.push(change.clone())
+                continue
+            },
+        }
+        if disk == change.before { continue }
+        if disk != change.after { change.changed_outside = true }
+        if change.before != change.after || change.changed_outside { changes.push(change.clone()) }
+    }
+    (changes, unreadable)
+}
+
+/// Puts files back as they were at the end of turn and forgets the turns after it.
+pub fn CheckpointStore.rewind(mut store: CheckpointStore, turn: u64) -> RewindOutcome needs { std.sys.Fs } {
+    let detail = checkpoint_changes_detail(store.clone(), turn)
+    let changes = detail.0.clone()
+    let unreadable = detail.1.clone()
+    let outcome = RewindOutcome {}
+    for change in changes {
+        let path = change.path.clone()
+        let unreadable_here = false
+        for name in unreadable.clone() { if name == path { unreadable_here = true } }
+        if unreadable_here { outcome.failed.push(path.clone()) }
+        else if change.changed_outside { outcome.kept.push(path.clone()) }
+        else {
+            match put_back(change.clone()) {
+                .Ok(_) => outcome.restored.push(path.clone()),
+                .Err(_) => outcome.failed.push(path.clone()),
+            }
+        }
+    }
+    if outcome.failed.len() > 0 { return outcome }
+    match store.disk_dir {
+        .Some(dir) => {
+            for point in store.points.clone() {
+                if point.mark.turn > turn { checkpoint_forget(dir.clone(), point.mark.turn) }
+            }
+        },
+        .None => {}
+    }
+    let kept_points: Vec<Checkpoint> = Vec.new()
+    for point in store.points.clone() {
+        if point.mark.turn <= turn { kept_points.push(point.clone()) }
+    }
+    store.points = kept_points
+    outcome
+}
+
+/// The start of a message, short enough for a list.
+pub fn checkpoint_label(text: str) -> str {
+    let trimmed = text.trim()
+    let first = try { trimmed[0u64..std.text.find(trimmed.clone(), "\n")?].clone() } catch { std.NotFound { .. } => trimmed.clone() }
+    let out = ""
+    let count = 0u64
+    for c: u32 in first.chars() {
+        if count >= 60u64 { break }
+        out.push(std.text.from_scalar(c))
+        count += 1u64
+    }
+    out
+}

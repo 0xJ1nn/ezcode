@@ -1,0 +1,68 @@
+/// Filesystem integration for `ez import`.
+namespace ez.tests
+
+test "import finds project and home commands, taken names and leftovers" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("ez-import")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let project: str = ez.import.join(root, "project")
+        let home: str = ez.import.join(root, "home")
+        let config: str = ez.import.join(ez.import.join(home, ".config"), "ezcode")
+        std.sys.Fs.make_dir_all(ez.import.join(project, ".git"))?
+        std.sys.Fs.make_dir_all(ez.import.join(project, ".claude/commands/front"))?
+        std.sys.Fs.make_dir_all(ez.import.join(project, ".cursor/commands"))?
+        std.sys.Fs.make_dir_all(ez.import.join(home, ".codex/prompts"))?
+        std.sys.Fs.make_dir_all(ez.import.join(home, ".config/opencode/commands"))?
+        std.sys.write_text(
+            ez.import.join(project, ".claude/commands/front/new page.md"),
+            "---\ndescription: \"Don't guess: ask\"\nmodel: haiku\n---\nMake the page $$ARGUMENTS.",
+        )?
+        std.sys.write_text(ez.import.join(project, ".cursor/commands/commit.md"), "Commit it all.")?
+        std.sys.write_text(ez.import.join(project, ".mcp.json"), "{}")?
+        std.sys.write_text(ez.import.join(home, ".codex/prompts/review.md"), "# Review the diff\n\nBe strict.")?
+        std.sys.write_text(ez.import.join(home, ".config/opencode/commands/review.md"), "Another review.")?
+        let places = ez.import.Places { cwd: project, home: .Some(home), config: .Some(config) }
+        let found = ez.import.find(places)
+        assert found.items.len() == 2
+        assert found.items[0].name == "front-new-page"
+        assert found.items[0].tool == "Claude Code"
+        assert found.items[1].name == "review"
+        assert found.items[1].tool == "Codex"
+        assert found.taken.len() == 2
+        assert found.taken[0].0 == "commit"
+        assert found.taken[1].0 == "review"
+        assert found.not_yet.len() == 1
+        assert found.not_yet[0].0 == "MCP servers"
+    }
+}
+
+test "import writes each skill once and leaves it on a second run" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("ez-import-write")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root: str = std.r#test.TempDir.path(dir)
+        let project: str = ez.import.join(root, "project")
+        let home: str = ez.import.join(root, "home")
+        let config: str = ez.import.join(ez.import.join(home, ".config"), "ezcode")
+        std.sys.Fs.make_dir_all(ez.import.join(project, ".git"))?
+        std.sys.Fs.make_dir_all(ez.import.join(project, ".claude/commands/front"))?
+        std.sys.write_text(
+            ez.import.join(project, ".claude/commands/front/new page.md"),
+            "---\ndescription: \"Don't guess: ask\"\nmodel: haiku\n---\nMake the page $$ARGUMENTS.",
+        )?
+        let places = ez.import.Places { cwd: project.clone(), home: .Some(home.clone()), config: .Some(config.clone()) }
+        let code: u8 = try { ez.import.import(places, .Given)? } catch {
+            ez.import.Fault.Message { .. } => { assert false; 1 }
+        }
+        assert code == 0
+        let target: str = ez.import.join(project, ".ez/skills/front-new-page/SKILL.md")
+        assert ez.import.exists_quiet(target)
+        let written: str = std.sys.Fs.read_text(target)?
+        assert written.contains("description: 'Don''t guess: ask'")
+        assert written.contains("Make the page $$ARGUMENTS.")
+        let again = ez.import.find(places)
+        assert again.items.len() == 0
+        assert again.taken[0].0 == "front-new-page"
+    }
+}

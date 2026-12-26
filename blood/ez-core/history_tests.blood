@@ -1,0 +1,90 @@
+namespace ez.core
+
+priv fn h_user(text: str) -> ez.protocol.Event {
+    ez.protocol.Event.MessageUser { session_id: "s", message_id: "m", text: text.clone(), images: [] }
+}
+
+priv fn h_call(id: str) -> ez.protocol.Event {
+    ez.protocol.Event.ToolCall { session_id: "s", call_id: id.clone(), name: "read", input: ez.tools.json_object([("path", ez.tools.json_string(id.clone()))]) }
+}
+
+priv fn h_result(id: str) -> ez.protocol.Event {
+    ez.protocol.Event.ToolResultEvent { session_id: "s", call_id: id.clone(), result: ez.protocol.ToolResult.Ok { output: ez.tools.json_string("text") } }
+}
+
+priv fn h_delta(text: str) -> ez.protocol.Event {
+    ez.protocol.Event.MessageDelta { session_id: "s", message_id: "m-2", text: text.clone() }
+}
+
+priv fn h_done(id: str) -> ez.protocol.Event {
+    ez.protocol.Event.MessageDone { session_id: "s", message_id: id.clone(), usage: ez.protocol.TokenUsage { input_tokens: 0u64, output_tokens: 0u64, cache_read_tokens: 0u64, cache_write_tokens: 0u64 }, truncated: false }
+}
+
+test "history keeps calls made together in one reply" {
+    let events = [h_user("go"), h_call("a"), h_call("b"), h_result("a"), h_result("b")]
+    let messages = messages_from_events(events)
+    assert messages.len() == 4u64
+    match messages[1].clone() {
+        .Model { text, calls, kept } => {
+            assert text.is_empty()
+            assert calls.len() == 2u64
+            assert calls[0].call_id == "a"
+            assert calls[1].call_id == "b"
+            assert kept is Option.None
+        },
+        _ => assert false,
+    }
+}
+
+test "history answers only the open calls of the last reply" {
+    let only = [h_user("go"), h_call("a"), h_done("m")]
+    assert open_calls(only) == ["a"]
+    let closed = [h_user("go"), h_call("a"), h_done("m"), h_result("a")]
+    assert open_calls(closed).len() == 0u64
+    let next = [h_user("go"), h_call("a"), h_done("m"), h_delta("again"), h_done("m-2")]
+    assert open_calls(next).len() == 0u64
+}
+
+test "history answers a call cut off by a crash before the next message" {
+    let events = [h_user("go"), h_call("a"), h_call("b"), h_result("a"), h_user("again")]
+    let messages = messages_from_events(events)
+    assert messages.len() == 5u64
+    match messages[3].clone() {
+        .Tool { call_id, result } => {
+            assert call_id == "b"
+            match result {
+                .Error { message } => assert message == STOPPED,
+                .Ok { .. } => assert false,
+            }
+        },
+        _ => assert false,
+    }
+    match messages[4].clone() {
+        .User { text } => assert text == "again",
+        _ => assert false,
+    }
+}
+
+test "history rebuilds a compacted conversation with its kept prompt" {
+    let events = [
+        h_user("old"),
+        ez.protocol.Event.MessageDelta { session_id: "s", message_id: "m-1", text: "done" },
+        ez.protocol.Event.SessionCompacted {
+            session_id: "s",
+            summary: "sum",
+            kept: 1u64,
+            prompt: Option.Some("latest"),
+            prompt_images: [],
+        },
+    ]
+    let messages = messages_from_events(events)
+    assert messages.len() == 3u64
+    match messages[0].clone() {
+        .User { text } => assert text == "${COMPACT_LEAD}sum",
+        _ => assert false,
+    }
+    match messages[1].clone() {
+        .User { text } => assert text == "latest",
+        _ => assert false,
+    }
+}

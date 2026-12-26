@@ -1,0 +1,100 @@
+namespace ez.core
+
+test "resume rebuilds conversation, model and repairs a cut off turn" {
+    provide {
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let events = [
+            ez.protocol.Event.SessionStarted { session_id: "s-r", cwd: "/p", model: ez.protocol.ModelId { provider: "fake", id: "model" }, at: "2026-01-01T00:00:00Z" },
+            ez.protocol.Event.MessageUser { session_id: "s-r", message_id: "m-1", text: "hi", images: [] },
+            ez.protocol.Event.ToolCall { session_id: "s-r", call_id: "c1", name: "read", input: ez.tools.json_object([]) },
+        ]
+        let setup = SessionSetup {
+            id: "s-r",
+            cwd: "/p",
+            model: ez.protocol.ModelId { provider: "other", id: "old" },
+            rules: PermissionRules {},
+            effort: ez.models.Effort.Medium,
+            system_prompt: "rules",
+        }
+        let session = Session.resume(move setup, events.clone())
+        defer session.close()
+        assert session.model.provider == "fake"
+        assert session.model.id == "model"
+        assert session.cut_off
+        assert session.messages.len() == 4u64
+        session.begin_turn("again", [])
+        assert !session.cut_off
+        assert session.messages.len() == 5u64
+        let events_seen = session.record
+        let repaired = false
+        for event in events_seen {
+            match event {
+                .ToolResultEvent { call_id, result } if call_id == "c1" => {
+                    repaired = true
+                    match result {
+                        .Error { message } => assert message == STOPPED,
+                        .Ok { .. } => assert false,
+                    }
+                },
+                _ => {}
+            }
+        }
+        assert repaired
+    }
+}
+
+test "make room keeps the newest prompt word for word" {
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Text { chunks: ["answer"] },
+        ez.models.FakeTurn.Text { chunks: ["sum"] },
+    ])
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let session = Session.start(test_setup("s-mr", "/p"))
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("question", source.token())
+        match end { .Done { text } => assert text == "answer", _ => assert false }
+        let roomed = session.make_room(source.token())
+        assert roomed is CompactEnd.Done
+        assert session.messages.len() == 3u64
+        match session.messages[1].clone() {
+            .User { text } => assert text == "${COMPACT_LEAD}sum",
+            _ => assert false,
+        }
+        match session.messages[2].clone() {
+            .User { text } => assert text == "question",
+            _ => assert false,
+        }
+        let compacted = false
+        for event in session.record.clone() {
+            match event {
+                .SessionCompacted { prompt, kept, .. } => {
+                    compacted = true
+                    assert kept == 0u64
+                    assert prompt == Option.Some("question")
+                },
+                _ => {}
+            }
+        }
+        assert compacted
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}

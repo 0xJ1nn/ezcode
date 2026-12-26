@@ -1,0 +1,296 @@
+/// The contract every model adapter implements, and the request it answers.
+namespace ez.models
+
+/// How hard the model should think before it answers.
+@derive(std.Eq, std.Ord, std.Show, Copy, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Effort {
+    Off
+    Low
+    Medium
+    High
+    Xhigh
+    Max
+}
+
+/// Every level, from the least to the most.
+pub const EFFORT_ALL: [Effort; 6] = [Effort.Off, Effort.Low, Effort.Medium, Effort.High, Effort.Xhigh, Effort.Max]
+
+/// The name providers, the config and the command line use.
+pub fn Effort.name(e: Effort) -> str {
+    match e {
+        .Off => "off",
+        .Low => "low",
+        .Medium => "medium",
+        .High => "high",
+        .Xhigh => "xhigh",
+        .Max => "max",
+    }
+}
+
+/// Reads a level by its name.
+pub fn Effort.from_name(name: str) -> Option<Effort> {
+    for effort in EFFORT_ALL {
+        if effort.name() == name { return Option.Some(effort) }
+    }
+    Option.None
+}
+
+/// The level after this one; the first follows the last.
+pub fn Effort.next(e: Effort) -> Effort {
+    let at = 0u64
+    for i in 0..EFFORT_ALL.len() {
+        if EFFORT_ALL[i] == e { at = i }
+    }
+    EFFORT_ALL[(at + 1) % EFFORT_ALL.len()]
+}
+
+/// Tokens to think with, for a model that takes a number instead of a level.
+pub fn Effort.budget(e: Effort) -> u64 {
+    match e {
+        .Off | .Low => 4_000,
+        .Medium => 8_000,
+        .High => 16_000,
+        .Xhigh | .Max => 24_000,
+    }
+}
+
+/// What a model lets the user choose about its thinking, as the catalog lists it.
+@derive(std.Eq, std.Json)
+pub struct Thinks {
+    /// The levels it knows, from the least to the most.
+    pub levels: Vec<Effort> = []
+    /// Whether it can answer without thinking.
+    pub can_stop: bool = false
+    /// Whether it takes a number of tokens to think with.
+    pub budget: bool = false
+}
+
+/// What to tell a model about thinking.
+@derive(std.Eq)
+pub enum Thinking {
+    /// Nothing: it does not think, or nobody knows how to ask.
+    Unsaid
+    /// Answer without it.
+    Off
+    /// Think this hard: a level, a number of tokens, or both, whichever the model takes.
+    On {
+        level: Option<Effort>
+        budget: Option<u64>
+    }
+}
+
+/// What a model can do that a request has to respect.
+@derive(std.Eq)
+pub struct Limits {
+    /// What can be chosen about its thinking.
+    pub thinks: Thinks = Thinks {}
+    /// The longest reply it can write, in tokens, when known.
+    pub max_output: Option<u64> = Option.None
+    /// The context window the model can hold, when known.
+    pub context_window: Option<u64> = Option.None
+    /// How many tokens a conversation may reach before it has to be compacted, when known.
+    pub compact_at: Option<u64> = Option.None
+    /// Whether it reads images, when known.
+    pub reads_images: Option<bool> = Option.None
+    /// The most letters of base64 an image may have, when the provider has such a limit.
+    pub max_image: Option<u64> = Option.None
+    /// The image formats the provider does not accept.
+    pub refused_images: Vec<ez.protocol.ImageType> = []
+}
+
+/// A reply in the form of the provider that wrote it: signed thinking, encrypted reasoning and the like.
+@derive(std.Eq)
+pub struct KeptReply {
+    /// The model that wrote it.
+    pub model: ez.protocol.ModelId
+    /// What to send back, in the shape of that provider's API.
+    pub reply: std.json.Value
+}
+
+/// A tool call the model made on an earlier turn.
+@derive(std.Eq)
+pub struct ToolCall {
+    /// The identifier its result carries.
+    pub call_id: str
+    /// The tool's name.
+    pub name: str
+    /// The arguments the model passed.
+    pub input: std.json.Value
+}
+
+/// A tool the model may call this turn.
+@derive(std.Eq)
+pub struct ToolSpec {
+    /// The name the resulting call carries.
+    pub name: str
+    /// What the tool does, in words the model reads.
+    pub description: str
+    /// The JSON Schema of the tool's input.
+    pub input_schema: std.json.Value
+}
+
+/// One message the request continues from.
+@derive(std.Eq)
+pub enum Message {
+    /// The instructions the session runs under.
+    System { text: str }
+    /// What the user wrote.
+    User { text: str }
+    /// An image that belongs to the message of the user before it.
+    Image(ez.protocol.Image)
+    /// What the model answered on an earlier turn.
+    Model {
+        text: str
+        calls: Vec<ToolCall>
+        kept: Option<KeptReply> = Option.None
+    }
+    /// What one of the model's tool calls produced.
+    Tool {
+        call_id: str
+        result: ez.protocol.ToolResult
+    }
+}
+
+/// What one call to a provider asks for.
+@derive(std.Eq)
+pub struct Request {
+    /// The session the turn belongs to; every event of the reply carries it.
+    pub session_id: str
+    /// The identifier the reply's events carry.
+    pub message_id: str
+    /// The model to ask.
+    pub model: ez.protocol.ModelId
+    /// The conversation so far, oldest first.
+    pub messages: Vec<Message>
+    /// The tools the model may call.
+    pub tools: Vec<ToolSpec>
+    /// How hard the user wants the model to think.
+    pub effort: Effort = Effort.Medium
+    /// What the catalog knows about this model.
+    pub limits: Limits = Limits {}
+}
+
+/// Keeps the reply only when the model that wrote it is the one it goes back to.
+pub fn KeptReply.for_model(kept: Option<KeptReply>, model: ez.protocol.ModelId) -> Option<std.json.Value> {
+    match kept {
+        .Some(reply) => if reply.model.provider == model.provider && reply.model.id == model.id { Option.Some(reply.reply) } else { Option.None },
+        .None => Option.None,
+    }
+}
+
+/// Where a conversation has to be compacted, in tokens.
+pub fn compact_at(window: u64, max_input: Option<u64>, max_output: Option<u64>) -> Option<u64> {
+    if window == 0 { return Option.None }
+    let reply_raw = max_output ?? 0
+    let quarter = window / 4
+    let reply = if reply_raw < quarter { reply_raw } else { quarter }
+    let input_raw = max_input ?? window
+    let input = if input_raw < window { input_raw } else { window }
+    let tenth = input / 10
+    let by_input = input - tenth
+    let by_window = window - reply
+    Option.Some(if by_input < by_window { by_input } else { by_window })
+}
+
+/// What to tell the model about thinking.
+pub fn Request.thinking(r: Request) -> Thinking {
+    r.limits.thinks.ask(r.effort)
+}
+
+/// Reads the catalog's list of what can be chosen. `none` among the levels means it can stop.
+pub fn Thinks.from_options(options: Option<std.json.Value>) -> Thinks {
+    let thinks = Thinks {}
+    let list: Vec<std.json.Value> = Vec.new()
+    match options {
+        .Some(value) => match value {
+            .List { items } => for item in items.view_of() { list.push(item.clone()) },
+            .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .Object { .. } => {},
+        },
+        .None => {},
+    }
+    for option in list {
+        let kind = field_str(option.clone(), "type")
+        match kind {
+            .Some(kind_name) => {
+                if kind_name == "toggle" {
+                    thinks.can_stop = true
+                } else if kind_name == "budget_tokens" {
+                    thinks.budget = true
+                } else if kind_name == "effort" {
+                    let values: Vec<std.json.Value> = Vec.new()
+                    match field_value(option.clone(), "values") {
+                        .Some(.List { items }) => for item in items.view_of() { values.push(item.clone()) },
+                        _ => {},
+                    }
+                    for value in values {
+                        match value {
+                            .Str { value: name } => {
+                                if name == "none" { thinks.can_stop = true }
+                                match Effort.from_name(name) {
+                                    .Some(level) => thinks.levels.push(level),
+                                    .None => {}
+                                }
+                            },
+                            _ => {}
+                        }
+                    }
+                    thinks.levels.sort()
+                }
+            },
+            .None => {}
+        }
+    }
+    thinks
+}
+
+/// What to tell the model when the user wants `wanted`.
+pub fn Thinks.ask(thinks: Thinks, wanted: Effort) -> Thinking {
+    if thinks.levels.len() == 0 && !thinks.budget {
+        if wanted is Effort.Off && thinks.can_stop { return Thinking.Off }
+        return Thinking.Unsaid
+    }
+    if wanted is Effort.Off && thinks.can_stop { return Thinking.Off }
+    let near: Option<Effort> = Option.None
+    for level in thinks.levels {
+        if level >= wanted { near = Option.Some(level); break }
+    }
+    let chosen: Option<Effort> = match near {
+        .Some(level) => Option.Some(level),
+        .None => if thinks.levels.len() > 0 { Option.Some(thinks.levels[thinks.levels.len() - 1]) } else { Option.None },
+    }
+    let budget: Option<u64> = if thinks.budget { Option.Some(wanted.budget()) } else { Option.None }
+    Thinking.On { level: chosen, budget }
+}
+
+/// The value under a key in a JSON object, when present.
+pub fn field_value(value: std.json.Value, key: str) -> Option<std.json.Value> {
+    match value {
+        .Object { .. } => try { Option.Some(value.get(key)?) } catch { std.NotFound { .. } => Option.None },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => Option.None,
+    }
+}
+
+/// A string field of a JSON object.
+pub fn field_str(value: std.json.Value, key: str) -> Option<str> {
+    match field_value(value, key) {
+        .Some(.Str { value: text }) => Option.Some(text.clone()),
+        .Some(.Null | .Bool { .. } | .Number { .. } | .List { .. } | .Object { .. }) | .None => Option.None,
+    }
+}
+
+/// An unsigned integer field of a JSON object.
+pub fn field_u64(value: std.json.Value, key: str) -> Option<u64> {
+    match field_value(value, key) {
+        .Some(.Number { value: number }) => try { Option.Some(std.num.parse_u64(number.text.clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None },
+        .Some(.Null | .Bool { .. } | .Str { .. } | .List { .. } | .Object { .. }) | .None => Option.None,
+    }
+}
+
+/// A boolean field of a JSON object.
+pub fn field_bool(value: std.json.Value, key: str) -> Option<bool> {
+    match field_value(value, key) {
+        .Some(.Bool { value: flag }) => Option.Some(flag),
+        .Some(.Null | .Number { .. } | .Str { .. } | .List { .. } | .Object { .. }) | .None => Option.None,
+    }
+}

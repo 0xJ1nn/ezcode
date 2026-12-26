@@ -1,0 +1,232 @@
+/// AWS Bedrock Converse Stream adapter supporting Bedrock bearer tokens and event frames.
+namespace ez.models
+
+/// Builds a Bedrock Converse JSON request body.
+pub fn bedrock_body(request: Request) -> std.json.Value {
+    let system: Vec<std.json.Value> = Vec.new()
+    let messages: Vec<std.json.Value> = Vec.new()
+    for message in request.messages {
+        match message {
+            Message.System { text } => system.push(json_object([("text", json_string(text.clone()))])),
+            Message.User { text } => add_turn(mut messages, "user", "content", [json_object([("text", json_string(text.clone()))])]),
+            Message.Image(image) => {
+                let format = image.media_type.name()
+                let block = json_object([("image", json_object([
+                    ("format", json_string(format)),
+                    ("source", json_object([("bytes", json_string(image.data.clone()))])),
+                ]))])
+                add_turn(mut messages, "user", "content", [block])
+            },
+            Message.Model { text, calls, kept } => {
+                match KeptReply.for_model(kept, request.model.clone()) {
+                    .Some(.List { items }) => {
+                        let blocks: Vec<std.json.Value> = Vec.new()
+                        for item in items.view_of() { blocks.push(item.clone()) }
+                        add_turn(mut messages, "assistant", "content", blocks.view_of())
+                        continue
+                    },
+                    _ => {}
+                }
+                let content: Vec<std.json.Value> = Vec.new()
+                if !text.is_empty() { content.push(json_object([("text", json_string(text.clone()))])) }
+                for call in calls {
+                    content.push(json_object([("toolUse", json_object([
+                        ("toolUseId", json_string(call.call_id.clone())),
+                        ("name", json_string(call.name.clone())),
+                        ("input", call.input.clone()),
+                    ]))]))
+                }
+                add_turn(mut messages, "assistant", "content", content.view_of())
+            },
+            Message.Tool { call_id, result } => {
+                let (text, status) = match result {
+                    ez.protocol.ToolResult.Ok { output } => (match output { .Str { value } => value.clone(), other => std.json.encode(other) }, "success"),
+                    ez.protocol.ToolResult.Error { message } => (message.clone(), "error"),
+                }
+                add_turn(mut messages, "user", "content", [json_object([("toolResult", json_object([
+                    ("toolUseId", json_string(call_id.clone())),
+                    ("content", json_list([json_object([("text", json_string(text.clone()))])])),
+                    ("status", json_string(status)),
+                ]))])])
+            },
+        }
+    }
+    let fields: Vec<(str, std.json.Value)> = [("messages", json_vec_list(messages))]
+    match request.limits.max_output { .Some(max) => fields.push(("inferenceConfig", json_object([("maxTokens", json_u64(max))]))), .None => {} }
+    if system.len() > 0 { fields.push(("system", json_vec_list(system))) }
+    if request.tools.len() > 0 {
+        let tools: Vec<std.json.Value> = Vec.new()
+        for spec in request.tools {
+            tools.push(json_object([("toolSpec", json_object([
+                ("name", json_string(spec.name.clone())),
+                ("description", json_string(spec.description.clone())),
+                ("inputSchema", json_object([("json", spec.input_schema.clone())])),
+            ]))]))
+        }
+        fields.push(("toolConfig", json_object([("tools", json_vec_list(tools))])))
+    }
+    json_object(fields.view_of())
+}
+
+/// An AWS Bedrock Converse Stream provider using a Bedrock bearer token.
+pub layer Provider.Bedrock(aws_region: str, bearer_token: str): Provider needs { http.Client } {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let decoder = BedrockDecoder.new(request.session_id.clone(), request.message_id.clone())
+        decoder.for_model(request.model.clone())
+        let base = "https://bedrock-runtime.${aws_region}.amazonaws.com"
+        let url = "${base}/model/${request.model.id}/converse-stream"
+        let headers: Vec<(str, str)> = [("content-type", "application/json")]
+        match post_model("bedrock", bearer_token.clone(), url, headers, bedrock_body(request.clone()), request.session_id.clone()) {
+            HttpOutcome.Body { bytes } => { decoder.push(bytes.view_of()); decoder.finish() },
+            HttpOutcome.Refusal { message, retryable, retry_after_ms } => decoder.reply.fail_with(message, retryable, retry_after_ms),
+        }
+        let events: Vec<ez.protocol.Event> = Vec.new()
+        while true {
+            match decoder.next_event() { .Some(event) => events.push(event), .None => break }
+        }
+        events
+    }
+}
+
+/// Decodes AWS binary event-stream messages or plain JSON Converse events.
+pub struct BedrockDecoder {
+    buffer: Vec<u8> = []
+    calls: Vec<(u64, PendingCall)> = []
+    blocks: Vec<(u64, std.json.Value)> = []
+    reply: ReplyEvents
+}
+
+pub fn BedrockDecoder.new(session_id: str, message_id: str) -> BedrockDecoder {
+    BedrockDecoder { reply: ReplyEvents.new("bedrock", session_id, message_id) }
+}
+
+pub fn BedrockDecoder.reply(mut d: BedrockDecoder) -> ReplyEvents { d.reply.clone() }
+pub fn BedrockDecoder.for_model(mut d: BedrockDecoder, model: ez.protocol.ModelId) { d.reply.for_model(model) }
+pub fn BedrockDecoder.next_event(mut d: BedrockDecoder) -> Option<ez.protocol.Event> { d.reply.next_event() }
+
+pub fn BedrockDecoder.push(mut d: BedrockDecoder, bytes: [u8]) {
+    d.buffer.push_bytes(bytes)
+    while !d.reply.finished() && d.buffer.len() >= 16 {
+        let total = be32(d.buffer.view_of(), 0)
+        let headers = be32(d.buffer.view_of(), 4)
+        if total < 16 || headers > total - 16 {
+            d.reply.fail("bedrock sent a malformed event-stream frame", true)
+            return
+        }
+        if d.buffer.len() < total { return }
+        let frame: Vec<u8> = Vec.with_capacity(total)
+        frame.push_bytes(d.buffer.view_of()[0..total])
+        let rest: Vec<u8> = Vec.with_capacity(d.buffer.len() - total)
+        rest.push_bytes(d.buffer.view_of()[total..d.buffer.len()])
+        d.buffer = rest
+        let payload_start = 12 + headers
+        let payload_end = total - 4
+        let payload = std.text.from_utf8_lossy(frame.view_of()[payload_start..payload_end])
+        d.frame(frame.view_of()[12..payload_start], payload)
+    }
+}
+
+fn be32(bytes: [u8], at: u64) -> u64 {
+    (bytes[at].to_u64() << 24) | (bytes[at + 1].to_u64() << 16) | (bytes[at + 2].to_u64() << 8) | bytes[at + 3].to_u64()
+}
+
+priv fn BedrockDecoder.frame(mut d: BedrockDecoder, headers: [u8], payload: str) {
+    let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(payload.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    let value = match decoded { .Some(v) => v, .None => return }
+    let header_text = std.text.from_utf8_lossy(headers)
+    let errors = [("internalServerException", true), ("modelStreamErrorException", true), ("serviceUnavailableException", true), ("throttlingException", true), ("validationException", false)]
+    for item in errors {
+        if header_text.contains(item.0) {
+            d.reply.fail_mid_reply(field_str(value.clone(), "message") ?? item.0, item.1)
+            return
+        }
+    }
+    let events = ["messageStart", "contentBlockStart", "contentBlockDelta", "contentBlockStop", "messageStop", "metadata"]
+    for kind in events {
+        if header_text.contains(kind) && field_value(value.clone(), kind) is .None {
+            d.push_json_event(json_object([(kind.clone(), value.clone())]))
+            return
+        }
+    }
+    d.push_json_event(value)
+}
+
+pub fn BedrockDecoder.push_json_event(mut d: BedrockDecoder, value: std.json.Value) {
+    let index_start = nested_u64(value.clone(), "contentBlockStart")
+    let index_delta = nested_u64(value.clone(), "contentBlockDelta")
+    match field_value(value.clone(), "contentBlockStart") {
+        .Some(start) => match field_value(start, "start") {
+            .Some(start_value) => match field_value(start_value, "toolUse") {
+                .Some(tool) => {
+                    let at = d.call_at(index_start)
+                    d.calls[at].1.id = field_str(tool.clone(), "toolUseId") ?? ""
+                    d.calls[at].1.name = field_str(tool, "name") ?? ""
+                },
+                .None => {}
+            },
+            .None => {}
+        },
+        .None => {}
+    }
+    match field_value(value.clone(), "contentBlockDelta") {
+        .Some(block) => match field_value(block, "delta") {
+            .Some(delta) => {
+                let text = field_str(delta.clone(), "text") ?? ""
+                d.reply.text(text.clone())
+                let reasoning = match field_value(delta.clone(), "reasoningContent") { .Some(rc) => field_str(rc, "text") ?? "", .None => "" }
+                d.reply.thinking(reasoning.clone())
+                match field_value(delta.clone(), "toolUse") {
+                    .Some(tool) => {
+                        let input = field_str(tool, "input") ?? ""
+                        let at = d.call_at(index_delta)
+                        d.calls[at].1.arguments.push(input)
+                    },
+                    .None => {}
+                }
+            },
+            .None => {}
+        },
+        .None => {}
+    }
+    match field_value(value.clone(), "messageStop") {
+        .Some(stop) => if field_str(stop, "stopReason") == Option.Some("max_tokens") { d.reply.truncated = true },
+        .None => {}
+    }
+    match field_value(value.clone(), "metadata") {
+        .Some(metadata) => match field_value(metadata, "usage") {
+            .Some(usage) => {
+                let input = field_u64(usage.clone(), "inputTokens") ?? 0
+                let write = field_u64(usage.clone(), "cacheWriteInputTokens") ?? 0
+                d.reply.usage = ez.protocol.TokenUsage {
+                    input_tokens: input + write,
+                    output_tokens: field_u64(usage.clone(), "outputTokens") ?? 0,
+                    cache_read_tokens: field_u64(usage.clone(), "cacheReadInputTokens") ?? 0,
+                    cache_write_tokens: write,
+                }
+                let calls = d.calls.clone()
+                let calls_out: Vec<PendingCall> = Vec.new()
+                for pair in calls { calls_out.push(pair.1.clone()) }
+                d.reply.complete(calls_out, Option.None)
+            },
+            .None => {}
+        },
+        .None => {}
+    }
+}
+
+fn nested_u64(value: std.json.Value, key: str) -> u64 {
+    match field_value(value, key) {
+        .Some(event) => field_u64(event, "contentBlockIndex") ?? 0,
+        .None => 0,
+    }
+}
+
+priv fn BedrockDecoder.call_at(mut d: BedrockDecoder, index: u64) -> u64 {
+    for i in 0..d.calls.len() {
+        if d.calls[i].0 == index { return i }
+    }
+    d.calls.push((index, PendingCall {}))
+    d.calls.len() - 1
+}
+
+pub fn BedrockDecoder.finish(mut d: BedrockDecoder) { d.reply.cut_off() }

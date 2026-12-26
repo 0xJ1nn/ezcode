@@ -1,0 +1,67 @@
+/// Golden frame comparisons for the braille, bar and decode loaders.
+namespace ez.motion.tests
+
+test "braille and bar loaders match exported frames at t=0" {
+    let bf: ez.motion.Frame = ez.motion.loaders.braille.frame(0, 16, 2)
+    assert bf.rows[0][0].ch == '⠋'
+    assert bf.rows[0][0].tone == .Accent
+    let row1: str = ""
+    for cell in bf.rows[1] { row1.push_scalar(cell.ch) }
+    assert row1.trim_end() == "Thinking"
+    let bar_lines: Vec<str> = [
+        "applying 6 changes",
+        "",
+        "[······················]   0%",
+    ]
+    let barf: ez.motion.Frame = ez.motion.loaders.bar.frame(0, 32, 3)
+    let actual: Vec<str> = []
+    for line in barf.to_plain_text().lines() { actual.push(line.trim_end().clone()) }
+    assert actual.len() == bar_lines.len()
+    for i in 0..bar_lines.len() { assert actual[i] == bar_lines[i].trim_end() }
+}
+
+test "braille and bar loaders match exported frames at t=250" {
+    let bf: ez.motion.Frame = ez.motion.loaders.braille.frame(250, 16, 2)
+    assert bf.rows[0][0].ch == '⠸'
+    assert bf.rows[0][0].tone == .Accent
+    let row1: str = ""
+    for cell in bf.rows[1] { row1.push_scalar(cell.ch) }
+    assert row1.trim_end() == "Thinking"
+    let bar_lines: Vec<str> = [
+        "applying 6 changes",
+        "",
+        "[##····················]   7%",
+    ]
+    let barf: ez.motion.Frame = ez.motion.loaders.bar.frame(250, 32, 3)
+    let actual: Vec<str> = []
+    for line in barf.to_plain_text().lines() { actual.push(line.trim_end().clone()) }
+    assert actual.len() == bar_lines.len()
+    for i in 0..bar_lines.len() { assert actual[i] == bar_lines[i].trim_end() }
+}
+
+test "braille and bar loaders match exported frames at t=1000" {
+    let bf: ez.motion.Frame = ez.motion.loaders.braille.frame(1000, 16, 2)
+    assert bf.rows[0][0].ch == '⠹'
+    assert bf.rows[0][0].tone == .Accent
+    let row1: str = ""
+    for cell in bf.rows[1] { row1.push_scalar(cell.ch) }
+    assert row1.trim_end() == "Thinking"
+    let bar_lines: Vec<str> = [
+        "applying 6 changes",
+        "",
+        "[######················]  28%",
+    ]
+    let barf: ez.motion.Frame = ez.motion.loaders.bar.frame(1000, 32, 3)
+    let actual: Vec<str> = []
+    for line in barf.to_plain_text().lines() { actual.push(line.trim_end().clone()) }
+    assert actual.len() == bar_lines.len()
+    for i in 0..bar_lines.len() { assert actual[i] == bar_lines[i].trim_end() }
+}
+
+test "decode is deterministic for a given timestamp" {
+    let first = ez.motion.loaders.decode.frame(500, 32, 10)
+    let second = ez.motion.loaders.decode.frame(500, 32, 10)
+    assert first == second
+    let settled = ez.motion.loaders.decode.frame(2000, 32, 10)
+    assert settled.to_plain_text().contains("plan ready")
+}

@@ -1,0 +1,292 @@
+/// The in-process session host loop and action dispatcher for the terminal UI.
+namespace ez.tui_host_run
+
+/// State the host keeps between actions.
+pub struct HostContext {
+    /// Current config.
+    pub cfg: ez.core.Config,
+    /// Config as saved on disk.
+    pub saved: ez.core.Config,
+    /// The window's starting folder.
+    pub cwd: str,
+    /// Loaded model catalog.
+    pub catalog: ez.models.Catalog,
+    /// Skills of the starting folder.
+    pub skills: Vec<ez.skills.Skill>,
+    /// Per-session permission modes.
+    pub modes: Vec<(str, ez.core.PermissionMode)> = [],
+    /// Per-session effort levels.
+    pub efforts: Vec<(str, ez.models.Effort)> = [],
+    /// Per-session sandbox flags.
+    pub sandboxes: Vec<(str, bool)> = [],
+    /// Per-session model overrides.
+    pub models: Vec<(str, ez.protocol.ModelId)> = [],
+    /// Per-session queued messages.
+    pub queues: Vec<(str, Vec<str>)> = [],
+    /// Per-session unsent drafts.
+    pub drafts: Vec<(str, str)> = [],
+}
+
+priv fn answer_pending(gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>, kind: u64, text: str) -> bool {
+    std.sync.Shared.with_mutex<ez.tui_host.GateInfo, bool>(gate, |mut info: ez.tui_host.GateInfo| -> bool {
+        if info.has_pending {
+            info.reply_number = info.pending_number
+            info.reply_kind = kind
+            info.reply_text = text.clone()
+            info.answered = true
+            true
+        } else { false }
+    })
+}
+
+/// Routes screen actions: approvals go to the waiting gate, everything else queues for the host.
+pub fn dispatcher(
+    actions_ch: std.sync.Channel<ez.tui.store.UiAction>,
+    host_sink: std.sync.Sink<ez.tui.store.UiAction>,
+    move gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+) -> () {
+    while true {
+        let got: Option<ez.tui.store.UiAction> = try { Option.Some(actions_ch.recv()?) } catch {
+            std.sync.ChannelClosed { .. } => Option.None,
+        }
+        let .Some(action) = got else { break }
+        match move action {
+            .Session(id, ez.tui.store.SessionAction.Approve(number, reply)) => {
+                let matches: bool = std.sync.Shared.with_mutex<ez.tui_host.GateInfo, bool>(gate, |mut info: ez.tui_host.GateInfo| {
+                    info.has_pending && info.pending_session == id && info.pending_number == number
+                })
+                if matches {
+                    let (kind, text): (u64, str) = match reply {
+                        .AllowOnce => (1u64, ""),
+                        .AllowAlways => (2u64, ""),
+                        .Deny => (3u64, ""),
+                        .Reply { text } => (4u64, text.clone()),
+                        .Recheck => (5u64, ""),
+                    }
+                    let _ = answer_pending(gate, kind, text)
+                } else {
+                    let queued = ez.tui.store.UiAction.Session(id, ez.tui.store.SessionAction.Approve(number, reply.clone()))
+                    let _ = host_sink.try_send(move queued)
+                }
+            },
+            .Session(id, ez.tui.store.SessionAction.StopAll) => {
+                let pending: bool = std.sync.Shared.with_mutex<ez.tui_host.GateInfo, bool>(gate, |mut info: ez.tui_host.GateInfo| {
+                    info.has_pending && info.pending_session == id
+                })
+                if pending { let _ = answer_pending(gate, 3u64, "") }
+                let queued = ez.tui.store.UiAction.Session(id, ez.tui.store.SessionAction.StopAll)
+                let _ = host_sink.try_send(move queued)
+            },
+            other => { let _ = host_sink.try_send(move other) },
+        }
+    }
+    let _ = answer_pending(gate, 3u64, "")
+    std.sync.Sink.close(host_sink)
+    ez.tui_host.release_gate(move gate)
+}
+
+/// Lists the saved sessions worth returning to.
+pub fn saved_sessions(store: Option<ez.core.SessionStore>) -> Vec<ez.tui.store.SavedSession> needs { std.sys.Fs } {
+    let out: Vec<ez.tui.store.SavedSession> = Vec.new()
+    match store {
+        .Some(found) => {
+            for summary in found.list() {
+                if summary.turns > 0u64 {
+                    out.push(ez.tui.store.SavedSession {
+                        id: summary.id.clone(),
+                        title: summary.title.clone(),
+                        folder: summary.cwd.clone(),
+                        model: summary.model.clone(),
+                        turns: summary.turns,
+                        active_at: summary.active_at,
+                    })
+                }
+            }
+        },
+        .None => {},
+    }
+    out
+}
+
+/// Opens the saved sessions folder, or reports why it could not.
+pub fn open_store(updates: std.sync.Sink<ez.tui.store.UiUpdate>) -> Option<ez.core.SessionStore> needs { std.sys.Env, std.sys.Fs } {
+    match ez.core.default_sessions_dir() {
+        .Some(dir) => match ez.core.SessionStore.open(dir) {
+            .Ok(found) => Option.Some(found),
+            .Err(error) => {
+                let _ = updates.try_send(ez.tui.store.UiUpdate.Toast {
+                    text: "cannot open saved sessions".clone(),
+                    sub: Option.Some(std.text.show(error)),
+                    error: true,
+                })
+                Option.None
+            },
+        },
+        .None => Option.None,
+    }
+}
+
+/// Runs the in-process host until its action channel closes.
+pub fn host_run(
+    actions_ch: std.sync.Channel<ez.tui.store.UiAction>,
+    move updates: std.sync.Sink<ez.tui.store.UiUpdate>,
+    move gate: std.sync.Shared<std.sync.Mutex<ez.tui_host.GateInfo>>,
+    cfg: ez.core.Config,
+    saved: ez.core.Config,
+    cwd: str,
+    skills: Vec<ez.skills.Skill>,
+) -> () needs {
+    ez.tools.ToolExecutor, ez.core.ApprovalGate, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Process,
+    std.sys.Clock, std.tasks.Tasks, ez.core.SecretStore, http.Client,
+} {
+    let store: Option<ez.core.SessionStore> = open_store(updates)
+    let cache: Option<str> = ez.model_servers.catalog_cache_path()
+    let catalog: ez.models.Catalog = ez.models.Catalog.load(cache.clone(), Option.None)
+    let _ = catalog.refresh_within(cache, 2000)
+    let local_models = ez.model_servers.models_here(cfg.clone(), catalog.clone())
+    catalog.merge(local_models.view_of())
+    let _ = updates.try_send(ez.tui.store.UiUpdate.Skills(Option.None, ez.tui_session.skill_rows(skills.view_of())))
+    let _ = updates.try_send(ez.tui.store.UiUpdate.Catalog(catalog.clone()))
+    let _ = updates.try_send(ez.tui.store.UiUpdate.Sessions(saved_sessions(store)))
+    let _ = updates.try_send(ez.tui.store.UiUpdate.Left(Vec.new()))
+    let _ = updates.try_send(ez.tui.store.UiUpdate.Background(false))
+    let ctx = HostContext {
+        cfg: cfg.clone(),
+        saved: saved.clone(),
+        cwd: cwd.clone(),
+        catalog: catalog.clone(),
+        skills: skills.clone(),
+    }
+    let _ = skills.clone()
+    while true {
+        let got: Option<ez.tui.store.UiAction> = try { Option.Some(actions_ch.recv()?) } catch {
+            std.sync.ChannelClosed { .. } => Option.None,
+        }
+        let .Some(action) = got else { break }
+        ez.tui_host_actions.handle_action(mut ctx, move action, updates, gate, store)
+    }
+    match store {
+        .Some(found) => found.close(),
+        .None => {},
+    }
+    std.sync.Sink.close(updates)
+    std.sync.Sink.release(move updates)
+    ez.tui_host.release_gate(move gate)
+}
+
+/// Looks up a per-session mode, falling back to the config.
+pub fn mode_for(ctx: HostContext, id: str) -> ez.core.PermissionMode {
+    for pair in ctx.modes.view_of() { if pair.0 == id { return pair.1 } }
+    ctx.cfg.permissions.mode
+}
+
+/// Sets a per-session mode.
+pub fn set_mode_for(mut ctx: HostContext, id: str, mode: ez.core.PermissionMode) {
+    for i in 0..ctx.modes.len() { if ctx.modes[i].0 == id { ctx.modes[i].1 = mode; return () } }
+    ctx.modes.push((id.clone(), mode))
+}
+
+/// Looks up a per-session effort, falling back to the config.
+pub fn effort_for(ctx: HostContext, id: str) -> ez.models.Effort {
+    for pair in ctx.efforts.view_of() { if pair.0 == id { return pair.1 } }
+    ctx.cfg.effort
+}
+
+/// Sets a per-session effort.
+pub fn set_effort_for(mut ctx: HostContext, id: str, effort: ez.models.Effort) {
+    for i in 0..ctx.efforts.len() { if ctx.efforts[i].0 == id { ctx.efforts[i].1 = effort; return () } }
+    ctx.efforts.push((id.clone(), effort))
+}
+
+/// Looks up a per-session sandbox flag, falling back to the config.
+pub fn sandbox_for(ctx: HostContext, id: str) -> bool {
+    for pair in ctx.sandboxes.view_of() { if pair.0 == id { return pair.1 } }
+    ctx.cfg.permissions.sandbox
+}
+
+/// Sets a per-session sandbox flag.
+pub fn set_sandbox_for(mut ctx: HostContext, id: str, on: bool) {
+    for i in 0..ctx.sandboxes.len() { if ctx.sandboxes[i].0 == id { ctx.sandboxes[i].1 = on; return () } }
+    ctx.sandboxes.push((id.clone(), on))
+}
+
+/// Looks up a per-session model override.
+pub fn model_for(ctx: HostContext, id: str) -> Option<ez.protocol.ModelId> {
+    for pair in ctx.models.view_of() { if pair.0 == id { return Option.Some(pair.1.clone()) } }
+    Option.None
+}
+
+/// Sets a per-session model override.
+pub fn set_model_for(mut ctx: HostContext, id: str, model: ez.protocol.ModelId) {
+    for i in 0..ctx.models.len() {
+        if ctx.models[i].0 == id { ctx.models[i].1 = model.clone(); return () }
+    }
+    ctx.models.push((id.clone(), model.clone()))
+}
+
+/// Looks up a per-session draft.
+pub fn draft_for(ctx: HostContext, id: str) -> str {
+    for pair in ctx.drafts.view_of() { if pair.0 == id { return pair.1.clone() } }
+    ""
+}
+
+/// Sets a per-session draft.
+pub fn set_draft_for(mut ctx: HostContext, id: str, text: str) {
+    for i in 0..ctx.drafts.len() {
+        if ctx.drafts[i].0 == id { ctx.drafts[i].1 = text.clone(); return () }
+    }
+    ctx.drafts.push((id.clone(), text.clone()))
+}
+
+/// The messages queued for a session.
+pub fn queue_for(ctx: HostContext, id: str) -> Vec<str> {
+    for pair in ctx.queues.view_of() { if pair.0 == id { return pair.1.clone() } }
+    Vec.new()
+}
+
+/// Adds a queued message.
+pub fn queue_push(mut ctx: HostContext, id: str, text: str) {
+    for i in 0..ctx.queues.len() {
+        if ctx.queues[i].0 == id {
+            ctx.queues[i].1.push(text.clone())
+            return ()
+        }
+    }
+    let list: Vec<str> = [text.clone()]
+    ctx.queues.push((id.clone(), list))
+}
+
+/// Removes one queued message by text.
+pub fn queue_remove(mut ctx: HostContext, id: str, text: str) {
+    for i in 0..ctx.queues.len() {
+        if ctx.queues[i].0 == id {
+            let kept: Vec<str> = Vec.new()
+            let removed: bool = false
+            for item in ctx.queues[i].1.clone() {
+                if !removed && item == text { removed = true } else { kept.push(item.clone()) }
+            }
+            ctx.queues[i].1 = kept
+            return ()
+        }
+    }
+}
+
+/// Removes and returns the first queued message.
+pub fn queue_pop(mut ctx: HostContext, id: str) -> Option<str> {
+    for i in 0..ctx.queues.len() {
+        if ctx.queues[i].0 == id && ctx.queues[i].1.len() > 0u64 {
+            let first: str = ctx.queues[i].1[0u64].clone()
+            let kept: Vec<str> = Vec.new()
+            for j in 1u64..ctx.queues[i].1.len() { kept.push(ctx.queues[i].1[j].clone()) }
+            ctx.queues[i].1 = kept
+            return Option.Some(first)
+        }
+    }
+    Option.None
+}
+
+/// Clears a session's queued messages.
+pub fn queue_clear(mut ctx: HostContext, id: str) {
+    for i in 0..ctx.queues.len() { if ctx.queues[i].0 == id { ctx.queues[i].1 = Vec.new() } }
+}
+

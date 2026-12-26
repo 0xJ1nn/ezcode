@@ -1,0 +1,48 @@
+/// Pure HTTP wire helpers used by the proxy.
+namespace ez.bench.proxy_wire
+
+/// The HTTP reason phrase for common status codes.
+pub fn status_reason(status: u16) -> str {
+    if status == 200u16 { "OK" }
+    else if status == 201u16 { "Created" }
+    else if status == 204u16 { "No Content" }
+    else if status == 400u16 { "Bad Request" }
+    else if status == 401u16 { "Unauthorized" }
+    else if status == 403u16 { "Forbidden" }
+    else if status == 404u16 { "Not Found" }
+    else if status == 408u16 { "Request Timeout" }
+    else if status == 413u16 { "Payload Too Large" }
+    else if status == 422u16 { "Unprocessable Entity" }
+    else if status == 429u16 { "Too Many Requests" }
+    else if status == 500u16 { "Internal Server Error" }
+    else if status == 502u16 { "Bad Gateway" }
+    else if status == 503u16 { "Service Unavailable" }
+    else if status == 504u16 { "Gateway Timeout" }
+    else { "Status" }
+}
+
+/// Decodes a complete chunked body, or `None` when more bytes are needed.
+pub fn decode_chunked(raw: [u8]) -> Option<Vec<u8>> {
+    let out: Vec<u8> = []
+    let at: u64 = 0
+    loop {
+        let line_end: Option<u64> = ez.bench.terminal.find_bytes(raw[at..], std.bytes.of_str("\r\n").view_of())
+        if line_end is .None { return .None }
+        let size_text: str = try {
+            std.text.from_utf8_slice(raw[at..at + (line_end ?? 0u64)])?
+        } catch {
+            std.Malformed { .. } => return .None,
+        }
+        let parts: Vec<str> = size_text.split(";")
+        let clean: str = if parts.len() > 0 { parts[0].clone() } else { "" }
+        let size: u64 = try { std.num.parse_u64(clean.trim())? } catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+        let start: u64 = at + (line_end ?? 0u64) + 2u64
+        if size == 0u64 {
+            if raw.len() < start + 2u64 { return .None }
+            return .Some(out)
+        }
+        if raw.len() < start + size + 2u64 { return .None }
+        for i in start..start + size { out.push(raw[i]) }
+        at = start + size + 2u64
+    }
+}

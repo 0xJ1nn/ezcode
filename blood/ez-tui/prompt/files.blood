@@ -1,0 +1,76 @@
+/// `@` in the prompt: the project's files, found by a few letters of their path.
+namespace ez.tui.prompt.files
+
+/// The word being written at the caret when it starts with `@`: where it starts, in characters, and what
+/// follows the sign.
+pub fn query(input: str, caret: u64) -> Option<(u64, str)> {
+    let letters: Vec<u32> = []
+    let seen: u64 = 0
+    for ch: u32 in input.chars() {
+        if seen >= caret { break }
+        letters.push(ch)
+        seen += 1
+    }
+    let start: u64 = 0
+    for i in 0..letters.len() {
+        if std.text.is_whitespace(std.text.Char(letters[i])) {
+            start = i + 1
+        }
+    }
+    if start >= letters.len() || letters[start] != '@' {
+        return .None
+    }
+    let rest: str = ""
+    for i in start + 1..letters.len() {
+        rest.push_scalar(letters[i])
+    }
+    .Some((start, rest))
+}
+
+/// How many are worth offering; more letters find the rest.
+priv const OFFERED: u64 = 50
+
+/// The files that fit what is written, the likeliest first.
+pub fn rank(files: [str], query: str) -> Vec<str> {
+    let needle: str = std.text.lower(query)
+    let found: Vec<(u8, u64, str)> = []
+    for path in files {
+        let lowered: str = std.text.lower(path)
+        if fit(lowered, needle) is .Some(score) {
+            found.push((score, path.len(), path.clone()))
+        }
+    }
+    found.sort_by({ (a, b) -> std.Ordering =>
+        if a.0 < b.0 { .Less }
+        else if a.0 > b.0 { .Greater }
+        else if a.1 < b.1 { .Less }
+        else if a.1 > b.1 { .Greater }
+        else { std.text.cmp(a.2, b.2) }
+    })
+    let out: Vec<str> = []
+    for i in 0..std.num.min(found.len(), OFFERED) {
+        out.push(found[i].2.clone())
+    }
+    out
+}
+
+/// How well a path fits, 0 best. `None` when the letters are not in it in order.
+priv fn fit(path: str, needle: str) -> Option<u8> {
+    let cut: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { cut = i + 1 }
+    }
+    let name: str = path[cut..]
+    if name.starts_with(needle) { return .Some(0) }
+    if name.contains(needle) { return .Some(1) }
+    if path.contains(needle) { return .Some(2) }
+    let wanted: Vec<u32> = []
+    for ch: u32 in needle.chars() { wanted.push(ch) }
+    let matched: u64 = 0
+    for ch: u32 in path.chars() {
+        if matched < wanted.len() && ch == wanted[matched] {
+            matched += 1
+        }
+    }
+    if matched == wanted.len() { .Some(3) } else { .None }
+}

@@ -1,0 +1,71 @@
+/// Top-level screen dispatcher rendering any `Screen` into a cell surface.
+namespace ez.tui.screens
+
+/// Whether a page has the least room it can be drawn in.
+priv fn fits(area: ez.tui.kit.Rect, screen: ez.tui.store.Screen) -> bool {
+    screen is .Session || screen is .Home || (area.w >= 20 && area.h >= 8)
+}
+
+/// Renders the active `state.screen` into `s` and refreshes `state.hits`.
+pub fn render(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState) {
+    state.hits.clear()
+    state.viewport_width = area.w
+    state.viewport_height = area.h
+    if area.w == 0 || area.h == 0 { return }
+    let pal: ez.tui.theme.Palette = ez.tui.theme.Palette.for_look(state.look)
+    ez.tui.kit.fill(mut s, area, pal.canvas())
+    if !fits(area, state.screen) {
+        let _ = ez.tui.kit.put_str(mut s, area.x, area.y, area.w, "›ez  this page needs a larger window", pal.dim())
+    } else {
+        match state.screen {
+            .Intro => draw_intro(mut s, area, state, pal),
+            .QuickStart => draw_quickstart(mut s, area, mut state, pal),
+            .Onboarding => draw_onboarding(mut s, area, mut state, pal),
+            .Home => draw_home(mut s, area, mut state, pal),
+            .Session => draw_session(mut s, area, mut state, pal),
+            .Palette => draw_palette(mut s, area, mut state, pal),
+            .Models => draw_models(mut s, area, mut state, pal),
+            .Login => draw_login(mut s, area, mut state, pal),
+            .Sessions => draw_sessions(mut s, area, mut state, pal),
+            .Rewind => draw_rewind(mut s, area, mut state, pal),
+            .Diff => draw_diff(mut s, area, mut state, pal),
+            .Usage => draw_usage(mut s, area, mut state, pal),
+            .Context => draw_context(mut s, area, mut state, pal),
+            .Settings => draw_settings(mut s, area, mut state, pal),
+            .Loaders => draw_loaders(mut s, area, mut state, pal),
+            .Keys => draw_help(mut s, area, mut state, pal),
+            .Doctor => draw_doctor(mut s, area, mut state, pal),
+            .Quit => draw_quit(mut s, area, mut state, pal),
+            .ExitRecap => draw_exit_recap(mut s, area, state, pal),
+        }
+        match state.toast {
+            .Some(t) => {
+                let (mark, style): (str, ez.tui.kit.Txt) = if t.2 {
+                    ("✗ ", pal.err())
+                } else { ("✓ ", pal.ok()) }
+                ez.tui.kit.toast(mut s, area, mark, style, t.0, t.1, pal)
+            },
+            .None => {},
+        }
+    }
+    clear_hidden(mut s)
+}
+
+/// Takes hidden or reordering characters out of every cell of a finished frame.
+priv fn clear_hidden(mut s: ez.tui.kit.Surface) {
+    for i in 0..s.cells.len() {
+        let cell: ez.tui.kit.Cell = s.cells[i]
+        if cell.ch != 0 && ez.core.is_hidden(cell.ch) {
+            let replaced: ez.tui.kit.Cell = ez.tui.kit.Cell { ch: ' ', ..cell }
+            s.cells[i] = replaced
+        }
+    }
+}
+
+/// A test surface rendered at the given size, as plain text lines.
+pub fn snapshot(state: ez.tui.store.AppState, width: u64, height: u64) -> str {
+    let s: ez.tui.kit.Surface = ez.tui.kit.Surface.new(width, height)
+    let st: ez.tui.store.AppState = state.clone()
+    render(mut s, ez.tui.kit.Rect { x: 0, y: 0, w: width, h: height }, mut st)
+    s.to_text()
+}

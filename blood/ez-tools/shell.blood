@@ -1,0 +1,200 @@
+/// The shell tool: one command in the project directory.
+namespace ez.tools
+
+/// The timeout a command gets when the call names none, in seconds.
+const SHELL_DEFAULT_TIMEOUT_SECONDS: u64 = 120
+/// The longest timeout a call may ask for, in seconds.
+const SHELL_MAX_TIMEOUT_SECONDS: u64 = 600
+
+/// What the model reads after a command that seems to have failed on the sandbox.
+const FENCED_NOTE: str = "[this ran in the sandbox, which seems to have held it back: no writing outside the project, no keys, and the network only through HTTP and HTTPS. Send it again with `outside` set to the reason if it needs more]"
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct ShellInput {
+    command: str
+    timeout_seconds: Option<u64> = Option.None
+    outside: Option<str> = Option.None
+}
+
+/// Runs one command in the project, ending it and whatever it started.
+pub struct ShellTool {}
+
+pub fn ShellTool.name() -> str { "shell" }
+
+pub fn ShellTool.description() -> str {
+    "Run a command in the project directory and return what it printed, both streams together."
+}
+
+pub fn ShellTool.input_schema() -> std.json.Value {
+    object_schema(
+        [("command", string_property("The command line to run, as the shell would take it.")),
+         ("timeout_seconds", integer_property("How many seconds the command may run, from 1 to 600; 120 by default.")),
+         ("outside", string_property("Reason a command must run outside the sandbox, in one short sentence the user can judge."))],
+        ["command"],
+    )
+}
+
+pub fn ShellTool.run(input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env }
+{
+    text_result(try shell_call(input, ctx))
+}
+
+priv fn shell_call(input: std.json.Value, ctx: Context) -> str
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { ToolError }
+{
+    let parsed: ShellInput = try { std.json.decode<ShellInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ToolError { message: "shell takes { command, timeout_seconds?, outside? }" },
+    }
+    if parsed.command.trim().is_empty() {
+        fail ToolError { message: "shell needs a command to run" }
+    }
+    let seconds = parsed.timeout_seconds ?? SHELL_DEFAULT_TIMEOUT_SECONDS
+    if seconds < 1 || seconds > SHELL_MAX_TIMEOUT_SECONDS {
+        fail ToolError { message: "timeout_seconds must be from 1 to ${SHELL_MAX_TIMEOUT_SECONDS}, not ${seconds}" }
+    }
+    check_cancelled(ctx)?
+    let base = root(ctx)?
+    let env: Vec<str> = Vec.new()
+    for pair in ctx.env.vars {
+        let entry = pair.0.clone()
+        entry.push("=")
+        entry.push(pair.1.clone())
+        env.push(entry)
+    }
+    env.push("TERM=dumb")
+    env.push("PAGER=cat")
+    env.push("GIT_PAGER=cat")
+    let fenced_here = false
+    let program = "/bin/sh"
+    let args: Vec<str> = ["-c", parsed.command.clone()]
+    let cmd = std.sys.command(program)
+    for arg in args.clone() { std.sys.arg(mut cmd, arg) }
+    std.sys.in_dir(mut cmd, base.clone())
+    cmd.env = Option.Some(env)
+    std.sys.timeout(mut cmd, seconds * 1_000_000_000u64)
+    match ctx.fence {
+        .Some(fence) => {
+            match ez.sandbox.Fence.wrap(fence, program, args.clone()) {
+                .Some(run) => {
+                    fenced_here = true
+                    let wrapped = std.sys.command(run.program.clone())
+                    for arg in run.args.clone() { std.sys.arg(mut wrapped, arg) }
+                    std.sys.in_dir(mut wrapped, base.clone())
+                    let wrapped_env: Vec<str> = Vec.new()
+                    for pair in ctx.env.vars {
+                        let entry = pair.0.clone()
+                        entry.push("=")
+                        entry.push(pair.1.clone())
+                        wrapped_env.push(entry)
+                    }
+                    wrapped_env.push("TERM=dumb")
+                    wrapped_env.push("PAGER=cat")
+                    wrapped_env.push("GIT_PAGER=cat")
+                    for pair in run.env { wrapped_env.push("${pair.0}=${pair.1}") }
+                    wrapped.env = Option.Some(wrapped_env)
+                    std.sys.timeout(mut wrapped, seconds * 1_000_000_000u64)
+                    let output = try { std.sys.Process.run_status(wrapped)? } catch {
+                        std.sys.IoError { kind, path: _ } => {
+                            if kind is std.sys.IoKind.TimedOut {
+                                return note_timeout(seconds)?
+                            }
+                            fail ToolError { message: "cannot run the command: $kind" }
+                        },
+                    }
+                    return finish_shell(output, fenced_here)?
+                },
+                .None => fail ToolError { message: "there is no sandbox on this system" },
+            }
+        },
+        .None => {}
+    }
+    let output = try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { kind, path: _ } => {
+            if kind is std.sys.IoKind.TimedOut {
+                return note_timeout(seconds)?
+            }
+            fail ToolError { message: "cannot run the command: $kind" }
+        },
+    }
+    finish_shell(output, fenced_here)?
+}
+
+priv fn note_timeout(seconds: u64) -> str fails { ToolError } {
+    fail ToolError { message: "[timed out after ${seconds}s; pass a larger timeout_seconds to allow more time]" }
+}
+
+priv fn finish_shell(output: std.sys.Output, fenced: bool) -> str needs { std.sys.Fs, std.sys.Env } fails { ToolError } {
+    if output.timed_out {
+        fail ToolError { message: "[timed out; pass a larger timeout_seconds to allow more time]" }
+    }
+    let text = output.stdout.clone()
+    if !output.stderr.is_empty() {
+        if !text.is_empty() && !text.ends_with("\n") { text.push("\n") }
+        text.push(output.stderr)
+    }
+    let trimmed = trim_for_model(text)
+    let failed = false
+    let result = match output.status {
+        std.sys.Exit.Code { code: 0 } => trimmed,
+        std.sys.Exit.Code { code } => {
+            failed = true
+            with_note(trimmed, "[exit code ${code}]")
+        },
+        std.sys.Exit.Signal { number } => {
+            failed = true
+            with_note(trimmed, "[signal ${number}]")
+        },
+        std.sys.Exit.Unknown => {
+            failed = true
+            with_note(trimmed, "[exit status unknown]")
+        },
+    }
+    if fenced {
+        let lower = lower_ascii_shell(result.clone())
+        let held = lower.contains("operation not permitted")
+        if held || (failed && hit_the_fence(lower)) {
+            return "${result}\n${FENCED_NOTE}"
+        }
+    }
+    result
+}
+
+fn with_note(text: str, note: str) -> str {
+    if text.is_empty() { return note.clone() }
+    if text.ends_with("\n") { return "${text}${note}" }
+    "${text}\n${note}"
+}
+
+fn hit_the_fence(lower: str) -> bool {
+    let signs = [
+        "permission denied",
+        "read-only file system",
+        "eperm",
+        "eacces",
+        "could not resolve",
+        "couldn't resolve",
+        "enotfound",
+        "eai_again",
+        "network is unreachable",
+        "failed to connect",
+        "connection refused",
+        "couldn't connect",
+        "name resolution",
+        "nodename nor servname",
+    ]
+    for sign in signs {
+        if lower.contains(sign) { return true }
+    }
+    false
+}
+
+fn lower_ascii_shell(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        out.push_byte(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+    }
+    out.to_str() ?? ""
+}

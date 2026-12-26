@@ -1,0 +1,137 @@
+/// Path helpers for `ez import`.
+namespace ez.import
+
+/// Joins a folder and a leaf with a slash.
+pub fn join(base: str, leaf: str) -> str {
+    if base.len() == 0 { return leaf.clone() }
+    if base == "/" { return "/${leaf}" }
+    if base.ends_with("/") { return "${base}${leaf}" }
+    "${base}/${leaf}"
+}
+
+/// The parent of a path, or `None` at a root or a bare name.
+pub fn parent_of(path: str) -> Option<str> {
+    if path.len() == 0 || path == "/" { return .None }
+    let cut: Option<u64> = .None
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { cut = .Some(i) }
+    }
+    let .Some(at) = cut else { return .None }
+    if at == 0 { return .Some("/") }
+    .Some(path[0..at].clone())
+}
+
+/// Every ancestor including `path` itself, nearest first.
+pub fn ancestors_of(path: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let current: str = path.clone()
+    out.push(current.clone())
+    while parent_of(current) is .Some(up) {
+        if up == current { break }
+        out.push(up.clone())
+        current = up
+    }
+    out
+}
+
+/// Strips `base` from the front of `path` when it is a whole component prefix.
+pub fn strip_dir(path: str, base: str) -> str {
+    if path == base { return "" }
+    if base == "/" {
+        if path.starts_with("/") { return path[1..].clone() }
+        return path.clone()
+    }
+    if path.starts_with(base) && path.len() > base.len() && path.byte(base.len()) == '/' {
+        return path[base.len() + 1..].clone()
+    }
+    path.clone()
+}
+
+/// `path` with the home folder written as `~`, and relative paths from `cwd` first.
+pub fn short_path(path: str, cwd: str, home: Option<str>) -> str {
+    let relative: str = strip_dir(path, cwd)
+    match home {
+        .Some(home_dir) => tilde_path(relative, home_dir),
+        .None => relative,
+    }
+}
+
+/// `path` with `home` written as `~`.
+pub fn tilde_path(path: str, home: str) -> str {
+    if home.len() == 0 { return path.clone() }
+    if path == home { return "~" }
+    if path.starts_with(home) && path.len() > home.len() && path.byte(home.len()) == '/' {
+        return "~${path[home.len()..]}"
+    }
+    path.clone()
+}
+
+/// The file name after the last slash.
+pub fn leaf_of(path: str) -> str {
+    let cut: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { cut = i + 1 }
+    }
+    path[cut..].clone()
+}
+
+/// Whether the leaf name is a Markdown file.
+pub fn is_markdown(path: str) -> bool {
+    let leaf: str = leaf_of(path)
+    if !leaf.ends_with(".md") || leaf.len() <= 3 { return false }
+    let stem: str = leaf[0..leaf.len() - 3].clone()
+    let dot: Option<u64> = .None
+    for i in 0..stem.len() {
+        if stem.byte(i) == '.' { dot = .Some(i) }
+    }
+    match dot {
+        .Some(at) => at > 0,
+        .None => true,
+    }
+}
+
+/// `path` without its extension.
+pub fn without_extension(path: str) -> str {
+    let leaf_start: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { leaf_start = i + 1 }
+    }
+    let dot: Option<u64> = .None
+    for i in leaf_start..path.len() {
+        if path.byte(i) == '.' { dot = .Some(i) }
+    }
+    let .Some(at) = dot else { return path.clone() }
+    if at <= leaf_start { return path.clone() }
+    path[0..at].clone()
+}
+
+/// `front/new page.md` becomes `front-new-page`: the letters a skill's name can have.
+pub fn name_of(path: str) -> str {
+    let bare: str = without_extension(path)
+    let out: str = ""
+    for ch: u32 in bare.chars() {
+        let scalar: std.text.Char = std.text.Char(ch)
+        if std.text.is_alphanumeric(scalar) || ch == '_' {
+            out.push_scalar(ch)
+        } else {
+            out.push_byte('-')
+        }
+    }
+    out
+}
+
+/// The user config folder for `ez`, from `XDG_CONFIG_HOME` or `HOME`.
+pub fn config_folder(home: Option<str>) -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var("XDG_CONFIG_HOME") is .Some(base) {
+        return .Some(join(base, "ezcode"))
+    }
+    match home {
+        .Some(home_dir) => .Some(join(join(home_dir, ".config"), "ezcode")),
+        .None => .None,
+    }
+}
+
+/// Whether `path` exists, treating an unreadable parent as absent.
+pub fn exists_quiet(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}

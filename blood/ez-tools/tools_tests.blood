@@ -1,0 +1,184 @@
+namespace ez.tools
+
+priv fn value(text: str) -> std.json.Value {
+    try { std.json.decode<std.json.Value>(text)? } catch { std.json.Bad { .. } => std.json.Value.Null }
+}
+
+priv fn tool_text(result: ez.protocol.ToolResult) -> str {
+    match result {
+        ez.protocol.ToolResult.Ok { output } => match output {
+            .Str { value } => value.clone(),
+            .Null | .Bool { .. } | .Number { .. } | .List { .. } | .Object { .. } => "",
+        },
+        ez.protocol.ToolResult.Error { message } => message.clone(),
+    }
+}
+
+priv fn mctx() -> Context {
+    Context { cwd: "/project", env: Environment { vars: [] } }
+}
+
+test "read numbers lines and notes endings" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/project")?
+        std.sys.Fs.write("/project/a.txt", std.bytes.of_str("one\ntwo\nthree\n"))?
+        let ctx = mctx()
+        let got = ReadTool.run(value(r#"{"path":"a.txt","offset":2,"limit":2}"#), ctx)
+        let text = std.text.show(got)
+        assert text.contains("2\\ttwo")
+        assert text.contains("3\\tthree")
+        let partial = ReadTool.run(value(r#"{"path":"a.txt","offset":2,"limit":1}"#), ctx)
+        assert std.text.show(partial).contains("1 more line (pass offset: 3 to continue)")
+        let outside = ReadTool.run(value(r#"{"path":"../secret"}"#), ctx)
+        assert std.text.show(outside).contains("outside the project directory")
+    }
+}
+
+test "write creates directories and edit replaces exact text" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/project")?
+        let ctx = mctx()
+        let wrote = WriteTool.run(value(r#"{"path":"src/a.txt","content":"a\nb\nc\n"}"#), ctx)
+        assert std.text.show(wrote).contains("created src/a.txt, 3 lines")
+        let edited = EditTool.run(value(r#"{"path":"src/a.txt","edits":[{"old":"b","new":"B\nD"}]}"#), ctx)
+        let shown = std.text.show(edited)
+        assert shown.contains("-b")
+        assert shown.contains("+B")
+        let content = std.sys.Fs.read_text("/project/src/a.txt")?
+        assert content == "a\nB\nD\nc\n"
+        let overlap = EditTool.run(value(r#"{"path":"src/a.txt","edits":[{"old":"a\nB","new":"x"},{"old":"B\nD","new":"y"}]}"#), ctx)
+        assert std.text.show(overlap).contains("overlap")
+        let missing = EditTool.run(value(r#"{"path":"src/a.txt","edits":[{"old":"zzz","new":"y"}]}"#), ctx)
+        assert std.text.show(missing).contains("old was not found")
+    }
+}
+
+test "edit keeps crlf endings" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/project")?
+        std.sys.Fs.write("/project/win.txt", std.bytes.of_str("one\r\ntwo\r\n"))?
+        let ctx = mctx()
+        let edited = EditTool.run(value(r#"{"path":"win.txt","edits":[{"old":"two","new":"TWO"}]}"#), ctx)
+        assert std.text.show(edited).contains("-two")
+        let content = std.sys.Fs.read_text("/project/win.txt")?
+        assert content == "one\r\nTWO\r\n"
+    }
+}
+
+test "search finds lines and globs and skips closed files" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/project/.git")?
+        std.sys.Fs.write("/project/.gitignore", std.bytes.of_str("ignored\n"))?
+        std.sys.Fs.write("/project/a.txt", std.bytes.of_str("alpha\nbeta\n"))?
+        std.sys.Fs.write("/project/b.rs", std.bytes.of_str("beta rs\n"))?
+        std.sys.Fs.write("/project/ignored", std.bytes.of_str("beta ignored\n"))?
+        let ctx = Context {
+            cwd: "/project",
+            env: Environment { vars: [] },
+            closed: ClosedFiles { patterns: ["*.secret"] },
+        }
+        let got = SearchTool.run(value(r#"{"pattern":"beta"}"#), ctx)
+        let text = tool_text(got.clone())
+        assert text.contains("a.txt\n2: beta")
+        assert text.contains("b.rs\n1: beta rs")
+        assert !text.contains("ignored")
+        let globbed = SearchTool.run(value(r#"{"glob":"*.rs"}"#), ctx)
+        assert tool_text(globbed.clone()).contains("b.rs")
+        assert !tool_text(globbed).contains("a.txt")
+        let neither = SearchTool.run(value(r#"{}"#), ctx)
+        assert std.text.show(neither).contains("needs a pattern or a glob")
+    }
+}
+
+test "todo counts steps" {
+    let items = r#"{"items":[{"text":"read","status":"done"},{"text":"fix","status":"in_progress"}]}"#
+    let result = TodoTool.run(value(items), Context { cwd: "/project", env: Environment { vars: [] } })
+    assert std.text.show(result).contains("1 of 2 done")
+    let bad = TodoTool.run(value(r#"{"items":[{"text":" ","status":"done"}]}"#), Context { cwd: "/project", env: Environment { vars: [] } })
+    assert std.text.show(bad).contains("every step needs a text")
+}
+
+test "diff and html conversion match the expected shapes" {
+    let patch = unified_diff("a\nb\nc\n", "a\nB\nc\nd\n")
+    assert patch == "@@ -1,3 +1,4 @@\n a\n-b\n+B\n c\n+d"
+    assert line_changes("a\nb\nc\n", "a\nB\nc\nd\n") == (2u64, 1u64)
+    let html = "<html><head><title>Docs</title><style>body{color:red}</style></head><body><script>alert('x')</script><h1>Title</h1><p>Hello <strong>world</strong> &amp; friends.</p><ul><li>One</li><li>Two</li></ul></body></html>"
+    assert html_to_markdown(html) == "Docs\n\n# Title\n\nHello **world** & friends.\n\n- One\n- Two"
+    let cleaned = clean(std.bytes.of_str("\x1b[31mred\x1b[0m\r\nok"))
+    assert cleaned == "red\nok"
+}
+
+test "terminal text keeps the ends and says what it dropped" {
+    let t = TerminalText.new()
+    let a: Vec<u8> = Vec.filled<u8>(TERMINAL_KEEP, 97u8)
+    let b: Vec<u8> = Vec.filled<u8>(2 * TERMINAL_KEEP, 98u8)
+    let c: Vec<u8> = Vec.filled<u8>(TERMINAL_KEEP, 99u8)
+    t.push(a.view_of())
+    t.push(b.view_of())
+    t.push(c.view_of())
+    let kept = t.text()
+    assert kept.starts_with("a")
+    assert kept.ends_with("c")
+    assert kept.contains("[8388608 bytes dropped]")
+}
+
+test "web fetches markdown and parses a search answer" {
+    provide { http.Client.Stub(.empty()), std.sys.MemFs, std.sys.Env.Empty } {
+        let headers = http.ClientHeaders.new()
+        headers.set("Content-Type", "text/html")?
+        let body: Vec<u8> = std.bytes.of_str("<h1>Hi</h1><p>World</p>")
+        http.ClientStubCtrl.add_route(http.StubRoute.ok(http.Method.Get, http.StubMatch.Exact { path: "/page" }, 200, move headers, move body))
+        let tool = WebTool.with_search_url("http://local/mcp")
+        let ctx = mctx()
+        let fetched = WebTool.run(tool.clone(), value(r#"{"action":"fetch","url":"http://local/page"}"#), ctx)
+        let text = tool_text(fetched)
+        assert text.contains("# Hi")
+        assert text.contains("World")
+        let bad = WebTool.run(tool.clone(), value(r#"{"action":"fetch","url":"ftp://x/y"}"#), ctx)
+        assert std.text.show(bad).contains("accepts http:// or https:// URLs only")
+        let answer = search_answer(r#"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"found it"}],"isError":false}}"#)?
+        assert answer == "found it"
+        let outcome: Result<str, ToolError> = try search_answer(r#"{"error":{"message":"no search"}}"#)
+        let err_text = match outcome {
+            .Ok(_) => "",
+            .Err(error) => error.message,
+        }
+        assert err_text.contains("search failed")
+    }
+}
+
+test "shell runs a command in the project and reports its exit code" {
+    provide { std.sys.Host } {
+        let root = "/tmp/ez-tools-shell-test"
+        std.sys.Fs.remove_tree(root)?
+        std.sys.Fs.make_dir_all(root)?
+        defer std.sys.Fs.remove_tree(root) ?? ()
+        let ctx = Context { cwd: root.clone(), env: Environment { vars: [] } }
+        let ok = ShellTool.run(value(r#"{"command":"echo hello"}"#), ctx)
+        let text = std.text.show(ok)
+        assert text.contains("hello")
+        let failed = ShellTool.run(value(r#"{"command":"exit 3"}"#), ctx)
+        assert std.text.show(failed).contains("[exit code 3]")
+        let bad = ShellTool.run(value(r#"{"command":"x","timeout_seconds":0}"#), ctx)
+        assert std.text.show(bad).contains("timeout_seconds must be from 1 to 600")
+        let missing = ShellTool.run(value(r#"{"command":" "}"#), ctx)
+        assert std.text.show(missing).contains("needs a command to run")
+    }
+}
+
+test "git validates revisions and paths" {
+    let good = try { validate_rel_path("a/b.txt")? }
+    assert good.is_ok()
+    let bad = match try { validate_rel_path("../x")? } {
+        .Ok(_) => "",
+        .Err(error) => error.message,
+    }
+    assert bad.contains("cannot leave the project directory")
+    let rev = match try { validate_rev("-x")? } {
+        .Ok(_) => "",
+        .Err(error) => error.message,
+    }
+    assert rev.contains("invalid git revision")
+    let ok_rev = try { validate_rev("HEAD")? }
+    assert ok_rev.is_ok()
+}

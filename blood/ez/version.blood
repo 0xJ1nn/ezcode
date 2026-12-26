@@ -1,0 +1,8 @@
+/// Version metadata for the ez-blood binary.
+namespace ez
+
+/// The package version triple printed by `ez --version`.
+pub const VERSION_TRIPLE: str = "0.1.0-preview.1"
+
+/// The version line's number.
+pub const VERSION: str = VERSION_TRIPLE

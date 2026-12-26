@@ -1,0 +1,83 @@
+/// What the exit codes and messages of the keychain programs mean.
+namespace ez.core
+
+/// Says what to do when the program that talks to the keyring cannot be started.
+pub fn no_secret_tool(account: str, error: std.sys.IoError) -> SecretError {
+    let message = ""
+    if error.kind is std.sys.IoKind.NotFound {
+        message = "secret-tool is missing: install libsecret-tools, or libsecret on Fedora and Arch${or_a_variable(account.clone())}"
+    } else {
+        message = std.text.show(error)
+    }
+    SecretError.Backend { account: account.clone(), message: message.clone() }
+}
+
+/// What a failed secret-tool call means.
+pub fn no_answer(account: str, explained: str) -> Result<Option<str>, SecretError> {
+    if explained.trim().is_empty() {
+        Result.Ok { value: Option.None }
+    } else {
+        Result.Err { error: no_keyring(account.clone()) }
+    }
+}
+
+/// The error for a Linux keyring that cannot be reached.
+pub fn no_keyring(account: str) -> SecretError {
+    SecretError.Backend { account: account.clone(), message: no_keyring_message(account.clone()) }
+}
+
+priv fn no_keyring_message(account: str) -> str {
+    "no keyring is running here${or_a_variable(account.clone())}"
+}
+
+priv fn or_a_variable(account: str) -> str {
+    match env_var_for(key_account(account.clone())) {
+        .Some(name) => "; or set $name in your shell",
+        .None => "",
+    }
+}
+
+/// What a failed security command means. Code 44 is errSecItemNotFound.
+pub fn absent_or_error(account: str, code: Option<i64>, stderr: str) -> Result<(), SecretError> {
+    match code {
+        .Some(found) if found == 44i64 => return Result.Ok { value: () },
+        _ => {}
+    }
+    let trimmed = stderr.trim().clone()
+    let message = if trimmed.is_empty() { "security could not access the keychain" } else { trimmed.clone() }
+    Result.Err { error: SecretError.Backend { account: account.clone(), message: message.clone() } }
+}
+
+/// One word for the security tool, whatever is in it.
+pub fn quoted(word: str) -> str {
+    let out = "\""
+    for c: u32 in word.chars() {
+        if c == 92u32 { out.push("\\\\") }
+        else if c == 34u32 { out.push("\\\"") }
+        else { out.push(std.text.from_scalar(c)) }
+    }
+    out.push("\"")
+    out
+}
+
+/// What a failed secret-tool store means.
+pub fn store_result(account: str, write_failed: bool, output: std.sys.Output) -> Result<(), SecretError> {
+    let success = false
+    match output.status {
+        .Code { code } => if code == 0u8 { success = true },
+        .Signal { .. } | .Unknown => {},
+    }
+    if !success {
+        let explained = output.stderr.trim().clone()
+        if explained.contains("Error spawning command line") || explained.contains("Cannot autolaunch") {
+            return Result.Err { error: no_keyring(account.clone()) }
+        }
+        let base = no_keyring_message(account.clone())
+        let message = if explained.is_empty() { base.clone() } else { "${base}: $explained" }
+        return Result.Err { error: SecretError.Backend { account: account.clone(), message: message.clone() } }
+    }
+    if write_failed {
+        return Result.Err { error: SecretError.Backend { account: account.clone(), message: "cannot write to secret-tool" } }
+    }
+    Result.Ok { value: () }
+}

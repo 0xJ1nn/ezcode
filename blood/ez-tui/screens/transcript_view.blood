@@ -1,0 +1,364 @@
+/// Styled transcript item rendering matching the design board.
+namespace ez.tui.screens
+
+/// Renders transcript items bottom-up inside `area`, returning `(total_lines, view_rows, start_offset)`.
+pub fn draw_transcript(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> (u64, u64, u64) {
+    let ctx: RenderCtx = RenderCtx { w: std.num.max(area.w, 1), timestamps: state.timestamps, tick_ms: state.tick_ms, motion: state.motion }
+    let draw_ctx: ez.tui.styles.DrawCtx = ez.tui.styles.DrawCtx { pal, width: area.w, tick_ms: state.tick_ms, motion: state.motion }
+    let sections: Vec<(Vec<ez.tui.kit.Block>, u64)> = Vec.new()
+    let section_hits: Vec<(u64, u64, str)> = Vec.new()
+    let whole_hits: Vec<(u64, str)> = Vec.new()
+    let acts: Option<u64> = .None
+    let last_end: Option<u64> = last_turn_end(state.view.clone())
+    for idx in 0..state.view.transcript.len() {
+        if idx > 0 { sections.push(([ez.tui.kit.plain([])], 1)) }
+        let section: u64 = sections.len()
+        let item: ez.tui.store.TranscriptItem = state.view.transcript[idx].clone()
+        let blocks: Vec<ez.tui.kit.Block> = Vec.new()
+        render_item(mut blocks, item.clone(), state, ctx, pal, draw_ctx)
+        let height: u64 = 0
+        for b in blocks.view_of() { height += b.clone().height() }
+        match item.clone() {
+            .Thinking { .. } if blocks.len() > 0 => section_hits.push((section, 0, target_u64("think:", idx))),
+            .Reply { .. } => {
+                let code: u64 = 0
+                for bi in 0..blocks.len() {
+                    match blocks[bi] {
+                        .Frame(_) => {
+                            let t: str = "copy:"
+                            t.push_u64(idx)
+                            t.push(":")
+                            t.push_u64(code)
+                            section_hits.push((section, bi, t))
+                            code += 1
+                        },
+                        _ => {},
+                    }
+                }
+            },
+            .Tool { name, arg, failed: false, .. } if name == "edit" || name == "write" => {
+                whole_hits.push((section, target_text("files:open:", arg)))
+            },
+            .Tool { output: .Some(_), .. } => whole_hits.push((section, target_u64("tool:", idx))),
+            .TurnEnd { .. } if is_last(last_end, idx) => acts = .Some(section),
+            _ => {},
+        }
+        sections.push((blocks, height))
+    }
+    let last: Vec<ez.tui.kit.Block> = Vec.new()
+    if state.view.turn_active && state.view.pending_approval is .None {
+        last.push(ez.tui.kit.plain([]))
+        for b in ez.tui.styles.token_run_blocks(state, area.w, draw_ctx) { last.push(b.clone()) }
+    }
+    match state.view.pending_approval {
+        .Some(ask) => {
+            last.push(ez.tui.kit.plain([]))
+            render_approval(mut last, ask, state.view.cwd.clone(), ctx.w, pal)
+        },
+        .None => {},
+    }
+    if sections.len() == 0 && last.len() > 0 { last.truncate(1) }
+    let last_h: u64 = 0
+    for b in last.view_of() { last_h += b.clone().height() }
+    sections.push((last, last_h))
+    let total: u64 = 0
+    for pair in sections.view_of() { total += pair.1 }
+    let view: u64 = area.h
+    let max_off: u64 = total.saturating_sub(view)
+    if state.view.scroll > 0 { state.view.scroll += total.saturating_sub(state.view.lines_drawn) }
+    state.view.lines_drawn = total
+    let found: Vec<u64> = match state.find {
+        .Some(f) => matching_rows(sections.view_of(), f.query.clone()),
+        .None => [],
+    }
+    match state.find.clone() {
+        .Some(f) => go_to_match(mut state, f, found.view_of(), max_off, view),
+        .None => {},
+    }
+    state.view.scroll = std.num.min(state.view.scroll, max_off)
+    let off: u64 = state.view.scroll
+    let start: u64 = max_off.saturating_sub(off)
+    let end: u64 = start + view
+    let row: u64 = 0
+    let row: u64 = row
+    let next_section: u64 = 0
+    for index in 0..sections.len() {
+        let blocks: Vec<ez.tui.kit.Block> = sections[index].0.clone()
+        let height: u64 = sections[index].1
+        if row + height <= start || row >= end { row += height; continue }
+        let first: u64 = std.num.max(row, start)
+        let shown: u64 = std.num.min(row + height, end) - first
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y + (first - start), w: area.w, h: shown }
+        for pair in whole_hits.view_of() {
+            if pair.0 == index { state.add_hit(place, pair.1.clone()) }
+        }
+        let global: u64 = row
+        for bi in 0..blocks.len() {
+            let block: ez.tui.kit.Block = blocks[bi].clone()
+            let bh: u64 = block.clone().height()
+            for hit in section_hits.view_of() {
+                if hit.0 == index && hit.1 == bi && global >= start && global < end {
+                    let y: u64 = area.y + (global - start)
+                    state.add_hit(ez.tui.kit.Rect { x: area.x, y, w: area.w, h: 1 }, hit.2.clone())
+                }
+            }
+            let place_area: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: area.h }
+            draw_block(mut s, block, place_area, global, start, end, ctx, pal)
+            global += bh
+        }
+        if acts is .Some(index) {
+            for word in ["copy", "retry", "fork"] {
+                match find_word(s, place, word) {
+                    .Some(rect) => {
+                        let t: str = "turn:"
+                        t.push(word)
+                        state.add_hit(rect, t)
+                    },
+                    .None => {},
+                }
+            }
+        }
+        row += height
+        next_section += 1
+    }
+    match state.find {
+        .Some(f) => {
+            light_matches(mut s, area, start, found.view_of(), f, pal)
+        },
+        .None => {},
+    }
+    match state.view.pending_approval {
+        .Some(ask) => {
+            let at: u64 = total.saturating_sub(2)
+            if at >= start && at < end {
+                let y: u64 = area.y + (at - start)
+                for span in answer_spans(ask.question.untrusted) {
+                    state.add_hit(ez.tui.kit.Rect { x: area.x + 2 + span.0, y, w: span.1, h: 1 }, target_text("answer:", span.2))
+                }
+            }
+        },
+        .None => {},
+    }
+    (total, view, start)
+}
+
+priv fn is_last(last: Option<u64>, idx: u64) -> bool {
+    match last { .Some(v) => v == idx, .None => false }
+}
+
+priv fn target_u64(prefix: str, n: u64) -> str {
+    let out: str = prefix.clone()
+    out.push_u64(n)
+    out
+}
+
+priv fn target_text(prefix: str, tail: str) -> str {
+    let out: str = prefix.clone()
+    out.push(tail)
+    out
+}
+
+priv fn last_turn_end(v: ez.tui.store.SessionView) -> Option<u64> {
+    if v.is_busy() { return .None }
+    let idx: u64 = v.transcript.len()
+    while idx > 0 {
+        idx -= 1
+        match v.transcript[idx] { .TurnEnd { .. } => return .Some(idx), _ => {} }
+    }
+    .None
+}
+
+priv fn go_to_match(mut state: ez.tui.store.AppState, fin: ez.tui.store.Find, found: [u64], max_off: u64, view: u64) {
+    let f: ez.tui.store.Find = fin.clone()
+    f.count = found.len()
+    if found.len() == 0 {
+        f.at = .None
+        state.find = .Some(f)
+        return
+    }
+    let end: u64 = max_off.saturating_sub(state.view.scroll) + view
+    let nearest: u64 = 0
+    for i in 0..found.len() { if found[i] < end { nearest = i } }
+    let at: u64 = match f.at { .Some(a) => std.num.min(a, found.len() - 1), .None => nearest }
+    f.at = .Some(at)
+    if f.follow {
+        f.follow = false
+        let top: u64 = found[at].saturating_sub(view / 3)
+        state.view.scroll = max_off.saturating_sub(top)
+    }
+    state.find = .Some(f)
+}
+
+priv fn matching_rows(sections: [(Vec<ez.tui.kit.Block>, u64)], query: str) -> Vec<u64> {
+    let needle: str = ez.models.lower_ascii(query)
+    let out: Vec<u64> = Vec.new()
+    if needle.is_empty() { return out }
+    let row: u64 = 0
+    let row: u64 = row
+    for sec in sections {
+        for block in sec.0.view_of() {
+            for line in block_texts(block.clone()) {
+                let lower: str = ez.models.lower_ascii(line)
+                let count: u64 = count_occurrences(lower, needle)
+                for _ in 0..count { out.push(row) }
+                row += 1
+            }
+        }
+    }
+    out
+}
+
+priv fn count_occurrences(text: str, needle: str) -> u64 {
+    let count: u64 = 0
+    let from: u64 = 0
+    while from < text.len() {
+        let found: Option<u64> = try { Option.Some(std.text.find_from(text, needle, from)?) } catch { std.NotFound { .. } => Option.None }
+        match found {
+            .Some(at) => {
+                count += 1
+                from = at + std.num.max(needle.len(), 1)
+            },
+            .None => break,
+        }
+    }
+    count
+}
+
+priv fn block_texts(block: ez.tui.kit.Block) -> Vec<str> {
+    match block {
+        .Line(line) => [ez.tui.kit.segs_text(line.segs.view_of())],
+        .Rule(rule) => {
+            let t: str = ez.tui.kit.segs_text(rule.left.view_of())
+            t.push(" ")
+            t.push(ez.tui.kit.segs_text(rule.right.view_of()))
+            [t]
+        },
+        .Frame(frame) => {
+            let out: Vec<str> = Vec.new()
+            let title: str = ez.tui.kit.segs_text(frame.title.view_of())
+            title.push(" ")
+            title.push(ez.tui.kit.segs_text(frame.right.view_of()))
+            out.push(title)
+            for row in frame.rows.view_of() { out.push(ez.tui.kit.segs_text(row.segs.view_of())) }
+            out.push("")
+            out
+        },
+    }
+}
+
+priv fn light_matches(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, start: u64, rows: [u64], f: ez.tui.store.Find, pal: ez.tui.theme.Palette) {
+    let query: Vec<u32> = Vec.new()
+    for ch: u32 in ez.models.lower_ascii(f.query).chars() { query.push(ch) }
+    if query.len() == 0 { return }
+    for y in 0..area.h {
+        let row: u64 = start + y
+        for nth in 0..rows.len() {
+            if rows[nth] != row { continue }
+            let style: ez.tui.kit.Txt = if f.at is .Some(nth) { pal.acc_rev() } else { pal.ink_rev() }
+            let x: u64 = area.x
+            while x + query.len() <= area.x + area.w {
+                if holds(s, x, area.y + y, query.view_of()) {
+                    for cx in x..x + query.len() {
+                        let at: u64 = (area.y + y) * s.w + cx
+                        let cell: ez.tui.kit.Cell = s.cells[at]
+                        s.cells[at] = ez.tui.kit.Cell { fg: style.fg, bg: style.bg, attr: style.attr | ui.tokens.ATTR_BOLD, ..cell }
+                    }
+                    x += query.len()
+                } else { x += 1 }
+            }
+        }
+    }
+}
+
+priv fn holds(s: ez.tui.kit.Surface, x: u64, y: u64, query: [u32]) -> bool {
+    if y >= s.h { return false }
+    for i in 0..query.len() {
+        let cx: u64 = x + i
+        if cx >= s.w { return false }
+        let ch: u32 = s.cells[y * s.w + cx].ch
+        let lower: u32 = if ch >= 'A' && ch <= 'Z' { ch + 32 } else { ch }
+        if lower != query[i] { return false }
+    }
+    true
+}
+
+priv fn find_word(s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, word: str) -> Option<ez.tui.kit.Rect> {
+    let letters: Vec<u32> = Vec.new()
+    for ch: u32 in word.chars() { letters.push(ch) }
+    if letters.len() > area.w { return .None }
+    let last: u64 = area.x + area.w - letters.len()
+    let y: u64 = area.y + area.h
+    while y > area.y {
+        y -= 1
+        let x: u64 = last + 1
+        while x > area.x {
+            x -= 1
+            let ok: bool = true
+            for i in 0..letters.len() {
+                let at: u64 = y * s.w + x + i
+                if at >= s.cells.len() || s.cells[at].ch != letters[i] { ok = false; break }
+            }
+            if ok { return .Some(ez.tui.kit.Rect { x, y, w: letters.len(), h: 1 }) }
+        }
+    }
+    .None
+}
+
+priv fn draw_block(mut s: ez.tui.kit.Surface, block: ez.tui.kit.Block, area: ez.tui.kit.Rect, row: u64, start: u64, end: u64, ctx: RenderCtx, pal: ez.tui.theme.Palette) {
+    let in_sight: bool = row >= start && row < end
+    match block {
+        .Line(line) if in_sight => {
+            let y: u64 = area.y + (row - start)
+            draw_plain_line(mut s, area, y, line, pal)
+        },
+        .Rule(rule) if in_sight => {
+            let y: u64 = area.y + (row - start)
+            draw_rule(mut s, area, y, rule, pal)
+        },
+        .Line(_) | .Rule(_) => {},
+        .Frame(frame) => {
+            let y: i64 = area.y.to_i64() + row.to_i64() - start.to_i64()
+            let spec: ez.tui.kit.FrameSpec = ez.tui.kit.FrameSpec {
+                edge: frame.edge, fill: frame.fill, title: frame.title, right: frame.right,
+                rows: frame.rows, sweep: frame.sweep,
+            }
+            ez.tui.kit.draw_frame(mut s, area.x, y, area.w, spec, area, pal, ctx.tick_ms, ctx.motion)
+        },
+    }
+}
+
+priv fn draw_rule(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, y: u64, rule: ez.tui.kit.RuleLine, pal: ez.tui.theme.Palette) {
+    let left_len: u64 = ez.tui.kit.seg_len(rule.left.view_of())
+    let right_len: u64 = ez.tui.kit.seg_len(rule.right.view_of())
+    let reserved: u64 = (if rule.left.len() == 0 { 0 } else { left_len + 4 }) + (if rule.right.len() == 0 { 0 } else { right_len + 4 })
+    let n: u64 = area.w.saturating_sub(reserved)
+    let cx: u64 = area.x
+    let cx: u64 = if rule.left.len() > 0 {
+        let cx: u64 = ez.tui.kit.put_str(mut s, cx, y, area.w, "── ", pal.rule())
+        let cx: u64 = ez.tui.kit.put_segs(mut s, cx, y, area.w, rule.left)
+        ez.tui.kit.put_str(mut s, cx, y, area.w, " ", pal.rule())
+    } else { cx }
+    let rule_style: ez.tui.kit.Txt = pal.rule()
+    let cx: u64 = ez.tui.kit.put_str(mut s, cx, y, area.w, "─".repeat(n), rule_style)
+    if rule.right.len() > 0 {
+        let cx: u64 = ez.tui.kit.put_str(mut s, cx, y, area.w, " ", rule_style)
+        let cx: u64 = ez.tui.kit.put_segs(mut s, cx, y, area.w, rule.right)
+        let _ = ez.tui.kit.put_str(mut s, cx, y, area.w, " ──", rule_style)
+    }
+}
+
+priv fn draw_plain_line(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, y: u64, line: ez.tui.kit.Line, pal: ez.tui.theme.Palette) {
+    let pad: u64 = std.num.min(line.pad, area.w / 2)
+    let width: u64 = area.w.saturating_sub(pad * 2)
+    match line.bg {
+        .Some(color) => {
+            if pal.look != .Term16 {
+                let from: u64 = std.num.min(line.from, area.w)
+                let surface: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x + from, y, w: area.w.saturating_sub(from), h: 1 }
+                ez.tui.kit.tint_rect(mut s, surface, color)
+            }
+        },
+        .None => {},
+    }
+    let _ = ez.tui.kit.put_segs(mut s, area.x + pad, y, width, line.segs)
+}

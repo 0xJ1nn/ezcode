@@ -1,0 +1,120 @@
+/// Golden frame comparisons for the torus loader.
+namespace ez.motion.tests
+
+test "torus loader matches exported frame at t=0" {
+    let plain: Vec<str> = [
+        "                                ",
+        "           %#####*              ",
+        "        %%#*+++++****+          ",
+        "      @%%#+=-::-=+*****+        ",
+        "     %@%#*+-:::.:=+*###*+       ",
+        "     %%%%#+-     :=*#%%#*=      ",
+        "     ##%%##*=      +%@%#*=:     ",
+        "      *#####***     @%#*+-:     ",
+        "       +**************+=-::     ",
+        "        -=+++++++++===-:::      ",
+        "          ::------:::..:        ",
+        "              -::::::           ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "           IIIIIII              ",
+        "        IIIIIIIIIIIIII          ",
+        "      IIIIIIDDDDIIIIIIII        ",
+        "     IIIIIIDDDDDDIIIIIIII       ",
+        "     IIIIIID     DIIIIIIII      ",
+        "     IIIIIIII      IIIIIIID     ",
+        "      IIIIIIIII     IIIIIDD     ",
+        "       IIIIIIIIIIIIIIIIIDDD     ",
+        "        DIIIIIIIIIIIIIDDDD      ",
+        "          DDDDDDDDDDDDDD        ",
+        "              DDDDDDD           ",
+        "                                ",
+    ]
+    let found = ez.motion.find("torus")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(0, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "torus loader matches exported frame at t=250" {
+    let plain: Vec<str> = [
+        "                                ",
+        "          %##****               ",
+        "       @%%#*+====++++           ",
+        "      @@%#*=::.:-=++*+=         ",
+        "      %%%#*=:::.:=+****+        ",
+        "      %%%#*+-   :-+*###*=       ",
+        "      #####*+=    +#%%%#+-      ",
+        "       **##***++   %@%#*+-      ",
+        "        ++***++++++***+=-:      ",
+        "         -===========--:::      ",
+        "           -::::::::...:-       ",
+        "               :::::::          ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "          IIIIIII               ",
+        "       IIIIIIIIIIIIII           ",
+        "      IIIIIIDDDDDIIIIII         ",
+        "      IIIIIIDDDDDIIIIIII        ",
+        "      IIIIIID   DDIIIIIII       ",
+        "      IIIIIIII    IIIIIIID      ",
+        "       IIIIIIIII   IIIIIID      ",
+        "        IIIIIIIIIIIIIIIIDD      ",
+        "         DIIIIIIIIIIIDDDDD      ",
+        "           DDDDDDDDDDDDDD       ",
+        "               DDDDDDD          ",
+        "                                ",
+    ]
+    let found = ez.motion.find("torus")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(250, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "torus loader matches exported frame at t=1000" {
+    let plain: Vec<str> = [
+        "                                ",
+        "         @%%*+=                 ",
+        "        %@%%#+-::               ",
+        "        %%%%#*=:::-             ",
+        "        *#%%#*+=:---            ",
+        "         *###**+-=++=           ",
+        "          *****+=-#**=          ",
+        "           +++++=---#*=         ",
+        "            =====--::=+-        ",
+        "             ----:::.:::        ",
+        "               ::....:::        ",
+        "                 :::::-         ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "         IIIIII                 ",
+        "        IIIIIIDDD               ",
+        "        IIIIIIIDDDD             ",
+        "        IIIIIIIIDDDD            ",
+        "         IIIIIIIDIIII           ",
+        "          IIIIIIIDIIII          ",
+        "           IIIIIIDDDIII         ",
+        "            IIIIIDDDDIID        ",
+        "             DDDDDDDDDDD        ",
+        "               DDDDDDDDD        ",
+        "                 DDDDDD         ",
+        "                                ",
+    ]
+    let found = ez.motion.find("torus")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(1000, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+

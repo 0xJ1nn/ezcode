@@ -1,0 +1,15 @@
+/// Looking for text in the session.
+namespace ez.tui.store
+
+/// The open search.
+@derive(std.Eq, std.Show)
+pub struct Find {
+    /// What is looked for.
+    pub query: str = ""
+    /// The match gone to, in the order of the transcript.
+    pub at: Option<u64> = .None
+    /// How many there are, from the last frame.
+    pub count: u64 = 0
+    /// Whether the next frame brings the match into sight.
+    pub follow: bool = false
+}

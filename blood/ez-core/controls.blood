@@ -1,0 +1,124 @@
+/// What can change while a turn runs: the permission rules, and notes for the model.
+namespace ez.core
+
+priv struct ControlsState {
+    pub rules: PermissionRules
+    pub always: Vec<(str, str)> = []
+    pub notes: Vec<str> = []
+    pub step_cancelled: bool = false
+    pub effort: ez.models.Effort
+}
+
+/// A handle on a session that keeps working while the session is busy with a turn.
+pub struct Controls {
+    inner: std.sync.Shared<std.sync.Mutex<ControlsState>>
+}
+
+/// Starts from the rules and the effort in the config.
+pub fn Controls.new(rules: PermissionRules, effort: ez.models.Effort) -> Controls {
+    Controls { inner: std.sync.Shared.new_mutex<ControlsState>(ControlsState { rules: rules.clone(), effort }) }
+}
+
+/// Another handle sharing the same controls.
+pub fn Controls.share(controls: Controls) -> Controls {
+    Controls { inner: controls.inner.share() }
+}
+
+/// Releases this handle.
+pub fn Controls.close(move controls: Controls) {
+    let Controls { inner } = move controls
+    std.sync.Shared.release_mutex<ControlsState>(move inner)
+}
+
+/// The rules the next tool call is checked against.
+pub fn Controls.rules(controls: Controls) -> PermissionRules {
+    std.sync.Shared.with_mutex<ControlsState, PermissionRules>(controls.inner, |mut state: ControlsState| {
+        state.rules.clone()
+    })
+}
+
+/// Changes the permission mode, from the next tool call on.
+pub fn Controls.set_mode(controls: Controls, mode: PermissionMode) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.rules.mode = mode
+    })
+}
+
+/// Turns the sandbox for commands on or off.
+pub fn Controls.set_sandbox(controls: Controls, on: bool) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.rules.sandbox = on
+    })
+}
+
+/// How hard the model is asked to think.
+pub fn Controls.effort(controls: Controls) -> ez.models.Effort {
+    std.sync.Shared.with_mutex<ControlsState, ez.models.Effort>(controls.inner, |mut state: ControlsState| state.effort)
+}
+
+/// Changes how hard the model thinks, from its next step on.
+pub fn Controls.set_effort(controls: Controls, effort: ez.models.Effort) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.effort = effort
+    })
+}
+
+/// Allows exactly what a question asked, until the next message from the user.
+pub fn Controls.always_allow(controls: Controls, question: Question) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        let key = (question.verb.clone(), question.target.clone())
+        if !state.always.contains(key.clone()) { state.always.push(key) }
+    })
+}
+
+/// Ends every "always": it was given for the task at hand.
+pub fn Controls.forget_always(controls: Controls) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.always.clear()
+    })
+}
+
+/// Whether the user already said "always" to exactly this.
+pub fn Controls.always_allows(controls: Controls, question: Question) -> bool {
+    if question.untrusted { return false }
+    std.sync.Shared.with_mutex<ControlsState, bool>(controls.inner, |mut state: ControlsState| {
+        let key = (question.verb.clone(), question.target.clone())
+        state.always.contains(key)
+    })
+}
+
+/// Leaves a note the model reads before its next step in this turn.
+pub fn Controls.steer(controls: Controls, text: str) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.notes.push(text.clone())
+    })
+}
+
+/// Leaves a note and stops the step the turn is in.
+pub fn Controls.steer_now(controls: Controls, text: str) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.notes.push(text.clone())
+        state.step_cancelled = true
+    })
+}
+
+/// Takes the notes no step has read.
+pub fn Controls.take_notes(controls: Controls) -> Vec<str> {
+    std.sync.Shared.with_mutex<ControlsState, Vec<str>>(controls.inner, |mut state: ControlsState| {
+        let out = state.notes.clone()
+        state.notes.clear()
+        out
+    })
+}
+
+/// Starts a step, which ends with the turn or when a note cannot wait.
+pub fn Controls.begin_step(controls: Controls) {
+    std.sync.Shared.with_mutex<ControlsState, ()>(controls.inner, |mut state: ControlsState| {
+        state.step_cancelled = false
+    })
+}
+
+/// Whether the current step was stopped by a note.
+pub fn Controls.step_cancelled(controls: Controls) -> bool {
+    std.sync.Shared.with_mutex<ControlsState, bool>(controls.inner, |mut state: ControlsState| state.step_cancelled)
+}

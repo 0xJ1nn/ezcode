@@ -1,0 +1,98 @@
+/// Shared server-sent events framing for streaming model adapters.
+namespace ez.models
+
+/// One decoded SSE event containing its optional event name and joined data lines.
+@derive(std.Eq)
+pub struct SseEvent {
+    /// Value of the event field when present.
+    pub event: Option<str> = Option.None
+    /// Joined data payload lines.
+    pub data: str
+}
+
+/// Incremental SSE line parser handling CRLF, LF, multi-line data and comments.
+pub struct SseParser {
+    buffer: Vec<u8> = []
+    event: Option<str> = Option.None
+    data: str = ""
+}
+
+/// Creates an empty parser.
+pub fn SseParser.new() -> SseParser { SseParser {} }
+
+/// Feeds bytes from the HTTP response body and returns every completed SSE event.
+pub fn SseParser.push(mut p: SseParser, bytes: [u8]) -> Vec<SseEvent> {
+    p.buffer.push_bytes(bytes)
+    let out: Vec<SseEvent> = Vec.new()
+    while true {
+        let newline: Option<u64> = Option.None
+        for i in 0..p.buffer.len() {
+            if p.buffer[i] == 10u8 { newline = Option.Some(i); break }
+        }
+        match newline {
+            .Some(at) => {
+                let line_bytes = p.buffer.view_of()[0..at]
+                let text = std.text.from_utf8_lossy(line_bytes)
+                let text = if text.ends_with("\r") { text[0..text.len() - 1].clone() } else { text }
+                let rest = p.buffer.view_of()[at + 1..p.buffer.len()]
+                let next: Vec<u8> = Vec.with_capacity(rest.len())
+                next.push_bytes(rest)
+                p.buffer = next
+                match feed_line(mut p, text) {
+                    .Some(event) => out.push(event),
+                    .None => {}
+                }
+            },
+            .None => break,
+        }
+    }
+    out
+}
+
+/// Flushes any trailing buffered event at end of stream.
+pub fn SseParser.flush(mut p: SseParser) -> Option<SseEvent> {
+    if p.buffer.len() > 0 {
+        let tail = std.text.from_utf8_lossy(p.buffer.view_of())
+        let tail = if tail.ends_with("\r") { tail[0..tail.len() - 1].clone() } else { tail }
+        p.buffer.clear()
+        match feed_line(mut p, tail) {
+            .Some(event) => return Option.Some(event),
+            .None => {}
+        }
+    }
+    take_pending(mut p)
+}
+
+priv fn feed_line(mut p: SseParser, line: str) -> Option<SseEvent> {
+    if line.is_empty() { return take_pending(mut p) }
+    if line.starts_with(":") { return Option.None }
+    let event_rest: Option<str> = try { Option.Some(std.text.strip_prefix(line.clone(), "event:")?) } catch { std.NotFound { .. } => Option.None }
+    match event_rest {
+        .Some(rest) => {
+            p.event = Option.Some(try { std.text.strip_prefix(rest.clone(), " ")? } catch { std.NotFound { .. } => rest.clone() })
+            return Option.None
+        },
+        .None => {}
+    }
+    let data_rest: Option<str> = try { Option.Some(std.text.strip_prefix(line.clone(), "data:")?) } catch { std.NotFound { .. } => Option.None }
+    match data_rest {
+        .Some(rest) => {
+            let value = try { std.text.strip_prefix(rest.clone(), " ")? } catch { std.NotFound { .. } => rest.clone() }
+            if !p.data.is_empty() { p.data.push("\n") }
+            p.data.push(value)
+        },
+        .None => {}
+    }
+    Option.None
+}
+
+priv fn take_pending(mut p: SseParser) -> Option<SseEvent> {
+    if p.data.is_empty() {
+        p.event = Option.None
+        return Option.None
+    }
+    let event = SseEvent { event: p.event.clone(), data: p.data.clone() }
+    p.event = Option.None
+    p.data = ""
+    Option.Some(event)
+}

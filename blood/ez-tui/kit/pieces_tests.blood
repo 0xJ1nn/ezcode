@@ -1,0 +1,13 @@
+/// Tests for column spreading in `ez.tui.kit`.
+namespace ez.tui.tests
+
+test "values become columns with gaps and the newest ones win" {
+    let first = ez.tui.kit.spread([0.5, 1.0], 8)
+    assert first == [0.5, 0.5, 0.5, 0.0, 1.0, 1.0, 1.0, 0.0]
+    assert ez.tui.kit.spread([], 4).len() == 4
+    let many: Vec<f32> = []
+    for i in 0..100u64 { many.push(i.to_f32()) }
+    let shown = ez.tui.kit.spread(many, 10)
+    assert shown.len() == 10
+    assert shown[8] == 99.0
+}

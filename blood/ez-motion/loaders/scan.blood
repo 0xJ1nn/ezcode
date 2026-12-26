@@ -1,0 +1,16 @@
+/// The scan sphere 3D loader with a moving accent band.
+namespace ez.motion.loaders.scan
+
+/// Renders the scan sphere frame at `t_ms` for the given cell size.
+pub fn frame(t_ms: u64, width: u16, height: u16) -> ez.motion.Frame {
+    ez.motion.sdf.render_d3(t_ms, width, height, ez.motion.sdf.ViewParams {
+        ax: 0.3,
+        ..ez.motion.sdf.VIEW_DEFAULT
+    }, scan_field)
+}
+
+priv fn scan_field(x: f64, y: f64, z: f64, t: f64) -> (f64, u8) {
+    let band: bool = (y - (t / 700.0).sin() * 0.75).abs() < 0.09
+    let flag: u8 = if band { 1 } else { 0 }
+    (ez.motion.sdf.sd_sphere(x, y, z, 0.72), flag)
+}

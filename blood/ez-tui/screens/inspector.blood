@@ -1,0 +1,211 @@
+/// The right panel: what is happening now.
+namespace ez.tui.screens
+
+priv const GRAPH: u64 = 4
+
+/// Draws the panes from the top while they fit.
+pub fn draw_inspector(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let area: ez.tui.kit.Rect = area
+    let taken: u64 = draw_now(mut s, area, mut state, pal)
+    area = ez.tui.kit.Rect { x: area.x, y: area.y + taken, w: area.w, h: area.h.saturating_sub(taken) }
+    let taken: u64 = draw_todo(mut s, area, mut state, pal)
+    area = ez.tui.kit.Rect { x: area.x, y: area.y + taken, w: area.w, h: area.h.saturating_sub(taken) }
+    let _ = draw_inspector_files(mut s, area, mut state, pal)
+}
+
+priv fn draw_now(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> u64 {
+    let (word, hue): (str, ez.tui.theme.Hue) = match state.view.member_state {
+        .Idle => ("ready", .Line), .Thinking => ("thinking", .Vio),
+        .Tool => ("working", .Ok), .NeedsYou => ("needs you", .Acc),
+    }
+    let active: bool = state.view.is_busy()
+    let word_style: ez.tui.kit.Txt = if active { pal.fg(pal.hue_color(hue)).bold() } else { pal.dim() }
+    let width: u64 = area.w.saturating_sub(4)
+    let turns: Vec<ez.tui.kit.Seg> = match state.view.turns() {
+        0 => [],
+        n => {
+            let text: str = ""
+            text.push_u64(n)
+            [ez.tui.kit.sg("turn ", pal.dim()), ez.tui.kit.sg(text, pal.ink())]
+        },
+    }
+    let rows: Vec<Vec<ez.tui.kit.Seg>> = Vec.new()
+    if active {
+        match running_step(state) {
+            .Some(step) => rows.push([ez.tui.kit.sg(ez.tui.kit.clip(step, width), pal.text())]),
+            .None => {},
+        }
+        let speed: Vec<ez.tui.kit.Seg> = match state.view.speed.tokens_per_second(state.tick_ms) {
+            .Some(sp) => {
+                let text: str = "~"
+                text.push_u64(sp.to_u64())
+                [ez.tui.kit.sg(text, pal.ink_bold()), ez.tui.kit.sg(" tok/s", pal.dim())]
+            },
+            .None => [],
+        }
+        rows.push(ez.tui.kit.lr(speed, turns, width, pal))
+    } else {
+        let failed: bool = match state.view.transcript.len() {
+            0 => false,
+            n => match state.view.transcript[n - 1] { .Error { .. } => true, _ => false },
+        }
+        let (label, style): (str, ez.tui.kit.Txt) = if failed { ("error", pal.err()) } else { ("your turn", pal.dim()) }
+        rows.push(ez.tui.kit.lr([ez.tui.kit.sg("· ", pal.line()), ez.tui.kit.sg(label, style)], turns, width, pal))
+    }
+    let graph: u64 = if active && !state.view.needs_you() && is_roomy(area, pal) { GRAPH } else { 0 }
+    let height: u64 = rows.len() + 2 + graph
+    if height > area.h { return 0 }
+    let pane: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: height }
+    let moving: bool = active && !state.view.needs_you()
+    let words: Vec<ez.tui.kit.Seg> = if moving {
+        ez.tui.kit.shim(word, state.tick_ms, state.motion, word_style, pal)
+    } else { [ez.tui.kit.sg(word, word_style)] }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("now", pal.dim()), ez.tui.kit.sg(" ", pal.line())]
+    let title: Vec<ez.tui.kit.Seg> = title
+    for item in move words { title.push(item) }
+    let depth: ez.tui.kit.Depth = if active { .Alive } else { .Flat }
+    let light: ez.tui.theme.Hue = if active { hue } else { .Acc }
+    let pane_ui: ez.tui.kit.Pane = ez.tui.kit.Pane.new(light, title).depth(depth)
+    let inner: ez.tui.kit.Rect = pane_ui.draw(mut s, pane, pal)
+    for i in 0..rows.len() {
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), rows[i].clone())
+    }
+    if graph > 0 {
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y + inner.h - graph, w: inner.w.saturating_sub(2), h: graph }
+        let values: Vec<f32> = state.view.speed.graph(state.tick_ms, place.w)
+        ez.tui.kit.columns(mut s, place, values, [hue, .Vio, .Rose], pal)
+    }
+    height
+}
+
+priv fn draw_todo(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> u64 {
+    let steps: Vec<ez.tui.store.TodoItem> = state.view.todo.clone()
+    if steps.len() == 0 || area.h < 3 { return 0 }
+    let done: u64 = 0
+    for step in steps.view_of() { if step.status is .Done { done += 1 } }
+    let count: str = ""
+    count.push_u64(done)
+    count.push(" of ")
+    count.push_u64(steps.len())
+    let room: u64 = std.num.min(area.h.saturating_sub(2), steps.len())
+    let at: u64 = find_open_step(steps.view_of())
+    let first: u64 = std.num.min(at.saturating_sub(room / 2), steps.len() - room)
+    let pane: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: room + 2 }
+    let counted: ez.tui.kit.Txt = if pal.is_lit() { pal.vio().bold() } else { pal.dim() }
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(count, counted)]
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("todo", pal.ink_bold())]
+    let pane_ui: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Vio, title).right(right)
+    let inner: ez.tui.kit.Rect = pane_ui.draw(mut s, pane, pal)
+    let spin: str = ez.tui.kit.spin_glyph(state.motion, state.tick_ms)
+    let busy: bool = state.view.is_busy()
+    for i in 0..room {
+        let step: ez.tui.store.TodoItem = steps[first + i].clone()
+        let (mark, hue, text): (str, ez.tui.kit.Txt, ez.tui.kit.Txt) = match step.status {
+            .Done => ("✓", pal.ok(), pal.dim()),
+            .InProgress => if busy { (spin.clone(), pal.acc(), pal.ink_bold()) } else { ("·", pal.acc(), pal.ink()) },
+            .Pending => ("○", pal.line(), pal.text()),
+        }
+        let label: str = ez.tui.kit.clip(step.text, inner.w.saturating_sub(4))
+        let row: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(mark, hue), ez.tui.kit.sg(" ", text), ez.tui.kit.sg(label, text)]
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), row)
+    }
+    pane.h
+}
+
+priv fn find_open_step(steps: [ez.tui.store.TodoItem]) -> u64 {
+    for i in 0..steps.len() { if steps[i].status != .Done { return i } }
+    steps.len()
+}
+
+priv fn draw_inspector_files(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) -> u64 {
+    let files: Vec<ez.protocol.ChangedFile> = state.view.files.clone()
+    if files.len() == 0 || area.h < 3 { return 0 }
+    let room: u64 = area.h.saturating_sub(2)
+    let shown: u64 = if files.len() > room { room.saturating_sub(1) } else { files.len() }
+    let hidden: u64 = files.len() - shown
+    let height: u64 = shown + (if hidden > 0 { 1 } else { 0 }) + 2
+    let pane: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: height }
+    let link: ez.tui.kit.Txt = pal.dim().underline()
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("diff", link), ez.tui.kit.sg("  ", pal.text()), ez.tui.kit.sg("commit", link)]
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("files", pal.ink_bold())]
+    let pane_ui: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Warn, title).right(right)
+    let inner: ez.tui.kit.Rect = pane_ui.draw(mut s, pane, pal)
+    let end: u64 = pane.x + pane.w.saturating_sub(3)
+    state.add_hit(ez.tui.kit.Rect { x: end.saturating_sub(6), y: pane.y, w: 6, h: 1 }, "files:commit")
+    state.add_hit(ez.tui.kit.Rect { x: end.saturating_sub(12), y: pane.y, w: 4, h: 1 }, "files:diff")
+    for i in 0..shown {
+        let file: ez.protocol.ChangedFile = files[i].clone()
+        let (letter, hue): (str, ez.tui.kit.Txt) = match file.kind {
+            .Added => ("A ", pal.ok()), .Modified => ("M ", pal.warn()), .Deleted => ("D ", pal.err()),
+        }
+        let counts: Vec<ez.tui.kit.Seg> = inspector_counts(file.clone(), pal)
+        let width: u64 = inner.w.saturating_sub(2)
+        let used: u64 = ez.tui.kit.seg_len(counts.view_of())
+        let name: str = path_end(file.path.clone(), width.saturating_sub(used + 3))
+        let row: Vec<ez.tui.kit.Seg> = ez.tui.kit.lr([ez.tui.kit.sg(letter, hue), ez.tui.kit.sg(name, pal.cyan())], counts, width, pal)
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.y + i, inner.w.saturating_sub(2), row)
+        let target: str = "files:open:"
+        target.push(file.path.clone())
+        state.add_hit(ez.tui.kit.Rect { x: inner.x, y: inner.y + i, w: inner.w, h: 1 }, target)
+    }
+    if hidden > 0 {
+        let more: str = "and "
+        more.push_u64(hidden)
+        more.push(" more")
+        let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, inner.bottom() - 1, inner.w, [ez.tui.kit.sg(more, pal.dim())])
+    }
+    pane.h
+}
+
+priv fn inspector_counts(file: ez.protocol.ChangedFile, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let added: str = if file.added > 0 {
+        let t: str = "+"
+        t.push_u64(file.added)
+        t
+    } else { "" }
+    let removed: str = if file.removed > 0 {
+        let t: str = " −"
+        t.push_u64(file.removed)
+        t
+    } else { "" }
+    [ez.tui.kit.sg(added, pal.ok()), ez.tui.kit.sg(removed, pal.err())]
+}
+
+priv fn is_roomy(area: ez.tui.kit.Rect, pal: ez.tui.theme.Palette) -> bool {
+    pal.is_lit() && area.h > 24
+}
+
+priv fn running_step(state: ez.tui.store.AppState) -> Option<str> {
+    let i: u64 = state.view.transcript.len()
+    while i > 0 {
+        i -= 1
+        match state.view.transcript[i].clone() {
+            .Tool { arg, output: .None, .. } => return .Some(arg),
+            _ => {},
+        }
+    }
+    .None
+}
+
+/// The end of a path says more than its start.
+pub fn path_end(path: str, room: u64) -> str {
+    let letters: Vec<u32> = Vec.new()
+    for ch: u32 in path.chars() { letters.push(ch) }
+    if letters.len() <= room { return path.clone() }
+    let start: u64 = letters.len() - room.saturating_sub(1)
+    let tail: str = ""
+    for i in start..letters.len() { tail.push_scalar(letters[i]) }
+    let cut: Option<u64> = try { .Some(std.text.find(tail.clone(), "/")?) } catch { std.NotFound { .. } => .None }
+    match cut {
+        .Some(at) => {
+            let out: str = "…"
+            out.push(tail[at..tail.len()].clone())
+            out
+        },
+        .None => {
+            let out: str = "…"
+            out.push(tail)
+            out
+        },
+    }
+}

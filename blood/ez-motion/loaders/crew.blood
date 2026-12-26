@@ -1,0 +1,18 @@
+/// The crew 3D loader showing three spheres with one highlighted.
+namespace ez.motion.loaders.crew
+
+/// Renders the crew spheres frame at `t_ms` for the given cell size.
+pub fn frame(t_ms: u64, width: u16, height: u16) -> ez.motion.Frame {
+    ez.motion.sdf.render_d3(t_ms, width, height, ez.motion.sdf.ViewParams {
+        ax: 0.25,
+        ..ez.motion.sdf.VIEW_DEFAULT
+    }, crew_field)
+}
+
+priv fn crew_field(x: f64, y: f64, z: f64, _t: f64) -> (f64, u8) {
+    let a: f64 = ez.motion.sdf.sd_sphere(x, y - 0.42, z, 0.3)
+    let b: f64 = ez.motion.sdf.sd_sphere(x + 0.46, y + 0.36, z, 0.3)
+    let c: f64 = ez.motion.sdf.sd_sphere(x - 0.46, y + 0.36, z, 0.3)
+    let m: f64 = a.min(c)
+    if b < m { (b, 1) } else { (m, 0) }
+}

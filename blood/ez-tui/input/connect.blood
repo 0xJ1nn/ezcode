@@ -1,0 +1,234 @@
+/// The connect form: name, address and key, one field after the other.
+namespace ez.tui.input
+
+/// Opens the form of the row picked on the login screen.
+pub fn open_login_selected(mut state: ez.tui.store.AppState) {
+    let rows: Vec<ez.tui.store.ProviderRow> = state.provider_rows(.Login)
+    if rows.len() == 0 { return }
+    state.selected = std.num.min(state.selected, rows.len() - 1)
+    match rows[state.selected].clone() {
+        .Later => {},
+        .NewServer => state.open_new_server(),
+        .Provider(name) => {
+            if state.takes_no_key(name.clone()) {
+                let word: str = ez.tui.store.provider_label(name.clone())
+                word.push(" runs locally")
+                state.toast = .Some((word, .Some("no key needed"), false))
+            } else {
+                state.open_provider_form(name)
+            }
+        },
+    }
+}
+
+/// Takes what is picked in the Provider step of setup.
+pub fn advance_provider(mut state: ez.tui.store.AppState) {
+    if state.connect is .Some(_) { submit_field(mut state); return }
+    let rows: Vec<ez.tui.store.ProviderRow> = state.provider_rows(.Setup)
+    if rows.len() == 0 { return }
+    state.selected = std.num.min(state.selected, rows.len() - 1)
+    match rows[state.selected].clone() {
+        .Later => open_setup_step(mut state, 1),
+        .NewServer => state.open_new_server(),
+        .Provider(name) => {
+            if state.takes_no_key(name.clone()) { state.open_setup_model(name) }
+            else { state.open_provider_form(name) }
+        },
+    }
+}
+
+/// Handles one key while the connect form is open.
+pub fn handle_connect_key(mut state: ez.tui.store.AppState, key: Key) {
+    let ctrl: bool = (key.mods & terminal.MOD_CTRL) != 0
+    let plain: bool = (key.mods & (terminal.MOD_CTRL | terminal.MOD_ALT)) == 0
+    if ctrl && key.is_char() && key.ch() == 'u' { clear_field(mut state); return }
+    if ctrl && key.is_char() && key.ch() == 'w' { delete_word(mut state); return }
+    if ctrl && key.is_char() && key.ch() == 'c' { cancel_connect(mut state); return }
+    if ctrl { return }
+    if key.code == terminal.KEY_ESCAPE { go_back_field(mut state); return }
+    if key.code == terminal.KEY_ENTER { submit_field(mut state); return }
+    if key.code == terminal.KEY_BACKSPACE { pop_field(mut state); return }
+    if key.is_char() && plain { push_field(mut state, std.text.from_scalar(key.ch())) }
+}
+
+/// Adds pasted text to the connect form's current field, never to the prompt.
+pub fn paste_connect(mut state: ez.tui.store.AppState, text: str) {
+    let clean: str = ""
+    for ch: u32 in text.chars() {
+        if ch != '\n' && ch != '\r' { clean.push_scalar(ch) }
+    }
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    match form.field {
+        .Key => state.login_input.push(clean),
+        .Name => {
+            let next = form.clone()
+            next.name.push(clean)
+            state.connect = .Some(next)
+        },
+        .Address => {
+            let next = form.clone()
+            next.address.push(clean)
+            state.connect = .Some(next)
+        },
+    }
+}
+
+priv fn push_field(mut state: ez.tui.store.AppState, text: str) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    match form.field {
+        .Key => state.login_input.push(text),
+        .Name => { let next = form; next.name.push(text); state.connect = .Some(next) },
+        .Address => { let next = form; next.address.push(text); state.connect = .Some(next) },
+    }
+}
+
+priv fn pop_field(mut state: ez.tui.store.AppState) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    match form.field {
+        .Key => state.login_input = drop_last(state.login_input.clone()),
+        .Name => { let next = form; next.name = drop_last(next.name); state.connect = .Some(next) },
+        .Address => { let next = form; next.address = drop_last(next.address); state.connect = .Some(next) },
+    }
+}
+
+priv fn drop_last(text: str) -> str {
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in text.chars() { chars.push(ch) }
+    if chars.len() == 0 { return "" }
+    let out: str = ""
+    for i in 0..chars.len() - 1 { out.push_scalar(chars[i]) }
+    out
+}
+
+priv fn clear_field(mut state: ez.tui.store.AppState) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    match form.field {
+        .Key => state.login_input = "",
+        .Name => { let next = form; next.name = ""; state.connect = .Some(next) },
+        .Address => { let next = form; next.address = ""; state.connect = .Some(next) },
+    }
+}
+
+priv fn delete_word(mut state: ez.tui.store.AppState) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    match form.field {
+        .Key => state.login_input = ez.tui.store.delete_last_word(state.login_input.clone()),
+        .Name => { let next = form; next.name = ez.tui.store.delete_last_word(next.name); state.connect = .Some(next) },
+        .Address => { let next = form; next.address = ez.tui.store.delete_last_word(next.address); state.connect = .Some(next) },
+    }
+}
+
+priv fn set_error(mut state: ez.tui.store.AppState, reason: str) {
+    match state.connect.clone() {
+        .Some(form) => {
+            let next = form.clone()
+            next.error = .Some(reason.clone())
+            state.connect = .Some(next)
+        },
+        .None => {},
+    }
+}
+
+priv fn submit_field(mut state: ez.tui.store.AppState) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    match form.field {
+        .Name => {
+            match validate_name(state, form.clone()) {
+                .Ok(name) => {
+                    let next = form.clone()
+                    next.name = name
+                    next.field = .Address
+                    next.error = .None
+                    state.connect = .Some(next)
+                },
+                .Err(reason) => set_error(mut state, reason),
+            }
+        },
+        .Address => {
+            match validate_address(form.address.clone()) {
+                .Ok(address) => {
+                    let next = form.clone()
+                    next.address = address
+                    next.field = .Key
+                    next.error = .None
+                    state.connect = .Some(next)
+                },
+                .Err(reason) => set_error(mut state, reason),
+            }
+        },
+        .Key => finish_key(mut state, form),
+    }
+}
+
+priv fn validate_name(state: ez.tui.store.AppState, form: ez.tui.store.ConnectForm) -> Result<str, str> {
+    let name: str = form.name.trim().clone()
+    if name.is_empty() { return .Err("a name is needed") }
+    for i in 0..name.len() {
+        let b: u8 = name.byte(i)
+        let ok: bool = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_'
+        if !ok { return .Err("a name may use letters, digits, - and _ only") }
+    }
+    let first: u8 = name.byte(0)
+    let starts_ok: bool = (first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || (first >= '0' && first <= '9')
+    if !starts_ok { return .Err("a name starts with a letter or a digit") }
+    let exists: bool = name == "openai-responses"
+    for pair in state.providers() { if pair.0 == name { exists = true; break } }
+    if exists {
+        let msg: str = name.clone()
+        msg.push(" already exists")
+        return .Err(msg)
+    }
+    .Ok(name)
+}
+
+priv fn validate_address(raw: str) -> Result<str, str> {
+    let address: str = raw.trim().clone()
+    match ez.models.check_address(address.clone()) {
+        .Ok(_) => .Ok(address),
+        .Err(error) => .Err(ez.models.AddressError.message(error)),
+    }
+}
+
+priv fn finish_key(mut state: ez.tui.store.AppState, form: ez.tui.store.ConnectForm) {
+    let provider: str = form.provider_name()
+    let secret: str = state.login_input.trim().clone()
+    if form.needs_address {
+        match validate_address(form.address.clone()) {
+            .Ok(address) => state.save_provider_address(provider.clone(), address),
+            .Err(_) => {
+                let next = form.clone()
+                next.field = .Address
+                next.error = .Some("write an address like https://host/v1")
+                state.connect = .Some(next)
+                return
+            },
+        }
+    }
+    if secret.is_empty() {
+        if !form.needs_address && state.screen != .Onboarding { state.close_login() }
+        else { state.finish_connect(provider.clone(), .AddressOnly) }
+        return
+    }
+    state.push_action(ez.tui.store.UiAction.SaveKey { provider: provider.clone(), key: secret })
+    state.finish_connect(provider, .KeySaved)
+}
+
+/// Esc goes back one field, or cancels the form at its first field.
+pub fn go_back_field(mut state: ez.tui.store.AppState) {
+    let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
+    if form.is_at_first_field() { cancel_connect(mut state); return }
+    let next = form.clone()
+    next.error = .None
+    if next.field is .Key {
+        next.field = .Address
+        state.login_input = ""
+    } else {
+        next.field = .Name
+    }
+    state.connect = .Some(next)
+}
+
+priv fn cancel_connect(mut state: ez.tui.store.AppState) {
+    state.close_login()
+    state.key_awaited = false
+}

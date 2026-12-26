@@ -1,0 +1,90 @@
+/// Tests for provider key rules, config overrides, schema and doctor formatting.
+namespace ez.tests
+
+test "a key never goes over plain http to another host" {
+    let key: Option<str> = Option.Some("secret".clone())
+    let refused = ez.provider_key.required_key("acme".clone(), ez.models.ApiFormat.Chat, "http://models.example/v1".clone(), key.clone())
+    match refused {
+        .Err(fault) => {
+            let said: str = ez.provider_key.Fault.message(fault)
+            assert said.contains("plain http")
+            assert said.contains("models.example")
+        },
+        .Ok(_) => assert false,
+    }
+    assert ez.provider_key.required_key("acme".clone(), ez.models.ApiFormat.Chat, "https://models.example/v1".clone(), key.clone()) is .Ok("secret")
+    assert ez.provider_key.required_key("acme".clone(), ez.models.ApiFormat.Chat, "http://localhost:11434/v1".clone(), Option.None) is .Ok("")
+    match ez.provider_key.required_key("acme".clone(), ez.models.ApiFormat.Chat, "https://models.example/v1".clone(), Option.None) {
+        .Err(ez.provider_key.Fault.NoKey { provider, variable }) => {
+            assert provider == "acme"
+            assert variable == Option.Some("ACME_API_KEY".clone())
+        },
+        _ => assert false,
+    }
+}
+
+test "key variables prefer the configured name and fall back to the list" {
+    let own_env = ez.tools.Environment.from([("MY_KEY", "mine"), ("TOGETHER_API_KEY", "standard")])
+    let own = ez.provider_key.key_variable_with("togetherai".clone(), Option.Some("MY_KEY".clone()), Option.Some("LISTED_API_KEY".clone()), own_env)
+    assert own == Option.Some("MY_KEY")
+    let listed_env = ez.tools.Environment.from([("ACME_KEY", "listed")])
+    assert ez.provider_key.key_variable_with("acme".clone(), Option.None, Option.Some("ACME_KEY".clone()), listed_env) == Option.Some("ACME_KEY")
+}
+
+test "overrides update the config like the Rust build" {
+    let cfg = ez.core.Config {}
+    cfg.provider = "acme".clone()
+    cfg.model = "old".clone()
+    cfg.base_url = Option.Some("https://old.example/v1".clone())
+    cfg.context_window = Option.Some(1000u64)
+    let args = ez.args.CliArgs {}
+    args.model = Option.Some("other/m".clone())
+    args.base_url = Option.Some("http://localhost:9000/v1".clone())
+    args.key_env = Option.Some("LAB_KEY".clone())
+    args.mode = Option.Some(.Auto)
+    args.effort = Option.Some(.Xhigh)
+    args.layout = Option.Some(.Wide)
+    args.look = Option.Some(.Paper)
+    args.motion = Option.Some(.Calm)
+    args.no_mouse = true
+    ez.headless.apply_overrides(mut cfg, args.clone(), Option.None)
+    assert cfg.provider == "other"
+    assert cfg.model == "m"
+    assert cfg.base_url is Option.None
+    assert cfg.context_window is Option.None
+    assert cfg.permissions.mode is .Auto
+    assert cfg.effort is ez.models.Effort.Xhigh
+    assert cfg.layout is .Wide
+    assert cfg.look is .Paper
+    assert cfg.motion is .Calm
+    assert !cfg.mouse
+    let entry = cfg.providers.get_cloned("other".clone()) ?? ez.core.ProviderConfig {}
+    assert entry.base_url == Option.Some("http://localhost:9000/v1")
+    assert entry.key_env == Option.Some("LAB_KEY")
+
+    let bare_cfg = ez.core.Config {}
+    bare_cfg.provider = "acme".clone()
+    bare_cfg.model = "old".clone()
+    let bare = ez.args.CliArgs {}
+    bare.model = Option.Some("new".clone())
+    ez.headless.apply_overrides(mut bare_cfg, bare, Option.None)
+    assert bare_cfg.provider == "acme"
+    assert bare_cfg.model == "new"
+    assert ez.headless.ignored_note(["model", "base_url"]) == "this project's config sets model, base_url, which only your own config may; ignored"
+}
+
+test "schema is valid JSON and names the config object" {
+    let text = ez.schema.json_schema() ?? ""
+    assert !text.is_empty()
+    let parsed: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(text.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    assert parsed is .Some(_)
+    assert text.contains("\"type\": \"object\"")
+    assert text.contains("permissions")
+}
+
+test "doctor rows use the Rust marks and widths" {
+    let row = ez.doctor.DoctorRow { group: "models", name: "acme", status: .Info, detail: "no key yet" }
+    assert row.line() == "models     INFO acme                 no key yet"
+    let plain = ez.doctor.DoctorRow { group: "terminal", name: "mouse (SGR)", status: .Warn, detail: "" }
+    assert plain.line() == "terminal   WARN mouse (SGR)"
+}

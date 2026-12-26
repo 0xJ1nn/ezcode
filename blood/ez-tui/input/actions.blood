@@ -1,0 +1,320 @@
+/// Screen-specific interactive key actions emitting UiAction commands.
+namespace ez.tui.input
+
+/// Handles interactive screen keys before falling through to prompt typing.
+pub fn handle_screen_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    if state.screen is .Keys {
+        if key.code == terminal.KEY_TAB {
+            state.tab = (state.tab + 1) % 2
+            state.query = ""
+            state.page_scroll = 0
+            return true
+        }
+        if state.tab != 0 && (key.is_char() || key.code == terminal.KEY_BACKSPACE) { return true }
+        if key.code == terminal.KEY_ENTER { return true }
+    }
+    if state.screen is .Settings && (key.code == terminal.KEY_TAB || (key.is_char() && key.ch() == ' ') || key.code == terminal.KEY_ENTER) {
+        toggle_setting(mut state)
+        return true
+    }
+    if state.screen is .Doctor && key.is_char() && key.ch() == 'r' {
+        state.push_action(ez.tui.store.UiAction.RerunDoctor)
+        return true
+    }
+    if state.screen is .Login && key.code == terminal.KEY_ENTER { open_login_selected(mut state); return true }
+    if state.screen is .Models {
+        if key.code == terminal.KEY_TAB { return true }
+        if key.code == terminal.KEY_ENTER { activate_model_selection(mut state); return true }
+    }
+    if state.screen is .Rewind && key.code == terminal.KEY_ENTER { activate_rewind(mut state); return true }
+    if state.screen is .Sessions && key.code == terminal.KEY_ENTER { activate_session_resume(mut state); return true }
+    if state.screen is .Context && key.is_char() && key.ch() == 'c' { state.run_command(.Compact); return true }
+    if state.screen is .Home && key.code == terminal.KEY_ENTER && state.view.input.is_empty() && state.home_rows > 0 {
+        activate_session_resume(mut state)
+        return true
+    }
+    false
+}
+
+/// Takes what is picked in a step of setup, and goes on to the next one.
+pub fn advance_onboarding(mut state: ez.tui.store.AppState) {
+    let step: ez.tui.screens.Step = ez.tui.screens.step_at(state.tab)
+    match step {
+        .Provider => { advance_provider(mut state); return },
+        .Look => {
+            let ls: Vec<ez.core.Look> = ez.tui.screens.looks()
+            state.look = ls[state.selected % ls.len()]
+        },
+        .Model => {
+            let rows: Vec<ez.tui.screens.PickerRow> = ez.tui.screens.picker_rows(state)
+            let index: u64 = std.num.min(state.selected, rows.len())
+            if index > 0 && index - 1 < rows.len() {
+                match rows[index - 1].model {
+                    .Some(model) => apply_model_switch(mut state, model),
+                    .None => {},
+                }
+            }
+        },
+        .Permissions => {
+            let all: Vec<ez.tui.ModeSpec> = ez.tui.modes()
+            state.view.mode = all[state.selected % all.len()].mode
+            state.default_mode = state.view.mode
+        },
+        .Motion => {
+            let ms: Vec<ez.core.Motion> = ez.tui.screens.motions()
+            state.motion = ms[state.selected % ms.len()]
+        },
+        .Ready => {
+            state.onboarded = true
+            let settings: Vec<ez.core.Setting> = [
+                ez.core.Setting.Look { look: state.look },
+                ez.core.Setting.Model { model: state.view.model.clone() },
+                ez.core.Setting.Mode { mode: state.view.mode },
+                ez.core.Setting.Motion { motion: state.motion },
+                ez.core.Setting.Onboarded { done: true },
+            ]
+            state.push_action(ez.tui.store.UiAction.Save(settings))
+            let target: ez.tui.store.Screen = match state.setup_return { .Some(t) => { state.setup_return = .None; t }, .None => .Home }
+            state.return_to(target)
+            state.selected = 0
+            state.query = ""
+            return
+        },
+    }
+    open_setup_step(mut state, state.tab + 1)
+}
+
+/// Opens a step of setup with the present choice picked.
+pub fn open_setup_step(mut state: ez.tui.store.AppState, step: u64) {
+    state.query = ""
+    let max_step: u64 = ez.tui.screens.steps().len() - 1
+    state.tab = std.num.min(step, max_step)
+    let current: ez.tui.screens.Step = ez.tui.screens.step_at(state.tab)
+    state.selected = match current {
+        .Provider => 0,
+        .Look => {
+            let ls: Vec<ez.core.Look> = ez.tui.screens.looks()
+            let at: u64 = 0
+            for i in 0..ls.len() { if ls[i] == state.look { at = i; break } }
+            at
+        },
+        .Model => 0,
+        .Permissions => ez.tui.index_of(state.default_mode),
+        .Motion => {
+            let ms: Vec<ez.core.Motion> = ez.tui.screens.motions()
+            let at: u64 = 0
+            for i in 0..ms.len() { if ms[i] == state.motion { at = i; break } }
+            at
+        },
+        .Ready => 0,
+    }
+}
+
+/// The saved sessions that fit what is written in the search field.
+pub fn found_sessions(state: ez.tui.store.AppState) -> Vec<u64> {
+    let needle: str = ez.models.lower_ascii(state.query.trim())
+    let out: Vec<u64> = Vec.new()
+    for i in 0..state.sessions.len() {
+        let saved: ez.tui.store.SavedSession = state.sessions[i].clone()
+        if needle.is_empty() {
+            out.push(i)
+            continue
+        }
+        let texts: [str; 4] = [saved.id.clone(), saved.title.clone(), saved.model.clone(), saved.folder.clone()]
+        let fits: bool = false
+        for t in texts { if ez.models.lower_ascii(t).contains(needle) { fits = true; break } }
+        if fits { out.push(i) }
+    }
+    out
+}
+
+/// The picked session of the Sessions screen.
+pub fn picked_session(state: ez.tui.store.AppState) -> Option<ez.tui.store.SavedSession> {
+    let found: Vec<u64> = found_sessions(state)
+    if found.len() == 0 { return .None }
+    let picked: u64 = std.num.min(state.selected, found.len() - 1)
+    .Some(state.sessions[found[picked]].clone())
+}
+
+/// Handles alt shortcuts that the Sessions screen owns.
+pub fn handle_session_alt(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    let saved: ez.tui.store.SavedSession = match picked_session(state) {
+        .Some(s) => s,
+        .None => return false,
+    }
+    if !key.is_char() { return false }
+    let ch: u32 = key.ch()
+    if ch == 'f' {
+        state.push_action(ez.tui.store.UiAction.ForkSession(saved.id.clone()))
+        return true
+    }
+    if ch == 'x' {
+        if state.session_exists(saved.id.clone()) {
+            state.toast = .Some(("this session is open", .Some("close its tab first"), true))
+        } else {
+            delete_when_sure(mut state, saved.id.clone())
+        }
+        return true
+    }
+    false
+}
+
+/// Toggles the picked setting or element style.
+pub fn toggle_setting(mut state: ez.tui.store.AppState) {
+    let prefs: u64 = ez.tui.preference_count()
+    if state.selected < prefs {
+        let before: ez.models.Effort = state.effort
+        let setting: ez.core.Setting = ez.tui.preference_change(mut state, state.selected)
+        let effort_unchanged: bool = match setting {
+            .Effort { .. } => state.effort == before,
+            _ => false,
+        }
+        if effort_unchanged { return }
+        save_setting(mut state, setting)
+        return
+    }
+    let element: u64 = state.selected - prefs
+    if element < ez.tui.styles.element_count() {
+        state.styles = ez.tui.styles.element_cycle(mut state.styles, element)
+    }
+    save_setting(mut state, ez.core.Setting.Styles { styles: state.styles.clone() })
+}
+
+priv fn save_setting(mut state: ez.tui.store.AppState, setting: ez.core.Setting) {
+    state.push_action(ez.tui.store.UiAction.Save([setting.clone()]))
+    state.toast = .Some(("settings saved", .Some("config.jsonc"), false))
+}
+
+/// Picks the first row that fits the search in a list with one.
+pub fn pick_first_found(mut state: ez.tui.store.AppState) {
+    if state.screen is .Login { state.pick_provider_row(.Login); return }
+    if state.screen is .Onboarding && ez.tui.screens.step_at(state.tab) is .Provider {
+        state.pick_provider_row(.Setup)
+        return
+    }
+    let before: u64 = if state.screen is .Models { 0 }
+        else if state.screen is .Onboarding && ez.tui.screens.step_at(state.tab) is .Model { 1 }
+        else { return }
+    if state.query.trim().is_empty() { state.selected = 0; return }
+    let written: str = ez.models.lower_ascii(state.query.trim())
+    let found: Vec<ez.models.ModelEntry> = state.models_found()
+    let same: u64 = 0
+    for i in 0..found.len() {
+        let key: str = found[i].provider.clone()
+        key.push("/")
+        key.push(found[i].id.clone())
+        if ez.models.lower_ascii(key) == written { same = i; break }
+    }
+    state.selected = before + same
+}
+
+/// Takes the newest list of models.
+pub fn take_catalog(mut state: ez.tui.store.AppState, catalog: ez.models.Catalog) {
+    let picking: bool = state.screen is .Onboarding && ez.tui.screens.step_at(state.tab) is .Model
+    let rows: Vec<ez.tui.screens.PickerRow> = if picking { ez.tui.screens.picker_rows(state) } else { [] }
+    let picked: Option<ez.protocol.ModelId> = if state.selected > 0 && state.selected - 1 < rows.len() {
+        rows[state.selected - 1].model
+    } else { .None }
+    state.catalog = catalog.clone()
+    state.keep_own_model()
+    match picked {
+        .None => {
+            if picking && rows.len() == 0 && !state.query.trim().is_empty() { pick_first_found(mut state) }
+        },
+        .Some(model) => {
+            let now: Vec<ez.tui.screens.PickerRow> = ez.tui.screens.picker_rows(state)
+            let at: Option<u64> = .None
+            for i in 0..now.len() {
+                if now[i].model is .Some(m) && m == model { at = .Some(i); break }
+            }
+            match at {
+                .Some(index) => state.selected = index + 1,
+                .None => pick_first_found(mut state),
+            }
+        },
+    }
+}
+
+/// Picks the model under the cursor and switches to it.
+pub fn activate_model_selection(mut state: ez.tui.store.AppState) {
+    let rows: Vec<ez.tui.screens.PickerRow> = ez.tui.screens.picker_rows(state)
+    if state.selected < rows.len() {
+        match rows[state.selected].model {
+            .Some(model) => {
+                apply_model_switch(mut state, model)
+                state.query = ""
+                state.open_screen(.Session)
+            },
+            .None => {},
+        }
+    }
+}
+
+priv fn apply_model_switch(mut state: ez.tui.store.AppState, next: ez.protocol.ModelId) {
+    if next == state.view.model { return }
+    if state.start.1.id.is_empty() {
+        state.push_action(ez.tui.store.UiAction.Save([ez.core.Setting.Model { model: next.clone() }]))
+    }
+    state.start.1 = next.clone()
+    let before: ez.protocol.ModelId = state.view.model.clone()
+    state.view.model = next.clone()
+    if state.view.switched_from is .None { state.view.switched_from = .Some(before) }
+    state.tell(ez.tui.store.SessionAction.SwitchModel(next.clone()))
+}
+
+pub fn activate_rewind(mut state: ez.tui.store.AppState) {
+    if state.selected == 0 { return }
+    let len: u64 = state.view.rewind_points.len()
+    if state.selected < len {
+        let point: ez.tui.store.RewindPoint = state.view.rewind_points[len - 1 - state.selected].clone()
+        let turn: u64 = point.turn
+        state.tell(ez.tui.store.SessionAction.RewindTo(turn))
+    }
+    state.open_screen(.Session)
+}
+
+fn activate_session_resume(mut state: ez.tui.store.AppState) {
+    match picked_session(state) {
+        .Some(saved) => state.open_session(saved.id),
+        .None => {},
+    }
+}
+
+fn delete_when_sure(mut state: ez.tui.store.AppState, id: str) {
+    let sure_ms: u64 = 5_000
+    let asked: bool = match state.delete_asked.clone() {
+        .Some(prev) => {
+            state.delete_asked = .None
+            prev.0 == id && state.tick_ms.saturating_sub(prev.1) <= sure_ms
+        },
+        .None => false,
+    }
+    if asked {
+        state.push_action(ez.tui.store.UiAction.DeleteSession(id.clone()))
+        return
+    }
+    state.toast = .Some(("delete this session?", .Some("again to delete it; this cannot be undone"), true))
+    state.delete_asked = .Some((id.clone(), state.tick_ms))
+}
+
+/// Encodes `text` as an OSC 52 terminal clipboard escape sequence.
+pub fn osc52_sequence(text: str) -> str {
+    let table: str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let encoded: str = ""
+    let i: u64 = 0
+    while i < text.len() {
+        let b0: u32 = text.byte(i).to_u32()
+        let b1: u32 = if i + 1 < text.len() { text.byte(i + 1).to_u32() } else { 0 }
+        let b2: u32 = if i + 2 < text.len() { text.byte(i + 2).to_u32() } else { 0 }
+        let triple: u32 = (b0 << 16) | (b1 << 8) | b2
+        encoded.push_scalar(table.byte(((triple >> 18) & 0x3f).to_u64()).to_u32())
+        encoded.push_scalar(table.byte(((triple >> 12) & 0x3f).to_u64()).to_u32())
+        if i + 1 < text.len() { encoded.push_scalar(table.byte(((triple >> 6) & 0x3f).to_u64()).to_u32()) } else { encoded.push_scalar('=') }
+        if i + 2 < text.len() { encoded.push_scalar(table.byte((triple & 0x3f).to_u64()).to_u32()) } else { encoded.push_scalar('=') }
+        i += 3
+    }
+    let out: str = "]52;c;"
+    out.push(encoded)
+    out.push_byte('')
+    out
+}

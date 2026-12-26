@@ -1,0 +1,95 @@
+/// Home's centred column: the scene, where you are, the prompt and the session list.
+namespace ez.tui.screens
+
+priv const HOME_SESSION_ROWS: u64 = 6
+priv const LOW_ROWS: u64 = 34
+
+/// Draws Home's column; an empty session uses the same column without the sessions list.
+pub fn draw_home_column(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, show_sessions: bool) {
+    let width: u64 = area.w
+    let height: u64 = area.h
+    let narrow: bool = width < 100
+    let mw: u64 = std.num.min(width.saturating_sub(4), 96)
+    let mx: u64 = area.x + (width.saturating_sub(mw)) / 2
+    let bar_rows: u64 = ez.tui.styles.bar_rows(state.styles.bar, width)
+    let bottom: u64 = area.y + area.h.saturating_sub(1 + bar_rows)
+    let sessions: Vec<ez.tui.store.SavedSession> = if show_sessions {
+        let most: u64 = if height < LOW_ROWS { HOME_SESSION_ROWS / 2 } else { HOME_SESSION_ROWS }
+        let out: Vec<ez.tui.store.SavedSession> = Vec.new()
+        for i in 0..std.num.min(state.sessions.len(), most) { out.push(state.sessions[i].clone()) }
+        out
+    } else { [] }
+    state.home_rows = 0
+    let prompt_h: u64 = ez.tui.prompt.height(state, mw, height)
+    let list_h: u64 = if sessions.len() == 0 { 0 } else { sessions.len() + 3 }
+    let below: u64 = 2 + prompt_h + if sessions.len() == 0 { 2 } else { list_h }
+    let end_rel: u64 = bottom.saturating_sub(area.y)
+    let room: ez.tui.kit.Rect = ez.tui.kit.Rect {
+        x: area.x + 2, y: 0, w: width.saturating_sub(4), h: end_rel.saturating_sub(below + 3),
+    }
+    let scene_rows: u64 = state.scene.size(room.w, room.h).1
+    let body: u64 = below + if scene_rows == 0 { 0 } else { scene_rows + 1 }
+    let y: u64 = area.y + std.num.max(end_rel.saturating_sub(body), 2)
+    let y: u64 = if scene_rows > 0 {
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { y, h: scene_rows, ..room }
+        draw_scene(mut s, place, mut state, pal)
+        y + scene_rows + 1
+    } else { y }
+    let meta: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(state.view.cwd.clone(), pal.dim())]
+    match state.view.branch {
+        .Some(branch) => {
+            meta.push(ez.tui.kit.sg(" · ", pal.line()))
+            meta.push(ez.tui.kit.sg(branch, pal.dim()))
+        },
+        .None => {},
+    }
+    meta.push(ez.tui.kit.sg(" · ", pal.line()))
+    meta.push(ez.tui.kit.sg(state.model_name(), pal.dim()))
+    let meta_len: u64 = ez.tui.kit.seg_len(meta.view_of())
+    let meta_x: u64 = if meta_len > width {
+        let joined: str = ez.tui.kit.segs_text(meta.view_of())
+        let _ = ez.tui.kit.put_str(mut s, area.x, y, width, ez.tui.kit.clip(joined, width), pal.dim())
+        area.x
+    } else {
+        let mx2: u64 = area.x + width.saturating_sub(meta_len) / 2
+        let _ = ez.tui.kit.put_segs(mut s, mx2, y, width, meta)
+        mx2
+    }
+    state.add_hit(ez.tui.kit.Rect { x: meta_x, y, w: std.num.min(meta_len, width), h: 1 }, "header:folder")
+    let y: u64 = y + 2
+    ez.tui.prompt.draw_prompt(mut s, mx, y + prompt_h - 1, mw, mut state, pal, show_sessions)
+    let y: u64 = y + prompt_h + 1
+    if sessions.len() == 0 {
+        if show_sessions && state.sessions_read {
+            ez.tui.kit.put_center(mut s, area.x, width, y, [ez.tui.kit.sg("No sessions yet. Type what you want to build.", pal.dim())])
+        }
+        return
+    }
+    draw_heading(mut s, ez.tui.kit.Rect { x: mx, y, w: mw, h: 1 }, pal)
+    ez.tui.kit.put_right(mut s, mx + mw - 2, y, [ez.tui.kit.sg("all sessions", pal.dim().underline())])
+    state.add_hit(ez.tui.kit.Rect { x: mx + mw - 14, y, w: 12, h: 1 }, "header:folder")
+    let y: u64 = y + 1
+    let room_rows: u64 = bottom.saturating_sub(y)
+    let shown: u64 = std.num.min(sessions.len(), room_rows)
+    state.home_rows = shown
+    if show_sessions && state.screen is .Home { state.selected = std.num.min(state.selected, shown.saturating_sub(1)) }
+    let detail: Detail = if narrow { .Age } else { .Folder }
+    for idx in 0..shown {
+        let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: mx + 1, y: y + idx, w: mw.saturating_sub(2), h: 1 }
+        let saved: ez.tui.store.SavedSession = sessions[idx].clone()
+        let target: str = "home:session:"
+        target.push(saved.id.clone())
+        draw_row(mut s, row, state, saved, detail, idx == state.selected, pal)
+        state.add_hit(row, target)
+    }
+}
+
+priv fn draw_heading(mut s: ez.tui.kit.Surface, row: ez.tui.kit.Rect, pal: ez.tui.theme.Palette) {
+    if !pal.is_lit() {
+        let _ = ez.tui.kit.put_str(mut s, row.x + 2, row.y, 16, "sessions", pal.ink_bold())
+        return
+    }
+    let beam: ez.tui.kit.Beam = ez.tui.kit.Beam { hues: [.Vio, .Acc], k: 0.3, sign: '─', travel: ez.tui.kit.TRAVEL_STILL }
+    beam.draw_over(mut s, row.x, row.y, row.w.saturating_sub(16), ' ', pal)
+    let _ = ez.tui.kit.put_str(mut s, row.x + 2, row.y, 10, " sessions ", pal.name_tab(.Vio))
+}

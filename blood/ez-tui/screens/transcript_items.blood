@@ -1,0 +1,105 @@
+/// How each kind of transcript item looks.
+namespace ez.tui.screens
+
+/// What an item needs to know of the frame it is drawn in.
+@derive(Copy, std.Eq)
+pub struct RenderCtx {
+    pub w: u64
+    pub timestamps: bool
+    pub tick_ms: u64
+    pub motion: ez.core.Motion
+}
+
+/// Adds the blocks of one item.
+pub fn render_item(mut blocks: Vec<ez.tui.kit.Block>, item: ez.tui.store.TranscriptItem, state: ez.tui.store.AppState, ctx: RenderCtx, pal: ez.tui.theme.Palette, draw_ctx: ez.tui.styles.DrawCtx) {
+    match item {
+        .User { text, steer: true, .. } => render_steer(mut blocks, text, ctx, pal),
+        .User { at, text, .. } => render_user(mut blocks, at, text, ctx, pal),
+        .Thinking { .. } => match ez.tui.styles.thinking_blocks_for(state, item, draw_ctx.width, draw_ctx) {
+            .Some(out) => for b in out { blocks.push(b.clone()) },
+            .None => {},
+        },
+        .Reply { at, text } => render_reply(mut blocks, at, text, ctx, pal),
+        .Tool { .. } => {
+            for b in ez.tui.styles.tool_blocks_for(state, item, draw_ctx.width, draw_ctx) { blocks.push(b.clone()) }
+        },
+        .Notice { mark, text, .. } => {
+            let sign: ez.tui.kit.Seg = match mark {
+                .Note => ez.tui.kit.sg("·", pal.line()),
+                .Back => sign_chip("↺", .Warn, pal),
+                .Switch => sign_chip("⇄", .Vio, pal),
+            }
+            let segs: Vec<ez.tui.kit.Seg> = [sign, ez.tui.kit.sg(" ", pal.text())]
+            let segs: Vec<ez.tui.kit.Seg> = segs
+            for item in ez.tui.markdown.inline(text, pal.soft(), pal) { segs.push(item.clone()) }
+            for line in ez.tui.kit.wrap_segs(segs, ctx.w, 0, pal) { blocks.push(ez.tui.kit.plain(line.clone())) }
+        },
+        .Error { message, retryable } => render_error(mut blocks, message, retryable, ctx.w, pal),
+        .TurnEnd { .. } => match ez.tui.styles.token_end_blocks(state, item, draw_ctx.width, draw_ctx) {
+            .Some(end) => for b in end { blocks.push(b.clone()) },
+            .None => {},
+        },
+    }
+}
+
+priv fn sign_chip(sign: str, hue: ez.tui.theme.Hue, pal: ez.tui.theme.Palette) -> ez.tui.kit.Seg {
+    let text: str = if pal.is_lit() {
+        let t: str = " "
+        t.push(sign)
+        t.push(" ")
+        t
+    } else { sign.clone() }
+    ez.tui.kit.sg(text, pal.badge(hue, 0.26, pal.fg(pal.hue_color(hue))))
+}
+
+priv fn right_time(at: str, timestamps: bool) -> str { if timestamps { at.clone() } else { "" } }
+
+priv fn lr(move left: Vec<ez.tui.kit.Seg>, right: str, right_style: ez.tui.kit.Txt, width: u64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let left_len: u64 = 0
+    for i in 0..left.len() { left_len += ez.tui.prompt.wrap.cells(left[i].text.clone()) }
+    let right_len: u64 = ez.tui.prompt.wrap.cells(right.clone())
+    let gap: u64 = std.num.max(width.saturating_sub(left_len + right_len), 1)
+    left.push(ez.tui.kit.sg(" ".repeat(gap), pal.text()))
+    if right_len > 0 { left.push(ez.tui.kit.sg(right, right_style)) }
+    left
+}
+
+priv fn render_user(mut blocks: Vec<ez.tui.kit.Block>, at: str, text: str, ctx: RenderCtx, pal: ez.tui.theme.Palette) {
+    let iw: u64 = std.num.max(ctx.w.saturating_sub(4), 1)
+    let wrapped = ez.tui.prompt.wrap.wrap(text.replace("\t", "  "), 0, std.num.max(iw.saturating_sub(12), 1))
+    let card: tui.Color = ez.tui.kit.Wash.or((.Acc, 0.34), (.Vio, 0.16), pal.s2, pal).from
+    let empty: Vec<ez.tui.kit.Seg> = []
+    blocks.push(card_line(empty, card))
+    let shown_time: str = right_time(at.clone(), ctx.timestamps)
+    for idx in 0..wrapped.lines.len() {
+        let body: ez.tui.kit.Seg = ez.tui.kit.sg(wrapped.lines[idx].trim_end().clone(), pal.ink())
+        let segs: Vec<ez.tui.kit.Seg> = if idx == 0 {
+            lr([ez.tui.kit.sg("› ", pal.acc_bold()), body], shown_time, pal.line(), iw, pal)
+        } else { [ez.tui.kit.sg("  ", pal.text()), body] }
+        blocks.push(card_line(segs, card))
+    }
+    blocks.push(card_line([], card))
+}
+
+priv fn card_line(move segs: Vec<ez.tui.kit.Seg>, card: tui.Color) -> ez.tui.kit.Block {
+    ez.tui.kit.Block.Line(ez.tui.kit.Line { segs, bg: .Some(card), pad: 2, from: 0 })
+}
+
+priv fn render_steer(mut blocks: Vec<ez.tui.kit.Block>, text: str, ctx: RenderCtx, pal: ez.tui.theme.Palette) {
+    let wrapped = ez.tui.prompt.wrap.wrap(text.replace("\t", "  "), 0, std.num.max(ctx.w.saturating_sub(4), 1))
+    let rows: Vec<ez.tui.kit.FrameRow> = Vec.new()
+    for line in wrapped.lines { rows.push(ez.tui.kit.FrameRow { segs: [ez.tui.kit.sg(line, pal.ink())], bg: .None }) }
+    blocks.push(ez.tui.kit.Block.Frame(ez.tui.kit.FrameBlock {
+        edge: pal.edge(.Warn),
+        fill: .Some(pal.faint(.Warn)),
+        title: [ez.tui.kit.sg("steer", pal.warn().bold()), ez.tui.kit.sg("  read before the next step", pal.line())],
+        right: [], rows, sweep: .None,
+    }))
+}
+
+priv fn render_reply(mut blocks: Vec<ez.tui.kit.Block>, at: str, text: str, ctx: RenderCtx, pal: ez.tui.theme.Palette) {
+    if ctx.timestamps {
+        blocks.push(ez.tui.kit.plain(lr([], at, pal.line(), ctx.w, pal)))
+    }
+    for b in ez.tui.markdown.draw(text, ctx.w, pal) { blocks.push(b.clone()) }
+}

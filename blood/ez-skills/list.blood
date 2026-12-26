@@ -1,0 +1,49 @@
+/// The list of skills a model starts with: names and what they are for, nothing more.
+namespace ez.skills
+
+/// The most room the list takes, in characters: about 2,000 tokens.
+const LIST_ROOM: u64 = 8_000
+/// The least a description is cut to before skills are left out.
+const LIST_SHORTEST: u64 = 40
+
+/// The part of the system prompt about skills. Empty when there are none the model may open.
+pub fn list_for_model(skills: [Skill]) -> str {
+    let open: Vec<Skill> = Vec.new()
+    for skill in skills {
+        if !skill.user_only { open.push(skill.clone()) }
+    }
+    if open.len() == 0 { return "" }
+    let names = 0u64
+    for skill in open { names += skill.name.char_count() + 5 }
+    let spare = if names < LIST_ROOM { LIST_ROOM - names } else { 0 }
+    let each_raw = spare / open.len()
+    let each = if each_raw < LIST_SHORTEST { LIST_SHORTEST } else { each_raw }
+    let text = "## Skills\n\nEach is a set of instructions for one job. When the task fits a description, open it with the skill tool before you start, and follow it. Do not open one that does not fit.\n"
+    let left = open.len()
+    for skill in open {
+        let line = "\n- ${skill.name}: ${cut(skill.description.clone(), each)}"
+        if text.char_count() + line.char_count() > LIST_ROOM + LIST_SHORTEST {
+            text.push("\n- and ${left} more, which the user can name")
+            break
+        }
+        text.push(line)
+        left -= 1
+    }
+    text
+}
+
+fn cut(text: str, most: u64) -> str {
+    let words: Vec<str> = Vec.new()
+    for word in text.split_whitespace() { words.push(word.clone()) }
+    let flat = std.text.join(words, " ")
+    if flat.char_count() <= most { return flat }
+    let keep = most - 1
+    let out = ""
+    let taken = 0u64
+    for c: u32 in flat.chars() {
+        if taken >= keep { break }
+        out.push(std.text.from_scalar(c))
+        taken += 1
+    }
+    "${out.trim_end()}…"
+}

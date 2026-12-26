@@ -1,0 +1,51 @@
+/// The picture on Home: one loader scene for each run.
+namespace ez.tui.store
+
+/// The frame a scene starts with, and the one it rests on without motion.
+priv const FIRST: u64 = 17
+/// Frames in one loop.
+pub const FRAMES: u64 = 120
+/// Length of one loop in milliseconds.
+pub const LOOP_MS: u64 = 12_000
+
+/// The scene of this run, drawn through the ez-motion loader registry.
+pub struct HomeScene {
+    /// Index into `ez.motion.all()`.
+    pub index: u64 = 1
+}
+
+/// The scene for a number drawn at random.
+pub fn HomeScene.new(random: u64) -> HomeScene {
+    let count: u64 = ez.motion.all().len()
+    if count == 0 { return HomeScene { index: 0 } }
+    HomeScene { index: random % count }
+}
+
+/// Always the same scene.
+pub fn HomeScene.of(index: u64) -> HomeScene { HomeScene { index } }
+
+/// The identifier of the scene.
+pub fn HomeScene.id(s: HomeScene) -> str {
+    let all: Vec<ez.motion.Loader> = ez.motion.all()
+    if s.index < all.len() { all[s.index].id.clone() } else { "" }
+}
+
+/// The columns and rows the scene fills inside a box, or none when the box is too small.
+pub fn HomeScene.size(s: HomeScene, width: u64, height: u64) -> (u64, u64) {
+    if width < 20 || height < 5 { return (0, 0) }
+    (std.num.min(width, 76), std.num.min(height, 12))
+}
+
+/// The number of the frame to show after `tick_ms` of motion.
+pub fn HomeScene.number(tick_ms: u64) -> u64 {
+    (tick_ms / (LOOP_MS / FRAMES) + FIRST) % FRAMES
+}
+
+/// A frame at a size given by `HomeScene.size`.
+pub fn HomeScene.frame(s: HomeScene, number: u64, size: (u64, u64)) -> ez.motion.Frame {
+    let all: Vec<ez.motion.Loader> = ez.motion.all()
+    if s.index >= all.len() || size.0 == 0 || size.1 == 0 { return ez.motion.Frame.blank(0u16, 0u16) }
+    let loader: ez.motion.Loader = all[s.index].clone()
+    let run: fn(u64, u16, u16) -> ez.motion.Frame = loader.frame
+    run(number * 100, size.0.to_u16(), size.1.to_u16())
+}

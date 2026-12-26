@@ -1,0 +1,50 @@
+namespace ez.core
+
+test "jsonc comments and trailing commas are stripped" {
+    let stripped = strip_jsonc("{\n  // comment\n  \"a\": 1, /* block */\n  \"b\": [1,2,],\n}\n")
+    let value: std.json.Value = std.json.decode<std.json.Value>(stripped)?
+    assert ez.models.field_u64(value, "a") == Option.Some(1u64)
+}
+
+test "permission rules deny wins and build edits are allowed" {
+    provide { std.sys.MemFs } {
+    let rules = PermissionRules { deny: ["shell rm *"], allow: [] }
+    let call = CallCheck { name: "shell", input: std.json.decode<std.json.Value>(r#"{"command":"rm -rf /"}"#)?, cwd: "/p" }
+    assert check_permission(rules, call) is Decision.Deny { .. }
+    let edit_rules = PermissionRules { mode: PermissionMode.Build, sandbox: true, allow: [], deny: [] }
+    let edit = CallCheck { name: "edit", input: std.json.decode<std.json.Value>(r#"{"path":"src/a.rs"}"#)?, cwd: "/p" }
+    assert check_permission(edit_rules, edit) is Decision.Allow
+    assert holds_secrets(".env")
+    assert !holds_secrets(".env.example")
+    }
+}
+
+test "session logs append load fork and list" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/sessions")?
+        let store = SessionStore.open("/sessions")?
+        defer store.close()
+        let started = ez.protocol.Event.SessionStarted { session_id: "s-1", cwd: "/p", model: ez.protocol.ModelId { provider: "fake", id: "m" }, at: "2026-01-01T00:00:00Z" }
+        let user = ez.protocol.Event.MessageUser { session_id: "s-1", message_id: "m-1", text: "hello", images: [] }
+        store.append("s-1", started)?
+        store.append("s-1", user)?
+        let events = store.load("s-1")?
+        assert events.len() == 2
+        let forked = store.fork("s-1", "s-2")?
+        assert forked.ends_with("s-2.jsonl")
+        let listed = store.list()
+        assert listed.len() == 2
+        store.delete("s-2")?
+        assert store.list().len() == 1
+    }
+}
+
+test "secrets memory store holds values" {
+    provide { SecretStore.Memory } {
+        assert SecretStore.get("openai")?.is_none()
+        SecretStore.set("openai", "key-1")?
+        assert SecretStore.get("openai")? == Option.Some("key-1")
+        SecretStore.delete("openai")?
+        assert SecretStore.get("openai")?.is_none()
+    }
+}

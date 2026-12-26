@@ -1,0 +1,166 @@
+/// Asks the servers the user configured, and the local ones, which models they have.
+namespace ez.model_servers
+
+/// Where a local model server answers, unless the config says otherwise.
+pub fn local_address(provider: str) -> Option<str> {
+    if provider == "ollama" { return Option.Some("http://localhost:11434/v1") }
+    if provider == "lmstudio" { return Option.Some("http://localhost:1234/v1") }
+    Option.None
+}
+
+/// The servers the user configured, as `(provider, address)`.
+pub fn server_entries(cfg: ez.core.Config) -> Vec<(str, str)> {
+    let entries: Vec<(str, str)> = Vec.new()
+    for provider in cfg.providers.keys_view() {
+        let name: str = provider.clone()
+        match cfg.providers.lookup(name.clone()) {
+            .Some(settings) => match settings.base_url.clone() {
+                .Some(address) => if !address.trim().is_empty() { entries.push((name.clone(), address.trim().clone())) },
+                .None => {},
+            },
+            .None => {},
+        }
+    }
+    let top_used: bool = match cfg.providers.lookup(cfg.provider.clone()) {
+        .Some(entry) => match entry.base_url.clone() {
+            .Some(address) => !address.trim().is_empty(),
+            .None => false,
+        },
+        .None => false,
+    }
+    if !cfg.provider.is_empty() && !top_used {
+        match cfg.base_url.clone() {
+            .Some(address) => if !address.trim().is_empty() { entries.push((cfg.provider.clone(), address.trim().clone())) },
+            .None => {},
+        }
+    }
+    entries
+}
+
+fn catalog_provider(catalog: ez.models.Catalog, provider: str) -> Option<ez.models.ProviderEntry> {
+    let listed: str = if provider == "openai-responses" { "openai" } else { provider.clone() }
+    catalog.provider(listed)
+}
+
+/// The wire format a configured server speaks.
+pub fn format_for(cfg: ez.core.Config, catalog: ez.models.Catalog, provider: str, address: str) -> ez.models.ApiFormat {
+    match cfg.providers.lookup(provider.clone()) {
+        .Some(entry) => match entry.format {
+            .Some(format) => return format,
+            .None => {},
+        },
+        .None => {},
+    }
+    if provider == "openai-responses" { return ez.models.ApiFormat.Responses }
+    if provider == "openai" && !address.trim().is_empty() { return ez.models.ApiFormat.Chat }
+    match catalog_provider(catalog, provider.clone()) {
+        .Some(entry) => entry.format,
+        .None => ez.models.ApiFormat.Chat,
+    }
+}
+
+priv fn models_url(address: str, format: ez.models.ApiFormat) -> Option<str> {
+    let base: str = address.trim()
+    let trimmed: str = base.clone()
+    while trimmed.len() > 0u64 && trimmed.byte(trimmed.len() - 1u64) == 47u8 {
+        trimmed = trimmed[0..trimmed.len() - 1u64].clone()
+    }
+    if format is ez.models.ApiFormat.Chat || format is ez.models.ApiFormat.Responses || format is ez.models.ApiFormat.Mistral {
+        return Option.Some("${trimmed}/models")
+    }
+    if format is ez.models.ApiFormat.Anthropic {
+        let root: str = if trimmed.ends_with("/v1") { trimmed[0..trimmed.len() - 3u64].clone() } else { trimmed.clone() }
+        return Option.Some("${root}/v1/models")
+    }
+    if format is ez.models.ApiFormat.Gemini {
+        let root: str = if trimmed.ends_with("/v1beta") { trimmed[0..trimmed.len() - 7u64].clone() } else { trimmed.clone() }
+        return Option.Some("${root}/v1beta/models")
+    }
+    Option.None
+}
+
+priv fn read_models(text: str, provider: str, address: str, format: ez.models.ApiFormat) -> Vec<ez.models.ModelEntry> {
+    let out: Vec<ez.models.ModelEntry> = Vec.new()
+    let parsed: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(text)?) } catch { std.json.Bad { .. } => Option.None }
+    let .Some(value) = parsed else { return out }
+    let items: Vec<std.json.Value> = Vec.new()
+    match ez.models.field_value(value.clone(), "data") {
+        .Some(.List { items: list }) => for item in list.view_of() { items.push(item.clone()) },
+        _ => {},
+    }
+    match ez.models.field_value(value.clone(), "models") {
+        .Some(.List { items: list }) => for item in list.view_of() { items.push(item.clone()) },
+        _ => {},
+    }
+    for item in items {
+        let id: str = match ez.models.field_str(item.clone(), "id") {
+            .Some(found) => found.clone(),
+            .None => match ez.models.field_str(item.clone(), "name") {
+                .Some(found) => found.clone(),
+                .None => continue,
+            },
+        }
+        let short: str = if id.starts_with("models/") { id[7..id.len()].clone() } else { id.clone() }
+        let entry: ez.models.ModelEntry = ez.models.ModelEntry {
+            provider: provider.clone(),
+            id: short.clone(),
+            label: short.clone(),
+            address: Option.Some(address.clone()),
+            format: Option.Some(format),
+            local: ez.models.is_here(address.clone()),
+            supports_tools: true,
+        }
+        match ez.models.field_u64(item.clone(), "context_length") {
+            .Some(window) => entry.context_window = window,
+            .None => {},
+        }
+        out.push(entry)
+    }
+    out
+}
+
+/// Asks the local servers and configured local ones for their models. No key is sent.
+pub fn models_here(cfg: ez.core.Config, catalog: ez.models.Catalog) -> Vec<ez.models.ModelEntry> needs { http.Client } {
+    let out: Vec<ez.models.ModelEntry> = Vec.new()
+    let entries: Vec<(str, str)> = server_entries(cfg.clone())
+    let providers: Vec<str> = Vec.new()
+    for pair in entries.view_of() {
+        if ez.models.is_here(pair.1.clone()) { providers.push(pair.0.clone()) }
+    }
+    for provider in ["ollama", "lmstudio"] {
+        let known: bool = false
+        for name in providers.view_of() { if name == provider { known = true; break } }
+        if !known {
+            match local_address(provider.clone()) {
+                .Some(address) => entries.push((provider.clone(), address)),
+                .None => {},
+            }
+        }
+    }
+    for pair in entries {
+        let (provider, address) = pair
+        if !ez.models.is_here(address.clone()) { continue }
+        let format: ez.models.ApiFormat = format_for(cfg.clone(), catalog.clone(), provider.clone(), address.clone())
+        let url: Option<str> = models_url(address.clone(), format)
+        let .Some(target) = url else { continue }
+        let req = http.ClientRequest.get(target.clone()).with_timeout(http.ClientTimeout { total_ms: 2000 })
+        let response: Option<http.ClientResponse> = try { Option.Some(http.Client.execute(req)?) } catch {
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => Option.None,
+        }
+        let .Some(reply) = response else { continue }
+        if reply.status < 200u16 || reply.status >= 300u16 { continue }
+        let text: str = std.text.from_utf8_lossy(reply.bytes())
+        for entry in read_models(text, provider.clone(), address.clone(), format) { out.push(entry.clone()) }
+    }
+    out
+}
+
+/// The providers whose local server answered, with their models.
+pub fn answering_models(cfg: ez.core.Config, catalog: ez.models.Catalog) -> Vec<ez.models.ModelEntry> needs { http.Client } {
+    models_here(cfg, catalog)
+}
+
+/// The catalog cache path, beside the user's cache folder.
+pub fn catalog_cache_path() -> Option<str> needs { std.sys.Env } {
+    ez.models.default_catalog_cache_path()
+}

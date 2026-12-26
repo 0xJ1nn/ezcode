@@ -1,0 +1,124 @@
+/// Adaptive main Session workspace: tabs, transcript, prompt, bottom bar and inspector.
+namespace ez.tui.screens
+
+/// Renders the adaptive Session workspace at narrow, medium, or wide width.
+pub fn draw_session(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let bar_rows: u64 = ez.tui.styles.bar_rows(state.styles.bar, area.w)
+    if state.view.transcript.len() == 0 && state.view.pending_approval is .None {
+        draw_header(mut s, area, mut state, pal)
+        let tab_rows: u64 = ez.tui.styles.tab_rows(state.styles.tabs)
+        let body: ez.tui.kit.Rect = area
+        let body: ez.tui.kit.Rect = if state.sessions_open().len() > 1 {
+            let ctx: ez.tui.styles.DrawCtx = ez.tui.styles.DrawCtx { pal, width: area.w, tick_ms: state.tick_ms, motion: state.motion }
+            ez.tui.styles.draw_tabs(mut s, ctx, mut state, area.x, area.y + 1, area.w)
+            ez.tui.kit.Rect { y: area.y + 1 + tab_rows, h: area.h.saturating_sub(1 + tab_rows), ..area }
+        } else { body }
+        draw_home_column(mut s, body, mut state, pal, false)
+        ez.tui.styles.draw_bar(mut s, area, mut state, pal, state.tick_ms, state.motion)
+        return
+    }
+    let tier: ez.tui.layout.SizeTier = ez.tui.layout.SizeTier.resolve(area.w, state.layout_mode)
+    let shown: (bool, bool) = state.panels.shown(area.w, tier)
+    draw_session_header(mut s, area, mut state, shown, pal)
+    let left_w: u64 = if shown.0 { ez.tui.layout.LEFT_WIDTH } else { 0 }
+    let right_w: u64 = if shown.1 { ez.tui.layout.RIGHT_WIDTH } else { 0 }
+    let bottom_row: u64 = area.y + area.h.saturating_sub(1 + bar_rows)
+    let tab_rows: u64 = ez.tui.styles.tab_rows(state.styles.tabs)
+    let top: u64 = area.y + 1 + tab_rows
+    let side_h: u64 = bottom_row.saturating_sub(area.y + 1) + 1
+    if left_w > 0 {
+        draw_earlier(mut s, ez.tui.kit.Rect { x: area.x, y: area.y + 1, w: left_w, h: side_h }, mut state, pal)
+    }
+    let mid_x: u64 = area.x + left_w
+    let mid_w: u64 = area.w.saturating_sub(left_w + right_w)
+    if right_w > 0 {
+        draw_inspector(mut s, ez.tui.kit.Rect { x: area.x + area.w - right_w, y: area.y + 1, w: right_w, h: side_h }, mut state, pal)
+    }
+    let prompt_h: u64 = ez.tui.prompt.height(state, mid_w, area.h)
+    let dock_h: u64 = queue_height(state)
+    let prompt_bottom: u64 = bottom_row
+    let prompt_top: u64 = prompt_bottom.saturating_sub(prompt_h.saturating_sub(1))
+    let dock_y: u64 = prompt_top.saturating_sub(dock_h)
+    let tbox_h: u64 = std.num.max(dock_y.saturating_sub(top), 3)
+    let tbox: ez.tui.kit.Rect = ez.tui.kit.Rect { x: mid_x, y: top, w: mid_w, h: tbox_h }
+    let tab_edge: ez.tui.kit.Txt = match ez.tui.styles.tab_edge(state.styles.tabs) {
+        .Line => pal.line(), .Rule => pal.rule(),
+    }
+    let turns: u64 = std.num.max(state.view.turns(), 1)
+    let turn_label: str = "turn "
+    turn_label.push_u64(turns)
+    let inner: ez.tui.kit.Rect = ez.tui.kit.Rect { x: tbox.x + 1, y: tbox.y + 1, w: tbox.w.saturating_sub(2), h: tbox.h - 2 }
+    ez.tui.kit.fill(mut s, tbox, pal.canvas())
+    let hue: Option<ez.tui.theme.Hue> = state.view.hue()
+    ez.tui.kit.frame(mut s, tbox, tab_edge)
+    let words: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(" ", pal.text()), ez.tui.kit.sg(turn_label, pal.dim()), ez.tui.kit.sg(" ", pal.text())]
+    ez.tui.kit.put_right(mut s, tbox.x + tbox.w.saturating_sub(2), tbox.y, words)
+    match hue {
+        .Some(h) => {
+            let tick: Option<u64> = if state.motion is .Full { .Some(state.tick_ms) } else { .None }
+            ez.tui.kit.around(mut s, tbox, h, tick, pal)
+        },
+        .None => {},
+    }
+    let draw_ctx: ez.tui.styles.DrawCtx = ez.tui.styles.DrawCtx { pal, width: area.w, tick_ms: state.tick_ms, motion: state.motion }
+    ez.tui.styles.draw_tabs(mut s, draw_ctx, mut state, mid_x, area.y + 1, mid_w)
+    let ty: u64 = if state.find is .Some(_) { inner.y + 1 } else { inner.y }
+    let find_row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: inner.y, w: inner.w.saturating_sub(2), h: 1 }
+    let body_area: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x + 1, y: ty, w: inner.w.saturating_sub(2), h: inner.y + inner.h - ty }
+    let measured: (u64, u64, u64) = draw_transcript(mut s, body_area, mut state, pal)
+    match state.find {
+        .Some(f) => draw_find_box(mut s, find_row, f, pal),
+        .None => {},
+    }
+    if state.view.scroll > 0 {
+        ez.tui.kit.scrollbar(mut s, tbox.x + tbox.w - 1, inner.y, inner.h, measured.0, measured.1, measured.2, pal)
+        let label: str = " ↓ jump to latest "
+        let len: u64 = ez.tui.prompt.wrap.cells(label.clone())
+        let x: u64 = tbox.x + tbox.w.saturating_sub(len) / 2
+        let y: u64 = tbox.y + tbox.h.saturating_sub(1)
+        let _ = ez.tui.kit.put_str(mut s, x, y, len, label, pal.ink_rev())
+        state.add_hit(ez.tui.kit.Rect { x, y, w: len, h: 1 }, "key:latest")
+    }
+    if dock_h > 0 {
+        draw_queue_dock(mut s, ez.tui.kit.Rect { x: mid_x + 2, y: dock_y, w: mid_w.saturating_sub(4), h: dock_h }, mut state, pal)
+    }
+    ez.tui.prompt.draw_prompt(mut s, mid_x, prompt_bottom, mid_w, mut state, pal, false)
+    ez.tui.styles.draw_bar(mut s, area, mut state, pal, state.tick_ms, state.motion)
+}
+
+/// Draws what the dialog sits over, where nothing of it can be clicked.
+pub fn draw_behind(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let first_home: bool = match state.back.get_view(0) { .Some(sc) => sc is .Home, .None => false }
+    if first_home {
+        draw_home(mut s, area, mut state, pal)
+    } else {
+        draw_session(mut s, area, mut state, pal)
+    }
+    state.hits.clear()
+}
+
+priv fn draw_earlier(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let earlier: Vec<ez.tui.store.SavedSession> = Vec.new()
+    let most: u64 = area.h.saturating_sub(2)
+    for saved in state.sessions.view_of() {
+        if earlier.len() >= most { break }
+        if !state.session_exists(saved.id.clone()) { earlier.push(saved.clone()) }
+    }
+    let rows: u64 = std.num.max(earlier.len(), 1)
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("earlier", pal.ink_bold())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("all", pal.dim())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Vio, title).right(right)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, ez.tui.kit.Rect { x: area.x, y: area.y, w: area.w, h: rows + 2 }, pal)
+    state.add_hit(ez.tui.kit.Rect { x: area.x + area.w.saturating_sub(6), y: area.y, w: 5, h: 1 }, "header:folder")
+    if earlier.len() == 0 {
+        let _ = ez.tui.kit.put_str(mut s, inner.x + 1, inner.y, inner.w, "none yet", pal.dim())
+    }
+    for i in 0..earlier.len() {
+        let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: inner.x, y: inner.y + i, w: inner.w, h: 1 }
+        let saved: ez.tui.store.SavedSession = earlier[i].clone()
+        let target: str = "home:session:"
+        target.push(saved.id.clone())
+        draw_row(mut s, row, state, saved, .Age, false, pal)
+        state.add_hit(row, target)
+    }
+}

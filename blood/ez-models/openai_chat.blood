@@ -1,0 +1,35 @@
+/// Streaming for every provider that speaks the OpenAI Chat Completions format.
+namespace ez.models
+
+/// An OpenAI Chat Completions provider, pointed at the base URL the caller names.
+pub layer Provider.OpenAiChat(
+    provider: str,
+    base_url: str,
+    api_key: str,
+): Provider needs { http.Client } {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let compat = Compat.for_chat(provider.clone(), base_url.clone())
+        let decoder = ChatDecoder.new(provider.clone(), request.session_id.clone(), request.message_id.clone())
+        decoder.for_model(request.model.clone())
+        let body = chat_body(request.clone(), compat)
+        let url = if base_url.ends_with("/") { "${base_url}chat/completions" } else { "${base_url}/chat/completions" }
+        let headers: Vec<(str, str)> = [("content-type", "application/json"), ("accept", "text/event-stream")]
+        match post_model(provider.clone(), api_key.clone(), url, headers, body, request.session_id.clone()) {
+            HttpOutcome.Body { bytes } => {
+                decoder.push(bytes.view_of())
+                decoder.finish()
+            },
+            HttpOutcome.Refusal { message, retryable, retry_after_ms } => {
+                decoder.reply.fail_with(message, retryable, retry_after_ms)
+            },
+        }
+        let events: Vec<ez.protocol.Event> = Vec.new()
+        while true {
+            match decoder.next_event() {
+                .Some(event) => events.push(event),
+                .None => break,
+            }
+        }
+        events
+    }
+}

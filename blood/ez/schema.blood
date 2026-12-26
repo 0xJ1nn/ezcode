@@ -1,0 +1,10 @@
+/// The generated JSON Schema for `config.jsonc`.
+namespace ez.schema
+
+/// The pretty-printed config schema, from `ez.core.Config.json_schema`.
+pub fn json_schema() -> Option<str> {
+    let value: std.json.Value = ez.core.Config.json_schema()
+    let encoded: str = std.json.encode(value)
+    let pretty: Option<str> = try { Option.Some(std.json.format_pretty(encoded)?) } catch { std.json.Bad { .. } => Option.None }
+    pretty
+}

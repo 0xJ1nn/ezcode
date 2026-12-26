@@ -1,0 +1,121 @@
+/// The read tool: numbered lines from a text file inside the project.
+namespace ez.tools
+
+/// The longest line a call returns, with the ellipsis counted.
+pub const MAX_LINE_CHARS: u64 = 2000
+/// The line count a call returns when it names no limit.
+pub const DEFAULT_LINES: u64 = 2000
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct ReadInput {
+    path: str
+    offset: Option<u64> = Option.None
+    limit: Option<u64> = Option.None
+}
+
+/// Reads text files with their line numbers, so a model can quote and cite them.
+pub struct ReadTool {}
+
+/// The name the model sends in its call.
+pub fn ReadTool.name() -> str { "read" }
+
+/// One line for the model's list of tools.
+pub fn ReadTool.description() -> str { "Read a text file from the project, returning its lines with line numbers." }
+
+/// The JSON Schema of the arguments the tool accepts.
+pub fn ReadTool.input_schema() -> std.json.Value {
+    object_schema(
+        [("path", string_property("The file to read, relative to the project directory or inside it.")),
+         ("offset", integer_property("The first line to return, counting from 1.")),
+         ("limit", integer_property("How many lines to return."))],
+        ["path"],
+    )
+}
+
+/// Runs one call, returning a result the model reads.
+pub fn ReadTool.run(input: std.json.Value, ctx: Context) -> ez.protocol.ToolResult needs { std.sys.Fs, std.sys.Env } {
+    text_result(try read_call(input, ctx))
+}
+
+priv fn read_call(input: std.json.Value, ctx: Context) -> str needs { std.sys.Fs, std.sys.Env } fails { ToolError } {
+    let parsed: ReadInput = try { std.json.decode<ReadInput>(std.json.encode(input))? } catch {
+        std.json.Bad { .. } => fail ToolError { message: "read takes { path, offset?, limit? }" },
+    }
+    check_cancelled(ctx)?
+    let bytes = read_only(ctx, parsed.path)?
+    check_cancelled(ctx)?
+    let text = std.text.from_utf8_lossy(bytes)
+    number_lines(text, parsed.offset, parsed.limit)
+}
+
+/// The chosen window of the file, numbered, with notices for cut lines or non-LF endings.
+pub fn number_lines(text: str, offset: Option<u64>, limit: Option<u64>) -> str {
+    let lines = text.lines()
+    let first = match offset { .Some(at) => if at < 1 { 0 } else { at - 1 }, .None => 0 }
+    let count = match limit { .Some(n) => n, .None => DEFAULT_LINES }
+    let out: Vec<str> = Vec.new()
+    let truncated_lines = 0u64
+    let end = std.num.min<u64>(lines.len(), first + count)
+    for index in first..end {
+        let original = lines[index].clone()
+        let line_text = if original.char_count() > MAX_LINE_CHARS {
+            truncated_lines += 1
+            let kept = truncate_chars(original, MAX_LINE_CHARS - 1)
+            "${kept}…"
+        } else {
+            original.clone()
+        }
+        out.push("${index + 1}\t${line_text}")
+    }
+    let shown_end = first + (end - first)
+    let remaining = lines.len() - shown_end
+    if remaining > 0 {
+        let next = shown_end + 1
+        if remaining == 1 {
+            out.push("1 more line (pass offset: ${next} to continue)")
+        } else {
+            out.push("${remaining} more lines (pass offset: ${next} to continue)")
+        }
+    }
+    if truncated_lines == 1 {
+        out.push("[1 line truncated at ${MAX_LINE_CHARS} chars]")
+    } else if truncated_lines > 1 {
+        out.push("[${truncated_lines} lines truncated at ${MAX_LINE_CHARS} chars]")
+    }
+    match ending_notice(text) {
+        .Some(notice) => out.push(notice),
+        .None => {}
+    }
+    std.text.join(out, "\n")
+}
+
+pub fn truncate_chars(text: str, most: u64) -> str {
+    if text.char_count() <= most { return text.clone() }
+    let out = ""
+    let taken = 0u64
+    for c: u32 in text.chars() {
+        if taken >= most { break }
+        out.push(std.text.from_scalar(c))
+        taken += 1
+    }
+    out
+}
+
+/// Describes non-standard line endings or a missing trailing newline when present.
+pub fn ending_notice(text: str) -> Option<str> {
+    if text.is_empty() { return Option.None }
+    let crlf = false
+    let lf = false
+    for at in 0..text.len() {
+        if text.byte(at) != 10u8 { continue }
+        if at > 0 && text.byte(at - 1) == 13u8 { crlf = true } else { lf = true }
+    }
+    let no_eof_nl = !text.ends_with("\n")
+    if crlf && lf && no_eof_nl { return Option.Some("[mixed CRLF/LF line endings; no trailing newline]") }
+    if crlf && lf { return Option.Some("[mixed CRLF/LF line endings]") }
+    if crlf && no_eof_nl { return Option.Some("[CRLF line endings; no trailing newline]") }
+    if crlf { return Option.Some("[CRLF line endings]") }
+    if no_eof_nl { return Option.Some("[no trailing newline]") }
+    Option.None
+}

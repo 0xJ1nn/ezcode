@@ -1,0 +1,137 @@
+/// Trims long shell output for the model and saves the full text to disk.
+namespace ez.tools
+
+/// Maximum lines sent directly to the model before trimming the middle.
+pub const OUTPUT_MAX_LINES: u64 = 2_000
+/// Maximum bytes sent directly to the model before trimming the middle.
+pub const OUTPUT_MAX_BYTES: u64 = 48 * 1024
+/// Lines kept at the start when line-count trimming triggers.
+pub const OUTPUT_HEAD_LINES: u64 = 400
+/// Lines kept at the end when line-count trimming triggers.
+pub const OUTPUT_TAIL_LINES: u64 = 1_600
+/// Bytes kept at the start when byte-size trimming triggers.
+pub const OUTPUT_HEAD_BYTES: u64 = 12 * 1024
+/// Bytes kept at the end when byte-size trimming triggers.
+pub const OUTPUT_TAIL_BYTES: u64 = 36 * 1024
+
+fn output_dir() -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var("TMPDIR") ?? "/tmp"
+    std.path.join(trim_trailing_slash(base), "ezcode-shell")
+}
+
+/// The real path of an output saved earlier.
+pub fn shell_output_saved(path: str) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let dir: str = try { std.sys.Fs.resolve(output_dir())? } catch { std.sys.IoError { .. } => return Option.None }
+    let file: str = try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => return Option.None }
+    if file == dir || (file.starts_with(dir.clone()) && file.len() > dir.len() && file.byte(dir.len()) == '/') {
+        Option.Some(file)
+    } else {
+        Option.None
+    }
+}
+
+/// Returns text unchanged when within limits, or head + tail with a pointer to the full log.
+pub fn trim_for_model(text: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let lines = text.lines()
+    let count = lines.len()
+    if count <= OUTPUT_MAX_LINES && text.len() <= OUTPUT_MAX_BYTES { return text.clone() }
+    let saved = save_full_output(text)
+    let where_note = match saved {
+        .Some(path) => "full output saved to $path",
+        .None => "could not save full output to disk",
+    }
+    let trimmed = if count > OUTPUT_MAX_LINES { trim_lines(text, count) } else { trim_bytes(text) }
+    let kept_lines = trimmed.1
+    let body_len = trimmed.3
+    let omitted_lines = count - kept_lines
+    let omitted_bytes = text.len() - body_len
+    let out = trimmed.0
+    out.push("\n[output truncated: ${omitted_lines} lines / ${omitted_bytes} bytes omitted; ${where_note}]\n")
+    out.push(trimmed.2)
+    out
+}
+
+// (head, kept_lines, tail, body_len)
+fn trim_lines(text: str, line_count: u64) -> (str, u64, str, u64) {
+    let head_end = 0u64
+    let tail_start = text.len()
+    let tail_from = line_count - OUTPUT_TAIL_LINES
+    let offset = 0u64
+    let parts = split_lines_inclusive(text)
+    for idx in 0..parts.len() {
+        let part = parts[idx].clone()
+        if idx < OUTPUT_HEAD_LINES { head_end = offset + part.len() }
+        if idx == tail_from { tail_start = offset }
+        offset += part.len()
+    }
+    let head = text[0..head_end].clone()
+    let tail_from_at = if tail_start > head_end { tail_start } else { head_end }
+    let tail = text[tail_from_at..text.len()].clone()
+    let kept = head.lines().len() + tail.lines().len()
+    let body_len = head.len() + tail.len()
+    let head_trimmed = trim_trailing_newlines(head)
+    (head_trimmed, kept, tail, body_len)
+}
+
+fn trim_bytes(text: str) -> (str, u64, str, u64) {
+    let head_end = floor_char_boundary(text.clone(), OUTPUT_HEAD_BYTES)
+    let tail_start = ceil_char_boundary(text.clone(), text.len() - OUTPUT_TAIL_BYTES)
+    let start = if tail_start > head_end { tail_start } else { head_end }
+    let head = text[0..head_end].clone()
+    let cut = text[start..text.len()].clone()
+    let tail = try { std.text.strip_prefix(cut.clone(), "\r\n")? } catch {
+        std.NotFound { .. } => try { std.text.strip_prefix(cut.clone(), "\n")? } catch { std.NotFound { .. } => cut.clone() },
+    }
+    let kept = head.lines().len() + tail.lines().len()
+    let body_len = head.len() + tail.len()
+    (trim_trailing_newlines(head), kept, tail, body_len)
+}
+
+fn floor_char_boundary(text: str, index: u64) -> u64 {
+    let at = std.num.min<u64>(index, text.len())
+    while at > 0 && !text.is_char_boundary(at) { at -= 1 }
+    at
+}
+
+fn ceil_char_boundary(text: str, index: u64) -> u64 {
+    let at = std.num.min<u64>(index, text.len())
+    while at < text.len() && !text.is_char_boundary(at) { at += 1 }
+    at
+}
+
+fn save_full_output(text: str) -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let dir = output_dir()
+    try { std.sys.Fs.make_dir_all(dir.clone())? } catch { std.sys.IoError { .. } => return Option.None }
+    let stamp = std.perf.now_ns()
+    let path = std.path.join(dir, "output-${stamp}.log")
+    let bytes: Vec<u8> = Vec.with_capacity(text.len())
+    bytes.push_bytes(std.bytes.of_str(text))
+    let wrote: bool = try { std.sys.Fs.write(path.clone(), bytes)?; true } catch { std.sys.IoError { .. } => false }
+    if wrote { Option.Some(path) } else { Option.None }
+}
+
+/// Splits text into lines that keep their trailing newline, including a partial last line.
+pub fn split_lines_inclusive(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let start = 0u64
+    for i in 0..text.len() {
+        if text.byte(i) == 10u8 {
+            out.push(text[start..i + 1].clone())
+            start = i + 1
+        }
+    }
+    if start < text.len() { out.push(text[start..text.len()].clone()) }
+    out
+}
+
+fn trim_trailing_slash(text: str) -> str {
+    let end = text.len()
+    while end > 0 && text.byte(end - 1) == 47u8 { end -= 1 }
+    text[0..end].clone()
+}
+
+fn trim_trailing_newlines(text: str) -> str {
+    let end = text.len()
+    while end > 0 && text.byte(end - 1) == 10u8 { end -= 1 }
+    text[0..end].clone()
+}

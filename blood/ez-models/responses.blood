@@ -1,0 +1,317 @@
+/// Streaming adapter for the OpenAI Responses API.
+namespace ez.models
+
+/// Builds an OpenAI Responses API JSON request body.
+pub fn responses_body(request: Request) -> std.json.Value {
+    let instructions = ""
+    let input: Vec<std.json.Value> = Vec.new()
+    for message in request.messages {
+        match message {
+            Message.System { text } => {
+                if !instructions.is_empty() { instructions.push("\n\n") }
+                instructions.push(text.clone())
+            },
+            Message.User { text } => input.push(json_object([("role", json_string("user")), ("content", json_string(text.clone()))])),
+            Message.Image(image) => push_image(mut input, image.clone()),
+            Message.Model { text, calls, kept } => {
+                match KeptReply.for_model(kept, request.model.clone()) {
+                    .Some(.List { items }) => {
+                        for item in items.view_of() { input.push(item.clone()) }
+                        continue
+                    },
+                    _ => {}
+                }
+                if !text.is_empty() { input.push(json_object([("role", json_string("assistant")), ("content", json_string(text.clone()))])) }
+                for call in calls {
+                    input.push(json_object([
+                        ("type", json_string("function_call")),
+                        ("call_id", json_string(call.call_id.clone())),
+                        ("name", json_string(call.name.clone())),
+                        ("arguments", json_string(std.json.encode(call.input.clone()))),
+                    ]))
+                }
+            },
+            Message.Tool { call_id, result } => {
+                let output = match result {
+                    ez.protocol.ToolResult.Ok { output } => match output {
+                        .Str { value } => value.clone(),
+                        other => std.json.encode(other),
+                    },
+                    ez.protocol.ToolResult.Error { message } => "Error: ${message}",
+                }
+                input.push(json_object([
+                    ("type", json_string("function_call_output")),
+                    ("call_id", json_string(call_id.clone())),
+                    ("output", json_string(output)),
+                ]))
+            },
+        }
+    }
+    let fields: Vec<(str, std.json.Value)> = [
+        ("model", json_string(request.model.id.clone())),
+        ("stream", json_bool(true)),
+        ("store", json_bool(false)),
+        ("input", json_vec_list(input)),
+    ]
+    match request.thinking() {
+        Thinking.Unsaid => {},
+        Thinking.Off => {
+            if !model_requires_thinking(request.model.id.clone()) {
+                fields.push(("reasoning", json_object([("effort", json_string("none")), ("summary", json_string("auto"))])))
+                fields.push(("include", json_list([json_string("reasoning.encrypted_content")])))
+            }
+        },
+        Thinking.On { level, .. } => match level {
+            .Some(level) => {
+                fields.push(("reasoning", json_object([("effort", json_string(level.name())), ("summary", json_string("auto"))])))
+                fields.push(("include", json_list([json_string("reasoning.encrypted_content")])))
+            },
+            .None => {}
+        },
+    }
+    match request.limits.max_output { .Some(max) => fields.push(("max_output_tokens", json_u64(max))), .None => {} }
+    if !instructions.is_empty() { fields.push(("instructions", json_string(instructions))) }
+    if request.tools.len() > 0 {
+        let tools: Vec<std.json.Value> = Vec.new()
+        for spec in request.tools {
+            tools.push(json_object([
+                ("type", json_string("function")),
+                ("name", json_string(spec.name.clone())),
+                ("description", json_string(spec.description.clone())),
+                ("parameters", spec.input_schema.clone()),
+            ]))
+        }
+        fields.push(("tools", json_vec_list(tools)))
+    }
+    json_object(fields.view_of())
+}
+
+fn push_image(mut input: Vec<std.json.Value>, image: ez.protocol.Image) {
+    let part = json_object([("type", json_string("input_image")), ("image_url", json_string(data_url(image)))])
+    if input.len() > 0 {
+        let last = input[input.len() - 1].clone()
+        if field_str(last.clone(), "role") == Option.Some("user") {
+            let parts: Vec<std.json.Value> = Vec.new()
+            match field_value(last.clone(), "content") {
+                .Some(.List { items }) => for item in items.view_of() { parts.push(item.clone()) },
+                .Some(.Str { value }) => parts.push(json_object([("type", json_string("input_text")), ("text", json_string(value.clone()))])),
+                _ => {},
+            }
+            parts.push(part)
+            input[input.len() - 1] = replace_field(last, "content", json_vec_list(parts))
+            return
+        }
+    }
+    input.push(json_object([("role", json_string("user")), ("content", json_list([part]))]))
+}
+
+/// An OpenAI Responses API provider.
+pub layer Provider.Responses(base_url: str, api_key: str): Provider needs { http.Client } {
+    fn stream(request: Request) -> Vec<ez.protocol.Event> {
+        let decoder = ResponsesDecoder.new("openai", request.session_id.clone(), request.message_id.clone())
+        decoder.for_model(request.model.clone())
+        let base = if base_url.ends_with("/") { base_url[0..base_url.len() - 1].clone() } else { base_url.clone() }
+        let url = "${base}/responses"
+        let headers: Vec<(str, str)> = [("content-type", "application/json"), ("accept", "text/event-stream")]
+        match post_model("openai", api_key.clone(), url, headers, responses_body(request.clone()), request.session_id.clone()) {
+            HttpOutcome.Body { bytes } => { decoder.push(bytes.view_of()); decoder.finish() },
+            HttpOutcome.Refusal { message, retryable, retry_after_ms } => decoder.reply.fail_with(message, retryable, retry_after_ms),
+        }
+        let events: Vec<ez.protocol.Event> = Vec.new()
+        while true {
+            match decoder.next_event() { .Some(event) => events.push(event), .None => break }
+        }
+        events
+    }
+}
+
+/// Decodes OpenAI Responses SSE events into protocol events.
+pub struct ResponsesDecoder {
+    parser: SseParser
+    calls: Vec<(str, PendingCall)> = []
+    items: Vec<std.json.Value> = []
+    saw_text: bool = false
+    saw_thinking: bool = false
+    reply: ReplyEvents
+}
+
+pub fn ResponsesDecoder.new(provider: str, session_id: str, message_id: str) -> ResponsesDecoder {
+    ResponsesDecoder { parser: SseParser.new(), reply: ReplyEvents.new(provider, session_id, message_id) }
+}
+
+pub fn ResponsesDecoder.reply(mut d: ResponsesDecoder) -> ReplyEvents { d.reply.clone() }
+pub fn ResponsesDecoder.for_model(mut d: ResponsesDecoder, model: ez.protocol.ModelId) { d.reply.for_model(model) }
+pub fn ResponsesDecoder.next_event(mut d: ResponsesDecoder) -> Option<ez.protocol.Event> { d.reply.next_event() }
+pub fn ResponsesDecoder.push(mut d: ResponsesDecoder, bytes: [u8]) {
+    for event in d.parser.push(bytes) { d.handle_event(event.event, event.data.clone()) }
+}
+pub fn ResponsesDecoder.finish(mut d: ResponsesDecoder) {
+    match d.parser.flush() { .Some(event) => d.handle_event(event.event, event.data.clone()), .None => {} }
+    d.reply.cut_off()
+}
+
+priv fn ResponsesDecoder.handle_event(mut d: ResponsesDecoder, event_name: Option<str>, data: str) {
+    if d.reply.finished() { return }
+    let decoded: Option<std.json.Value> = try { Option.Some(std.json.decode<std.json.Value>(data.clone())?) } catch { std.json.Bad { .. } => Option.None }
+    let value = match decoded { .Some(v) => v, .None => { d.reply.unreadable(); return } }
+    let kind = event_name ?? field_str(value.clone(), "type") ?? ""
+    let delta = field_str(value.clone(), "delta") ?? ""
+    if kind == "response.output_text.delta" || kind == "response.refusal.delta" {
+        if !delta.is_empty() { d.saw_text = true }
+        d.reply.text(delta)
+    } else if kind == "response.reasoning_summary_text.delta" || kind == "response.reasoning_text.delta" {
+        if !delta.is_empty() { d.saw_thinking = true }
+        d.reply.thinking(delta)
+    } else if kind == "response.output_item.added" || kind == "response.output_item.done" {
+        match field_value(value.clone(), "item") {
+            .Some(item) => {
+                d.merge_item(item.clone())
+                if field_str(item.clone(), "type") == Option.Some("function_call") {
+                    let key = function_key(item.clone())
+                    let at = d.call_for(key)
+                    let call_id = field_str(item.clone(), "call_id") ?? ""
+                    let name = field_str(item.clone(), "name") ?? ""
+                    let arguments = field_str(item.clone(), "arguments") ?? ""
+                    if !call_id.is_empty() { d.calls[at].1.id = call_id.clone() }
+                    if !name.is_empty() { d.calls[at].1.name = name.clone() }
+                    if !arguments.is_empty() { d.calls[at].1.arguments = arguments.clone() }
+                }
+            },
+            .None => {}
+        }
+    } else if kind == "response.function_call_arguments.delta" {
+        let item = field_str(value.clone(), "item_id") ?? ""
+        let at = d.call_for(item)
+        d.calls[at].1.arguments.push(delta)
+    } else if kind == "response.function_call_arguments.done" {
+        let item = field_str(value.clone(), "item_id") ?? ""
+        match field_str(value.clone(), "arguments") { .Some(args) => { let at = d.call_for(item); d.calls[at].1.arguments = args }, .None => {} }
+    } else if kind == "response.completed" || kind == "response.incomplete" {
+        let incomplete = kind == "response.incomplete"
+        if incomplete {
+            match field_value(value.clone(), "response") {
+                .Some(response) => match field_value(response, "incomplete_details") {
+                    .Some(details) => match field_str(details, "reason") {
+                        .Some(reason) => if reason != "max_output_tokens" { d.reply.fail_mid_reply(reason, false); return },
+                        .None => {}
+                    },
+                    .None => {}
+                },
+                .None => {}
+            }
+            d.reply.truncated = true
+        }
+        d.complete(value)
+    } else if kind == "response.failed" {
+        let reason = match field_value(value, "response") { .Some(response) => match field_value(response, "error") { .Some(error) => field_str(error, "message") ?? "response failed", .None => "response failed" }, .None => "response failed" }
+        d.reply.fail_mid_reply(reason, true)
+    } else if kind == "error" {
+        d.reply.fail_mid_reply(field_str(value, "message") ?? "stream error", true)
+    }
+}
+
+fn function_key(item: std.json.Value) -> str {
+    match field_str(item.clone(), "id") {
+        .Some(id) => if !id.is_empty() { id } else { field_str(item, "call_id") ?? "" },
+        .None => field_str(item, "call_id") ?? "",
+    }
+}
+
+priv fn ResponsesDecoder.call_for(mut d: ResponsesDecoder, key: str) -> u64 {
+    for i in 0..d.calls.len() {
+        if d.calls[i].0 == key { return i }
+    }
+    d.calls.push((key.clone(), PendingCall {}))
+    d.calls.len() - 1
+}
+
+priv fn ResponsesDecoder.merge_item(mut d: ResponsesDecoder, item: std.json.Value) {
+    let id = field_str(item.clone(), "id") ?? ""
+    let found = false
+    for i in 0..d.items.len() {
+        let old = d.items[i].clone()
+        let same_id = !id.is_empty() && field_str(old.clone(), "id") == Option.Some(id.clone())
+        let same_call = field_str(old.clone(), "type") == field_str(item.clone(), "type") && field_str(old.clone(), "call_id") == field_str(item.clone(), "call_id") && id.is_empty()
+        if same_id || same_call {
+            d.items[i] = merge_objects(old, item.clone())
+            found = true
+            break
+        }
+    }
+    if !found { d.items.push(item.clone()) }
+}
+
+fn merge_objects(old: std.json.Value, new: std.json.Value) -> std.json.Value {
+    let fields: Vec<(str, std.json.Value)> = Vec.new()
+    match old {
+        .Object { keys, values } => for i in 0..keys.len() { fields.push((keys[i].clone(), values[i].clone())) },
+        _ => {},
+    }
+    match new {
+        .Object { keys, values } => for i in 0..keys.len() {
+            let key = keys[i].clone()
+            let value = values[i].clone()
+            if field_value(json_object(fields.view_of()), key.clone()) is .None || key == "encrypted_content" || key == "arguments" {
+                fields.push((key.clone(), value.clone()))
+            }
+        },
+        _ => {},
+    }
+    json_object(fields.view_of())
+}
+
+priv fn ResponsesDecoder.complete(mut d: ResponsesDecoder, value: std.json.Value) {
+    match field_value(value.clone(), "response") {
+        .Some(response) => {
+            match field_value(response.clone(), "usage") {
+                .Some(usage) => {
+                    let input = field_u64(usage.clone(), "input_tokens") ?? 0
+                    let cached = 0u64
+                    match field_value(usage.clone(), "input_tokens_details") {
+                        .Some(details) => { cached = field_u64(details, "cached_tokens") ?? 0 }
+                        .None => {}
+                    }
+                    d.reply.usage = ez.protocol.TokenUsage {
+                        input_tokens: if input > cached { input - cached } else { 0 },
+                        output_tokens: field_u64(usage.clone(), "output_tokens") ?? 0,
+                        cache_read_tokens: cached,
+                        cache_write_tokens: 0,
+                    }
+                },
+                .None => {}
+            }
+            match field_value(response.clone(), "output") {
+                .Some(.List { items }) => {
+                    for item in items.view_of() {
+                        d.merge_item(item.clone())
+                        if field_str(item.clone(), "type") == Option.Some("function_call") {
+                            let key = function_key(item.clone())
+                            let at = d.call_for(key)
+                            let call_id = field_str(item.clone(), "call_id") ?? ""
+                            let name = field_str(item.clone(), "name") ?? ""
+                            let arguments = field_str(item.clone(), "arguments") ?? ""
+                            if !call_id.is_empty() { d.calls[at].1.id = call_id }
+                            if !name.is_empty() { d.calls[at].1.name = name }
+                            if !arguments.is_empty() { d.calls[at].1.arguments = arguments }
+                        }
+                    }
+                },
+                _ => {}
+            }
+        },
+        .None => {}
+    }
+    let all_encrypted = true
+    let saw_reasoning = false
+    for item in d.items.clone() {
+        if field_str(item.clone(), "type") == Option.Some("reasoning") {
+            saw_reasoning = true
+            let enc = field_str(item, "encrypted_content") ?? ""
+            if enc.is_empty() { all_encrypted = false }
+        }
+    }
+    let kept: Option<std.json.Value> = if saw_reasoning && all_encrypted { Option.Some(json_vec_list(d.items.clone())) } else { Option.None }
+    let calls: Vec<PendingCall> = Vec.new()
+    for pair in d.calls.clone() { calls.push(pair.1.clone()) }
+    d.reply.complete(calls, kept)
+}

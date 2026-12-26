@@ -1,0 +1,386 @@
+/// A session: the conversation, where it runs, and the events it publishes.
+namespace ez.core
+
+/// Everything a session needs to open.
+pub struct SessionSetup {
+    /// Unique identifier.
+    pub id: str
+    /// Project working directory.
+    pub cwd: str
+    /// The model it talks to first.
+    pub model: ez.protocol.ModelId
+    /// Permission rules from the config.
+    pub rules: PermissionRules = PermissionRules {}
+    /// How hard the model is asked to think.
+    pub effort: ez.models.Effort = ez.models.Effort.Medium
+    /// Instructions the model reads before the conversation.
+    pub system_prompt: str = ""
+    /// Where its events go.
+    pub bus: EventBus = EventBus {}
+    /// Where its events are kept, when they are.
+    pub log: Option<SessionStore> = Option.None
+}
+
+/// One conversation with a model in a project.
+pub struct Session {
+    /// Unique identifier.
+    pub id: str
+    /// Project working directory.
+    pub cwd: str
+    /// Active model.
+    pub model: ez.protocol.ModelId
+    /// Conversation sent to the provider.
+    pub messages: Vec<ez.models.Message>
+    /// File checkpoints for rewind.
+    pub checkpoints: CheckpointStore
+    /// The events the conversation can be rebuilt from.
+    pub record: Vec<ez.protocol.Event>
+    neighbours: Neighbours
+    controls: Controls
+    counted: Option<Counted> = Option.None
+    bus: EventBus
+    log_path: Option<str> = Option.None
+    shadow_dir: Option<str> = Option.None
+    shadow: Option<Shadow> = Option.None
+    save_error: Option<str> = Option.None
+    last_message: u64 = 0u64
+    announced: bool = false
+    /// True when the log ends in the middle of a turn, until the next one begins.
+    pub cut_off: bool = false
+    /// True once this turn read a web page.
+    pub read_a_page: bool = false
+}
+
+/// Opens a new session. It is announced, and gets a log, with its first message.
+pub fn Session.start(move setup: SessionSetup) -> Session needs { std.sys.Fs } {
+    let SessionSetup { id, cwd, model, rules, effort, system_prompt, bus, log } = setup
+    let root: Option<str> = try { Option.Some(std.sys.Fs.resolve(cwd.clone())?) } catch { std.sys.IoError { .. } => Option.None }
+    let base_cwd = match root { .Some(found) => found.clone(), .None => cwd.clone() }
+    let messages: Vec<ez.models.Message> = Vec.new()
+    if !system_prompt.trim().is_empty() {
+        messages.push(ez.models.Message.System { text: system_prompt.clone() })
+    }
+    let log_path: Option<str> = Option.None
+    let shadow_dir: Option<str> = Option.None
+    let neighbours = Neighbours.new()
+    let checkpoints = match log {
+        .Some(store) => {
+            log_path = Option.Some(std.path.join(store.dir.clone(), "${id}.jsonl"))
+            shadow_dir = Option.Some(store.shadow_dir())
+            let shared = store.neighbours.share()
+            neighbours.close()
+            neighbours = shared
+            let opened = if valid_id(id.clone()) { CheckpointStore.open(store.files_dir(id.clone())) } else { CheckpointStore {} }
+            store.close()
+            opened
+        },
+        .None => CheckpointStore {},
+    }
+    Session {
+        id,
+        cwd: base_cwd,
+        model,
+        messages,
+        checkpoints,
+        record: [],
+        neighbours,
+        controls: Controls.new(rules, effort),
+        counted: Option.None,
+        bus,
+        log_path,
+        shadow_dir,
+        shadow: Option.None,
+        save_error: Option.None,
+        last_message: 0u64,
+        announced: false,
+        cut_off: false,
+        read_a_page: false,
+    }
+}
+
+/// Opens a session again from its log, with the model it last talked to.
+pub fn Session.resume(move setup: SessionSetup, events: [ez.protocol.Event]) -> Session needs { std.sys.Fs } {
+    let session = Session.start(move setup)
+    session.announced = true
+    for message in messages_from_events(events) { session.messages.push(message.clone()) }
+    let record: Vec<ez.protocol.Event> = Vec.new()
+    for event in events { if shapes_conversation(event.clone()) { record.push(event.clone()) } }
+    session.record = record
+    if session.checkpoints.turns().len() == 0 { session.checkpoints.adopt(events.clone()) }
+    let model: Option<ez.protocol.ModelId> = Option.None
+    let index = events.len()
+    while index > 0u64 {
+        index -= 1u64
+        match model_of(events[index].clone()) {
+            .Some(found) => { model = Option.Some(found.clone()); break },
+            .None => {}
+        }
+    }
+    match model { .Some(found) => session.model = found, .None => {} }
+    let cut: Option<bool> = Option.None
+    let index2 = events.len()
+    while index2 > 0u64 {
+        index2 -= 1u64
+        match under_way(events[index2].clone()) {
+            .Some(value) => { cut = Option.Some(value); break },
+            .None => {}
+        }
+    }
+    session.cut_off = cut ?? false
+    let last = 0u64
+    for event in events {
+        match message_number(event.clone()) {
+            .Some(number) => if number > last { last = number },
+            .None => {}
+        }
+    }
+    session.last_message = last
+    session
+}
+
+/// Releases the shared handles a session holds.
+pub fn Session.close(move session: Session) {
+    let Session {
+        id: _, cwd: _, model: _, messages: _, checkpoints: _, record: _, neighbours, controls, counted: _,
+        bus, log_path: _, shadow_dir: _, shadow: _, save_error: _, last_message: _, announced: _, cut_off: _,
+        read_a_page: _,
+    } = move session
+    neighbours.close()
+    controls.close()
+    bus.close()
+}
+
+/// Talks to another model from the next request on.
+pub fn Session.switch_model(mut session: Session, model: ez.protocol.ModelId) needs { std.sys.Fs } {
+    session.model = model.clone()
+    session.counted = Option.None
+    session.emit(ez.protocol.Event.ModelSwitched { session_id: session.id.clone(), model: model.clone() })
+}
+
+/// A handle that changes rules and leaves notes while a turn runs.
+pub fn Session.controls(session: Session) -> Controls {
+    session.controls.share()
+}
+
+/// Why the session stopped being saved, the first time it is asked.
+pub fn Session.take_save_error(mut session: Session) -> Option<str> {
+    let error = session.save_error.clone()
+    session.save_error = Option.None
+    error
+}
+
+/// Adds a message from the user to the conversation and returns its id.
+pub fn Session.say(mut session: Session, text: str, images: Vec<ez.protocol.Image>) -> str needs { std.sys.Fs } {
+    let message_id = session.next_message_id()
+    session.messages.push(ez.models.Message.User { text: text.clone() })
+    for image in images.clone() { session.messages.push(ez.models.Message.Image(image.clone())) }
+    session.emit(ez.protocol.Event.MessageUser {
+        session_id: session.id.clone(),
+        message_id: message_id.clone(),
+        text: text.clone(),
+        images: images.clone(),
+    })
+    message_id
+}
+
+/// Starts a turn with a message from the user.
+pub fn Session.begin_turn(mut session: Session, text: str, images: Vec<ez.protocol.Image>) needs { std.sys.Fs, std.sys.Clock } {
+    session.controls.forget_always()
+    session.read_a_page = false
+    if !session.announced {
+        session.announced = true
+        session.emit(ez.protocol.Event.SessionStarted {
+            session_id: session.id.clone(),
+            cwd: session.cwd.clone(),
+            model: session.model.clone(),
+            at: rfc3339_now(),
+        })
+    }
+    session.repair_cut_off()
+    let message_id = session.say(text.clone(), images)
+    let _ = session.checkpoints.begin_turn(message_id.clone(), checkpoint_label(text.clone()))
+}
+
+/// Publishes an event, saves it, and records the conversation-shaping ones.
+pub fn Session.emit(mut session: Session, event: ez.protocol.Event) needs { std.sys.Fs } {
+    if session.announced {
+        match session_save(session.log_path.clone(), event.clone()) {
+            .Ok(_) => {},
+            .Err(error) => {
+                session.log_path = Option.None
+                session.save_error = Option.Some(std.text.show(error))
+            },
+        }
+    }
+    session.bus.publish(event.clone())
+    if shapes_conversation(event.clone()) { session.record.push(event.clone()) }
+}
+
+priv fn session_save(log_path: Option<str>, event: ez.protocol.Event) -> Result<(), LogError> needs { std.sys.Fs } {
+    match log_path {
+        .Some(path) => {
+            let log = SessionLog { path: path.clone() }
+            log.append(event.clone())
+        },
+        .None => Result.Ok { value: () },
+    }
+}
+
+/// Tells what the session changed so far.
+pub fn Session.emit_files(mut session: Session) needs { std.sys.Fs } {
+    let files = changed_files(session.checkpoints.clone(), session.cwd.clone())
+    session.emit(ez.protocol.Event.FilesChanged { session_id: session.id.clone(), files })
+}
+
+/// Publishes the session's current activity for the crew list.
+pub fn Session.emit_status(mut session: Session, state: ez.protocol.MemberState) needs { std.sys.Fs } {
+    session.emit(ez.protocol.Event.Status { session_id: session.id.clone(), member: "solo", state })
+}
+
+/// The next message identifier.
+pub fn Session.next_message_id(mut session: Session) -> str {
+    session.last_message += 1u64
+    "m-${session.last_message}"
+}
+
+/// Looks at the files before a command, to see later what it did to them.
+pub fn Session.begin_command(mut session: Session) -> Option<RunningCommand> needs { std.sys.Fs } {
+    let root = session.cwd.clone()
+    match session.shadow {
+        .Some(_) => {},
+        .None => {
+            match session.shadow_dir {
+                .Some(dir) => {
+                    match Shadow.open(dir.clone(), root.clone(), session.id.clone()) {
+                        .Some(opened) => session.shadow = Option.Some(opened),
+                        .None => {}
+                    }
+                },
+                .None => {}
+            }
+        },
+    }
+    let tree: Option<Tree> = match session.shadow {
+        .Some(shadow) => shadow.take(),
+        .None => Option.None,
+    }
+    session.neighbours.command(root.clone(), tree)
+}
+
+/// Notes what a command changed, now that it is done.
+pub fn Session.note_changes(mut session: Session, move command: Option<RunningCommand>) needs { std.sys.Fs } {
+    let Some(running) = command else { return }
+    let after: Option<Tree> = match session.shadow {
+        .Some(shadow) => shadow.take(),
+        .None => Option.None,
+    }
+    let Some(tree) = after else { running.abandon(); return }
+    let shadow = match session.shadow.clone() {
+        .Some(found) => found,
+        .None => { running.abandon(); return },
+    }
+    let changes = running.changes(shadow.clone(), tree)
+    if changes.len() > 0 {
+        session.checkpoints.record_changes(changes)
+        session.emit_files()
+    }
+}
+
+/// Goes back to the end of turn: files, conversation and all.
+pub fn Session.rewind(mut session: Session, turn: u64) -> bool needs { std.sys.Fs } {
+    let turns = session.checkpoints.turns()
+    let later: Option<TurnMark> = Option.None
+    for point in turns {
+        if point.turn > turn { later = Option.Some(point.clone()); break }
+    }
+    let Some(mark) = later else { return false }
+    let outcome = session.checkpoints.rewind(turn)
+    if outcome.failed.len() > 0 {
+        let names = session_path_names(session.cwd.clone(), outcome.failed.clone())
+        let message = "could not put back ${std.text.join(names, ", ")}; try rewinding again"
+        session.emit(ez.protocol.Event.SessionError { session_id: session.id.clone(), message, retryable: false, retry_after_ms: Option.None })
+        session.emit_files()
+        return false
+    }
+    let restored = session_path_names(session.cwd.clone(), outcome.restored.clone())
+    let kept = session_path_names(session.cwd.clone(), outcome.kept.clone())
+    session.emit(ez.protocol.Event.SessionRewound {
+        session_id: session.id.clone(),
+        turn,
+        message_id: mark.message_id.clone(),
+        restored: restored.clone(),
+        kept: kept.clone(),
+    })
+    session.emit_files()
+    let kept_messages: Vec<ez.models.Message> = Vec.new()
+    for message in session.messages.clone() {
+        match message {
+            .System { .. } => kept_messages.push(message.clone()),
+            _ => {}
+        }
+    }
+    session.messages = kept_messages
+    for message in messages_from_events(session.record.view_of()) { session.messages.push(message.clone()) }
+    session.counted = Option.None
+    true
+}
+
+priv fn session_path_names(cwd: str, paths: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let prefix = cwd.clone()
+    prefix.push("/")
+    for path in paths {
+        if path == cwd { out.push("") }
+        else if path.starts_with(prefix.clone()) { out.push(path[prefix.len()..path.len()].clone()) }
+        else { out.push(path.clone()) }
+    }
+    out
+}
+
+priv fn model_of(event: ez.protocol.Event) -> Option<ez.protocol.ModelId> {
+    match event {
+        .SessionStarted { model, .. } => Option.Some(model.clone()),
+        .ModelSwitched { model, .. } => Option.Some(model.clone()),
+        _ => Option.None,
+    }
+}
+
+priv fn under_way(event: ez.protocol.Event) -> Option<bool> {
+    match event {
+        .MessageUser { .. } => Option.Some(true),
+        .Status { state, .. } => Option.Some(!(state is ez.protocol.MemberState.Idle)),
+        _ => Option.None,
+    }
+}
+
+/// Whether an event shapes the conversation rebuilt from the log.
+pub fn shapes_conversation(event: ez.protocol.Event) -> bool {
+    match event {
+        .MessageUser { .. }
+        | .MessageDelta { .. }
+        | .ToolCall { .. }
+        | .ReplyKept { .. }
+        | .ToolResultEvent { .. }
+        | .SessionError { .. }
+        | .SessionRewound { .. }
+        | .SessionCompacted { .. } => true,
+        _ => false,
+    }
+}
+
+priv fn message_number(event: ez.protocol.Event) -> Option<u64> {
+    let id = match event {
+        .MessageUser { message_id, .. }
+        | .MessageDelta { message_id, .. }
+        | .ThinkingDelta { message_id, .. }
+        | .MessageDone { message_id, .. } => message_id.clone(),
+        _ => return Option.None,
+    }
+    let rest = strip_prefix_or_none(id.clone(), "m-")
+    let Some(number) = rest else { return Option.None }
+    let parsed: Option<u64> = try { Option.Some(std.num.parse_u64(number.clone())?) } catch { std.Malformed { .. } | std.Overflow { .. } => Option.None }
+    match parsed {
+        .Some(found) => Option.Some(found),
+        .None => Option.None,
+    }
+}

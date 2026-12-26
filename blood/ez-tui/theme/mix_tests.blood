@@ -1,0 +1,18 @@
+/// Tests for colour mixing in `ez.tui.theme`.
+namespace ez.tui.tests
+
+test "mixing and running through colours" {
+    let black = tui.Color.rgb(0, 0, 0)
+    let white = tui.Color.rgb(255, 255, 255)
+    assert ez.tui.theme.mix(black, white, 0.5) == tui.Color.rgb(128, 128, 128)
+    assert ez.tui.theme.mix(black, white, 7.0) == white
+    let blue = tui.Color.ansi(4)
+    let red = tui.Color.ansi(1)
+    assert ez.tui.theme.mix(blue, red, 0.2) == blue
+    let run: [tui.Color; 3] = [black, white, black]
+    assert ez.tui.theme.ramp(run, 0.0) == black
+    assert ez.tui.theme.ramp(run, 0.5) == white
+    assert ez.tui.theme.ramp(run, 1.0) == black
+    let one: [tui.Color; 1] = [white]
+    assert ez.tui.theme.ramp(one, 0.7) == white
+}

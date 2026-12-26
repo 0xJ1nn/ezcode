@@ -1,0 +1,128 @@
+/// What every tool shares: its name, its schema and the context one call runs in.
+namespace ez.tools
+
+/// Files the model may not see, given from the project's root as wildcard patterns or names.
+@derive(std.Eq)
+pub struct ClosedFiles {
+    /// Patterns such as `.env` or `*` and paths matched against a file's path from the project root.
+    pub patterns: Vec<str> = [],
+}
+
+/// Files closed by no rule.
+pub fn ClosedFiles.none() -> ClosedFiles {
+    ClosedFiles { patterns: [] }
+}
+
+/// Files closed when their path matches one of these wildcard patterns.
+pub fn ClosedFiles.of(move patterns: Vec<str>) -> ClosedFiles {
+    ClosedFiles { patterns }
+}
+
+/// Whether this file is one of them.
+pub fn ClosedFiles.contains(c: ClosedFiles, path: str) -> bool {
+    let clean = path.replace("\\", "/")
+    for pattern in c.patterns {
+        if wildcard_match(pattern, clean) { return true }
+    }
+    let slash: Option<u64> = try { Option.Some(std.text.rfind(clean.clone(), "/")?) } catch { std.NotFound { .. } => Option.None }
+    let name = match slash {
+        .Some(at) => clean[at + 1..clean.len()].clone(),
+        .None => clean.clone(),
+    }
+    for pattern in c.patterns {
+        if !pattern.contains("/") && wildcard_match(pattern, name) { return true }
+    }
+    false
+}
+
+/// Whether `text` matches a pattern where `*` stands for any run of characters.
+pub fn wildcard_match(pattern: str, text: str) -> bool {
+    let parts = pattern.split("*")
+    if parts.len() == 1 { return pattern == text }
+    let rest = ""
+    if !parts[0].is_empty() {
+        let first = parts[0].clone()
+        if !text.starts_with(first) { return false }
+        rest.push(text[first.len()..text.len()].clone())
+    } else {
+        rest.push(text.clone())
+    }
+    let last_idx = parts.len() - 1
+    for i in 1..last_idx {
+        let part = parts[i].clone()
+        if part.is_empty() { continue }
+        match try { std.text.find(rest.clone(), part.clone())? } catch { std.NotFound { .. } => return false } {
+            at => {
+                let next = ""
+                next.push(rest[at + part.len()..rest.len()].clone())
+                rest = next
+            },
+        }
+    }
+    let last = parts[last_idx].clone()
+    if !last.is_empty() { return rest.ends_with(last) }
+    true
+}
+
+/// A tool the model can call.
+@derive(std.Eq)
+pub struct ToolSpec {
+    /// The name the model sends in its call.
+    pub name: str,
+    /// One line for the model's list of tools.
+    pub description: str,
+    /// The JSON Schema of the arguments the tool accepts.
+    pub input_schema: std.json.Value,
+}
+
+/// Who to ask about the sites a command in the sandbox wants to reach.
+@derive(std.Eq)
+pub struct Sites {
+    /// How long a command has waited for answers so far, in milliseconds.
+    pub waited_ms: u64 = 0,
+}
+
+/// Sites nobody asks about.
+pub fn Sites.closed() -> Sites { Sites {} }
+
+/// The project and the turn a tool call runs in.
+@derive(std.Eq)
+pub struct Context {
+    /// The project directory every path the tool opens must resolve inside.
+    pub cwd: str,
+    /// The variables its commands start with.
+    pub env: Environment,
+    /// Folders outside the project the read tool opens files from, such as those of skills.
+    pub readable: Vec<str> = [],
+    /// Files a tool passes over when it comes across them.
+    pub closed: ClosedFiles = ClosedFiles { patterns: [] },
+    /// The sandbox a command runs in. Without one it has the rights of the user.
+    pub fence: Option<ez.sandbox.Fence> = Option.None,
+    /// Who to ask about the sites a command in the sandbox wants to reach.
+    pub sites: Option<Sites> = Option.None,
+    /// True when the user has stopped the turn.
+    pub cancelled: bool = false,
+}
+
+/// The environment current to a project directory.
+pub fn Context.current(cwd: str) -> Context needs { std.sys.Env } {
+    Context { cwd: cwd.clone(), env: Environment.current() }
+}
+
+/// A failure a tool returns to the model.
+@derive(std.Eq, std.Show)
+pub struct ToolError {
+    /// What went wrong, in words the model can act on.
+    pub message: str,
+}
+
+/// Turns what a tool produced, or why it failed, into the result the model reads.
+pub fn text_result(result: Result<str, ToolError>) -> ez.protocol.ToolResult {
+    match result {
+        .Ok(text) => ez.protocol.ToolResult.Ok { output: json_string(text) },
+        .Err(error) => ez.protocol.ToolResult.Error { message: error.message },
+    }
+}
+
+/// The message a refused call gives.
+pub const CANCELLED: str = "the call was cancelled"

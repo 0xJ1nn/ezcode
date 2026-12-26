@@ -1,0 +1,91 @@
+/// The settings with a few fixed values, one row each.
+namespace ez.tui
+
+/// How many settings the Settings screen lists.
+pub fn preference_count() -> u64 { 9 }
+
+/// The name of a setting in the list.
+pub fn preference_name(index: u64) -> str {
+    match index {
+        0 => "look", 1 => "motion", 2 => "layout", 3 => "mouse", 4 => "timestamps",
+        5 => "permissions", 6 => "sandbox", 7 => "thinking effort", _ => "while it works",
+    }
+}
+
+/// What a setting changes.
+pub fn preference_note(index: u64) -> str {
+    match index {
+        0 => "dark, light, mono or your terminal's own colours",
+        1 => "calm stills the scene on Home, off stills all",
+        2 => "what a wide terminal shows beside the session",
+        3 => "clicks and the wheel; off lets you select text",
+        4 => "the time of day on messages",
+        5 => "what new sessions may do without asking",
+        6 => "commands write only inside the project",
+        7 => "how hard the model thinks before it answers",
+        _ => "what Enter does while a turn runs",
+    }
+}
+
+/// A setting's value now, in words.
+pub fn preference_value(state: ez.tui.store.AppState, index: u64) -> str {
+    match index {
+        0 => ez.tui.theme.look_label(state.look),
+        1 => match state.motion { .Full => "Full", .Calm => "Calm", .Off => "Off" },
+        2 => match state.layout_mode { .Auto => "Auto (compact to wide)", .Compact => "Compact", .Wide => "Wide" },
+        3 => on_off(state.mouse_enabled),
+        4 => on_off(state.timestamps),
+        5 => ez.tui.spec(state.default_mode).name,
+        6 => on_off(state.sandbox),
+        7 => state.effort.name(),
+        _ => match state.while_working {
+            .Queue => "Enter queues your message",
+            .Steer => "Enter steers the running turn",
+        },
+    }
+}
+
+/// Moves a setting to its next value and returns what to save.
+pub fn preference_change(mut state: ez.tui.store.AppState, index: u64) -> ez.core.Setting {
+    match index {
+        0 => {
+            state.look = match state.look { .Void => .Paper, .Paper => .Mono, .Mono => .Term16, .Term16 => .Void }
+            ez.core.Setting.Look { look: state.look }
+        },
+        1 => {
+            state.motion = match state.motion { .Full => .Calm, .Calm => .Off, .Off => .Full }
+            ez.core.Setting.Motion { motion: state.motion }
+        },
+        2 => {
+            state.layout_mode = match state.layout_mode { .Auto => .Compact, .Compact => .Wide, .Wide => .Auto }
+            ez.core.Setting.Layout { layout: state.layout_mode }
+        },
+        3 => {
+            state.mouse_enabled = !state.mouse_enabled
+            ez.core.Setting.Mouse { on: state.mouse_enabled }
+        },
+        4 => {
+            state.timestamps = !state.timestamps
+            ez.core.Setting.Timestamps { on: state.timestamps }
+        },
+        5 => {
+            state.default_mode = ez.tui.next(state.default_mode)
+            state.set_mode(state.default_mode.clone())
+            ez.core.Setting.Mode { mode: state.default_mode }
+        },
+        6 => {
+            state.sandbox = !state.sandbox
+            ez.core.Setting.Sandbox { on: state.sandbox }
+        },
+        7 => {
+            state.change_effort()
+            ez.core.Setting.Effort { effort: state.effort }
+        },
+        _ => {
+            state.while_working = match state.while_working { .Queue => .Steer, .Steer => .Queue }
+            ez.core.Setting.WhileWorking { choice: state.while_working }
+        },
+    }
+}
+
+priv fn on_off(on: bool) -> str { if on { "on" } else { "off" } }

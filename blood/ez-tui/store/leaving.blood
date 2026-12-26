@@ -1,0 +1,13 @@
+/// Quitting while sessions are running: what can be done with them.
+namespace ez.tui.store
+
+/// What the user can do with the sessions that are running.
+@derive(Copy, std.Eq, std.Show)
+pub enum Leaving {
+    /// Quit, and have the background server go on with them.
+    KeepRunning
+    /// Quit, and stop them.
+    Stop
+    /// Go back to them.
+    Stay
+}

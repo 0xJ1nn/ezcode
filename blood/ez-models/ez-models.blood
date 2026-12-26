@@ -1,0 +1,2 @@
+/// Providers, the model catalog, streaming decoders and the fake provider.
+namespace ez.models

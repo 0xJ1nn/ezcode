@@ -1,0 +1,207 @@
+/// Setup: a few questions, one per step.
+namespace ez.tui.screens
+
+/// The looks in the order they are offered.
+pub fn looks() -> Vec<ez.core.Look> { [.Void, .Paper, .Mono, .Term16] }
+/// The amounts of motion in the order they are offered.
+pub fn motions() -> Vec<ez.core.Motion> { [.Full, .Calm, .Off] }
+
+/// One question of setup.
+@derive(Copy, std.Eq, std.Show)
+pub enum Step {
+    Provider
+    Look
+    Model
+    Permissions
+    Motion
+    Ready
+}
+
+/// Every step in order.
+pub fn steps() -> Vec<Step> { [.Provider, .Model, .Look, .Permissions, .Motion, .Ready] }
+
+/// The step at a place; past the end it is the last one.
+pub fn step_at(index: u64) -> Step {
+    let all: Vec<Step> = steps()
+    all[std.num.min(index, all.len() - 1)]
+}
+
+/// The name of a setup step.
+pub fn step_name(step: Step) -> str {
+    match step { .Provider => "Provider", .Look => "Look", .Model => "Model", .Permissions => "Permissions", .Motion => "Motion", .Ready => "Ready" }
+}
+
+/// The question and explanation of a step.
+pub fn step_question(step: Step) -> (str, str) {
+    match step {
+        .Provider => ("Which provider will you use?", "Pick a provider or another server, and add its key. You can change this any time with /login."),
+        .Look => ("How should ez look?", "Change it any time in Settings."),
+        .Model => ("Which models?", "Search by provider/model, or pick later: your first message then asks. You can switch at any time, also in the middle of a session."),
+        .Permissions => ("What may ez do without asking?", "New sessions start this way. shift+tab changes it while you work."),
+        .Motion => ("How much motion?", "Change it any time in Settings."),
+        .Ready => ("Ready.", "Run ez in any folder to open it there."),
+    }
+}
+
+/// What can be picked, and a word about each.
+pub fn step_options(step: Step) -> Vec<(str, str)> {
+    match step {
+        .Provider => [],
+        .Look => {
+            let ls: Vec<ez.core.Look> = looks()
+            let notes: [str; 4] = ["the default", "the same on white", "colour only on the marks", "your terminal's own palette"]
+            let out: Vec<(str, str)> = Vec.new()
+            for i in 0..ls.len() { out.push((ez.tui.theme.look_label(ls[i]), notes[i].clone())) }
+            out
+        },
+        .Model => [],
+        .Permissions => {
+            let out: Vec<(str, str)> = Vec.new()
+            for mode in ez.tui.modes() { out.push((mode.name, mode.note)) }
+            out
+        },
+        .Motion => [("Full", "the object turns and lights move"), ("Calm", "the object stands still"), ("Off", "nothing moves")],
+        .Ready => [("Open ez", "")],
+    }
+}
+
+/// Renders the step of setup that is open.
+pub fn draw_onboarding(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let max_step: u64 = steps().len() - 1
+    if state.tab > max_step { state.tab = max_step }
+    let step: Step = step_at(state.tab)
+    draw_steps(mut s, area, state.tab, pal)
+    draw_keys(mut s, area, [("⏎", "next", "key:next"), ("esc", "back", "key:step:back"), ("↑↓", "choose", "key:choose")], mut state, pal)
+    let side: u64 = if area.w >= 110 { area.w * 2 / 5 } else { 0 }
+    let left: u64 = area.x + 4
+    let width: u64 = area.w.saturating_sub(side + 8)
+    let (title, about): (str, str) = step_question(step)
+    let y: u64 = area.y + if area.h >= 20 { 4 } else { 2 }
+    let _ = ez.tui.kit.put_str(mut s, left, y, width, title, pal.ink_bold())
+    let yy: u64 = y + 2
+    let yy: u64 = {
+        let yy = yy
+        for line in ez.tui.kit.wrap_text(about, width) {
+            let _ = ez.tui.kit.put_str(mut s, left, yy, width, line, pal.dim())
+            yy += 1
+        }
+        yy
+    }
+    let y: u64 = yy + 1
+    let foot: u64 = area.y + area.h.saturating_sub(3)
+    if step is .Provider {
+        draw_setup_provider(mut s, left, y, width, foot, mut state, pal)
+    } else if step is .Model {
+        draw_model_choices(mut s, left, y, width, foot, mut state, pal)
+    } else {
+        draw_options(mut s, step, left, y, width, foot, mut state, pal)
+    }
+    draw_onboarding_footer(mut s, left, foot, step, mut state, pal)
+    if side > 0 {
+        let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x + area.w - side - 2, y: area.y + 2, w: side, h: area.h.saturating_sub(4) }
+        if step is .Provider {
+            let picked: Option<ez.tui.store.ProviderRow> = selected_row(state, .Setup)
+            draw_side(mut s, place, picked, mut state, pal)
+        } else {
+            draw_preview(mut s, place, step, state, pal)
+        }
+    }
+}
+
+priv fn draw_model_choices(mut s: ez.tui.kit.Surface, left: u64, y: u64, width: u64, foot: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let rows: Vec<PickerRow> = [PickerRow { name: "Pick later", model: .None, right: "" }]
+    let listed: Vec<PickerRow> = picker_rows(state)
+    for i in 0..listed.len() { rows.push(listed[i].clone()) }
+    if state.selected >= rows.len() { state.selected = rows.len() - 1 }
+    let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left, y, w: std.num.min(44, width), h: 1 }
+    draw_model_search(mut s, row, left + width, rows.clone(), state, pal)
+    let yy: u64 = y + 2
+    let place: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left.saturating_sub(2), y: yy, w: width, h: foot.saturating_sub(yy + 1) }
+    draw_model_rows(mut s, place, rows, mut state, pal, "setup")
+}
+
+priv fn draw_options(mut s: ez.tui.kit.Surface, step: Step, left: u64, y: u64, width: u64, foot: u64, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let options: Vec<(str, str)> = step_options(step)
+    if options.len() == 0 { return }
+    state.selected = state.selected % options.len()
+    let gap: u64 = if y + options.len() * 2 < foot { 2 } else { 1 }
+    let yy: u64 = y
+    let yy = yy
+    for i in 0..options.len() {
+        if yy >= foot { break }
+        let picked: bool = i == state.selected
+        let row: ez.tui.kit.Rect = ez.tui.kit.Rect { x: left - 2, y: yy, w: width, h: 1 }
+        if picked { ez.tui.kit.select_row(mut s, row.x, yy, row.w, pal) }
+        let words: Vec<ez.tui.kit.Seg> = [
+            ez.tui.kit.sg(if picked { "● " } else { "○ " }, if picked { pal.acc() } else { pal.line() }),
+            ez.tui.kit.sg(options[i].0.clone(), if picked { pal.ink_bold() } else { pal.text() }),
+            ez.tui.kit.sg("  ", pal.text()),
+            ez.tui.kit.sg(options[i].1.clone(), pal.dim()),
+        ]
+        let _ = ez.tui.kit.put_segs(mut s, left, yy, width.saturating_sub(3), words)
+        let target: str = "setup:"
+        target.push_u64(i)
+        state.add_hit(row, target)
+        yy += gap
+    }
+}
+
+priv fn draw_onboarding_footer(mut s: ez.tui.kit.Surface, left: u64, foot: u64, step: Step, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let word: str = if step is .Ready { "open ez ›" } else { "next ›" }
+    let end: u64 = ez.tui.kit.button(mut s, left, foot, "⏎", word, true, pal)
+    state.add_hit(ez.tui.kit.Rect { x: left, y: foot, w: end.saturating_sub(left), h: 1 }, "key:next")
+    if state.tab > 0 {
+        let from: u64 = end + 2
+        let end2: u64 = ez.tui.kit.button(mut s, from, foot, "esc", "back", false, pal)
+        state.add_hit(ez.tui.kit.Rect { x: from, y: foot, w: end2.saturating_sub(from), h: 1 }, "key:step:back")
+    }
+}
+
+priv fn draw_steps(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, at: u64, pal: ez.tui.theme.Palette) {
+    let name: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("›", pal.acc_bold()), ez.tui.kit.sg("ez", pal.ink_bold()), ez.tui.kit.sg(" setup", pal.dim())]
+    let _ = ez.tui.kit.put_segs(mut s, area.x + 1, area.y, 12, name)
+    let all: Vec<Step> = steps()
+    let chunks: Vec<ez.tui.kit.Seg> = Vec.new()
+    for i in 0..all.len() {
+        let (dot, style): (str, ez.tui.kit.Txt) = if i == at { ("● ", pal.acc()) } else if i < at { ("● ", pal.ink()) } else { ("○ ", pal.line()) }
+        chunks.push(ez.tui.kit.sg(dot, style))
+        if area.w >= 80 {
+            let gap: str = if area.w >= 96 { "  " } else { " " }
+            let st: ez.tui.kit.Txt = if i == at { pal.ink_bold() } else { pal.dim() }
+            let label: str = step_name(all[i])
+            label.push(gap)
+            chunks.push(ez.tui.kit.sg(label, st))
+        }
+    }
+    let count: str = " "
+    count.push_u64(at + 1)
+    count.push(" of ")
+    count.push_u64(all.len())
+    chunks.push(ez.tui.kit.sg(count, pal.dim()))
+    ez.tui.kit.put_right(mut s, area.x + area.w - 1, area.y, chunks)
+}
+
+priv fn draw_preview(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, step: Step, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let shown: ez.tui.theme.Palette = if step is .Look {
+        let ls: Vec<ez.core.Look> = looks()
+        ez.tui.theme.Palette.for_look(ls[state.selected % ls.len()])
+    } else { pal }
+    let title: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("preview", pal.dim())]
+    let right: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg(ez.tui.theme.look_label(shown.look), pal.dim())]
+    let pane: ez.tui.kit.Pane = ez.tui.kit.Pane.new(.Vio, title).right(right)
+    let inner: ez.tui.kit.Rect = pane.draw(mut s, area, pal)
+    ez.tui.kit.fill(mut s, inner, shown.canvas())
+    let still: bool = step is .Motion && state.selected > 0
+    let tick: u64 = if still || state.motion != .Full { 1_500 } else { state.tick_ms }
+    let frame: ez.motion.Frame = ez.motion.loaders.raised.frame(tick, std.num.min(inner.w, 34).to_u16(), std.num.min(inner.h.saturating_sub(6), 14).to_u16())
+    ez.tui.kit.render_motion_frame(mut s, inner.x + 1, inner.y + 1, frame, shown)
+    if inner.h < 14 { return }
+    let width: u64 = inner.w.saturating_sub(2)
+    let y: u64 = inner.y + inner.h - 3
+    let you: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("› ", shown.acc_bold()), ez.tui.kit.sg("add billing webhooks", shown.ink())]
+    let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y, width, you)
+    let path: str = ez.tui.kit.clip("billing/webhooks.ts", width.saturating_sub(18))
+    let edit: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("● ", shown.acc()), ez.tui.kit.sg("edit ", shown.ink_bold()),
+        ez.tui.kit.sg(path, shown.cyan()), ez.tui.kit.sg("  +18", shown.ok()), ez.tui.kit.sg(" −4", shown.err())]
+    let _ = ez.tui.kit.put_segs(mut s, inner.x + 1, y + 1, width, edit)
+}

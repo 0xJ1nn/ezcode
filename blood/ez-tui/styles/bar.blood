@@ -1,0 +1,210 @@
+/// Bottom bar under the prompt: dials for what the app really has, plus context, cost and help.
+namespace ez.tui.styles
+
+/// One control shown in the bar.
+@derive(std.Eq, std.Show)
+pub struct Dial {
+    /// Control identifier used for click targets.
+    pub id: str
+    /// Visible value.
+    pub label: str
+    /// Hue that says what the control is set to, when it has one.
+    pub hue: Option<ez.tui.theme.Hue>
+}
+
+/// Dials the app really has: permission mode and model.
+pub fn dials(state: ez.tui.store.AppState) -> Vec<Dial> {
+    let mode: ez.tui.ModeSpec = ez.tui.spec(state.view.mode)
+    [
+        Dial { id: "mode", label: mode.name, hue: .Some(mode.hue) },
+        Dial { id: "model", label: state.model_name(), hue: .None },
+    ]
+}
+
+/// Renders dial runs separated by a string.
+pub fn dial_words(dials: Vec<Dial>, sep: str, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for i in 0..dials.len() {
+        if i > 0 { out.push(ez.tui.kit.sg("${sep}", pal.line())) }
+        let style: ez.tui.kit.Txt = match dials[i].hue {
+            .Some(hue) => pal.fg(pal.hue_color(hue)).bold(),
+            .None => pal.text(),
+        }
+        out.push(ez.tui.kit.sg(dials[i].label.clone(), style))
+    }
+    out
+}
+
+/// Rows the bar takes at this width.
+pub fn bar_rows(style: ez.core.BarStyle, width: u64) -> u64 {
+    match style {
+        .Labels => if width >= 72 { 2 } else { 1 },
+        _ => 1,
+    }
+}
+
+/// Whether the dials sit in the prompt's bottom edge instead.
+pub fn bar_in_prompt(style: ez.core.BarStyle) -> bool {
+    style is .Prompt
+}
+
+/// Draws the bottom bar across the bottom rows of the area and registers its click targets.
+pub fn draw_bar(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, tick_ms: u64, motion: ez.core.Motion) {
+    let style: ez.core.BarStyle = state.styles.bar
+    let height: u64 = bar_rows(style, area.w)
+    let y: u64 = area.y + area.h - 1
+    let ground: ez.tui.kit.Rect = ez.tui.kit.Rect { x: area.x, y: y + 1 - height, w: area.w, h: height }
+    ez.tui.kit.fill(mut s, ground, pal.canvas())
+    ez.tui.kit.wash(mut s, ground, (.Acc, 0.14), (.Vio, 0.06), pal)
+    let ds: Vec<Dial> = dials(state)
+    let x: u64 = area.x + 1
+    let end: u64 = draw_dials(mut s, style, x, y, ds.view_of(), pal, area.w)
+    let from: u64 = if bar_in_prompt(style) { x } else { end }
+    draw_numbers(mut s, mut state, y, from, pal, tick_ms, motion)
+    for (rect, target) in dial_rects(style, x, y, ds.view_of(), area.w) {
+        let full: str = "bar:"
+        full.push(target)
+        state.add_hit(rect, full)
+    }
+    draw_mode_menu(mut s, area, mut state, pal)
+}
+
+/// Draws dial words at a position and returns the next cell.
+pub fn draw_words_at(mut s: ez.tui.kit.Surface, x: u64, y: u64, ds: Vec<Dial>, sep: str, pal: ez.tui.theme.Palette, width: u64) -> u64 {
+    let segs: Vec<ez.tui.kit.Seg> = dial_words(ds, sep, pal)
+    let len: u64 = ez.tui.kit.seg_len(segs.view_of())
+    let _ = ez.tui.kit.put_segs(mut s, x, y, width, segs)
+    x + len
+}
+
+priv fn dial_rects(style: ez.core.BarStyle, x: u64, y: u64, ds: [Dial], width: u64) -> Vec<(ez.tui.kit.Rect, str)> {
+    let out: Vec<(ez.tui.kit.Rect, str)> = Vec.new()
+    match style {
+        .Prompt => return out,
+        .Chips => {
+            let cx: u64 = x
+            for d in ds {
+                let w: u64 = ez.tui.prompt.wrap.cells(d.label) + 5
+                out.push((ez.tui.kit.Rect { x: cx, y, w, h: 1 }, d.id.clone()))
+                cx += w
+            }
+        },
+        .Mode => {
+            let cx: u64 = x
+            for d in sorted_dials(ds) {
+                let w: u64 = ez.tui.prompt.wrap.cells(d.label) + 4
+                out.push((ez.tui.kit.Rect { x: cx, y, w, h: 1 }, d.id.clone()))
+                cx += w
+            }
+        },
+        .Words => {
+            let cx: u64 = x
+            for i in 0..ds.len() {
+                if i > 0 { cx += 5 }
+                let w: u64 = ez.tui.prompt.wrap.cells(ds[i].label)
+                out.push((ez.tui.kit.Rect { x: cx, y, w, h: 1 }, ds[i].id.clone()))
+                cx += w
+            }
+        },
+        .Labels => {
+            if bar_rows(.Labels, width) == 1 {
+                let cx: u64 = x
+                for i in 0..ds.len() {
+                    if i > 0 { cx += 5 }
+                    let w: u64 = ez.tui.prompt.wrap.cells(ds[i].label)
+                    out.push((ez.tui.kit.Rect { x: cx, y, w, h: 1 }, ds[i].id.clone()))
+                    cx += w
+                }
+            } else {
+                let cx: u64 = x
+                for d in ds {
+                    let w: u64 = std.num.max(ez.tui.prompt.wrap.cells(d.label), ez.tui.prompt.wrap.cells(d.id)) + 4
+                    out.push((ez.tui.kit.Rect { x: cx, y: y - 1, w, h: 2 }, d.id.clone()))
+                    cx += w
+                }
+            }
+        },
+    }
+    out
+}
+
+priv fn draw_dials(mut s: ez.tui.kit.Surface, style: ez.core.BarStyle, x: u64, y: u64, ds: [Dial], pal: ez.tui.theme.Palette, width: u64) -> u64 {
+    match style {
+        .Prompt => x,
+        .Words => draw_words_at(mut s, x, y, clone_dials(ds), "  ·  ", pal, width),
+        .Chips => {
+            let cx: u64 = x
+            for d in ds {
+                let (body, side): (ez.tui.kit.Txt, ez.tui.kit.Txt) = chips_styles(d, pal)
+                let cx: u64 = ez.tui.kit.put_str(mut s, cx, y, width, " ", side)
+                let cx: u64 = ez.tui.kit.put_str(mut s, cx, y, width, d.label, body)
+                cx + ez.tui.kit.put_str(mut s, cx, y, width, " ▾ ", side) + 1
+            }
+            cx
+        },
+        .Mode => {
+            let cx: u64 = x
+            let ordered: Vec<Dial> = sorted_dials(ds)
+            for i in 0..ordered.len() {
+                let d: Dial = ordered[i]
+                let label: str = "  "
+                label.push(d.label.clone())
+                label.push("  ")
+                let st: ez.tui.kit.Txt = match d.hue {
+                    .Some(hue) => pal.fg(pal.hue_color(hue)).with_bg(pal.tint(hue)).bold(),
+                    .None => if i % 2 == 1 { pal.ink().with_bg(pal.s3) } else { pal.ink().with_bg(pal.s2) },
+                }
+                cx += ez.tui.kit.put_str(mut s, cx, y, width, label, st)
+            }
+            cx
+        },
+        .Labels => {
+            if bar_rows(.Labels, width) == 1 {
+                return draw_words_at(mut s, x, y, clone_dials(ds), "  ·  ", pal, width)
+            }
+            let cx: u64 = x
+            for d in ds {
+                let _ = ez.tui.kit.put_str(mut s, cx + 1, y - 1, width, d.id.clone(), pal.line())
+                let st: ez.tui.kit.Txt = match d.hue {
+                    .Some(hue) => pal.fg(pal.hue_color(hue)).with_bg(pal.tint(hue)).bold(),
+                    .None => pal.ink(),
+                }
+                let _ = ez.tui.kit.put_str(mut s, cx + 1, y, width, d.label.clone(), st)
+                let w: u64 = std.num.max(ez.tui.prompt.wrap.cells(d.label), ez.tui.prompt.wrap.cells(d.id))
+                cx += w + 4
+            }
+            cx
+        },
+    }
+}
+
+priv fn clone_dials(ds: [Dial]) -> Vec<Dial> {
+    let out: Vec<Dial> = Vec.new()
+    for d in ds { out.push(d.clone()) }
+    out
+}
+
+priv fn sorted_dials(ds: [Dial]) -> Vec<Dial> {
+    let out: Vec<Dial> = Vec.new()
+    for d in ds { if d.hue is .Some(_) { out.push(d.clone()) } }
+    for d in ds { if d.hue is .None { out.push(d.clone()) } }
+    out
+}
+
+priv fn chips_styles(d: Dial, pal: ez.tui.theme.Palette) -> (ez.tui.kit.Txt, ez.tui.kit.Txt) {
+    if pal.is_lit() {
+        let (hue, k): (ez.tui.theme.Hue, f32) = match d.hue { .Some(h) => (h, 0.4), .None => (.Cyan, 0.22) }
+        let color: tui.Color = pal.hue_color(hue)
+        let bg: tui.Color = pal.glow(hue, k)
+        let word: tui.Color = if d.hue is .Some(_) { color } else { pal.c_ink }
+        return (pal.fg(word).with_bg(bg).bold(), pal.fg(color).with_bg(bg))
+    }
+    match d.hue {
+        .Some(hue) => {
+            let color: tui.Color = pal.hue_color(hue)
+            let bg: tui.Color = pal.tint(hue)
+            (pal.fg(color).with_bg(bg).bold(), pal.fg(color).with_bg(bg))
+        },
+        .None => (pal.ink().with_bg(pal.s2), pal.dim().with_bg(pal.s2)),
+    }
+}

@@ -1,0 +1,120 @@
+/// Golden frame comparisons for the crew loader.
+namespace ez.motion.tests
+
+test "crew loader matches exported frame at t=0" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                %               ",
+        "             @%%#*+-            ",
+        "             ##**+-:            ",
+        "             ++=-:.:            ",
+        "               :::              ",
+        "                                ",
+        "       @%%#*=     @%%#*=        ",
+        "      %%##*+-:   %%##*+-:       ",
+        "      **++=-.:   **++=-.:       ",
+        "       -::.::     -::.::        ",
+        "                                ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                I               ",
+        "             IIIIIID            ",
+        "             IIIIIDD            ",
+        "             IIIDDDD            ",
+        "               DDD              ",
+        "                                ",
+        "       AAAAAA     IIIIII        ",
+        "      AAAAAAAA   IIIIIIDD       ",
+        "      AAAAAAAA   IIIIIDDD       ",
+        "       AAAAAA     DDDDDD        ",
+        "                                ",
+        "                                ",
+    ]
+    let found = ez.motion.find("crew")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(0, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "crew loader matches exported frame at t=250" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                %#              ",
+        "             @%%#*+-            ",
+        "             ###*+=::           ",
+        "             ++=-:.:            ",
+        "               :::-             ",
+        "                                ",
+        "       @@%#*+     @%#*+         ",
+        "      %%##*+=:   %%#*+=:        ",
+        "      **++=-::   **+=-::        ",
+        "       -::..:     -:..:         ",
+        "                                ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                II              ",
+        "             IIIIIID            ",
+        "             IIIIIIDD           ",
+        "             IIIDDDD            ",
+        "               DDDD             ",
+        "                                ",
+        "       AAAAAA     IIIII         ",
+        "      AAAAAAAA   IIIIIID        ",
+        "      AAAAAAAA   IIIIDDD        ",
+        "       AAAAAA     DDDDD         ",
+        "                                ",
+        "                                ",
+    ]
+    let found = ez.motion.find("crew")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(250, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+
+test "crew loader matches exported frame at t=1000" {
+    let plain: Vec<str> = [
+        "                                ",
+        "                %#              ",
+        "              @%%#*=            ",
+        "             ###*+=-:           ",
+        "              +==-:.:           ",
+        "               ::::             ",
+        "                                ",
+        "         @%%#+  @%#*+           ",
+        "        %%#*+=-%%#*+=:          ",
+        "        **+=-:.**+=-::          ",
+        "         -:..:  -:..:           ",
+        "                                ",
+        "                                ",
+    ]
+    let tone: Vec<str> = [
+        "                                ",
+        "                II              ",
+        "              IIIIII            ",
+        "             IIIIIIDD           ",
+        "              IIIDDDD           ",
+        "               DDDD             ",
+        "                                ",
+        "         AAAAA  IIIII           ",
+        "        AAAAAAAIIIIIID          ",
+        "        AAAAAAAIIIIDDD          ",
+        "         AAAAA  DDDDD           ",
+        "                                ",
+        "                                ",
+    ]
+    let found = ez.motion.find("crew")
+    let .Some(loader) = found else { assert false; return }
+    let render = loader.frame
+    let frame: ez.motion.Frame = render(1000, 32, 13)
+    assert frame.to_plain_text() == std.text.join(plain, "\n")
+    assert frame.to_tone_text() == std.text.join(tone, "\n")
+}
+

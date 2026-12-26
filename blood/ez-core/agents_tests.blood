@@ -1,0 +1,28 @@
+namespace ez.core
+
+test "agents md loads home and project instructions in order" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/home/example/project")?
+        std.sys.write_text("/home/example/AGENTS.md", "home rules")?
+        std.sys.write_text("/home/example/project/AGENTS.md", "project rules")?
+        std.sys.write_text("/home/example/project/CLAUDE.md", "other name")?
+        let files = load_agents_md_in([], "/home/example/project", Option.Some("/home"))
+        assert files.len() == 2u64
+        assert files[0].content == "home rules"
+        assert files[1].content == "project rules"
+        let combined = combine_agents_md(files)
+        assert combined.contains("## Instructions from /home/example/AGENTS.md")
+        assert combined.contains("## Instructions from /home/example/project/AGENTS.md")
+        assert combined.contains("\n\nhome rules")
+    }
+}
+
+test "agents md takes explicit user files first" {
+    provide { std.sys.MemFs, std.sys.Env.Empty } {
+        std.sys.Fs.make_dir_all("/custom")?
+        std.sys.write_text("/custom/AGENTS.md", "own rules")?
+        let files = load_agents_md_in(["/custom/AGENTS.md", "/missing.md"], "/workspace", Option.None)
+        assert files.len() == 1u64
+        assert files[0].content == "own rules"
+    }
+}

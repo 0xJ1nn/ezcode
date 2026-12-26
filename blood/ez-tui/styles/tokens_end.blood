@@ -1,0 +1,188 @@
+/// Finished token line drawing for the five token styles.
+namespace ez.tui.styles
+
+priv fn draw_end(view: TokenView, style: ez.core.TokensStyle, width: u64, ctx: DrawCtx) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    match style {
+        .Line => {
+            let left: Vec<ez.tui.kit.Seg> = done(view, pal)
+            match view.tok.clone() {
+                .Some(tok) => {
+                    left.push(ez.tui.kit.sg(" · ", pal.line()))
+                    left.push(ez.tui.kit.sg(tok, pal.ink()))
+                    left.push(ez.tui.kit.sg(" tokens · ", pal.line()))
+                },
+                .None => {},
+            }
+            if !narrow(width) {
+                match view.cache.clone() {
+                    .Some(cache) => {
+                        left.push(ez.tui.kit.sg(cache, pal.ink()))
+                        left.push(ez.tui.kit.sg(" cached · ", pal.line()))
+                    },
+                    .None => {},
+                }
+            }
+            match view.cost.clone() { .Some(cost) => left.push(ez.tui.kit.sg(cost, pal.ok())), .None => {} }
+            let right: Vec<ez.tui.kit.Seg> = if !view.acts || narrow(width) { [] } else { acts(pal) }
+            [ez.tui.kit.Block.Rule(ez.tui.kit.RuleLine { left, right })]
+        },
+        .Chips => {
+            let n: bool = narrow(width)
+            let chips: Vec<(str, str, ez.tui.theme.Hue)> = Vec.new()
+            match view.d.clone() { .Some(d) => chips.push((d, "", .Acc)), .None => {} }
+            match view.tok.clone() { .Some(t) => chips.push((t, if n { "" } else { "tokens" }, .Vio)), .None => {} }
+            match view.cache.clone() { .Some(c) => chips.push((c, "cached", .Cyan)), .None => {} }
+            match view.cost.clone() { .Some(c) => chips.push((c, "", .Ok)), .None => {} }
+            let left: Vec<ez.tui.kit.Seg> = chip_segs(chips, pal)
+            let right: Vec<ez.tui.kit.Seg> = if !view.acts || n { [] } else { acts(pal) }
+            [line_block(left, right, width, pal)]
+        },
+        .Bar => {
+            let n: u64 = if narrow(width) { 16 } else { 28 }
+            let left: Vec<ez.tui.kit.Seg> = done(view, pal)
+            let has_split: bool = view.split[0] + view.split[1] + view.split[2] > 0
+            if has_split { for item in bar_segs(view.split, n, pal) { left.push(item.clone()) } }
+            match view.tok.clone() { .Some(tok) => { left.push(ez.tui.kit.sg("  ", pal.text())); left.push(ez.tui.kit.sg(tok, pal.ink_bold())) }, .None => {} }
+            match view.cost.clone() { .Some(cost) => { left.push(ez.tui.kit.sg("  ", pal.text())); left.push(ez.tui.kit.sg(cost, pal.ok())) }, .None => {} }
+            let out: Vec<ez.tui.kit.Block> = [line_block(left, [], width, pal)]
+            if has_split {
+                let parts: Vec<ez.tui.kit.Seg> = Vec.new()
+                let names: [str; 3] = ["cached", "new", "written"]
+                let hues: [ez.tui.theme.Hue; 3] = [.Ok, .Acc, .Vio]
+                for i in 0..3 {
+                    parts.push(ez.tui.kit.sg("■ ", pal.fg(pal.hue_color(hues[i]))))
+                    parts.push(ez.tui.kit.sg(ez.tui.kit.fmt_short(view.split[i]), pal.text()))
+                    parts.push(ez.tui.kit.sg(" ${names[i]}   ", pal.line()))
+                }
+                out.push(ez.tui.kit.plain(parts))
+            }
+            out
+        },
+        .Trace => {
+            let left: Vec<ez.tui.kit.Seg> = done(view, pal)
+            for item in trace_row(view, width, .Line, 3.0, pal) { left.push(item.clone()) }
+            match view.cost.clone() { .Some(cost) => { let s: str = "   "; s.push(cost); left.push(ez.tui.kit.sg(s, pal.ok())) }, .None => {} }
+            let right: Vec<ez.tui.kit.Seg> = if !view.acts || narrow(width) { [] } else { acts(pal) }
+            [line_block(left, right, width, pal)]
+        },
+        .Ledger => ledger(view, width, ctx, true),
+    }
+}
+
+priv fn chip_segs(chips: Vec<(str, str, ez.tui.theme.Hue)>, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for chip in chips {
+        let value: str = " "
+        value.push(chip.0.clone())
+        out.push(ez.tui.kit.sg(value, hue_on_tint(chip.2, pal, true)))
+        let unit: str = if chip.1.is_empty() { " " } else {
+            let u: str = " "
+            u.push(chip.1.clone())
+            u.push(" ")
+            u
+        }
+        out.push(ez.tui.kit.sg(unit, hue_on_tint(chip.2, pal, false)))
+        out.push(ez.tui.kit.sg(" ", pal.text()))
+    }
+    out
+}
+
+priv fn bar_segs(split: [u64; 3], n: u64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let sum: u64 = std.num.max(split[0] + split[1] + split[2], 1)
+    let cells: Vec<u64> = Vec.new()
+    for i in 0..3 {
+        if split[i] > 0 {
+            cells.push(std.num.max(((split[i].to_f64() / sum.to_f64()) * n.to_f64()).round().to_u64(), 1))
+        } else { cells.push(0) }
+    }
+    let max_idx: u64 = 0
+    let max_count: u64 = 0
+    for i in 0..3 { if cells[i] > max_count { max_count = cells[i]; max_idx = i } }
+    let used: u64 = cells[0] + cells[1] + cells[2]
+    if n >= used { cells[max_idx] += n - used }
+    let hues: [ez.tui.theme.Hue; 3] = [.Ok, .Acc, .Vio]
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for i in 0..3 {
+        out.push(ez.tui.kit.sg("▆".repeat(cells[i]), pal.fg(pal.hue_color(hues[i]))))
+    }
+    out
+}
+
+priv fn trace_row(view: TokenView, width: u64, hue: ez.tui.theme.Hue, k: f64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let n: bool = narrow(width)
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    match view.tps.clone() {
+        .Some(tps) => {
+            let count: u64 = if n { 12 } else { 24 }
+            for i in 0..count {
+                let fi: f64 = i.to_f64()
+                let raw: f64 = 0.55 + 0.28 * ((fi + k) * 0.9).sin() + 0.17 * ((fi + k) * 2.3).sin()
+                let level: u64 = std.num.clamp((raw * 8.0).floor().to_u64(), 0, 7)
+                let spark: [u32; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
+                let st: ez.tui.kit.Txt = if i > count.saturating_sub(4) { pal.fg(pal.hue_color(hue)).bold() } else { pal.fg(pal.hue_color(hue)) }
+                out.push(ez.tui.kit.sg(std.text.from_scalar(spark[level]), st))
+            }
+            out.push(ez.tui.kit.sg("  ", pal.text()))
+            out.push(ez.tui.kit.sg(tps, pal.ink_bold()))
+            out.push(ez.tui.kit.sg(" tok/s", pal.line()))
+        },
+        .None => {},
+    }
+    match view.tok.clone() {
+        .Some(tok) => {
+            out.push(ez.tui.kit.sg("   ", pal.text()))
+            out.push(ez.tui.kit.sg(tok, pal.ink()))
+            if !n { out.push(ez.tui.kit.sg(" tokens", pal.line())) }
+        },
+        .None => {},
+    }
+    out
+}
+
+priv fn ledger(view: TokenView, width: u64, ctx: DrawCtx, ended: bool) -> Vec<ez.tui.kit.Block> {
+    let pal: ez.tui.theme.Palette = ctx.pal
+    let cols: Vec<(str, str)> = Vec.new()
+    match view.d.clone() { .Some(d) => cols.push((d, "time")), .None => {} }
+    match view.tok.clone() { .Some(t) => cols.push((t, "tokens")), .None => {} }
+    match view.tps.clone() { .Some(t) => cols.push((t, "tok/s")), .None => {} }
+    if ended {
+        match view.cache.clone() { .Some(c) => cols.push((c, "cached")), .None => {} }
+        match view.cost.clone() { .Some(c) => cols.push((c, "cost")), .None => {} }
+    }
+    let out: Vec<ez.tui.kit.Block> = Vec.new()
+    if ended { out.push(ez.tui.kit.Block.Rule(ez.tui.kit.RuleLine { left: [], right: [] })) }
+    if cols.len() == 0 {
+        if !ended {
+            out.push(ez.tui.kit.plain(ez.tui.kit.lr(head(view, ctx), stop(pal), width, pal)))
+        }
+        return out
+    }
+    let over: Vec<ez.tui.kit.Seg> = if ended { [] } else { pad_segs(head(view, ctx), pal) }
+    let under: Vec<ez.tui.kit.Seg> = if ended { [] } else { pad_segs(stop(pal), pal) }
+    let over_len: u64 = ez.tui.kit.seg_len(over.view_of())
+    let n: u64 = std.num.min(std.u64.saturating_sub(width, over_len) / cols.len(), 12)
+    let values: Vec<ez.tui.kit.Seg> = clone_segs(over.view_of())
+    let labels: Vec<ez.tui.kit.Seg> = clone_segs(under.view_of())
+    for i in 0..cols.len() {
+        values.push(ez.tui.kit.sg(ez.tui.kit.pad(cols[i].0.clone(), n), if ended && cols[i].1 == "cost" { pal.ok().bold() } else { pal.ink_bold() }))
+        labels.push(ez.tui.kit.sg(ez.tui.kit.pad(cols[i].1.clone(), n), pal.line()))
+    }
+    out.push(ez.tui.kit.plain(values))
+    out.push(ez.tui.kit.plain(labels))
+    out
+}
+
+priv fn pad_segs(segs: Vec<ez.tui.kit.Seg>, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for i in 0..segs.len() { out.push(segs[i].clone()) }
+    let len: u64 = ez.tui.kit.seg_len(out.view_of())
+    if len < 20 { out.push(ez.tui.kit.sg(" ".repeat(20 - len), pal.text())) }
+    out
+}
+
+priv fn clone_segs(segs: [ez.tui.kit.Seg]) -> Vec<ez.tui.kit.Seg> {
+    let out: Vec<ez.tui.kit.Seg> = Vec.new()
+    for item in segs { out.push(item.clone()) }
+    out
+}

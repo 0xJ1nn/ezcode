@@ -1,0 +1,58 @@
+/// Times of day and ages, in words short enough for a list.
+namespace ez.tui.kit
+
+priv const DAY: u64 = 86_400
+priv const WEEKDAYS: [str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"]
+priv const MONTHS: [str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+]
+
+/// The time of day, as `14:02:52`. Empty when the time is not known.
+pub fn time_of_day(unix: u64, utc_offset: i64) -> str {
+    if unix == 0 {
+        return ""
+    }
+    let secs: u64 = local(unix, utc_offset) % DAY
+    let hh: str = ""
+    hh.push_u64_pad_start(secs / 3600, 2, std.text.Char('0'))
+    let mm: str = ""
+    mm.push_u64_pad_start((secs % 3600) / 60, 2, std.text.Char('0'))
+    let ss: str = ""
+    ss.push_u64_pad_start(secs % 60, 2, std.text.Char('0'))
+    "${hh}:${mm}:${ss}"
+}
+
+/// How long ago something happened: `4m`, then `3h`, then the weekday, then `9 Dec`.
+pub fn age(unix: u64, now: u64, utc_offset: i64) -> str {
+    if unix == 0 || now == 0 {
+        return ""
+    }
+    let passed: u64 = std.u64.saturating_sub(now, unix)
+    let day: u64 = local(unix, utc_offset) / DAY
+    if passed < 60 { return "now" }
+    if passed < 3600 { return "${passed / 60}m" }
+    if passed < DAY { return "${passed / 3600}h" }
+    if local(now, utc_offset) / DAY < day + 7 {
+        return WEEKDAYS[day % 7]
+    }
+    date(day)
+}
+
+priv fn local(unix: u64, utc_offset: i64) -> u64 {
+    if utc_offset >= 0 {
+        unix.saturating_add(utc_offset.to_u64())
+    } else {
+        std.u64.saturating_sub(unix, std.i64.abs(utc_offset).to_u64())
+    }
+}
+
+/// Day and month of a day counted from 1970, after Howard Hinnant's public domain algorithm.
+priv fn date(day: u64) -> str {
+    let z: u64 = day + 719_468
+    let doe: u64 = z % 146_097
+    let yoe: u64 = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
+    let doy: u64 = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp: u64 = (5 * doy + 2) / 153
+    let d: u64 = doy - (153 * mp + 2) / 5 + 1
+    "${d} ${MONTHS[(mp + 2) % 12]}"
+}

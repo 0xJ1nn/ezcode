@@ -1,0 +1,153 @@
+/// Draws a parsed reply as lines and frames.
+namespace ez.tui.markdown
+
+/// Cells a line number takes.
+priv const NUMBER: u64 = 5
+
+/// The blocks of a reply `width` cells wide.
+pub fn draw(text: str, width: u64, pal: ez.tui.theme.Palette) -> Vec<ez.tui.kit.Block> {
+    let blocks: Vec<MdBlock> = parse(text)
+    let out: Vec<ez.tui.kit.Block> = Vec.new()
+    for index in 0..blocks.len() {
+        if index > 0 {
+            if !stays_close(blocks[index - 1].clone(), blocks[index].clone()) {
+                out.push(ez.tui.kit.plain([]))
+            }
+        }
+        draw_block(mut out, blocks[index].clone(), width, pal)
+    }
+    out
+}
+
+/// Entries of a list follow each other without a gap.
+priv fn stays_close(above: MdBlock, below: MdBlock) -> bool {
+    let one: bool = matches_item(above)
+    let two: bool = matches_item(below)
+    one && two
+}
+
+priv fn matches_item(block: MdBlock) -> bool {
+    match block {
+        .Item { .. } => true,
+        _ => false,
+    }
+}
+
+priv fn draw_block(mut out: Vec<ez.tui.kit.Block>, block: MdBlock, width: u64, pal: ez.tui.theme.Palette) {
+    match block {
+        .Heading { level, text } => {
+            let base: ez.tui.kit.Txt = pal.ink().bold()
+            let base: ez.tui.kit.Txt = if level == 1 { base.underline() } else { base }
+            for line in ez.tui.kit.wrap_segs(inline(text, base, pal), width, 0, pal) {
+                out.push(ez.tui.kit.plain(line.clone()))
+            }
+        },
+        .Paragraph { lines } => {
+            for line in lines {
+                for wrapped in ez.tui.kit.wrap_segs(inline(line, pal.text(), pal), width, 0, pal) {
+                    out.push(ez.tui.kit.plain(wrapped.clone()))
+                }
+            }
+        },
+        .Item { depth, marker, lines } => {
+            let indent: u64 = 2 + depth * 2
+            let hang: u64 = indent + ez.tui.kit.count_chars(marker) + 1
+            let room: u64 = std.num.max(std.u64.saturating_sub(width, hang), 8)
+            let hue: ez.tui.kit.Txt = if marker == "○" { pal.line() } else { pal.acc() }
+            let idx: u64 = 0
+            for line in lines {
+                for wrapped in ez.tui.kit.wrap_segs(inline(line, pal.text(), pal), room, 0, pal) {
+                    let segs: Vec<ez.tui.kit.Seg> = Vec.new()
+                    if idx == 0 {
+                        segs.push(ez.tui.kit.sg(" ".repeat(indent), pal.text()))
+                        segs.push(ez.tui.kit.sg(std.text.join([marker.clone(), " "], ""), hue))
+                    } else {
+                        segs.push(ez.tui.kit.sg(" ".repeat(hang), pal.text()))
+                    }
+                    for item in wrapped { segs.push(item.clone()) }
+                    out.push(ez.tui.kit.plain(segs))
+                    idx += 1
+                }
+            }
+        },
+        .Quote { lines } => {
+            let base: ez.tui.kit.Txt = pal.soft().italic()
+            let room: u64 = std.num.max(std.u64.saturating_sub(width, 4), 8)
+            for line in lines {
+                for wrapped in ez.tui.kit.wrap_segs(inline(line, base, pal), room, 0, pal) {
+                    let segs: Vec<ez.tui.kit.Seg> = [ez.tui.kit.sg("    ", pal.text())]
+                    for item in wrapped { segs.push(item.clone()) }
+                    out.push(ez.tui.kit.plain(segs))
+                }
+            }
+        },
+        .Rule => out.push(ez.tui.kit.plain([ez.tui.kit.sg("─".repeat(width), pal.rule())])),
+        .Table { head, rows } => {
+            for line in draw_table(head, rows, width, pal) { out.push(ez.tui.kit.plain(line.clone())) }
+        },
+        .Code { title, lines } => {
+            let room: u64 = std.num.max(std.u64.saturating_sub(width, 4 + NUMBER), 8)
+            let rows: Vec<ez.tui.kit.FrameRow> = Vec.new()
+            let number: u64 = 1
+            for code in lines {
+                let replaced: str = code.replace("\t", "    ")
+                let segs: Vec<ez.tui.kit.Seg> = code_line(replaced, number, pal)
+                let lead: ez.tui.kit.Seg = if segs.len() > 0 { segs[0].clone() } else { ez.tui.kit.sg("", pal.text()) }
+                let rest: Vec<ez.tui.kit.Seg> = Vec.new()
+                for i in 1..segs.len() { rest.push(segs[i].clone()) }
+                let folded: Vec<Vec<ez.tui.kit.Seg>> = fold(rest, room)
+                for fi in 0..folded.len() {
+                    let row: Vec<ez.tui.kit.Seg> = Vec.new()
+                    if fi == 0 {
+                        row.push(lead.clone())
+                    } else {
+                        row.push(ez.tui.kit.sg(" ".repeat(NUMBER), pal.text()))
+                    }
+                    for item in folded[fi].view_of() { row.push(item.clone()) }
+                    rows.push(ez.tui.kit.FrameRow { segs: row, bg: .None })
+                }
+                number += 1
+            }
+            let name: ez.tui.kit.Seg = if pal.is_lit() && !title.is_empty() {
+                ez.tui.kit.sg(std.text.join([" ", title.clone(), " "], ""), pal.cyan().with_bg(pal.tint(.Cyan)).bold())
+            } else {
+                ez.tui.kit.sg(title, pal.cyan())
+            }
+            out.push(ez.tui.kit.Block.Frame(ez.tui.kit.FrameBlock {
+                edge: if pal.is_lit() { pal.edge(.Cyan) } else { pal.c_rule },
+                fill: .Some(ez.tui.kit.Wash.or((.Cyan, 0.1), (.Vio, 0.03), pal.s1, pal).from),
+                title: [name],
+                right: [ez.tui.kit.sg("copy", pal.dim().underline())],
+                rows,
+                sweep: .None,
+            }))
+        },
+    }
+}
+
+/// Continues a line of code that is too long on the next row, exactly where it was cut.
+priv fn fold(segs: Vec<ez.tui.kit.Seg>, width: u64) -> Vec<Vec<ez.tui.kit.Seg>> {
+    let rows: Vec<Vec<ez.tui.kit.Seg>> = [[]]
+    let used: u64 = 0
+    for item in segs {
+        let glyphs: Vec<(str, u64)> = ez.tui.prompt.wrap.graphemes(item.text)
+        for glyph in glyphs {
+            if used > 0 && used + glyph.1 > width {
+                rows.push([])
+                used = 0
+            }
+            used += glyph.1
+            let last: u64 = rows.len() - 1
+            let row: Vec<ez.tui.kit.Seg> = rows[last].clone()
+            if row.len() > 0 && row[row.len() - 1].style == item.style {
+                let prev: str = row[row.len() - 1].text.clone()
+                prev.push(glyph.0)
+                row[row.len() - 1] = ez.tui.kit.sg(prev, item.style)
+            } else {
+                row.push(ez.tui.kit.sg(glyph.0, item.style))
+            }
+            rows[last] = row.clone()
+        }
+    }
+    rows
+}

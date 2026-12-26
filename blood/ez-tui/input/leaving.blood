@@ -1,0 +1,86 @@
+/// Ctrl-C and escape: closing, stopping and leaving.
+namespace ez.tui.input
+
+priv const TWICE_MS: u64 = 2_000
+
+/// Keys of the question what to do with running sessions.
+pub fn handle_quit_key(mut state: ez.tui.store.AppState, key: Key) {
+    let choices: Vec<ez.tui.store.Leaving> = state.leaving_choices()
+    let picked: u64 = state.leaving_index()
+    if key.code == terminal.KEY_UP { state.leaving = choices[picked.saturating_sub(1)]; return }
+    if key.code == terminal.KEY_DOWN { state.leaving = choices[std.num.min(picked + 1, choices.len() - 1)]; return }
+    if key.code == terminal.KEY_ENTER { state.leave(choices[picked]); return }
+    if key.code == terminal.KEY_ESCAPE { state.leave(.Stay); return }
+    if key.is_char() && key.ch() == 'c' && (key.mods & terminal.MOD_CTRL) != 0 { state.leave(.Stay) }
+}
+
+/// Ctrl-C clears what is written, then stops the turn, then quits when pressed again.
+pub fn handle_interrupt(mut state: ez.tui.store.AppState) {
+    state.key_awaited = false
+    if prompt_screen(state.screen) && !state.view.input.is_empty() {
+        state.clear_input()
+        return
+    }
+    if state.view.is_busy() {
+        state.tell(ez.tui.store.SessionAction.Cancel)
+        state.toast = .Some(("stopping turn", .None, false))
+        return
+    }
+    let armed: bool = match state.quit_armed_ms {
+        .Some(at) => state.tick_ms.saturating_sub(at) <= TWICE_MS,
+        .None => false,
+    }
+    if armed { state.run_command(.Quit); return }
+    state.quit_armed_ms = .Some(state.tick_ms)
+    let busy: u64 = 0
+    for view in state.sessions_open() { if view.is_busy() { busy += 1 } }
+    let note: Option<str> = if busy == 0 { .None }
+        else if busy == 1 { .Some("1 session is still working") }
+        else {
+            let t: str = ""
+            t.push_u64(busy)
+            t.push(" sessions are still working")
+            .Some(t)
+        }
+    state.toast = .Some(("^c again to quit", note, false))
+}
+
+/// Escape closes what is open, stops the turn, and twice in a row opens rewind.
+pub fn handle_escape(mut state: ez.tui.store.AppState) {
+    if state.connect is .Some(_) {
+        go_back_field(mut state)
+    } else if state.screen is .Session && state.view.member_state != .Idle {
+        state.tell(ez.tui.store.SessionAction.Cancel)
+        state.toast = .Some(("stopping turn", .None, false))
+    } else if state.screen is .Onboarding && state.tab > 0 {
+        open_setup_step(mut state, state.tab - 1)
+    } else if state.screen is .Onboarding {
+        leave_setup(mut state)
+    } else if state.screen != .Session && state.screen != .Home {
+        state.go_back()
+        state.key_awaited = false
+    } else if state.screen is .Session && state.view.input.is_empty() {
+        let twice: bool = match state.escaped_ms {
+            .Some(at) => state.tick_ms.saturating_sub(at) <= TWICE_MS,
+            .None => false,
+        }
+        state.escaped_ms = if twice { .None } else { .Some(state.tick_ms) }
+        if twice { state.run_command(.Rewind) }
+    }
+}
+
+priv fn leave_setup(mut state: ez.tui.store.AppState) {
+    let target: ez.tui.store.Screen = match state.setup_return { .Some(t) => { state.setup_return = .None; t }, .None => .Session }
+    state.key_awaited = false
+    state.query = ""
+    state.selected = 0
+    if target is .QuickStart {
+        if !state.onboarded {
+            state.onboarded = true
+            state.push_action(ez.tui.store.UiAction.Save([ez.core.Setting.Onboarded { done: true }]))
+        }
+        state.return_to(.QuickStart)
+        return
+    }
+    state.return_to(target)
+}

@@ -1,0 +1,215 @@
+/// Which models and providers there are to pick from.
+namespace ez.tui.store
+
+/// What stands where a model's name would, while none is picked.
+pub const NO_MODEL: str = "no model yet"
+
+/// The model on screen by name.
+pub fn AppState.model_name(s: AppState) -> str {
+    let id: str = s.view.model.id.clone()
+    if id.is_empty() { NO_MODEL } else { id }
+}
+
+/// Puts the configured model in the catalog when the catalog does not know it.
+pub fn AppState.keep_own_model(mut s: AppState) {
+    let own: Option<ez.models.ModelEntry> = s.own_model
+    match own {
+        .None => {},
+        .Some(o) => {
+            let known: Option<ez.models.ModelEntry> = s.catalog.get(o.model_id())
+            let untold: bool = match known {
+                .Some(k) => k.context_window == 0,
+                .None => false,
+            }
+            let here: bool = local_address(o.provider) is .Some(_)
+            let set: bool = o.context_window > 0 && (untold || here)
+            match known {
+                .None => s.catalog.merge([o.clone()]),
+                .Some(k) => if set {
+                    let entry: ez.models.ModelEntry = ez.models.ModelEntry { context_window: o.context_window, ..k }
+                    s.catalog.merge([entry])
+                },
+            }
+        },
+    }
+}
+
+/// The models that fit what is written in the picker, by provider and id.
+pub fn AppState.models_found(s: AppState) -> Vec<ez.models.ModelEntry> {
+    matching(s.catalog, s.query, s.offered())
+}
+
+/// Every provider named in the catalog, the config, or the entries, in alphabetical order.
+pub fn AppState.offered(s: AppState) -> Vec<str> {
+    let names: Vec<str> = Vec.new()
+    for p in s.catalog.providers.view_of() { names.push(p.id.clone()) }
+    for e in s.catalog.entries.view_of() { names.push(e.provider.clone()) }
+    let cfg: Vec<str> = Vec.new()
+    for key in s.provider_configs.keys_view() { cfg.push(key.clone()) }
+    for k in move cfg { names.push(k) }
+    if !s.start.1.provider.is_empty() { names.push(s.start.1.provider.clone()) }
+    match s.own_model {
+        .Some(own) => names.push(own.provider),
+        .None => {},
+    }
+    names.sort()
+    let out: Vec<str> = Vec.new()
+    for n in names {
+        if out.len() == 0 || out[out.len() - 1] != n { out.push(n.clone()) }
+    }
+    out
+}
+
+/// Has the setup checked, unless it was, to know which providers have a key.
+pub fn AppState.has_key(s: AppState, provider: str) -> Option<bool> {
+    for row in s.doctor_rows.view_of() {
+        if row.0 == "models" && row.1 == provider {
+            return .Some(row.2 == "pass" && row.3 == "configured")
+        }
+    }
+    .None
+}
+
+/// The providers a key can be added for, in alphabetical order.
+pub fn AppState.providers(s: AppState) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = Vec.new()
+    for name in s.offered() {
+        let how: str = if s.provider_is_local(name) {
+            "local (no key)"
+        } else {
+            let in_cfg: bool = s.provider_configs.contains(name) || match s.own_model {
+                .Some(own) => own.provider == name,
+                .None => false,
+            }
+            let in_cat: bool = s.catalog.provider(name.clone()) is .Some(_)
+            if in_cfg && !in_cat { "API key, from your config" } else { "API key" }
+        }
+        out.push((name.clone(), how.clone()))
+    }
+    out
+}
+
+/// Opens the picker with the current model picked.
+pub fn AppState.open_models(mut s: AppState) {
+    s.open_screen(.Models)
+    s.tab = 0
+    s.selected = 0
+    s.query = ""
+    s.keep_own_model()
+    let current: ez.protocol.ModelId = s.view.model.clone()
+    let found: Vec<ez.models.ModelEntry> = s.models_found()
+    let at: u64 = 0
+    for i in 0..found.len() {
+        if found[i].model_id() == current { at = i; break }
+    }
+    s.selected = at
+    s.look_for_keys()
+}
+
+/// Has the setup checked, unless it was, to know which providers have a key.
+pub fn AppState.look_for_keys(mut s: AppState) {
+    if s.doctor_rows.len() == 0 { s.push_action(UiAction.RerunDoctor) }
+}
+
+/// Takes what a check of the setup found.
+pub fn AppState.checked(mut s: AppState, rows: Vec<(str, str, str, str)>) {
+    let picked: Option<ez.protocol.ModelId> = if s.screen is .Models {
+        let found: Vec<ez.models.ModelEntry> = s.models_found()
+        if s.selected < found.len() { .Some(found[s.selected].model_id()) } else { .None }
+    } else { .None }
+    s.doctor_rows = rows.clone()
+    match picked {
+        .Some(p) => {
+            let found: Vec<ez.models.ModelEntry> = s.models_found()
+            let at: u64 = 0
+            for i in 0..found.len() { if found[i].model_id() == p { at = i; break } }
+            s.selected = at
+        },
+        .None => {},
+    }
+}
+
+/// Puts a message back in the prompt of the session that could not send it.
+pub fn AppState.give_back(mut s: AppState, id: str, text: str) {
+    if s.view.id == id && s.view.input.is_empty() {
+        s.insert_paste(text)
+        return
+    }
+    if s.session_exists(id) {
+        if s.view.id == id {
+            s.view.queued.push(text.clone())
+        } else {
+            let before = false
+            for i in 0..s.tabs.before.len() { if s.tabs.before[i].id == id { s.tabs.before[i].queued.push(text.clone()); before = true } }
+            if !before {
+                for i in 0..s.tabs.after.len() { if s.tabs.after[i].id == id { s.tabs.after[i].queued.push(text.clone()) } }
+            }
+        }
+        s.push_action(UiAction.Session(id.clone(), SessionAction.Queue(text.clone())))
+    }
+}
+
+/// Asks for the key a session needs, and for the address first when there is none.
+pub fn AppState.needs_key(mut s: AppState, session_id: str, provider: str, message: str) {
+    if s.view.id == session_id && s.screen is .Session {
+        let place: u64 = 0
+        let listed: Vec<(str, str)> = s.providers()
+        for i in 0..listed.len() { if listed[i].0 == provider { place = i + 1; break } }
+        s.open_screen(.Login)
+        s.query = ""
+        s.selected = place
+        s.close_login()
+        s.open_provider_form(provider)
+        s.key_awaited = true
+        s.look_for_keys()
+        s.toast = .None
+        s.view.member_state = .Idle
+        return
+    }
+    s.apply_event(ez.protocol.Event.SessionError {
+        session_id: session_id.clone(),
+        message: message.clone(),
+        retryable: false,
+        retry_after_ms: .None,
+    })
+    s.mark_key_error(session_id)
+}
+
+/// Opens the picker when there is no model to send a message to.
+pub fn AppState.needs_model(mut s: AppState, text: str) -> bool {
+    if !s.view.model.id.is_empty() { return false }
+    if s.view.input.is_empty() { s.insert_paste(text) }
+    s.toast = .Some(("pick a model first", .Some("your message waits in the prompt"), false))
+    s.open_models()
+    true
+}
+
+/// The entries of these providers whose name has every word of `query` in it.
+pub fn matching(catalog: ez.models.Catalog, query: str, providers: Vec<str>) -> Vec<ez.models.ModelEntry> {
+    let needle: str = ez.models.lower_ascii(query)
+    let words: Vec<str> = Vec.new()
+    for w in needle.split_whitespace() { words.push(w.clone()) }
+    let found: Vec<ez.models.ModelEntry> = Vec.new()
+    for entry in catalog.entries.view_of() {
+        let allowed: bool = false
+        for p in providers.view_of() { if p == entry.provider { allowed = true; break } }
+        if !allowed { continue }
+        if words.len() > 0 {
+            let raw: str = entry.provider.clone()
+            raw.push("/")
+            raw.push(entry.id.clone())
+            raw.push(" ")
+            raw.push(entry.label.clone())
+            let name: str = ez.models.lower_ascii(raw)
+            let all: bool = true
+            for w in words.view_of() { if !name.contains(w) { all = false; break } }
+            if !all { continue }
+        }
+        found.push(entry.clone())
+    }
+    found.sort_by({ (a, b) -> std.Ordering =>
+        if a.provider != b.provider { if a.provider < b.provider { .Less } else { .Greater } }
+        else if a.id < b.id { .Less } else if a.id > b.id { .Greater } else { .Equal }
+    })
+    found
+}

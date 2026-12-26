@@ -1,0 +1,157 @@
+namespace ez.core
+
+priv fn tt_text(chunks: [str]) -> ez.models.FakeTurn {
+    let list: Vec<str> = Vec.new()
+    for chunk in chunks { list.push(chunk.clone()) }
+    ez.models.FakeTurn.Text { chunks: list }
+}
+
+test "turn streams text and records the conversation" {
+    let provider_state = ez.models.FakeProvider.shared([tt_text(["hel", "lo"])])
+    let observer = provider_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let setup = test_setup("s-1", "/p")
+        let session = Session.start(move setup)
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let token = source.token()
+        let end = session.run_turn("hi", token)
+        match end {
+            .Done { text } => assert text == "hello",
+            _ => assert false,
+        }
+        assert session.messages.len() == 3u64
+        let requests = std.sync.Shared.with_mutex<ez.models.FakeProvider, Vec<ez.models.Request>>(observer, |mut p: ez.models.FakeProvider| p.requests())
+        assert requests.len() == 1u64
+        assert requests[0].session_id == "s-1"
+        assert requests[0].effort is ez.models.Effort.Medium
+        assert requests[0].tools.len() == 4u64
+        let calls = test_tool_calls(tools_observe)
+        assert calls.len() == 0u64
+        assert session.record.len() == 3u64
+        std.sync.Shared.release_mutex<ez.models.FakeProvider>(move observer)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "turn runs a tool call and feeds its result back" {
+    let tool_input = ez.tools.json_object([("path", ez.tools.json_string("a.txt"))])
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.Tool { name: "read", input: tool_input.clone() },
+        tt_text(["done"]),
+    ])
+    let observer = provider_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let setup = test_setup("s-2", "/p")
+        let session = Session.start(move setup)
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("go", source.token())
+        match end { .Done { text } => assert text == "done", _ => assert false }
+        let calls = test_tool_calls(tools_observe)
+        assert calls.len() == 1u64
+        assert calls[0].name == "read"
+        let requests = std.sync.Shared.with_mutex<ez.models.FakeProvider, Vec<ez.models.Request>>(observer, |mut p: ez.models.FakeProvider| p.requests())
+        assert requests.len() == 2u64
+        assert session.messages.len() == 5u64
+        std.sync.Shared.release_mutex<ez.models.FakeProvider>(move observer)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "turn retries a retryable failure" {
+    let provider_state = ez.models.FakeProvider.shared([
+        ez.models.FakeTurn.RetryAfter { message: "busy", retry_after_ms: 0u64 },
+        tt_text(["ok"]),
+    ])
+    let observer = provider_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let setup = test_setup("s-3", "/p")
+        let session = Session.start(move setup)
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        defer source.close()
+        let end = session.run_turn("retry", source.token())
+        match end { .Done { text } => assert text == "ok", _ => assert false }
+        let requests = std.sync.Shared.with_mutex<ez.models.FakeProvider, Vec<ez.models.Request>>(observer, |mut p: ez.models.FakeProvider| p.requests())
+        assert requests.len() == 2u64
+        assert session.messages.len() == 3u64
+        std.sync.Shared.release_mutex<ez.models.FakeProvider>(move observer)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}
+
+test "turn stops when cancelled" {
+    let provider_state = ez.models.FakeProvider.shared([tt_text(["never"])])
+    let observer = provider_state.share()
+    let tools_state = test_tools_state()
+    let tools_observe = tools_state.share()
+    provide {
+        ez.models.Provider.Fake(move provider_state),
+        TestToolExecutor(move tools_state),
+        ApprovalGate.AllowTrusted,
+        std.sys.MemFs,
+        std.sys.Env.Empty,
+        std.sys.Clock.Fixed,
+        std.sys.Process.Test,
+        std.tasks.Tasks.Deterministic,
+    } {
+        let made = try { std.sys.Fs.make_dir_all("/p")?; true } catch { std.sys.IoError { .. } => false }
+        assert made
+        let setup = test_setup("s-4", "/p")
+        let session = Session.start(move setup)
+        defer session.close()
+        let source = std.tasks.CancelSource.new()
+        source.cancel()
+        let token = source.token()
+        let end = session.run_turn("stop", token)
+        source.close()
+        assert end is TurnEnd.Stopped
+        assert session.messages.len() == 2u64
+        let requests = std.sync.Shared.with_mutex<ez.models.FakeProvider, Vec<ez.models.Request>>(observer, |mut p: ez.models.FakeProvider| p.requests())
+        assert requests.len() == 0u64
+        std.sync.Shared.release_mutex<ez.models.FakeProvider>(move observer)
+        std.sync.Shared.release_mutex<TestToolsState>(move tools_observe)
+    }
+}

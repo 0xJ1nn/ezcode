@@ -1,0 +1,64 @@
+/// What every session opens with, on screen or without one.
+namespace ez.tui_session
+
+/// The skills a session in `cwd` can open: the project's and the user's own.
+pub fn skills_for(cwd: str) -> Vec<ez.skills.Skill> needs { std.sys.Env, std.sys.Fs } {
+    let home: Option<str> = std.sys.Env.var("HOME")
+    let config: Option<str> = match ez.core.Config.user_path() {
+        .Some(path) => {
+            let parent: Option<str> = try { Option.Some(std.path.parent(path)?) } catch { std.NotFound { .. } => Option.None }
+            match parent {
+                .Some(parent) => Option.Some(parent),
+                .None => Option.None,
+            }
+        },
+        .None => Option.None,
+    }
+    ez.skills.find_skills(ez.skills.skill_folders(cwd.clone(), home, config).view_of())
+}
+
+/// Builds the built-in coding system prompt for `cwd`, appending the user's and the project's instructions.
+pub fn build_system_prompt(cwd: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let prompt: str = "You are ez, a concise coding assistant working inside ${cwd}.\nUse the provided tools (read, write, edit, search, git, web, shell) to inspect files, make targeted edits, and run tests to verify your changes before saying done.\nFor work with three or more steps, keep the todo list current with the todo tool.\nKeep edits minimal, read files before modifying them, and never fabricate command output."
+    let files = ez.core.load_agents_md(ez.core.user_instructions(), cwd.clone())
+    let agents: str = ez.core.combine_agents_md(files.view_of())
+    if !agents.trim().is_empty() {
+        prompt.push("\n\n")
+        prompt.push(agents.trim())
+    }
+    let skills: str = ez.skills.list_for_model(skills_for(cwd.clone()).view_of())
+    if !skills.is_empty() {
+        prompt.push("\n\n")
+        prompt.push(skills)
+    }
+    prompt
+}
+
+/// What a session in `cwd` opens with: the config's model and rules, and the project's instructions.
+pub fn session_setup(
+    id: str,
+    cwd: str,
+    cfg: ez.core.Config,
+    move bus: ez.core.EventBus,
+    move log: Option<ez.core.SessionStore>,
+) -> ez.core.SessionSetup needs { std.sys.Env, std.sys.Fs } {
+    ez.core.SessionSetup {
+        id: id.clone(),
+        cwd: cwd.clone(),
+        model: ez.protocol.ModelId { provider: cfg.provider.clone(), id: cfg.model.clone() },
+        rules: cfg.permissions.clone(),
+        effort: cfg.effort,
+        system_prompt: build_system_prompt(cwd.clone()),
+        bus,
+        log,
+    }
+}
+
+/// Skills as the list over the prompt shows them.
+pub fn skill_rows(skills: [ez.skills.Skill]) -> Vec<(str, str)> {
+    let rows: Vec<(str, str)> = Vec.new()
+    for skill in skills {
+        rows.push(("/${skill.name}".clone(), skill.description.clone()))
+    }
+    rows
+}

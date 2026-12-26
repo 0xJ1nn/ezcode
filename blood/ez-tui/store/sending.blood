@@ -1,0 +1,90 @@
+/// Sending a message, now or to a turn that is running.
+namespace ez.tui.store
+
+/// How a message reaches a turn that is running.
+@derive(Copy, std.Eq, std.Show)
+pub enum Send {
+    /// After the turn.
+    Queue
+    /// Before the turn's next step.
+    Steer
+    /// At once: the step the turn is in stops.
+    SteerNow
+}
+
+/// What Enter does, and what Alt+Enter does instead.
+pub fn by_choice(choice: ez.core.WhileWorking) -> [Send; 2] {
+    match choice {
+        .Queue => [.Queue, .Steer],
+        .Steer => [.Steer, .Queue],
+    }
+}
+
+/// Sends a message to the session on screen.
+pub fn AppState.send(mut s: AppState, text: str, how: Send) {
+    if own_command(text.clone()) is .None && s.needs_model(text.clone()) { return }
+    s.open_screen(.Session)
+    s.view.scroll = 0
+    if !s.view.is_busy() {
+        s.tell(from_message(text.clone()))
+        return
+    }
+    let how: Send = if own_command(text.clone()) is .Some(_) { .Queue } else { how }
+    match how {
+        .Queue => {
+            s.view.queued.push(text.clone())
+            s.tell(SessionAction.Queue(text.clone()))
+        },
+        .Steer => {
+            s.view.steering.push(text.clone())
+            s.tell(SessionAction.Steer(text.clone()))
+        },
+        .SteerNow => {
+            s.view.steering.push(text.clone())
+            let now: u64 = s.tick_ms
+            if s.view.pending_approval is .Some(_) { s.view.close_approval(now) }
+            s.tell(SessionAction.SteerNow(text.clone()))
+        },
+    }
+}
+
+/// Sends a queued message without waiting for the turn to end.
+pub fn AppState.push_queued(mut s: AppState, index: u64, how: Send) {
+    match s.unqueue(index) {
+        .Some(text) => s.send(text, how),
+        .None => {},
+    }
+}
+
+/// Takes a queued message back into the prompt.
+pub fn AppState.edit_queued(mut s: AppState, index: u64) -> bool {
+    if !s.view.input.is_empty() {
+        s.toast = .Some(("the prompt is in use", .Some("send or clear what you are writing first"), true))
+        return false
+    }
+    match s.unqueue(index) {
+        .Some(text) => {
+            s.queue_focus = .None
+            s.insert_paste(text)
+            true
+        },
+        .None => false,
+    }
+}
+
+/// Takes a message out of the queue.
+pub fn AppState.unqueue(mut s: AppState, index: u64) -> Option<str> {
+    if index >= s.view.queued.len() { return .None }
+    let text: str = s.view.queued[index].clone()
+    let kept: Vec<str> = Vec.new()
+    for i in 0..s.view.queued.len() { if i != index { kept.push(s.view.queued[i].clone()) } }
+    s.view.queued = kept
+    s.tell(SessionAction.Unqueue(text.clone()))
+    .Some(text)
+}
+
+/// Changes what Enter does while a turn runs, and keeps the choice.
+pub fn AppState.choose_while_working(mut s: AppState, choice: ez.core.WhileWorking) {
+    s.while_working = choice
+    s.push_action(UiAction.Save([ez.core.Setting.WhileWorking { choice }]))
+}

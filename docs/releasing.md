@@ -55,3 +55,20 @@ gh release create v0.1.0 --draft --title v0.1.0 --notes-file target/release-note
 ```
 
 `ez update` finds the release as soon as it is published.
+
+## Blood previews
+
+The experimental Blood build in [`blood/`](../blood/README.md) ships separately from the stable Rust release. It follows the preview channel opencode uses for its native CLI: a separate tag prefix and prerelease flag, so the stable `v*` release and `ez update` stay on the Rust build.
+
+- Tags are `blood-v<version>`, such as `blood-v0.1.0-preview.1`, marked prerelease and never latest.
+- Archives are `ez-blood-macos-aarch64.tar.gz`, `ez-blood-macos-x86_64.tar.gz`, `ez-blood-linux-aarch64.tar.gz` and `ez-blood-linux-x86_64.tar.gz`, with `SHA256SUMS`. Each archive holds the `ez-blood` program, `LICENSE` and `third-party.md` at its top level.
+- `blood/ez/version.blood` carries the version. Set it for the release commit, or let the workflow set it from the `version` input.
+
+Run the `blood release` workflow from `main` with `publish` off first to build and keep the archives as workflow artifacts, then run it again with `publish: true` and the release notes to create the GitHub prerelease:
+
+```sh
+gh workflow run release-blood.yml --ref main -f version=0.1.0-preview.1
+gh workflow run release-blood.yml --ref main -f version=0.1.0-preview.1 -f publish=true -F release_notes=notes.md
+```
+
+The workflow builds each target natively: macOS arm64 and Intel on a macOS arm64 runner (Intel is cross-compiled), Linux x86-64 and arm64 on their own runners. It installs Blood at the version pinned in `blood/workspace.blood` through `anomalyco/blood/.github/actions/setup-blood`.

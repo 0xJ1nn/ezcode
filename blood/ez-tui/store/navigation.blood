@@ -1,0 +1,89 @@
+/// Opening screens, going back, and click targets.
+namespace ez.tui.store
+
+/// How many screens the way back remembers.
+priv const BACK_LIMIT: u64 = 16
+
+/// Registers one clickable rectangle for pointer hit-testing.
+pub fn AppState.add_hit(mut s: AppState, rect: ez.tui.kit.Rect, target: str) {
+    s.hits.push(HitTarget { rect, target: target.clone() })
+}
+
+/// Shows `screen`, remembering the way back unless it is Home or Session.
+pub fn AppState.open_screen(mut s: AppState, screen: Screen) {
+    if screen is .Home || screen is .Session {
+        s.back.clear()
+    } else if s.screen != screen {
+        s.remember(s.screen)
+        let last_same: bool = match s.back.get_view(s.back.len().saturating_sub(1)) {
+            .Some(last) => last == screen,
+            .None => false,
+        }
+        if s.back.len() > 0 && last_same { s.back.truncate(s.back.len() - 1) }
+    }
+    s.show(screen)
+}
+
+/// Remembers a screen on the way back.
+pub fn AppState.remember(mut s: AppState, screen: Screen) {
+    if screen is .Palette { return }
+    if s.back.len() > 0 {
+        match s.back.get_view(s.back.len() - 1) {
+            .Some(last) if last == screen => return,
+            _ => {},
+        }
+    }
+    if s.back.len() >= BACK_LIMIT {
+        let kept: Vec<Screen> = Vec.new()
+        for i in 1..s.back.len() { kept.push(s.back[i]) }
+        s.back = kept
+    }
+    s.back.push(screen)
+}
+
+/// Closes an overlay and goes back to where it was opened from.
+pub fn AppState.go_back(mut s: AppState) {
+    let target: Screen = if s.back.len() == 0 { .Session } else {
+        let screen: Screen = s.back[s.back.len() - 1]
+        s.back.truncate(s.back.len() - 1)
+        screen
+    }
+    s.query = ""
+    s.show(target)
+}
+
+/// Shows a screen returned to by setup, without adding to the way back.
+pub fn AppState.return_to(mut s: AppState, screen: Screen) {
+    if s.back.len() > 0 {
+        match s.back.get_view(s.back.len() - 1) {
+            .Some(last) if last == screen => s.back.truncate(s.back.len() - 1),
+            _ => {},
+        }
+    }
+    s.show(screen)
+}
+
+fn AppState.show(mut s: AppState, screen: Screen) {
+    if screen is .Home || screen is .Session {
+        s.back.clear()
+        s.query = ""
+    }
+    if screen != .Login { s.forget_typed_key() }
+    s.screen = screen
+    s.page_scroll = 0
+    s.queue_focus = .None
+}
+
+/// Finds the topmost hit target containing `(col, row)`.
+pub fn AppState.hit_at(s: AppState, col: u64, row: u64) -> Option<str> {
+    let idx: u64 = s.hits.len()
+    while idx > 0 {
+        idx -= 1
+        let hit: HitTarget = s.hits[idx].clone()
+        let r: ez.tui.kit.Rect = hit.rect
+        if col >= r.x && col < r.x + r.w && row >= r.y && row < r.y + r.h {
+            return .Some(hit.target)
+        }
+    }
+    .None
+}

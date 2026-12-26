@@ -1,0 +1,356 @@
+/// Races `ez` against other coding CLIs: launch to letter on screen, memory and disk.
+namespace ez.bench.race
+
+/// Starts timed per tool.
+pub const ROUNDS: u64 = 25
+/// Memory measurements per tool.
+pub const MEMORY_ROUNDS: u64 = 5
+/// How long a tool may settle before its memory is read, and between two starts.
+pub const SETTLE_SECS: i64 = 8
+/// Pause between starts in milliseconds.
+pub const PAUSE_MS: i64 = 300
+/// Pause before memory rounds, for servers that end with their last window.
+pub const ENDING_SECS: i64 = 3
+/// The first of 64 Cyrillic letters, one for each start of a tool.
+pub const FIRST_LETTER: u32 = 0x410
+
+/// The method paragraph written into the results file.
+pub const METHOD: str = "Each start is timed from the launch in a new 120x40 terminal until a letter, typed every 5 ms since the launch, is on the screen. Each start has a letter of its own, so unsent text that a tool kept does not count. The tools take turns in a new random order each round. Each has a home folder of its own with its setup finished, an empty project folder, a provider that cannot be reached and automatic updates off, and was started once before for 8 s. ezCODE and opencode have another window open, so that their background servers are running, except where the server is stopped before each start. Memory is the footprint of all processes of a tool 8 s after its first screen, its background server included. Disk is the program, or the npm package with its dependencies; Node.js itself is not counted."
+
+priv struct Runner {
+    priv contender: ez.bench.contenders.Contender,
+    priv opened: u32,
+    priv starts: Vec<f64>,
+    priv memory: Vec<f64>,
+}
+
+@derive(std.Json)
+priv struct RaceTool {
+    name: str,
+    version: str,
+    start_ms: f64,
+    memory_mb: Option<f64>,
+    disk_mb: f64,
+    starts_ms: Vec<f64>,
+    memories_mb: Vec<f64>,
+}
+
+@derive(std.Json)
+priv struct RaceReport {
+    date: str,
+    commit: str,
+    computer: std.json.Value,
+    method: str,
+    tools: Vec<RaceTool>,
+}
+
+/// Races `ez` against the installed tools and writes the results file when asked.
+pub fn run(args: [str]) -> () needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let ez_bin: str = "ez"
+    let results: Option<str> = .None
+    if args.len() == 1 {
+        ez_bin = args[0].clone()
+    } else if args.len() == 2 {
+        ez_bin = args[0].clone()
+        results = .Some(args[1].clone())
+    } else if args.len() > 2 {
+        fail ez.bench.Fault.Message { text: "usage: ez-bench race [path to ez] [file for the results]" }
+    }
+    let all: str = "/tmp/ez-race-${std.sys.Process.pid()}"
+    let measured: Result<Vec<Runner>, ez.bench.Fault> = try {
+        .Ok(race(ez_bin, all)?)
+    } catch {
+        err => .Err(err)
+    }
+    let _ = std.sys.Fs.remove_tree(all) ?? ()
+    let runners: Vec<Runner> = match measured {
+        .Ok(value) => value,
+        .Err(err) => fail err,
+    }
+    print(runners.view_of())?
+    if results is .Some(file) {
+        let text: str = report(runners.view_of())?
+        try { std.sys.write_text(file, text)? } catch {
+            std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot write the results" },
+        }
+    }
+}
+
+priv fn race(ez_bin: str, all: str) -> Vec<Runner> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let field: Vec<(str, str, bool)> = [
+        ("ez", ez_bin.clone(), false),
+        ("ez", ez_bin.clone(), true),
+        ("opencode", "opencode", false),
+        ("opencode", "opencode", true),
+        ("omp", "omp", false),
+        ("claude", "claude", false),
+        ("codex", "codex", false),
+        ("pi", "pi", false),
+    ]
+    let runners: Vec<Runner> = []
+    for entry in field {
+        match ez.bench.contenders.Contender.new(entry.0, entry.1, entry.2, all)? {
+            .Some(contender) => runners.push(Runner { contender, opened: 0u32, starts: [], memory: [] }),
+            .None => {
+                ez.bench.process.write_out("${entry.0} is not installed\n")?
+            },
+        }
+    }
+    let measured: Result<(), ez.bench.Fault> = try {
+        .Ok(measure(mut runners)?)
+    } catch {
+        err => .Err(err)
+    }
+    for runner in runners {
+        runner.contender.stop()?
+    }
+    match measured {
+        .Ok(_) => (),
+        .Err(err) => fail err,
+    }
+    runners
+}
+
+priv fn measure(mut runners: Vec<Runner>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let kept: Vec<u64> = []
+    let alone: Vec<u64> = []
+    for i in 0..runners.len() {
+        if runners[i].contender.alone { alone.push(i) } else { kept.push(i) }
+    }
+    let windows: Vec<TerminalBox> = open_windows(mut runners, kept.view_of(), true)?
+    let phase: Result<(), ez.bench.Fault> = try {
+        take_turns(mut runners, kept.view_of())?
+        for idx in kept {
+            if runners[idx].contender.name == "ez" {
+                let _ = runners[idx].contender.ez_server()?
+            }
+        }
+        .Ok(())
+    } catch {
+        err => .Err(err)
+    }
+    close_windows(move windows)
+    match phase {
+        .Ok(_) => (),
+        .Err(err) => fail err,
+    }
+    for _ in 0..MEMORY_ROUNDS {
+        std.sys.Clock.sleep(std.time.seconds(ENDING_SECS))
+        let windows: Vec<TerminalBox> = open_windows(mut runners, kept.view_of(), false)?
+        std.sys.Clock.sleep(std.time.seconds(SETTLE_SECS))
+        let phase: Result<(), ez.bench.Fault> = try {
+            for j in 0..kept.len() {
+                let idx: u64 = kept[j]
+                let pid: u32 = TerminalBox.pid(windows[j])
+                let processes: Set<u32> = runners[idx].contender.processes(.Some(pid))?
+                if runners[idx].contender.name == "ez" {
+                    let server: u32 = runners[idx].contender.ez_server()?
+                    if !processes.contains(server) {
+                        fail ez.bench.Fault.Message { text: "the background server of ez was not found" }
+                    }
+                }
+                let used: f64 = 0.0
+                for process in processes.items_view() {
+                    used += ez.bench.process.memory_mb(process)?
+                }
+                runners[idx].memory.push(used)
+            }
+            .Ok(())
+        } catch {
+            err => .Err(err)
+        }
+        close_windows(move windows)
+        match phase {
+            .Ok(_) => (),
+            .Err(err) => fail err,
+        }
+    }
+    for idx in kept {
+        runners[idx].contender.stop()?
+    }
+    take_turns(mut runners, alone.view_of())?
+}
+
+/// Wraps a terminal so vectors of them stay linear.
+priv struct TerminalBox {
+    priv term: ez.bench.terminal.Terminal,
+}
+
+priv fn TerminalBox.pid(b: TerminalBox) -> u32 {
+    ez.bench.terminal.pid(b.term)
+}
+
+priv fn open_windows(mut runners: Vec<Runner>, indices: [u64], servers_only: bool) -> Vec<TerminalBox> needs { std.sys.Env, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let windows: Vec<TerminalBox> = []
+    for idx in indices {
+        if servers_only && !runners[idx].contender.has_server() { continue }
+        let pair: (ez.bench.terminal.Terminal, f64) = try {
+            open(mut runners[idx])?
+        } catch {
+            err => {
+                close_windows(move windows)
+                fail err
+            },
+        }
+        let (term, _) = pair
+        windows.push(TerminalBox { term: move term })
+    }
+    windows
+}
+
+priv fn close_windows(move windows: Vec<TerminalBox>) needs { pty.PtySys, std.os.Libc } {
+    for item in move windows {
+        let TerminalBox { term } = move item
+        ez.bench.terminal.close(move term)
+    }
+}
+
+@overflow(wrap)
+priv fn take_turns(mut runners: Vec<Runner>, indices: [u64]) needs { std.sys.Env, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    for round in 0..=ROUNDS {
+        let order: Vec<u64> = []
+        for idx in indices { order.push(idx) }
+        let seed: u64 = std.sys.Clock.wall().ns.to_u64() ^ (round * 0x9e37_79b9_7f4a_7c15u64)
+        let rng = std.rand.seeded(seed)
+        rng.shuffle(mut order)
+        for idx in order {
+            let (term, time) = open(mut runners[idx])?
+            if round == 0 {
+                std.sys.Clock.sleep(std.time.seconds(SETTLE_SECS))
+            } else {
+                runners[idx].starts.push(time)
+            }
+            ez.bench.terminal.close(move term)
+            if runners[idx].contender.alone {
+                runners[idx].contender.stop_server()?
+            }
+            std.sys.Clock.sleep(std.time.millis(PAUSE_MS))
+        }
+    }
+}
+
+priv fn open(mut runner: Runner) -> (ez.bench.terminal.Terminal, f64) needs { std.sys.Env, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let count: u32 = runner.opened
+    runner.opened = count + 1u32
+    let letter: str = ""
+    std.text.push_char(mut letter, std.text.Char(FIRST_LETTER + count % 64u32))
+    let term: ez.bench.terminal.Terminal = ez.bench.terminal.open(runner.contender.command())?
+    let timed: Result<f64, ez.bench.Fault> = try {
+        .Ok(ez.bench.terminal.type_until_shown(mut term, letter)?)
+    } catch {
+        err => .Err(err)
+    }
+    let time: f64 = match timed {
+        .Ok(value) => value,
+        .Err(err) => {
+            ez.bench.terminal.close(move term)
+            fail err
+        },
+    }
+    (term, time)
+}
+
+/// The median of values, or `None` when empty.
+pub fn middle(values: [f64]) -> Option<f64> {
+    if values.len() == 0 { return .None }
+    let sorted: Vec<f64> = []
+    for v in values { sorted.push(v) }
+    sorted.sort()
+    .Some(sorted[sorted.len() / 2])
+}
+
+priv fn label(contender: ez.bench.contenders.Contender) -> str {
+    let server: str = if contender.alone { ", server stopped" } else { "" }
+    "${contender.name}${server}"
+}
+
+priv fn tenth(value: f64) -> f64 {
+    std.f64.round(value * 10.0) / 10.0
+}
+
+priv fn megabytes(value: Option<f64>) -> str {
+    match value {
+        .Some(mb) => "${std.text.fmt_f64_fixed(mb, 0)} MB",
+        .None => "-",
+    }
+}
+
+priv fn print(runners: [Runner]) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { ez.bench.Fault } {
+    let header: str = ""
+    header.push_pad_end("", 26, std.text.Char(' '))
+    header.push(" ")
+    header.push_pad_start("start", 10, std.text.Char(' '))
+    header.push(" ")
+    header.push_pad_start("memory", 10, std.text.Char(' '))
+    header.push(" ")
+    header.push_pad_start("disk", 10, std.text.Char(' '))
+    header.push("  version\n")
+    ez.bench.process.write_out(header)?
+    for runner in runners {
+        let start: f64 = middle(runner.starts.view_of()) ?? 0.0
+        let memory: Option<f64> = middle(runner.memory.view_of())
+        let disk: Option<f64> = .Some(runner.contender.installed_bytes()?.to_f64() / 1_000_000.0)
+        let version: str = runner.contender.version()?
+        let row: str = ""
+        row.push_pad_end(label(runner.contender), 26, std.text.Char(' '))
+        row.push(" ")
+        row.push_pad_start(std.text.fmt_f64_fixed(start, 0), 7, std.text.Char(' '))
+        row.push(" ms ")
+        row.push_pad_start(megabytes(memory), 10, std.text.Char(' '))
+        row.push(" ")
+        row.push_pad_start(megabytes(disk), 10, std.text.Char(' '))
+        row.push("  ${version}\n")
+        ez.bench.process.write_out(row)?
+    }
+}
+
+priv fn report(runners: [Runner]) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { ez.bench.Fault } {
+    let tools: Vec<RaceTool> = []
+    for runner in runners {
+        let starts_ms: Vec<f64> = []
+        for value in runner.starts.view_of() { starts_ms.push(tenth(value)) }
+        let memories_mb: Vec<f64> = []
+        for value in runner.memory.view_of() { memories_mb.push(tenth(value)) }
+        let start_ms: f64 = tenth(middle(runner.starts.view_of()) ?? 0.0)
+        let memory_mb: Option<f64> = match middle(runner.memory.view_of()) {
+            .Some(value) => .Some(tenth(value)),
+            .None => .None,
+        }
+        let disk_mb: f64 = tenth(runner.contender.installed_bytes()?.to_f64() / 1_000_000.0)
+        tools.push(RaceTool {
+            name: label(runner.contender),
+            version: runner.contender.version()?,
+            start_ms,
+            memory_mb,
+            disk_mb,
+            starts_ms,
+            memories_mb,
+        })
+    }
+    let report: RaceReport = RaceReport {
+        date: ez.bench.process.said("date", ["-u", "+%Y-%m-%d"])?,
+        commit: ez.bench.process.said("git", ["rev-parse", "HEAD"])?,
+        computer: computer()?,
+        method: METHOD,
+        tools,
+    }
+    "${std.json.encode_pretty(report)}\n"
+}
+
+priv fn computer() -> std.json.Value needs { std.sys.Process } fails { ez.bench.Fault } {
+    if !(std.os.target() is .MacOs) {
+        let ob = std.json.object()
+        ob.push("system", .Str { value: ez.bench.process.said("uname", ["-srm"])? })
+        return ob.finish()
+    }
+    let memory_text: str = ez.bench.process.said("sysctl", ["-n", "hw.memsize"])?
+    let memory: u64 = try { std.num.parse_u64(memory_text)? } catch {
+        std.Malformed { .. } | std.Overflow { .. } => fail ez.bench.Fault.Message { text: "sysctl gave no memory" },
+    }
+    let ob = std.json.object()
+    ob.push("model", .Str { value: ez.bench.process.said("sysctl", ["-n", "hw.model"])? })
+    ob.push("chip", .Str { value: ez.bench.process.said("sysctl", ["-n", "machdep.cpu.brand_string"])? })
+    ob.push("memory_gb", std.json.Value.from_u64(memory >> 30u64))
+    ob.push("system", .Str { value: "macOS ${ez.bench.process.said("sw_vers", ["-productVersion"])?}" })
+    ob.finish()
+}

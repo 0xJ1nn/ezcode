@@ -1,0 +1,212 @@
+/// Reading and writing the JSONC config files.
+namespace ez.core
+
+priv fn parse_file(path: str) -> Result<std.json.Value, ConfigError> needs { std.sys.Fs } {
+    let raw = try { std.sys.Fs.read_text(path.clone())? } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } => return Result.Err { error: ConfigError.Io { path: path.clone(), message: "cannot read the file" } },
+    }
+    let clean = strip_jsonc(raw)
+    let decoded: std.json.Value = try { std.json.decode<std.json.Value>(clean)? } catch {
+        std.json.Bad { .. } => return Result.Err { error: ConfigError.Parse { path: path.clone(), message: "the file is not valid JSON with comments" } },
+    }
+    let (value, schema) = json_object_remove(decoded.clone(), "$$schema")
+    match schema {
+        .Some(.Str { .. }) => {},
+        .Some(_) => return Result.Err { error: ConfigError.Parse { path: path.clone(), message: "`$$schema` must be a string" } },
+        .None => {},
+    }
+    Result.Ok { value }
+}
+
+priv fn project_config_path(cwd: str) -> Option<str> needs { std.sys.Fs } {
+    let folders: Vec<str> = Vec.new()
+    let current = cwd.clone()
+    folders.push(current.clone())
+    while true {
+        let parent = path_parent_or_none(current.clone())
+        match parent {
+            .Some(up) => {
+                if up == current || up.is_empty() { break }
+                current = up
+                folders.push(current.clone())
+            },
+            .None => break,
+        }
+    }
+    let top: Option<u64> = Option.None
+    for i in 0..folders.len() {
+        let git = std.path.join(folders[i].clone(), ".git")
+        let exists = try { std.sys.Fs.exists(git)? } catch { std.sys.IoError { .. } => false }
+        if exists { top = Option.Some(i); break }
+    }
+    let count = match top { .Some(at) => at + 1u64, .None => 1u64 }
+    for i in 0..count {
+        if i < folders.len() {
+            let candidate = std.path.join(folders[i].clone(), ".ez/config.jsonc")
+            let exists = try { std.sys.Fs.exists(candidate.clone())? } catch { std.sys.IoError { .. } => false }
+            if exists { return Option.Some(candidate) }
+        }
+    }
+    Option.None
+}
+
+priv fn json_entries(value: std.json.Value) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = Vec.new()
+    match value {
+        .Object { keys, values } => for i in 0..keys.len() { out.push((keys[i].clone(), values[i].clone())) },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => {}
+    }
+    out
+}
+
+priv fn json_object_remove(value: std.json.Value, key: str) -> (std.json.Value, Option<std.json.Value>) {
+    match value {
+        .Object { keys, values } => {
+            let new_keys: Vec<str> = Vec.new()
+            let new_values: Vec<std.json.Value> = Vec.new()
+            let removed: Option<std.json.Value> = Option.None
+            for i in 0..keys.len() {
+                if keys[i] == key && removed.is_none() {
+                    removed = Option.Some(values[i].clone())
+                } else {
+                    new_keys.push(keys[i].clone())
+                    new_values.push(values[i].clone())
+                }
+            }
+            (json_from_entries(new_keys, new_values), removed)
+        },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => (value.clone(), Option.None),
+    }
+}
+
+priv fn json_from_entries(keys: Vec<str>, values: Vec<std.json.Value>) -> std.json.Value {
+    let pairs: Vec<(str, std.json.Value)> = Vec.new()
+    for i in 0..keys.len() { pairs.push((keys[i].clone(), values[i].clone())) }
+    ez.tools.json_object(pairs.view_of())
+}
+
+priv fn json_object_set(value: std.json.Value, key: str, new_value: std.json.Value) -> std.json.Value {
+    match value {
+        .Object { keys, values } => {
+            let new_keys: Vec<str> = Vec.new()
+            let new_values: Vec<std.json.Value> = Vec.new()
+            let replaced = false
+            for i in 0..keys.len() {
+                if keys[i] == key && !replaced {
+                    new_keys.push(key.clone())
+                    new_values.push(new_value.clone())
+                    replaced = true
+                } else {
+                    new_keys.push(keys[i].clone())
+                    new_values.push(values[i].clone())
+                }
+            }
+            if !replaced {
+                new_keys.push(key.clone())
+                new_values.push(new_value.clone())
+            }
+            json_from_entries(new_keys, new_values)
+        },
+        .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => value.clone(),
+    }
+}
+
+priv fn json_path(value: std.json.Value, path: [str]) -> Option<std.json.Value> {
+    if path.len() == 0 { return Option.Some(value.clone()) }
+    let head = path[0].clone()
+    let tail = path[1..path.len()].clone()
+    match ez.models.field_value(value, head) {
+        .Some(child) => json_path(child, tail),
+        .None => Option.None,
+    }
+}
+
+priv fn merge_objects(base: std.json.Value, overlay: std.json.Value) -> std.json.Value {
+    let over_entries = json_entries(overlay.clone())
+    if over_entries.len() == 0 {
+        match overlay {
+            .Object { .. } => return base.clone(),
+            .Null | .Bool { .. } | .Number { .. } | .Str { .. } | .List { .. } => return base.clone(),
+        }
+    }
+    let result = base.clone()
+    for pair in over_entries {
+        let key = pair.0.clone()
+        let value = pair.1.clone()
+        let existing = json_path(result.clone(), [key.clone()])
+        let replacement = match existing {
+            .Some(old) => match (old.clone(), value.clone()) {
+                (.Object { .. }, .Object { .. }) => merge_objects(old, value),
+                _ => value.clone(),
+            },
+            .None => value.clone(),
+        }
+        result = json_object_set(result, key, replacement)
+    }
+    result
+}
+
+priv fn config_changes(before: std.json.Value, after: std.json.Value) -> Vec<(Vec<str>, std.json.Value)> {
+    let out: Vec<(Vec<str>, std.json.Value)> = Vec.new()
+    let before_entries = json_entries(before.clone())
+    let after_entries = json_entries(after.clone())
+    if before_entries.len() == 0 && after_entries.len() == 0 {
+        match (before, after) {
+            (.Object { .. }, .Object { .. }) => return out,
+            (_, .Object { keys, values }) => {
+                for i in 0..keys.len() {
+                    let path: Vec<str> = Vec.new()
+                    path.push(keys[i].clone())
+                    out.push((path, values[i].clone()))
+                }
+                return out
+            },
+            _ => return out,
+        }
+    }
+    if after_entries.len() == 0 { return out }
+    for pair in after_entries {
+        let key = pair.0.clone()
+        let next = pair.1.clone()
+        let old: Option<std.json.Value> = json_path(before.clone(), [key.clone()])
+        let old_value = old ?? std.json.Value.Null
+        match (old_value.clone(), next.clone()) {
+            (.Object { .. }, .Object { .. }) => {
+                for inner in config_changes(old_value.clone(), next.clone()) {
+                    let path: Vec<str> = Vec.new()
+                    path.push(key.clone())
+                    for part in inner.0 { path.push(part.clone()) }
+                    out.push((path, inner.1.clone()))
+                }
+            },
+            _ => if old_value != next {
+                let path: Vec<str> = Vec.new()
+                path.push(key.clone())
+                out.push((path, next.clone()))
+            },
+        }
+    }
+    out
+}
+
+priv fn write_whole(path: str, text: str) -> Result<(), str> needs { std.sys.Fs } {
+    let parent = path_parent_or_none(path.clone())
+    match parent {
+        .Some(dir) => if !dir.is_empty() {
+            try { std.sys.Fs.make_dir_all(dir.clone())? } catch { std.sys.IoError { .. } => return Result.Err { error: "cannot create the config folder" } }
+        },
+        .None => {}
+    }
+    let target = try { std.sys.Fs.resolve(path.clone())? } catch { std.sys.IoError { .. } => path.clone() }
+    let unique = std.sync.next_unique_id()
+    let temp = "${target}.tmp-${unique}"
+    let bytes: Vec<u8> = std.bytes.of_str(text.clone())
+    try { std.sys.Fs.write_atomic(temp.clone(), bytes)? } catch { std.sys.IoError { .. } => return Result.Err { error: "cannot write the temp file" } }
+    try { std.sys.Fs.rename(temp.clone(), target.clone())? } catch {
+        std.sys.IoError { .. } => {
+            try { std.sys.Fs.remove(temp.clone())? } catch { std.sys.IoError { .. } => {} }
+            return Result.Err { error: "cannot replace the config file" }
+        },
+    }
+    Result.Ok { value: () }
+}

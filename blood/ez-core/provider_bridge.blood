@@ -1,0 +1,15 @@
+/// Turns the tool executor's tool list into what a model request carries.
+namespace ez.core
+
+/// The tool specifications exposed to the model this turn.
+pub fn session_tool_specs() -> Vec<ez.models.ToolSpec> needs { ez.tools.ToolExecutor } {
+    let out: Vec<ez.models.ToolSpec> = Vec.new()
+    for spec in ez.tools.ToolExecutor.specs() {
+        out.push(ez.models.ToolSpec {
+            name: spec.name.clone(),
+            description: spec.description.clone(),
+            input_schema: spec.input_schema.clone(),
+        })
+    }
+    out
+}

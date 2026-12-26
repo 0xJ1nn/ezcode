@@ -1,0 +1,271 @@
+/// Application state, hit targets, transcript entries, and pure reducer for ez-tui.
+namespace ez.tui.store
+
+/// Every full-screen view and dialog in v0.1.
+@derive(Copy, std.Eq, std.Show)
+pub enum Screen {
+    /// First-run animation resolving the raised cube and tagline.
+    Intro
+    /// Default first-run summary with immediate focused prompt.
+    QuickStart
+    /// Guided setup (`ez setup`).
+    Onboarding
+    /// Home launcher listing running/recent sessions and prompt.
+    Home
+    /// Main adaptive session workspace.
+    Session
+    /// Command palette overlay (`^p`).
+    Palette
+    /// Model sets, models, and provider picker.
+    Models
+    /// Provider login and OS keychain API key screen.
+    Login
+    /// Saved sessions browser and search.
+    Sessions
+    /// Turn rewind preview dialog.
+    Rewind
+    /// What the session changed, file by file.
+    Diff
+    /// Token, cache-hit, and cost breakdown screen.
+    Usage
+    /// Context window breakdown and compaction screen.
+    Context
+    /// Live configuration editor.
+    Settings
+    /// Loader gallery previewing all registered ez-motion loaders.
+    Loaders
+    /// Help screen with commands and shortcuts.
+    Keys
+    /// Terminal and setup diagnostic checks.
+    Doctor
+    /// What to do with the sessions that are running, asked before ez quits.
+    Quit
+    /// Plain-text exit recap printed after leaving the alternate screen.
+    ExitRecap
+}
+
+/// A session on disk, as a list shows it.
+@derive(std.Eq)
+pub struct SavedSession {
+    /// Session identifier.
+    pub id: str
+    /// The start of its first message.
+    pub title: str
+    /// The folder it works in.
+    pub folder: str
+    /// The model it last talked to, as `provider/model`.
+    pub model: str
+    /// How many messages the user sent.
+    pub turns: u64
+    /// When it was last used, in seconds since 1970.
+    pub active_at: u64
+}
+
+/// A pending permission confirmation shown inline in the session.
+@derive(std.Eq)
+pub struct PendingApproval {
+    /// Tells this question from the ones before it.
+    pub number: u64
+    /// What would run or change.
+    pub question: ez.core.Question
+    /// Whether everything it would do is shown, or only the start.
+    pub open: bool
+}
+
+/// A clickable screen rectangle bound to a command or target.
+@derive(std.Eq)
+pub struct HitTarget {
+    /// Bounding cell rectangle.
+    pub rect: ez.tui.kit.Rect
+    /// Target identifier matching `CommandSpec.click_target` or custom action.
+    pub target: str
+}
+
+/// Complete UI state passed into pure screen renderers.
+pub struct AppState {
+    /// Active screen.
+    pub screen: Screen
+    /// Screens to go back to, oldest first.
+    pub back: Vec<Screen> = []
+    /// Where setup returns when it ends.
+    pub setup_return: Option<Screen> = .None
+    /// Scroll offset in rows for scrollable pages.
+    pub page_scroll: u64 = 0
+    /// The selected queued message while the queue dock has keyboard focus.
+    pub queue_focus: Option<u64> = .None
+    /// Active colour palette look.
+    pub look: ez.core.Look = .Void
+    /// Motion intensity preference.
+    pub motion: ez.core.Motion = .Full
+    /// Adaptive layout preference.
+    pub layout_mode: ez.core.LayoutMode = .Auto
+    /// Whether mouse reporting is active.
+    pub mouse_enabled: bool = true
+    /// Whether step timestamps are shown.
+    pub timestamps: bool = true
+    /// When `^c` was last pressed with nothing left to stop.
+    pub quit_armed_ms: Option<u64> = .None
+    /// The session a deletion was asked for, and when.
+    pub delete_asked: Option<(str, u64)> = .None
+    /// When escape was last pressed with nothing to close.
+    pub escaped_ms: Option<u64> = .None
+    /// Which side panels show.
+    pub panels: ez.tui.layout.Panels = ez.tui.layout.Panels {}
+    /// The configured model, when no catalog knows it.
+    pub own_model: Option<ez.models.ModelEntry> = .None
+    /// Per-provider settings from the user's config, by name.
+    pub provider_configs: Map<str, ez.core.ProviderConfig> = Map.new<str, ez.core.ProviderConfig>()
+    /// The open connect form, when a provider is being added or given an address.
+    pub connect: Option<ConnectForm> = .None
+    /// The session on screen.
+    pub view: SessionView
+    /// The other open sessions, and the order of their tabs.
+    pub tabs: Tabs = Tabs {}
+    /// The picked row of the mode menu, while it is open.
+    pub mode_menu: Option<u64> = .None
+    /// The mode new sessions start in.
+    pub default_mode: ez.core.PermissionMode = .Build
+    /// Active elapsed animation clock in milliseconds.
+    pub tick_ms: u64 = 0
+    /// Last rendered terminal width.
+    pub viewport_width: u64 = 80
+    /// Last rendered terminal height.
+    pub viewport_height: u64 = 24
+    /// Width in cells available for prompt text on the last frame.
+    pub prompt_wrap_width: u64 = 68
+    /// Previously submitted prompts for recall.
+    pub input_history: Vec<str> = []
+    /// The picture on Home, the same for a whole run.
+    pub scene: HomeScene = HomeScene {}
+    /// Number of session rows drawn on Home.
+    pub home_rows: u64 = 0
+    /// Command palette / search query string.
+    pub query: str = ""
+    /// Selected row index inside lists and dialogs.
+    pub selected: u64 = 0
+    /// Sub-tab index.
+    pub tab: u64 = 0
+    /// The open search in the session.
+    pub find: Option<Find> = .None
+    /// Optional status toast `(label, sub, is_error)`.
+    pub toast: Option<(str, Option<str>, bool)> = .None
+    /// Whether the diff viewer shows two columns.
+    pub split_diff: bool = false
+    /// Rows at which a hunk starts in the file the viewer shows.
+    pub diff_hunks: Vec<u64> = []
+    /// The skills of the folder new sessions start in.
+    pub skills: Vec<(str, str)> = []
+    /// Loaded model catalog for picker and cost calculations.
+    pub catalog: ez.models.Catalog
+    /// Saved sessions, the last used first.
+    pub sessions: Vec<SavedSession> = []
+    /// Whether the saved sessions have been read yet.
+    pub sessions_read: bool = false
+    /// Seconds since 1970, or 0 when the time is not known.
+    pub now_unix: u64 = 0
+    /// Seconds the local time is ahead of UTC.
+    pub utc_offset: i64 = 0
+    /// The folder and model new sessions start with.
+    pub start: (str, ez.protocol.ModelId)
+    /// Click targets collected during the latest render pass.
+    pub hits: Vec<HitTarget> = []
+    /// Set true when the user requests exit.
+    pub should_quit: bool = false
+    /// Whether a background server runs the sessions.
+    pub background: bool = false
+    /// The picked choice of `Screen::Quit`.
+    pub leaving: Leaving = Leaving.Stay
+    /// How many sessions were kept running when ez quit.
+    pub kept_running: u64 = 0
+    /// Last command invoked via key/palette/click.
+    pub last_command: Option<ez.tui.commands.CommandId> = .None
+    /// Doctor check rows `(group, name, status, detail)`.
+    pub doctor_rows: Vec<(str, str, str, str)> = []
+    /// What Enter does with a message while a turn runs.
+    pub while_working: ez.core.WhileWorking = .Queue
+    /// Whether Build and Auto run commands in the sandbox.
+    pub sandbox: bool = true
+    /// How hard the model is asked to think.
+    pub effort: ez.models.Effort = .Medium
+    /// Whether first-run onboarding has been completed.
+    pub onboarded: bool = false
+    /// Chosen style for each terminal element.
+    pub styles: ez.core.StyleChoices = ez.core.StyleChoices {}
+    /// Masked API key input buffer on the Login screen.
+    pub login_input: str = ""
+    /// Whether a session waits for that key.
+    pub key_awaited: bool = false
+    /// Pending side-effect actions drained by the terminal event loop.
+    pub pending_actions: Vec<UiAction> = []
+}
+
+/// Creates an initial state ready to render on the chosen starting screen.
+pub fn AppState.new(screen: Screen, cwd: str, model: ez.protocol.ModelId) -> AppState {
+    AppState {
+        screen,
+        view: SessionView.new(cwd.clone(), model.clone(), .Build),
+        default_mode: .Build,
+        catalog: ez.models.Catalog.builtin(),
+        start: (cwd.clone(), model.clone()),
+    }
+}
+
+/// Whether something on screen shows work going on.
+pub fn AppState.is_working(s: AppState) -> bool {
+    if s.screen is .Intro || s.screen is .Loaders { return true }
+    for view in s.sessions_open() {
+        if view.is_busy() { return true }
+    }
+    false
+}
+
+/// Whether the turning cube of the first run is on screen.
+pub fn AppState.shows_object(s: AppState) -> bool {
+    (s.screen is .QuickStart || s.screen is .Onboarding) && s.motion is .Full
+}
+
+/// Whether the moving scene of Home is on screen.
+pub fn AppState.shows_scene(s: AppState) -> bool {
+    let home: bool = s.screen is .Home || (s.screen is .Session && s.view.is_empty())
+    home && s.motion is .Full
+}
+
+/// Asks the session on screen to do something.
+pub fn AppState.tell(mut s: AppState, action: SessionAction) {
+    let busy: bool = match action {
+        .Prompt(_) | .Run(_) | .Retry | .Compact => true,
+        _ => false,
+    }
+    if busy { s.view.member_state = .Thinking }
+    let id: str = s.view.id.clone()
+    s.push_action(UiAction.Session(id, action.clone()))
+}
+
+/// Changes what the session on screen may do without asking.
+pub fn AppState.set_mode(mut s: AppState, mode: ez.core.PermissionMode) {
+    s.mode_menu = .None
+    s.view.mode = mode
+    if s.view.pending_approval is .Some(_) {
+        let now: u64 = s.tick_ms
+        s.view.close_approval(now)
+    }
+    s.tell(SessionAction.SetMode(mode))
+}
+
+/// Puts text on the clipboard and says so.
+pub fn AppState.copy_text(mut s: AppState, text: str) {
+    let lines: u64 = text.lines().len()
+    let what: str = if lines == 1 { "1 line" } else {
+        let out: str = ""
+        out.push_u64(lines)
+        out.push(" lines")
+        out
+    }
+    s.toast = .Some(("copied", .Some(what), false))
+    s.push_action(UiAction.Copy(text.clone()))
+}
+
+/// Queues a `UiAction` for the host worker to execute.
+pub fn AppState.push_action(mut s: AppState, action: UiAction) {
+    s.pending_actions.push(action.clone())
+}

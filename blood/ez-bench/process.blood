@@ -1,0 +1,363 @@
+/// Process start and memory measurements, and the OS tools they read.
+namespace ez.bench.process
+
+/// Timed cold-start invocations per CLI binary.
+pub const RUNS: u64 = 5
+
+/// One measured CLI binary.
+@derive(std.Eq, std.Show)
+pub struct Sample {
+    /// The tool's name.
+    pub name: str,
+    /// The path it ran from.
+    pub path: str,
+    /// Mean start time in milliseconds.
+    pub avg_ms: f64,
+    /// Shortest start time in milliseconds.
+    pub min_ms: f64,
+    /// Peak resident set size in MB, when the OS reports it.
+    pub peak_rss_mb: Option<f64>,
+}
+
+/// How a child process runs, with a cleared environment and a chosen directory.
+@derive(std.Eq, std.Show)
+pub struct CommandSpec {
+    /// The program to run.
+    pub program: str,
+    /// Its arguments, without the program name.
+    pub args: Vec<str> = [],
+    /// Its working directory; empty keeps the caller's.
+    pub cwd: str = "",
+    /// The complete environment as `KEY=VALUE` strings.
+    pub env: Vec<str> = [],
+}
+
+/// Builds a process command from a spec with a cleared environment.
+pub fn command(spec: CommandSpec) -> std.sys.Command {
+    let cmd = std.sys.command(spec.program)
+    for arg in spec.args { std.sys.arg(mut cmd, arg) }
+    if spec.cwd.len() > 0 { std.sys.in_dir(mut cmd, spec.cwd) }
+    cmd.env = .Some(spec.env.clone())
+    cmd
+}
+
+/// Finds a program on `PATH`, or returns `bin` when it names an existing file.
+pub fn which(bin: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if bin.contains("/") {
+        let exists: bool = try { std.sys.Fs.exists(bin)? } catch { std.sys.IoError { .. } => false }
+        return if exists { .Some(bin.clone()) } else { .None }
+    }
+    std.sys.which(bin, std.sys.WhichMode.AllowScripts)
+}
+
+/// Reads the peak resident set size from macOS `/usr/bin/time -l` output.
+pub fn parse_macos_max_rss(stderr: str) -> Option<u64> {
+    for line in stderr.lines() {
+        if line.contains("maximum resident set size") {
+            for word in line.split_whitespace() {
+                let parsed: Option<u64> = try { .Some(std.num.parse_u64(word)?) } catch {
+                    std.Malformed { .. } | std.Overflow { .. } => .None,
+                }
+                return parsed
+            }
+            return .None
+        }
+    }
+    .None
+}
+
+/// Whether a child exited with code zero.
+pub fn exit_ok(status: std.sys.Exit) -> bool {
+    match status {
+        .Code { code } => code == 0u8,
+        .Signal { .. } | .Unknown => false,
+    }
+}
+
+/// Formats a failed exit the way the reference reports it.
+pub fn exit_text(status: std.sys.Exit) -> str {
+    match status {
+        .Code { code } => "Some(${code})",
+        .Signal { .. } | .Unknown => "None",
+    }
+}
+
+/// Runs one CLI `--version` `RUNS` times and measures its start time and peak memory.
+pub fn measure_cli(name: str, path: str) -> Sample needs { std.sys.Process, std.sys.Clock } fails { ez.bench.Fault } {
+    let times: Vec<f64> = []
+    let max_rss: Option<f64> = .None
+    let macos: bool = std.os.target() is .MacOs
+    for _ in 0..RUNS {
+        let cmd = std.sys.command(if macos { "/usr/bin/time" } else { path })
+        if macos {
+            std.sys.arg(mut cmd, "-l")
+            std.sys.arg(mut cmd, path)
+            std.sys.arg(mut cmd, "--version")
+        } else {
+            std.sys.arg(mut cmd, "--version")
+        }
+        let start: u64 = std.sys.Clock.now()
+        let output: std.sys.Output = try {
+            std.sys.Process.run_status(cmd)?
+        } catch {
+            std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run ${path}" },
+        }
+        let elapsed_ms: f64 = (std.sys.Clock.now() - start).to_f64() / 1_000_000.0
+        if !exit_ok(output.status) {
+            fail ez.bench.Fault.Message { text: "exited with ${exit_text(output.status)}" }
+        }
+        times.push(elapsed_ms)
+        if macos {
+            if parse_macos_max_rss(output.stderr) is .Some(bytes) {
+                let mb: f64 = bytes.to_f64() / (1024.0 * 1024.0)
+                max_rss = match max_rss {
+                    .Some(prev) => .Some(std.num.max(prev, mb)),
+                    .None => .Some(mb),
+                }
+            }
+        }
+    }
+    let sum: f64 = 0.0
+    let least: f64 = times[0]
+    for value in times {
+        sum += value
+        least = std.num.min(least, value)
+    }
+    Sample {
+        name: name.clone(),
+        path: path.clone(),
+        avg_ms: sum / RUNS.to_f64(),
+        min_ms: least,
+        peak_rss_mb: max_rss,
+    }
+}
+
+/// Prints the start-time and memory table for ez and its peers.
+pub fn print_table(ez_bin: str) needs { std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { ez.bench.Fault } {
+    write_out("ez-bench (real measurements, ${RUNS} runs each)\n")?
+    let header: str = ""
+    header.push_pad_end("binary", 12, std.text.Char(' '))
+    header.push(" ")
+    header.push_pad_start("avg_ms", 10, std.text.Char(' '))
+    header.push(" ")
+    header.push_pad_start("min_ms", 10, std.text.Char(' '))
+    header.push(" ")
+    header.push_pad_start("peak_rss_mb", 12, std.text.Char(' '))
+    header.push("  path\n")
+    write_out(header)?
+    let pairs: Vec<(str, str)> = [
+        ("ez", ez_bin.clone()),
+        ("claude", "claude"),
+        ("opencode", "opencode"),
+        ("codex", "codex"),
+    ]
+    for pair in pairs {
+        let name: str = pair.0.clone()
+        let bin: str = pair.1.clone()
+        let found: Option<str> = which(bin)
+        if found is .None {
+            let line: str = ""
+            line.push_pad_end(name, 12, std.text.Char(' '))
+            line.push(" ")
+            line.push_pad_start("-", 10, std.text.Char(' '))
+            line.push(" ")
+            line.push_pad_start("-", 10, std.text.Char(' '))
+            line.push(" ")
+            line.push_pad_start("-", 12, std.text.Char(' '))
+            line.push("  not installed\n")
+            write_out(line)?
+            continue
+        }
+        let path: str = found ?? ""
+        let sample: Option<Sample> = try {
+            .Some(measure_cli(name, path)?)
+        } catch {
+            ez.bench.Fault.Message { text } => {
+                let line: str = ""
+                line.push_pad_end(name, 12, std.text.Char(' '))
+                line.push(" error: ${text}\n")
+                write_out(line)?
+                .None
+            },
+        }
+        if sample is .Some(s) {
+            let rss: str = match s.peak_rss_mb {
+                .Some(mb) => std.text.fmt_f64_fixed(mb, 2),
+                .None => "-",
+            }
+            let line: str = ""
+            line.push_pad_end(s.name, 12, std.text.Char(' '))
+            line.push(" ")
+            line.push_pad_start(std.text.fmt_f64_fixed(s.avg_ms, 2), 10, std.text.Char(' '))
+            line.push(" ")
+            line.push_pad_start(std.text.fmt_f64_fixed(s.min_ms, 2), 10, std.text.Char(' '))
+            line.push(" ")
+            line.push_pad_start(rss, 12, std.text.Char(' '))
+            line.push("  ${s.path}\n")
+            write_out(line)?
+        }
+    }
+}
+
+/// Memory used by a process in MB, as Activity Monitor reports it on macOS.
+pub fn memory_mb(pid: u32) -> f64 needs { std.sys.Process } fails { ez.bench.Fault } {
+    if std.os.target() is .MacOs {
+        let cmd = std.sys.command("/usr/bin/footprint")
+        std.sys.arg(mut cmd, "--format")
+        std.sys.arg(mut cmd, "bytes")
+        std.sys.arg(mut cmd, "-p")
+        std.sys.arg(mut cmd, "${pid}")
+        let said: str = run_text(cmd, "footprint")?
+        let marker: str = "phys_footprint: "
+        let at: u64 = try { said.find(marker)? } catch { std.NotFound { .. } => fail ez.bench.Fault.Message { text: "footprint gave no number for process ${pid}" } }
+        let rest: str = said[at + marker.len()..].trim().clone()
+        let words: Vec<str> = rest.split_whitespace()
+        let token: str = if words.len() > 0 { words[0].clone() } else { "" }
+        let bytes: f64 = try { std.num.parse_f64(token)? } catch {
+            std.Malformed { .. } => fail ez.bench.Fault.Message { text: "footprint gave no number for process ${pid}" },
+        }
+        bytes / 1_000_000.0
+    } else {
+        let rss: f64 = try { std.num.parse_f64(ps("rss=", pid)?.trim())? } catch {
+            std.Malformed { .. } => fail ez.bench.Fault.Message { text: "ps gave no memory for process ${pid}" },
+            _ => ?,
+        }
+        rss * 1024.0 / 1_000_000.0
+    }
+}
+
+/// CPU seconds a process has used.
+pub fn cpu_seconds(pid: u32) -> f64 needs { std.sys.Process, std.sys.Fs } fails { ez.bench.Fault } {
+    if std.os.target() is .MacOs {
+        let time: str = ps("time=", pid)?
+        let trimmed: str = time.trim().clone()
+        let colon: u64 = try { trimmed.find(":")? } catch { std.NotFound { .. } => fail ez.bench.Fault.Message { text: "ps gave no time" } }
+        let before: str = trimmed[0..colon].clone()
+        let after: str = trimmed[colon + 1..].clone()
+        let minutes: f64 = if before.contains(":") {
+            let at: u64 = try { before.find(":")? } catch { std.NotFound { .. } => 0u64 }
+            let last: str = before[at + 1..].clone()
+            try { std.num.parse_f64(last)? } catch { std.Malformed { .. } => fail ez.bench.Fault.Message { text: "ps gave no time" } }
+        } else {
+            try { std.num.parse_f64(before)? } catch { std.Malformed { .. } => fail ez.bench.Fault.Message { text: "ps gave no time" } }
+        }
+        let seconds: f64 = try { std.num.parse_f64(after)? } catch { std.Malformed { .. } => fail ez.bench.Fault.Message { text: "ps gave no time" } }
+        minutes * 60.0 + seconds
+    } else {
+        let stat: str = try { std.sys.Fs.read_text("/proc/${pid}/stat")? } catch {
+            std.sys.IoError { .. } | std.Malformed { .. } => fail ez.bench.Fault.Message { text: "cannot read process ${pid}" },
+        }
+        let close: u64 = try { stat.find(")")? } catch { std.NotFound { .. } => fail ez.bench.Fault.Message { text: "unknown process state" } }
+        let fields: str = stat[close + 1..].clone()
+        let words: Vec<str> = fields.split_whitespace()
+        let sum: f64 = 0.0
+        let seen: u64 = 0
+        for i in 0..words.len() {
+            if i >= 11u64 && seen < 2u64 {
+                let tick: f64 = try { std.num.parse_f64(words[i].clone())? } catch {
+                    std.Malformed { .. } => fail ez.bench.Fault.Message { text: "unknown process state" },
+                }
+                sum += tick
+                seen += 1
+            }
+        }
+        sum / 100.0
+    }
+}
+
+/// Reads one `ps -o FIELD -p PID` value.
+pub fn ps(field: str, pid: u32) -> str needs { std.sys.Process } fails { ez.bench.Fault } {
+    let cmd = std.sys.command("ps")
+    std.sys.arg(mut cmd, "-o")
+    std.sys.arg(mut cmd, field)
+    std.sys.arg(mut cmd, "-p")
+    std.sys.arg(mut cmd, "${pid}")
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run ps" },
+    }
+    if !exit_ok(output.status) {
+        fail ez.bench.Fault.Message { text: "process ${pid} has ended" }
+    }
+    output.stdout.trim().clone()
+}
+
+/// Runs a command and returns its trimmed stdout.
+pub fn said(program: str, args: [str]) -> str needs { std.sys.Process } fails { ez.bench.Fault } {
+    let cmd = std.sys.command(program)
+    for arg in args { std.sys.arg(mut cmd, arg) }
+    run_text(cmd, program)?
+}
+
+/// Runs a command and returns its trimmed stdout as text.
+pub fn run_text(cmd: std.sys.Command, label: str) -> str needs { std.sys.Process } fails { ez.bench.Fault } {
+    let output: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot run ${label}" },
+    }
+    if !exit_ok(output.status) {
+        fail ez.bench.Fault.Message { text: "${label} exited with ${exit_text(output.status)}" }
+    }
+    output.stdout.trim().clone()
+}
+
+/// The system temporary directory, without a trailing slash.
+pub fn temp_dir() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("TMPDIR") {
+        .Some(dir) => {
+            let trimmed: str = if dir.len() > 0 { dir.clone() } else { "/tmp" }
+            while trimmed.len() > 1 && trimmed.ends_with("/") {
+                trimmed = trimmed[0..trimmed.len() - 1].clone()
+            }
+            trimmed
+        },
+        .None => "/tmp",
+    }
+}
+
+/// Resolves a path to its canonical absolute form.
+pub fn resolve(path: str) -> str needs { std.sys.Fs } fails { ez.bench.Fault } {
+    try { std.sys.Fs.resolve(path)? } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot resolve ${path}" },
+    }
+}
+
+/// Joins path segments with a slash.
+pub fn join(base: str, child: str) -> str {
+    std.path.join(base, child)
+}
+
+/// Whether a path exists, treating an I/O error as absent.
+pub fn exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+/// Writes a text file, creating parent folders first.
+pub fn write_file(path: str, text: str) needs { std.sys.Fs } fails { ez.bench.Fault } {
+    if std.path.parent_view(path) is .Some(parent) {
+        if parent.len() > 0 { make_dir(parent.clone())? }
+    }
+    try {
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot write ${path}" },
+    }
+}
+
+/// Writes text to standard output, failing when it cannot.
+pub fn write_out(text: str) needs { std.sys.Stdio } fails { ez.bench.Fault } {
+    try {
+        std.sys.Stdio.write_out(text)?
+    } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot write output" },
+    }
+}
+
+/// Creates a folder and its parents.
+pub fn make_dir(path: str) needs { std.sys.Fs } fails { ez.bench.Fault } {
+    try { std.sys.Fs.make_dir_all(path)? } catch {
+        std.sys.IoError { .. } => fail ez.bench.Fault.Message { text: "cannot create ${path}" },
+    }
+}

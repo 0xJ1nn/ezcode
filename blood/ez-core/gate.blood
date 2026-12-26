@@ -1,0 +1,79 @@
+/// Who answers when a tool call needs the user's word.
+namespace ez.core
+
+/// User choice when prompted for permission on a tool call.
+@derive(std.Eq, std.Show)
+pub enum ApprovalReply {
+    /// Run this call once.
+    AllowOnce
+    /// Run this call, and allow exactly the same one until the turn ends.
+    AllowAlways
+    /// Refuse the call and tell the model why.
+    Deny
+    /// Refuse the call and tell the model what the user wrote instead.
+    Reply { text: str }
+    /// The mode changed while the question was open, so what the new one says counts.
+    Recheck
+}
+
+/// Callback invoked whenever policy returns Decision.Ask.
+pub service ApprovalGate {
+    /// Requests a decision from the active surface.
+    fn approve(question: Question) -> ApprovalReply;
+    /// Whether approve waits for the user's answer.
+    fn asks_user() -> bool { true }
+    /// What the model is told when this gate refused an action on target.
+    fn denial(target: str) -> str { "the user said no to $target" }
+}
+
+/// Default gate that automatically denies any action needing approval.
+pub layer ApprovalGate.DenyAll: ApprovalGate {
+    fn approve(question: Question) -> ApprovalReply { ApprovalReply.Deny }
+    fn asks_user() -> bool { false }
+    fn denial(target: str) -> str {
+        "not run: headless mode cannot ask for approval (pass --yes to allow trusted actions): $target"
+    }
+}
+
+/// Gate that allows non-untrusted actions once.
+pub layer ApprovalGate.AllowTrusted: ApprovalGate {
+    fn approve(question: Question) -> ApprovalReply {
+        if question.untrusted { ApprovalReply.Deny } else { ApprovalReply.AllowOnce }
+    }
+    fn asks_user() -> bool { false }
+    fn denial(target: str) -> str {
+        "not run: the user must approve $target (untrusted after a web page or protected path)"
+    }
+}
+
+/// Default headless gate that refuses every question.
+@derive(Copy)
+pub struct DenyAllGate {}
+
+/// A gate that allows trusted questions and refuses untrusted ones.
+@derive(Copy)
+pub struct AllowTrustedGate {}
+
+/// What DenyAllGate answers.
+pub fn DenyAllGate.reply(gate: DenyAllGate, question: Question) -> ApprovalReply { ApprovalReply.Deny }
+
+/// Whether DenyAllGate asks the user.
+pub fn DenyAllGate.asks_user(gate: DenyAllGate) -> bool { false }
+
+/// Why DenyAllGate refused target.
+pub fn DenyAllGate.denial(gate: DenyAllGate, target: str) -> str {
+    "not run: headless mode cannot ask for approval (pass --yes to allow trusted actions): $target"
+}
+
+/// What AllowTrustedGate answers.
+pub fn AllowTrustedGate.reply(gate: AllowTrustedGate, question: Question) -> ApprovalReply {
+    if question.untrusted { ApprovalReply.Deny } else { ApprovalReply.AllowOnce }
+}
+
+/// Whether AllowTrustedGate asks the user.
+pub fn AllowTrustedGate.asks_user(gate: AllowTrustedGate) -> bool { false }
+
+/// Why AllowTrustedGate refused target.
+pub fn AllowTrustedGate.denial(gate: AllowTrustedGate, target: str) -> str {
+    "not run: the user must approve $target (untrusted after a web page or protected path)"
+}

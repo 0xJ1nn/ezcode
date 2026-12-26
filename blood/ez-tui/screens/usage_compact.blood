@@ -1,0 +1,40 @@
+/// The Usage screen laid out as a tall stack that scrolls in narrow or short windows.
+namespace ez.tui.screens
+
+priv const TILES_H: u64 = 10
+priv const KINDS_H: u64 = 12
+priv const TURNS_H: u64 = 10
+priv const MODEL_H: u64 = 11
+
+/// Draws all four tiles and every section under each other, clipped to the scroll viewport.
+pub fn draw_usage_compact(mut s: ez.tui.kit.Surface, page: ez.tui.kit.Rect, mut state: ez.tui.store.AppState, turns: [Turn], pal: ez.tui.theme.Palette) {
+    let list_h: u64 = std.num.max(std.num.max(turns.len(), 1) + 2, 5)
+    let total: u64 = TILES_H + KINDS_H + TURNS_H + list_h + MODEL_H
+    let vp: PageViewport = begin(mut state, page, total)
+    if vp.view == 0 { return }
+    let height: u64 = std.num.max(total, vp.view)
+    let virtual_s: ez.tui.kit.Surface = ez.tui.kit.Surface.new(page.w, height)
+    ez.tui.kit.fill(mut virtual_s, ez.tui.kit.Rect { x: 0, y: 0, w: page.w, h: height }, pal.canvas())
+    let y: u64 = 0
+    draw_usage_tile_grid(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: page.w, h: TILES_H }, state, turns, pal)
+    let y: u64 = y + TILES_H
+    draw_usage_kinds(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: page.w, h: KINDS_H }, state.view.usage, pal)
+    let y: u64 = y + KINDS_H
+    draw_usage_turns(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: page.w, h: TURNS_H }, turns, state.view.is_busy() || state.view.turn_active, pal)
+    let y: u64 = y + TURNS_H
+    draw_usage_list(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: page.w, h: list_h }, turns, pal)
+    let y: u64 = y + list_h
+    draw_usage_model(mut virtual_s, ez.tui.kit.Rect { x: 0, y, w: page.w, h: MODEL_H }, state, pal)
+    for row in 0..vp.view {
+        let src_y: u64 = vp.off + row
+        let dst_y: u64 = page.y + row
+        if dst_y >= page.y + page.h || src_y >= height { break }
+        for x in 0..page.w {
+            if x >= virtual_s.w || page.x + x >= s.w { break }
+            let src: ez.tui.kit.Cell = virtual_s.cells[src_y * virtual_s.w + x]
+            s.cells[dst_y * s.w + page.x + x] = src
+        }
+    }
+    ez.tui.kit.scrollbar(mut s, page.x + page.w.saturating_sub(1), page.y + 1, vp.view.saturating_sub(2), total, vp.view, vp.off, pal)
+    draw_scroll_footer(mut s, page, vp, total, pal)
+}

@@ -1,0 +1,77 @@
+/// Keys of the search in a session.
+namespace ez.tui.input
+
+/// While the search is open it takes what is typed.
+pub fn handle_find_key(mut state: ez.tui.store.AppState, key: Key) -> bool {
+    if state.find is .None { return false }
+    if key.code == terminal.KEY_ESCAPE { state.find = .None; return true }
+    if key.code == terminal.KEY_ENTER {
+        let forward: bool = (key.mods & terminal.MOD_SHIFT) == 0
+        find_step(mut state, forward)
+        return true
+    }
+    if key.code == terminal.KEY_DOWN { find_step(mut state, true); return true }
+    if key.code == terminal.KEY_UP { find_step(mut state, false); return true }
+    if key.code == terminal.KEY_BACKSPACE {
+        find_change(mut state, "", true)
+        return true
+    }
+    if key.is_char() {
+        find_change(mut state, std.text.from_scalar(key.ch()), false)
+        return true
+    }
+    false
+}
+
+/// Pushes or pops the search query and opens folded items that hold it.
+pub fn find_change(mut state: ez.tui.store.AppState, text: str, backspace: bool) {
+    let f: ez.tui.store.Find = match state.find.clone() { .Some(v) => v, .None => return }
+    let query: str = if backspace { drop_last_char(f.query.clone()) } else {
+        let q: str = f.query.clone()
+        q.push(text)
+        q
+    }
+    let next = f
+    next.query = query.clone()
+    next.at = .None
+    next.follow = true
+    state.find = .Some(next)
+    let lower: str = ez.models.lower_ascii(query.clone())
+    if ez.tui.kit.count_chars(lower.clone()) < 2 { return }
+    for i in 0..state.view.transcript.len() {
+        match state.view.transcript[i].clone() {
+            .Tool { call_id, name, arg, output: .Some(o), failed, started_ms, ended_ms, open: false } => {
+                if ez.models.lower_ascii(o.clone()).contains(lower) {
+                    state.view.transcript[i] = ez.tui.store.TranscriptItem.Tool { call_id, name, arg, output: .Some(o), failed, started_ms, ended_ms, open: true }
+                }
+            },
+            .Thinking { at, text: t, started_ms, ended_ms, open: false } => {
+                if ez.models.lower_ascii(t.clone()).contains(lower) {
+                    state.view.transcript[i] = ez.tui.store.TranscriptItem.Thinking { at, text: t, started_ms, ended_ms, open: true }
+                }
+            },
+            _ => {},
+        }
+    }
+}
+
+priv fn drop_last_char(text: str) -> str {
+    let chars: Vec<u32> = Vec.new()
+    for ch: u32 in text.chars() { chars.push(ch) }
+    if chars.len() == 0 { return "" }
+    let out: str = ""
+    for i in 0..chars.len() - 1 { out.push_scalar(chars[i]) }
+    out
+}
+
+/// Goes to the next match, or the one before, and round at the ends.
+pub fn find_step(mut state: ez.tui.store.AppState, forward: bool) {
+    let f: ez.tui.store.Find = match state.find.clone() { .Some(v) => v, .None => return }
+    if f.count == 0 { return }
+    let next = f
+    let at: u64 = std.num.min(match next.at { .Some(a) => a, .None => 0 }, next.count - 1)
+    let step: u64 = if forward { 1 } else { next.count - 1 }
+    next.at = .Some((at + step) % next.count)
+    next.follow = true
+    state.find = .Some(next)
+}
