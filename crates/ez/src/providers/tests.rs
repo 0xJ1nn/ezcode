@@ -1,7 +1,7 @@
-use super::{Configured, adapter, connect};
+use super::{Configured, adapter, connect, target};
 use crate::provider_key::NoKey;
 use ez_core::Config;
-use ez_models::{ApiFormat, Catalog, ModelEntry};
+use ez_models::{ApiFormat, Catalog, ModelEntry, ProviderEntry};
 use ez_protocol::ModelId;
 use ez_tools::Environment;
 
@@ -41,6 +41,8 @@ fn entry(model: &ModelId) -> ModelEntry {
         provider: model.provider.clone(),
         id: model.id.clone(),
         label: String::new(),
+        address: None,
+        format: None,
         context_window: 0,
         input_per_million: None,
         output_per_million: None,
@@ -161,6 +163,8 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
         provider: provider.to_owned(),
         id: id.to_owned(),
         label: id.to_owned(),
+        address: None,
+        format: None,
         context_window,
         input_per_million: None,
         output_per_million: None,
@@ -239,4 +243,156 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
             "compaction {provider}/{id}"
         );
     }
+}
+
+fn provider_entry(id: &str, address: &str, format: ApiFormat) -> ProviderEntry {
+    ProviderEntry {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        address: Some(address.to_owned()),
+        format,
+        key_env: None,
+        docs: None,
+    }
+}
+
+#[test]
+fn a_model_route_overrides_its_providers_route() {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    for (format, address) in [
+        (ApiFormat::Anthropic, "https://anthropic.example/v1"),
+        (ApiFormat::Gemini, "https://gemini.example/v1beta"),
+        (ApiFormat::Responses, "https://responses.example/v1"),
+        (ApiFormat::Chat, "https://chat.example/v1"),
+        (ApiFormat::Mistral, "https://mistral.example/v1"),
+    ] {
+        let mut catalog = Catalog::builtin();
+        catalog.merge_providers(vec![provider_entry(
+            "lab",
+            "https://provider.example/v1",
+            ApiFormat::Chat,
+        )]);
+        catalog.merge(vec![ModelEntry {
+            address: Some(address.to_owned()),
+            format: Some(format),
+            ..entry(&model)
+        }]);
+        let configured = Configured::new(&Config::default());
+        let resolved = target(&model, &configured, &catalog);
+        assert_eq!(resolved.ok(), Some((Some(address.to_owned()), format)), "{format:?}");
+        let connected = connect(
+            &model,
+            &configured,
+            &catalog,
+            &Environment::default(),
+            Some("key".to_owned()),
+        );
+        assert!(connected.is_ok(), "{format:?}");
+    }
+}
+
+#[test]
+fn the_provider_route_is_the_fallback_and_unlisted_models_still_route() {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    let mut catalog = Catalog::builtin();
+    catalog.merge_providers(vec![provider_entry(
+        "lab",
+        "https://provider.example/v1",
+        ApiFormat::Mistral,
+    )]);
+    let configured = Configured::new(&Config::default());
+    assert_eq!(
+        target(&model, &configured, &catalog).ok(),
+        Some((Some("https://provider.example/v1".to_owned()), ApiFormat::Mistral))
+    );
+    catalog.merge(vec![entry(&model)]);
+    assert_eq!(
+        target(&model, &configured, &catalog).ok(),
+        Some((Some("https://provider.example/v1".to_owned()), ApiFormat::Mistral))
+    );
+    let listed = ModelId {
+        provider: "anthropic".to_owned(),
+        id: "not-in-the-list".to_owned(),
+    };
+    assert_eq!(
+        target(&listed, &configured, &catalog).ok(),
+        Some((Some("https://api.anthropic.com/v1".to_owned()), ApiFormat::Anthropic))
+    );
+}
+
+#[test]
+fn user_config_address_and_format_win_over_catalog_metadata() {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    let mut catalog = Catalog::builtin();
+    catalog.merge_providers(vec![provider_entry(
+        "lab",
+        "https://provider.example/v1",
+        ApiFormat::Chat,
+    )]);
+    catalog.merge(vec![ModelEntry {
+        address: Some("https://model.example/v1".to_owned()),
+        format: Some(ApiFormat::Gemini),
+        ..entry(&model)
+    }]);
+    let mut cfg = Config::default();
+    cfg.providers.insert(
+        "lab".to_owned(),
+        ez_core::ProviderConfig {
+            base_url: Some("https://mine.example/v1".to_owned()),
+            format: Some(ApiFormat::Anthropic),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        target(&model, &Configured::new(&cfg), &catalog).ok(),
+        Some((Some("https://mine.example/v1".to_owned()), ApiFormat::Anthropic))
+    );
+    if let Some(entry) = cfg.providers.get_mut("lab") {
+        entry.format = None;
+    }
+    assert_eq!(
+        target(&model, &Configured::new(&cfg), &catalog).ok(),
+        Some((Some("https://mine.example/v1".to_owned()), ApiFormat::Gemini))
+    );
+}
+
+#[test]
+fn the_catalog_key_variable_names_a_missing_key_and_config_key_env_wins() {
+    let mut catalog = Catalog::builtin();
+    let mut provider = provider_entry("acme", "https://acme.example/v1", ApiFormat::Chat);
+    provider.key_env = Some("ACME_LISTED_API_KEY".to_owned());
+    catalog.merge_providers(vec![provider]);
+    let model = ModelId {
+        provider: "acme".to_owned(),
+        id: "m".to_owned(),
+    };
+    let refused = connect(
+        &model,
+        &Configured::new(&Config::default()),
+        &catalog,
+        &Environment::default(),
+        None,
+    );
+    let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
+    assert!(said.ends_with("or export ACME_LISTED_API_KEY."), "{said}");
+    let mut cfg = Config::default();
+    cfg.providers.insert(
+        "acme".to_owned(),
+        ez_core::ProviderConfig {
+            key_env: Some("MY_KEY".to_owned()),
+            ..Default::default()
+        },
+    );
+    let refused = connect(&model, &Configured::new(&cfg), &catalog, &Environment::default(), None);
+    let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
+    assert!(said.ends_with("or export MY_KEY."), "{said}");
 }

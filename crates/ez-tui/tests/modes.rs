@@ -163,6 +163,8 @@ fn effort_on_a_toggle_only_model_goes_between_off_and_the_default() {
         provider: "fake".to_owned(),
         id: "scripted".to_owned(),
         label: "Scripted".to_owned(),
+        address: None,
+        format: None,
         context_window: 1_000,
         input_per_million: None,
         output_per_million: None,
