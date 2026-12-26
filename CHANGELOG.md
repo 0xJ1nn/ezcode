@@ -10,11 +10,40 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Models
 
+- Models from the live list carry their own endpoint and API format when the list overrides the provider's, so one provider can route Anthropic, Gemini, Responses, Chat and Mistral models to the right place. Configured `base_url` and `format` still win. (#295)
+- Deprecated models and OpenCode's free-tier models, which other clients cannot use, are left out of the picker; a typed `provider/model` still works. (#295)
+- Providers read their documented environment variables for keys, such as `TOGETHER_API_KEY`, `AI_GATEWAY_API_KEY`, `FIREWORKS_API_KEY`, `OPENCODE_API_KEY`, `ZHIPU_API_KEY`, `DASHSCOPE_API_KEY` and Google's `GOOGLE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY`, while a configured `key_env` still wins. (#295)
+- Model discovery from a configured server uses its API format and auth headers, lists Anthropic and Gemini models with their paths and response shapes, and skips Bedrock; a failed list refresh keeps the old catalog and waits before retrying. (#295)
+- The saved model list moves to `catalog-6.json`, so an older cached list with removed models is fetched again.
+- Match each provider's request and reply format: reasoning and effort fields, output-limit fields, stream usage, developer role, tool-call ids, reasoning replay, Gemini stop reasons and Responses completion output all map to what the provider expects. Amazon Bedrock uses a bearer token only, not AWS SigV4. (#296)
+- Every tool schema declares a top-level object type and flattens action choices into an enum, so providers that validate function parameters accept action-based tools such as git and web. (#303, #305)
+- Every provider request identifies ezCODE in its `User-Agent` and carries the provider's documented app attribution and conversation headers. OpenCode and other session-aware providers receive a stable header per conversation, so OpenCode Go accepts your requests and prompt caches stay on one backend.
 - Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which `ez` keeps in the system keychain. (#114, #132, #225, #226)
 - While the system's keychain waits for its password, `ez` says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)
+- A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.
 - Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
+- A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
+- A provider's `Retry-After` header sets how long `ez` waits before trying again, within the bounded retries. Usage, plan, subscription, quota, credit, balance and billing limits end the turn as a permanent plan or quota problem instead of retrying, including HTTP 402 and quota-worded 403 refusals.
+- Reasoning fields are replayed only to routes that accept them, and zero limits in the model list are treated as unknown instead of sending a zero-token cap.
+- Tokens written to a provider's prompt cache are counted and priced.
+- A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
+- `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set. The screen and compaction use the same number, also for a per-model provider limit.
+- On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.
+- `ez` asks the server you set with `base_url` which models it has, and `/models` lists them.
+- Configure any provider under `providers` in `config.jsonc` with its address, API format, key variable and model limits. A project cannot set `providers`, and a key written in the file is refused with the way to add one. (#91)
+- Local providers take no key, and ez refuses to send a key over plain http to another host. A missing address says where to set one, and provider names give usable environment variable names such as `OPENDESIGN_API_KEY`. (#91)
+- `--base-url` and `--key-env` set one run's provider address and key variable; `--api-key` is refused because arguments are visible to other programs. (#91)
+- `/models` is one searchable list of models, sorted by provider and id, with `in use` beside the current one. (#91)
+- Type `provider/model` to use a model that is not listed. (#91)
+- `/login` lists every provider and local server alphabetically with a search field, marks saved keys and local servers that need none, and takes `another server…` for a name, address and optional key. It saves the address under `providers.<name>.base_url`, puts the key in the keychain, and asks the server for its models. A provider without a known address asks for it first.
+- A keychain that cannot start dbus-launch is reported like a missing keyring, without the launcher's raw error text.
+- A `key_env` that is not a valid environment variable name is refused, without repeating its value.
+- `--base-url` and `--key-env` also apply to the provider of a resumed session's model, and `--model` switches the model of a session resumed in the terminal UI.
+- `--model` accepts a bare model id that keeps the configured provider, and refuses an empty provider or model part.
+- `/effort` leaves the setting unchanged and says so when the model has no effort levels, and switches a model that only turns thinking on and off between off and the default level.
+- `--effort` with `-p` says on standard error when the model has no effort levels or takes another level.
 
 ### Sessions
 
@@ -25,11 +54,33 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Every session is saved on your computer. Resume, fork or delete one from `/sessions`. (#94, #176)
 - When you quit during a turn, choose whether it continues in the background or stops. The next `ez` in the project shows the result. Two terminals can show one session. (#138, #193)
 - `ez` compacts a long conversation before it fills the model's context, and the turn continues. `/compact` does it at any time. (#92, #195)
+- `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
+- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
+- Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.
+- On screens that hide the prompt, such as `/login` and `/settings`, keys no longer change what you were writing.
+- On Home, the arrow keys stop at the last session shown.
+- A damaged session log says which file and line cannot be read instead of opening as an empty session; an incomplete last line from a crash is skipped. Nothing is added to a log that cannot be read.
+- The next message in a session repairs a half-written last line in its log, and concurrent saves no longer glue events together.
+- A session that cannot be opened says why, keeps its waiting messages and gives back what you wrote.
+- Forking a session refuses itself or an existing session, and a failed fork leaves no new session behind.
+- The session list picks up a log that was replaced in place.
+- Move between session tabs with `alt+right` and `alt+left`, wrapping around, and close a tab with `alt+w`. These are in the command palette too; a tab that is still working is not closed.
+- Work the queue from the keyboard: `alt+q` focuses it when the prompt is empty, the arrow keys pick a message, and `s`, `n`, `e` and `x` steer, steer now, edit or drop it.
+- `/commit` says there is nothing to commit when the session has not changed any files.
+- Session list summaries read saved logs whose JSON fields are separated by spaces.
+- `max_output` of a model in the config also counts when `ez` works out how much room to leave for a reply before it compacts.
+- With one session open in two windows, a message that could not be sent and its key question go to the window that sent it.
+- Resuming after a crash in the middle of a tool call and trying again keeps each reply and its tool result in order.
 
 ### Changes to your files
 
 - Review every change in one or two columns with `/diff`, send a file back with a note, and have the changes committed with `/commit`. (#95)
 - Rewind to any message with escape twice: the conversation goes back, and so do the files, also those that a command changed. It works after a restart, and leaves alone what another tab changed and any file that something else changed since. (#92, #154, #160, #247, #248)
+- If a rewind cannot put a file back, it keeps the checkpoints, names the files it could not restore, and lets you try again.
+- A project opened through a symlink or `..` tracks one file under one path, whether a tool or a command changed it.
+- A link to a file in the project shares that file's checkpoint, so writing through the link and the file itself rewinds as one change.
+- Rewind after a restart counts only messages that began a turn, so a note that steers a running turn does not shift where you go back to.
+- Rewind counts a file changed by someone else while a command runs as that command's change, lists every file before restoring anything, and cannot take back a command that was running when ez itself was killed.
 
 ### Permissions
 
@@ -39,6 +90,16 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
 - A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)
 - After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)
+- Commands in the sandbox can reach a site by its IPv6 address, with or without a port.
+- A project's `.ez/config.jsonc` is found from the folder where you start `ez` up to the repository root, with `.git` as a folder or file marking the top; outside a repository only the current folder is checked.
+- Editing or writing a file with secrets asks first in Build and Auto, as reading one does.
+- More files count as secrets, including `.git-credentials`, `.npmrc`, `.pypirc`, `.envrc`, `.cargo/credentials.toml` and git `config` files; builds keep reading them, and search passes them over.
+- Editing or writing an instruction file such as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules` or `.github/copilot-instructions.md` asks first in Build and Auto.
+- Deny rules find commands behind quotes, wrappers and scripts given to a shell. A command that leaves open what it runs, as with a variable or text piped into a shell, is refused when a deny rule may cover it, and the model is asked to write it out.
+- `ez import` skips command files or destinations that lead outside a project or hold secrets; links in the home folder stay allowed unless they lead to secrets.
+- Rewind records no change for a write outside the project and does not block on a folder, pipe or device in the project.
+- A web call that ends in an error still ends what the rules allow until the next message.
+- Hidden or reordering characters from replies, tool output and diffs no longer reach the terminal.
 
 ### Tools
 
@@ -46,23 +107,72 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)
 - `ez` reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)
 - `ez import` turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. (#206)
+- A command in the sandbox no longer runs when its network proxy cannot start; the tool reports the failure instead.
+- Stopping a git operation also ends its hooks and the processes they started.
+- Web pages whose content type names HTML in capital letters are converted to Markdown, and search replies whose event data spans several lines are read whole.
+- The note on shortened command output counts the lines that were left out correctly.
+- Skills marked `disable-model-invocation: true` are only for you: the model is not told about them, and the `skill` tool does not open them for it.
+- The `skill` tool stops when you stop a turn, refuses a `SKILL.md` over 10 MB, and leaves out files your rules close.
+- A linked instruction file such as `AGENTS.md` is read only when its link leads to another instruction or Markdown file inside the project.
 
 ### The terminal
 
 - A full-screen interface with mouse support, in dark, light, mono and your terminal's own 16 colours. (#170, #172, #176, #252)
+- Home and a new session show one of 51 moving pictures, another one each time you open `ez`, as large as the window allows and in the colours of your look. With `motion` set to `calm` or `off` it stands still. In a window under 34 rows, Home lists three sessions instead of six.
 - Tabs, the bottom bar, tokens, tool calls and thinking each come in several styles, in `/settings`. (#164)
 - Replies and questions carry no name while a session has one member. (#253)
 - A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
+- Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
+- Help shows the key beside each command on its Commands tab and every shortcut group on its Shortcuts tab; both tabs scroll in small windows.
+- Help, `/usage` and `/doctor` scroll in an 80x24 window, and `/loaders` moves between all its animations with the arrow keys.
+- Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
+- The `/login` key editor shows save and cancel in its footer, and a toast clears its whole box.
+- Monochrome context and usage bars draw a distinct track, long rewind path lines are clipped at the dialog edge, and an empty new session no longer mentions resuming.
+- Turning mouse support on or off in `/settings` takes effect right away, also after `--no-mouse`, and the terminal leaves mouse reporting off on exit.
+- The wheel no longer scrolls a session that has no conversation yet.
+- Setup asks `Which models?` with the same model list and search, `Pick later` first. (#91)
+- Setup steps are Provider, Model, Look, Permissions, Motion and Ready. Connecting a provider opens the Model step searching for its name.
+- The first run opens the intro, then setup at its first step, then the quick start; escaping setup goes on to the quick start and does not ask again. `/setup` returns to where you were.
+- The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
+- The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
+- Escape steps back through screens opened from a session one at a time, such as help opened from usage.
+- Replies in Chinese, Japanese or Korean, and replies with emoji, wrap by terminal cell so nothing runs past the pane or is lost in prose, lists, tables or code.
+- An empty new session still shows the tab strip while other sessions are open.
+- A tab strip that does not fit always draws the current tab, marked and closable, and counts the hidden ones.
+- Hint lines show every key that works, including tab to change a setting, r to run doctor checks again, and /setup on the quick start screen.
+- A long line of tool output ends with an ellipsis instead of being cut without a sign.
+- The context screen leaves its bar empty and says window not known when the model's window is unknown.
+- The queue dock counts hidden messages as above or below, and its focused hint keeps every key at narrow widths.
+- The quit dialog puts each outcome under its choice on narrow screens, and the diff action row keeps every button at 60 columns.
+- A failed turn closes with a cross instead of a check mark, keeping its time and tokens.
+- Scrollbars no longer cover the corners of panes on the usage and doctor screens.
+- Long text on the quick start, Home, model picker, help, settings, doctor and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.
+- Find keeps its match count and escape hint beside a long query.
+- Help says tab completes a command or a file name.
 
 ### Scripts and upkeep
 
 - `ez doctor` says what to do in a terminal that does not report 24-bit colour. (#266)
 - `ez -p` prints one reply and exits. `ez --json` prints events, one JSON object per line. (#91)
+- `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
+- `--no-session` runs `-p` or `--json` without saving a session log, and `-r` or `--resume` continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.
+- Each subcommand has its own help such as `ez doctor --help`; `--help` and `--version` work anywhere, and `-p` and `--json` cannot be combined.
+- In `-p` only the model's reply goes to standard output, with tool errors and refusals on standard error; `--json` writes only JSON lines to standard output. Headless refusals say that headless mode cannot ask and point to `--yes`, and no `needs_you` status is reported when no one is asked.
+- Ctrl-C or SIGTERM stops a headless turn cleanly with exit code 130 or 143, emits `turn.stopped` in JSON mode, and a second signal exits at once. Closing the reader of standard output stops quietly with exit code 0.
+- SIGTERM or SIGHUP while the screen is open restores the terminal and exits with 128 plus the signal number, and a panic restores the terminal too.
+- Network and update errors include the underlying cause.
+- Commands that do not need a project folder still work from a deleted current directory; commands that need it say `cannot read the current folder`.
+- Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
+- `ez doctor` lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as `info`, not a warning. (#91)
+- `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
 - On Linux the program is 10 MB for ARM and 13 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+- Asking for the server's status before a window connects no longer ends the background server.
+- A `--model` override on a resumed headless session is saved only after its provider and key are ready, so a failed override leaves the saved model unchanged.
+- Provider request errors include the underlying cause, such as a refused connection, a certificate or a name that was not found, without printing a key or an address query.
 
 Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).

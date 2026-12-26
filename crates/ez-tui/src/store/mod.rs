@@ -3,12 +3,15 @@
 pub mod actions;
 mod changes;
 mod commands;
+pub mod connect;
 mod events;
 mod find;
+mod home_scene;
 pub mod input_buf;
 mod item;
 mod leaving;
 pub(crate) mod models;
+mod navigation;
 mod numbers;
 mod opening;
 mod rewind;
@@ -22,6 +25,7 @@ mod view;
 pub use actions::{SessionAction, Standing, UiAction, UiUpdate};
 pub use changes::{Changes, FileDiff};
 pub use find::Find;
+pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
 pub use leaving::Leaving;
 pub use rewind::{FileEffect, RewindPoint};
@@ -31,7 +35,9 @@ pub use tabs::Tabs;
 pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode, Question, StyleChoices, WhileWorking};
+use std::collections::BTreeMap;
+
+use ez_core::{LayoutMode, Look, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking};
 use ez_models::{Catalog, Effort, ModelEntry};
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
@@ -124,6 +130,14 @@ pub struct HitTarget {
 pub struct AppState {
     /// Active screen.
     pub screen: Screen,
+    /// Screens to go back to, oldest first. Empty on Home and Session.
+    pub back: Vec<Screen>,
+    /// Where setup returns when it ends.
+    pub setup_return: Option<Screen>,
+    /// Scroll offset in rows for scrollable pages (Help, Usage, Doctor).
+    pub page_scroll: usize,
+    /// The selected queued message while the queue dock has keyboard focus.
+    pub queue_focus: Option<usize>,
     /// Active colour palette look.
     pub look: Look,
     /// Motion intensity preference.
@@ -144,6 +158,10 @@ pub struct AppState {
     pub panels: Panels,
     /// The configured model, when no catalog knows it.
     pub own_model: Option<ModelEntry>,
+    /// Per-provider settings from the user's config, by name.
+    pub provider_configs: BTreeMap<String, ProviderConfig>,
+    /// The open connect form, when a provider is being added or given an address.
+    pub connect: Option<connect::ConnectForm>,
     /// The session on screen.
     pub view: SessionView,
     /// The other open sessions, and the order of their tabs.
@@ -162,8 +180,10 @@ pub struct AppState {
     pub prompt_wrap_width: u16,
     /// Previously submitted prompts for `↑`/`↓` recall.
     pub input_history: Vec<String>,
-    /// Active recall index inside `input_history` (`None` when typing fresh text).
-    pub history_idx: Option<usize>,
+    /// The picture on Home, the same for a whole run.
+    pub scene: HomeScene,
+    /// Number of session rows drawn on Home.
+    pub home_rows: usize,
     /// Command palette / search query string.
     pub query: String,
     /// Selected row index inside lists and dialogs.
@@ -218,8 +238,6 @@ pub struct AppState {
     pub styles: StyleChoices,
     /// Masked API key input buffer on the Login screen.
     pub login_input: String,
-    /// True while typing a provider key on the Login screen.
-    pub login_editing: bool,
     /// Whether a session waits for that key.
     pub key_awaited: bool,
     /// Pending side-effect actions drained by the terminal event loop.
@@ -228,14 +246,17 @@ pub struct AppState {
 
 impl AppState {
     /// Creates an initial state ready to render on the chosen starting screen.
-    pub fn new(screen: Screen, cwd: impl Into<String>, model: ModelId) -> Self {
-        let cwd = cwd.into();
+    pub fn new(screen: Screen, cwd: impl AsRef<str>, model: ModelId) -> Self {
         Self {
-            view: SessionView::new(cwd.clone(), model.clone(), PermissionMode::Build),
+            view: SessionView::new(cwd.as_ref().to_owned(), model.clone(), PermissionMode::Build),
             tabs: Tabs::default(),
             mode_menu: None,
             default_mode: PermissionMode::Build,
             screen,
+            back: Vec::new(),
+            setup_return: None,
+            page_scroll: 0,
+            queue_focus: None,
             look: Look::Void,
             motion: Motion::Full,
             layout_mode: LayoutMode::Auto,
@@ -246,12 +267,15 @@ impl AppState {
             escaped_ms: None,
             panels: Panels::default(),
             own_model: None,
+            provider_configs: BTreeMap::new(),
+            connect: None,
             tick_ms: 0,
             viewport_width: 80,
             viewport_height: 24,
             prompt_wrap_width: 68,
             input_history: Vec::new(),
-            history_idx: None,
+            scene: HomeScene::default(),
+            home_rows: 0,
             query: String::new(),
             selected: 0,
             tab: 0,
@@ -265,7 +289,7 @@ impl AppState {
             sessions_read: false,
             now_unix: 0,
             utc_offset: 0,
-            start: (cwd.clone(), model.clone()),
+            start: (cwd.as_ref().to_owned(), model.clone()),
             hits: Vec::new(),
             should_quit: false,
             background: false,
@@ -279,7 +303,6 @@ impl AppState {
             onboarded: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
-            login_editing: false,
             key_awaited: false,
             pending_actions: Vec::new(),
         }
@@ -290,11 +313,15 @@ impl AppState {
         matches!(self.screen, Screen::Intro | Screen::Loaders) || self.sessions_open().any(SessionView::is_busy)
     }
 
-    /// Whether the turning object is on screen.
+    /// Whether the turning cube of the first run is on screen.
     pub fn shows_object(&self) -> bool {
-        let object = matches!(self.screen, Screen::Home | Screen::QuickStart | Screen::Onboarding)
-            || (self.screen == Screen::Session && self.view.is_empty());
-        object && self.motion == Motion::Full
+        matches!(self.screen, Screen::QuickStart | Screen::Onboarding) && self.motion == Motion::Full
+    }
+
+    /// Whether the moving scene of Home is on screen.
+    pub fn shows_scene(&self) -> bool {
+        let home = self.screen == Screen::Home || (self.screen == Screen::Session && self.view.is_empty());
+        home && self.motion == Motion::Full
     }
 
     /// Asks the session on screen to do something.
@@ -335,27 +362,5 @@ impl AppState {
     /// Queues a `UiAction` for the host worker to execute.
     pub fn push_action(&mut self, action: UiAction) {
         self.pending_actions.push(action);
-    }
-
-    /// Registers one clickable rectangle for pointer hit-testing.
-    pub fn add_hit(&mut self, rect: Rect, target: impl Into<String>) {
-        self.hits.push(HitTarget {
-            rect,
-            target: target.into(),
-        });
-    }
-
-    /// Finds the topmost hit target containing `(col, row)`.
-    pub fn hit_at(&self, col: u16, row: u16) -> Option<&str> {
-        self.hits
-            .iter()
-            .rev()
-            .find(|hit| {
-                col >= hit.rect.x
-                    && col < hit.rect.x.saturating_add(hit.rect.width)
-                    && row >= hit.rect.y
-                    && row < hit.rect.y.saturating_add(hit.rect.height)
-            })
-            .map(|hit| hit.target.as_str())
     }
 }

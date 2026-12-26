@@ -47,7 +47,7 @@ impl Tool for EditTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(EditInput).to_value()
+        crate::tool::input_schema::<EditInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {

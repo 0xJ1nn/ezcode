@@ -8,7 +8,7 @@ use ez_core::{
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, FileKind, MemberState, ModelId, ToolResult};
+use ez_protocol::{Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -127,15 +127,15 @@ async fn three_turns(place: &Place) -> Session {
 async fn going_back_takes_files_and_conversation_with_it() {
     let place = Place::new("both");
     let mut session = three_turns(&place).await;
-    assert!(session.rewind(1));
+    assert!(session.rewind(1).await);
     assert_eq!((place.file("a.txt").as_deref(), place.file("b.txt")), (Some("1"), None));
     assert_eq!(asked(&session), ["one"]);
-    assert!(!session.rewind(1), "there is nothing after turn 1 any more");
+    assert!(!session.rewind(1).await, "there is nothing after turn 1 any more");
 
     turn(&mut session, "other", vec![write("a.txt", "4")]).await;
     assert_eq!(asked(&session), ["one", "other"]);
     assert_eq!(session.checkpoints.turns().last().map(|point| point.turn), Some(2));
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!((place.file("a.txt"), asked(&session).len()), (None, 0));
 }
 
@@ -145,7 +145,7 @@ async fn going_back_works_after_a_restart_and_stays_after_the_next() {
     let session = three_turns(&place).await;
     let mut session = place.restart(session);
     assert_eq!(session.checkpoints.turns().len(), 3);
-    assert!(session.rewind(2));
+    assert!(session.rewind(2).await);
     assert_eq!(place.file("a.txt").as_deref(), Some("2"));
     let live = session.messages.clone();
     let session = place.restart(session);
@@ -159,7 +159,7 @@ async fn a_file_changed_by_someone_else_is_never_overwritten() {
     let place = Place::new("outside");
     let mut session = three_turns(&place).await;
     let _ = std::fs::write(place.path("b.txt"), "mine");
-    assert!(session.rewind(1));
+    assert!(session.rewind(1).await);
     assert_eq!(place.file("a.txt").as_deref(), Some("1"));
     assert_eq!(place.file("b.txt").as_deref(), Some("mine"));
 
@@ -168,7 +168,7 @@ async fn a_file_changed_by_someone_else_is_never_overwritten() {
     turn(&mut session, "one", vec![write("a.txt", "1")]).await;
     let _ = std::fs::write(between.path("a.txt"), "mine");
     turn(&mut session, "two", vec![write("a.txt", "2")]).await;
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert_eq!(
         between.file("a.txt").as_deref(),
         Some("2"),
@@ -182,7 +182,7 @@ async fn a_session_without_checkpoints_can_still_take_the_conversation_back() {
     let session = three_turns(&place).await;
     let _ = std::fs::remove_dir_all(place.0.join("logs/s-1.files"));
     let mut session = place.restart(session);
-    assert!(session.rewind(1));
+    assert!(session.rewind(1).await);
     assert_eq!(asked(&session), ["one"]);
     assert_eq!(place.file("a.txt").as_deref(), Some("3"));
 }
@@ -204,7 +204,7 @@ async fn compacting_goes_on_from_the_models_own_summary() {
     let mut session = place.restart(session);
     assert_eq!(session.messages, live);
     turn(&mut session, "four", Vec::new()).await;
-    assert!(session.rewind(2), "a rewind reaches past the summary");
+    assert!(session.rewind(2).await, "a rewind reaches past the summary");
     assert_eq!(asked(&session), ["one", "two"]);
 }
 
@@ -286,7 +286,7 @@ async fn every_change_tells_what_differs_from_the_start() {
     );
     turn(&mut session, "two", vec![write("old.txt", "a\nb\n")]).await;
     assert_eq!(last().len(), 1, "a file that is as it was is not a change");
-    assert!(session.rewind(0));
+    assert!(session.rewind(0).await);
     assert!(last().is_empty());
 }
 
@@ -310,8 +310,10 @@ async fn a_turn_that_was_cut_off_ends_before_the_next_message() {
         )
     };
     let end = whole.iter().position(idle).unwrap_or(whole.len());
+    let asked = |event: &Event| matches!(event, Event::MessageUser { .. });
+    let start = whole.iter().position(asked).unwrap_or(whole.len());
 
-    for (log, cut_off) in [(&whole[..end], true), (&whole[..], false)] {
+    for (log, cut_off) in [(&whole[..=start], true), (&whole[..end], true), (&whole[..], false)] {
         let bus = EventBus::default();
         let mut events = bus.subscribe();
         let mut session = Session::resume(place.setup(bus), log);
@@ -322,4 +324,74 @@ async fn a_turn_that_was_cut_off_ends_before_the_next_message() {
         let ends = std::iter::from_fn(|| events.try_recv().ok()).filter(idle).count();
         assert_eq!(ends, 2, "each of the two turns ends once");
     }
+}
+
+#[tokio::test]
+async fn a_resumed_call_cut_off_by_a_crash_has_its_result_saved_and_stays_in_order() {
+    let place = Place::new("cut-call");
+    let Some(store) = place.store() else { return };
+    let events = [
+        Event::MessageUser {
+            session_id: "s-1".to_owned(),
+            message_id: "m-1".to_owned(),
+            text: "go".to_owned(),
+            images: Vec::new(),
+        },
+        Event::ToolCall {
+            session_id: "s-1".to_owned(),
+            call_id: "c-1".to_owned(),
+            name: "write".to_owned(),
+            input: json!({ "path": "a.txt", "content": "1" }),
+        },
+        Event::MessageDone {
+            session_id: "s-1".to_owned(),
+            message_id: "m-1".to_owned(),
+            usage: TokenUsage {
+                input_tokens: 0,
+                output_tokens: 0,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+            truncated: false,
+        },
+    ];
+    if let Ok(mut log) = store.open_log("s-1") {
+        for event in &events {
+            assert!(log.append(event).is_ok());
+        }
+    }
+    let loaded = store.load("s-1").unwrap_or_default();
+    let mut session = Session::resume(place.setup(EventBus::default()), &loaded);
+    let provider = FakeProvider::new(vec![FakeTurn::Text(vec!["again".to_owned()])]);
+    let end = session
+        .continue_turn(&provider, &Write, &AllowTrustedGate, CancellationToken::new())
+        .await;
+    assert_eq!(end, TurnEnd::Done("again".to_owned()));
+    let logged = store.load("s-1").unwrap_or_default();
+    assert!(
+        logged.iter().any(|event| matches!(
+            event,
+            Event::ToolResultEvent { call_id, result: ToolResult::Error { message }, .. }
+                if call_id == "c-1" && message == ez_core::history::STOPPED
+        )),
+        "{logged:?}"
+    );
+    let resumed = Session::resume(place.setup(EventBus::default()), &logged);
+    let call = resumed.messages.iter().position(
+        |message| matches!(message, Message::Model { calls, .. } if calls.iter().any(|call| call.call_id == "c-1")),
+    );
+    let result = resumed
+        .messages
+        .iter()
+        .position(|message| matches!(message, Message::Tool { call_id, .. } if call_id == "c-1"));
+    let reply = resumed
+        .messages
+        .iter()
+        .position(|message| matches!(message, Message::Model { text, .. } if text == "again"));
+    assert_eq!(result, call.map(|at| at + 1), "{:?}", resumed.messages);
+    assert!(
+        reply.is_some_and(|at| result.is_some_and(|result| at > result)),
+        "{:?}",
+        resumed.messages
+    );
 }

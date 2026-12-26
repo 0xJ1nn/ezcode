@@ -15,24 +15,37 @@ pub fn draw_loaders(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     draw_keys(
         buf,
         area,
-        &[("↑↓", "move", "key:move"), ("esc", "back", "key:back")],
+        &[("←→↑↓", "move", "key:move"), ("esc", "back", "key:back")],
         state,
         pal,
     );
-    let count = format!("{} loaders", ALL.len());
+    let selected = state.selected.min(ALL.len().saturating_sub(1));
+    state.selected = selected;
+    let count = format!("{} loaders · {} of {}", ALL.len(), selected + 1, ALL.len());
     let inner = Pane::new(Hue::Cyan, &[("loaders", pal.ink_bold())])
         .right(&[(&count, pal.dim())])
-        .draw(buf, Rect::new(area.x, area.y + 1, area.width, area.height - 2), pal);
+        .draw(
+            buf,
+            Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(2)),
+            pal,
+        );
     let tw = 34_u16;
     let th = 14_u16;
     let cols = (inner.width / tw).max(1);
-    let rows = (inner.height / th).max(1);
-    for (idx, loader) in ALL.iter().take(usize::from(cols * rows)).enumerate() {
-        let col = (idx as u16) % cols;
-        let row = (idx as u16) / cols;
+    let visible_rows = (inner.height / th).max(1);
+    let total_rows = ALL.len().div_ceil(usize::from(cols));
+    let selected_row = selected / usize::from(cols);
+    let first_row = selected_row
+        .saturating_sub(usize::from(visible_rows).saturating_sub(1))
+        .min(total_rows.saturating_sub(usize::from(visible_rows)));
+    let first = first_row * usize::from(cols);
+    let last = (first_row + usize::from(visible_rows)) * usize::from(cols);
+    for (idx, loader) in ALL.iter().enumerate().skip(first).take(last.saturating_sub(first)) {
+        let col = ((idx - first) as u16) % cols;
+        let row = ((idx - first) as u16) / cols;
         let x = inner.x + col * tw;
         let y = inner.y + row * th;
-        let sel = idx == (state.selected % ALL.len());
+        let sel = idx == selected;
         let title = [(loader.label, if sel { pal.acc_bold() } else { pal.ink() })];
         let (hue, depth) = if sel {
             (Hue::Acc, Depth::Alive)

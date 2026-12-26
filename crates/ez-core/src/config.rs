@@ -1,5 +1,6 @@
 //! JSONC configuration loading, project-over-user merging, and schema generation.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use ez_models::Effort;
@@ -10,6 +11,7 @@ use thiserror::Error;
 use crate::jsonc::strip_jsonc;
 use crate::jsonc_edit::set;
 use crate::project_config::keep_safe;
+use crate::provider_config::{ProviderConfig, refuse_bad_key_env, refuse_key_literals};
 use crate::styles::StyleChoices;
 
 /// Visual theme selection for the terminal UI.
@@ -128,6 +130,8 @@ pub struct Config {
     pub base_url: Option<String>,
     /// How many tokens `model` can hold, for a model the catalog does not know.
     pub context_window: Option<u64>,
+    /// Per-provider addresses, formats, key variables and model limits.
+    pub providers: BTreeMap<String, ProviderConfig>,
     /// Active permission mode and allow/deny rule patterns.
     pub permissions: PermissionRules,
     /// Show the left panel. Without a value, wide windows do.
@@ -156,6 +160,7 @@ impl Default for Config {
             effort: Effort::Medium,
             base_url: None,
             context_window: None,
+            providers: BTreeMap::new(),
             permissions: PermissionRules::default(),
             left_panel: None,
             right_panel: None,
@@ -199,7 +204,14 @@ pub enum ConfigError {
 impl Config {
     /// Generates the JSON Schema for editor completion of `config.jsonc`.
     pub fn json_schema() -> serde_json::Value {
-        schemars::schema_for!(Config).to_value()
+        let mut schema = schemars::schema_for!(Config).to_value();
+        if let Some(properties) = schema.get_mut("properties").and_then(serde_json::Value::as_object_mut) {
+            properties.insert(
+                "$schema".to_owned(),
+                serde_json::json!({ "type": "string", "format": "uri" }),
+            );
+        }
+        schema
     }
 
     /// Returns the default user config path (`~/.config/ezcode/config.jsonc`).
@@ -212,19 +224,27 @@ impl Config {
 
     /// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.
     pub fn load(user_path: Option<&Path>, project_dir: &Path) -> Result<Loaded, ConfigError> {
-        let mut merged = serde_json::to_value(Self::default()).unwrap_or_default();
+        let mut merged = serde_json::to_value(Self::default()).map_err(|error| ConfigError::Parse {
+            path: "the defaults".to_owned(),
+            message: error.to_string(),
+        })?;
         let mut last = "the defaults".to_owned();
         if let Some(path) = user_path
             && path.exists()
         {
-            merge_objects(&mut merged, parse_jsonc_file(path)?);
+            let user = parse_jsonc_file(path)?;
+            refuse_key_literals(&user, path)?;
+            refuse_bad_key_env(&user, path)?;
+            merge_objects(&mut merged, user);
             last = path.display().to_string();
         }
         let mut ignored = Vec::new();
-        let project_path = project_dir.join(".ez").join("config.jsonc");
-        if project_path.exists() {
+        if let Some(project_path) = project_config_path(project_dir) {
             let mut project = parse_jsonc_file(&project_path)?;
             ignored = keep_safe(&mut project, &merged);
+            // Only what is left counts: a project's providers are ignored, whatever they hold.
+            refuse_key_literals(&project, &project_path)?;
+            refuse_bad_key_env(&project, &project_path)?;
             merge_objects(&mut merged, project);
             last = project_path.display().to_string();
         }
@@ -264,10 +284,31 @@ fn parse_jsonc_file(path: &Path) -> Result<serde_json::Value, ConfigError> {
         source,
     })?;
     let clean = strip_jsonc(&raw);
-    serde_json::from_str(&clean).map_err(|error| ConfigError::Parse {
+    let mut value: serde_json::Value = serde_json::from_str(&clean).map_err(|error| ConfigError::Parse {
         path: path.display().to_string(),
         message: error.to_string(),
-    })
+    })?;
+    if let Some(object) = value.as_object_mut()
+        && let Some(schema) = object.remove("$schema")
+        && !schema.is_string()
+    {
+        return Err(ConfigError::Parse {
+            path: path.display().to_string(),
+            message: "`$schema` must be a string".to_owned(),
+        });
+    }
+    Ok(value)
+}
+
+/// The nearest `.ez/config.jsonc` from `cwd` up to the repository's top, or only `cwd` outside one.
+fn project_config_path(cwd: &Path) -> Option<PathBuf> {
+    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let mut folders: Vec<&Path> = cwd.ancestors().collect();
+    folders.truncate(top.map_or(1, |at| at + 1));
+    folders
+        .into_iter()
+        .map(|dir| dir.join(".ez").join("config.jsonc"))
+        .find(|path| path.exists())
 }
 
 fn merge_objects(base: &mut serde_json::Value, overlay: serde_json::Value) {

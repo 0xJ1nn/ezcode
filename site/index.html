@@ -12,6 +12,7 @@
 <link rel="canonical" href="https://get-ezcode.pages.dev/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#050505">
+<meta name="google-site-verification" content="3KWKDL6snFc1xHMlKdoeCZjYrDtsh9-DanGAJQiuOhc">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css">
 <link rel="stylesheet" href="/assets/base.css">
@@ -197,7 +198,7 @@
 <details><summary>How do I install it?</summary><p>Until v0.1 is released, build it from source on macOS or Linux with git and <a href="https://rustup.rs">rustup</a>: clone the repository and run <code>cargo install --locked --path crates/ez</code> in it. The <a href="/docs/#install">installation guide</a> has the steps. To be notified of v0.1, choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a>.</p></details>
 <details><summary>What does it cost?</summary><p>ezCODE is free. With your own API key, you pay your provider for the tokens you use. Local models in Ollama or LM Studio have no usage fees. Claude and ChatGPT subscriptions are not supported.</p></details>
 <details><summary>Which systems does it support?</summary><p>macOS and Linux. Windows support is planned by v1.0.</p></details>
-<details><summary>Can I use it in scripts and CI?</summary><p>Yes. <code>ez -p</code> prints one answer and exits, and <code>ez --json</code> streams every event. See <a href="/docs/scripting">Scripting</a>.</p></details>
+<details><summary>Can I use it in scripts and CI?</summary><p>Yes. <code>ez -p</code> prints one answer and exits, and <code>ez --json "&lt;prompt&gt;"</code> streams every event. See <a href="/docs/scripting">Scripting</a>.</p></details>
 <details><summary>Who decides what it may do?</summary><p>You do. <b>Ask</b> requests approval for each change and command. <b>Build</b> edits your project and runs commands in a sandbox, and asks before anything beyond that. <b>Auto</b> never asks: the model checks what Build would ask you, except web searches and pages. <b>Bypass</b> has no sandbox and no checks. The sandbox works on macOS; on Linux, Build asks before each command. Your deny rules apply in all four. See <a href="/docs/modes">Modes and approvals</a>.</p></details>
 <details><summary>What does rewind undo?</summary><p>The changes ez and its commands made to your project’s files, and every message after the point you choose. Files you have changed yourself since then stay as they are. The docs list <a href="/docs/sessions#rewind">what rewind does not cover</a>.</p></details>
 <details><summary>Are the recordings real?</summary><p>They show the real program. The model’s replies are scripted, so that each recording can be repeated exactly.</p></details>

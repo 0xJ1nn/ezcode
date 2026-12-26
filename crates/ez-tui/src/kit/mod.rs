@@ -25,6 +25,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
+use crate::prompt::wrap::{cells, graphemes};
 use crate::theme::{Hue, Palette, mix, ramp};
 
 /// Clears `area` and paints it with the surface of `style`.
@@ -63,16 +64,30 @@ pub fn put_str(buf: &mut Buffer, x: u16, y: u16, max_width: u16, text: &str, sty
     }
     let limit = x.saturating_add(max_width).min(buf.area.right());
     let mut cx = x;
-    for ch in text.chars() {
-        if cx >= limit {
+    for (glyph, width) in graphemes(text) {
+        if width == 0 {
+            continue;
+        }
+        let width = width as u16;
+        if cx.saturating_add(width) > limit {
             break;
         }
-        if let Some(cell) = buf.cell_mut((cx, y)) {
-            // The letter is new; the surface under it stays unless the style brings its own.
-            cell.modifier = Modifier::empty();
-            cell.set_char(ch).set_style(style);
+        if cx > 0
+            && let Some(prev) = buf.cell_mut((cx - 1, y))
+            && cells(prev.symbol()) > 1
+        {
+            // Writing into the second half of an older wide glyph clears that glyph.
+            prev.set_symbol(" ");
         }
-        cx += 1;
+        for step in 0..width {
+            if let Some(cell) = buf.cell_mut((cx + step, y)) {
+                // The glyph is new; the surface under it stays unless the style brings its own.
+                cell.modifier = Modifier::empty();
+                // A wide glyph covers the cells after it; clear them so old text never shows through.
+                cell.set_symbol(if step == 0 { glyph } else { " " }).set_style(style);
+            }
+        }
+        cx = cx.saturating_add(width);
     }
     cx
 }
@@ -92,14 +107,14 @@ pub fn put_segs<S: AsRef<str>>(buf: &mut Buffer, x: u16, y: u16, max_width: u16,
 
 /// Right-aligns segments against `x_end` (exclusive).
 pub fn put_right<S: AsRef<str>>(buf: &mut Buffer, x_end: u16, y: u16, segs: &[(S, Style)]) {
-    let total: usize = segs.iter().map(|(t, _)| t.as_ref().chars().count()).sum();
+    let total: usize = segs.iter().map(|(t, _)| cells(t.as_ref())).sum();
     let start = x_end.saturating_sub(total as u16);
     put_segs(buf, start, y, x_end.saturating_sub(start), segs);
 }
 
 /// Centres segments horizontally inside `[x, x + width)`.
 pub fn put_center<S: AsRef<str>>(buf: &mut Buffer, x: u16, width: u16, y: u16, segs: &[(S, Style)]) {
-    let total: usize = segs.iter().map(|(t, _)| t.as_ref().chars().count()).sum();
+    let total: usize = segs.iter().map(|(t, _)| cells(t.as_ref())).sum();
     let pad = width.saturating_sub(total as u16) / 2;
     put_segs(buf, x.saturating_add(pad), y, width.saturating_sub(pad), segs);
 }
@@ -157,7 +172,7 @@ pub fn meter_segs(ratio: f64, width: usize, pal: Palette) -> Vec<(String, Style)
     };
     vec![
         ("━".repeat(filled), style),
-        ("━".repeat(width.saturating_sub(filled)), pal.rule()),
+        ("·".repeat(width.saturating_sub(filled)), pal.rule()),
     ]
 }
 
@@ -170,7 +185,7 @@ pub fn put_meter(buf: &mut Buffer, x: u16, y: u16, ratio: f64, width: usize, pal
 /// Draws a keycap ` k ` in ink on its own surface and returns the next x position.
 pub fn keycap(buf: &mut Buffer, x: u16, y: u16, key: &str, pal: Palette) -> u16 {
     let text = format!(" {key} ");
-    put_str(buf, x, y, text.chars().count() as u16, &text, cap_style(pal))
+    put_str(buf, x, y, cells(&text) as u16, &text, cap_style(pal))
 }
 
 /// The letters of a keycap: bold where the cap is lit.
@@ -214,7 +229,7 @@ pub fn button(buf: &mut Buffer, x: u16, y: u16, key: &str, label: &str, focused:
         } else {
             format!(" {key} {label} ")
         };
-        return put_segs(buf, x, y, text.chars().count() as u16, &primary(&text, pal));
+        return put_segs(buf, x, y, cells(&text) as u16, &primary(&text, pal));
     }
     let mut cx = put_str(buf, x, y, 1, " ", pal.ink());
     if key.is_empty() {
@@ -222,7 +237,7 @@ pub fn button(buf: &mut Buffer, x: u16, y: u16, key: &str, label: &str, focused:
             buf,
             cx,
             y,
-            label.chars().count() as u16,
+            cells(label) as u16,
             label,
             pal.ink().add_modifier(Modifier::UNDERLINED),
         );
@@ -230,7 +245,7 @@ pub fn button(buf: &mut Buffer, x: u16, y: u16, key: &str, label: &str, focused:
     }
     cx = keycap(buf, cx, y, key, pal);
     cx = put_str(buf, cx, y, 1, " ", pal.ink());
-    cx = put_str(buf, cx, y, label.chars().count() as u16, label, pal.dim());
+    cx = put_str(buf, cx, y, cells(label) as u16, label, pal.dim());
     put_str(buf, cx, y, 1, " ", pal.ink())
 }
 
@@ -276,7 +291,10 @@ pub fn toast(
     let h = 3 + lines.len() as u16;
     let x = area.x + area.width - w - 1;
     let pane = Pane::new(Hue::Vio, &[]).depth(Depth::Raised);
-    let inner = pane.draw(buf, Rect::new(x, area.y + 1, w, h), pal);
+    let bounds = Rect::new(x, area.y + 1, w, h);
+    // Clear the whole box first, so text under the toast can never splice through its edge.
+    fill(buf, bounds, pal.canvas());
+    let inner = pane.draw(buf, bounds, pal);
     put_segs(
         buf,
         inner.x + 1,
@@ -289,7 +307,7 @@ pub fn toast(
     }
 }
 
-/// Wraps plain text into lines at most `max_width` characters wide.
+/// Wraps plain text into lines at most `max_width` cells wide.
 pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     if max_width == 0 {
         return vec![String::new()];
@@ -298,8 +316,8 @@ pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     for para in text.split('\n') {
         let mut current = String::new();
         for word in para.split_whitespace() {
-            let word_len = word.chars().count();
-            let cur_len = current.chars().count();
+            let word_len = cells(word);
+            let cur_len = cells(&current);
             if current.is_empty() {
                 current.push_str(word);
             } else if cur_len + 1 + word_len <= max_width {

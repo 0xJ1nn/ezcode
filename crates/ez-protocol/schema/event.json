@@ -297,6 +297,15 @@
           "description": "What went wrong, in words the user can act on.",
           "type": "string"
         },
+        "retry_after_ms": {
+          "description": "How long the provider asked to wait before another try, when it said.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "retryable": {
           "description": "Whether asking again may succeed.",
           "type": "boolean"
@@ -432,6 +441,20 @@
           "format": "uint64",
           "default": 0,
           "minimum": 0
+        },
+        "prompt": {
+          "description": "The newest prompt kept word for word before those last messages, when it was not among them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt_images": {
+          "description": "Images that belonged to that kept prompt.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Image"
+          }
         },
         "session_id": {
           "description": "The session that was compacted.",

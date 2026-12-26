@@ -41,6 +41,10 @@ impl Shelf {
         self.save();
     }
 
+    pub(super) fn get(&self, id: &str) -> Option<&Kept> {
+        self.kept.get(id)
+    }
+
     pub(super) fn take(&mut self, id: &str) -> Option<Kept> {
         let kept = self.kept.remove(id)?;
         self.save();

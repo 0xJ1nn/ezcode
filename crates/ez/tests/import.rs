@@ -111,3 +111,66 @@ fn nothing_is_written_without_a_yes() {
     assert!(String::from_utf8_lossy(&unasked.stderr).contains("add --yes"));
     assert!(place.read(PAGE).is_none() && place.read(REVIEW).is_none());
 }
+
+#[cfg(unix)]
+#[test]
+fn links_out_of_a_project_and_to_secrets_are_skipped() {
+    use std::os::unix::fs::symlink;
+    let place = Place::new("links");
+    place.file("outside.md", "OUTSIDE");
+    place.file("project/.env", "SECRET=1");
+    place.file("project/shared/rules.md", "shared rules");
+    place.file("project/shared/notes.txt", "not markdown");
+    let commands = place.0.join("project/.claude/commands");
+    assert!(symlink(place.0.join("outside.md"), commands.join("escape.md")).is_ok());
+    assert!(symlink(place.0.join("project/.env"), commands.join("secret.md")).is_ok());
+    assert!(symlink(place.0.join("project/shared/rules.md"), commands.join("shared.md")).is_ok());
+    assert!(symlink(place.0.join("project/shared/notes.txt"), commands.join("renamed.md")).is_ok());
+    let done = place.import(&["--yes"]);
+    let text = String::from_utf8_lossy(&done.stdout);
+    assert!(done.status.success(), "{text}");
+    let shared = place.read("project/.ez/skills/shared/SKILL.md").unwrap_or_default();
+    assert!(shared.contains("shared rules"), "{shared}");
+    for name in ["escape", "secret", "renamed"] {
+        assert!(
+            place.read(&format!("project/.ez/skills/{name}/SKILL.md")).is_none(),
+            "{name} was imported"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_at_home_is_followed_to_markdown_only() {
+    use std::os::unix::fs::symlink;
+    let place = Place::new("home-links");
+    place.file("home/dotfiles/tidy.md", "tidy up");
+    place.file("home/.aws/credentials", "SECRET=1");
+    place.file("home/.claude/commands/own.md", "own");
+    let commands = place.0.join("home/.claude/commands");
+    assert!(symlink(place.0.join("home/dotfiles/tidy.md"), commands.join("tidy.md")).is_ok());
+    assert!(symlink(place.0.join("home/.aws/credentials"), commands.join("aws.md")).is_ok());
+    let done = place.import(&["--yes"]);
+    assert!(done.status.success());
+    let skill = |name: &str| place.read(&format!("home/.config/ezcode/skills/{name}/SKILL.md"));
+    assert!(skill("tidy").is_some_and(|text| text.contains("tidy up")));
+    assert!(skill("aws").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_project_skill_folder_that_leads_outside_is_not_written_to() {
+    use std::os::unix::fs::symlink;
+    let place = Place::new("destination");
+    let outside = place.0.join("outside");
+    assert!(std::fs::create_dir_all(&outside).is_ok());
+    assert!(symlink(&outside, place.0.join("project/.ez")).is_ok());
+    let done = place.import(&["--yes"]);
+    let text = String::from_utf8_lossy(&done.stdout);
+    assert!(done.status.success(), "{text}");
+    assert!(
+        text.contains("/front-new-page") && text.contains("outside the project"),
+        "{text}"
+    );
+    assert!(!outside.join("skills/front-new-page/SKILL.md").exists());
+}

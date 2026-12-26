@@ -3,7 +3,7 @@
 use ez_core::Motion;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain};
+use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain, wrap_segs};
 use crate::markdown::{self, inline};
 use crate::prompt::wrap::wrap;
 use crate::store::{AppState, Mark, TranscriptItem};
@@ -40,7 +40,7 @@ pub(super) fn render_item(
         TranscriptItem::Tool { .. } => {
             blocks.extend(crate::styles::tools::blocks_for(state, item, draw_ctx.width, draw_ctx));
         }
-        TranscriptItem::Notice { mark, text } => {
+        TranscriptItem::Notice { mark, text, .. } => {
             let sign = |sign: &str, hue: Hue| {
                 let lit = if pal.is_lit() {
                     format!(" {sign} ")
@@ -56,7 +56,7 @@ pub(super) fn render_item(
             };
             let mut segs = vec![sign, (" ".to_owned(), pal.text())];
             segs.extend(inline(text, pal.soft(), pal));
-            blocks.push(plain(segs));
+            blocks.extend(wrap_segs(&segs, ctx.w, 0, pal).into_iter().map(plain));
         }
         TranscriptItem::Error { message, retryable } => {
             super::transcript_approval::render_error(blocks, message, *retryable, ctx.w, pal);

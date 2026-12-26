@@ -1,40 +1,40 @@
  ◧   ›ez   ~/demo                                                                                                     ◨ 
   · new session ×    +                                                                   ╭─ now  ready ────────────────╮
 ╭━━━━━━━━━━━━━━━━━───────────────────────────────────────────────────────────── turn 1 ─╮│ · your turn          turn 1 │
-│         ╭─ help ─────────────────────────────────────────────────────────────────────────────── esc close ─╮─────────╯
-│   › Make│                                                                                                  │          
-│         │  Commands   Shortcuts                                                                            │          
-│         │                                                                                                  │          
-│         │ typing                                                                                           │          
-│         │ ⏎         send                                                                                   │          
-│         │ ⇧⏎        new line                                                                               │          
-│         │ ↑ ↓       earlier prompts                                                                        │          
-│         │ tab       complete a command                                                                     │          
-│         │                                                                                                  │          
-│         │ working                                                                                          │          
-│         │ esc       stop                                                                                   │          
-│         │ esc esc   rewind to a turn                                                                       │          
-│         │ ⇧⇥        next mode: Ask, Build, Auto, Bypass                                                    │          
-│         │ alt+⏎     steer the turn, or queue                                                               │          
-│         │ ^g        steer it now                                                                           │          
-│         │                                                                                                  │          
-│         │ starting a prompt with                                                                           │          
-│         │ /         commands                                                                               │          
-│         │ @         a file                                                                                 │          
-│         │ !         a shell command of yours                                                               │          
-│         │                                                                                                  │          
-│         │ leaving                                                                                          │          
-│         │ ^c        clear, then stop, then quit                                                            │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-│         │                                                                                                  │          
-╰─────────│                                                                                                  │          
-╭─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯          
+ ╭─ help ───────────────────────────────────────────────────────────────────────────────────────────────── esc close ─╮ 
+ │                                                                                                                    │ 
+ │  Commands   Shortcuts                                                                                              │ 
+ │                                                                                                                    │ 
+ │ typing                                                    views                                                    │ 
+ │ ⏎           send                                          alt+b       left panel                                   │ 
+ │ ⇧⏎          new line                                      alt+s       right panel                                  │ 
+ │ ↑ ↓         earlier prompts                               alt+x       context                                      │ 
+ │ tab         complete a command or a file name             alt+u       usage                                        │ 
+ │ ^a / ^e     start or end of the line                      alt+v       review changes                               │ 
+ │ ^w          delete the word before                        alt+k       commit                                       │ 
+ │ ^u          clear the line                                alt+c       compact context                              │ 
+ │                                                                                                                    │ 
+ │ working                                                   models and setup                                         │ 
+ │ esc         stop                                          alt+p / F2  models                                       │ 
+ │ esc esc     rewind to a turn                              alt+l       log in to a provider                         │ 
+ │ ⇧⇥          next mode: Ask, Build, Auto, Bypass           alt+t       thinking effort                              │ 
+ │ alt+⏎       steer the turn, or queue                      alt+g       loader gallery                               │ 
+ │ ^g          steer it now                                  alt+,       settings                                     │ 
+ │ alt+q       queue actions: steer, edit, drop              alt+o       setup                                        │ 
+ │                                                           alt+d       doctor                                       │ 
+ │ sessions                                                  F1 / ?      help                                         │ 
+ │ ^p          command palette                                                                                        │ 
+ │ ^n          new session                                   starting a prompt with                                   │ 
+ │ ^s          sessions                                      /           commands                                     │ 
+ │ ^f          find in session                               @           a file                                       │ 
+ │ alt+left    previous tab                                  !           a shell command of yours                     │ 
+ │ alt+right   next tab                                                                                               │ 
+ │ alt+w       close tab                                     leaving                                                  │ 
+ │ alt+h       home                                          ^c          clear, stop, or twice to leave               │ 
+ │                                                           esc         close a dialog, or go back                   │ 
+ │                                                                                                                    │ 
+ │                                                                                                                    │ 
+ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
 │ ez › ▌ask for anything                                                                │                               
 ╰─ Build · fake ────────────────────────────────────────────────────────────────────────╯                               
                                                                                                     / commands   ? help 

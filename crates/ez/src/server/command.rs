@@ -7,21 +7,26 @@ use anyhow::{Context, Result};
 use ez_tui::kit::tilde;
 
 use crate::host::SessionStatus;
+use crate::output;
 use crate::server::call::{greet, read};
 use crate::server::wire::Welcome;
 use crate::server::{Hello, Place, Program, WIRE, Wants};
 
 const NONE: &str = "the background server is not running; ez starts it automatically";
+const STOP_NONE: &str = "the background server is not running";
 
 /// Prints what the server is doing.
 pub(crate) fn status(place: &Place) -> Result<()> {
     let Some((welcome, mut reader)) = reach(place, Wants::Status)? else {
-        println!("{NONE}");
+        output::line(NONE)?;
         return Ok(());
     };
-    println!("background server · ez {} · pid {}", welcome.version, welcome.pid);
+    output::line(&format!(
+        "background server · ez {} · pid {}",
+        welcome.version, welcome.pid
+    ))?;
     if welcome.wire != WIRE {
-        println!("  a different version of ez; it stops when its current turns finish");
+        output::line("  a different version of ez; it stops when its current turns finish")?;
         return Ok(());
     }
     let sessions: Vec<SessionStatus> = read(&mut reader)?;
@@ -32,10 +37,13 @@ pub(crate) fn status(place: &Place) -> Result<()> {
             SessionStatus { .. } => "open",
         };
         let folder = tilde(&session.cwd.display().to_string());
-        println!("  {doing:<10} {} · {folder}", ez_core::visible_text(&session.title));
+        output::line(&format!(
+            "  {doing:<10} {} · {folder}",
+            ez_core::visible_text(&session.title)
+        ))?;
     }
     if sessions.is_empty() {
-        println!("  no sessions");
+        output::line("  no sessions")?;
     }
     Ok(())
 }
@@ -43,12 +51,12 @@ pub(crate) fn status(place: &Place) -> Result<()> {
 /// Ends the server and waits until it has. Turns that run are stopped; their sessions stay on disk.
 pub(crate) fn stop(place: &Place) -> Result<()> {
     let Some((_, mut reader)) = reach(place, Wants::Stop)? else {
-        println!("{NONE}");
+        output::line(STOP_NONE)?;
         return Ok(());
     };
     // The connection closes when the last session has ended.
     let _ = reader.read_to_end(&mut Vec::new());
-    println!("stopped");
+    output::line("stopped")?;
     Ok(())
 }
 

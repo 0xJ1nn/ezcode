@@ -33,6 +33,8 @@ pub struct SessionView {
     pub member_state: MemberState,
     /// Tokens in the conversation as of the last reply.
     pub context_tokens: u64,
+    /// Estimated tokens in the summary that replaced the conversation after compacting.
+    pub context_summary_tokens: u64,
     /// The first transcript item the model still has word for word.
     pub context_from: usize,
     /// Whether some of the usage has no known price.
@@ -43,6 +45,8 @@ pub struct SessionView {
     pub cost_usd: f64,
     /// Transcript entries shown in order.
     pub transcript: Vec<TranscriptItem>,
+    /// Whether the last transcript error came from a missing provider key.
+    pub key_error: bool,
     /// Scroll offset measured in lines up from bottom.
     pub scroll: usize,
     /// Current prompt editor buffer.
@@ -57,6 +61,10 @@ pub struct SessionView {
     pub slash_closed: bool,
     /// Character cursor offset inside `input`.
     pub input_cursor: usize,
+    /// Active recall index inside `input_history` (`None` when typing fresh text).
+    pub history_idx: Option<usize>,
+    /// Unsent draft kept while walking through `input_history`, with its paste tags.
+    pub history_draft: Option<(String, Vec<PasteTag>)>,
     /// Prompts queued while a turn is running.
     pub queued: Vec<String>,
     /// The model's own list of steps.
@@ -77,6 +85,8 @@ pub struct SessionView {
     pub rewind_points: Vec<RewindPoint>,
     /// Whether a turn is running from the UI's point of view.
     pub turn_active: bool,
+    /// Whether the active turn has a reply with no known price.
+    pub turn_unpriced: bool,
     /// Clock reading when the active turn started.
     pub turn_started_ms: Option<u64>,
     /// How long the active turn had run when this window came to it.
@@ -119,11 +129,13 @@ impl SessionView {
             mode,
             member_state: MemberState::Idle,
             context_tokens: 0,
+            context_summary_tokens: 0,
             context_from: 0,
             unpriced: false,
             usage: none,
             cost_usd: 0.0,
             transcript: Vec::new(),
+            key_error: false,
             scroll: 0,
             input: String::new(),
             input_kept: String::new(),
@@ -131,6 +143,8 @@ impl SessionView {
             slash_pick: 0,
             slash_closed: false,
             input_cursor: 0,
+            history_idx: None,
+            history_draft: None,
             queued: Vec::new(),
             todo: Vec::new(),
             files: Vec::new(),
@@ -141,6 +155,7 @@ impl SessionView {
             pending_approval: None,
             rewind_points: Vec::new(),
             turn_active: false,
+            turn_unpriced: false,
             turn_started_ms: None,
             turn_ran_ms: 0,
             speed: Speed::default(),

@@ -7,12 +7,13 @@ use ratatui::layout::Rect;
 use crate::kit::{Pane, ScrollMetrics, around, fill, frame, put_right, put_str, scrollbar};
 use crate::layout::{LEFT_WIDTH, RIGHT_WIDTH, SizeTier};
 use crate::prompt;
+use crate::prompt::wrap::cells;
 use crate::screens::header::{draw_header, draw_session_header};
 use crate::screens::home_column::draw_home_column;
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::screens::transcript_view::draw_transcript;
 use crate::screens::{find, inspector, queue_dock};
-use crate::store::{AppState, SavedSession};
+use crate::store::{AppState, SavedSession, Screen};
 use crate::styles::{DrawCtx, bar, tabs};
 use crate::theme::{Hue, Palette};
 
@@ -21,7 +22,24 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     let bar_rows = bar::STYLES.look(&state.styles).rows(area.width);
     if state.view.transcript.is_empty() && state.view.pending_approval.is_none() {
         draw_header(buf, area, state, pal);
-        draw_home_column(buf, area, state, pal, false);
+        let tab_rows = tabs::STYLES.look(&state.styles).rows();
+        let mut body = area;
+        if state.sessions_open().count() > 1 {
+            let mut ctx = DrawCtx {
+                buf,
+                pal,
+                width: area.width,
+                tick_ms: state.tick_ms,
+                motion: state.motion,
+            };
+            tabs::draw(&mut ctx, state, area.x, area.y + 1, area.width);
+            body = Rect {
+                y: area.y + 1 + tab_rows,
+                height: area.height.saturating_sub(1 + tab_rows),
+                ..area
+            };
+        }
+        draw_home_column(buf, body, state, pal, false);
         draw_bar(buf, area, state, pal);
         return;
     }
@@ -107,7 +125,7 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
             pal,
         );
         let label = " ↓ jump to latest ";
-        let len = label.chars().count() as u16;
+        let len = cells(label) as u16;
         let x = tbox.x + tbox.width.saturating_sub(len) / 2;
         let y = tbox.bottom().saturating_sub(1);
         put_str(buf, x, y, len, label, pal.ink_rev());
@@ -125,9 +143,13 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
     draw_bar(buf, area, state, pal);
 }
 
-/// Draws the session under a dialog, where nothing of it can be clicked.
+/// Draws what the dialog sits over, where nothing of it can be clicked.
 pub(crate) fn draw_behind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_session(buf, area, state, pal);
+    if state.back.first() == Some(&Screen::Home) {
+        crate::screens::home_intro::draw_home(buf, area, state, pal);
+    } else {
+        draw_session(buf, area, state, pal);
+    }
     state.hits.clear();
 }
 

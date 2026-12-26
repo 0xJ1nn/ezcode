@@ -45,6 +45,14 @@ impl AppState {
     }
 }
 
+struct FinishedTurn {
+    duration_ms: u64,
+    usage: TokenUsage,
+    cost_micros: u64,
+    context_tokens: u64,
+    unpriced: bool,
+}
+
 impl SessionView {
     /// Folds one event into the session.
     pub fn apply(&mut self, event: Event, now: Now<'_>) {
@@ -60,6 +68,7 @@ impl SessionView {
                 }
                 if !self.turn_active {
                     self.turn_active = true;
+                    self.turn_unpriced = false;
                     self.turn_started_ms = Some(now.tick_ms);
                     self.turn_start_usage = self.usage;
                     self.turn_start_cost = self.cost_usd;
@@ -114,7 +123,10 @@ impl SessionView {
                 self.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
                 match now.catalog.get(&self.model).and_then(|entry| entry.cost_usd(usage)) {
                     Some(cost) => self.cost_usd += cost,
-                    None => self.unpriced = true,
+                    None => {
+                        self.unpriced = true;
+                        self.turn_unpriced = true;
+                    }
                 }
                 if truncated {
                     self.transcript.push(TranscriptItem::note(
@@ -208,9 +220,11 @@ impl SessionView {
                     self.drawn.clear();
                     self.context_from = self.context_from.min(at);
                 }
+                self.reconcile_after_rewind();
                 self.transcript.push(TranscriptItem::Notice {
                     mark: Mark::Back,
                     text: rewound(turn, restored.len(), &kept),
+                    summary_tokens: 0,
                 });
             }
             Event::FilesChanged { files, .. } => self.files = files,
@@ -222,19 +236,25 @@ impl SessionView {
                 self.transcript.push(TranscriptItem::Notice {
                     mark: Mark::Switch,
                     text: notice.message,
+                    summary_tokens: 0,
                 });
             }
-            Event::SessionCompacted { .. } => {
-                // The size of the new conversation is known with the next reply.
-                self.context_tokens = 0;
+            Event::SessionCompacted { summary, .. } => {
+                let tokens = (summary.len() as u64).div_ceil(4);
+                self.context_summary_tokens = tokens;
+                self.context_tokens = tokens;
                 self.context_from = self.transcript.len();
-                self.transcript
-                    .push(TranscriptItem::note("compacted: the model goes on from a summary"));
+                self.transcript.push(TranscriptItem::Notice {
+                    mark: Mark::Note,
+                    text: "compacted: the model goes on from a summary".to_owned(),
+                    summary_tokens: tokens,
+                });
             }
             Event::SessionError { message, retryable, .. } => {
                 self.finish_thinking(now.tick_ms);
                 self.pending_approval = None;
-                self.finish_turn(now);
+                self.finish_failed_turn(now);
+                self.key_error = false;
                 self.transcript.push(TranscriptItem::Error { message, retryable });
                 self.member_state = MemberState::Idle;
             }
@@ -267,9 +287,39 @@ impl SessionView {
     }
 
     fn finish_turn(&mut self, now: Now<'_>) {
+        let Some(end) = self.take_turn(now) else {
+            return;
+        };
+        self.transcript.push(TranscriptItem::TurnEnd {
+            at: now.at.to_owned(),
+            duration_ms: end.duration_ms,
+            usage: end.usage,
+            cost_micros: end.cost_micros,
+            context_tokens: end.context_tokens,
+            unpriced: end.unpriced,
+            failed: false,
+        });
+    }
+
+    fn finish_failed_turn(&mut self, now: Now<'_>) {
+        let Some(end) = self.take_turn(now) else {
+            return;
+        };
+        self.transcript.push(TranscriptItem::TurnEnd {
+            at: now.at.to_owned(),
+            duration_ms: end.duration_ms,
+            usage: end.usage,
+            cost_micros: end.cost_micros,
+            context_tokens: end.context_tokens,
+            unpriced: end.unpriced,
+            failed: true,
+        });
+    }
+
+    fn take_turn(&mut self, now: Now<'_>) -> Option<FinishedTurn> {
         self.finish_thinking(now.tick_ms);
         if !self.turn_active {
-            return;
+            return None;
         }
         let duration_ms = self.turn_ms(now.tick_ms);
         let usage = TokenUsage {
@@ -290,16 +340,18 @@ impl SessionView {
                 .cache_write_tokens
                 .saturating_sub(self.turn_start_usage.cache_write_tokens),
         };
-        let cost_micros = ((self.cost_usd - self.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64;
-        self.transcript.push(TranscriptItem::TurnEnd {
-            at: now.at.to_owned(),
+        let end = FinishedTurn {
             duration_ms,
             usage,
-            cost_micros,
-        });
+            cost_micros: ((self.cost_usd - self.turn_start_cost).max(0.0) * 1_000_000.0).round() as u64,
+            context_tokens: self.context_tokens,
+            unpriced: self.turn_unpriced,
+        };
+        self.turn_unpriced = false;
         self.turn_active = false;
         self.turn_started_ms = None;
         self.turn_ran_ms = 0;
+        Some(end)
     }
 
     /// How long the active turn has run, also before this window came to it.

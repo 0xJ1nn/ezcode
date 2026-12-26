@@ -6,7 +6,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{Block, put_segs};
+use crate::kit::{Block, clip, put_segs, seg_len};
 use crate::store::Find;
 use crate::theme::Palette;
 
@@ -81,19 +81,20 @@ fn holds(buf: &Buffer, x: u16, y: u16, query: &[char]) -> bool {
 
 /// The box the text is written in, with the count and the keys.
 pub(super) fn draw_box(buf: &mut Buffer, area: Rect, find: &Find, pal: Palette) {
-    let mut segs = vec![
-        ("find ".to_owned(), pal.dim()),
-        ("▕ ".to_owned(), pal.line()),
-        (find.query.clone(), pal.ink_bold()),
-        ("▌".to_owned(), pal.acc()),
-        (" ▏  ".to_owned(), pal.line()),
-    ];
+    let mut status = Vec::new();
     if find.count > 0 {
         let at = find.at.map_or(1, |at| at + 1);
-        segs.push((format!("{at} of {}", find.count), pal.ink()));
-        segs.push(("  ⏎ next  ⇧⏎ back  esc".to_owned(), pal.dim()));
+        status.push((format!("{at} of {}", find.count), pal.ink()));
+        status.push(("  ⏎ next  ⇧⏎ back  esc".to_owned(), pal.dim()));
     } else if !find.query.is_empty() {
-        segs.push(("no matches".to_owned(), pal.dim()));
+        status.push(("no matches".to_owned(), pal.dim()));
     }
+    let head = [("find ".to_owned(), pal.dim()), ("▕ ".to_owned(), pal.line())];
+    let tail = [("▌".to_owned(), pal.acc()), (" ▏  ".to_owned(), pal.line())];
+    let room = usize::from(area.width).saturating_sub(seg_len(&head) + seg_len(&tail) + seg_len(&status));
+    let mut segs = head.to_vec();
+    segs.push((clip(&find.query, room), pal.ink_bold()));
+    segs.extend(tail);
+    segs.extend(status);
     put_segs(buf, area.x, area.y, area.width, &segs);
 }

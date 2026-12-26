@@ -5,6 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::{put_str, tint_rect, wash};
+use crate::prompt::wrap::graphemes;
 use crate::theme::{Hue, Palette};
 
 /// Draws a field over a row. The hint stands in while nothing is written.
@@ -25,8 +26,17 @@ pub fn field(buf: &mut Buffer, row: Rect, text: &str, hint: &str, pal: Palette) 
     }
     // The end of a long text stays in sight, because that is where the caret is.
     let room = usize::from(row.width - 4);
-    let skip = text.chars().count().saturating_sub(room);
-    let shown: String = text.chars().skip(skip).collect();
+    let glyphs = graphemes(text);
+    let mut used = 0usize;
+    let mut skip = glyphs.len();
+    for (index, (_, width)) in glyphs.iter().enumerate().rev() {
+        if used + width > room {
+            break;
+        }
+        used += width;
+        skip = index;
+    }
+    let shown: String = glyphs[skip..].iter().map(|(glyph, _)| *glyph).collect();
     let end = put_str(buf, row.x + 2, row.y, row.width - 4, &shown, pal.ink());
     put_str(buf, end, row.y, 1, "▌", pal.acc());
 }

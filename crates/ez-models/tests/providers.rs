@@ -3,7 +3,7 @@
 use ez_models::ReplyDecoder;
 use ez_models::anthropic::{AnthropicDecoder, anthropic_body};
 use ez_models::bedrock::BedrockDecoder;
-use ez_models::catalog::{Catalog, ModelSetKind, switch_model};
+use ez_models::catalog::{Catalog, switch_model};
 use ez_models::gemini::GeminiDecoder;
 use ez_models::mistral::normalize_request;
 use ez_models::openai_responses::ResponsesDecoder;
@@ -229,7 +229,27 @@ fn mistral_normalizes_matching_model_and_tool_ids() {
 
 #[test]
 fn catalog_model_sets_switch_notice_and_cost_match_rules() {
-    let catalog = Catalog::builtin();
+    let mut catalog = Catalog::builtin();
+    assert!(
+        catalog.entries.is_empty(),
+        "the built-in catalog has providers, no models"
+    );
+    let listed = r#"{
+        "anthropic": { "models": {
+            "claude-sonnet-5-5": {
+                "name": "Claude Sonnet 5.5",
+                "limit": { "context": 1000000, "output": 128000 },
+                "cost": { "input": 2.0, "output": 10.0, "cache_read": 0.1, "cache_write": 2.5 }
+            }
+        } },
+        "openrouter": { "models": {
+            "qwen/qwen3-coder": { "name": "Qwen3 Coder", "limit": { "context": 262144 } }
+        } },
+        "deepseek": { "models": {
+            "deepseek-flash": { "name": "DeepSeek Flash", "limit": { "context": 1000000 } }
+        } }
+    }"#;
+    catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
     let sonnet = ModelId {
         provider: "anthropic".to_owned(),
         id: "claude-sonnet-5-5".to_owned(),
@@ -244,14 +264,6 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
         id: "qwen/qwen3-coder".to_owned(),
     };
     assert_eq!(catalog.get(&qwen).and_then(|e| e.input_per_million), None);
-
-    let sets = Catalog::builtin().sets();
-    assert!(!sets.iter().any(|s| s.label.to_lowercase().contains("free")));
-    assert!(sets.iter().any(|s| s.kind == ModelSetKind::Best));
-    assert!(sets.iter().any(|s| s.kind == ModelSetKind::FastAndCheap));
-    assert!(sets.iter().any(|s| s.kind == ModelSetKind::LocalOnly));
-    let offered = sets.iter().filter_map(|set| set.primary.as_ref());
-    assert!(offered.clone().all(|model| catalog.get(model).is_some()));
 
     let notice = switch_model(&sonnet, &qwen, 50_000);
     assert!(notice.cache_reset);

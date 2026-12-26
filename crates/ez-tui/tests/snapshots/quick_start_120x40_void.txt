@@ -37,4 +37,4 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  ⏎  start                                                                                                       ? help 
+  ⏎  start   /setup  customize   ^c  quit                                                                        ? help 

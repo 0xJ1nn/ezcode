@@ -1,14 +1,16 @@
-//! Model catalog, model sets, what a model costs, and what switching does to the cache.
+//! Model catalog, what a model costs, and what switching does to the cache.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
 use ez_protocol::{ImageType, ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
-use crate::effort::{Effort, Thinks};
+use crate::catalog_refresh::{RefreshGate, read_saved, written_at};
+use crate::effort::Thinks;
 use crate::provider::{Limits, compact_at};
+use crate::providers::{ApiFormat, ProviderEntry, builtin_providers, key_variable, trusted_address};
 
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -19,6 +21,12 @@ pub struct ModelEntry {
     pub id: String,
     /// Human-readable display label.
     pub label: String,
+    /// Where requests for this model go, when the list overrides its provider's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The wire format this model speaks, when the list overrides its provider's format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<ApiFormat>,
     /// Context window in tokens.
     pub context_window: u64,
     /// USD per 1M input tokens (`None` for local or unpriced models).
@@ -76,32 +84,6 @@ impl ModelEntry {
     }
 }
 
-/// Curated model sets available in v0.1 (`Lead and workers` joins with crews in v0.2).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModelSetKind {
-    /// Strongest available model.
-    Best,
-    /// Lower-latency, lower-cost models for routine work.
-    FastAndCheap,
-    /// Local servers only (Ollama or LM Studio); nothing leaves the machine.
-    LocalOnly,
-    /// User-defined named set from overrides.
-    Custom(String),
-}
-
-/// Named model set binding a primary model and an optional allow-list.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModelSet {
-    /// Set category.
-    pub kind: ModelSetKind,
-    /// Display title shown in the picker.
-    pub label: String,
-    /// Primary model selected when activating the set. `None` while no model for it is installed.
-    pub primary: Option<ModelId>,
-    /// Restricts switching inside the set when non-empty.
-    pub allowed: Vec<ModelId>,
-}
-
 /// Disclosure produced when switching models mid-session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchNotice {
@@ -145,21 +127,44 @@ pub fn switch_model(current: &ModelId, next: &ModelId, cached_tokens: u64) -> Sw
     }
 }
 
-/// Locally cached model catalog with built-in verified defaults and override merging.
+/// A saved catalog: its models and its providers together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SavedCatalog {
+    pub(crate) models: Vec<ModelEntry>,
+    pub(crate) providers: Vec<ProviderEntry>,
+    /// What upstream calls this version of the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) etag: Option<String>,
+}
+
+/// Locally cached model catalog with built-in providers and override merging.
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
     /// Entries keyed by `provider/id`. There are thousands, so every copy of the catalog shares them.
     pub entries: Arc<BTreeMap<String, ModelEntry>>,
+    /// Providers by id, built-in and from the list.
+    pub providers: Arc<BTreeMap<String, ProviderEntry>>,
+    /// Keys of models a configured server named, kept apart from the list.
+    pub(crate) configured: Arc<BTreeSet<String>>,
+    /// Whether the list itself is here, read from the saved copy or fetched.
+    pub(crate) is_listed: bool,
+    /// What upstream calls the version of the list that is here.
+    pub(crate) etag: Option<String>,
+    /// When upstream last said what is in the list, in seconds since 1970.
+    pub(crate) checked_at: Option<u64>,
+    /// Failures that put later refreshes off for a while, shared by copies of this catalog.
+    pub(crate) refresh_gate: Arc<RefreshGate>,
 }
 
 impl Catalog {
-    /// Loads built-in defaults, merges cached JSON if present, then applies overrides.
+    /// Loads built-in providers, merges the cached catalog if present, then applies overrides.
     pub fn load(cache_path: Option<&Path>, overrides_path: Option<&Path>) -> Self {
         let mut catalog = Self::builtin();
         if let Some(path) = cache_path
-            && let Ok(text) = std::fs::read_to_string(path)
+            && let Some(saved) = read_saved(path)
         {
-            catalog.merge_json(&text);
+            catalog.replace_list(saved);
+            catalog.checked_at = written_at(path);
         }
         if let Some(path) = cache_path {
             catalog.load_local(path);
@@ -172,91 +177,42 @@ impl Catalog {
         catalog
     }
 
-    /// Returns verified built-in model entries without speculative or stale pricing.
+    /// Returns the built-in providers and no models.
     pub fn builtin() -> Self {
-        let defaults = [
-            ModelEntry {
-                provider: "anthropic".to_owned(),
-                id: "claude-sonnet-5-5".to_owned(),
-                label: "Claude Sonnet 5.5".to_owned(),
-                context_window: 1_000_000,
-                input_per_million: Some(2.00),
-                output_per_million: Some(10.00),
-                cache_read_per_million: Some(0.10),
-                cache_write_per_million: Some(2.50),
-                local: false,
-                supports_tools: true,
-                max_input: None,
-                reads_images: None,
-                max_output: Some(128_000),
-                thinks: Thinks {
-                    levels: vec![Effort::Low, Effort::Medium, Effort::High, Effort::Xhigh, Effort::Max],
-                    can_stop: false,
-                    budget: false,
-                },
-            },
-            ModelEntry {
-                provider: "openai".to_owned(),
-                id: "gpt-5.6".to_owned(),
-                label: "GPT-5.6".to_owned(),
-                context_window: 1_050_000,
-                input_per_million: None,
-                output_per_million: None,
-                cache_read_per_million: None,
-                cache_write_per_million: None,
-                local: false,
-                supports_tools: true,
-                max_input: None,
-                reads_images: None,
-                max_output: None,
-                thinks: Thinks::default(),
-            },
-            ModelEntry {
-                provider: "openrouter".to_owned(),
-                id: "qwen/qwen3-coder".to_owned(),
-                label: "Qwen3 Coder".to_owned(),
-                context_window: 262_144,
-                input_per_million: None,
-                output_per_million: None,
-                cache_read_per_million: None,
-                cache_write_per_million: None,
-                local: false,
-                supports_tools: true,
-                max_input: None,
-                reads_images: None,
-                max_output: None,
-                thinks: Thinks::default(),
-            },
-            ModelEntry {
-                provider: "deepseek".to_owned(),
-                id: "deepseek-flash".to_owned(),
-                label: "DeepSeek Flash".to_owned(),
-                context_window: 1_000_000,
-                input_per_million: None,
-                output_per_million: None,
-                cache_read_per_million: None,
-                cache_write_per_million: None,
-                local: false,
-                supports_tools: true,
-                max_input: None,
-                reads_images: None,
-                max_output: None,
-                thinks: Thinks::default(),
-            },
-        ];
-        let mut entries = BTreeMap::new();
-        for entry in defaults {
-            entries.insert(format!("{}/{}", entry.provider, entry.id), entry);
-        }
+        let providers = builtin_providers().map(|entry| (entry.id.clone(), entry)).collect();
         Self {
-            entries: Arc::new(entries),
+            entries: Arc::new(BTreeMap::new()),
+            providers: Arc::new(providers),
+            configured: Arc::new(BTreeSet::new()),
+            is_listed: false,
+            etag: None,
+            checked_at: None,
+            refresh_gate: Arc::new(RefreshGate::default()),
         }
     }
 
-    /// Merges a JSON array of `ModelEntry` records into the catalog.
+    /// Puts a new list in place of the old one, so what upstream dropped is gone here too. The models that servers
+    /// of the user named stay.
+    pub(crate) fn replace_list(&mut self, saved: SavedCatalog) {
+        let own: Vec<ModelEntry> = self.local_models().cloned().collect();
+        self.entries = Arc::default();
+        self.merge(saved.models);
+        let missing = |entry: &ModelEntry| self.get(&entry.model_id()).is_none();
+        let own = own.into_iter().filter(missing).collect();
+        self.merge(own);
+        self.providers = Self::builtin().providers;
+        self.merge_providers(saved.providers);
+        self.is_listed = true;
+        self.etag = saved.etag;
+    }
+
+    /// Merges a JSON array of `ModelEntry` records, or a saved catalog, into the catalog.
     pub fn merge_json(&mut self, text: &str) {
         if let Ok(list) = serde_json::from_str::<Vec<ModelEntry>>(text) {
             self.merge(list);
+        } else if let Ok(saved) = serde_json::from_str::<SavedCatalog>(text) {
+            self.merge(saved.models);
+            self.merge_providers(saved.providers);
         }
     }
 
@@ -268,6 +224,41 @@ impl Catalog {
         }
     }
 
+    /// Adds providers from the list, keeping the built-in table and trusted addresses only.
+    pub fn merge_providers(&mut self, list: Vec<ProviderEntry>) {
+        let builtin: BTreeSet<String> = builtin_providers().map(|entry| entry.id).collect();
+        let providers = Arc::make_mut(&mut self.providers);
+        for mut entry in list {
+            entry.docs = entry.docs.as_deref().and_then(trusted_address);
+            if builtin.contains(&entry.id) {
+                if let Some(known) = providers.get_mut(&entry.id) {
+                    if entry.docs.is_some() {
+                        known.docs = entry.docs;
+                    }
+                    if known.key_env.is_none() {
+                        known.key_env = entry.key_env.filter(|name| key_variable(&known.id, name));
+                    }
+                }
+                continue;
+            }
+            entry.address = entry.address.as_deref().and_then(trusted_address);
+            entry.key_env = entry.key_env.filter(|name| key_variable(&entry.id, name));
+            providers.insert(entry.id.clone(), entry);
+        }
+    }
+
+    /// Looks up one provider by id.
+    pub fn provider(&self, id: &str) -> Option<&ProviderEntry> {
+        self.providers.get(id)
+    }
+
+    /// The models of one provider, by id.
+    pub fn models_of(&self, provider: &str) -> impl Iterator<Item = &ModelEntry> {
+        // `0` comes right after `/`, so this is every name that starts with the provider and a slash.
+        let names = format!("{provider}/")..format!("{provider}0");
+        self.entries.range(names).map(|(_, entry)| entry)
+    }
+
     /// Looks up one model by `ModelId`.
     pub fn get(&self, model: &ModelId) -> Option<&ModelEntry> {
         self.entries.get(&format!("{}/{}", model.provider, model.id))
@@ -276,7 +267,7 @@ impl Catalog {
     /// What a request to this model has to respect. A model the catalog does not list under its provider is
     /// looked up by name, because the same model is served in many places and under dated names.
     pub fn limits(&self, model: &ModelId) -> Limits {
-        let entry = self.get(model).or_else(|| self.by_name(&model.id));
+        let entry = self.closest(model);
         let by_provider = Limits {
             max_image: max_image(&model.provider),
             refused_images: refused_images(&model.provider),
@@ -288,11 +279,22 @@ impl Catalog {
         Limits {
             thinks: entry.thinks.clone(),
             max_output: entry.max_output,
+            context_window: Some(entry.context_window),
             compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
             // Under one name some places serve the model with images and others without, so only its own entry counts.
             reads_images: self.get(model).and_then(|own| own.reads_images),
             ..by_provider
         }
+    }
+
+    /// Where a conversation with this model is compacted when its replies may be `max_output` tokens long.
+    pub fn compact_at(&self, model: &ModelId, max_output: Option<u64>) -> Option<u64> {
+        let entry = self.closest(model)?;
+        compact_at(entry.context_window, entry.max_input, max_output)
+    }
+
+    fn closest(&self, model: &ModelId) -> Option<&ModelEntry> {
+        self.get(model).or_else(|| self.by_name(&model.id))
     }
 
     fn by_name(&self, id: &str) -> Option<&ModelEntry> {
@@ -306,38 +308,6 @@ impl Catalog {
         };
         let same = self.entries.values().filter(part);
         same.max_by_key(|entry| (short(&entry.id).len(), !entry.thinks.levels.is_empty()))
-    }
-
-    /// Returns the v0.1 model sets (`Best`, `Fast and cheap`, `Local only`).
-    pub fn sets(&self) -> Vec<ModelSet> {
-        let model = |provider: &str, id: &str| {
-            Some(ModelId {
-                provider: provider.to_owned(),
-                id: id.to_owned(),
-            })
-        };
-        let here = self.local_models().filter(|entry| entry.local && entry.supports_tools);
-        let here: Vec<ModelId> = here.map(ModelEntry::model_id).collect();
-        vec![
-            ModelSet {
-                kind: ModelSetKind::Best,
-                label: "Best".to_owned(),
-                primary: model("anthropic", "claude-sonnet-5-5"),
-                allowed: Vec::new(),
-            },
-            ModelSet {
-                kind: ModelSetKind::FastAndCheap,
-                label: "Fast and cheap".to_owned(),
-                primary: model("deepseek", "deepseek-flash"),
-                allowed: Vec::new(),
-            },
-            ModelSet {
-                kind: ModelSetKind::LocalOnly,
-                label: "Local only".to_owned(),
-                primary: here.first().cloned(),
-                allowed: here,
-            },
-        ]
     }
 }
 

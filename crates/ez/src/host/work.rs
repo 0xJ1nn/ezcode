@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::host::live::Live;
-use crate::host::{SharedCatalog, lock};
-use crate::providers::{Configured, Connected, connect, find_key};
+use crate::host::{SharedCatalog, WindowId, lock};
+use crate::provider_key::find_key_with;
+use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
 
 /// How long the keychain may take before the user is told that a turn waits for it.
@@ -19,9 +20,9 @@ const KEYCHAIN_WAIT: Duration = Duration::from_secs(2);
 
 /// What keeps a session busy.
 pub(super) enum Work {
-    Prompt(String),
-    Again,
-    Compact,
+    Prompt { text: String, from: Option<WindowId> },
+    Again { from: Option<WindowId> },
+    Compact { from: Option<WindowId> },
 }
 
 /// What a session works with.
@@ -35,7 +36,10 @@ pub(super) struct Means<'a> {
 
 /// Finds the provider's key, and tells the user what a longer wait is for.
 async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
-    let mut finding = Box::pin(find_key(provider, means.env));
+    let listed = lock(means.catalog)
+        .provider(provider)
+        .and_then(|entry| entry.key_env.clone());
+    let mut finding = Box::pin(find_key_with(provider, means.configured, listed.as_deref(), means.env));
     if let Ok(key) = tokio::time::timeout(KEYCHAIN_WAIT, &mut finding).await {
         return key;
     }
@@ -76,7 +80,7 @@ async fn do_work(
     cancel: CancellationToken,
 ) -> Option<String> {
     match work {
-        Work::Prompt(text) => {
+        Work::Prompt { text, .. } => {
             match named_skill(&text, tools.skills()) {
                 Some(input) => {
                     session
@@ -90,11 +94,11 @@ async fn do_work(
             }
             None
         }
-        Work::Again => {
+        Work::Again { .. } => {
             session.continue_turn(provider, tools, live, cancel).await;
             None
         }
-        Work::Compact => match session.compact(provider, tools, cancel).await {
+        Work::Compact { .. } => match session.compact(provider, tools, cancel).await {
             CompactEnd::Done => None,
             CompactEnd::Nothing => Some("there is nothing to sum up yet".to_owned()),
             CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),

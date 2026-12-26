@@ -5,7 +5,7 @@ use std::fs::Permissions;
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -15,7 +15,7 @@ use crate::support::{Fallible, Home};
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// A terminal with ez in it.
-struct Terminal {
+pub(super) struct Terminal {
     child: Box<dyn Child + Send + Sync>,
     keys: Box<dyn Write + Send>,
     output: Receiver<Vec<u8>>,
@@ -24,7 +24,17 @@ struct Terminal {
 }
 
 impl Terminal {
-    fn open(home: &Home, program: &Path) -> Fallible<Self> {
+    pub(super) fn open(home: &Home, program: &Path) -> Fallible<Self> {
+        Self::open_with(home, program, &[], &[], "scripted")
+    }
+
+    pub(super) fn open_with(
+        home: &Home,
+        program: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+        shows: &str,
+    ) -> Fallible<Self> {
         let size = PtySize {
             rows: 40,
             cols: 120,
@@ -32,8 +42,14 @@ impl Terminal {
         };
         let pair = native_pty_system().openpty(size)?;
         let mut command = CommandBuilder::new(program);
+        for arg in args {
+            command.arg(arg);
+        }
         command.env_clear();
         for (name, value) in home.variables() {
+            command.env(name, value);
+        }
+        for (name, value) in env {
             command.env(name, value);
         }
         command.cwd(home.work());
@@ -56,12 +72,12 @@ impl Terminal {
             _master: pair.master,
         };
         // Keys pressed before ez has the terminal are changed on their way.
-        terminal.shows("scripted")?;
+        terminal.shows(shows)?;
         Ok(terminal)
     }
 
     /// Waits until the screen shows this.
-    fn shows(&mut self, text: &str) -> Fallible {
+    pub(super) fn shows(&mut self, text: &str) -> Fallible {
         let until = Instant::now() + PATIENCE;
         while !self.grid.text().contains(text) {
             let more = self
@@ -73,7 +89,7 @@ impl Terminal {
         Ok(())
     }
 
-    fn send(&mut self, message: &str) -> Fallible {
+    pub(super) fn send(&mut self, message: &str) -> Fallible {
         self.keys.write_all(message.as_bytes())?;
         self.shows(message)?;
         self.keys.write_all(b"\r")?;
@@ -89,10 +105,35 @@ impl Terminal {
     }
 
     /// Closes the terminal with ez still in it.
-    fn close(mut self) -> Fallible {
+    pub(super) fn close(mut self) -> Fallible {
         self.child.kill()?;
         self.child.wait()?;
         Ok(())
+    }
+
+    /// Sends a signal to ez.
+    fn signal(&mut self, name: &str) -> Fallible {
+        let pid = self.child.process_id().ok_or("no pid")?;
+        let status = std::process::Command::new("/bin/kill")
+            .args(["-s", name, &pid.to_string()])
+            .status()?;
+        if !status.success() {
+            return Err(format!("kill -s {name} failed").into());
+        }
+        Ok(())
+    }
+
+    /// Waits for ez to end and returns its status and what the terminal got.
+    fn finish(mut self) -> Fallible<(portable_pty::ExitStatus, Vec<u8>)> {
+        let status = self.child.wait()?;
+        let mut bytes = Vec::new();
+        loop {
+            match self.output.recv_timeout(PATIENCE) {
+                Ok(chunk) => bytes.extend(chunk),
+                Err(RecvTimeoutError::Disconnected) => return Ok((status, bytes)),
+                Err(RecvTimeoutError::Timeout) => return Err("terminal output did not end".into()),
+            }
+        }
     }
 }
 
@@ -157,7 +198,7 @@ fn line(row: &BTreeMap<u16, char>) -> String {
     (1..=120).map(|column| row.get(&column).unwrap_or(&' ')).collect()
 }
 
-fn this() -> &'static Path {
+pub(super) fn this() -> &'static Path {
     Path::new(env!("CARGO_BIN_EXE_ez"))
 }
 
@@ -291,4 +332,24 @@ fn what_was_copied_outlives_the_terminal() -> Fallible {
     let group: u32 = std::fs::read_to_string(&group)?.trim().parse()?;
     assert_ne!(Some(group), terminal.child.process_id());
     terminal.close()
+}
+
+#[test]
+fn signals_restore_the_terminal_and_exit_with_128_plus_their_number() -> Fallible {
+    for (name, code, tag) in [("TERM", 143, "sigterm"), ("HUP", 129, "sighup")] {
+        let home = Home::new(tag)?;
+        let mut terminal = Terminal::open(&home, this())?;
+        terminal.signal(name)?;
+        let (status, output) = terminal.finish()?;
+        assert_eq!(status.signal(), None, "{name}");
+        assert_eq!(status.exit_code(), code, "{name}");
+        let output = String::from_utf8_lossy(&output);
+        for sequence in ["\x1b[?1049l", "\x1b[?2004l", "\x1b[?25h"] {
+            assert!(output.contains(sequence), "{name}: missing {sequence:?} in {output:?}");
+        }
+        if output.contains("\x1b[?1000h") {
+            assert!(output.contains("\x1b[?1000l"), "{name}: mouse capture was left on");
+        }
+    }
+    Ok(())
 }

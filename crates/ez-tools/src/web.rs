@@ -95,7 +95,7 @@ impl Tool for WebTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(WebInput).to_value()
+        crate::tool::input_schema::<WebInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
@@ -148,7 +148,7 @@ impl WebTool {
             .headers()
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .is_some_and(|ct| ct.contains("html"));
+            .is_some_and(|ct| ct.to_ascii_lowercase().contains("html"));
         let (bytes, truncated) = read_capped(response, ctx).await?;
         let text = String::from_utf8_lossy(&bytes);
         let mut rendered = if is_html {
@@ -202,10 +202,11 @@ impl WebTool {
 
 /// The text of the answer to a search. It comes as JSON, or as a stream of events with JSON in their data.
 fn search_answer(body: &str) -> Result<String, String> {
-    let answer = body
-        .lines()
-        .map(|line| line.strip_prefix("data:").unwrap_or(line))
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+    let normalized = body.replace("\r\n", "\n").replace('\r', "\n");
+    let answer = normalized
+        .split("\n\n")
+        .filter_map(event_data)
+        .filter_map(|data| serde_json::from_str::<Value>(&data).ok())
         .find(|message| message.get("result").is_some() || message.get("error").is_some())
         .ok_or("the search service sent no answer")?;
     if let Some(error) = answer.get("error") {
@@ -218,6 +219,21 @@ fn search_answer(body: &str) -> Result<String, String> {
         return Err(format!("search failed: {text}"));
     }
     Ok(text.to_owned())
+}
+
+/// The `data:` lines of one event joined with newlines, or the whole block when it is plain JSON.
+fn event_data(event: &str) -> Option<String> {
+    let mut data = Vec::new();
+    for line in event.lines() {
+        if let Some(value) = line.strip_prefix("data:") {
+            data.push(value.strip_prefix(' ').unwrap_or(value));
+        }
+    }
+    if !data.is_empty() {
+        return Some(data.join("\n"));
+    }
+    let plain = event.trim();
+    (!plain.is_empty()).then(|| plain.to_owned())
 }
 
 /// Follows a redirect inside the site that was asked for. The user said yes to that one only.

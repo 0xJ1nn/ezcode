@@ -5,6 +5,8 @@
 pub enum Tone {
     /// Primary foreground ink.
     Ink,
+    /// Ordinary text, between ink and the muted tone.
+    Text,
     /// Muted foreground ink.
     Dim,
     /// Active accent colour.
@@ -83,7 +85,7 @@ impl Frame {
         out
     }
 
-    /// Renders the frame's tone grid as `A` (accent), `D` (dim), `I` (ink), or space.
+    /// Renders the frame's tone grid as `A` (accent), `D` (dim), `T` (text), `I` (ink), or space.
     pub fn to_tone_text(&self) -> String {
         let mut out = String::new();
         for (index, row) in self.rows.iter().enumerate() {
@@ -96,6 +98,7 @@ impl Frame {
                 } else {
                     match cell.tone {
                         Tone::Ink => 'I',
+                        Tone::Text => 'T',
                         Tone::Dim => 'D',
                         Tone::Accent => 'A',
                     }

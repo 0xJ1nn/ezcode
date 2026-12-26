@@ -98,6 +98,23 @@ fn every_slash_command_appears_in_the_list_and_help_and_runs() {
 }
 
 #[test]
+fn shift_tab_is_shown_only_beside_cycle_mode() {
+    let mut state = new_state(Screen::Palette);
+    let text = render_text(&mut state, 120, 40);
+    let shown: Vec<&str> = text.lines().filter(|line| line.contains("shift+tab")).collect();
+    assert!(matches!(shown[..], [line] if line.contains("cycle mode")), "{text}");
+}
+
+#[test]
+fn help_describes_ctrl_c_accurately() {
+    let mut state = new_state(Screen::Keys);
+    state.tab = 1;
+    let text = render_text(&mut state, 120, 40);
+    assert!(text.contains("clear, stop, or twice to leave"), "{text}");
+    assert!(!text.contains("clear, then stop, then quit"), "{text}");
+}
+
+#[test]
 fn the_list_filters_start_of_name_first_then_name_or_description() {
     assert_eq!(slash_matches("mod")[0].slash, "/models");
     let saved: Vec<&str> = slash_matches("saved").iter().map(|c| c.slash).collect();

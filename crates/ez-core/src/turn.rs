@@ -14,7 +14,7 @@ use crate::compact::CompactEnd;
 use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::gate::ApprovalGate;
-use crate::history::{STOPPED, answer_open_calls};
+use crate::history::{STOPPED, answer_open_calls, open_calls};
 use crate::images::{attached, readable};
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::session::Session;
@@ -22,6 +22,8 @@ use crate::site_desk::SiteDesk;
 
 /// How long to wait before each new try when a provider drops a request before replying.
 const RETRY_WAITS: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(3), Duration::from_secs(8)];
+/// The longest a provider's Retry-After may ask the turn to wait.
+const MOST_RETRY_WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// Where a tool call runs, and what it must keep to.
 #[derive(Debug, Clone)]
@@ -36,6 +38,8 @@ pub struct CallPlace {
     pub fenced: bool,
     /// Where a command in the sandbox asks for a site.
     pub sites: SiteDesk,
+    /// Whether the user started the call, rather than the model.
+    pub from_user: bool,
 }
 
 /// Executes tool calls on behalf of the turn loop.
@@ -78,7 +82,7 @@ impl Session {
         G: ApprovalGate,
     {
         let images = attached(user_text, &self.cwd).await;
-        self.begin_turn(user_text, images);
+        self.begin_turn(user_text, images).await;
         self.continue_turn(provider, tools, gate, cancel).await
     }
 
@@ -95,6 +99,7 @@ impl Session {
         T: ToolExecutor,
         G: ApprovalGate,
     {
+        self.repair_cut_off();
         let mut said: Vec<String> = Vec::new();
         loop {
             // The step begins before the notes are read, so a note that comes in between stops it.
@@ -115,7 +120,11 @@ impl Session {
                     self.close_open_calls();
                     continue;
                 }
-                StreamEnd::Failed { message, retryable } => return self.fail_turn(message, retryable),
+                StreamEnd::Failed {
+                    message,
+                    retryable,
+                    retry_after_ms,
+                } => return self.fail_turn(message, retryable, retry_after_ms),
             }
             if !reply.text.trim().is_empty() {
                 said.push(reply.text.trim().to_owned());
@@ -168,7 +177,12 @@ impl Session {
             };
             let stream = provider.stream(request);
             let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;
-            let StreamEnd::Failed { message, retryable } = &end else {
+            let StreamEnd::Failed {
+                message,
+                retryable,
+                retry_after_ms,
+            } = &end
+            else {
                 return (reply, end);
             };
             if !reply.is_empty() {
@@ -180,9 +194,12 @@ impl Session {
             if !retryable {
                 return (reply, end);
             }
-            let Some((wait, attempt)) = waits.next() else {
+            let Some((&fallback, attempt)) = waits.next() else {
                 return (reply, end);
             };
+            let wait = (*retry_after_ms)
+                .map(|ms| Duration::from_millis(ms).min(MOST_RETRY_WAIT))
+                .unwrap_or(fallback);
             self.emit(Event::SessionRetrying {
                 session_id: self.id.clone(),
                 message: message.clone(),
@@ -191,7 +208,7 @@ impl Session {
             });
             tokio::select! {
                 () = cancel.cancelled() => return (Reply::default(), StreamEnd::Stopped),
-                () = tokio::time::sleep(*wait) => {}
+                () = tokio::time::sleep(wait) => {}
             }
         }
     }
@@ -227,7 +244,23 @@ impl Session {
             rules: self.controls.rules(),
             fenced,
             sites,
+            from_user: false,
         }
+    }
+
+    /// Ends a turn a crash left open: every call without a result gets one, and the turn closes.
+    pub(crate) fn repair_cut_off(&mut self) {
+        if !std::mem::take(&mut self.cut_off) {
+            return;
+        }
+        for call_id in open_calls(&self.record) {
+            self.emit(Event::ToolResultEvent {
+                session_id: self.id.clone(),
+                call_id,
+                result: refused(STOPPED.to_owned()),
+            });
+        }
+        self.emit_status(MemberState::Idle);
     }
 
     /// Gives every call that did not run a result that says so.
@@ -252,11 +285,12 @@ impl Session {
         TurnEnd::Stopped
     }
 
-    fn fail_turn(&mut self, message: String, retryable: bool) -> TurnEnd {
+    fn fail_turn(&mut self, message: String, retryable: bool, retry_after_ms: Option<u64>) -> TurnEnd {
         self.emit(Event::SessionError {
             session_id: self.id.clone(),
             message: message.clone(),
             retryable,
+            retry_after_ms,
         });
         self.emit_status(MemberState::Idle);
         TurnEnd::Failed(message)

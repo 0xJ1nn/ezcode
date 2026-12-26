@@ -7,6 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use thiserror::Error;
 
+#[cfg(target_os = "macos")]
+use crate::keychain_answers::{absent_or_error, quoted};
+#[cfg(target_os = "linux")]
+use crate::keychain_answers::{no_answer, no_secret_tool, store_result};
+
 const SERVICE_NAME: &str = "ezcode";
 
 /// Whether this process has found no keyring. From then on a key in a variable is used without asking first.
@@ -66,24 +71,28 @@ pub struct KeychainStore;
 
 impl KeychainStore {
     /// Returns the conventional environment variable name for a provider's API key.
-    pub fn env_var_for(provider: &str) -> Option<&'static str> {
-        match provider {
-            "anthropic" => Some("ANTHROPIC_API_KEY"),
-            "openai" => Some("OPENAI_API_KEY"),
-            "openrouter" => Some("OPENROUTER_API_KEY"),
-            "google" | "gemini" => Some("GEMINI_API_KEY"),
-            "deepseek" => Some("DEEPSEEK_API_KEY"),
-            "mistral" => Some("MISTRAL_API_KEY"),
-            "zhipu" => Some("ZHIPU_API_KEY"),
-            "moonshot" => Some("MOONSHOT_API_KEY"),
-            "bedrock" => Some("AWS_BEARER_TOKEN_BEDROCK"),
-            _ => None,
-        }
+    pub fn env_var_for(provider: &str) -> Option<String> {
+        crate::env_key::env_var_for(provider)
+    }
+
+    /// The variable a provider's key is read from, which `key_env` in the config can name.
+    pub fn variable(provider: &str, key_env: Option<&str>) -> Option<String> {
+        crate::env_key::variable(provider, key_env)
     }
 
     /// Resolves a provider key from the OS keychain first, falling back to its variable in the environment `env` reads.
     pub fn resolve_provider_key<'a>(&self, provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
-        let variable = Self::key_in_env(provider, env);
+        self.resolve_provider_key_with(provider, None, env)
+    }
+
+    /// Resolves a provider key with an optional configured variable name, keychain first.
+    pub fn resolve_provider_key_with<'a>(
+        &self,
+        provider: &str,
+        key_env: Option<&str>,
+        env: impl Fn(&str) -> Option<&'a str>,
+    ) -> Option<String> {
+        let variable = Self::key_in_env_with(provider, key_env, env);
         // A keyring that is broken can take half a minute to say so, which is too long before every turn.
         if variable.is_some() && NO_KEYRING.load(Ordering::Relaxed) {
             return variable;
@@ -100,14 +109,45 @@ impl KeychainStore {
 
     /// The key in the provider's variable alone, without asking the keychain.
     pub fn key_in_env<'a>(provider: &str, env: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
-        env(Self::env_var_for(provider)?)
-            .filter(|value| !value.trim().is_empty())
-            .map(str::to_owned)
+        Self::key_in_env_with(provider, None, env)
     }
+
+    /// The key in the configured variable, or the provider's variable when none is configured.
+    pub fn key_in_env_with<'a>(
+        provider: &str,
+        key_env: Option<&str>,
+        env: impl Fn(&str) -> Option<&'a str>,
+    ) -> Option<String> {
+        crate::env_key::key_in_env_with(provider, key_env, env)
+    }
+}
+
+/// The keychain account for a provider; the Responses alias shares OpenAI's key.
+fn key_account(provider: &str) -> &str {
+    match provider {
+        "openai-responses" => "openai",
+        other => other,
+    }
+}
+
+/// Refuses account names that a command-line tool could read as an option.
+fn check_account(account: &str) -> Result<(), SecretError> {
+    if account.starts_with('-') {
+        return Err(SecretError::Backend {
+            account: account.to_owned(),
+            message: "an account name cannot start with `-`".to_owned(),
+        });
+    }
+    Ok(())
 }
 
 impl SecretStore for KeychainStore {
     fn get(&self, account: &str) -> Result<Option<String>, SecretError> {
+        let account = key_account(account);
+        // No key can have been saved under such a name, and the keychain itself is fine.
+        if check_account(account).is_err() {
+            return Ok(None);
+        }
         #[cfg(target_os = "macos")]
         {
             let output = Command::new("/usr/bin/security")
@@ -118,7 +158,7 @@ impl SecretStore for KeychainStore {
                     message: error.to_string(),
                 })?;
             if !output.status.success() {
-                return Ok(None);
+                return absent_or_error(account, output.status.code(), &output.stderr).map(|()| None);
             }
             let value = String::from_utf8_lossy(&output.stdout).trim_end().to_owned();
             Ok(Some(value).filter(|v| !v.is_empty()))
@@ -143,6 +183,8 @@ impl SecretStore for KeychainStore {
     }
 
     fn set(&self, account: &str, secret: &str) -> Result<(), SecretError> {
+        let account = key_account(account);
+        check_account(account)?;
         #[cfg(target_os = "macos")]
         {
             use std::io::Write;
@@ -188,20 +230,15 @@ impl SecretStore for KeychainStore {
                 .stdin(std::process::Stdio::piped())
                 // What it prints would land on the screen ez draws.
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
                 .spawn()
                 .map_err(|error| no_secret_tool(account, &error))?;
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(secret.as_bytes());
-            }
-            let status = child.wait().map_err(|error| SecretError::Backend {
+            let written = child.stdin.take().map(|mut stdin| stdin.write_all(secret.as_bytes()));
+            let output = child.wait_with_output().map_err(|error| SecretError::Backend {
                 account: account.to_owned(),
                 message: error.to_string(),
             })?;
-            if !status.success() {
-                return Err(no_keyring(account));
-            }
-            Ok(())
+            store_result(account, written.unwrap_or(Ok(())), &output)
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
@@ -214,22 +251,35 @@ impl SecretStore for KeychainStore {
     }
 
     fn delete(&self, account: &str) -> Result<(), SecretError> {
+        let account = key_account(account);
+        check_account(account)?;
         #[cfg(target_os = "macos")]
         {
-            let _ = Command::new("/usr/bin/security")
+            let output = Command::new("/usr/bin/security")
                 .args(["delete-generic-password", "-s", SERVICE_NAME, "-a", account])
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+                .stderr(std::process::Stdio::piped())
+                .output()
+                .map_err(|error| SecretError::Backend {
+                    account: account.to_owned(),
+                    message: error.to_string(),
+                })?;
+            if !output.status.success() {
+                return absent_or_error(account, output.status.code(), &output.stderr);
+            }
             Ok(())
         }
         #[cfg(target_os = "linux")]
         {
-            let _ = Command::new("secret-tool")
+            let output = Command::new("secret-tool")
                 .args(["clear", "service", SERVICE_NAME, "account", account])
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+                .stderr(std::process::Stdio::piped())
+                .output()
+                .map_err(|error| no_secret_tool(account, &error))?;
+            if !output.status.success() {
+                return no_answer(account, &output.stderr).map(|_| ());
+            }
             Ok(())
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -240,91 +290,16 @@ impl SecretStore for KeychainStore {
     }
 }
 
-/// Says what to do when the program that talks to the keyring cannot be started.
-#[cfg(any(target_os = "linux", test))]
-fn no_secret_tool(account: &str, error: &std::io::Error) -> SecretError {
-    let message = if error.kind() == std::io::ErrorKind::NotFound {
-        let package = "libsecret-tools, or libsecret on Fedora and Arch";
-        format!("secret-tool is missing: install {package}{}", or_a_variable(account))
-    } else {
-        error.to_string()
-    };
-    SecretError::Backend {
-        account: account.to_owned(),
-        message,
-    }
-}
-
-/// What a failed lookup means. `secret-tool` ends the same way for a key that is not there and for a
-/// keyring that is not there, and only explains the second.
-#[cfg(any(target_os = "linux", test))]
-fn no_answer(account: &str, explained: &[u8]) -> Result<Option<String>, SecretError> {
-    if explained.trim_ascii().is_empty() {
-        Ok(None)
-    } else {
-        Err(no_keyring(account))
-    }
-}
-
-#[cfg(any(target_os = "linux", test))]
-fn no_keyring(account: &str) -> SecretError {
-    SecretError::Backend {
-        account: account.to_owned(),
-        message: format!("no keyring is running here{}", or_a_variable(account)),
-    }
-}
-
-/// The way without a keyring, for a provider whose key can come from the environment.
-#[cfg(any(target_os = "linux", test))]
-fn or_a_variable(account: &str) -> String {
-    KeychainStore::env_var_for(account).map_or_else(String::new, |name| format!("; or set {name} in your shell"))
-}
-
-/// One word for the `security` tool, whatever is in it.
-#[cfg(target_os = "macos")]
-fn quoted(word: &str) -> String {
-    format!("\"{}\"", word.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-#[cfg(all(test, target_os = "macos"))]
-mod tests {
-    use super::quoted;
-
-    #[test]
-    fn a_key_cannot_end_its_quotes() {
-        assert_eq!(quoted("sk-1"), "\"sk-1\"");
-        assert_eq!(quoted(r#"a"b\c"#), r#""a\"b\\c""#);
-    }
-}
-
 #[cfg(test)]
-mod keyring_tests {
-    use std::io::{Error, ErrorKind};
-
-    use super::{no_answer, no_secret_tool};
+mod tests {
+    use super::{KeychainStore, SecretError, SecretStore, check_account};
 
     #[test]
-    fn a_missing_keyring_program_says_what_to_do() {
-        let missing = Error::from(ErrorKind::NotFound);
-        let told = no_secret_tool("anthropic", &missing).to_string();
-        assert!(
-            told.contains("install libsecret-tools") && told.contains("ANTHROPIC_API_KEY"),
-            "{told}"
-        );
-        assert!(!no_secret_tool("acme", &missing).to_string().contains("or set"));
-    }
-
-    #[test]
-    fn a_missing_keyring_is_not_a_missing_key() {
-        assert!(matches!(no_answer("mistral", b""), Ok(None)));
-        let told = no_answer(
-            "mistral",
-            b"secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY\n",
-        );
-        let told = told.err().map(|error| error.to_string()).unwrap_or_default();
-        assert!(
-            told.contains("no keyring is running") && told.contains("MISTRAL_API_KEY"),
-            "{told}"
-        );
+    fn an_account_that_starts_with_a_dash_never_reaches_the_keychain() {
+        assert!(matches!(KeychainStore.get("-provider"), Ok(None)));
+        let refused = KeychainStore.set("-provider", "a-key");
+        assert!(matches!(refused, Err(SecretError::Backend { .. })));
+        assert!(check_account("-provider").is_err());
+        assert!(check_account("provider").is_ok());
     }
 }

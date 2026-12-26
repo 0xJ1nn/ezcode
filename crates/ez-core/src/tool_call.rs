@@ -7,9 +7,10 @@ use ez_protocol::{MemberState, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
+use crate::checkpoint::normal_key;
 use crate::gate::{ApprovalGate, ApprovalReply};
 use crate::history::STOPPED;
-use crate::permissions::{CallCheck, Decision, check_permission, check_site};
+use crate::permissions::{CallCheck, Decision, check_permission, check_site, real_path_of};
 use crate::question::Question;
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
@@ -45,11 +46,19 @@ impl Session {
             Verdict::Run { fenced } => fenced,
             Verdict::Refused(why) => return refused(why),
         };
-        let tracked = tracked_file(&self.cwd, &call.name, &call.input);
-        if let Some(path) = &tracked {
-            self.checkpoints.record_before(path);
-        }
-        let edit = tracked.as_deref().map(|path| self.neighbours.edit(path));
+        let (tracked, edit) = if matches!(call.name.as_str(), "edit" | "write") {
+            let (checkpoints, neighbours) = (self.checkpoints.clone(), self.neighbours.clone());
+            let (cwd, input) = (self.cwd.clone(), call.input.clone());
+            let before = tokio::task::spawn_blocking(move || {
+                let tracked = tracked_file(&cwd, &input)?;
+                let path = normal_key(&tracked);
+                checkpoints.record_before(&path);
+                Some((tracked, neighbours.edit(&path)))
+            });
+            before.await.ok().flatten().unzip()
+        } else {
+            (None, None)
+        };
         let name = call.name;
         let command_run = if name == "shell" {
             self.begin_command().await
@@ -70,12 +79,12 @@ impl Session {
             }
         };
         drop(running);
-        drop(edit);
+        let _ = tokio::task::spawn_blocking(move || drop(edit)).await;
         self.note_changes(command_run).await;
-        self.read_a_page |= name == "web" && matches!(result, ToolResult::Ok { .. });
+        self.read_a_page |= name == "web";
         if let Some(path) = &tracked {
-            self.checkpoints.record_after(path);
-            self.emit_files();
+            self.checkpoints.record_after_async(path.clone()).await;
+            self.emit_files().await;
         }
         result
     }
@@ -149,13 +158,18 @@ impl Session {
         gate: &G,
         cancel: &CancellationToken,
     ) -> Option<Verdict> {
-        self.emit_status(MemberState::NeedsYou);
+        let asks = gate.asks_user();
+        if asks {
+            self.emit_status(MemberState::NeedsYou);
+        }
         let reply = tokio::select! {
             biased;
             () = cancel.cancelled() => return Some(Verdict::Refused(STOPPED.to_owned())),
             reply = gate.approve(question) => reply,
         };
-        self.emit_status(MemberState::Tool);
+        if asks {
+            self.emit_status(MemberState::Tool);
+        }
         Some(match reply {
             ApprovalReply::Recheck => return None,
             ApprovalReply::AllowOnce => Verdict::Run { fenced: false },
@@ -163,18 +177,32 @@ impl Session {
                 self.controls.always_allow(question);
                 Verdict::Run { fenced: false }
             }
-            ApprovalReply::AllowAlways | ApprovalReply::Deny => {
-                Verdict::Refused(format!("the user said no to {}", question.target))
-            }
+            ApprovalReply::AllowAlways | ApprovalReply::Deny => Verdict::Refused(gate.denial(&question.target)),
             ApprovalReply::Reply(text) => Verdict::Refused(format!("not run; the user said: {text}")),
         })
     }
 }
 
-fn tracked_file(cwd: &Path, name: &str, input: &Value) -> Option<PathBuf> {
-    if !matches!(name, "edit" | "write") {
-        return None;
-    }
+fn tracked_file(cwd: &Path, input: &Value) -> Option<PathBuf> {
     let rel = input.get("path").and_then(Value::as_str)?;
-    Some(cwd.join(rel))
+    let root = cwd.canonicalize().ok()?;
+    // Without `..`, which could lead out again behind a folder that does not exist.
+    let resolved = normal_key(&real_path_of(cwd, rel)?);
+    resolved.starts_with(&root).then_some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use super::tracked_file;
+
+    #[test]
+    fn a_path_that_leads_out_behind_a_missing_folder_is_not_tracked() {
+        let cwd = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(tracked_file(cwd, &json!({ "path": "missing/new.txt" })).is_some());
+        assert_eq!(tracked_file(cwd, &json!({ "path": "missing/../../Cargo.toml" })), None);
+    }
 }

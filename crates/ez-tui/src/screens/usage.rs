@@ -8,19 +8,20 @@ use crate::kit::{
     Pane, Tile, columns, facts, fmt_duration, fmt_percent, fmt_short, put_center, put_gauge, put_right, put_segs,
     put_str, spread, wrap_text,
 };
+use crate::prompt::wrap::cells;
 use crate::screens::header::{draw_header, draw_keys};
 use crate::store::{AppState, TranscriptItem};
 use crate::theme::{Hue, Palette};
 
 /// One finished turn.
-struct Turn {
-    usage: TokenUsage,
-    cost_micros: u64,
-    ms: u64,
+pub(super) struct Turn {
+    pub(super) usage: TokenUsage,
+    pub(super) cost_micros: u64,
+    pub(super) ms: u64,
 }
 
 impl Turn {
-    fn tokens(&self) -> u64 {
+    pub(super) fn tokens(&self) -> u64 {
         self.usage.input_tokens + self.usage.output_tokens + self.usage.cache_read_tokens
     }
 }
@@ -33,6 +34,7 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
     let usage = state.view.usage;
     let total = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens;
     if total == 0 {
+        state.page_scroll = 0;
         Pane::new(Hue::Ok, &[("usage", pal.ink_bold())]).draw(buf, page, pal);
         let y = page.y + page.height / 2;
         put_center(buf, page.x, page.width, y - 1, &[("No usage yet.", pal.ink())]);
@@ -41,8 +43,13 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         return;
     }
     let turns = turns(state);
-    let narrow = area.width < 100;
-    let tiles_h = if narrow || page.height < 24 { 5 } else { 8 };
+    let roomy = area.width >= 100 && page.height >= 30;
+    if !roomy {
+        super::usage_compact::draw(buf, page, state, &turns, pal);
+        return;
+    }
+    state.page_scroll = 0;
+    let tiles_h = 8;
     draw_tiles(
         buf,
         Rect {
@@ -54,10 +61,6 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         pal,
     );
     let rest = Rect::new(page.x, page.y + tiles_h, page.width, page.height - tiles_h);
-    if narrow {
-        draw_kinds(buf, rest, usage, pal);
-        return;
-    }
     let left = Rect {
         width: page.width * 11 / 20,
         ..rest
@@ -68,7 +71,7 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
         height: 13.min(left.height),
         ..left
     };
-    draw_turns(buf, graph, &turns, pal);
+    draw_turns(buf, graph, &turns, state.view.is_busy() || state.view.turn_active, pal);
     let list = Rect::new(left.x, graph.bottom(), left.width, left.bottom() - graph.bottom());
     if list.height > 4 {
         draw_list(buf, list, &turns, pal);
@@ -84,7 +87,7 @@ pub fn draw_usage(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palet
     }
 }
 
-fn turns(state: &AppState) -> Vec<Turn> {
+pub(super) fn turns(state: &AppState) -> Vec<Turn> {
     let turn = |item: &TranscriptItem| match item {
         TranscriptItem::TurnEnd {
             duration_ms,
@@ -109,7 +112,16 @@ fn parts(turns: &[Turn], value: impl Fn(&Turn) -> f64) -> Vec<f32> {
     values.into_iter().map(share).collect()
 }
 
-fn draw_tiles(buf: &mut Buffer, area: Rect, state: &AppState, turns: &[Turn], pal: Palette) {
+struct TileData {
+    title: &'static str,
+    value: String,
+    unit: String,
+    hue: Hue,
+    top: Hue,
+    parts: Vec<f32>,
+}
+
+fn tile_data(state: &AppState, turns: &[Turn]) -> [TileData; 4] {
     let usage = state.view.usage;
     let total = usage.input_tokens + usage.output_tokens + usage.cache_read_tokens;
     let spent = state
@@ -128,63 +140,81 @@ fn draw_tiles(buf: &mut Buffer, area: Rect, state: &AppState, turns: &[Turn], pa
         let read = turn.usage.input_tokens + turn.usage.cache_read_tokens;
         turn.usage.cache_read_tokens as f64 / read.max(1) as f64
     };
-    let (total, cached, time) = (
-        fmt_short(total),
-        format!("{cached}%"),
-        fmt_duration(turns.iter().map(|turn| turn.ms).sum()),
-    );
-    let tiles = [
-        (
-            "spent",
-            spent.as_str(),
-            spent_unit,
-            Hue::Ok,
-            Hue::Cyan,
-            parts(turns, |turn| turn.cost_micros as f64),
-        ),
-        (
-            "tokens",
-            total.as_str(),
-            flow.as_str(),
-            Hue::Acc,
-            Hue::Cyan,
-            parts(turns, |turn| turn.tokens() as f64),
-        ),
-        (
-            "cache",
-            cached.as_str(),
-            "read from the cache",
-            Hue::Vio,
-            Hue::Acc,
-            parts(turns, cached_share),
-        ),
-        (
-            "time",
-            time.as_str(),
-            "in finished turns",
-            Hue::Rose,
-            Hue::Vio,
-            parts(turns, |turn| turn.ms as f64),
-        ),
-    ];
-    let shown = if area.width < 100 { 2 } else { 4 };
-    let width = area.width / shown;
-    for ((title, value, unit, hue, top, parts), index) in tiles.iter().zip(0..shown) {
-        let x = area.x + index * width;
-        let width = if index == shown - 1 { area.right() - x } else { width };
-        let tile = Tile {
-            title,
-            value,
-            unit,
-            hue: *hue,
-            top: *top,
-            parts,
-        };
-        tile.draw(buf, Rect::new(x, area.y, width, area.height), pal);
+    [
+        TileData {
+            title: "spent",
+            value: spent,
+            unit: spent_unit.to_owned(),
+            hue: Hue::Ok,
+            top: Hue::Cyan,
+            parts: parts(turns, |turn| turn.cost_micros as f64),
+        },
+        TileData {
+            title: "tokens",
+            value: fmt_short(total),
+            unit: flow,
+            hue: Hue::Acc,
+            top: Hue::Cyan,
+            parts: parts(turns, |turn| turn.tokens() as f64),
+        },
+        TileData {
+            title: "cache",
+            value: format!("{cached}%"),
+            unit: "read from the cache".to_owned(),
+            hue: Hue::Vio,
+            top: Hue::Acc,
+            parts: parts(turns, cached_share),
+        },
+        TileData {
+            title: "time",
+            value: fmt_duration(turns.iter().map(|turn| turn.ms).sum()),
+            unit: "in finished turns".to_owned(),
+            hue: Hue::Rose,
+            top: Hue::Vio,
+            parts: parts(turns, |turn| turn.ms as f64),
+        },
+    ]
+}
+
+fn draw_tile(buf: &mut Buffer, area: Rect, data: &TileData, pal: Palette) {
+    Tile {
+        title: data.title,
+        value: &data.value,
+        unit: &data.unit,
+        hue: data.hue,
+        top: data.top,
+        parts: &data.parts,
+    }
+    .draw(buf, area, pal);
+}
+
+fn draw_tiles(buf: &mut Buffer, area: Rect, state: &AppState, turns: &[Turn], pal: Palette) {
+    let data = tile_data(state, turns);
+    let width = area.width / 4;
+    for (index, tile) in data.iter().enumerate() {
+        let x = area.x + index as u16 * width;
+        let width = if index == 3 { area.right() - x } else { width };
+        draw_tile(buf, Rect::new(x, area.y, width, area.height), tile, pal);
     }
 }
 
-fn draw_turns(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
+/// All four tiles in a two by two grid for narrow windows.
+pub(super) fn draw_tile_grid(buf: &mut Buffer, area: Rect, state: &AppState, turns: &[Turn], pal: Palette) {
+    let data = tile_data(state, turns);
+    let cell_w = area.width / 2;
+    let cell_h = area.height / 2;
+    for (index, tile) in data.iter().enumerate() {
+        let column = index % 2;
+        let row = index / 2;
+        let x = area.x + column as u16 * cell_w;
+        let width = if column == 1 { area.right() - x } else { cell_w };
+        let y = area.y + row as u16 * cell_h;
+        let height = if row == 1 { area.bottom() - y } else { cell_h };
+        draw_tile(buf, Rect::new(x, y, width, height), tile, pal);
+    }
+}
+
+pub(super) fn draw_turns(buf: &mut Buffer, area: Rect, turns: &[Turn], running: bool, pal: Palette) {
     let title = [("tokens by turn", pal.ink_bold())];
     let most = turns.iter().map(Turn::tokens).max().unwrap_or(0);
     let peak = format!("{} at most", fmt_short(most));
@@ -195,7 +225,11 @@ fn draw_turns(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
     }
     if turns.is_empty() {
         let y = inner.y + inner.height / 2;
-        let hint = "The first turn is still running.";
+        let hint = if running {
+            "The first turn is still running."
+        } else {
+            "No finished turns yet."
+        };
         put_center(buf, inner.x, inner.width, y, &[(hint, pal.dim())]);
         return;
     }
@@ -213,7 +247,7 @@ fn draw_turns(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
         .iter()
         .rposition(|value| *value > 0.0)
         .map_or(0, |at| at as u16 + 1);
-    let end = place.x + used.max(first.chars().count() as u16 + last.chars().count() as u16 + 3);
+    let end = place.x + used.max(cells(&first) as u16 + cells(&last) as u16 + 3);
     put_right(
         buf,
         end.min(place.right()),
@@ -223,7 +257,7 @@ fn draw_turns(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
 }
 
 /// The turns in numbers, the last one first.
-fn draw_list(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
+pub(super) fn draw_list(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
     let title = [("turn by turn", pal.ink_bold())];
     let right = [("tokens   cached     time    cost", pal.dim())];
     let inner = Pane::new(Hue::Vio, &title).right(&right).draw(buf, area, pal);
@@ -252,7 +286,7 @@ fn draw_list(buf: &mut Buffer, area: Rect, turns: &[Turn], pal: Palette) {
 }
 
 /// What kind of tokens they were. The kinds have different prices.
-fn draw_kinds(buf: &mut Buffer, area: Rect, usage: TokenUsage, pal: Palette) {
+pub(super) fn draw_kinds(buf: &mut Buffer, area: Rect, usage: TokenUsage, pal: Palette) {
     let inner = Pane::new(Hue::Ok, &[("what they were", pal.ink_bold())]).draw(buf, area, pal);
     let total = (usage.input_tokens + usage.output_tokens + usage.cache_read_tokens).max(1);
     let kinds = [
@@ -296,7 +330,7 @@ fn draw_kinds(buf: &mut Buffer, area: Rect, usage: TokenUsage, pal: Palette) {
     }
 }
 
-fn draw_model(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
+pub(super) fn draw_model(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
     let inner = Pane::new(Hue::Cyan, &[("prices", pal.ink_bold())]).draw(buf, area, pal);
     let model = &state.view.model;
     let entry = state.catalog.get(model);

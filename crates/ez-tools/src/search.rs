@@ -50,7 +50,7 @@ impl Tool for SearchTool {
     }
 
     fn input_schema(&self) -> Value {
-        schemars::schema_for!(SearchInput).to_value()
+        crate::tool::input_schema::<SearchInput>()
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
@@ -70,6 +70,12 @@ async fn search(input: Value, ctx: &Context) -> Result<String, String> {
         Some(path) => project::existing(ctx, path).await?,
         None => root.clone(),
     };
+    if tokio::fs::metadata(&base).await.is_ok_and(|meta| meta.is_file()) {
+        let relative = base.strip_prefix(&root).unwrap_or(&base).to_string_lossy();
+        if ctx.closed.contains(&relative) {
+            return Ok("no matches".to_owned());
+        }
+    }
     let wanted = match &pattern {
         Some(pattern) => Wanted::Matches(
             RegexMatcher::new(pattern).map_err(|error| format!("the pattern {pattern} does not parse: {error}"))?,

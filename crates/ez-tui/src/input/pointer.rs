@@ -19,47 +19,69 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
     if !state.mouse_enabled {
         return;
     }
+    let transcript =
+        state.screen == Screen::Session && (!state.view.transcript.is_empty() || state.view.pending_approval.is_some());
     match mouse.kind {
         MouseEventKind::ScrollUp if state.screen == Screen::Diff => scroll(state, -3),
         MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
-        MouseEventKind::ScrollUp => state.view.scroll = state.view.scroll.saturating_add(3),
-        MouseEventKind::ScrollDown => state.view.scroll = state.view.scroll.saturating_sub(3),
+        MouseEventKind::ScrollUp if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_sub(3),
+        MouseEventKind::ScrollDown if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_add(3),
+        MouseEventKind::ScrollUp if transcript => {
+            state.view.scroll = state.view.scroll.saturating_add(3);
+        }
+        MouseEventKind::ScrollDown if transcript => {
+            state.view.scroll = state.view.scroll.saturating_sub(3);
+        }
         MouseEventKind::Down(_) => {
-            let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
-            let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
-            if !target.as_ref().is_some_and(in_menu) {
-                state.mode_menu = None;
+            handle_click(state, mouse);
+            // A click can leave the form at any time, and what was typed in it is a secret.
+            if state.screen != Screen::Login && state.screen != Screen::Onboarding {
+                state.close_login();
+                state.key_awaited = false;
             }
-            let Some(target) = target else {
-                return;
-            };
-            if let Some(name) = target.strip_prefix("slash:") {
-                state.choose(name, find_slash(name).map(|spec| spec.id));
-                return;
-            }
-            if let Some(rest) = target.strip_prefix("prompt:paste:") {
-                if let Ok(code) = rest.parse::<u32>()
-                    && let Some(token) = char::from_u32(code)
-                {
-                    state.open_paste(token);
-                }
-                return;
-            }
-            if let Some(rest) = target.strip_prefix("help:tab:") {
-                if let Ok(tab) = rest.parse::<usize>() {
-                    state.tab = tab % 2;
-                    state.query.clear();
-                }
-                return;
-            }
-            if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
-                state.run_command(spec.id);
-                return;
-            }
-            handle_custom_mouse(state, &target);
         }
         _ => {}
     }
+}
+
+fn handle_click(state: &mut AppState, mouse: MouseEvent) {
+    let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
+    let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
+    if !target.as_ref().is_some_and(in_menu) {
+        state.mode_menu = None;
+    }
+    let Some(target) = target else {
+        return;
+    };
+    if let Some(name) = target.strip_prefix("slash:") {
+        state.choose(name, find_slash(name).map(|spec| spec.id));
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("prompt:paste:") {
+        if let Ok(code) = rest.parse::<u32>()
+            && let Some(token) = char::from_u32(code)
+        {
+            state.open_paste(token);
+        }
+        return;
+    }
+    if let Some(rest) = target.strip_prefix("help:tab:") {
+        if let Ok(tab) = rest.parse::<usize>() {
+            state.tab = tab % 2;
+            state.query.clear();
+            state.page_scroll = 0;
+        }
+        return;
+    }
+    if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
+        state.run_command(spec.id);
+        return;
+    }
+    handle_custom_mouse(state, &target);
+}
+
+fn scrolls_page(state: &AppState) -> bool {
+    matches!(state.screen, Screen::Keys | Screen::Usage | Screen::Doctor)
 }
 
 fn handle_custom_mouse(state: &mut AppState, target: &str) {
@@ -135,7 +157,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     }
     if let Some(index) = target.strip_prefix("login:row:").and_then(|index| index.parse().ok()) {
         state.selected = index;
-        state.login_editing = false;
+        state.close_login();
         return;
     }
     if let Some(index) = target.strip_prefix("setup:").and_then(|index| index.parse().ok()) {
@@ -159,7 +181,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     if let Some(rest) = target.strip_prefix("tab:") {
         if let Ok(index) = rest.parse::<usize>() {
             state.show_tab(index);
-            state.screen = Screen::Session;
+            state.open_screen(Screen::Session);
         }
         return;
     }
@@ -209,12 +231,16 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         if let Some(index) = waiting {
             state.show_tab(index);
         }
-        state.screen = Screen::Session;
+        state.open_screen(Screen::Session);
         return;
     }
     match target {
-        "key:latest" => state.view.scroll = 0,
-        "key:back" => state.screen = Screen::Session,
+        // The error in the header leads here from every screen.
+        "key:latest" => {
+            state.open_screen(Screen::Session);
+            state.view.scroll = 0;
+        }
+        "key:back" => handle_escape(state),
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" | "key:start" => handle_enter(state, Send::by_choice(state.while_working)[0]),
         "key:setup" => state.open_setup(),
@@ -255,7 +281,7 @@ fn handle_queue(state: &mut AppState, target: &str) {
     match action {
         "steer" => state.push_queued(index, Send::Steer),
         "now" => state.push_queued(index, Send::SteerNow),
-        "edit" => state.edit_queued(index),
+        "edit" => drop(state.edit_queued(index)),
         "drop" => drop(state.unqueue(index)),
         _ => {}
     }
@@ -320,23 +346,16 @@ fn handle_turn(state: &mut AppState, action: &str) {
     }
 }
 
-/// A click in the model picker: a tab, a row, or the button.
+/// A click in the model picker: a row, or the button.
 fn handle_models(state: &mut AppState, target: &str) {
-    match target.split_once(':') {
-        Some(("tab", index)) => {
-            state.tab = index.parse().unwrap_or(0);
-            state.selected = 0;
-            state.query.clear();
+    if let Some(index) = target.strip_prefix("row:").and_then(|index| index.parse().ok()) {
+        // The first click picks the row, the next one uses it.
+        if state.selected == index {
+            activate_model_selection(state);
+        } else {
+            state.selected = index;
         }
-        Some(("row", index)) => {
-            let index = index.parse().unwrap_or(0);
-            // The first click picks the row, the next one uses it.
-            if state.selected == index {
-                activate_model_selection(state);
-            } else {
-                state.selected = index;
-            }
-        }
-        _ => activate_model_selection(state),
+    } else {
+        activate_model_selection(state);
     }
 }

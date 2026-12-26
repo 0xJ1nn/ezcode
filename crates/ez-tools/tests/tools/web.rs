@@ -3,7 +3,7 @@
 use crate::support::{TempDir, assert_error, context, output};
 use ez_protocol::ToolResult;
 use ez_tools::{Tool, WebTool};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
@@ -43,6 +43,20 @@ async fn fetch_converts_html_to_markdown() {
 }
 
 #[tokio::test]
+async fn fetch_converts_html_with_an_uppercase_content_type() {
+    let base = serve_once(
+        "text/HTML; charset=utf-8",
+        "200 OK",
+        "<html><body><h1>Caps</h1></body></html>",
+    );
+    let dir = TempDir::new("web-fetch-caps");
+    let result = WebTool::new()
+        .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
+        .await;
+    assert_eq!(output(&result), "# Caps");
+}
+
+#[tokio::test]
 async fn fetch_refuses_non_http_schemes_and_reports_http_errors() {
     let dir = TempDir::new("web-errors");
     let bad = WebTool::new()
@@ -79,6 +93,25 @@ async fn search_returns_what_the_service_found() {
 }
 
 #[tokio::test]
+async fn search_joins_the_data_lines_of_one_sse_event() {
+    let events = concat!(
+        "event: message\ndata: {\"method\":\"notifications/progress\",\ndata: \"progress\":1}\n\n",
+        "event: message\ndata: {\"id\":1,\ndata: \"result\":{\"content\":[{\"type\":\"text\",\ndata: \"text\":\"Split over lines\"}]}}\n\n",
+    );
+    assert_eq!(
+        output(&search("text/event-stream", "200 OK", events).await),
+        "Split over lines"
+    );
+
+    let crlf = events.replace('\n', "\r\n");
+    let boxed: &'static str = Box::leak(crlf.into_boxed_str());
+    assert_eq!(
+        output(&search("text/event-stream", "200 OK", boxed).await),
+        "Split over lines"
+    );
+}
+
+#[tokio::test]
 async fn a_search_that_fails_says_why() {
     let limit = search("application/json", "429 Too Many Requests", "{}").await;
     assert_error(&limit, "allows no more free searches for now");
@@ -99,7 +132,13 @@ async fn a_search_that_fails_says_why() {
 #[test]
 fn the_schema_describes_the_action_variants() {
     let schema = WebTool::new().input_schema();
-    assert!(matches!(schema.get("oneOf"), Some(Value::Array(_))), "{schema}");
+    assert_eq!(schema["type"], "object", "{schema}");
+    assert!(schema.get("oneOf").is_none(), "{schema}");
+    assert_eq!(
+        schema["properties"]["action"]["enum"],
+        json!(["fetch", "search"]),
+        "{schema}"
+    );
 }
 
 #[tokio::test]

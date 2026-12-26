@@ -3,16 +3,25 @@
 use std::future::poll_fn;
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use ez_protocol::{Event, ModelId};
 use futures_core::Stream;
 use tokio::sync::mpsc;
+use tokio::time::{Instant, timeout_at};
 
+use crate::http::describe;
 use crate::refusal::refusal;
 use crate::reply::ReplyDecoder;
 
 /// How many events wait for a slow reader before the provider has to.
 const WAITING: usize = 64;
+
+/// How long a reply may take to begin. A local model on a slow computer reads a long prompt for many minutes.
+const BEGINNING: Duration = Duration::from_secs(30 * 60);
+
+/// How long a provider may send nothing once its reply has begun.
+const SILENCE: Duration = Duration::from_secs(5 * 60);
 
 /// Sends `request` and decodes what comes back, on a task of its own. Dropping the stream ends it.
 pub(crate) fn reply_stream<D>(
@@ -38,32 +47,52 @@ async fn run<D: ReplyDecoder>(
     mut decoder: D,
     sender: mpsc::Sender<Event>,
 ) {
-    let unread = |error: reqwest::Error| format!("{provider} could not be read: {error}");
-    let mut response = match while_read(&sender, request.send()).await {
+    let unread = |error: reqwest::Error| format!("{provider} could not be read: {}", describe(&error));
+    let silent = |limit: Duration| format!("{provider} sent nothing for {} minutes", limit.as_secs() / 60);
+    let mut limit = BEGINNING;
+    let mut until = Instant::now() + limit;
+    let mut response = match while_read(&sender, timeout_at(until, request.send())).await {
         None => return,
-        Some(Ok(response)) => response,
-        Some(Err(error)) => {
+        Some(Ok(Ok(response))) => response,
+        Some(Ok(Err(error))) => {
             decoder.reply().fail(unread(error), true);
             send_ready(&sender, &mut decoder).await;
             return;
         }
+        Some(Err(_)) => {
+            decoder.reply().fail(silent(limit), true);
+            send_ready(&sender, &mut decoder).await;
+            return;
+        }
     };
-    if let Some(refusal) = refusal(&provider, &key, &mut response).await {
-        decoder.reply().fail(refusal.message, refusal.retryable);
+    let read_refusal = while_read(&sender, refusal(&provider, &key, &mut response)).await;
+    if let Some(refusal) = match read_refusal {
+        None => return,
+        Some(refusal) => refusal,
+    } {
+        decoder
+            .reply()
+            .fail_with(refusal.message, refusal.retryable, refusal.retry_after);
         send_ready(&sender, &mut decoder).await;
         return;
     }
     let mut body = std::pin::pin!(response.bytes_stream());
     loop {
-        match while_read(&sender, poll_fn(|cx| body.as_mut().poll_next(cx))).await {
+        let next = while_read(&sender, timeout_at(until, poll_fn(|cx| body.as_mut().poll_next(cx)))).await;
+        match next {
             None => return,
-            Some(Some(Ok(bytes))) => decoder.push(&bytes),
-            Some(Some(Err(error))) => decoder.reply().fail(unread(error), true),
-            Some(None) => decoder.finish(),
+            Some(Err(_)) => decoder.reply().fail(silent(limit), true),
+            Some(Ok(Some(Ok(bytes)))) => {
+                limit = SILENCE;
+                decoder.push(&bytes);
+            }
+            Some(Ok(Some(Err(error)))) => decoder.reply().fail(unread(error), true),
+            Some(Ok(None)) => decoder.finish(),
         }
         if !send_ready(&sender, &mut decoder).await || decoder.reply().finished() {
             return;
         }
+        until = Instant::now() + limit;
     }
 }
 

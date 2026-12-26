@@ -72,6 +72,7 @@ pub fn accept(state: &mut AppState, picked: usize) {
     state.view.input = letters.into_iter().collect();
     state.view.input_cursor = caret;
     state.view.slash_pick = 0;
+    state.end_recall();
 }
 
 /// Draws the files over the prompt while one is being named.

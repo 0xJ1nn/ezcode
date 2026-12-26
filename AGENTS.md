@@ -40,7 +40,7 @@ A crate may use another crate of its own layer only through that crate's public 
 ## How to work
 
 1. Take one task card from `docs/tasks/` with `status: ready` whose `depends_on` cards are merged.
-2. Branch from `main`, named after the card: `ez-023-read-tool`.
+2. Branch from `main`, named `type/issue-slug`: `fix/252-dialog-border`.
 3. Read the card, the files it lists, and the crate's `AGENTS.md`.
 4. Change only the files the card lists. Write the tests with the code.
 5. Run `cargo xtask check` until it is clean.
@@ -90,6 +90,7 @@ Code ported from another project (pi, a crate, anywhere) names its source path, 
 
 - Default to no comment. Good names come first.
 - A comment says *why*, never *what*. If the code needs a *what*, rename things.
+- A comment is for a reader, never a plan, personal note, prompt, or session narration. No internal notes, handoffs, request IDs, or "let me" text in comments.
 - Every public item gets a one-line doc comment (`///`).
 - No `TODO` or `FIXME` without an issue number: `// TODO(#123): handle Windows paths`.
 - No commented-out code. Delete it; git remembers.
@@ -105,8 +106,9 @@ This repository, its commit messages, PR titles and bodies, issues and comments 
 - The person who opens a PR is its author. No `Co-Authored-By` lines or "generated with" footers for tools, no commits authored as a tool, no links to agent sessions, chats or artifacts.
 - Notes, plans, handoffs, prompts, transcripts and design exports stay on your machine. So do agent and editor settings (`.claude/`, `.opencode/`, `.cursor/` and the rest); `.gitignore` lists them.
 - No local paths such as `/Users/<name>/`, no tool or artifact metadata tags in HTML, and no secrets.
+- No API keys, access tokens, passwords, private keys or hard-coded credentials, even in tests or comments. Never add a personal email address, private or workspace name, or an internal note.
 
-PRs are squash-merged: the PR title becomes the commit subject on `main` and must be a conventional commit (`fix(tui): keep prompt focus after resize`); the body becomes its message. `scripts/check-repo.mjs` checks tracked files and the `public-text` workflow checks PR text and commits, with the rules in `scripts/public-text-rules.mjs`.
+PRs are squash-merged: the PR title becomes the commit subject on `main` and must be a conventional commit (`fix(tui): keep prompt focus after resize`); the body becomes its message. `scripts/check-repo.mjs` checks every tracked file and comment, the `commit-msg` hook runs `scripts/check-public-text.mjs` on local commits, and the `public-text` workflow checks PR text and commits, with the rules in `scripts/public-text-rules.mjs`.
 
 ## Tests
 
@@ -126,7 +128,10 @@ PRs are squash-merged: the PR title becomes the commit subject on `main` and mus
 ## Git and PRs
 
 - Conventional commits with one scope, the crate name without `ez-`: `feat(tools): add search tool`, `fix(tui): keep prompt focus after resize`, `docs(core): explain permission modes`. Use `repo` for the root and `site` for the landing page. Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
-- One card, one PR, one logical change. Delete what you replace in the same PR.
+- `main` is the only long-lived branch and always works. Every change reaches it through a squash-merged PR. A release is a tag on `main`, not a branch.
+- One card or issue, one branch, one PR, one logical change. Delete what you replace in the same PR.
+- Branch from the current `main`, not from another branch. Split large work into PRs that each land on `main` on their own.
+- Delete the branch, and its worktree, as soon as its PR is merged or closed.
 - Stage explicit paths: `git add crates/ez-tools/src/search.rs`. Never `git add -A` or `git add .`.
 - Add a line to `CHANGELOG.md` under "Unreleased" for every user-visible change.
 - A PR with any visible change includes a capture: terminal output as text, UI as a screenshot or GIF.
@@ -143,8 +148,8 @@ PRs are squash-merged: the PR title becomes the commit subject on `main` and mus
 | Dependencies | `cargo deny check` | Licenses, advisories, duplicates |
 | Unused dependencies | `cargo machete` | Dependencies nothing uses |
 | Boundaries | `cargo xtask layers` | Upward dependencies between crates |
-| Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, agent settings, design exports, session links, artifact metadata, local paths, bare TODOs, commented-out code, emojis and AI notes, oversized files, missing crate `AGENTS.md` |
-| Public text | `public-text` workflow | PR titles that are not conventional commits, empty PR template headings, tool credits, session links, narration and local paths in PR text and commit messages |
+| Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, agent settings, design exports, session links, artifact metadata, local paths, secrets and API keys, internal notes, bare TODOs, commented-out code, comments that narrate a session, emojis and AI notes, oversized files, missing crate `AGENTS.md`; every text file and binary metadata |
+| Public text | `public-text` workflow | PR titles that are not conventional commits, empty PR template headings, tool credits, session links, narration, secrets and API keys, internal notes and local paths in PR text and commit messages |
 | Commits | `cargo xtask commit-msg` | Messages that break the convention |
 | Speed | `ez-bench` | First frame, key to screen, idle CPU and memory past their targets |
 

@@ -39,6 +39,7 @@
 <tr><td><code>github.com</code>, which sends the download on to GitHub's file servers</td><td>When <code>ez update</code> finds a newer release</td><td>A request for the file, with the version of your ez</td></tr>
 <tr><td>Any web page</td><td>When the model fetches it</td><td>A plain request for the page</td></tr>
 </tbody></table></div>
+<p>Each provider request names ezCODE in its <code>User-Agent</code> and carries the provider's documented app attribution and conversation headers: OpenCode client and session headers; <code>HTTP-Referer</code> and app title for OpenRouter, Vercel AI Gateway, Fireworks, Kimi and ZenMux; Google Gemini client header; NVIDIA billing origin; Cohere client name; Cerebras integration tag; Kilo Gateway client and task headers; LLM Gateway source and session headers; CommandCode session header; and xAI conversation id. They identify ezCODE and the conversation, not you.</p>
 <p>ezCODE has no account, no telemetry and no cloud service. In Ask and Build, ez asks before a web search or fetch. A command in the sandbox reaches the network one site at a time, after you allow the site or, in Auto, after the model checks it. A command outside the sandbox can reach every site.</p>
 <p>With a local model, the conversation stays on your machine.</p>
 
@@ -48,9 +49,10 @@
 <tbody>
 <tr><td><code>~/.local/state/ezcode/sessions</code></td><td>Your sessions as JSONL, including attached images, with copies of changed files for rewind</td></tr>
 <tr><td><code>~/.local/state/ezcode/sessions/shadow</code></td><td>A git repository for each project, named <code>&lt;hash&gt;.git</code>, with copies of the project's files. Rewind uses it to see what a command changed. Your own repository is not touched. These copies stay when you delete a session</td></tr>
+<tr><td><code>~/.local/state/ezcode/saved-keys</code></td><td>The names of the providers whose key is in your keychain, without the keys</td></tr>
 <tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its lock file, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port of its own. While a command runs in the sandbox, ez opens a temporary port on 127.0.0.1 for it, which other computers cannot reach</td></tr>
 <tr><td><code>~/.config/ezcode</code></td><td>Your configuration</td></tr>
-<tr><td><code>~/.cache/ezcode</code></td><td>The list of models in <code>catalog-3.json</code>, and your local models in <code>local.json</code></td></tr>
+<tr><td><code>~/.cache/ezcode</code></td><td>The list of models in <code>catalog-6.json</code>, and your local models in <code>local.json</code></td></tr>
 <tr><td>The temporary folder of your system</td><td>Images you attached with <kbd>ctrl+v</kbd>, as <code>ez-*.png</code>. Only your user account can read them. Also the full text of long command output, in <code>ezcode-shell-*</code>. ez does not delete these files</td></tr>
 <tr><td>System keychain</td><td>Provider keys you added in ez</td></tr>
 </tbody></table></div>

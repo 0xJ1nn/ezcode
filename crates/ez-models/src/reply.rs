@@ -1,6 +1,7 @@
 //! The events one reply turns into, and how it ends. Every decoder writes its reply through this.
 
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use ez_protocol::{Event, ModelId, TokenUsage};
 use serde_json::Value;
@@ -135,6 +136,11 @@ impl ReplyEvents {
 
     /// Ends the reply with an error the reader acts on. The first ending wins.
     pub(crate) fn fail(&mut self, message: String, retryable: bool) {
+        self.fail_with(message, retryable, None);
+    }
+
+    /// Ends the reply with an error and the provider's hint of how long to wait before another try.
+    pub(crate) fn fail_with(&mut self, message: String, retryable: bool, retry_after: Option<Duration>) {
         if self.finished {
             return;
         }
@@ -142,6 +148,7 @@ impl ReplyEvents {
             session_id: self.session_id.clone(),
             message,
             retryable,
+            retry_after_ms: retry_after.map(|wait| u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)),
         });
         self.finished = true;
     }

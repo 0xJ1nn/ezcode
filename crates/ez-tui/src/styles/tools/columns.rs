@@ -2,7 +2,7 @@
 
 use ratatui::style::Modifier;
 
-use super::paint::{arg_room, counts, mark_char, result_segs, styled, surface_color};
+use super::paint::{arg_room, counts, fit_line, mark_char, result_segs, styled, surface_color};
 use crate::kit::{Block, Line, clip, pad, seg_len};
 use crate::styles::DrawCtx;
 use crate::styles::tools::{ToolLook, ToolView};
@@ -44,10 +44,11 @@ impl ToolLook for Columns {
             pad: 0,
             from: 0,
         })];
+        let room = usize::from(width).saturating_sub(9);
         for line in &view.lines {
             let bg = surface_color(line.bg, pal);
             let mut full = vec![(" ".repeat(9), pal.text())];
-            full.extend(styled(line, view.hue, pal));
+            full.extend(fit_line(styled(line, view.hue, pal), room, pal));
             out.push(Block::Line(Line {
                 segs: full,
                 bg,

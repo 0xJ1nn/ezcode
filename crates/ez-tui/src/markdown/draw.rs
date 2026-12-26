@@ -4,6 +4,7 @@ use ratatui::style::Modifier;
 
 use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, plain, wrap_segs};
 use crate::markdown::{MdBlock, code_line, inline, parse, table};
+use crate::prompt::wrap::graphemes;
 use crate::theme::{Hue, Palette};
 
 /// Cells a line number takes.
@@ -114,16 +115,16 @@ fn fold(segs: Segs, width: usize) -> Vec<Segs> {
     let mut rows: Vec<Segs> = vec![Vec::new()];
     let mut used = 0;
     for (text, style) in segs {
-        for ch in text.chars() {
-            if used == width {
+        for (glyph, glyph_width) in graphemes(&text) {
+            if used > 0 && used + glyph_width > width {
                 rows.push(Vec::new());
                 used = 0;
             }
-            used += 1;
+            used += glyph_width;
             let Some(row) = rows.last_mut() else { continue };
             match row.last_mut() {
-                Some((part, same)) if *same == style => part.push(ch),
-                _ => row.push((ch.to_string(), style)),
+                Some((part, same)) if *same == style => part.push_str(glyph),
+                _ => row.push((glyph.to_owned(), style)),
             }
         }
     }
