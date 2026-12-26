@@ -188,6 +188,7 @@ impl Session {
                 session_id: self.id.clone(),
                 message,
                 retryable: false,
+                retry_after_ms: None,
             });
             self.emit_files().await;
             return false;

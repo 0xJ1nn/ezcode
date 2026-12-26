@@ -22,6 +22,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
 - A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
+- A provider's `Retry-After` header sets how long `ez` waits before trying again, within the bounded retries. Usage, plan, subscription, quota, credit, balance and billing limits end the turn as a permanent plan or quota problem instead of retrying.
 - Tokens written to a provider's prompt cache are counted and priced.
 - A provider's refusal message redacts the key and shortened forms of it, such as `sk-ab...12`.
 - `context_window` in your configuration takes precedence over the model list, so a local or custom model reports the context you set. The screen and compaction use the same number, also for a per-model provider limit.

@@ -70,7 +70,9 @@ async fn run<D: ReplyDecoder>(
         None => return,
         Some(refusal) => refusal,
     } {
-        decoder.reply().fail(refusal.message, refusal.retryable);
+        decoder
+            .reply()
+            .fail_with(refusal.message, refusal.retryable, refusal.retry_after);
         send_ready(&sender, &mut decoder).await;
         return;
     }

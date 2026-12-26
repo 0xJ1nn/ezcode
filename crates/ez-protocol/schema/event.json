@@ -297,6 +297,15 @@
           "description": "What went wrong, in words the user can act on.",
           "type": "string"
         },
+        "retry_after_ms": {
+          "description": "How long the provider asked to wait before another try, when it said.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
         "retryable": {
           "description": "Whether asking again may succeed.",
           "type": "boolean"

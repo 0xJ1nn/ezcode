@@ -163,6 +163,7 @@ fn a_long_error_is_shown_to_its_end() {
         session_id: "s-1".to_owned(),
         message: format!("{}THE END", "a long reason ".repeat(20)),
         retryable: false,
+        retry_after_ms: None,
     });
     assert!(frame::rows(&mut state, 100, 30).join("\n").contains("THE END"));
 }
