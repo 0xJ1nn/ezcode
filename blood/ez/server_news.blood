@@ -1,0 +1,178 @@
+/// JSON-serializable messages sent after the greeting on a `Window` connection.
+namespace ez.server
+
+/// Sent by a window right after `Welcome` to attach to the server.
+@derive(std.Json)
+pub struct Start {
+    /// Working directory where the window opened.
+    pub cwd: str
+    /// Active configuration loaded by the window.
+    pub cfg: ez.core.Config
+    /// Saved configuration on disk.
+    pub saved: ez.core.Config
+}
+
+/// Wire form of one rewind file entry.
+@derive(std.Json)
+pub struct WireRewindFile {
+    pub path: str
+    pub effect: ez.tui.store.FileEffect
+}
+
+/// Wire form of one rewind point.
+@derive(std.Json)
+pub struct WireRewindPoint {
+    pub turn: u64
+    pub label: str
+    pub files: Vec<WireRewindFile>
+}
+
+/// Wire form of one skill summary.
+@derive(std.Json)
+pub struct WireSkill {
+    pub name: str
+    pub description: str
+}
+
+/// Wire form of one doctor row.
+@derive(std.Json)
+pub struct WireDoctorRow {
+    pub group: str
+    pub name: str
+    pub status: str
+    pub detail: str
+}
+
+/// Wire mirror of `ez.tui.store.UiUpdate` (catalog reloads go as `News.Catalog`).
+@derive(std.Json)
+pub enum ServerUpdate {
+    Event(ez.protocol.Event)
+    Ask(str, ez.tui.store.PendingApproval)
+    Answered(str)
+    Queue(str, Vec<str>)
+    Mode(str, ez.core.PermissionMode)
+    Left(Vec<str>)
+    Notice(str, str)
+    CloseTab(str)
+    Changes(str, Vec<ez.tui.store.FileDiff>)
+    ProjectFiles(str, Vec<str>)
+    Skills(Option<str>, Vec<WireSkill>)
+    GiveBack(str, str)
+    NoKey { session_id: str, provider: str, message: str }
+    PastedImage(str)
+    Forked(str)
+    Branch(str, Option<str>)
+    RewindPoints(str, Vec<WireRewindPoint>)
+    Replay { session_id: str, events: Vec<ez.protocol.Event>, standing: ez.tui.store.Standing }
+    Sessions(Vec<ez.tui.store.SavedSession>)
+    Background(bool)
+    DoctorRows(Vec<WireDoctorRow>)
+    KeyChecked { number: u64, said: ez.models.KeyCheck }
+    Toast { text: str, sub: Option<str>, error: bool }
+}
+
+/// Server-to-window frame.
+@derive(std.Json)
+pub enum News {
+    /// One UI update to apply on screen.
+    Update(ServerUpdate)
+    /// The cached model catalog changed on disk.
+    Catalog
+    /// The server is shutting down cleanly.
+    Bye { next: Option<str> }
+    /// An action received after shutdown began.
+    Late(ez.tui.store.UiAction)
+}
+
+/// Packs a `UiUpdate` into a `News` frame.
+pub fn to_news(move update: ez.tui.store.UiUpdate) -> News {
+    match move update {
+        .Catalog(_) => News.Catalog,
+        .Event(ev) => News.Update(ServerUpdate.Event(move ev)),
+        .Ask(id, ask) => News.Update(ServerUpdate.Ask(move id, move ask)),
+        .Answered(id) => News.Update(ServerUpdate.Answered(move id)),
+        .Queue(id, q) => News.Update(ServerUpdate.Queue(move id, move q)),
+        .Mode(id, m) => News.Update(ServerUpdate.Mode(move id, m)),
+        .Left(ids) => News.Update(ServerUpdate.Left(move ids)),
+        .Notice(id, text) => News.Update(ServerUpdate.Notice(move id, move text)),
+        .CloseTab(id) => News.Update(ServerUpdate.CloseTab(move id)),
+        .Changes(id, diffs) => News.Update(ServerUpdate.Changes(move id, move diffs)),
+        .ProjectFiles(id, files) => News.Update(ServerUpdate.ProjectFiles(move id, move files)),
+        .Skills(id, rows) => {
+            let out: Vec<WireSkill> = Vec.new()
+            for r in rows.view_of() { out.push(WireSkill { name: r.0.clone(), description: r.1.clone() }) }
+            News.Update(ServerUpdate.Skills(move id, out))
+        },
+        .GiveBack(id, text) => News.Update(ServerUpdate.GiveBack(move id, move text)),
+        .NoKey { session_id, provider, message } => News.Update(ServerUpdate.NoKey { session_id: move session_id, provider: move provider, message: move message }),
+        .PastedImage(path) => News.Update(ServerUpdate.PastedImage(move path)),
+        .Forked(id) => News.Update(ServerUpdate.Forked(move id)),
+        .Branch(id, b) => News.Update(ServerUpdate.Branch(move id, move b)),
+        .RewindPoints(id, pts) => {
+            let out: Vec<WireRewindPoint> = Vec.new()
+            for p in pts.view_of() {
+                let files: Vec<WireRewindFile> = Vec.new()
+                for f in p.files.view_of() { files.push(WireRewindFile { path: f.0.clone(), effect: f.1 }) }
+                out.push(WireRewindPoint { turn: p.turn, label: p.label.clone(), files })
+            }
+            News.Update(ServerUpdate.RewindPoints(move id, out))
+        },
+        .Replay { session_id, events, standing } => News.Update(ServerUpdate.Replay { session_id: move session_id, events: move events, standing: move standing }),
+        .Sessions(rows) => News.Update(ServerUpdate.Sessions(move rows)),
+        .Background(on) => News.Update(ServerUpdate.Background(on)),
+        .DoctorRows(rows) => {
+            let out: Vec<WireDoctorRow> = Vec.new()
+            for r in rows.view_of() {
+                out.push(WireDoctorRow { group: r.0.clone(), name: r.1.clone(), status: r.2.clone(), detail: r.3.clone() })
+            }
+            News.Update(ServerUpdate.DoctorRows(out))
+        },
+        .KeyChecked { number, said } => News.Update(ServerUpdate.KeyChecked { number, said: move said }),
+        .Toast { text, sub, error } => News.Update(ServerUpdate.Toast { text: move text, sub: move sub, error }),
+    }
+}
+
+/// Unpacks a `News.Update` back into a `UiUpdate`.
+pub fn to_ui_update(move su: ServerUpdate) -> ez.tui.store.UiUpdate {
+    match move su {
+        .Event(ev) => ez.tui.store.UiUpdate.Event(move ev),
+        .Ask(id, ask) => ez.tui.store.UiUpdate.Ask(move id, move ask),
+        .Answered(id) => ez.tui.store.UiUpdate.Answered(move id),
+        .Queue(id, q) => ez.tui.store.UiUpdate.Queue(move id, move q),
+        .Mode(id, m) => ez.tui.store.UiUpdate.Mode(move id, m),
+        .Left(ids) => ez.tui.store.UiUpdate.Left(move ids),
+        .Notice(id, text) => ez.tui.store.UiUpdate.Notice(move id, move text),
+        .CloseTab(id) => ez.tui.store.UiUpdate.CloseTab(move id),
+        .Changes(id, diffs) => ez.tui.store.UiUpdate.Changes(move id, move diffs),
+        .ProjectFiles(id, files) => ez.tui.store.UiUpdate.ProjectFiles(move id, move files),
+        .Skills(id, rows) => {
+            let out: Vec<(str, str)> = Vec.new()
+            for r in rows.view_of() { out.push((r.name.clone(), r.description.clone())) }
+            ez.tui.store.UiUpdate.Skills(move id, out)
+        },
+        .GiveBack(id, text) => ez.tui.store.UiUpdate.GiveBack(move id, move text),
+        .NoKey { session_id, provider, message } => ez.tui.store.UiUpdate.NoKey { session_id: move session_id, provider: move provider, message: move message },
+        .PastedImage(path) => ez.tui.store.UiUpdate.PastedImage(move path),
+        .Forked(id) => ez.tui.store.UiUpdate.Forked(move id),
+        .Branch(id, b) => ez.tui.store.UiUpdate.Branch(move id, move b),
+        .RewindPoints(id, pts) => {
+            let out: Vec<ez.tui.store.RewindPoint> = Vec.new()
+            for p in pts.view_of() {
+                let files: Vec<(str, ez.tui.store.FileEffect)> = Vec.new()
+                for f in p.files.view_of() { files.push((f.path.clone(), f.effect)) }
+                out.push(ez.tui.store.RewindPoint { turn: p.turn, label: p.label.clone(), files })
+            }
+            ez.tui.store.UiUpdate.RewindPoints(move id, out)
+        },
+        .Replay { session_id, events, standing } => ez.tui.store.UiUpdate.Replay { session_id: move session_id, events: move events, standing: move standing },
+        .Sessions(rows) => ez.tui.store.UiUpdate.Sessions(move rows),
+        .Background(on) => ez.tui.store.UiUpdate.Background(on),
+        .DoctorRows(rows) => {
+            let out: Vec<(str, str, str, str)> = Vec.new()
+            for r in rows.view_of() { out.push((r.group.clone(), r.name.clone(), r.status.clone(), r.detail.clone())) }
+            ez.tui.store.UiUpdate.DoctorRows(out)
+        },
+        .KeyChecked { number, said } => ez.tui.store.UiUpdate.KeyChecked { number, said: move said },
+        .Toast { text, sub, error } => ez.tui.store.UiUpdate.Toast { text: move text, sub: move sub, error },
+    }
+}

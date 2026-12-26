@@ -1,4 +1,4 @@
-/// The picture on Home: one loader scene for each run.
+/// The picture on Home: one scene for each run, caching drawn frames for the loop.
 namespace ez.tui.store
 
 /// The frame a scene starts with, and the one it rests on without motion.
@@ -8,32 +8,39 @@ pub const FRAMES: u64 = 120
 /// Length of one loop in milliseconds.
 pub const LOOP_MS: u64 = 12_000
 
-/// The scene of this run, drawn through the ez-motion loader registry.
+/// The scene of this run, backed by `ez.motion.scenes`.
 pub struct HomeScene {
-    /// Index into `ez.motion.all()`.
-    pub index: u64 = 1
+    /// Index into `ez.motion.scenes.scenes()`.
+    pub index: u64 = 0
+    size_w: u64 = 0
+    size_h: u64 = 0
+    frames: Vec<Option<ez.motion.Frame>> = []
 }
 
 /// The scene for a number drawn at random.
 pub fn HomeScene.new(random: u64) -> HomeScene {
-    let count: u64 = ez.motion.all().len()
-    if count == 0 { return HomeScene { index: 0 } }
-    HomeScene { index: random % count }
+    let all: Vec<ez.motion.scenes.Scene> = ez.motion.scenes.scenes()
+    if all.len() == 0 { return HomeScene {} }
+    HomeScene { index: random % all.len(), size_w: 0, size_h: 0, frames: [] }
 }
 
 /// Always the same scene.
-pub fn HomeScene.of(index: u64) -> HomeScene { HomeScene { index } }
+pub fn HomeScene.of(index: u64) -> HomeScene {
+    HomeScene { index, size_w: 0, size_h: 0, frames: [] }
+}
 
 /// The identifier of the scene.
 pub fn HomeScene.id(s: HomeScene) -> str {
-    let all: Vec<ez.motion.Loader> = ez.motion.all()
+    let all: Vec<ez.motion.scenes.Scene> = ez.motion.scenes.scenes()
     if s.index < all.len() { all[s.index].id.clone() } else { "" }
 }
 
 /// The columns and rows the scene fills inside a box, or none when the box is too small.
 pub fn HomeScene.size(s: HomeScene, width: u64, height: u64) -> (u64, u64) {
-    if width < 20 || height < 5 { return (0, 0) }
-    (std.num.min(width, 76), std.num.min(height, 12))
+    let all: Vec<ez.motion.scenes.Scene> = ez.motion.scenes.scenes()
+    if s.index >= all.len() { return (0, 0) }
+    let (cols, rows): (u16, u16) = all[s.index].size(width.to_u16(), height.to_u16())
+    (cols.to_u64(), rows.to_u64())
 }
 
 /// The number of the frame to show after `tick_ms` of motion.
@@ -41,11 +48,24 @@ pub fn HomeScene.number(tick_ms: u64) -> u64 {
     (tick_ms / (LOOP_MS / FRAMES) + FIRST) % FRAMES
 }
 
-/// A frame at a size given by `HomeScene.size`.
-pub fn HomeScene.frame(s: HomeScene, number: u64, size: (u64, u64)) -> ez.motion.Frame {
-    let all: Vec<ez.motion.Loader> = ez.motion.all()
+/// A frame at a size given by `HomeScene.size`, cached per `(size, number)`.
+pub fn HomeScene.frame(mut s: HomeScene, number: u64, size: (u64, u64)) -> ez.motion.Frame {
+    let all: Vec<ez.motion.scenes.Scene> = ez.motion.scenes.scenes()
     if s.index >= all.len() || size.0 == 0 || size.1 == 0 { return ez.motion.Frame.blank(0u16, 0u16) }
-    let loader: ez.motion.Loader = all[s.index].clone()
-    let run: fn(u64, u16, u16) -> ez.motion.Frame = loader.frame
-    run(number * 100, size.0.to_u16(), size.1.to_u16())
+    if s.size_w != size.0 || s.size_h != size.1 {
+        s.size_w = size.0
+        s.size_h = size.1
+        s.frames = Vec.filled(FRAMES, Option.None)
+    } else if s.frames.len() < FRAMES {
+        s.frames = Vec.filled(FRAMES, Option.None)
+    }
+    let slot: u64 = number % FRAMES
+    match s.frames[slot].clone() {
+        .Some(cached) => cached,
+        .None => {
+            let built: ez.motion.Frame = all[s.index].frame(slot, size.0.to_u16(), size.1.to_u16())
+            s.frames[slot] = .Some(built.clone())
+            built
+        },
+    }
 }

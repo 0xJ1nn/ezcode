@@ -197,7 +197,10 @@ priv fn handle_custom_mouse(mut state: ez.tui.store.AppState, target: str) {
     if target.starts_with("setup:") {
         let rest: str = target[6..target.len()].clone()
         match ez.tui.kit.parse_u64_opt(rest) {
-            .Some(index) => state.selected = index,
+            .Some(index) => {
+                if state.selected == index { advance_onboarding(mut state) }
+                else { state.selected = index; state.pick.moved = true }
+            },
             .None => {},
         }
         return
@@ -267,7 +270,8 @@ priv fn handle_custom_mouse(mut state: ez.tui.store.AppState, target: str) {
         }
         return
     }
-    if target == "bar:model" { state.run_command(.Models); return }
+    if target == "bar:model" || target == "bar:provider" { state.run_command(.Models); return }
+    if target == "bar:effort" { state.run_command(.Effort); return }
     if target == "header:needs" {
         let open: Vec<ez.tui.store.SessionView> = state.sessions_open()
         for i in 0..open.len() { if open[i].needs_you() { state.show_tab(i); break } }
@@ -287,6 +291,8 @@ priv fn handle_custom_mouse(mut state: ez.tui.store.AppState, target: str) {
     }
     if target == "key:setup" { state.open_setup(); return }
     if target == "key:step:back" { handle_escape(mut state); return }
+    if target == "key:skip" { state.skip_step(); return }
+    if target == "key:docs" { open_docs(mut state); return }
     if target == "key:next" { advance_onboarding(mut state); return }
     if target == "key:rerun" { state.push_action(ez.tui.store.UiAction.RerunDoctor); return }
     if target == "ctx:compact" { state.run_command(.Compact); return }
@@ -295,102 +301,4 @@ priv fn handle_custom_mouse(mut state: ez.tui.store.AppState, target: str) {
     if target == "key:fork" { press(mut state, 'f', terminal.MOD_ALT); return }
     if target == "key:delete" { press(mut state, 'x', terminal.MOD_ALT); return }
     if target == "key:quit" { state.run_command(.Quit); return }
-}
-
-priv fn handle_queue_click(mut state: ez.tui.store.AppState, target: str) {
-    if target == "choose:queue" { state.choose_while_working(.Queue); return }
-    if target == "choose:steer" { state.choose_while_working(.Steer); return }
-    if target == "send" { handle_enter(mut state, .Queue); return }
-    if target == "send:steer" { handle_enter(mut state, .Steer); return }
-    if target == "send:now" { handle_enter(mut state, .SteerNow); return }
-    let colon: Option<u64> = try { Option.Some(std.text.find(target.clone(), ":")?) } catch { std.NotFound { .. } => Option.None }
-    match colon {
-        .Some(at) => {
-            let action: str = target[0..at].clone()
-            let raw: str = target[at + 1..target.len()].clone()
-            match ez.tui.kit.parse_u64_opt(raw) {
-                .Some(index) => {
-                    if action == "steer" { state.push_queued(index, .Steer) }
-                    else if action == "now" { state.push_queued(index, .SteerNow) }
-                    else if action == "edit" { if state.edit_queued(index) { state.queue_focus = .None } }
-                    else if action == "drop" { match state.unqueue(index) { .Some(_) => {}, .None => {} } }
-                },
-                .None => {},
-            }
-        },
-        .None => {},
-    }
-}
-
-priv fn open_file(mut state: ez.tui.store.AppState, path: str) {
-    let files: Vec<ez.tui.store.FileDiff> = state.view.changes.files.clone()
-    let index: Option<u64> = .None
-    for i in 0..files.len() { if files[i].file.path == path { index = .Some(i); break } }
-    match index {
-        .None => {
-            let entries: Vec<ez.tui.store.FileDiff> = Vec.new()
-            for file in state.view.files.view_of() {
-                entries.push(ez.tui.store.FileDiff { file: file.clone(), diff: "", changed_outside: false })
-            }
-            state.view.changes.update(entries)
-            let files2: Vec<ez.tui.store.FileDiff> = state.view.changes.files.clone()
-            for i in 0..files2.len() { if files2[i].file.path == path { index = .Some(i); break } }
-        },
-        .Some(_) => {},
-    }
-    state.view.changes.show(match index { .Some(i) => i, .None => 0 })
-    state.run_command(.Diff)
-}
-
-priv fn handle_turn(mut state: ez.tui.store.AppState, action: str) {
-    let items: Vec<ez.tui.store.TranscriptItem> = state.view.transcript.clone()
-    let start: u64 = 0
-    let i: u64 = items.len()
-    while i > 0 {
-        i -= 1
-        match items[i] {
-            .User { steer: false, .. } => { start = i; break },
-            _ => {},
-        }
-    }
-    if action == "copy" {
-        let text: str = ""
-        let first: bool = true
-        for j in start..items.len() {
-            match items[j].clone() {
-                .Reply { text: t, .. } => {
-                    if !first { text.push("\n\n") }
-                    text.push(t.trim().clone())
-                    first = false
-                },
-                _ => {},
-            }
-        }
-        state.copy_text(text)
-    } else if action == "retry" {
-        if start < items.len() {
-            match items[start].clone() {
-                .User { text, .. } => state.send(text, .Queue),
-                _ => {},
-            }
-        }
-    } else if action == "fork" {
-        let id: str = state.view.id.clone()
-        state.push_action(ez.tui.store.UiAction.ForkSession(id))
-    }
-}
-
-priv fn handle_models(mut state: ez.tui.store.AppState, target: str) {
-    if target.starts_with("row:") {
-        let rest: str = target[4..target.len()].clone()
-        match ez.tui.kit.parse_u64_opt(rest) {
-            .Some(index) => {
-                if state.selected == index { activate_model_selection(mut state) }
-                else { state.selected = index }
-            },
-            .None => {},
-        }
-    } else {
-        activate_model_selection(mut state)
-    }
 }

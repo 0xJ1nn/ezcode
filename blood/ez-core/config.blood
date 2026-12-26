@@ -183,30 +183,7 @@ pub fn Config.save_changes(config: Config, next: Config, path: str) -> Result<()
 
 /// The JSON Schema of the config, for editor completion.
 pub fn Config.json_schema() -> std.json.Value {
-    let properties = ez.tools.json_object([
-        ("$$schema", ez.tools.json_object([("type", ez.tools.json_string("string")), ("format", ez.tools.json_string("uri"))])),
-        ("look", ez.tools.json_object([("type", ez.tools.json_string("string")), ("enum", ez.tools.json_list([ez.tools.json_string("void"), ez.tools.json_string("paper"), ez.tools.json_string("mono"), ez.tools.json_string("term16")]))])),
-        ("motion", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
-        ("layout", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
-        ("mouse", ez.tools.json_object([("type", ez.tools.json_string("boolean"))])),
-        ("timestamps", ez.tools.json_object([("type", ez.tools.json_string("boolean"))])),
-        ("provider", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
-        ("model", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
-        ("effort", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
-        ("base_url", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("string"), ez.tools.json_string("null")]))])),
-        ("context_window", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("integer"), ez.tools.json_string("null")]))])),
-        ("providers", ez.tools.json_object([("type", ez.tools.json_string("object"))])),
-        ("permissions", ez.tools.json_object([("type", ez.tools.json_string("object"))])),
-        ("left_panel", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("boolean"), ez.tools.json_string("null")]))])),
-        ("right_panel", ez.tools.json_object([("type", ez.tools.json_list([ez.tools.json_string("boolean"), ez.tools.json_string("null")]))])),
-        ("while_working", ez.tools.json_object([("type", ez.tools.json_string("string"))])),
-        ("onboarded", ez.tools.json_object([("type", ez.tools.json_string("boolean"))])),
-        ("styles", ez.tools.json_object([("type", ez.tools.json_string("object"))])),
-    ])
-    ez.tools.json_object([
-        ("$$schema", ez.tools.json_string("http://json-schema.org/draft-07/schema#")),
-        ("type", ez.tools.json_string("object")),
-        ("properties", properties),
-        ("additionalProperties", ez.tools.json_bool(false)),
-    ])
+    try { std.json.decode<std.json.Value>(Config.json_schema_text())? } catch {
+        std.json.Bad { .. } => ez.tools.json_object([("type", ez.tools.json_string("object"))]),
+    }
 }

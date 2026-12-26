@@ -149,8 +149,11 @@ pub fn render_motion_frame(mut s: Surface, x: u64, y: u64, frame: ez.motion.Fram
             let cx: u64 = x + col_idx
             if cx >= s.w { break }
             let at: u64 = cy * s.w + cx
+            let cur: Cell = s.cells[at]
             let style: Txt = pal.for_tone(cell.tone)
-            s.cells[at] = Cell { ch: cell.ch, fg: style.fg, bg: style.bg, attr: style.attr }
+            let fg: tui.Color = if style.fg == tui.Color.default() { cur.fg } else { style.fg }
+            let bg: tui.Color = if style.bg == tui.Color.default() { cur.bg } else { style.bg }
+            s.cells[at] = Cell { ch: cell.ch, fg, bg, attr: style.attr }
         }
     }
 }

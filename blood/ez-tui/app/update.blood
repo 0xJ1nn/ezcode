@@ -38,6 +38,7 @@ pub fn apply_update(mut state: ez.tui.store.AppState, update: ez.tui.store.UiUpd
         .Sessions(sessions) => { state.sessions = sessions.clone(); state.sessions_read = true },
         .Background(on) => state.background = on,
         .DoctorRows(rows) => state.checked(rows),
+        .KeyChecked { number, said } => state.key_checked(number, said),
         .Catalog(catalog) => ez.tui.input.take_catalog(mut state, catalog),
         .Toast { text, sub, error } => state.toast = .Some((text.clone(), sub.clone(), error)),
     }

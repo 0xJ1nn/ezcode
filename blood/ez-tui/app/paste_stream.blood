@@ -1,0 +1,67 @@
+/// Extracts bracketed paste payloads from raw terminal bytes before the input decoder sees them.
+namespace ez.tui.app
+
+priv const PASTE_START: [u8; 6] = [0x1b, '[', '2', '0', '0', '~']
+priv const PASTE_END: [u8; 6] = [0x1b, '[', '2', '0', '1', '~']
+
+/// Tracks an in-progress bracketed paste across read chunks.
+pub struct PasteStream {
+    /// Whether bytes are currently inside a `\x1b[200~...\x1b[201~` sequence.
+    pub active: bool = false
+    /// Accumulated payload bytes for the current paste.
+    pub buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    /// Partial escape prefix carried across chunk boundaries.
+    pub carry: Vec<u8> = []
+}
+
+/// Creates an empty paste extractor.
+pub fn PasteStream.new() -> PasteStream { PasteStream {} }
+
+/// Splits `chunk` into normal terminal bytes (`pass_out`) and completed UTF-8 paste strings (`pastes_out`).
+pub fn PasteStream.feed(mut ps: PasteStream, chunk: [u8], mut pass_out: std.bytes.Bytes, mut pastes_out: Vec<str>) {
+    let data: Vec<u8> = Vec.with_capacity(ps.carry.len() + chunk.len())
+    for i in 0..ps.carry.len() { data.push(ps.carry[i]) }
+    for i in 0..chunk.len() { data.push(chunk[i]) }
+    ps.carry.clear()
+    let bytes: [u8] = data.view_of()
+    let i: u64 = 0
+    let len: u64 = bytes.len()
+    while i < len {
+        let marker: [u8; 6] = if ps.active { PASTE_END } else { PASTE_START }
+        if bytes[i] == 0x1b {
+            let rem: u64 = len - i
+            if rem < 6 {
+                if starts_with_prefix(bytes[i..len], marker) {
+                    for j in i..len { ps.carry.push(bytes[j]) }
+                    return
+                }
+            } else if matches_marker(bytes[i..i + 6], marker) {
+                if ps.active {
+                    let raw: Vec<u8> = std.bytes.Bytes.into_vec(std.mem.replace(mut ps.buf, std.bytes.Bytes.new()))
+                    let text: str = try { std.text.from_utf8(raw)? } catch { std.Malformed { .. } => "" }
+                    if !text.is_empty() { pastes_out.push(text) }
+                    ps.active = false
+                } else {
+                    ps.active = true
+                    ps.buf.clear()
+                }
+                i += 6
+                continue
+            }
+        }
+        if ps.active { ps.buf.push_byte(bytes[i]) }
+        else { pass_out.push_byte(bytes[i]) }
+        i += 1
+    }
+}
+
+priv fn matches_marker(slice: [u8], marker: [u8; 6]) -> bool {
+    if slice.len() < 6 { return false }
+    for k in 0..6 { if slice[k] != marker[k] { return false } }
+    true
+}
+
+priv fn starts_with_prefix(slice: [u8], marker: [u8; 6]) -> bool {
+    for k in 0..slice.len() { if slice[k] != marker[k] { return false } }
+    true
+}

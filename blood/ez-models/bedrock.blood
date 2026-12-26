@@ -69,7 +69,7 @@ pub fn bedrock_body(request: Request) -> std.json.Value {
 }
 
 /// An AWS Bedrock Converse Stream provider using a Bedrock bearer token.
-pub layer Provider.Bedrock(aws_region: str, bearer_token: str): Provider needs { http.Client } {
+pub layer Provider.Bedrock(aws_region: str, bearer_token: str): Provider needs { http.Client, std.sys.Clock } {
     fn stream(request: Request) -> Vec<ez.protocol.Event> {
         let decoder = BedrockDecoder.new(request.session_id.clone(), request.message_id.clone())
         decoder.for_model(request.model.clone())

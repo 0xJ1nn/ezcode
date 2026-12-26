@@ -1,0 +1,295 @@
+/// First half of the generated config JSON Schema.
+namespace ez.core
+
+priv fn config_schema_head() -> str {
+    r##"{
+  "$defs": {
+    "ApiFormat": {
+      "description": "The wire format a provider speaks.",
+      "oneOf": [
+        {
+          "const": "chat",
+          "description": "OpenAI Chat Completions.",
+          "type": "string"
+        },
+        {
+          "const": "responses",
+          "description": "OpenAI Responses.",
+          "type": "string"
+        },
+        {
+          "const": "anthropic",
+          "description": "Anthropic Messages.",
+          "type": "string"
+        },
+        {
+          "const": "gemini",
+          "description": "Google Gemini.",
+          "type": "string"
+        },
+        {
+          "const": "mistral",
+          "description": "Mistral Chat.",
+          "type": "string"
+        },
+        {
+          "const": "bedrock",
+          "description": "AWS Bedrock Converse.",
+          "type": "string"
+        }
+      ]
+    },
+    "BarStyle": {
+      "description": "How the bottom bar under the prompt is drawn.",
+      "oneOf": [
+        {
+          "const": "chips",
+          "description": "Each control is a small button.",
+          "type": "string"
+        },
+        {
+          "const": "mode",
+          "description": "The mode comes first and in colour.",
+          "type": "string"
+        },
+        {
+          "const": "words",
+          "description": "Quietest; words and dots.",
+          "type": "string"
+        },
+        {
+          "const": "labels",
+          "description": "A small label over each value.",
+          "type": "string"
+        },
+        {
+          "const": "prompt",
+          "description": "Set into the edge of the prompt.",
+          "type": "string"
+        }
+      ]
+    },
+    "Effort": {
+      "description": "How hard the model should think before it answers.",
+      "oneOf": [
+        {
+          "const": "off",
+          "description": "Not at all, for a model that can answer without thinking; as little as possible for the others.",
+          "type": "string"
+        },
+        {
+          "const": "low",
+          "description": "A little.",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "The balance most work needs.",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "description": "More, for hard problems.",
+          "type": "string"
+        },
+        {
+          "const": "xhigh",
+          "description": "Very hard.",
+          "type": "string"
+        },
+        {
+          "const": "max",
+          "description": "As hard as the model can.",
+          "type": "string"
+        }
+      ]
+    },
+    "LayoutMode": {
+      "description": "Terminal workspace layout preference.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "Adapts automatically from compact to wide based on terminal columns.",
+          "type": "string"
+        },
+        {
+          "const": "compact",
+          "description": "Always use single-pane compact mode.",
+          "type": "string"
+        },
+        {
+          "const": "wide",
+          "description": "Always prefer multi-pane layout when space permits.",
+          "type": "string"
+        }
+      ]
+    },
+    "Look": {
+      "description": "Visual theme selection for the terminal UI.",
+      "oneOf": [
+        {
+          "const": "void",
+          "description": "Dark Void theme (default).",
+          "type": "string"
+        },
+        {
+          "const": "paper",
+          "description": "Light Paper theme.",
+          "type": "string"
+        },
+        {
+          "const": "mono",
+          "description": "Black and white, hues on marks only.",
+          "type": "string"
+        },
+        {
+          "const": "term16",
+          "description": "Terminal's own 16-colour ANSI palette.",
+          "type": "string"
+        }
+      ]
+    },
+    "Motion": {
+      "description": "Loader motion intensity.",
+      "oneOf": [
+        {
+          "const": "full",
+          "description": "Live stage object and spinner glyphs animate.",
+          "type": "string"
+        },
+        {
+          "const": "calm",
+          "description": "Spinner glyphs animate while the stage object stays still.",
+          "type": "string"
+        },
+        {
+          "const": "off",
+          "description": "Text status only; no animation.",
+          "type": "string"
+        }
+      ]
+    },
+    "PermissionMode": {
+      "description": "What a session may do without asking.",
+      "oneOf": [
+        {
+          "const": "ask",
+          "description": "Asks before every change and every command.",
+          "type": "string"
+        },
+        {
+          "const": "build",
+          "description": "Edits files inside the project and runs commands in the sandbox. Asks before a command leaves it.",
+          "type": "string"
+        },
+        {
+          "const": "auto",
+          "description": "Never asks the user. Works like Build, and the model checks what Build would ask about.",
+          "type": "string"
+        },
+        {
+          "const": "bypass",
+          "description": "Never asks and checks nothing. Commands have all the rights of the user. Deny rules still refuse.",
+          "type": "string"
+        }
+      ]
+    },
+    "PermissionRules": {
+      "additionalProperties": false,
+      "description": "Permission rule lists configured by the user or project.",
+      "properties": {
+        "allow": {
+          "default": [],
+          "description": "Wildcard command or path patterns allowed without asking.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "deny": {
+          "default": [],
+          "description": "Wildcard command or path patterns always refused.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/PermissionMode",
+          "default": "build",
+          "description": "Active mode controlling default prompt behaviour."
+        },
+        "sandbox": {
+          "default": true,
+          "description": "Whether Build and Auto run commands in the sandbox. Without it, Build asks before each one.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ProviderConfig": {
+      "additionalProperties": false,
+      "description": "One provider in the user's config: where it answers, how it speaks and how to find its key.",
+      "properties": {
+        "base_url": {
+          "description": "Address of the provider's endpoint.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApiFormat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wire format the provider speaks; the catalog's when absent."
+        },
+        "key_env": {
+          "description": "Environment variable that holds this provider's key.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "models": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ProviderModelConfig"
+          },
+          "description": "Limits by model id.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "ProviderModelConfig": {
+      "additionalProperties": false,
+      "description": "Limits for one model of a configured provider.",
+      "properties": {
+        "context_window": {
+          "default": null,
+          "description": "Tokens the model can hold, when the catalog does not know.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_output": {
+          "default": null,
+          "description": "Most tokens the model may write in one reply.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+"##
+}

@@ -136,18 +136,27 @@ pub fn Surface.tint_rect(mut s: Surface, area: Rect, color: tui.Color) {
 }
 
 /// Writes `text` at `(x, y)`, clipped to `maxw` cells, and returns the next column.
+/// Default foreground or background leaves the existing cell colour intact.
 pub fn Surface.put_str(mut s: Surface, x: u64, y: u64, maxw: u64, text: str, style: Txt) -> u64 {
     if y >= s.h || x >= s.w || maxw == 0 { return x }
     let limit: u64 = std.num.min(x + maxw, s.w)
     let cx: u64 = x
+    let keep_fg: bool = style.fg == tui.Color.default()
+    let keep_bg: bool = style.bg == tui.Color.default()
     for ch: u32 in text.chars() {
         let cw: u64 = ez.tui.prompt.wrap.char_width(ch)
         if cw == 0 { continue }
         if cx + cw > limit { break }
         let at: u64 = y * s.w + cx
-        s.cells[at] = Cell { ch, fg: style.fg, bg: style.bg, attr: style.attr }
+        let cur: Cell = s.cells[at]
+        let fg: tui.Color = if keep_fg { cur.fg } else { style.fg }
+        let bg: tui.Color = if keep_bg { cur.bg } else { style.bg }
+        s.cells[at] = Cell { ch, fg, bg, attr: style.attr }
         if cw > 1 && cx + 1 < s.w {
-            s.cells[at + 1] = Cell { ch: ' ', fg: style.fg, bg: style.bg, attr: style.attr }
+            let next: Cell = s.cells[at + 1]
+            let nfg: tui.Color = if keep_fg { next.fg } else { style.fg }
+            let nbg: tui.Color = if keep_bg { next.bg } else { style.bg }
+            s.cells[at + 1] = Cell { ch: ' ', fg: nfg, bg: nbg, attr: style.attr }
         }
         cx += cw
     }

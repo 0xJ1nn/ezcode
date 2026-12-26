@@ -117,7 +117,7 @@ pub fn Home.new(ez_path: str) -> Home needs { std.sys.Env, std.sys.Fs, std.sys.P
     ez.bench.process.write_file(ez.bench.process.join(root.clone(), "config/ezcode/config.jsonc"), config)?
     let models_json: str = std.json.encode<Vec<ez.models.ModelEntry>>(models())
     let catalog: str = "{\"models\":${models_json},\"providers\":[]}"
-    ez.bench.process.write_file(ez.bench.process.join(root.clone(), "cache/ezcode/catalog-6.json"), catalog)?
+    ez.bench.process.write_file(ez.bench.process.join(root.clone(), "cache/ezcode/catalog-7.json"), catalog)?
     let work: str = ez.bench.process.join(root.clone(), "work")
     let session: str = long_session(work)
     ez.bench.process.write_file(ez.bench.process.join(root.clone(), "state/ezcode/sessions/${ez.bench.speed.SESSION}.jsonl"), session)?
@@ -238,16 +238,21 @@ priv fn measure(home: Home) -> Vec<ez.bench.speed.Measured> needs { std.sys.Env,
     }
     let first_frame: f64 = ez.bench.speed.median(starts.view_of())
     let term: ez.bench.terminal.Terminal = ez.bench.terminal.open(home.command(["--resume", ez.bench.speed.SESSION]))?
-    let session: Result<(Vec<f64>, f64, f64), ez.bench.Fault> = try {
+    let session: Result<(Vec<f64>, f64), ez.bench.Fault> = try {
         .Ok(measure_session(mut term, home.clone())?)
     } catch {
         err => .Err(err)
     }
     ez.bench.terminal.close(move term)
-    let (keys, busy, memory) = match session {
+    let (keys, busy) = match session {
         .Ok(value) => value,
         .Err(err) => fail err,
     }
+    let mem_sum: f64 = 0.0
+    for _ in 0..ez.bench.speed.MEMORY_ROUNDS {
+        mem_sum += memory_with_new_server(home.clone())?
+    }
+    let memory: f64 = mem_sum / ez.bench.speed.MEMORY_ROUNDS.to_f64()
     let results: Vec<ez.bench.speed.Measured> = [
         ez.bench.speed.Measured { name: "start to first frame", value: first_frame, target: ez.bench.speed.FIRST_FRAME_MS, unit: "ms" },
         ez.bench.speed.Measured { name: "key to screen, long session", value: ez.bench.speed.median(keys.view_of()), target: ez.bench.speed.KEY_MS, unit: "ms" },
@@ -257,7 +262,7 @@ priv fn measure(home: Home) -> Vec<ez.bench.speed.Measured> needs { std.sys.Env,
     results
 }
 
-priv fn measure_session(mut terminal: ez.bench.terminal.Terminal, home: Home) -> (Vec<f64>, f64, f64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+priv fn measure_session(mut terminal: ez.bench.terminal.Terminal, home: Home) -> (Vec<f64>, f64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
     ez.bench.terminal.frame_with(mut terminal, ez.bench.speed.LAST_WORDS)?
     std.sys.Clock.sleep(std.time.seconds(1))
     let keys: Vec<f64> = []
@@ -270,8 +275,22 @@ priv fn measure_session(mut terminal: ez.bench.terminal.Terminal, home: Home) ->
     let before: f64 = total_cpu(processes)?
     std.sys.Clock.sleep(std.time.nanos((ez.bench.speed.IDLE_SECS * 1_000_000_000.0).to_u64()))
     let busy: f64 = total_cpu(processes)? - before
-    let memory: f64 = total_memory(processes)?
-    (keys, busy, memory)
+    (keys, busy)
+}
+
+priv fn memory_with_new_server(home: Home) -> f64 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, pty.PtySys, std.os.Libc } fails { ez.bench.Fault } {
+    let _ = home.ez(["server", "stop"])?
+    let term: ez.bench.terminal.Terminal = ez.bench.terminal.open(home.command(["--resume", ez.bench.speed.SESSION]))?
+    let sample: Result<f64, ez.bench.Fault> = try {
+        ez.bench.terminal.frame_with(mut term, ez.bench.speed.LAST_WORDS)?
+        std.sys.Clock.sleep(std.time.millis(ez.bench.speed.SETTLE_MS.to_i64()))
+        let processes: [u32; 2] = [ez.bench.terminal.pid(term), Home.server_pid(home.clone())?]
+        .Ok(total_memory(processes)?)
+    } catch {
+        err => .Err(err)
+    }
+    ez.bench.terminal.close(move term)
+    match sample { .Ok(v) => v, .Err(err) => fail err }
 }
 
 priv fn total_cpu(processes: [u32; 2]) -> f64 needs { std.sys.Process, std.sys.Fs } fails { ez.bench.Fault } {
@@ -280,7 +299,7 @@ priv fn total_cpu(processes: [u32; 2]) -> f64 needs { std.sys.Process, std.sys.F
     total
 }
 
-priv fn total_memory(processes: [u32; 2]) -> f64 needs { std.sys.Process } fails { ez.bench.Fault } {
+priv fn total_memory(processes: [u32; 2]) -> f64 needs { std.sys.Process, std.sys.Fs } fails { ez.bench.Fault } {
     let total: f64 = 0.0
     for pid in processes { total += ez.bench.process.memory_mb(pid)? }
     total

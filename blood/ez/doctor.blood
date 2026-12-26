@@ -28,6 +28,16 @@ pub fn Status.mark(s: Status) -> str {
     }
 }
 
+/// The status name expected by the TUI doctor and login screens.
+pub fn Status.name(s: Status) -> str {
+    match s {
+        .Pass => "pass",
+        .Warn => "warn",
+        .Fail => "fail",
+        .Info => "info",
+    }
+}
+
 /// The line printed for one row.
 pub fn DoctorRow.line(row: DoctorRow) -> str {
     let out: str = ""
@@ -209,13 +219,26 @@ priv fn model_rows(
             .None => false,
         }
         let is_ours: bool = user.contains(name.clone()) || is_current
+        let written: Option<str> = ez.core.KeychainStore.key_in_env_with(name.clone(), key_env.clone(), pairs.view_of())
         let key: Option<str> = if has_keychain && is_ours {
-            ez.core.KeychainStore.resolve_provider_key_with(name.clone(), key_env, pairs.view_of())
+            ez.core.KeychainStore.resolve_provider_key_with(name.clone(), key_env.clone(), pairs.view_of())
         } else {
-            ez.core.KeychainStore.key_in_env_with(name.clone(), key_env, pairs.view_of())
+            written.clone()
         }
-        let (status, detail): (Status, str) = match key {
-            .Some(_) => (.Pass, "configured".clone()),
+        let (status, detail): (Status, str) = match key.clone() {
+            .Some(_) => {
+                let from_env: bool = match (key, written) {
+                    (.Some(a), .Some(b)) => a == b,
+                    _ => false,
+                }
+                let shown: str = if from_env {
+                    match ez.core.variable(name.clone(), key_env) {
+                        .Some(v) => "key found in ${v}",
+                        .None => "configured".clone(),
+                    }
+                } else { "configured".clone() }
+                (.Pass, shown)
+            },
             .None => if answering.contains(name.clone()) { (.Pass, "answering".clone()) } else { (.Info, "no key yet".clone()) },
         }
         rows.push(DoctorRow { group: "models", name: name.clone(), status, detail })

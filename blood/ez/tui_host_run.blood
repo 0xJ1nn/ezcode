@@ -142,14 +142,15 @@ pub fn host_run(
     let store: Option<ez.core.SessionStore> = open_store(updates)
     let cache: Option<str> = ez.model_servers.catalog_cache_path()
     let catalog: ez.models.Catalog = ez.models.Catalog.load(cache.clone(), Option.None)
-    let _ = catalog.refresh_within(cache, 2000)
-    let local_models = ez.model_servers.models_here(cfg.clone(), catalog.clone())
-    catalog.merge(local_models.view_of())
     let _ = updates.try_send(ez.tui.store.UiUpdate.Skills(Option.None, ez.tui_session.skill_rows(skills.view_of())))
     let _ = updates.try_send(ez.tui.store.UiUpdate.Catalog(catalog.clone()))
     let _ = updates.try_send(ez.tui.store.UiUpdate.Sessions(saved_sessions(store)))
     let _ = updates.try_send(ez.tui.store.UiUpdate.Left(Vec.new()))
     let _ = updates.try_send(ez.tui.store.UiUpdate.Background(false))
+    let _ = catalog.refresh_within(cache, 2000)
+    let local_models = ez.model_servers.models_here(cfg.clone(), catalog.clone())
+    catalog.merge(local_models.view_of())
+    let _ = updates.try_send(ez.tui.store.UiUpdate.Catalog(catalog.clone()))
     let ctx = HostContext {
         cfg: cfg.clone(),
         saved: saved.clone(),

@@ -133,7 +133,7 @@ pub struct HostTasks {
 
 /// Launches the full-screen terminal UI and returns the process exit code.
 pub fn launch_tui(args: ez.args.CliArgs) -> u8 needs {
-    std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio, std.sys.Clock, std.sys.Process, std.os.Libc,
+    std.sys.Env, std.sys.Fs, std.sys.FsSys, std.sys.Stdio, std.sys.Clock, std.sys.Process, std.sys.Unix, std.os.Libc,
     std.os.ExitCleanup, terminal.HostSys, terminal.TermWakeCtlSys, std.tasks.Tasks, ez.core.SecretStore,
     http.Client,
 } {
@@ -176,10 +176,10 @@ pub fn launch_tui(args: ez.args.CliArgs) -> u8 needs {
     let model_override: Option<ez.protocol.ModelId> = if args.model is .Some(_) {
         Option.Some(ez.protocol.ModelId { provider: cfg.provider.clone(), id: cfg.model.clone() })
     } else { Option.None }
-    let start: ez.tui.store.Screen = if args.action is .Setup {
-        ez.tui.store.Screen.Onboarding
+    let (start, setup_step): (ez.tui.store.Screen, ez.tui.store.SetupStep) = if args.action is .Setup {
+        (ez.tui.store.Screen.Onboarding, ez.tui.store.SetupStep.Look)
     } else if args.resume is .Some(_) {
-        ez.tui.store.Screen.Session
+        (ez.tui.store.Screen.Session, ez.tui.store.SetupStep.Look)
     } else {
         ez.first_screen.first_screen(cfg.clone(), ez.tools.Environment.current())
     }
@@ -214,7 +214,7 @@ pub fn launch_tui(args: ez.args.CliArgs) -> u8 needs {
     state.while_working = cfg.while_working
     state.effort = cfg.effort
     state.sandbox = cfg.permissions.sandbox
-    if start is ez.tui.store.Screen.Onboarding { state.open_setup() }
+    if start is ez.tui.store.Screen.Onboarding { state.open_setup_at(setup_step) }
     state.panels.left = cfg.left_panel
     state.panels.right = cfg.right_panel
     if !cfg.model.is_empty() {
@@ -252,25 +252,44 @@ pub fn launch_tui(args: ez.args.CliArgs) -> u8 needs {
     let gate_state = std.sync.Shared.new_mutex<GateInfo>(GateInfo { updates: Option.Some(gate_updates) })
     let bridge: ez.tui.app.TuiBridge = ez.tui.app.TuiBridge { actions: actions_sink, updates: updates_ch }
     let end: ez.tui.app.TuiEnd = .Quit("")
+    let ready_ch = std.sync.Channel.unbounded<bool>()
+    let ready_sink = ready_ch.sink()
     scope {
-        let dispatcher_task = fork {
-            ez.tui_host_run.dispatcher(actions_ch, host_actions_sink, gate_state.share())
-        }
         let host_task = fork {
-            let gate_for_layer = gate_state.share()
-            let gate_for_run = gate_state.share()
-            let updates_for_run = host_updates.share()
-            provide { ez.tools_adapter.Tools(skills.clone()), TuiGate(move gate_for_layer) } {
-                ez.tui_host_run.host_run(host_actions_ch, move updates_for_run, move gate_for_run, cfg, saved, cwd, skills)
+            match ez.server.connect_window(cfg.clone(), saved.clone(), cwd.clone()) {
+                .Some(fd) => {
+                    let _ = ready_sink.try_send(true)
+                    let link_updates = host_updates.share()
+                    ez.server.pump_window(move fd, actions_ch, move link_updates)
+                },
+                .None => {
+                    let _ = ready_sink.try_send(false)
+                    let gate_for_layer = gate_state.share()
+                    let gate_for_run = gate_state.share()
+                    let updates_for_run = host_updates.share()
+                    provide { ez.tools_adapter.Tools(skills.clone()), TuiGate(move gate_for_layer) } {
+                        ez.tui_host_run.host_run(host_actions_ch, move updates_for_run, move gate_for_run, cfg, saved, cwd, skills)
+                    }
+                },
+            }
+        }
+        let disp_task = fork {
+            let linked: bool = try { ready_ch.recv()? } catch { std.sync.ChannelClosed { .. } => true }
+            if !linked {
+                let gate_for_disp = gate_state.share()
+                ez.tui_host_run.dispatcher(actions_ch, host_actions_sink, move gate_for_disp)
             }
         }
         end = ez.tui.app.run_tui_with_bridge(mut state, bridge)
         std.sync.Sink.close(stop_sink)
-        let _ = std.tasks.Task.join_ok<()>(move dispatcher_task)
+        std.sync.Sink.close(ready_sink)
+        let _ = std.tasks.Task.join_ok<()>(move disp_task)
         let _ = std.tasks.Task.join_ok<()>(move host_task)
         std.sync.Sink.release(move bridge.actions)
         std.sync.Channel.release<ez.tui.store.UiUpdate>(move bridge.updates)
     }
+    std.sync.Sink.release(move ready_sink)
+    std.sync.Channel.release<bool>(move ready_ch)
     std.sync.Sink.release(move stop_sink)
     std.sync.Channel.release<ez.tui.store.UiAction>(move actions_ch)
     std.sync.Channel.release<ez.tui.store.UiAction>(move host_actions_ch)

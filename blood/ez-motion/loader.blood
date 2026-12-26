@@ -6,6 +6,8 @@ namespace ez.motion
 pub enum Tone {
     /// Primary foreground ink.
     Ink,
+    /// Ordinary text, between ink and the muted tone.
+    Text,
     /// Muted foreground ink.
     Dim,
     /// Active accent colour.
@@ -78,7 +80,7 @@ pub fn Frame.to_plain_text(f: Frame) -> str {
     out
 }
 
-/// Renders the frame's tone grid as `A` (accent), `D` (dim), `I` (ink), or space.
+/// Renders the frame's tone grid as `A` (accent), `D` (dim), `T` (text), `I` (ink), or space.
 pub fn Frame.to_tone_text(f: Frame) -> str {
     let out: str = std.text.with_capacity(f.width.to_u64() * f.height.to_u64() + f.height.to_u64())
     for i in 0..f.rows.len() {
@@ -87,6 +89,7 @@ pub fn Frame.to_tone_text(f: Frame) -> str {
             let code: u32 = if cell.ch == ' ' { ' ' } else {
                 match cell.tone {
                     .Ink => 'I',
+                    .Text => 'T',
                     .Dim => 'D',
                     .Accent => 'A',
                 }

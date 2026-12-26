@@ -20,10 +20,7 @@ pub struct CallCheck {
     pub sandbox: bool = true
 }
 
-/// Names of files that hold keys and passwords for the sandbox.
-priv const SECRET_PATTERNS: [str; 10] = [".env", ".env.local", ".env.*.local", ".env.development", ".env.production", ".env.staging", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"]
-
-/// Names of files that hold keys and passwords for the file tools.
+/// Names of files that hold keys and passwords for the file tools and the sandbox.
 priv const SECRET_NAMES: [str; 6] = [".env", ".env.*", ".netrc", "id_rsa", "id_ecdsa", "id_ed25519"]
 
 /// Names of files with keys that builds and tests work with.
@@ -31,6 +28,31 @@ priv const ASKED_NAMES: [str; 7] = ["*.pem", "*.key", "*.p8", ".git-credentials"
 
 /// Names of .env files that hold no values and stay readable.
 priv const COPY_NAMES: [str; 4] = [".env*.example", ".env*.sample", ".env*.template", ".env*.dist"]
+
+/// Shared secret filenames closed to both file tools and the sandbox.
+pub fn secret_names() -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for name in SECRET_NAMES { out.push(name.clone()) }
+    out
+}
+
+/// Shared template filenames matching `secret_names()` that stay readable.
+pub fn copy_names() -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for name in COPY_NAMES { out.push(name.clone()) }
+    out
+}
+
+/// Read allow patterns from `rules` that open a path matching `secret_names()`.
+pub fn allowed_read_patterns(rules: PermissionRules) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    for entry in rules.allow.view_of() {
+        if entry.starts_with("read(") && entry.ends_with(")") && entry.len() > 6 {
+            out.push(entry[5..entry.len() - 1].clone())
+        }
+    }
+    out
+}
 
 /// The names an instruction file goes by.
 const INSTRUCTION_NAMES: [str; 6] = ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "GEMINI.md", ".cursorrules", ".github/copilot-instructions.md"]
@@ -125,17 +147,9 @@ pub fn is_closed(rules: PermissionRules, path: str) -> bool {
     asks || is_denied(rules, "read", path)
 }
 
-/// The files a fenced command cannot open, as patterns from the project's root.
+/// The files a fenced command cannot open beyond the shared secret table.
 pub fn closed_patterns(rules: PermissionRules) -> Vec<str> {
     let out: Vec<str> = Vec.new()
-    for pattern in SECRET_PATTERNS {
-        if !is_allowed(rules.clone(), "read", pattern.clone()) {
-            out.push(pattern.clone())
-            let entry = "*/"
-            entry.push(pattern.clone())
-            out.push(entry)
-        }
-    }
     for rule in rules.deny.clone() {
         if rule != "*" { out.push(rule.clone()) }
     }

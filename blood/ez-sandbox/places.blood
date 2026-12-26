@@ -57,14 +57,17 @@ pub fn canonical(path: str) -> str needs { std.sys.Fs } {
     try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() }
 }
 
-/// The places with keys that exist below the user's home folder.
+/// The places with keys that exist below the user's home folder, with the files behind links and no repeats.
 pub fn keys(home: str) -> Vec<str> needs { std.sys.Fs } {
     let root = canonical(home)
     let found: Vec<str> = Vec.new()
     for key in KEYS {
         let place = std.path.join(root, key)
-        let exists = try { std.sys.Fs.exists(place)? } catch { std.sys.IoError { .. } => false }
-        if exists { found.push(place) }
+        let exists = try { std.sys.Fs.exists(place.clone())? } catch { std.sys.IoError { .. } => false }
+        if !exists { continue }
+        if !found.contains(place.clone()) { found.push(place.clone()) }
+        let real = canonical(place)
+        if !found.contains(real.clone()) { found.push(real) }
     }
     found
 }
@@ -146,6 +149,35 @@ pub fn pattern(rule: str) -> str {
     for i in 0..parts.len() {
         if i > 0 { out.push(".*") }
         out.push(escaped(parts[i]))
+    }
+    out
+}
+
+/// A pattern as a regular expression that matches each letter in either case; `*` stays in one path part.
+pub fn pattern_any_case(rule: str) -> str {
+    let out = ""
+    let parts = rule.split("*")
+    for i in 0..parts.len() {
+        if i > 0 { out.push("[^/]*") }
+        let bytes = std.bytes.Bytes.new()
+        for ch in parts[i].chars() {
+            let scalar = ch.to_u64()
+            if (scalar >= 65u64 && scalar <= 90u64) || (scalar >= 97u64 && scalar <= 122u64) {
+                let lower: u8 = (scalar | 32u64).to_u8()
+                let upper: u8 = (scalar & 223u64).to_u8()
+                bytes.push_byte('[')
+                bytes.push_byte(lower)
+                bytes.push_byte(upper)
+                bytes.push_byte(']')
+            } else {
+                let digit = scalar >= 48u64 && scalar <= 57u64
+                let plain = scalar == 47u64 || scalar == 95u64 || scalar == 45u64 || scalar == 32u64
+                if !digit && !plain { bytes.push_byte('\\') }
+                bytes.push_byte((scalar & 255u64).to_u8())
+            }
+        }
+        let part_str = try { bytes.to_str()? } catch { std.Malformed { .. } => "" }
+        out.push(part_str)
     }
     out
 }

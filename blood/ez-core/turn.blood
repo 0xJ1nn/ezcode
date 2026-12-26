@@ -46,6 +46,9 @@ pub fn CallPlace.context(place: CallPlace) -> ez.tools.Context needs { std.sys.E
             readable: readable.clone(),
             temporary: ez.sandbox.temporary_folders(),
             closed: closed_patterns(place.rules.clone()),
+            secrets: secret_names(),
+            copies: copy_names(),
+            allowed: allowed_read_patterns(place.rules.clone()),
             proxy: Option.None,
         })
     } else {

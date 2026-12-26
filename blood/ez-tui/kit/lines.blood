@@ -7,6 +7,8 @@ pub struct Line {
     pub segs: Vec<Seg>
     /// Surface tint across the row.
     pub bg: Option<tui.Color> = .None
+    /// Optional left-to-right gradient wash across the row.
+    pub wash: Option<Wash> = .None
     /// Cells of padding on each side.
     pub pad: u64 = 0
     /// Cell where a row surface starts, after any indent.

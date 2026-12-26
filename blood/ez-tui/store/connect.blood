@@ -19,6 +19,17 @@ pub enum ConnectField {
     Key
 }
 
+/// Status of the API key typed into a connect form.
+@derive(std.Eq, std.Show)
+pub enum KeyState {
+    /// Not checked yet.
+    Typed
+    /// Check in flight; `then_save` persists when it succeeds.
+    Asked { then_save: bool }
+    /// Provider verdict arrived.
+    Said(ez.models.KeyCheck)
+}
+
 /// A provider being connected, or given an address and a key.
 @derive(std.Eq, std.Show)
 pub struct ConnectForm {
@@ -34,6 +45,10 @@ pub struct ConnectForm {
     pub needs_address: bool
     /// Why the field last entered was refused.
     pub error: Option<str> = .None
+    /// Request number of the latest key check.
+    pub check: u64 = 0
+    /// Current state of key validation.
+    pub key: KeyState = .Typed
 }
 
 /// Whether there is no field before this one to go back to.
@@ -109,6 +124,18 @@ pub enum ProviderRow {
 /// How a provider is called on screen.
 pub fn provider_label(name: str) -> str {
     if name == "lmstudio" { "lm studio" } else { name.clone() }
+}
+
+/// The catalog display title for `provider`, falling back to `provider_label`.
+pub fn AppState.provider_title(s: AppState, provider: str) -> str {
+    match s.catalog.provider(provider.clone()) {
+        .Some(entry) => {
+            let title: str = entry.name.trim().clone()
+            if !title.is_empty() { return title }
+        },
+        .None => {},
+    }
+    provider_label(provider)
 }
 
 /// Where this provider sends its requests, when that is known.
@@ -220,16 +247,6 @@ pub fn AppState.save_provider_address(mut s: AppState, provider: str, address: s
     let next: ez.core.ProviderConfig = ez.core.ProviderConfig { base_url: .Some(address.clone()), ..current }
     s.provider_configs.insert(provider.clone(), next)
     s.push_action(UiAction.Save([ez.core.Setting.ProviderBaseUrl { provider: provider.clone(), base_url: address.clone() }]))
-}
-
-/// Opens the model step of setup with the newly connected provider searched.
-pub fn AppState.open_setup_model(mut s: AppState, provider: str) {
-    s.close_login()
-    s.query = ""
-    s.query.push(provider)
-    s.query.push("/")
-    s.tab = 1
-    s.selected = 1
 }
 
 /// Leaves the connect form after its fields are done.

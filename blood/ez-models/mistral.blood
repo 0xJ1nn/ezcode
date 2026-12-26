@@ -2,7 +2,7 @@
 namespace ez.models
 
 /// A Mistral provider backed by the OpenAI-compatible Chat Completions endpoint.
-pub layer Provider.Mistral(base_url: str, api_key: str): Provider needs { http.Client } {
+pub layer Provider.Mistral(base_url: str, api_key: str): Provider needs { http.Client, std.sys.Clock } {
     fn stream(request: Request) -> Vec<ez.protocol.Event> {
         let compat = Compat.for_chat("mistral", base_url.clone())
         let decoder = ChatDecoder.new("mistral", request.session_id.clone(), request.message_id.clone())

@@ -1,0 +1,66 @@
+/// The prompt sign of the icon, with code running through it.
+namespace ez.motion.scenes
+
+priv const TAU: f64 = 6.28318530717958647692
+
+priv const CODE: [str; 12] = [
+    "pub async fn build(&mut self, goal: &Goal) -> Result<Patch> {",
+    "let plan = self.lead.plan(goal).await?; // think first",
+    "for step in plan.steps() { crew.send(step.clone())?; }",
+    "match event { Event::Edit(path) => apply(path)?, Event::Done => break, }",
+    "let diff = repo.diff(\"main\")?; assert!(diff.is_clean());",
+    "while let Some(line) = stream.next().await { screen.push(line?); }",
+    "impl Tool for ReadFile { type Args = PathBuf; const NAME: &str = \"read\"; }",
+    "cargo test --workspace && git commit -m \"fix: ship it\"",
+    "if tests.failed() > 0 { return Err(Fix::Again(tests)); }",
+    "let ez = Session::open(\".\").with_model(model).start().await?;",
+    "const FRAME: Duration = Duration::from_millis(16); // never late",
+    "self.queue.retain(|job| !job.is_done()); self.draw(frame)?;",
+]
+
+priv const CHEVRON_OUTLINE: [[f64; 2]; 6] = [
+    [-0.78, 1.12],
+    [-0.2, 1.12],
+    [0.92, 0.0],
+    [-0.2, -1.12],
+    [-0.78, -1.12],
+    [0.34, 0.0],
+]
+
+/// Signed distance to the prompt chevron with its animated accent band.
+pub fn chevron_sdf(mut near: Near, p: [f64; 3], a: f64) {
+    let raw: f64 = a / TAU * 3.0
+    let frac: f64 = raw - raw.floor()
+    let band: f64 = 1.25 - frac * 1.7
+    let lit: bool = (p[1].abs() - band).abs() < 0.13
+    let part: Part = if lit { .Accent } else { .Ink }
+    let d: f64 = slab(outline(p[0] + 0.1, p[1], CHEVRON_OUTLINE), p[2], 0.24) * 0.95
+    near.add(d, part)
+}
+
+/// Replaces every non-blank glyph of the chevron frame with scrolling code characters.
+pub fn fill_with_code(mut frame: ez.motion.Frame, phase: f64) {
+    let lines: Vec<Vec<u32>> = Vec.with_capacity(CODE.len())
+    for raw in CODE {
+        let chars: Vec<u32> = Vec.new()
+        for ch: u32 in raw.chars() {
+            if ch != ' ' { chars.push(ch) }
+        }
+        lines.push(chars)
+    }
+    let count: u64 = lines.len()
+    for r in 0..frame.rows.len() {
+        let line: Vec<u32> = lines[r % count].clone()
+        let long: f64 = line.len().to_f64()
+        let shift: f64 = (phase * long * 2.0).floor()
+        let row_len: u64 = frame.rows[r].len()
+        for i in 0..row_len {
+            if frame.rows[r][i].ch == ' ' { continue }
+            let raw_idx: f64 = i.to_f64() - shift
+            let rem: f64 = raw_idx - (raw_idx / long).floor() * long
+            let idx: u64 = std.num.min(rem.to_u64(), line.len() - 1)
+            let tone: ez.motion.Tone = frame.rows[r][i].tone
+            frame.rows[r][i] = ez.motion.Cell.new(line[idx], tone)
+        }
+    }
+}

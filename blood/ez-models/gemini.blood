@@ -100,7 +100,7 @@ fn call_name(calls: [(str, str)], call_id: str) -> str {
 }
 
 /// A Google Gemini provider using server-sent events.
-pub layer Provider.Gemini(base_url: str, api_key: str): Provider needs { http.Client } {
+pub layer Provider.Gemini(base_url: str, api_key: str): Provider needs { http.Client, std.sys.Clock } {
     fn stream(request: Request) -> Vec<ez.protocol.Event> {
         let decoder = GeminiDecoder.new("gemini", request.session_id.clone(), request.message_id.clone())
         decoder.for_model(request.model.clone())

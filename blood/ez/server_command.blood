@@ -1,0 +1,67 @@
+/// `ez server` and `ez server stop` commands.
+namespace ez.server
+
+priv const NONE: str = "the background server is not running; ez starts it automatically"
+priv const STOP_NONE: str = "the background server is not running"
+
+/// Prints what the background server is doing.
+pub fn status() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.sys.Stdio, std.os.Libc } {
+    let .Some(place) = default_place() else {
+        std.sys.Stdio.eprintln("ez: cannot open the server folder")
+        return 1u8
+    }
+    let .Some((fd, welcome)) = reach(place, .Status) else {
+        print_line(NONE)
+        return 0u8
+    }
+    print_line("background server · ez ${welcome.version} · pid ${welcome.pid}")
+    if welcome.wire != WIRE {
+        print_line("  a different version of ez; it stops when its current turns finish")
+        let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+        return 0u8
+    }
+    let sessions: Vec<SessionStatus> = match read_line(fd) {
+        .Some(raw) => try { std.json.decode<Vec<SessionStatus>>(raw)? } catch { std.json.Bad { .. } => [] },
+        .None => [],
+    }
+    let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+    for session in sessions.view_of() {
+        let doing: str = if session.asks { "needs you " } else if session.at_work { "working   " } else { "open      " }
+        let folder: str = ez.tui.kit.tilde(session.cwd.clone())
+        print_line("  ${doing} ${session.title} · ${folder}")
+    }
+    if sessions.len() == 0u64 {
+        print_line("  no sessions")
+    }
+    0u8
+}
+
+/// Ends the background server and waits until its socket closes.
+pub fn stop() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Unix, std.sys.Process, std.sys.Stdio, std.os.Libc } {
+    let .Some(place) = default_place() else {
+        std.sys.Stdio.eprintln("ez: cannot open the server folder")
+        return 1u8
+    }
+    let .Some((fd, _)) = reach(place, .Stop) else {
+        print_line(STOP_NONE)
+        return 0u8
+    }
+    let sink: [u8; 256] = [0u8; 256]
+    while true {
+        let got: u64 = try { std.os.recv(fd, mut sink)? } catch { std.os.Errno { .. } => 0u64 }
+        if got == 0u64 { break }
+    }
+    let _ = try { std.os.close(move fd)?; true } catch { std.os.Errno { .. } => false }
+    print_line("stopped")
+    0u8
+}
+
+priv fn reach(place: Place, wants: Wants) -> Option<(std.os.Fd, Welcome)> needs { std.sys.Unix, std.sys.Process, std.sys.Fs, std.os.Libc } {
+    let (program, stamp): (str, u64) = this_program()
+    greet(place, program, stamp, wants)
+}
+
+priv fn print_line(text: str) needs { std.sys.Stdio } {
+    let bytes: Vec<u8> = std.bytes.of_str("${text}\n")
+    let _ = try { std.sys.Stdio.write_out(bytes.view_of())?; true } catch { std.sys.IoError { .. } => false }
+}

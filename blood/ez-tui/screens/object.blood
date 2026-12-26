@@ -1,0 +1,55 @@
+/// The object: the raised cube in the light of the look, as big as its place allows.
+namespace ez.tui.screens
+
+/// How often the light on the object drifts on.
+priv const OBJECT_DRIFT_MS: u64 = 300
+/// Shades from its top to its foot.
+priv const OBJECT_SHADES: u64 = 12
+
+/// Draws the raised cube in the middle of `area`.
+pub fn draw_object(mut s: ez.tui.kit.Surface, area: ez.tui.kit.Rect, state: ez.tui.store.AppState, pal: ez.tui.theme.Palette) {
+    let size: (u16, u16) = ez.motion.loaders.raised.size(area.w.to_u16(), area.h.to_u16())
+    let cols: u64 = size.0.to_u64()
+    let rows: u64 = size.1.to_u64()
+    if cols == 0 || rows == 0 { return }
+    let t: u64 = if state.motion is .Full { state.tick_ms } else { 0 }
+    let frame: ez.motion.Frame = ez.motion.loaders.raised.frame(t, area.w.to_u16(), area.h.to_u16())
+    let left: u64 = area.w.saturating_sub(cols) / 2
+    let top: u64 = area.h.saturating_sub(rows) / 2
+    let drift: f32 = ((t / OBJECT_DRIFT_MS * OBJECT_DRIFT_MS).to_f32()) / 1600.0
+    let hues: [tui.Color; 4] = [pal.c_ink, pal.c_cyan, pal.c_vio, pal.c_rose]
+    let colors: Vec<tui.Color> = Vec.with_capacity(OBJECT_SHADES)
+    for step in 0..OBJECT_SHADES {
+        colors.push(ez.tui.theme.ramp(hues, step.to_f32() / (OBJECT_SHADES - 1).to_f32()))
+    }
+    for y in 0..frame.rows.len() {
+        let cy: u64 = area.y + y
+        if cy >= s.h { break }
+        let row: Vec<ez.motion.Cell> = frame.rows[y].clone()
+        for x in 0..row.len() {
+            let cell: ez.motion.Cell = row[x]
+            if cell.ch == ' ' { continue }
+            let cx: u64 = area.x + x
+            if cx >= s.w { break }
+            let faint: bool = cell.ch == '.' || cell.ch == ':' || cell.ch == '-'
+            let across: f32 = x.saturating_sub(left).to_f32()
+            let down: f32 = y.saturating_sub(top).to_f32()
+            let band: f32 = 0.05 * (drift + across / 9.0).sin()
+            let share: f32 = std.num.max(down / rows.to_f32() * 0.8 + across / cols.to_f32() * 0.2 + band, 0.0)
+            let idx: u64 = std.num.min((share * (OBJECT_SHADES - 1).to_f32()).round().to_u64(), OBJECT_SHADES - 1)
+            let light: tui.Color = colors[idx]
+            let style: ez.tui.kit.Txt = match cell.tone {
+                .Accent if faint => pal.fg(ez.tui.theme.mix(pal.bg, pal.c_acc, 0.55)).bold(),
+                .Accent => pal.acc_bold(),
+                .Ink if pal.is_lit() => pal.fg(light),
+                .Dim if pal.is_lit() => pal.fg(ez.tui.theme.mix(pal.bg, light, 0.52)),
+                .Ink | .Text | .Dim => pal.for_tone(cell.tone),
+            }
+            let at: u64 = cy * s.w + cx
+            let cur: ez.tui.kit.Cell = s.cells[at]
+            let fg: tui.Color = if style.fg == tui.Color.default() { cur.fg } else { style.fg }
+            let bg: tui.Color = if style.bg == tui.Color.default() { cur.bg } else { style.bg }
+            s.cells[at] = ez.tui.kit.Cell { ch: cell.ch, fg, bg, attr: style.attr }
+        }
+    }
+}

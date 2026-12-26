@@ -24,6 +24,11 @@ pub fn draw_numbers(mut s: ez.tui.kit.Surface, mut state: ez.tui.store.AppState,
     }
 }
 
+/// The width of the numbers at their shortest, with nothing left out.
+pub fn numbers_least(state: ez.tui.store.AppState, pal: ez.tui.theme.Palette, tick_ms: u64, motion: ez.core.Motion) -> u64 {
+    parts_width(build_parts(state, pal, 4, tick_ms, motion).view_of())
+}
+
 priv fn parts_width(parts: [(str, ez.tui.kit.Txt, Option<str>)]) -> u64 {
     let total: u64 = 0
     for part in parts { total += ez.tui.prompt.wrap.cells(part.0) }

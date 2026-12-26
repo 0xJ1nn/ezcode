@@ -86,12 +86,17 @@ pub fn run_tui_with_bridge(mut state: ez.tui.store.AppState, bridge: TuiBridge) 
         return .Quit("")
     }
     let ws: terminal.Winsize = host.size()
+    state.viewport_width = ws.ws_col.to_u64()
+    state.viewport_height = ws.ws_row.to_u64()
     let caps: terminal.Caps = terminal.caps_from_env()
     let rt: tui.Runtime<u8> = tui.Runtime.new<u8>(ws.ws_col, ws.ws_row, ui.tokens.Theme.Dark, caps, config)
     rt.note_host_size(ws)
     let started_ns: u64 = host.now()
     let buf: [u8; 256] = [0u8; 256]
     let events: Vec<terminal.Event> = Vec.with_capacity<terminal.Event>(32)
+    let paste_stream: PasteStream = PasteStream.new()
+    let pass_bytes: std.bytes.Bytes = std.bytes.Bytes.with_capacity(256)
+    let pastes: Vec<str> = Vec.new()
     let pace: Pace = Pace {}
     let pace = pace
     let rt = rt
@@ -101,18 +106,22 @@ pub fn run_tui_with_bridge(mut state: ez.tui.store.AppState, bridge: TuiBridge) 
         state.tick_ms = now_ns.saturating_sub(started_ns) / 1_000_000
         state.now_unix = ez.core.unix_secs()
         let _ = take_updates(mut state, bridge, mut pace)
+        flush_actions(mut state, bridge)
         state.keep_drafts()
         if state.should_quit {
             flush_actions(mut state, bridge)
             break .Quit(ez.tui.screens.format_exit_recap(state))
         }
         let _ = render_frame(mut rt, mut state, now_ns)
-        if rt.flush(mut host) { } else {
+        write_sync("\x1b[?2026h")
+        let flushed: bool = rt.flush(mut host)
+        write_sync("\x1b[?2026l")
+        if flushed { } else {
             flush_actions(mut state, bridge)
             break .Quit(ez.tui.screens.format_exit_recap(state))
         }
         pace.drawn(state)
-        let wait: u64 = pace.wait_ms(state)
+        let wait: u64 = std.num.min(pace.wait_ms(state), 50)
         let deadline: u64 = now_ns.saturating_add(wait * 1_000_000)
         let kd: u64 = rt.keys.deadline
         let use_deadline: u64 = if kd != 0 && kd < deadline { kd } else { deadline }
@@ -124,7 +133,16 @@ pub fn run_tui_with_bridge(mut state: ez.tui.store.AppState, bridge: TuiBridge) 
         }
         if got > 0 {
             let slice: [u8] = buf[0..got.to_u64()]
-            rt.step_host_bytes(slice, host.last_read_was_report(), host.now(), mut events)
+            pass_bytes.clear()
+            pastes.clear()
+            paste_stream.feed(slice, mut pass_bytes, mut pastes)
+            for p_idx in 0..pastes.len() {
+                ez.tui.input.handle_paste(mut state, pastes[p_idx].clone())
+                pace.input()
+            }
+            if pass_bytes.len() > 0 {
+                rt.step_host_bytes(pass_bytes.view_of(), host.last_read_was_report(), host.now(), mut events)
+            }
             for i in 0..events.len() {
                 let ev: terminal.Event = events[i]
                 if ev is terminal.Event.Resize { .. } {
@@ -146,6 +164,8 @@ pub fn run_tui_with_bridge(mut state: ez.tui.store.AppState, bridge: TuiBridge) 
                 }
             }
             events.clear()
+            state.keep_drafts()
+            flush_actions(mut state, bridge)
         }
         rt.compact_rx()
     }
@@ -153,4 +173,9 @@ pub fn run_tui_with_bridge(mut state: ez.tui.store.AppState, bridge: TuiBridge) 
     flush_actions(mut state, bridge)
     let _ = terminal.Host.close(move host)
     result
+}
+
+priv fn write_sync(seq: str) needs { std.sys.Stdio } {
+    let bytes: Vec<u8> = std.bytes.of_str(seq)
+    let _ = try { let _ = std.sys.Stdio.write_out(bytes.view_of())?; 0u8 } catch { std.sys.IoError { .. } => 0u8 }
 }

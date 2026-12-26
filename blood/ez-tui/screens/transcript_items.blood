@@ -67,7 +67,7 @@ priv fn lr(move left: Vec<ez.tui.kit.Seg>, right: str, right_style: ez.tui.kit.T
 priv fn render_user(mut blocks: Vec<ez.tui.kit.Block>, at: str, text: str, ctx: RenderCtx, pal: ez.tui.theme.Palette) {
     let iw: u64 = std.num.max(ctx.w.saturating_sub(4), 1)
     let wrapped = ez.tui.prompt.wrap.wrap(text.replace("\t", "  "), 0, std.num.max(iw.saturating_sub(12), 1))
-    let card: tui.Color = ez.tui.kit.Wash.or((.Acc, 0.34), (.Vio, 0.16), pal.s2, pal).from
+    let card: ez.tui.kit.Wash = ez.tui.kit.Wash.or((.Acc, 0.34), (.Vio, 0.16), pal.s2, pal)
     let empty: Vec<ez.tui.kit.Seg> = []
     blocks.push(card_line(empty, card))
     let shown_time: str = right_time(at.clone(), ctx.timestamps)
@@ -81,8 +81,8 @@ priv fn render_user(mut blocks: Vec<ez.tui.kit.Block>, at: str, text: str, ctx: 
     blocks.push(card_line([], card))
 }
 
-priv fn card_line(move segs: Vec<ez.tui.kit.Seg>, card: tui.Color) -> ez.tui.kit.Block {
-    ez.tui.kit.Block.Line(ez.tui.kit.Line { segs, bg: .Some(card), pad: 2, from: 0 })
+priv fn card_line(move segs: Vec<ez.tui.kit.Seg>, card: ez.tui.kit.Wash) -> ez.tui.kit.Block {
+    ez.tui.kit.Block.Line(ez.tui.kit.Line { segs, bg: .None, wash: .Some(card), pad: 2, from: 0 })
 }
 
 priv fn render_steer(mut blocks: Vec<ez.tui.kit.Block>, text: str, ctx: RenderCtx, pal: ez.tui.theme.Palette) {

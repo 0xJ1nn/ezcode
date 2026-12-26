@@ -41,14 +41,40 @@ pub fn advance_provider(mut state: ez.tui.store.AppState) {
 pub fn handle_connect_key(mut state: ez.tui.store.AppState, key: Key) {
     let ctrl: bool = (key.mods & terminal.MOD_CTRL) != 0
     let plain: bool = (key.mods & (terminal.MOD_CTRL | terminal.MOD_ALT)) == 0
-    if ctrl && key.is_char() && key.ch() == 'u' { clear_field(mut state); return }
-    if ctrl && key.is_char() && key.ch() == 'w' { delete_word(mut state); return }
-    if ctrl && key.is_char() && key.ch() == 'c' { cancel_connect(mut state); return }
-    if ctrl { return }
-    if key.code == terminal.KEY_ESCAPE { go_back_field(mut state); return }
-    if key.code == terminal.KEY_ENTER { submit_field(mut state); return }
-    if key.code == terminal.KEY_BACKSPACE { pop_field(mut state); return }
-    if key.is_char() && plain { push_field(mut state, std.text.from_scalar(key.ch())) }
+    let typed: str = state.login_input.clone()
+    if ctrl && key.is_char() && key.ch() == 'u' { clear_field(mut state) }
+    else if ctrl && key.is_char() && key.ch() == 'w' { delete_word(mut state) }
+    else if ctrl && key.is_char() && key.ch() == 'c' { cancel_connect(mut state); return }
+    else if ctrl && key.is_char() && key.ch() == 'o' { open_docs(mut state); return }
+    else if ctrl { return }
+    else if key.code == terminal.KEY_TAB && state.screen is .Onboarding { state.skip_step(); return }
+    else if key.code == terminal.KEY_ESCAPE { go_back_field(mut state); return }
+    else if key.code == terminal.KEY_ENTER { submit_field(mut state); return }
+    else if key.code == terminal.KEY_BACKSPACE { pop_field(mut state) }
+    else if key.is_char() && plain { push_field(mut state, std.text.from_scalar(key.ch())) }
+    if state.login_input != typed {
+        match state.connect.clone() {
+            .Some(form) => {
+                let next = form.clone()
+                next.key = .Typed
+                next.error = .None
+                state.connect = .Some(next)
+            },
+            .None => {},
+        }
+    }
+}
+
+/// Opens the page where the form's provider explains how to get an API key.
+pub fn open_docs(mut state: ez.tui.store.AppState) {
+    if state.screen != .Onboarding { return }
+    match state.connect.clone() {
+        .Some(form) => match state.docs_of(form.provider_name()) {
+            .Some(page) => state.push_action(ez.tui.store.UiAction.OpenPage(page)),
+            .None => {},
+        },
+        .None => {},
+    }
 }
 
 /// Adds pasted text to the connect form's current field, never to the prompt.
@@ -59,7 +85,10 @@ pub fn paste_connect(mut state: ez.tui.store.AppState, text: str) {
     }
     let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
     match form.field {
-        .Key => state.login_input.push(clean),
+        .Key => {
+            state.login_input.push(clean)
+            if state.screen is .Onboarding { state.check_typed_key(false) }
+        },
         .Name => {
             let next = form.clone()
             next.name.push(clean)
@@ -129,7 +158,7 @@ priv fn set_error(mut state: ez.tui.store.AppState, reason: str) {
     }
 }
 
-priv fn submit_field(mut state: ez.tui.store.AppState) {
+pub fn submit_field(mut state: ez.tui.store.AppState) {
     let form: ez.tui.store.ConnectForm = match state.connect.clone() { .Some(f) => f, .None => return }
     match form.field {
         .Name => {
@@ -156,7 +185,26 @@ priv fn submit_field(mut state: ez.tui.store.AppState) {
                 .Err(reason) => set_error(mut state, reason),
             }
         },
-        .Key => finish_key(mut state, form),
+        .Key => {
+            if state.screen is .Onboarding { submit_key(mut state, form) }
+            else { finish_key(mut state, form) }
+        },
+    }
+}
+
+priv fn submit_key(mut state: ez.tui.store.AppState, form: ez.tui.store.ConnectForm) {
+    let name: str = form.provider_name()
+    if state.login_input.trim().is_empty() {
+        if form.needs_address || state.provider_is_local(name) {
+            finish_key(mut state, form)
+        } else {
+            set_error(mut state, "Paste a key first, or skip this step with tab.")
+        }
+        return
+    }
+    match form.key.clone() {
+        .Typed | .Asked { .. } | .Said(.Refused(_)) => state.check_typed_key(true),
+        .Said(.Works) | .Said(.Open) | .Said(.Unknown(_)) => finish_key(mut state, form),
     }
 }
 
@@ -219,6 +267,7 @@ pub fn go_back_field(mut state: ez.tui.store.AppState) {
     if form.is_at_first_field() { cancel_connect(mut state); return }
     let next = form.clone()
     next.error = .None
+    next.key = .Typed
     if next.field is .Key {
         next.field = .Address
         state.login_input = ""
@@ -231,4 +280,7 @@ pub fn go_back_field(mut state: ez.tui.store.AppState) {
 priv fn cancel_connect(mut state: ez.tui.store.AppState) {
     state.close_login()
     state.key_awaited = false
+    if state.pick.connecting && state.screen is .Login {
+        state.go_back()
+    }
 }

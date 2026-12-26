@@ -199,8 +199,8 @@ pub fn print_table(ez_bin: str) needs { std.sys.Process, std.sys.Clock, std.sys.
     }
 }
 
-/// Memory used by a process in MB, as Activity Monitor reports it on macOS.
-pub fn memory_mb(pid: u32) -> f64 needs { std.sys.Process } fails { ez.bench.Fault } {
+/// Memory used by a process in MB, without the pages of the program file.
+pub fn memory_mb(pid: u32) -> f64 needs { std.sys.Process, std.sys.Fs } fails { ez.bench.Fault } {
     if std.os.target() is .MacOs {
         let cmd = std.sys.command("/usr/bin/footprint")
         std.sys.arg(mut cmd, "--format")
@@ -218,12 +218,43 @@ pub fn memory_mb(pid: u32) -> f64 needs { std.sys.Process } fails { ez.bench.Fau
         }
         bytes / 1_000_000.0
     } else {
-        let rss: f64 = try { std.num.parse_f64(ps("rss=", pid)?.trim())? } catch {
-            std.Malformed { .. } => fail ez.bench.Fault.Message { text: "ps gave no memory for process ${pid}" },
-            _ => ?,
+        let status: str = try { std.sys.Fs.read_text("/proc/${pid}/status")? } catch {
+            std.sys.IoError { .. } | std.Malformed { .. } => fail ez.bench.Fault.Message { text: "cannot tell the memory of process ${pid}" },
         }
-        rss * 1024.0 / 1_000_000.0
+        own_memory_mb(status)?
     }
+}
+
+/// Parses Linux `/proc/<pid>/status` memory without file-backed pages (`RssAnon + RssShmem + VmSwap`).
+pub fn own_memory_mb(status: str) -> f64 fails { ez.bench.Fault } {
+    match status_field(status.clone(), "State") {
+        .Some(state) => if state.trim().starts_with("Z") { return 0.0 },
+        .None => {},
+    }
+    let kib: f64 = 0.0
+    for name in ["RssAnon", "RssShmem", "VmSwap"] {
+        let raw: str = match status_field(status.clone(), name) {
+            .Some(v) => v,
+            .None => fail ez.bench.Fault.Message { text: "the kernel gave no ${name}" },
+        }
+        let cleaned: str = raw.trim().clone()
+        if cleaned.ends_with(" kB") { cleaned = cleaned[0..cleaned.len() - 3].trim().clone() }
+        let val: f64 = try { std.num.parse_f64(cleaned)? } catch {
+            std.Malformed { .. } => fail ez.bench.Fault.Message { text: "the kernel gave no ${name}" },
+        }
+        kib += val
+    }
+    kib * 1024.0 / 1_000_000.0
+}
+
+priv fn status_field(status: str, name: str) -> Option<str> {
+    let prefix: str = "${name}:"
+    for line in status.lines() {
+        if line.starts_with(prefix.clone()) {
+            return Option.Some(line[prefix.len()..line.len()].clone())
+        }
+    }
+    Option.None
 }
 
 /// CPU seconds a process has used.

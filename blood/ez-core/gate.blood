@@ -2,7 +2,7 @@
 namespace ez.core
 
 /// User choice when prompted for permission on a tool call.
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, std.Json)
 pub enum ApprovalReply {
     /// Run this call once.
     AllowOnce

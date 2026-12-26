@@ -45,7 +45,7 @@ pub enum Screen {
 }
 
 /// A session on disk, as a list shows it.
-@derive(std.Eq)
+@derive(std.Eq, std.Json)
 pub struct SavedSession {
     /// Session identifier.
     pub id: str
@@ -62,7 +62,7 @@ pub struct SavedSession {
 }
 
 /// A pending permission confirmation shown inline in the session.
-@derive(std.Eq)
+@derive(std.Eq, std.Json)
 pub struct PendingApproval {
     /// Tells this question from the ones before it.
     pub number: u64
@@ -117,6 +117,10 @@ pub struct AppState {
     pub provider_configs: Map<str, ez.core.ProviderConfig> = Map.new<str, ez.core.ProviderConfig>()
     /// The open connect form, when a provider is being added or given an address.
     pub connect: Option<ConnectForm> = .None
+    /// Navigation state inside setup and the provider-grouped model picker.
+    pub pick: Pick = Pick {}
+    /// Monotonic counter matching async API key check replies.
+    pub keys_checked: u64 = 0
     /// The session on screen.
     pub view: SessionView
     /// The other open sessions, and the order of their tabs.

@@ -1,0 +1,124 @@
+/// Wire v7 messages spoken over the background server Unix socket.
+namespace ez.server
+
+/// Goes up with every change to what is sent after the greeting.
+pub const WIRE: u32 = 7u32
+
+/// Why a client connects to the background server.
+@derive(Copy, std.Eq, std.Show, std.Json)
+@std.Json(rename_all: "snake_case")
+pub enum Wants {
+    /// To show sessions in a terminal window.
+    Window
+    /// To inspect active sessions.
+    Status
+    /// To end the background server.
+    Stop
+}
+
+/// First line sent by any client that connects.
+@derive(std.Eq, std.Show, std.Json)
+pub struct Hello {
+    /// Wire protocol version.
+    pub wire: u32
+    /// Path to the connecting program.
+    pub program: str
+    /// Modification timestamp of the connecting program in ms.
+    pub stamp: u64
+    /// Requested action.
+    pub wants: Wants
+}
+
+/// Server answer to a `Hello`.
+@derive(std.Eq, std.Show, std.Json)
+pub struct Welcome {
+    /// Wire protocol version.
+    pub wire: u32
+    /// Server program version.
+    pub version: str
+    /// Server process id.
+    pub pid: u32
+}
+
+/// One active session reported by `ez server`.
+@derive(std.Eq, std.Show, std.Json)
+pub struct SessionStatus {
+    /// Session identifier.
+    pub id: str
+    /// Human-readable title.
+    pub title: str
+    /// Working directory path.
+    pub cwd: str
+    /// Whether a turn is running.
+    pub at_work: bool
+    /// Whether a question awaits the user.
+    pub asks: bool
+}
+
+/// Encodes a JSON line terminated by `\n`.
+pub fn encode_line<T: std.Json>(value: T) -> Vec<u8> {
+    let text: str = "${std.json.encode<T>(value)}\n"
+    std.bytes.of_str(text)
+}
+
+/// Reads one newline-delimited line from a socket fd.
+pub fn read_line(fd: std.os.Fd) -> Option<str> needs { std.os.Libc } {
+    let out: Vec<u8> = Vec.new()
+    let one: [u8; 1] = [0u8; 1]
+    while out.len() < 1_048_576u64 {
+        let got: u64 = try { std.os.recv(fd, mut one)? } catch { std.os.Errno { .. } => return .None }
+        if got == 0u64 { break }
+        if one[0] == '\n' { break }
+        out.push(one[0])
+    }
+    if out.len() == 0u64 { return .None }
+    .Some(std.text.from_utf8_lossy(out.view_of()))
+}
+
+/// Writes an entire buffer to a socket fd.
+pub fn write_all_fd(fd: std.os.Fd, bytes: [u8]) -> bool needs { std.os.Libc } {
+    try { std.os.send_all(fd, bytes)?; true } catch { std.os.Errno { .. } => false }
+}
+
+/// Polls a socket fd for readability up to `timeout_ms`; returns `true` when readable.
+pub fn wait_readable(fd: std.os.Fd, timeout_ms: i32) -> (bool, bool) needs { std.os.Libc } {
+    let batch: std.os.PollBatch = std.os.poll_batch_fd(fd.borrow(), std.os.POLLIN)
+    let rc: i32 = try { std.os.Libc.poll(mut batch, std.ffi.CNfds.from_u64(1u64), timeout_ms)? } catch {
+        std.os.Errno { .. } => return (false, true),
+    }
+    if rc <= 0i32 { return (false, false) }
+    let revents: i16 = batch.items[0].revents
+    let readable: bool = (revents & (std.os.POLLIN | std.os.POLLHUP)) != 0i16
+    let broken: bool = (revents & std.os.POLLERR) != 0i16
+    (readable, broken)
+}
+
+/// Non-blocking poll-and-drain into `rx_buf`, returning complete lines or `None` on EOF/error.
+pub fn poll_read_lines(fd: std.os.Fd, mut rx_buf: Vec<u8>, timeout_ms: i32) -> Option<Vec<str>> needs { std.os.Libc } {
+    let (ready, broken): (bool, bool) = wait_readable(fd, timeout_ms)
+    if broken { return .None }
+    if !ready { return .Some([]) }
+    let chunk: [u8; 4096] = [0u8; 4096]
+    let got: u64 = try { std.os.recv(fd, mut chunk)? } catch { std.os.Errno { .. } => return .None }
+    if got == 0u64 { return .None }
+    for i in 0..got {
+        if rx_buf.len() < 16_777_216u64 { rx_buf.push(chunk[i]) }
+    }
+    let lines: Vec<str> = Vec.new()
+    let start: u64 = 0u64
+    for i in 0..rx_buf.len() {
+        if rx_buf[i] == '\n' {
+            if i > start {
+                let slice: [u8] = rx_buf[start..i]
+                lines.push(std.text.from_utf8_lossy(slice))
+            }
+            start = i + 1u64
+        }
+    }
+    if start > 0u64 {
+        let rest: Vec<u8> = Vec.new()
+        for i in start..rx_buf.len() { rest.push(rx_buf[i]) }
+        rx_buf = rest
+    }
+    .Some(lines)
+}

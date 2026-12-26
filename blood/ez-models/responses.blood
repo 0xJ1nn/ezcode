@@ -106,7 +106,7 @@ fn push_image(mut input: Vec<std.json.Value>, image: ez.protocol.Image) {
 }
 
 /// An OpenAI Responses API provider.
-pub layer Provider.Responses(base_url: str, api_key: str): Provider needs { http.Client } {
+pub layer Provider.Responses(base_url: str, api_key: str): Provider needs { http.Client, std.sys.Clock } {
     fn stream(request: Request) -> Vec<ez.protocol.Event> {
         let decoder = ResponsesDecoder.new("openai", request.session_id.clone(), request.message_id.clone())
         decoder.for_model(request.model.clone())

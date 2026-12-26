@@ -13,7 +13,7 @@ pub struct RewindPoint {
 }
 
 /// What going back does to a file.
-@derive(Copy, std.Eq, std.Show)
+@derive(Copy, std.Eq, std.Show, std.Json)
 pub enum FileEffect {
     /// Its last change is undone; this many lines were added and removed.
     Undone { added: u64, removed: u64 }

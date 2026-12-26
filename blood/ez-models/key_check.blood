@@ -1,0 +1,106 @@
+/// Asks a provider whether it takes a key, before anybody relies on it.
+namespace ez.models
+
+/// How long a provider has to answer, in milliseconds.
+priv const KEY_CHECK_MS: u64 = 10_000
+
+/// What a provider says about a key.
+@derive(std.Eq, std.Show, std.Json)
+pub enum KeyCheck {
+    /// It takes the key.
+    Works
+    /// It does not, with this HTTP status.
+    Refused(u16)
+    /// It shows the same to anyone, so only a message can tell.
+    Open
+    /// It could not be asked, for this reason.
+    Unknown(str)
+}
+
+/// Asks the provider at `address` whether it takes this key.
+pub fn check_key(provider: str, format: ApiFormat, address: str, key: str) -> KeyCheck needs { http.Client, std.sys.Clock } {
+    if format is ApiFormat.Bedrock { return KeyCheck.Open }
+    let base: str = strip_trailing_slashes(address)
+    if provider == "openrouter" {
+        let req = http.ClientRequest.get("${base}/key")
+            .with_timeout(http.ClientTimeout { total_ms: KEY_CHECK_MS })
+        let req = attach_key(req, format, key)
+        return verdict(format, send_check(req))
+    }
+    let with_req = attach_key(models_request(format, base.clone()), format, key)
+    let with = verdict(format, send_check(with_req))
+    if with != KeyCheck.Works { return with }
+    let without = send_check(models_request(format, base))
+    match without {
+        .Ok(status) => if status >= 200 && status < 300 { return KeyCheck.Open },
+        .Err(_) => {},
+    }
+    with
+}
+
+priv fn models_request(format: ApiFormat, base: str) -> http.ClientRequest {
+    match format {
+        .Gemini => http.ClientRequest.get("${base}/v1beta/models")
+            .with_timeout(http.ClientTimeout { total_ms: KEY_CHECK_MS }),
+        .Anthropic => {
+            let req = http.ClientRequest.get("${base}/models")
+                .with_timeout(http.ClientTimeout { total_ms: KEY_CHECK_MS })
+            let fallback = req.clone()
+            try { req.with_header("anthropic-version", "2023-06-01")? } catch {
+                http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. }
+                | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fallback,
+            }
+        },
+        .Chat | .Responses | .Mistral | .Bedrock => http.ClientRequest.get("${base}/models")
+            .with_timeout(http.ClientTimeout { total_ms: KEY_CHECK_MS }),
+    }
+}
+
+priv fn strip_trailing_slashes(address: str) -> str {
+    let end: u64 = address.len()
+    while end > 0 && address.byte(end - 1) == '/' { end -= 1 }
+    address[0..end].clone()
+}
+
+priv fn attach_key(move req: http.ClientRequest, format: ApiFormat, key: str) -> http.ClientRequest {
+    let fallback = req.clone()
+    match format {
+        .Gemini => try { req.with_header("x-goog-api-key", key)? } catch {
+            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. }
+            | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fallback,
+        },
+        .Anthropic => try { req.with_header("x-api-key", key)? } catch {
+            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. }
+            | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fallback,
+        },
+        .Chat | .Responses | .Mistral | .Bedrock => try { req.with_header("Authorization", "Bearer ${key}")? } catch {
+            http.InvalidHeader.EmptyName | http.InvalidHeader.BadNameByte { .. }
+            | http.InvalidHeader.BadValueByte { .. } | http.InvalidHeader.EmptyBearerToken => fallback,
+        },
+    }
+}
+
+priv fn send_check(req: http.ClientRequest) -> Result<u16, str> needs { http.Client } {
+    try {
+        let reply = http.Client.execute(req)?
+        Result.Ok { value: reply.status }
+    } catch {
+        http.ClientError.Request { method, url, kind } => Result.Err {
+            error: http.ClientError.describe(http.ClientError.Request { method, url, kind }),
+        },
+        http.ClientError.Response { method, url, status, headers, body, kind } => Result.Err {
+            error: http.ClientError.describe(http.ClientError.Response { method, url, status, headers, body, kind }),
+        },
+    }
+}
+
+priv fn verdict(format: ApiFormat, reply: Result<u16, str>) -> KeyCheck {
+    let status: u16 = match reply {
+        .Ok(code) => code,
+        .Err(reason) => return KeyCheck.Unknown(reason.clone()),
+    }
+    if status >= 200 && status < 300 { return KeyCheck.Works }
+    if status == 401 { return KeyCheck.Refused(status) }
+    if status == 400 && format is ApiFormat.Gemini { return KeyCheck.Refused(status) }
+    KeyCheck.Unknown("it answered with HTTP ${status}")
+}

@@ -2,7 +2,7 @@
 namespace ez.tui.store
 
 /// One changed file with its difference.
-@derive(std.Eq, std.Show)
+@derive(std.Eq, std.Show, std.Json)
 pub struct FileDiff {
     /// Path, kind and counts.
     pub file: ez.protocol.ChangedFile
