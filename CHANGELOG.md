@@ -10,7 +10,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Experimental Blood build
 
-- An experimental port of `ez` to Blood lives in `blood/`. Its preview releases use the tag `blood-v<version>-preview.<n>` and the binary `ez-blood`, and never replace a stable `v*` release.
+- An experimental port of `ez` to Blood lives in `blood/`. Its preview releases use the tag `blood-v<version>-preview.<n>` and the command `ezb`, and never replace a stable `v*` release.
 
 ### Models
 

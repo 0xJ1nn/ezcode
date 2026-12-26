@@ -1,7 +1,7 @@
 name: blood release
 
-# Builds the experimental Blood CLI and publishes it as a prerelease tagged
-# blood-v<version>. It never becomes Latest, so the stable v* release keeps driving
+# Builds the experimental Blood CLI, the ezb command, and publishes it as a prerelease
+# tagged blood-v<version>. It never becomes Latest, so the stable v* release keeps driving
 # the default install and update path.
 #
 #   gh workflow run release-blood.yml --ref main -f version=0.1.0-preview.1
@@ -78,16 +78,16 @@ jobs:
           set -euo pipefail
           blood pkg fetch
           mkdir -p out
-          blood build ez.main --target ${{ matrix.target }} -o out/ez-blood
-          out/ez-blood --version
+          blood build ez.main --target ${{ matrix.target }} -o out/ezb
+          out/ezb --version
 
       - name: Package
         working-directory: blood
         run: |
           set -euo pipefail
-          name=ez-blood-${{ matrix.name }}
+          name=ezb-${{ matrix.name }}
           mkdir -p "dist/$name"
-          cp out/ez-blood "dist/$name/ez-blood"
+          cp out/ezb "dist/$name/ezb"
           cp ../LICENSE ../docs/third-party.md "dist/$name/"
           COPYFILE_DISABLE=1 tar -czf "out/$name.tar.gz" -C dist "$name"
           ls -l "out/$name.tar.gz"
@@ -95,8 +95,8 @@ jobs:
       - name: Upload the archive
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ez-blood-${{ matrix.name }}
-          path: blood/out/ez-blood-${{ matrix.name }}.tar.gz
+          name: ezb-${{ matrix.name }}
+          path: blood/out/ezb-${{ matrix.name }}.tar.gz
           if-no-files-found: error
 
   publish:
@@ -109,7 +109,7 @@ jobs:
       - name: Download the archives
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: ez-blood-*
+          pattern: ezb-*
           path: dist
           merge-multiple: true
 
@@ -119,7 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           ls -l dist
-          (cd dist && sha256sum ez-blood-*.tar.gz > SHA256SUMS && cat SHA256SUMS)
+          (cd dist && sha256sum ezb-*.tar.gz > SHA256SUMS && cat SHA256SUMS)
           if [ -n "$RELEASE_NOTES" ]; then
             printf '%s\n' "$RELEASE_NOTES" > notes.md
           else
@@ -137,4 +137,4 @@ jobs:
             exit 1
           fi
           gh release create "$TAG" --prerelease --latest=false \
-            --title "ez-blood ${{ inputs.version }}" --notes-file notes.md dist/*
+            --title "ezb ${{ inputs.version }}" --notes-file notes.md dist/*
