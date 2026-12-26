@@ -40,7 +40,7 @@ A crate may use another crate of its own layer only through that crate's public 
 ## How to work
 
 1. Take one task card from `docs/tasks/` with `status: ready` whose `depends_on` cards are merged.
-2. Branch from `main`, named after the card: `ez-023-read-tool`.
+2. Branch from `main`, named `type/issue-slug`: `fix/252-dialog-border`.
 3. Read the card, the files it lists, and the crate's `AGENTS.md`.
 4. Change only the files the card lists. Write the tests with the code.
 5. Run `cargo xtask check` until it is clean.
@@ -128,7 +128,10 @@ PRs are squash-merged: the PR title becomes the commit subject on `main` and mus
 ## Git and PRs
 
 - Conventional commits with one scope, the crate name without `ez-`: `feat(tools): add search tool`, `fix(tui): keep prompt focus after resize`, `docs(core): explain permission modes`. Use `repo` for the root and `site` for the landing page. Types: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`.
-- One card, one PR, one logical change. Delete what you replace in the same PR.
+- `main` is the only long-lived branch and always works. Every change reaches it through a squash-merged PR. A release is a tag on `main`, not a branch.
+- One card or issue, one branch, one PR, one logical change. Delete what you replace in the same PR.
+- Branch from the current `main`, not from another branch. Split large work into PRs that each land on `main` on their own.
+- Delete the branch, and its worktree, as soon as its PR is merged or closed.
 - Stage explicit paths: `git add crates/ez-tools/src/search.rs`. Never `git add -A` or `git add .`.
 - Add a line to `CHANGELOG.md` under "Unreleased" for every user-visible change.
 - A PR with any visible change includes a capture: terminal output as text, UI as a screenshot or GIF.
