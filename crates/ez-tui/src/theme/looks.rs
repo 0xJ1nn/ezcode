@@ -359,6 +359,9 @@ impl Palette {
     pub const fn for_tone(self, tone: Tone) -> Style {
         match tone {
             Tone::Ink => self.ink(),
+            // Only 16 colours have a grey between ink and dim that is meant for pictures.
+            Tone::Text if matches!(self.look, Look::Term16) => self.text(),
+            Tone::Text => self.ink(),
             Tone::Dim => self.dim(),
             Tone::Accent => self.acc(),
         }

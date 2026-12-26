@@ -1,0 +1,24 @@
+         +****%%%%#****=           |         TTTTTIIIIITTTTT           |
+     =*##%%%%%%@@%%%%%%%%#*+:      |     TTIIIIIIIIIIIIIIIIIIITTD      |
+    ##**##%%%%@@@@@@%%%%%%###*+    |    IITTIIIIIIIIIIIIIIIIIIIIITT    |
+   *@++*##%%%@@@@@@@@%%%%#######=  |   TITTTIIIIIIIIIIIIIIIIIIIIIIIIT  |
+    %@++*##%%%@@%#++***########**+ |    IITTTIIIIIIIIITTTTTIIIIIIIITTT |
+    .=#@####**-.       +#*********-|    DTIIIIIITTDD       TITTTTTTTTTD|
+     :-==*###+****+==**+**********+|     DDTTTIIITTTTTTTTTTTTTTTTTTTTTT|
+      --======++++++++****#*******:|      DDTTTTTTTTTTTTTTTTTTATTTTTTTD|
+      :-======+++++++##**********= |      DDTTTTTTTTTTTTTAAAAAAATTTTTT |
+       -=======++++++*#***+****=:  |       DTTTTTTTTTTTTTAAAAAATTTTTD  |
+        -=======++++++++****=-     |        DTTTTTTTTTTTTTTTTTTTTD     |
+          .---===+++++=-==.        |          DDDDTTTTTTTTTDTTD        |
+         +***%%%%%%#****           |         TTTTIIIIIIITTTT           |
+     =*###%%%%%@@@@%%%%%%%#+=      |     TTIIIIIIIIIIIIIIIIIIIITT      |
+    #%+*##%%%%@@@@@@@%%%%%%###+:   |    IITTIIIIIIIIIIIIIIIIIIIIIITD   |
+    @*=+*##%%%@@@@@@@%%%%%######+  |    ITTTTIIIIIIIIIIIIIIIIIIIIIIIT  |
+    +@*+**##%%%@@%#+***##########* |    TITTTTIIIIIIIIITTTTIIIIIIIIIIT |
+     -#%%%*#**-.       =****######=|     DIIIITITTDD       TTTTTIIIIIIT|
+     :===+###+++*++==********###**+|     DTTTTIIITTTTTTTTTTTTTTTTIIITTT|
+      -===++++++++****************-|      DTTTTTTTTTTTTTTTTTTTTTTTTTTTD|
+      :===++++++++***************= |      DTTTTTTTTTTTTTTTTTTTTTTTTTTT |
+      :====+++++++*************=:  |      DTTTTTTTTTTTTTTTTTTTTTTTTTD  |
+       :-===++++++++********==.    |       DDTTTTTTTTTTTTTTTTTTTTTD    |
+          :---++++++++====.        |          DDDDTTTTTTTTTTTTD        |

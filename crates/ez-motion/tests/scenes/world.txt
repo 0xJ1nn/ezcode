@@ -1,0 +1,24 @@
+                   -+===+=                   |                   DTTTTTT                   |
+               +++*#*#**###+-:=--:-----==-   |               TTTTITITTIIITDDTDDDDDDDDTTD   |
+              %%**%@@@@@@@%*-::----+=+==-=+- |              IITTIIIIIIIIITDDDDDDDTTTTTDTTD |
+            +@@@@@@@%*****+=--:..    +====+: |            TIIIIIIIITTTTTTTDDDDD    TTTTTTD |
+           -*%#*#**++*****++-:...   ======.  |           DTIITITTTTTTTTTTTDDDDD   TTTTTTD  |
+       :--=***#+*%%#####*+-::.....:===-=     |       DDDTTTTITTIIIIIIITTDDDDDDDDDTTTDT     |
+     =-===:=@@@@@%%#*====-::...+-==--:       |     TDTTTDTIIIIIIIITTTTTDDDDDDTDTTDDD       |
+  .======   ++++++==-----::-=+===-           |  DTTTTTT   TTTTTTTTDDDDDDDDTTTTTD           |
+ =+=*@=+    =*****+=======+.=....            | ATTAATT    TTTTTTTTTTTTTTTDTDDDD            |
+ -+=-==+=+----=+--=+-:=+.......              | DTTDTTTTTDDDDTTDDTTDDTTDDDDDDD              |
+   -==-----:--==:.............               |   DTTDDDDDDDDTTDDDDDDDDDDDDDD               |
+                   .......                   |                   DDDDDDD                   |
+                   ======-                   |                   TTTTTTD                   |
+               =+**+#%%%%%#+-:=--:-----==-   |               TTTTTIIIIIIITDDTDDDDDDDDTTD   |
+              %%**+*@@@@%%#*-::----+=+==-=+- |              IITTTTIIIIIIITDDDDDDDTTTTTDTTD |
+            =@@@@@%@@#*++==-::...    +====+: |            TIIIIIIIIITTTTTDDDDDD    TTTTTTD |
+           -*@@@%%%#*++*++=--:...   ======.+%|           DTIIIIIIITTTTTTTDDDDDD   TTTTTTDAA|
+       :--=*##***##%%%%%#*=-:.....::==--==  *|       DDDTTIITTTIIIIIIIITTDDDDDDDDATTDAAA  A|
+     =-===:+@@@@@@@%#**+=-::...+-==--:       |     TDTTTDTIIIIIIIIITTTTDDDDDDTDTTDDD       |
+  .======   +**+++====---::-=+===-           |  DTTTTTT   TTTTTTTTTTDDDDDDTTTTTD           |
+ :+====+    -++++++=+==-==+.=....            | DTTTTTT    DTTTTTTTTTTDTTTDTDDDD            |
+ -+=-==+=+----=+--=+-:=+.......              | DTTDTTTTTDDDDTTDDTTDDTTDDDDDDD              |
+   -==-----:--==:.............               |   DTTDDDDDDDDTTDDDDDDDDDDDDDD               |
+                   .......                   |                   DDDDDDD                   |

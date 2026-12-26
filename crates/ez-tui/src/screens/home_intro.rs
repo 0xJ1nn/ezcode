@@ -92,7 +92,7 @@ pub fn draw_quickstart(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     put_str(buf, end + 2, row, mw, "or /setup", pal.line());
 }
 
-/// Renders the Home launcher screen with the raised cube, prompt, and sessions list.
+/// Renders the Home launcher screen with the scene of this run, prompt, and sessions list.
 pub fn draw_home(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_header(buf, area, state, pal);
     crate::screens::home_column::draw_home_column(buf, area, state, pal, true);

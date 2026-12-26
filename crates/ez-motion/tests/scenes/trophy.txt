@@ -1,0 +1,24 @@
+       *++++=-      |       AAAAAAA      |
+      #@@@@++=      |      AAAAAAAA      |
+   ++-%@@@@+++*=:   |   TTDAAAAAAAATTD   |
+  ####*##**+#*+==+- |  IIIITIITTTITTTTTD |
+ %= *###***+=-== -* | IT TIIITTTTTDTT DT |
+-*+ -=+++===---=**= |DTT DTTTTTTTDDDTTTT |
+  -**:----::--:.    |  DTTDDDDDDDDDDD    |
+        :--:        |        DDDD        |
+         +=         |         TT         |
+     =#%%%%%#*=     |     TIIIIIIITT     |
+     -++++==--:     |     DTTTTTTDDD     |
+     :-=====-::     |     DDTTTTTDDD     |
+      +#%%%**-      |      AAAAAAAA      |
+      #@@@@++=      |      AAAAAAAA      |
+   ++-#@@@@++#*=:   |   TTDAAAAAAAITTD   |
+ *#*##*######*+==+- | TITIITIIIIIITTTTTD |
+=#: *###***+=-== -*:|TID TIIITTTTTDTT DTD|
+-** -=+++===---=*#+ |DTT DTTTTTTTDDDTTIT |
+  :+=:----::--:- :  |  DTTDDDDDDDDDDD D  |
+        :--:        |        DDDD        |
+         +=         |         TT         |
+     =#%%%%%#*=     |     TIIIIIIITT     |
+     -++++==--:     |     DTTTTTTDDD     |
+     :-=====-::     |     DDTTTTTDDD     |

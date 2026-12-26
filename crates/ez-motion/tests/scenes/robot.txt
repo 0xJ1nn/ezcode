@@ -1,0 +1,24 @@
+        *%-        |        TID        |
+         %         |         I         |
+ =*@@@%%%%%%%%##+: | TTIIIIIIIIIIIIITD |
++*#%%#::::::::::+=-|TTIIIIDDDDDDDDDDTTD|
+-@%%%::@#:::@#::+++|DIIIIDDAADDDAADDTTT|
+--+##::#+:::*+::=-:|DDTIIDDAADDDAADDTDD|
+ -=##******+++++=- | DTIITTTTTTTTTTTTD |
+   ....-==-::::::  |   DDDDDTTDDDDDDD  |
+  +*#%%%%%%%%%*+=  |  TTIIIIIIIIIITTT  |
+ +%++*++::::++==*= | TITTTTTDDDDTTTTTT |
+=#+:-----------:=+-|TITDDDDDDDDDDDDDTTD|
+...              . |DDD              D |
+        #@-        |        IID        |
+         %         |         I         |
+  +%%%%##%####**-  |  TIIIIIIIIIIITTD  |
+  %@@@@@%%%%%%%#=  |  IIIIIIIIIIIIIIT  |
+#@#%--@%---@%::*=%+|IIIIDDAADDDAADDTTIT|
+-=##--**:::*+::+==-|DTIIDDAADDDAADDTTTD|
+  *#::::###::::+=  |  TIDDDDIIIDDDDTT  |
+  :-:::-++=-:::::  |  DDDDDDTTTDDDDDD  |
+  +*#%%#%#####=*=  |  TTIIIIIIIIIITTT  |
+ +%+**********==*= | TITTTTTTTTTTTTTTT |
++#+:====---===-:+*=|TITDTTTTDDDTTTDDTTT|
+::.             :::|DDD             DDD|

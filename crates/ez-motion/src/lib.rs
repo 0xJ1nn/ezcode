@@ -1,7 +1,8 @@
-//! Loaders as pure frame functions: ASCII 3D, spinners, scenes and progress.
+//! Loaders and scenes as pure frame functions: ASCII 3D, spinners, pictures and progress.
 
 pub mod loader;
 pub mod loaders;
+pub mod scenes;
 pub mod sdf;
 
 pub use loader::{Cell, Frame, Loader, Tone};

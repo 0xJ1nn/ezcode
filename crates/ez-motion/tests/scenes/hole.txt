@@ -1,0 +1,24 @@
+                  .:-=++++=-:.                |                  DDDTTTTTTDDD                |
+               .-+#%#+****+##*=-.             |               DDTIIITTTTTTIITTDD             |
+              -*%#+= +   == =+**+:.           |              DTIITA T   AA ATTTTDD           |
+            .-%%+=            ==*+=-:::...    |            DDIITA            ATTTTDDDDDDD    |
+           .-%%==              +:-=:-:-::::...|           DDIITA              TDDTDDDDDDDDDDD|
+          .=%%#              :=*+-=----::...  |          DTIII              DTTTDTDDDDDDDDD  |
+       .-+#@@@+ :   -##*++**++=-%=:::..       |       DDTIIIIT D   DIITTTTTTTTDITDDDDD       |
+   .:=+%@@@@@@@@%%#*#+====--:::=@:            |   DDTTIIIIIIIIIIIITITTTTTDDDDDTID            |
+.::-++**#*#*+===#==::::..   ==*@=             |DDDDTTTTITITTTTTITTDDDDDD   AATIT             |
+ ...::::::....  :***+      =#%*:              | DDDDDDDDDDDDD  DTTTT      TIITD              |
+                  .=+**##***=.                |                  DTTTTIITTTTD                |
+                                              |                                              |
+                   .:======:.                 |                   DDTTTTTTDD                 |
+                :=*#%******##+=:              |                DTTIITTTTTTIITTD              |
+              :+%%*-= =++= =-+#*=-.           |              DTIITDA AATA ADTITTDD           |
+             -#@* -          = =*+=-:...      |             DIIT D          A TTTTDDDDD      |
+            -%@*=               :-----::::::..|            DIITA               DDDDDDDDDDDDDD|
+          .-%@%               -*+=-----:::... |          DDIII               DTTTDDDDDDDDDDD |
+        .=*@@@+ :     =+++=*++++%+-:::..      |        DTTIIIT D     TTTTTTTTTTITDDDDDD      |
+    :==*@@@@@@@@@%###+*===--:::=@-            |    DTTTIIIIIIIIIIIIITTTTTDDDDDTID            |
+.::-+******+++++#=-:::::..    +@+             |DDDDTTTTTTTTTTTTITDDDDDDDD    TIT             |
+.::::::::::.....:+++=  ++  =*%*-              |DDDDDDDDDDDDDDDDDTTTA  AA  ATITD              |
+                  :=+*#**#*++:                |                  DTTTITTITTTD                |
+                                              |                                              |

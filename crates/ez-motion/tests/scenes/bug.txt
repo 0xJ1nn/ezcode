@@ -1,0 +1,24 @@
+             #             |             I             |
+      *+*   *=             |      TTT   TT             |
+        =%##@%-   **:      |        TIIIIID   TTD      |
+        -%@@%#=.*#-        |        DIIIIITDTID        |
+         =@@@@@%#=         |         TIIIAIIIT         |
+        +@@@@@@%%#***=-:   |        TIIIAAAAIITTTTDD   |
+     * ##%@@@%=%%#+-   -:  |     T IIIIIIIAIIITD   DD  |
+     =:  +#####:#*====-::  |     TD  TIIIIIDITTTTTDDD  |
+    --   *+=+++:=--        |    DD   TTTTTTDTDD        |
+       =+=  ....:.         |       TTT  DDDDDD         |
+      -:                   |      DD                   |
+      :                    |      D                    |
+              #=           |              IT           |
+       :##   *+            |       DII   TT            |
+         :@#%%#:   ++-     |         DIIIIID   TTD     |
+         *%%@%*- *++:      |         TIIIITD TTTD      |
+   =**+*##@@@@@%#=         |   TTTTTIIIIIAIIIT         |
+        +@@@@@@#%#==+*-    |        TIIIAAAAIITTTTD    |
+     =--+%@@@%*%#*+:  --   |     TDDTIIIIIAIITTD  DD   |
+    =-  -*##%%-#*+==--=:   |    TD  DTIIIIDITTTTDDTD   |
+    =  **+-+++++=-:    .:: |    T  TTTDTTTTTTDD    DDD |
+      +-.  ...:::          |      TDD  DDDDDD          |
+     :.                    |     DD                    |
+                           |                           |
