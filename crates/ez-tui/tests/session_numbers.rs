@@ -303,6 +303,8 @@ fn own(context_window: u64) -> ModelEntry {
         provider: "anthropic".to_owned(),
         id: "claude-sonnet-5-5".to_owned(),
         label: "Claude".to_owned(),
+        address: None,
+        format: None,
         context_window,
         input_per_million: None,
         output_per_million: None,

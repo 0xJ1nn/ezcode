@@ -1,6 +1,6 @@
 //! Subcommand implementations: `doctor`, `import` and `update`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
@@ -13,6 +13,7 @@ use ez_tui::theme::Capabilities;
 
 use crate::model_servers::models_here;
 use crate::output;
+use crate::provider_key::key_variable_with;
 use crate::saved_keys::saved_keys;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
@@ -103,14 +104,16 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
 fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(String, String, &'static str, String)> {
     let user: BTreeSet<String> = cfg.providers.keys().cloned().chain(saved_keys()).collect();
     let current = (!cfg.provider.is_empty()).then(|| cfg.provider.clone());
-    let mut names = BTreeSet::new();
     let cached = Catalog::load(default_catalog_cache_path().as_deref(), None);
+    let chosen = |name: &str| {
+        let own = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
+        let listed = cached.provider(name).and_then(|entry| entry.key_env.as_deref());
+        key_variable_with(name, own, listed, env)
+    };
+    let mut names = BTreeSet::new();
     for entry in cached.providers.values() {
-        let key_env = cfg
-            .providers
-            .get(&entry.id)
-            .and_then(|provider| provider.key_env.as_deref());
-        if KeychainStore::key_in_env_with(&entry.id, key_env, |name| env.get(name)).is_some() {
+        let key_env = chosen(&entry.id);
+        if KeychainStore::key_in_env_with(&entry.id, key_env.as_deref(), |var| env.get(var)).is_some() {
             names.insert(entry.id.clone());
         }
     }
@@ -118,23 +121,21 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
     if let Some(provider) = &current {
         names.insert(provider.clone());
     }
-    let mut keys = BTreeMap::new();
-    for name in &names {
-        let key_env = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
-        let key = if has_keychain && (user.contains(name) || current.as_deref() == Some(name.as_str())) {
-            KeychainStore.resolve_provider_key_with(name, key_env, |name| env.get(name))
-        } else {
-            KeychainStore::key_in_env_with(name, key_env, |name| env.get(name))
-        };
-        keys.insert(name.clone(), key);
-    }
-    let answering: BTreeSet<String> = ask_servers(cfg).into_iter().map(|entry| entry.provider).collect();
+    let answering: BTreeSet<String> = ask_servers(cfg, &cached)
+        .into_iter()
+        .map(|entry| entry.provider)
+        .collect();
     names.extend(answering.iter().cloned());
     names
         .into_iter()
         .map(|name| {
-            let has_key = keys.get(&name).is_some_and(Option::is_some);
-            let (status, detail) = match (has_key, answering.contains(&name)) {
+            let key_env = chosen(&name);
+            let key = if has_keychain && (user.contains(&name) || current.as_deref() == Some(name.as_str())) {
+                KeychainStore.resolve_provider_key_with(&name, key_env.as_deref(), |var| env.get(var))
+            } else {
+                KeychainStore::key_in_env_with(&name, key_env.as_deref(), |var| env.get(var))
+            };
+            let (status, detail) = match (key.is_some(), answering.contains(&name)) {
                 (true, _) => ("pass", "configured"),
                 (false, true) => ("pass", "answering"),
                 (false, false) => ("info", "no key yet"),
@@ -145,12 +146,12 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
 }
 
 /// The models of the servers nearby. The runtime of `/doctor` cannot be waited on, so this has its own.
-fn ask_servers(cfg: &Config) -> Vec<ModelEntry> {
-    let cfg = cfg.clone();
+fn ask_servers(cfg: &Config, catalog: &Catalog) -> Vec<ModelEntry> {
+    let (cfg, catalog) = (cfg.clone(), catalog.clone());
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
         runtime
-            .map(|runtime| runtime.block_on(models_here(&cfg)))
+            .map(|runtime| runtime.block_on(models_here(&cfg, &catalog)))
             .unwrap_or_default()
     })
     .join()

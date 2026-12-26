@@ -28,7 +28,7 @@
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
 <h2 id="pick">Pick a model</h2>
-<p>Press <kbd>alt+p</kbd> or type <code>/models</code>. The picker is one searchable list of models, sorted by provider and id. Type to filter it, move with the arrow keys, and press <kbd>enter</kbd> to use the model. The current model has <code>in use</code> beside it.</p>
+<p>Press <kbd>alt+p</kbd> or type <code>/models</code>. The picker is one searchable list of models, sorted by provider and id. Type to filter it, move with the arrow keys, and press <kbd>enter</kbd> to use the model. The current model has <code>in use</code> beside it. Deprecated models and OpenCode's free-tier models, which only OpenCode clients can use, are left out of the list.</p>
 <p>To use a model that is not listed, type its full <code>provider/model</code> name and pick the last row, marked <code>use as written</code>.</p>
 <p>You can change the model during a session. To choose one for a single run, name it with <code>&lt;provider&gt;/&lt;model&gt;</code>:</p>
 <pre><code>ez --model &lt;provider&gt;/&lt;model&gt;</code></pre>
@@ -40,13 +40,13 @@
 <p>Type <code>/login</code>. The list is alphabetical and has a search field. Each row shows the provider and <code>key saved</code>, or <code>no key needed</code> for Ollama and LM Studio. Pick a provider and paste its key; a provider ez has no address for asks for the address first. The side pane says where the key goes, or <code>No address known</code> when there is none.</p>
 <p>The first row, <code>another server…</code>, asks for a name (letters, digits, <code>-</code> and <code>_</code>), an address (<code>http</code> or <code>https</code>; plain <code>http</code> only for this computer or a private network) and an optional key. ez saves the address as <code>providers.&lt;name&gt;.base_url</code> in your config and asks the server for its models, which then appear in <code>/models</code>.</p>
 <p>ez keeps keys in the macOS keychain, or through <code>secret-tool</code> on Linux, and does not show them again. On Linux install <code>libsecret-tools</code> (Debian/Ubuntu) or <code>libsecret</code> (Fedora/Arch) for <code>secret-tool</code>. A Linux without a keyring uses the environment variable instead. If there is no key in the keychain, ez looks for an environment variable.</p>
-<p>A configured provider can name its own variable with <code>key_env</code>. Without it, and for a provider that is not in the table below, ez derives the variable from the provider's name by upper-casing it and replacing other characters with <code>_</code>, then adding <code>_API_KEY</code>: for example, <code>opendesign</code> uses <code>OPENDESIGN_API_KEY</code>. A name that does not start with an ASCII letter needs <code>key_env</code>. OpenAI Responses uses OpenAI's key.</p>
+<p>A configured provider can name its own variable with <code>key_env</code>, which always wins. Without it, ez reads the variable the provider documents in the live list, then the table below; a provider that is not there derives the variable from its name by upper-casing it and replacing other characters with <code>_</code>, then adding <code>_API_KEY</code>: for example, <code>opendesign</code> uses <code>OPENDESIGN_API_KEY</code>. A name that does not start with an ASCII letter needs <code>key_env</code>. OpenAI Responses uses OpenAI's key. Other providers from the list use their own documented variables, such as <code>TOGETHER_API_KEY</code> for <code>togetherai</code>, <code>AI_GATEWAY_API_KEY</code> for <code>vercel</code>, <code>FIREWORKS_API_KEY</code> for <code>fireworks-ai</code>, <code>OPENCODE_API_KEY</code> for <code>opencode-go</code>, <code>CMD_API_KEY</code> for <code>commandcode</code>, <code>ZHIPU_API_KEY</code> for <code>zai</code> and <code>DASHSCOPE_API_KEY</code> for <code>alibaba</code>.</p>
 <div class="scroll"><table>
 <thead><tr><th>Provider</th><th>Name in ez</th><th>Environment variable</th></tr></thead>
 <tbody>
 <tr><td>Anthropic</td><td><code>anthropic</code></td><td><code>ANTHROPIC_API_KEY</code></td></tr>
 <tr><td>OpenAI</td><td><code>openai</code></td><td><code>OPENAI_API_KEY</code></td></tr>
-<tr><td>Google</td><td><code>google</code></td><td><code>GEMINI_API_KEY</code></td></tr>
+<tr><td>Google</td><td><code>google</code></td><td><code>GOOGLE_API_KEY</code>, <code>GOOGLE_GENERATIVE_AI_API_KEY</code> or <code>GEMINI_API_KEY</code></td></tr>
 <tr><td>Mistral</td><td><code>mistral</code></td><td><code>MISTRAL_API_KEY</code></td></tr>
 <tr><td>DeepSeek</td><td><code>deepseek</code></td><td><code>DEEPSEEK_API_KEY</code></td></tr>
 <tr><td>OpenRouter</td><td><code>openrouter</code></td><td><code>OPENROUTER_API_KEY</code></td></tr>
@@ -54,7 +54,7 @@
 <tr><td>Ollama</td><td><code>ollama</code></td><td>No key</td></tr>
 <tr><td>LM Studio</td><td><code>lmstudio</code></td><td>No key</td></tr>
 </tbody></table></div>
-<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set.</p>
+<p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set. It authenticates with the bearer token in <code>AWS_BEARER_TOKEN_BEDROCK</code> only: ez does not sign requests with AWS SigV4, so AWS access key and secret credentials are not supported.</p>
 <p>ez signs in with API keys only. You cannot sign in with a Claude Pro or Max or a ChatGPT Plus or Pro subscription.</p>
 
 <h2 id="local">Local models</h2>
@@ -78,7 +78,7 @@
     }
   }
 }</code></pre>
-<p><code>format</code> is <code>chat</code>, <code>responses</code>, <code>anthropic</code>, <code>gemini</code>, <code>mistral</code> or <code>bedrock</code>. Without it ez uses the catalog's format, or <code>chat</code>. <code>openai</code> with an address of your own speaks the chat format unless <code>format</code> is set. A server on <code>localhost</code>, a private network, a link-local address or a name ending in <code>.local</code> needs no key. For any other https address, add its key with <code>/login</code> or name a variable with <code>key_env</code>; ez refuses to send a key over plain http to another host.</p>
+<p><code>format</code> is <code>chat</code>, <code>responses</code>, <code>anthropic</code>, <code>gemini</code>, <code>mistral</code> or <code>bedrock</code>. Without it ez uses the model's own route from the catalog, then the provider's, or <code>chat</code>. A model the list gives its own endpoint is sent there, while <code>providers.&lt;name&gt;.base_url</code> and <code>format</code> still win when set. <code>openai</code> with an address of your own speaks the chat format unless <code>format</code> is set. A server on <code>localhost</code>, a private network, a link-local address or a name ending in <code>.local</code> needs no key. For any other https address, add its key with <code>/login</code> or name a variable with <code>key_env</code>; ez refuses to send a key over plain http to another host.</p>
 <p><code>context_window</code> is how many tokens the model can hold and <code>max_output</code> is how many it may write in one reply. Set them when ez does not know the model, or for a local model. ez then shows how full the context is and <a href="/docs/sessions#compact">compacts the session</a> before it is full. The older top-level <code>base_url</code> and <code>context_window</code> still work for the configured provider.</p>
 <p>For one run, <code>--base-url &lt;url&gt;</code> and <code>--key-env &lt;NAME&gt;</code> override the configured address and key variable for the chosen model's provider, and leave the config file untouched.</p>
 </article>
@@ -91,5 +91,6 @@
 <nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/docs.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "965454aa48654539b16e8aee5f4bd918"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

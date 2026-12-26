@@ -1,0 +1,24 @@
+      +#%%##+-      |      AAAAAAAA      |
+     +#%%#+++=      |     TAAAAAAAA      |
+   +*%*%%#++++*#=   |   TTITAAAAAAATIT   |
+  ##*+#%%%%##%#=+++ |  IITTIIIIIIIIITTTT |
+*#@+++*++++#*+-*##+ |TIITTTTTTTTITTDTIIT |
+-++####%@@+*##+**+* |DTTIIIIIIITTIITTTTT |
+-*+==#+====*======- |DTTTTITTTTTTTTTTTTD |
+-===+==+==+=====*-= |DTTTTTTTTTTTTTTTTDT |
+ +==-=----=---===*= | TTTDTDDDDTDDDTTTTT |
+-==-+**---=#--==*-  |DTTDTTTDDDTIDDTTTD  |
+  :----------=---:  |  DDDDDDDDDDDTDDDD  |
+     . :::: :::     |     D DDDD DDD     |
+                    |                    |
+      =+= +         |      TTT T         |
+    *%*+%%%%#++#*   |    TITTAAAAITTIT   |
+  +##%%%@%*#%#*-=*+=|  TIIIIIIITIIITDTTTT|
++#%******+#*++=*#+*:|TIITTTTTTTITTTTTITTD|
+=*#+###%@*###=*#==+:|TTITIIIIITIIITTITTTD|
+++++**====+=-==+=+=:|TTTTTTTTTTTTDTTTTTTD|
+-====#=+=+*#====--==|DTTTTITTTTTITTTTDDTT|
+-=-=-===-===-===-+=:|DTDTDTTTDTTTDTTTDTTD|
+:---*%*--=*--==-+-: |DDDDTITDDTTDDTTDTDD |
+  :-------+-----:   |  DDDDDDDDTDDDDDD   |
+      ::::::--      |      DDDDDDDD      |

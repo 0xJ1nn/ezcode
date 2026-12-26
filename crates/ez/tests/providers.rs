@@ -94,7 +94,7 @@ impl Place {
             let _ = std::fs::create_dir_all(root.join(dir));
         }
         let place = Self(root);
-        place.file("cache/ezcode/catalog-4.json", r#"{"models":[],"providers":[]}"#);
+        place.file("cache/ezcode/catalog-6.json", r#"{"models":[],"providers":[]}"#);
         let tool = place.0.join("bin/secret-tool");
         place.file("bin/secret-tool", "#!/bin/sh\necho 'no keyring here' >&2\nexit 1\n");
         let _ = std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755));
@@ -363,5 +363,22 @@ fn doctor_shows_a_saved_key_of_a_provider_that_is_not_in_use() -> Result<(), Str
         .find(|line| line.contains(" anthropic "))
         .unwrap_or_default();
     assert!(row.contains("configured"), "{said}");
+    Ok(())
+}
+
+#[test]
+fn a_provider_reads_its_documented_environment_variable() -> Result<(), String> {
+    let listener = Listener::start().map_err(|error| error.to_string())?;
+    let place = Place::new("official-env");
+    place.config(&format!(
+        r#"{{"provider":"togetherai","model":"m","providers":{{"togetherai":{{"base_url":"{}"}}}}}}"#,
+        listener.address
+    ));
+    let output = place.ez(&["-p", "hi"], &[("TOGETHER_API_KEY", "together-secret")])?;
+    let (out, err, code) = text(&output);
+    assert_eq!((out.as_str(), code), ("pong\n", Some(0)), "{err}");
+    let question = listener.question()?;
+    assert_eq!(question.path, "/v1/chat/completions");
+    assert_eq!(question.authorization.as_deref(), Some("Bearer together-secret"));
     Ok(())
 }

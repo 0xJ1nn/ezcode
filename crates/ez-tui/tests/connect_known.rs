@@ -46,6 +46,8 @@ fn entry(provider: &str, id: &str) -> ModelEntry {
         provider: provider.to_owned(),
         id: id.to_owned(),
         label: id.to_owned(),
+        address: None,
+        format: None,
         context_window: 1_000,
         input_per_million: Some(0.0),
         output_per_million: Some(0.0),

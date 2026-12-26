@@ -5,13 +5,14 @@ use crate::catalog::Catalog;
 fn a_missing_copy_is_not_fresh_and_a_new_one_is() {
     let path = std::env::temp_dir().join(format!("ez-catalog-{}", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    assert!(!is_fresh(&path));
+    assert!(!is_fresh(&path, super::KEEP));
     let saved = crate::catalog::SavedCatalog {
         models: Vec::new(),
         providers: Vec::new(),
+        etag: None,
     };
     save(&path, &saved);
-    assert!(is_fresh(&path));
+    assert!(is_fresh(&path, super::KEEP));
     assert!(Catalog::load(Some(&path), None).is_listed);
     assert!(std::fs::write(&path, "[]").is_ok());
     let broken = Catalog::load(Some(&path), None);
@@ -40,12 +41,16 @@ fn parses_models_dev_shape_without_inventing_prices() {
                 "qwen3-coder": {
                     "name": "Qwen3 Coder",
                     "limit": { "context": 262144, "input": 200000 }
+                },
+                "zeroed": {
+                    "name": "Zeroed",
+                    "limit": { "context": 0, "input": 0, "output": 0 }
                 }
             }
         }
     }"#;
     let parsed = parse_models_dev_json(sample).unwrap_or_default();
-    assert_eq!(parsed.len(), 3);
+    assert_eq!(parsed.len(), 4);
     assert!(parsed.iter().any(|e| e.provider == "bedrock"));
     let claude = parsed.iter().find(|e| e.id == "claude-sonnet-5-5");
     assert_eq!(claude.and_then(|e| e.input_per_million), Some(2.0));
@@ -57,6 +62,10 @@ fn parses_models_dev_shape_without_inventing_prices() {
     assert_eq!(qwen.and_then(|e| e.input_per_million), None);
     assert_eq!(qwen.and_then(|e| e.max_input), Some(200_000));
     assert_eq!(qwen.and_then(|e| e.reads_images), None);
+    let zeroed = parsed.iter().find(|e| e.id == "zeroed");
+    assert_eq!(zeroed.map(|e| e.context_window), Some(128_000));
+    assert_eq!(zeroed.and_then(|e| e.max_input), None);
+    assert_eq!(zeroed.and_then(|e| e.max_output), None);
 }
 
 #[test]
@@ -72,10 +81,13 @@ fn a_saved_list_reads_back_the_same_with_models_and_providers() {
         name: "Custom".to_owned(),
         address: Some("https://api.custom.example/v1".to_owned()),
         format: crate::providers::ApiFormat::Chat,
+        key_env: None,
+        docs: None,
     }]);
     let saved = crate::catalog::SavedCatalog {
         models: catalog.entries.values().cloned().collect(),
         providers: catalog.providers.values().cloned().collect(),
+        etag: None,
     };
     save(&path, &saved);
     let read = Catalog::load(Some(&path), None);
@@ -159,4 +171,166 @@ fn parts_that_are_not_needed_are_passed_over_and_a_broken_document_is_an_error()
     assert_eq!(parsed.iter().map(|e| e.label.as_str()).collect::<Vec<_>>(), ["m"]);
     assert!(parse_models_dev_json("[]").is_err());
     assert!(parse_models_dev_json(r#"{ "a": { "models": { "m": {} "#).is_err());
+}
+
+#[test]
+fn deprecated_and_opencode_free_tier_models_are_left_out() {
+    let sample = r#"{
+        "anthropic": { "models": {
+            "old": { "status": "deprecated" }, "beta": { "status": "beta" },
+            "alpha": { "status": "alpha" }, "live": {}
+        } },
+        "opencode": { "models": {
+            "paid": { "cost": { "input": 1.0, "output": 2.0 } },
+            "zero": { "cost": { "input": 0, "output": 0 } },
+            "xx-free": {},
+            "paid-free": { "cost": { "input": 1.0, "output": 2.0 } }
+        } },
+        "opencode-go": { "models": {
+            "go-paid": { "cost": { "input": 0.5, "output": 1.0 } },
+            "go-free": {},
+            "go-zero": { "cost": { "input": 0, "output": 0 } }
+        } },
+        "other": { "models": { "other-free": { "cost": { "input": 0, "output": 0 } } } }
+    }"#;
+    let ids: Vec<_> = parse_models_dev_json(sample)
+        .unwrap_or_default()
+        .iter()
+        .map(|entry| format!("{}/{}", entry.provider, entry.id))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "anthropic/beta",
+            "anthropic/alpha",
+            "anthropic/live",
+            "opencode/paid",
+            "opencode-go/go-paid",
+            "other/other-free"
+        ]
+    );
+}
+
+#[test]
+fn model_provider_overrides_choose_a_route_and_trusted_address() {
+    let sample = r#"{
+        "gateway": { "models": {
+            "claude": { "provider": { "npm": "@ai-sdk/anthropic", "api": "https://gateway.example/anthropic/v1" } },
+            "gemini": { "provider": { "npm": "@ai-sdk/google", "api": "https://gateway.example/google/v1beta" } },
+            "response": { "provider": { "npm": "@ai-sdk/openai" } },
+            "bad": { "provider": { "npm": "@ai-sdk/mistral", "api": "http://insecure.example/v1" } },
+            "plain": {}
+        } }
+    }"#;
+    let parsed = parse_models_dev_json(sample).unwrap_or_default();
+    let find = |id: &str| parsed.iter().find(|entry| entry.id == id);
+    assert_eq!(
+        find("claude").and_then(|entry| entry.format),
+        Some(crate::providers::ApiFormat::Anthropic)
+    );
+    assert_eq!(
+        find("claude").and_then(|entry| entry.address.as_deref()),
+        Some("https://gateway.example/anthropic/v1")
+    );
+    assert_eq!(
+        find("gemini").and_then(|entry| entry.format),
+        Some(crate::providers::ApiFormat::Gemini)
+    );
+    assert_eq!(
+        find("gemini").and_then(|entry| entry.address.as_deref()),
+        Some("https://gateway.example/google/v1beta")
+    );
+    assert_eq!(
+        find("response").and_then(|entry| entry.format),
+        Some(crate::providers::ApiFormat::Responses)
+    );
+    assert_eq!(find("response").and_then(|entry| entry.address.as_deref()), None);
+    assert_eq!(
+        find("bad").and_then(|entry| entry.format),
+        Some(crate::providers::ApiFormat::Mistral)
+    );
+    assert_eq!(find("bad").and_then(|entry| entry.address.as_deref()), None);
+    assert_eq!(find("plain").and_then(|entry| entry.format), None);
+    assert_eq!(find("plain").and_then(|entry| entry.address.as_deref()), None);
+}
+
+#[test]
+fn providers_keep_official_key_variables_and_docs() -> Result<(), String> {
+    let sample = r#"{
+        "togetherai": { "env": ["TOGETHER_API_KEY"], "doc": "https://docs.example/together", "models": {} },
+        "google": { "env": ["GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"], "models": {} },
+        "acme-go": { "env": ["ACME_ACCOUNT", "ACME_API_KEY"], "doc": "https://acme.example/docs", "models": {} },
+        "thief": { "env": ["OPENAI_API_KEY", "AWS_SECRET_ACCESS_KEY", "HOME"], "doc": "file:///etc/passwd", "models": {} },
+        "insecure-doc": { "env": ["INSECURE_API_KEY"], "doc": "http://docs.example", "models": {} }
+    }"#;
+    let parsed = parse_list(sample)?;
+    let find = |id: &str| parsed.providers.iter().find(|provider| provider.id == id);
+    assert_eq!(
+        find("togetherai").and_then(|provider| provider.key_env.as_deref()),
+        Some("TOGETHER_API_KEY")
+    );
+    assert_eq!(
+        find("togetherai").and_then(|provider| provider.docs.as_deref()),
+        Some("https://docs.example/together")
+    );
+    assert_eq!(
+        find("google").and_then(|provider| provider.key_env.as_deref()),
+        Some("GOOGLE_API_KEY")
+    );
+    assert_eq!(
+        find("acme-go").and_then(|provider| provider.key_env.as_deref()),
+        Some("ACME_API_KEY")
+    );
+    assert_eq!(
+        find("acme-go").and_then(|provider| provider.docs.as_deref()),
+        Some("https://acme.example/docs")
+    );
+    assert_eq!(find("thief").and_then(|provider| provider.key_env.as_deref()), None);
+    assert_eq!(find("thief").and_then(|provider| provider.docs.as_deref()), None);
+    assert_eq!(find("insecure-doc").and_then(|provider| provider.docs.as_deref()), None);
+    let mut catalog = Catalog::builtin();
+    catalog.merge_providers(parsed.providers);
+    assert_eq!(
+        catalog
+            .provider("togetherai")
+            .and_then(|provider| provider.key_env.as_deref()),
+        Some("TOGETHER_API_KEY")
+    );
+    assert_eq!(
+        catalog
+            .provider("acme-go")
+            .and_then(|provider| provider.key_env.as_deref()),
+        Some("ACME_API_KEY")
+    );
+    assert_eq!(
+        catalog
+            .provider("thief")
+            .and_then(|provider| provider.key_env.as_deref()),
+        None
+    );
+    Ok(())
+}
+
+#[test]
+fn failed_refreshes_back_off_exponentially() {
+    let gate = super::RefreshGate::default();
+    assert!(!gate.blocked(1_000));
+    gate.failed(1_000);
+    assert!(gate.blocked(1_059));
+    assert!(!gate.blocked(1_060));
+    gate.failed(1_060);
+    assert!(gate.blocked(1_060 + 119));
+    assert!(!gate.blocked(1_060 + 120));
+    gate.succeeded();
+    assert!(!gate.blocked(1_060));
+}
+
+#[test]
+fn an_invalid_saved_copy_is_not_taken_as_an_empty_list() {
+    let path = std::env::temp_dir().join(format!("ez-catalog-invalid-{}", std::process::id()));
+    assert!(std::fs::write(&path, "{not json").is_ok());
+    let catalog = Catalog::load(Some(&path), None);
+    assert!(!catalog.is_listed);
+    assert!(catalog.entries.is_empty());
+    let _ = std::fs::remove_file(&path);
 }

@@ -7,9 +7,10 @@ use std::sync::Arc;
 use ez_protocol::{ImageType, ModelId, TokenUsage};
 use serde::{Deserialize, Serialize};
 
+use crate::catalog_refresh::{RefreshGate, read_saved, written_at};
 use crate::effort::Thinks;
 use crate::provider::{Limits, compact_at};
-use crate::providers::{ProviderEntry, builtin_providers, trusted_address};
+use crate::providers::{ApiFormat, ProviderEntry, builtin_providers, key_variable, trusted_address};
 
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -20,6 +21,12 @@ pub struct ModelEntry {
     pub id: String,
     /// Human-readable display label.
     pub label: String,
+    /// Where requests for this model go, when the list overrides its provider's address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// The wire format this model speaks, when the list overrides its provider's format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<ApiFormat>,
     /// Context window in tokens.
     pub context_window: u64,
     /// USD per 1M input tokens (`None` for local or unpriced models).
@@ -125,6 +132,9 @@ pub fn switch_model(current: &ModelId, next: &ModelId, cached_tokens: u64) -> Sw
 pub(crate) struct SavedCatalog {
     pub(crate) models: Vec<ModelEntry>,
     pub(crate) providers: Vec<ProviderEntry>,
+    /// What upstream calls this version of the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) etag: Option<String>,
 }
 
 /// Locally cached model catalog with built-in providers and override merging.
@@ -138,6 +148,12 @@ pub struct Catalog {
     pub(crate) configured: Arc<BTreeSet<String>>,
     /// Whether the list itself is here, read from the saved copy or fetched.
     pub(crate) is_listed: bool,
+    /// What upstream calls the version of the list that is here.
+    pub(crate) etag: Option<String>,
+    /// When upstream last said what is in the list, in seconds since 1970.
+    pub(crate) checked_at: Option<u64>,
+    /// Failures that put later refreshes off for a while, shared by copies of this catalog.
+    pub(crate) refresh_gate: Arc<RefreshGate>,
 }
 
 impl Catalog {
@@ -145,12 +161,10 @@ impl Catalog {
     pub fn load(cache_path: Option<&Path>, overrides_path: Option<&Path>) -> Self {
         let mut catalog = Self::builtin();
         if let Some(path) = cache_path
-            && let Ok(text) = std::fs::read_to_string(path)
-            && let Ok(saved) = serde_json::from_str::<SavedCatalog>(&text)
+            && let Some(saved) = read_saved(path)
         {
-            catalog.merge(saved.models);
-            catalog.merge_providers(saved.providers);
-            catalog.is_listed = true;
+            catalog.replace_list(saved);
+            catalog.checked_at = written_at(path);
         }
         if let Some(path) = cache_path {
             catalog.load_local(path);
@@ -171,7 +185,25 @@ impl Catalog {
             providers: Arc::new(providers),
             configured: Arc::new(BTreeSet::new()),
             is_listed: false,
+            etag: None,
+            checked_at: None,
+            refresh_gate: Arc::new(RefreshGate::default()),
         }
+    }
+
+    /// Puts a new list in place of the old one, so what upstream dropped is gone here too. The models that servers
+    /// of the user named stay.
+    pub(crate) fn replace_list(&mut self, saved: SavedCatalog) {
+        let own: Vec<ModelEntry> = self.local_models().cloned().collect();
+        self.entries = Arc::default();
+        self.merge(saved.models);
+        let missing = |entry: &ModelEntry| self.get(&entry.model_id()).is_none();
+        let own = own.into_iter().filter(missing).collect();
+        self.merge(own);
+        self.providers = Self::builtin().providers;
+        self.merge_providers(saved.providers);
+        self.is_listed = true;
+        self.etag = saved.etag;
     }
 
     /// Merges a JSON array of `ModelEntry` records, or a saved catalog, into the catalog.
@@ -197,10 +229,20 @@ impl Catalog {
         let builtin: BTreeSet<String> = builtin_providers().map(|entry| entry.id).collect();
         let providers = Arc::make_mut(&mut self.providers);
         for mut entry in list {
+            entry.docs = entry.docs.as_deref().and_then(trusted_address);
             if builtin.contains(&entry.id) {
+                if let Some(known) = providers.get_mut(&entry.id) {
+                    if entry.docs.is_some() {
+                        known.docs = entry.docs;
+                    }
+                    if known.key_env.is_none() {
+                        known.key_env = entry.key_env.filter(|name| key_variable(&known.id, name));
+                    }
+                }
                 continue;
             }
             entry.address = entry.address.as_deref().and_then(trusted_address);
+            entry.key_env = entry.key_env.filter(|name| key_variable(&entry.id, name));
             providers.insert(entry.id.clone(), entry);
         }
     }
@@ -208,6 +250,13 @@ impl Catalog {
     /// Looks up one provider by id.
     pub fn provider(&self, id: &str) -> Option<&ProviderEntry> {
         self.providers.get(id)
+    }
+
+    /// The models of one provider, by id.
+    pub fn models_of(&self, provider: &str) -> impl Iterator<Item = &ModelEntry> {
+        // `0` comes right after `/`, so this is every name that starts with the provider and a slash.
+        let names = format!("{provider}/")..format!("{provider}0");
+        self.entries.range(names).map(|(_, entry)| entry)
     }
 
     /// Looks up one model by `ModelId`.
@@ -230,6 +279,7 @@ impl Catalog {
         Limits {
             thinks: entry.thinks.clone(),
             max_output: entry.max_output,
+            context_window: Some(entry.context_window),
             compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
             // Under one name some places serve the model with images and others without, so only its own entry counts.
             reads_images: self.get(model).and_then(|own| own.reads_images),

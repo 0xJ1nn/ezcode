@@ -126,6 +126,7 @@ fn a_stream_without_done_is_retryable() {
                 session_id: "s-1".to_owned(),
                 message: "openai ended the stream before the reply was done".to_owned(),
                 retryable: true,
+                retry_after_ms: None,
             },
         ]
     );
@@ -141,6 +142,7 @@ fn an_error_sent_mid_stream_ends_the_turn() {
                 session_id: "s-1".to_owned(),
                 message: "openai failed during the reply: upstream overloaded".to_owned(),
                 retryable: true,
+                retry_after_ms: None,
             },
         ]
     );
@@ -191,6 +193,7 @@ fn a_mid_stream_error_is_retryable_unless_its_code_says_otherwise() {
                 session_id: "s-1".to_owned(),
                 message: message.to_owned(),
                 retryable,
+                retry_after_ms: None,
             }],
             "{chunk}"
         );

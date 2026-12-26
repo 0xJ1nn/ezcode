@@ -1,0 +1,24 @@
+          #-        |          ID        |
+          #+:       |          ITD       |
+          =#=**:==:.|          TITTTDTTDD|
+      #%*=#-+=      |      IITTIDTT      |
+      @+=+++**-     |      ITTTTTTTD     |
+      #*-=:+=+-:    |      ITDTDTTTDD    |
+   +****+.::=-..    |   TTTTTTDDDTDDD    |
+  @%+-**==          |  IITDTTTT          |
+ =@+=*++-=:         | TITAAAADTD         |
+  +*=.- ++..        |  TTTDD AADD        |
+   =+=   ..         |   TTT   DD         |
+                    |                    |
+           -        |           D        |
+        *#*#*       |        TITIT       |
+        @+=+ *+#+:  |        ITTT TTITD  |
+        *#- =+===-: |        TID TTTTTDD |
+     +***#*::-+=:.  |     TTTTITDDDTTDD  |
+    %%+#+*:=-       |    IITITTDTD       |
+    @**=* *+-:      |    ITAAA TTDD      |
+    +%-- =*=:.      |    TIDD AAADD      |
+=*#%++++  ...       |TTIITTTT  DDD       |
+*#- +=+--           |TID TTTDD           |
+      .-..          |      DDDD          |
+       -..          |       DDD          |

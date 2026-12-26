@@ -11,6 +11,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// A client that never follows a redirect, which would carry the key in the headers to another address.
 pub(crate) fn client() -> Result<reqwest::Client, reqwest::Error> {
     reqwest::Client::builder()
+        .user_agent(crate::identity::user_agent())
         .connect_timeout(CONNECT_TIMEOUT)
         .redirect(Policy::none())
         .build()

@@ -32,7 +32,7 @@
 <p>It checks your terminal, configuration, keychain and <code>git</code>. It lists, in alphabetical order, the providers that have an environment key, those whose key ez saved in the keychain, those in your <code>providers</code> config, the current provider and the servers on this computer or your network that answer. It sends no key anywhere. A missing key is shown as <code>info</code> (<code>no key yet</code>), not a warning. ez exits 1 when any check fails; warnings and <code>info</code> still exit 0. In a session, type <code>/doctor</code>.</p>
 
 <h2 id="key">“No API key for …”</h2>
-<p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. For a configured provider, <code>key_env</code> names the variable; otherwise it is the one in that table, or the provider's name upper-cased with other characters changed to <code>_</code> and <code>_API_KEY</code> added. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>
+<p>Add the key with <code>/login</code>, or export the <a href="/docs/models#keys">environment variable</a> of that provider in the shell you start ez from. For a configured provider, <code>key_env</code> names the variable and wins; otherwise ez uses the provider's documented variable from the live list or the table, or its name upper-cased with other characters changed to <code>_</code> and <code>_API_KEY</code> added. A key in the keychain wins over the variable, so an old one there can be the cause of a refusal.</p>
 
 <h2 id="keyring">“no keyring is running here” or “secret-tool is missing”</h2>
 <p>On Linux, ez keeps keys in the keyring of your desktop, through <code>secret-tool</code>. Install it with <code>libsecret-tools</code> on Debian/Ubuntu or <code>libsecret</code> on Fedora/Arch. A server you reach over ssh often has no keyring; export the <a href="/docs/models#keys">environment variable</a> of the provider there instead.</p>
@@ -77,5 +77,6 @@
 <nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/docs.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "965454aa48654539b16e8aee5f4bd918"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

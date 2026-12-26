@@ -286,6 +286,7 @@ fn a_failed_turn_shows_a_cross_and_keeps_its_time_and_tokens() {
         session_id: "s-1".to_owned(),
         message: "boom".to_owned(),
         retryable: false,
+        retry_after_ms: None,
     });
     let screen = frame::rows(&mut state, 120, 40).join("\n");
     let row = screen.lines().find(|line| line.contains("2.0s")).unwrap_or_default();
@@ -298,6 +299,8 @@ fn window_entry(context_window: u64) -> ModelEntry {
         provider: "anthropic".to_owned(),
         id: "claude-sonnet-5-5".to_owned(),
         label: "Claude".to_owned(),
+        address: None,
+        format: None,
         context_window,
         input_per_million: None,
         output_per_million: None,

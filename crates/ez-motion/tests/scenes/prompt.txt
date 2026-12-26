@@ -1,0 +1,24 @@
+  ++++:                    |  TTTTD                    |
+ *%%%%#=                   | TIIIIIT                   |
+   *%%%%#=                 |   TIIIIIT                 |
+     *%%%%#=               |     TIIIIIT               |
+       *####*=             |       TIIIITT             |
+         +####*=           |         TIIIITT           |
+        =####**=           |        TIIIITTT           |
+      =*#***+=             |      TTITTTTT             |
+    =*****+=               |    TTTTTTTT               |
+  =+*****-         %%%%###+|  TTTTTTTD         AAAAAAAA|
+ +*++++=           #******+| TTTTTTT           AAAAAAAA|
+                           |                           |
+  ++++-                    |  TTTTD                    |
+ #@@@@%+:                  | IIIIIITD                  |
+   *%%%%#+:                |   TIIIIITD                |
+     *%%%%#-:              |     TIIIIIDD              |
+       +%%%#*-:            |       TIIIITDD            |
+        =*####+-           |        TTIIIITD           |
+        +*####+.           |        TTIIIITD           |
+      =*****+:             |      TTTTTTTD             |
+    =+****+=               |    TTTTTTTT               |
+  -+****+=         ***++++=|  DTTTTTTT         AAAAAAAA|
+ ++++++-          +##*****=| TTTTTTD          AAAAAAAAA|
+                           |                           |
