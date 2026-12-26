@@ -72,6 +72,14 @@ fn profile(fence: &Fence) -> String {
     rules.extend(place_rules(key_places.clone(), "deny file-read* file-write*"));
     let readable: Vec<PathBuf> = fence.readable.iter().filter_map(|p| p.canonicalize().ok()).collect();
     rules.extend(place_rules(readable.clone(), "allow file-read*"));
+    // Where a link to such a folder leads may be known. What is behind it stays closed.
+    for link in key_places.iter().filter(|place| place.is_symlink()) {
+        if let Ok(target) = link.canonicalize()
+            && readable.iter().any(|folder| folder.starts_with(&target))
+        {
+            rules.push(format!("(allow file-read-metadata (literal {}))", text(link)));
+        }
+    }
     let hidden = key_places
         .into_iter()
         .filter(|place| readable.iter().any(|folder| place.starts_with(folder)));
@@ -333,6 +341,12 @@ mod tests {
         assert!(at(&text, &link_deny) < at(&text, &target_deny), "{text}");
         assert!(at(&text, &target_deny) < allowed, "{text}");
         assert_eq!(text.matches(&target_deny).count(), 1, "{text}");
+        let link_allow = format!(
+            "(allow file-read-metadata (literal \"{}\"))",
+            home.join(".claude").display()
+        );
+        assert!(at(&text, &link_deny) < at(&text, &link_allow), "{text}");
+        assert_ne!(at(&text, &link_allow), usize::MAX, "{text}");
         assert!(
             allowed < at(&text, "(deny file-read-data file-write* (require-all"),
             "{text}"
