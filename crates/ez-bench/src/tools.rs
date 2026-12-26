@@ -60,8 +60,9 @@ impl Room {
             // Where zsh keeps here-documents.
             .env("TMPPREFIX", self.root.join("tmp/zsh"))
             .env("LANG", "en_US.UTF-8")
-            .stdin(Stdio::null())
-            .process_group(0);
+            .stdin(Stdio::null());
+        #[cfg(unix)]
+        command.process_group(0);
         Ok(command)
     }
 

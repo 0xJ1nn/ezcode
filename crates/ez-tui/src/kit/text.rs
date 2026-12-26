@@ -195,9 +195,13 @@ pub fn fmt_duration(ms: u64) -> String {
 
 /// A path with the user's home folder written as `~`.
 pub fn tilde(path: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = ez_models::home::home()
+        .map(|home| home.display().to_string())
+        .unwrap_or_default();
     match path.strip_prefix(&home) {
-        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => format!("~{rest}"),
+        Some(rest) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\')) => {
+            format!("~{rest}")
+        }
         _ => path.to_owned(),
     }
 }

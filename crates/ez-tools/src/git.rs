@@ -152,7 +152,11 @@ fn validate_rel_path(raw: &str) -> Result<(), String> {
         return Err(format!("invalid path argument: {raw}"));
     }
     let path = Path::new(raw);
-    if path.is_absolute() {
+    if matches!(
+        path.components().next(),
+        Some(std::path::Component::Prefix(_) | std::path::Component::RootDir)
+    ) || path.is_absolute()
+    {
         return Err(format!("{raw} must be relative to the project directory"));
     }
     if path.components().any(|comp| matches!(comp, Component::ParentDir)) {

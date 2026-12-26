@@ -1,6 +1,7 @@
 //! The tools in the race, each with a home folder of its own in which its setup is finished.
 
 use std::collections::BTreeSet;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -251,7 +252,10 @@ fn npm_package(file: &Path) -> Option<PathBuf> {
 fn bytes(path: &Path, counted: &mut BTreeSet<u64>) -> Result<u64> {
     let about = std::fs::symlink_metadata(path)?;
     if !about.is_dir() {
+        #[cfg(unix)]
         return Ok(if counted.insert(about.ino()) { about.len() } else { 0 });
+        #[cfg(not(unix))]
+        return Ok(about.len());
     }
     std::fs::read_dir(path)?
         .map(|entry| bytes(&entry?.path(), counted))
@@ -279,6 +283,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_file_with_two_names_is_counted_once() -> anyhow::Result<()> {
         let folder = std::env::temp_dir().join(format!("ez-bytes-{}", std::process::id()));

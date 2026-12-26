@@ -216,7 +216,7 @@ fn a_failed_catalog_request_says_its_cause_without_the_query() -> Fallible {
     let result = runtime()?.block_on(catalog.refresh_from_url(&url, None));
     let said = result.err().unwrap_or_default();
     assert!(said.contains("catalog request failed"), "{said}");
-    assert!(said.to_lowercase().contains("connection refused"), "{said}");
+    assert!(said.to_lowercase().contains("refused"), "{said}");
     assert!(!said.contains("secret-value") && !said.contains("key="), "{said}");
     Ok(())
 }

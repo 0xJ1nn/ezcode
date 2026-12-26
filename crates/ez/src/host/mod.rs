@@ -93,8 +93,10 @@ pub(crate) enum Msg {
         worked: bool,
     },
     /// Somebody wants to know what the sessions do.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Status(oneshot::Sender<Vec<SessionStatus>>),
     /// A newer ez is there, at this path. It takes over once nothing is at work.
+    #[cfg_attr(not(unix), allow(dead_code))]
     MakeWay {
         /// The program to go on with.
         program: PathBuf,
@@ -122,8 +124,10 @@ pub(crate) struct SessionStatus {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct End {
     /// The program that takes over, when a newer one is there.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) next: Option<PathBuf>,
     /// What came too late to be done.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) late: Vec<(WindowId, UiAction)>,
 }
 

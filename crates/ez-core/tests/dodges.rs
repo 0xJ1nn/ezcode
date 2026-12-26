@@ -211,6 +211,7 @@ fn instructions_cannot_be_a_link_to_a_private_file() {
     assert_eq!(load_agents_md(&[], &project)[0].content, "inside rules");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
     let folder = Folder::new("planted");

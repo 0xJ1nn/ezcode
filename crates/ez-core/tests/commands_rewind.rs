@@ -1,4 +1,5 @@
 //! What a command does to the files can be taken back like an edit.
+#![cfg(unix)]
 
 use std::path::{Path, PathBuf};
 

@@ -49,3 +49,8 @@ Copy [`TEMPLATE.md`](TEMPLATE.md) to `EZ-<next number>-<two-or-three-words>.md`.
 | [EZ-028](EZ-028-edit-tool.md) edit tool | M1 | ez-tools | M | done |
 | [EZ-029](EZ-029-search-tool.md) search tool | M1 | ez-tools | M | done |
 | [EZ-030](EZ-030-shell-tool.md) shell tool | M1 | ez-tools | M | done |
+| [EZ-031](EZ-031-windows-build.md) build and key handling on Windows | M1 | repo | M | done |
+| [EZ-032](EZ-032-windows-paths.md) normalize Windows paths in permission rules | M1 | ez-core | M | done |
+| [EZ-033](EZ-033-windows-home.md) one home folder helper for Windows | M1 | ez-models | M | done |
+| [EZ-034](EZ-034-windows-keys.md) save keys in Windows Credential Manager | M1 | ez-core | M | done |
+| [EZ-035](EZ-035-windows-system.md) clipboard, browser and clock on Windows | M1 | ez | M | done |

@@ -78,7 +78,7 @@ impl ToolExecutor for BuiltinTools {
             let closed = closed_patterns(&rules);
             Fence {
                 root: cwd.clone(),
-                home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(),
+                home: ez_models::home::home().unwrap_or_default(),
                 readable: readable.clone(),
                 temporary: temporary_folders(),
                 secrets: closed.secrets,

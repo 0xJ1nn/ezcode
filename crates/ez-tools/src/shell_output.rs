@@ -170,7 +170,13 @@ fn create_private_dir(dir: &std::path::Path) -> Option<()> {
     Some(())
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn create_private_dir(dir: &std::path::Path) -> Option<()> {
+    std::fs::create_dir_all(dir).ok()?;
+    ez_sandbox::win_acl::restrict_to_current_user(dir).then_some(())
+}
+
+#[cfg(not(any(unix, windows)))]
 fn create_private_dir(dir: &std::path::Path) -> Option<()> {
     std::fs::create_dir_all(dir).ok()
 }

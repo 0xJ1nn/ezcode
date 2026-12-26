@@ -2,16 +2,21 @@
 
 use ez_sandbox::AskSite;
 use std::fmt;
+#[cfg(unix)]
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 /// Who to ask about a site.
 #[derive(Clone)]
 pub struct Sites {
+    #[cfg(unix)]
     ask: AskSite,
-    waiting: Arc<Mutex<Waiting>>,
+    #[cfg(unix)]
+    waiting: std::sync::Arc<std::sync::Mutex<Waiting>>,
 }
 
+#[cfg(unix)]
 #[derive(Default)]
 struct Waiting {
     /// How many questions are open, and since when there is at least one.
@@ -24,13 +29,18 @@ struct Waiting {
 impl Sites {
     /// Asks `ask` about every site.
     pub fn new(ask: AskSite) -> Self {
+        #[cfg(not(unix))]
+        let _ = ask;
         Self {
+            #[cfg(unix)]
             ask,
-            waiting: Arc::default(),
+            #[cfg(unix)]
+            waiting: std::sync::Arc::default(),
         }
     }
 
     /// The same question, with the time it takes counted.
+    #[cfg(unix)]
     pub(crate) fn counted(&self) -> AskSite {
         let (ask, waiting) = (Arc::clone(&self.ask), Arc::clone(&self.waiting));
         Arc::new(move |site| {
@@ -55,6 +65,7 @@ impl Sites {
     }
 
     /// How long the command has waited for answers so far.
+    #[cfg(unix)]
     pub(crate) fn waited(&self) -> Duration {
         let waiting = lock(&self.waiting);
         waiting.before + waiting.since.map_or(Duration::ZERO, |since| since.elapsed())
@@ -67,6 +78,7 @@ impl fmt::Debug for Sites {
     }
 }
 
+#[cfg(unix)]
 fn lock(waiting: &Mutex<Waiting>) -> MutexGuard<'_, Waiting> {
     waiting.lock().unwrap_or_else(PoisonError::into_inner)
 }

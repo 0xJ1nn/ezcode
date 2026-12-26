@@ -304,7 +304,7 @@ fn a_failed_request_says_its_cause_without_the_address_query() {
         String::new()
     });
     assert!(message.contains("could not be read"), "{message}");
-    assert!(message.to_lowercase().contains("connection refused"), "{message}");
+    assert!(message.to_lowercase().contains("refused"), "{message}");
     assert!(
         !message.contains("secret-value") && !message.contains("api_key"),
         "{message}"

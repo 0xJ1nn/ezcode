@@ -31,10 +31,8 @@ const HOME_NAMES: [&str; 4] = [
 
 /// Where the user's own instructions for every project can be, the first found first.
 pub fn user_instructions() -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    let config = config.or_else(|| home.as_ref().map(|home| home.join(".config")));
-    let own = config.map(|dir| dir.join("ezcode/AGENTS.md"));
+    let home = ez_models::home::home();
+    let own = ez_models::home::config_dir().map(|dir| dir.join("ezcode/AGENTS.md"));
     let others = home.iter().flat_map(|home| HOME_NAMES.map(|name| home.join(name)));
     own.into_iter().chain(others).collect()
 }
@@ -42,7 +40,7 @@ pub fn user_instructions() -> Vec<PathBuf> {
 /// Loads the user's instructions, the first of `user_files` that is there, and then the project's: one file
 /// per folder, from the repository's top down to `cwd`.
 pub fn load_agents_md(user_files: &[PathBuf], cwd: &Path) -> Vec<AgentsFile> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = ez_models::home::home();
     load_agents_md_in(user_files, cwd, home.as_deref())
 }
 
@@ -168,6 +166,21 @@ mod tests {
             loaded.iter().all(|file| !file.content.contains("PRIVATE")),
             "a home repository does not make a project link safe"
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_outside_home_and_git_reads_only_its_own_instructions() {
+        let base = std::env::temp_dir().join(format!("ez-agents-planted-{}", std::process::id()));
+        let project = base.join("project");
+        assert!(std::fs::create_dir_all(&project).is_ok());
+        assert!(std::fs::write(base.join("AGENTS.md"), "planted by someone else").is_ok());
+        assert!(load_agents_md_in(&[], &project, None).is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 }
