@@ -17,13 +17,13 @@ ignore = "=0.4.35"
 portable-pty = "=0.9.0"
 ratatui = "=0.30.2"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "stream"] }
-rustix = { version = "=1.1.6", features = ["process"] }
+rustix = { version = "=1.1.7", features = ["process"] }
 schemars = { version = "=1.2.3", features = ["derive"] }
 serde = { version = "=1.0.230", features = ["derive", "rc"] }
 serde_json = "=1.0.157"
 similar = { version = "=3.3.0", default-features = false, features = ["text"] }
 thiserror = "=2.0.21"
-tokio = { version = "=1.54.2", features = ["rt", "sync"] }
+tokio = { version = "=1.55.0", features = ["rt", "sync"] }
 tokio-util = "=0.7.20"
 
 [workspace.lints.rust]
