@@ -6,7 +6,7 @@ pub fn has_provider(cfg: ez.core.Config, env: ez.tools.Environment) -> bool need
     if !cfg.model.is_empty() || cfg.providers.len() > 0 { return true }
     if ez.saved_keys.saved_keys().len() > 0 { return true }
     let catalog: ez.models.Catalog = ez.models.Catalog.load(ez.models.default_catalog_cache_path(), Option.None)
-    for entry in catalog.entries.view_of() { if entry.local { return true } }
+    for entry in catalog.entries.values_view() { if entry.local { return true } }
     let pairs = env.iter()
     for provider in catalog.providers {
         let own: Option<str> = match cfg.providers.lookup(provider.id.clone()) {
