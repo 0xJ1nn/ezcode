@@ -21,7 +21,38 @@ case "${1:-}" in
   --test) testing=true ;;
   *) fail "unknown option $1" ;;
 esac
-[ "$(uname -s)" = Darwin ] || fail "this script needs a Mac"
+case "$(uname -s)" in
+  Darwin) ;;
+  MINGW* | MSYS* | CYGWIN*)
+    version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/ez/Cargo.toml)"
+    if ! $testing; then
+      [ -z "$(git status --porcelain)" ] || fail "the checkout has uncommitted changes"
+      node scripts/release-notes.mjs "v$version" >/dev/null
+    fi
+    target="${CARGO_TARGET_DIR:-$PWD/target}"
+    files="$target/release-files"
+    work="$target/release-work"
+    trap 'rm -rf "$work"' EXIT
+    rm -rf "$files" "$work"
+    mkdir -p "$files" "$work"
+    win_pwd="$(cygpath -m "$PWD" 2>/dev/null || echo "$PWD")"
+    win_home="$(cygpath -m "$HOME" 2>/dev/null || echo "$HOME")"
+    export RUSTFLAGS="--remap-path-prefix=$win_pwd=/ez --remap-path-prefix=$win_home=/build"
+    cargo build --release --locked --package ez </dev/null
+    folder="$work/windows-x86_64"
+    mkdir "$folder"
+    cp "$target/release/ez.exe" LICENSE docs/third-party.md "$folder/"
+    if LC_ALL=C grep -qaF "$win_home" "$folder/ez.exe"; then fail "windows-x86_64 holds the path of your home folder"; fi
+    answer="$("$folder/ez.exe" --version </dev/null)"
+    [ "$answer" = "ez $version" ] || fail "windows-x86_64 says \`$answer\` instead of \`ez $version\`"
+    (cd "$folder" && tar -czf "$(cygpath -u "$files")/ez-windows-x86_64.tar.gz" ez.exe LICENSE third-party.md)
+    (cd "$files" && sha256sum ez-windows-x86_64.tar.gz | sed 's/ \*/  /' >SHA256SUMS && cat SHA256SUMS)
+    echo "ez $version: $files"
+    if $testing; then echo "For testing only: the Windows program is not signed with a certificate."; fi
+    exit 0
+    ;;
+  *) fail "this script needs a Mac or Windows" ;;
+esac
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/ez/Cargo.toml)"
 identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"

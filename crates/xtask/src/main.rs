@@ -23,7 +23,54 @@ struct Step {
     args: &'static [&'static str],
 }
 
+/// The gates `check` runs on Windows, in order; the first failure stops the run.
+/// The benchmark and dependency gates use Unix hosts; the lockfile is shared with them.
+#[cfg(windows)]
+const GATES: &[Step] = &[
+    Step {
+        name: "cargo fmt",
+        program: "cargo",
+        args: &["fmt", "--all", "--check"],
+    },
+    Step {
+        name: "cargo clippy",
+        program: "cargo",
+        args: &[
+            "clippy",
+            "--workspace",
+            "--exclude",
+            "ez-bench",
+            "--all-targets",
+            "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    },
+    Step {
+        name: "cargo xtask layers",
+        program: "cargo",
+        args: &["xtask", "layers"],
+    },
+    Step {
+        name: "cargo test",
+        program: "cargo",
+        args: &["test", "--workspace", "--exclude", "ez-bench", "--all-features"],
+    },
+    Step {
+        name: "check-repo",
+        program: "node",
+        args: &["scripts/check-repo.mjs"],
+    },
+    Step {
+        name: "cargo build --release",
+        program: "cargo",
+        args: &["build", "--release", "--locked", "--package", "ez"],
+    },
+];
+
 /// The gates `check` runs, in order; the first failure stops the run.
+#[cfg(not(windows))]
 const GATES: &[Step] = &[
     Step {
         name: "cargo fmt",
@@ -203,7 +250,13 @@ fn install_hooks() -> bool {
             false
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            println!("lefthook is not installed: run `brew install lefthook`, then `cargo xtask setup` again");
+            if cfg!(windows) {
+                println!(
+                    "lefthook is not installed: install it from https://lefthook.dev/install/, then `cargo xtask setup` again"
+                );
+            } else {
+                println!("lefthook is not installed: run `brew install lefthook`, then `cargo xtask setup` again");
+            }
             true
         }
         Err(error) => {

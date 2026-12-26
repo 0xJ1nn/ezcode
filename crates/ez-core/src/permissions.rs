@@ -239,14 +239,22 @@ fn is_denied(rules: &PermissionRules, name: &str, target: &str) -> bool {
 /// The rule for a command that could cover this one once the shell has filled in what it leaves open. A rule that
 /// begins with `*` could cover anything, so it only counts for what is written.
 fn hidden_denial<'r>(rules: &'r PermissionRules, target: &str) -> Option<&'r str> {
+    let fold = |text: &str| {
+        if cfg!(windows) {
+            text.to_ascii_lowercase()
+        } else {
+            text.to_owned()
+        }
+    };
     let open: Vec<String> = spellings(target)
         .into_iter()
         .filter(|command| is_open(command))
+        .map(|command| fold(&command))
         .collect();
     let commands = rules.deny.iter().filter(|rule| !is_for_another_tool(rule));
     commands.map(String::as_str).find(|rule| {
         let rule = rule.strip_prefix("shell ").unwrap_or(rule);
-        !rule.starts_with('*') && open.iter().any(|command| could_match(rule, command))
+        !rule.starts_with('*') && open.iter().any(|command| could_match(&fold(rule), command))
     })
 }
 
@@ -273,13 +281,10 @@ fn matches_any(patterns: &[String], name: &str, target: &str) -> bool {
         return patterns.iter().any(|pattern| matches_address(pattern, target));
     }
     let path = !matches!(name, "shell" | "git");
+    let fold = (path || name == "shell") && cfg!(windows);
     let normal = |text: &str| {
         let text = if path { slashes(text) } else { text.to_owned() };
-        if path && cfg!(windows) {
-            text.to_ascii_lowercase()
-        } else {
-            text
-        }
+        if fold { text.to_ascii_lowercase() } else { text }
     };
     let target = normal(target);
     let key = normal(&format!("{name} {target}"));
