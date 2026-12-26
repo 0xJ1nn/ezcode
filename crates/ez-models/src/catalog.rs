@@ -219,8 +219,14 @@ impl Catalog {
     /// Adds entries, each in place of the one with the same name.
     pub fn merge(&mut self, list: Vec<ModelEntry>) {
         let entries = Arc::make_mut(&mut self.entries);
-        for entry in list {
-            entries.insert(format!("{}/{}", entry.provider, entry.id), entry);
+        let named = list
+            .into_iter()
+            .map(|entry| (format!("{}/{}", entry.provider, entry.id), entry));
+        if entries.is_empty() {
+            // A map built at once has full nodes. Adding thousands of sorted names one by one leaves them half empty.
+            *entries = named.collect();
+        } else {
+            entries.extend(named);
         }
     }
 
