@@ -204,6 +204,8 @@ pub struct AppState {
     pub skills: Vec<(String, String)>,
     /// Loaded model catalog for picker and cost calculations.
     pub catalog: Catalog,
+    /// What the model on screen lets the user choose, once it was looked up.
+    choice: Option<models::Choice>,
     /// Saved sessions, the last used first.
     pub sessions: Vec<SavedSession>,
     /// Whether the saved sessions have been read yet.
@@ -290,6 +292,7 @@ impl AppState {
             diff_hunks: Vec::new(),
             skills: Vec::new(),
             catalog: Catalog::builtin(),
+            choice: None,
             sessions: Vec::new(),
             sessions_read: false,
             now_unix: 0,

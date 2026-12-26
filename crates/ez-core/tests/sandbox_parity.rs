@@ -11,12 +11,20 @@ const PATHS: &str = concat!(
 );
 
 fn sandbox_closed(patterns: &ClosedPatterns, path: &str) -> bool {
-    let base = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    let folded = |text: &str| {
+        if cfg!(windows) {
+            text.to_ascii_lowercase()
+        } else {
+            text.to_owned()
+        }
+    };
+    let path = folded(path);
+    let base = path.rsplit('/').next().unwrap_or(&path).to_ascii_lowercase();
     let named = |rule: &str| wildcard_match(&rule.to_ascii_lowercase(), &base);
     let secret = patterns.secrets.iter().any(|rule| named(rule));
     let copy = patterns.copies.iter().any(|rule| named(rule));
-    let allowed = patterns.allowed.iter().any(|rule| wildcard_match(rule, path));
-    let denied = patterns.denied.iter().any(|rule| wildcard_match(rule, path));
+    let allowed = patterns.allowed.iter().any(|rule| wildcard_match(&folded(rule), &path));
+    let denied = patterns.denied.iter().any(|rule| wildcard_match(&folded(rule), &path));
     (secret && !copy && !allowed) || denied
 }
 

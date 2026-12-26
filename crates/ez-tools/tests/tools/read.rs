@@ -272,13 +272,19 @@ async fn a_readable_folder_opens_and_what_is_beside_it_does_not() {
     let open = |file: &str| json!({ "path": root.path.join(file).display().to_string() });
     let inside = ReadTool.run(open("skills/a/notes.md"), &ctx).await;
     assert!(output(&inside).contains("how to"));
-    let mut closed = vec!["skills-private.md", "skills/../skills-private.md"];
-    #[cfg(unix)]
-    {
-        let link = root.path.join("skills/a/link.md");
-        assert!(std::os::unix::fs::symlink(root.path.join("skills-private.md"), link).is_ok());
-        closed.push("skills/a/link.md");
-    }
+    let closed = {
+        #[cfg(unix)]
+        let mut closed = vec!["skills-private.md", "skills/../skills-private.md"];
+        #[cfg(not(unix))]
+        let closed = vec!["skills-private.md", "skills/../skills-private.md"];
+        #[cfg(unix)]
+        {
+            let link = root.path.join("skills/a/link.md");
+            assert!(std::os::unix::fs::symlink(root.path.join("skills-private.md"), link).is_ok());
+            closed.push("skills/a/link.md");
+        }
+        closed
+    };
     for file in closed {
         let beside = ReadTool.run(open(file), &ctx).await;
         assert!(matches!(beside, ez_protocol::ToolResult::Error { .. }), "{file}");

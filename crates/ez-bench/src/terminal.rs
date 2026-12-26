@@ -1,12 +1,16 @@
 //! A program in a pseudo-terminal, and when it drew what.
 
+#[cfg(unix)]
 use std::fs::File;
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow, ensure};
+#[cfg(unix)]
+use anyhow::ensure;
+use anyhow::{Context, Result, anyhow};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 
 /// What `ez` writes after each frame.
@@ -40,6 +44,7 @@ impl Terminal {
         };
         let pair = native_pty_system().openpty(size)?;
         // Otherwise the terminal itself shows what is typed before the program is ready.
+        #[cfg(unix)]
         if let Some(name) = pair.master.tty_name() {
             let quiet = Command::new("stty").arg("-echo").stdin(File::open(name)?).status()?;
             ensure!(quiet.success(), "the terminal keeps showing what is typed");

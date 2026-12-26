@@ -8,55 +8,12 @@ const PERSPECTIVE: f64 = 0.2;
 const KEY: P3 = [-1.7, 2.1, 2.5];
 const FILL: P3 = [2.6, 0.5, 2.2];
 
-/// How an object moves over the loop.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Turn {
-    /// To either side by this angle and back.
-    Sway(f64),
-    /// All the way round.
-    Spin,
-}
-
-/// Where an object is seen from.
+/// Where an object is seen from, and how far it sways to either side over the loop.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct View {
     pub(super) yaw: f64,
     pub(super) pitch: f64,
-    pub(super) turn: Turn,
-    /// Leans the picture.
-    pub(super) roll: f64,
-    /// Leans the axis the object turns on.
-    pub(super) tilt: f64,
-}
-
-impl View {
-    pub(super) const fn sway(yaw: f64, pitch: f64, by: f64) -> Self {
-        Self {
-            yaw,
-            pitch,
-            turn: Turn::Sway(by),
-            roll: 0.0,
-            tilt: 0.0,
-        }
-    }
-
-    pub(super) const fn spin(yaw: f64, pitch: f64) -> Self {
-        Self {
-            yaw,
-            pitch,
-            turn: Turn::Spin,
-            roll: 0.0,
-            tilt: 0.0,
-        }
-    }
-
-    pub(super) const fn roll(self, roll: f64) -> Self {
-        Self { roll, ..self }
-    }
-
-    pub(super) const fn tilt(self, tilt: f64) -> Self {
-        Self { tilt, ..self }
-    }
+    pub(super) sway: f64,
 }
 
 /// The nearest surface of an object to a point, at a moment of the loop given as an angle.
@@ -75,25 +32,17 @@ pub(super) struct Eye {
     angle: f64,
     yaw: (f64, f64),
     pitch: (f64, f64),
-    roll: (f64, f64),
-    tilt: (f64, f64),
     key: P3,
     fill: P3,
 }
 
 impl Eye {
     pub(super) fn new(view: View, solid: Solid, angle: f64) -> Self {
-        let turned = match view.turn {
-            Turn::Sway(by) => angle.sin() * by,
-            Turn::Spin => angle,
-        };
         let mut eye = Self {
             solid,
             angle,
-            yaw: (view.yaw + turned).sin_cos(),
+            yaw: (view.yaw + angle.sin() * view.sway).sin_cos(),
             pitch: view.pitch.sin_cos(),
-            roll: view.roll.sin_cos(),
-            tilt: view.tilt.sin_cos(),
             key: KEY,
             fill: FILL,
         };
@@ -105,11 +54,8 @@ impl Eye {
     /// From the picture's directions to the object's own.
     fn inside(&self, [x, y, depth]: P3) -> P3 {
         let ((sy, cy), (sp, cp)) = (self.yaw, self.pitch);
-        let ((sr, cr), (st, ct)) = (self.roll, self.tilt);
-        let (x0, y0) = (x * cr + y * sr, -x * sr + y * cr);
-        let (up, out) = (y0 * cp + depth * sp, -y0 * sp + depth * cp);
-        let (x1, y1) = (x0 * ct + up * st, -x0 * st + up * ct);
-        [x1 * cy - out * sy, y1, x1 * sy + out * cy]
+        let (up, out) = (y * cp + depth * sp, -y * sp + depth * cp);
+        [x * cy - out * sy, up, x * sy + out * cy]
     }
 
     fn near(&self, p: P3) -> Near {

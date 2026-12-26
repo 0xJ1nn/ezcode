@@ -1,19 +1,9 @@
-//! The pictures of Home: fifty-one scenes in the ASCII language of the brand.
+//! The pictures of Home: four scenes in the ASCII language of the brand.
 //!
 //! Every scene is drawn from the same characters, from light to heavy, in the same light, and has exactly one part in
 //! the accent colour, which stands for ez. A scene is a loop: its last frame leads back to its first.
 
-mod arcade;
-mod beings;
-mod blocks;
-mod canvas;
-mod code_scenes;
-mod code_text;
-mod coding;
-mod crew;
-mod forms;
-mod goals;
-mod logo;
+mod chevron;
 mod picture;
 mod shape;
 mod space;
@@ -41,20 +31,16 @@ type Rays = fn(f64) -> Box<dyn Fn(f64, f64) -> Option<Spot> + Sync>;
 /// How a scene comes to its cells.
 #[derive(Debug, Clone, Copy)]
 enum Draw {
-    /// An object that turns in the light.
-    Solid(View, Solid),
-    /// An object with code running over it.
+    /// An object that turns in the light, with code running over it.
     Written(View, Solid, fn(&mut Frame, f64)),
     /// A picture with a light of its own.
     Rays(Rays),
-    /// Drawn cell by cell from the columns, the rows and the phase.
-    Cells(fn(u16, u16, f64) -> Frame),
 }
 
 /// A picture of Home.
 #[derive(Debug, Clone, Copy)]
 pub struct Scene {
-    /// Stable identifier such as `hole` or `wordmark`.
+    /// Stable identifier such as `hole` or `world`.
     pub id: &'static str,
     /// Human-readable name.
     pub label: &'static str,
@@ -89,19 +75,14 @@ impl Scene {
             return Frame::blank(cols, rows);
         }
         let phase = (number % FRAMES) as f64 / FRAMES as f64;
-        let solid = |view: View, solid: Solid| {
-            let eye = Eye::new(view, solid, phase * TAU);
-            picture::draw(cols, rows, self.extent, |u, v| eye.look(u, v))
-        };
         match self.draw {
-            Draw::Solid(view, object) => solid(view, object),
             Draw::Written(view, object, write) => {
-                let mut frame = solid(view, object);
+                let eye = Eye::new(view, object, phase * TAU);
+                let mut frame = picture::draw(cols, rows, self.extent, |u, v| eye.look(u, v));
                 write(&mut frame, phase);
                 frame
             }
             Draw::Rays(rays) => picture::draw(cols, rows, self.extent, rays(phase * TAU)),
-            Draw::Cells(cells) => cells(cols, rows, phase),
         }
     }
 }

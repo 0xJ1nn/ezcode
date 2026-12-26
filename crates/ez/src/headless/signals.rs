@@ -10,6 +10,7 @@ pub(crate) enum Interrupted {
     /// SIGINT or Ctrl-C.
     Interrupt,
     /// SIGTERM.
+    #[cfg_attr(not(unix), allow(dead_code))]
     Terminate,
     /// The number of a signal that closed the screen.
     Screen(i32),

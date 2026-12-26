@@ -36,11 +36,6 @@ pub(super) fn cell(step: usize, part: Part) -> Cell {
     Cell::new(RAMP[step.clamp(1, 9)], tone(step, part))
 }
 
-/// A cell that shows a character of its own, as heavy as a step of the ramp.
-pub(super) fn letter(step: usize, part: Part, ch: char) -> Cell {
-    Cell::new(ch, tone(step, part))
-}
-
 /// Draws what `look` sees through each cell of a picture.
 pub(super) fn draw(cols: u16, rows: u16, extent: Extent, look: impl Fn(f64, f64) -> Option<Spot> + Sync) -> Frame {
     let high = extent.height / f64::from(rows);

@@ -39,6 +39,11 @@ pub(super) fn draw(ctx: &mut DrawCtx, state: &AppState, y: u16, from: u16) -> Ve
     hits
 }
 
+/// The width of the numbers at their shortest, with nothing left out.
+pub(super) fn least(ctx: &DrawCtx, state: &AppState) -> u16 {
+    width(&build(ctx, state, 4)) as u16
+}
+
 fn width(parts: &[Part]) -> usize {
     parts.iter().map(|(text, ..)| cells(text)).sum()
 }

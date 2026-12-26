@@ -1,8 +1,10 @@
 //! Decides whether a tool call runs, asks the user or is refused.
 
-use std::path::{Component, Path, PathBuf};
+mod paths;
 
-use ez_sandbox::RUNS_LATER;
+use std::path::{Path, PathBuf};
+
+use paths::{file_name, plain_last_name, project_path, runs_later, slashes};
 use serde_json::{Value, json};
 
 use crate::agents_md::NAMES;
@@ -116,8 +118,9 @@ pub(crate) fn leaves_sandbox(input: &Value) -> bool {
 /// True when a tool that comes across this file, given from the project's root, passes it over: a deny rule
 /// covers it, or it holds secrets and nobody was asked.
 pub fn is_closed(rules: &PermissionRules, path: &str) -> bool {
-    let asks = rules.mode != PermissionMode::Bypass && holds_secrets(path) && !is_allowed(rules, "read", path);
-    asks || is_denied(rules, "read", path)
+    let path = slashes(path);
+    let asks = rules.mode != PermissionMode::Bypass && holds_secrets(&path) && !is_allowed(rules, "read", &path);
+    asks || is_denied(rules, "read", &path)
 }
 
 /// Names of files that hold keys and passwords, for the read tool and the sandbox.
@@ -186,7 +189,7 @@ pub fn closed_patterns(rules: &PermissionRules) -> ClosedPatterns {
 pub fn holds_secrets(path: &str) -> bool {
     let lower = path.to_ascii_lowercase().replace('\\', "/");
     let mut folders: Vec<&str> = lower.split('/').collect();
-    let name = folders.pop().unwrap_or_default();
+    let name = file_name(folders.pop().unwrap_or_default());
     if COPY_NAMES.iter().any(|pattern| wildcard_match(pattern, name)) {
         return false;
     }
@@ -201,6 +204,7 @@ pub fn holds_secrets(path: &str) -> bool {
 /// True for a file that the next turn of a model or tool obeys as instructions.
 fn is_instruction_file(path: &str) -> bool {
     let path = path.to_ascii_lowercase().replace('\\', "/");
+    let path = plain_last_name(&path);
     NAMES.iter().any(|name| {
         let name = name.to_ascii_lowercase();
         path == name || path.ends_with(&format!("/{name}"))
@@ -268,10 +272,21 @@ fn matches_any(patterns: &[String], name: &str, target: &str) -> bool {
     if name == "web" {
         return patterns.iter().any(|pattern| matches_address(pattern, target));
     }
-    let key = format!("{name} {target}");
-    patterns
-        .iter()
-        .any(|pattern| wildcard_match(pattern, target) || wildcard_match(pattern, &key))
+    let path = !matches!(name, "shell" | "git");
+    let normal = |text: &str| {
+        let text = if path { slashes(text) } else { text.to_owned() };
+        if path && cfg!(windows) {
+            text.to_ascii_lowercase()
+        } else {
+            text
+        }
+    };
+    let target = normal(target);
+    let key = normal(&format!("{name} {target}"));
+    patterns.iter().any(|pattern| {
+        let pattern = normal(pattern);
+        wildcard_match(&pattern, &target) || wildcard_match(&pattern, &key)
+    })
 }
 
 /// What a rule is matched against: the command, address or path, and the file behind a path that is a link.
@@ -308,29 +323,6 @@ pub(crate) fn real_path_of(cwd: &Path, path: &str) -> Option<PathBuf> {
         .find_map(|part| Some((part, part.canonicalize().ok()?)));
     let (part, real) = known?;
     Some(real.join(whole.strip_prefix(part).ok()?))
-}
-
-/// True when any part of the path is one of those files or folders.
-fn runs_later(path: &str) -> bool {
-    path.split('/').any(|part| {
-        let part = part.to_ascii_lowercase();
-        part == ".git" || RUNS_LATER.contains(&part.as_str())
-    })
-}
-
-/// The path from the project's root, without `.` and `..`, so a rule cannot be dodged by spelling.
-fn project_path(cwd: &Path, path: &str) -> String {
-    let mut clean = PathBuf::new();
-    for part in Path::new(path).components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir if matches!(clean.components().next_back(), Some(Component::Normal(_))) => {
-                clean.pop();
-            }
-            other => clean.push(other),
-        }
-    }
-    clean.strip_prefix(cwd).unwrap_or(&clean).display().to_string()
 }
 
 /// Matches the site apart from the page, so a `*` for one cannot reach into the other.

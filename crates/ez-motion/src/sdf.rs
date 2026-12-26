@@ -43,11 +43,6 @@ pub(crate) fn sd_box(x: f64, y: f64, z: f64, bx: f64, by: f64, bz: f64, r: f64) 
     outside + inside - r
 }
 
-/// Signed distance to a sphere centred at the origin.
-pub(crate) fn sd_sphere(x: f64, y: f64, z: f64, r: f64) -> f64 {
-    hypot3(x, y, z) - r
-}
-
 /// Signed distance to a torus in the XZ plane centred at the origin.
 pub(crate) fn sd_torus(x: f64, y: f64, z: f64, major: f64, minor: f64) -> f64 {
     let radial = x.hypot(z) - major;

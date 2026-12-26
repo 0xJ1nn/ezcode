@@ -25,9 +25,12 @@ fn every_tool_schema_is_an_object() {
         ("web", WebTool::new().input_schema()),
         ("todo", TodoTool.input_schema()),
     ];
-    let mut tools = tools;
     #[cfg(unix)]
-    tools.push(("shell", ez_tools::ShellTool.input_schema()));
+    let tools = {
+        let mut tools = tools;
+        tools.push(("shell", ez_tools::ShellTool.input_schema()));
+        tools
+    };
 
     for (name, schema) in tools {
         assert_eq!(schema["type"], "object", "{name}: {schema}");

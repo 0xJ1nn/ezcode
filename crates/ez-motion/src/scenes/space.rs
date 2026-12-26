@@ -2,11 +2,8 @@
 
 use std::f64::consts::TAU;
 
-use super::canvas::{stamp, stamp_ez};
-use super::picture::cell;
-use super::shape::{Part, cross, dot, ease, hash, len2, len3, noise, round, step, unit};
+use super::shape::{Part, cross, dot, ease, len2, len3, noise, step, unit};
 use super::view::Spot;
-use crate::loader::Frame;
 
 /// A black hole. Light bends here, so the rays do too: the far side of the disk shows above and below the hole.
 pub(super) fn hole(a: f64) -> Box<dyn Fn(f64, f64) -> Option<Spot> + Sync> {
@@ -155,31 +152,4 @@ fn rings(p: [f64; 3], sun: [f64; 3]) -> Option<Spot> {
             part: Part::Ink,
         }
     })
-}
-
-/// Stars rush past ez.
-pub(super) fn warp(cols: u16, rows: u16, phase: f64) -> Frame {
-    let mut frame = Frame::blank(cols, rows);
-    let (c, r) = (f64::from(cols), f64::from(rows));
-    for i in (0..230).map(f64::from) {
-        let (s, co) = (hash(i, 1.0) * TAU).sin_cos();
-        let h = hash(i, 2.0);
-        let z = ((hash(i, 3.0) - phase * (3.0 + (h * 3.0).floor())) % 1.0 + 1.0) % 1.0;
-        let at = 0.09 / (z + 0.045);
-        if at < 0.24 {
-            continue;
-        }
-        let from = (0.09 / (z + 0.045 + 0.1 + h * 0.16)).max(0.2);
-        let long = ((at - from) * r * 2.4).ceil();
-        for n in (0..=long.max(-1.0) as i32).map(f64::from).filter(|n| *n <= long) {
-            let f = n / long.max(1.0);
-            let q = from + (at - from) * f;
-            let weight = round(1.0 + f * 9.0 * (0.35 + at * 0.6).min(1.0)).clamp(1.0, 9.0);
-            let (x, y) = (c / 2.0 + co * q * r * 1.5, r / 2.0 + s * q * r * 0.75);
-            stamp(&mut frame, x, y, cell(weight as usize, Part::Ink));
-        }
-    }
-    let high = round(r * 0.3).max(3.0);
-    stamp_ez(&mut frame, round(c / 2.0 - high), round((r - high) / 2.0), high, phase);
-    frame
 }
