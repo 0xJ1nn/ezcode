@@ -214,3 +214,45 @@ async fn a_folder_that_a_command_swapped_for_a_link_is_not_written_through() {
     assert!(session.rewind(0).await, "with the link gone they do");
     assert_eq!(read(&root, "src/b.txt").as_deref(), Some("bee"));
 }
+
+/// Runs the command, then the user presses escape before it returns.
+struct StoppedShell(CancellationToken);
+
+impl ToolExecutor for StoppedShell {
+    fn specs(&self) -> Vec<ToolSpec> {
+        Vec::new()
+    }
+
+    async fn execute(&self, name: &str, input: Value, place: CallPlace) -> ToolResult {
+        let _ = Shell.execute(name, input, place).await;
+        self.0.cancel();
+        ToolResult::Error {
+            message: ez_core::history::STOPPED.to_owned(),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_command_stopped_halfway_is_taken_back() {
+    let place = Place::new("stopped");
+    let root = place.root();
+    let mut session = place.session(EventBus::default());
+    let provider = FakeProvider::new(vec![FakeTurn::Tool {
+        name: "shell".to_owned(),
+        input: json!({ "command": "echo changed > keep.txt && rm src/a.txt" }),
+    }]);
+    let cancel = CancellationToken::new();
+    session
+        .run_turn(
+            "go",
+            &provider,
+            &StoppedShell(cancel.clone()),
+            &AllowTrustedGate,
+            cancel,
+        )
+        .await;
+    assert_eq!(read(&root, "keep.txt").as_deref(), Some("changed\n"));
+    assert!(session.rewind(0).await);
+    assert_eq!(read(&root, "keep.txt").as_deref(), Some("keep"));
+    assert_eq!(read(&root, "src/a.txt").as_deref(), Some("one\ntwo\n"));
+}

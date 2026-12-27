@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ez_models::{Effort, Message};
 use ez_protocol::{Event, Image, MemberState, ModelId};
 use tokio::sync::OnceCell;
-use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use crate::bus::EventBus;
 use crate::changed_files::changed_files;
@@ -18,7 +18,7 @@ use crate::controls::Controls;
 use crate::history::messages_from_events;
 use crate::neighbours::{Neighbours, RunningCommand};
 use crate::session_log::{LogError, SessionLog, SessionStore};
-use crate::shadow::{Shadow, Tree};
+use crate::shadow::{Shadow, Tree, WarmShadow};
 
 /// Everything a session needs to open.
 pub struct SessionSetup {
@@ -64,7 +64,7 @@ pub struct Session {
     save_error: Option<String>,
     /// Tells what a command changed. It gets ready while the model reads the first message.
     shadow: OnceCell<Option<Shadow>>,
-    getting_ready: Mutex<Option<JoinHandle<Option<Shadow>>>>,
+    getting_ready: Mutex<Option<WarmShadow>>,
     last_message: u64,
     announced: bool,
     /// True when the log ends in the middle of a turn, until the next one begins.
@@ -277,26 +277,32 @@ impl Session {
             return;
         };
         let (dir, cwd, id) = (store.shadow_dir(), self.cwd.clone(), self.id.clone());
-        *getting_ready = Some(tokio::spawn(async move {
-            let shadow = Shadow::open(&dir, &cwd, &id).await?;
-            shadow.take().await?;
-            Some(shadow)
-        }));
+        *getting_ready = Some(WarmShadow::spawn(dir, cwd, id));
     }
 
-    /// Looks at the files before a command, to see later what it did to them. `None` in a session without a log.
-    pub(crate) async fn begin_command(&self) -> Option<RunningCommand> {
+    /// Looks at the files before a command, to see later what it did to them. `None` when stopped or without a log.
+    pub(crate) async fn begin_command(&self, cancel: &CancellationToken) -> Option<RunningCommand> {
         let root = self.cwd.clone();
-        self.neighbours.command(root, self.look()).await
+        self.neighbours.command(root, self.look(cancel)).await
     }
 
-    /// The files as they are now.
-    async fn look(&self) -> Option<Tree> {
-        let ready = || async {
-            let waiting = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner).take();
-            waiting?.await.ok().flatten()
+    /// The files as they are now, stopping early when `cancel` fires.
+    async fn look(&self, cancel: &CancellationToken) -> Option<Tree> {
+        if cancel.is_cancelled() {
+            return None;
+        }
+        let get = async {
+            let ready = || async {
+                let waiting = self.getting_ready.lock().unwrap_or_else(PoisonError::into_inner).take();
+                waiting?.wait().await
+            };
+            self.shadow.get_or_init(ready).await.as_ref()?.take().await
         };
-        self.shadow.get_or_init(ready).await.as_ref()?.take().await
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => None,
+            tree = get => tree,
+        }
     }
 
     /// Notes what a command changed, now that it is done, so a rewind can take it back.
@@ -304,7 +310,8 @@ impl Session {
         let Some(command) = command else {
             return;
         };
-        let Some(after) = self.look().await else {
+        // Also after a stop: what the command did until then has to be there for a rewind. Each git call has a time limit.
+        let Some(after) = self.look(&CancellationToken::new()).await else {
             return;
         };
         let Some(Some(shadow)) = self.shadow.get() else {

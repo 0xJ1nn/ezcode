@@ -68,15 +68,21 @@ impl Session {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
                 let running = if name == "shell" {
-                    self.begin_command().await
+                    self.begin_command(&cancel).await
                 } else {
                     None
                 };
-                let mut place = self.place(&cancel, false, SiteDesk::closed());
-                place.from_user = true;
-                let result = tools.execute(&call.name, call.input.clone(), place).await;
-                self.note_changes(running).await;
-                result
+                if cancel.is_cancelled() {
+                    ToolResult::Error {
+                        message: crate::history::STOPPED.to_owned(),
+                    }
+                } else {
+                    let mut place = self.place(&cancel, false, SiteDesk::closed());
+                    place.from_user = true;
+                    let result = tools.execute(&call.name, call.input.clone(), place).await;
+                    self.note_changes(running).await;
+                    result
+                }
             }
         };
         self.answer(call.call_id, result);
