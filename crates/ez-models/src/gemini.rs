@@ -62,6 +62,8 @@ impl Provider for GoogleGemini {
             &self.api_key,
             &request.model,
             self.build_request(&request),
+            None,
+            &self.base_url,
             decoder,
         )
     }

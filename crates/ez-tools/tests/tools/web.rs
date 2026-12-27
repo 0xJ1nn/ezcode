@@ -36,7 +36,7 @@ async fn fetch_converts_html_to_markdown() {
         "<html><head><style>p{}</style></head><body><h1>Docs</h1><p>Read <code>ez</code>.</p></body></html>",
     );
     let dir = TempDir::new("web-fetch");
-    let result = WebTool::new()
+    let result = WebTool::for_local_tests()
         .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
         .await;
     assert_eq!(output(&result), "# Docs\n\nRead `ez`.");
@@ -50,7 +50,7 @@ async fn fetch_converts_html_with_an_uppercase_content_type() {
         "<html><body><h1>Caps</h1></body></html>",
     );
     let dir = TempDir::new("web-fetch-caps");
-    let result = WebTool::new()
+    let result = WebTool::for_local_tests()
         .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
         .await;
     assert_eq!(output(&result), "# Caps");
@@ -68,7 +68,7 @@ async fn fetch_refuses_non_http_schemes_and_reports_http_errors() {
     assert_error(&bad, "http:// or https:// URLs only");
 
     let base = serve_once("text/plain", "404 Not Found", "nope");
-    let missing = WebTool::new()
+    let missing = WebTool::for_local_tests()
         .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
         .await;
     assert_error(&missing, "HTTP 404");
@@ -148,7 +148,7 @@ async fn a_redirect_to_another_site_is_reported_not_followed() {
     let moved: &'static str =
         Box::leak(format!("302 Found\r\nLocation: {}/x", inner.replace("127.0.0.1", "localhost")).into_boxed_str());
     let base = serve_once("text/plain", moved, "");
-    let result = WebTool::new()
+    let result = WebTool::for_local_tests()
         .run(json!({ "action": "fetch", "url": base }), &context(&dir.path))
         .await;
     assert_error(&result, "moved to http://localhost");
@@ -164,4 +164,21 @@ async fn a_name_in_front_of_the_host_is_refused() {
         )
         .await;
     assert_error(&result, "a name in front of its host");
+}
+
+#[tokio::test]
+async fn fetch_refuses_this_computer_and_the_local_network() {
+    let dir = TempDir::new("web-local");
+    for url in [
+        "http://127.0.0.1:9/",
+        "http://localhost:9/",
+        "http://[::1]:9/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.1/admin",
+    ] {
+        let result = WebTool::new()
+            .run(json!({ "action": "fetch", "url": url }), &context(&dir.path))
+            .await;
+        assert_error(&result, "public internet addresses only");
+    }
 }

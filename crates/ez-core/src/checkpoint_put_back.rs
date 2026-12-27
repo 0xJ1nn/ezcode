@@ -9,6 +9,9 @@ use crate::checkpoint_key::own_key;
 
 static TEMP: AtomicU64 = AtomicU64::new(0);
 
+/// Files larger than this are left out of rewind snapshots, as they are from the shadow repository.
+const MAX_BYTES: u64 = 10 * 1024 * 1024;
+
 /// What reading a file found, where only `Absent` means there is no file.
 pub(crate) enum DiskContent {
     Absent,
@@ -23,7 +26,7 @@ pub(crate) fn disk_content(path: &Path) -> DiskContent {
         Err(error) if error.kind() == ErrorKind::NotFound => return DiskContent::Absent,
         Err(_) => return DiskContent::Unreadable,
     };
-    if !metadata.is_file() {
+    if !metadata.is_file() || metadata.len() > MAX_BYTES {
         return DiskContent::Unreadable;
     }
     match std::fs::read(path) {

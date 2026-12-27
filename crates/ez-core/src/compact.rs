@@ -171,7 +171,7 @@ impl Session {
             model: self.model.clone(),
             messages: readable(&messages, &provider.limits()),
             // Some providers refuse a conversation with tool calls when the tools are left out.
-            tools: tools.specs(),
+            tools: crate::turn::offered_tools(&provider.limits(), tools),
             effort: self.controls.effort(),
             limits: Limits::default(),
         };

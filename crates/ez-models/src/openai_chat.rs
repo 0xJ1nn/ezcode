@@ -7,7 +7,7 @@ use futures_core::Stream;
 
 pub use crate::chat_decoder::ChatDecoder;
 use crate::chat_request::request_body;
-use crate::compat::Compat;
+use crate::compat::{Compat, ThinkingFormat};
 use crate::http;
 use crate::provider::{Provider, Request};
 use crate::reply_stream::reply_stream;
@@ -57,12 +57,30 @@ impl OpenAiChat {
     }
 
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
+        self.build_request_as(request, &self.compat, false)
+    }
+
+    fn build_plain_request(&self, request: &Request) -> reqwest::RequestBuilder {
+        let plain = Compat {
+            include_stream_usage: false,
+            reasoning_effort: false,
+            thinking: ThinkingFormat::Omit,
+            ..self.compat.clone()
+        };
+        self.build_request_as(request, &plain, true)
+    }
+
+    fn build_request_as(&self, request: &Request, compat: &Compat, plain: bool) -> reqwest::RequestBuilder {
+        let mut body = request_body(request, compat);
+        if plain && let Some(tools) = body.get_mut("tools") {
+            crate::chat_request::strip_schema_annotations(tools);
+        }
         let mut builder = self
             .client
             .post(format!("{}/chat/completions", self.base_url.trim_end_matches('/')))
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "text/event-stream")
-            .body(request_body(request, &self.compat).to_string());
+            .body(body.to_string());
         if !self.api_key.trim().is_empty() {
             builder = builder.bearer_auth(&self.api_key);
         }
@@ -78,6 +96,8 @@ impl Provider for OpenAiChat {
             &self.api_key,
             &request.model,
             self.build_request(&request),
+            Some(self.build_plain_request(&request)),
+            &self.base_url,
             decoder,
         )
     }

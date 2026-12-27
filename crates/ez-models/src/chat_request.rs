@@ -47,6 +47,25 @@ pub(crate) fn request_body(request: &Request, compat: &Compat) -> Value {
     body
 }
 
+/// Removes JSON Schema annotations that strict servers reject, such as `$schema` and `title`.
+pub(crate) fn strip_schema_annotations(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove("$schema");
+            map.remove("title");
+            for child in map.values_mut() {
+                strip_schema_annotations(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                strip_schema_annotations(item);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Says how hard to think, in the words of the server asked.
 fn add_effort(body: &mut Value, request: &Request, compat: &Compat) {
     let thinking = request.thinking();

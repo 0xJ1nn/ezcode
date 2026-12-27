@@ -297,6 +297,7 @@ impl Catalog {
             compact_at: compact_at(entry.context_window, entry.max_input, entry.max_output),
             // Under one name some places serve the model with images and others without, so only its own entry counts.
             reads_images: self.get(model).and_then(|own| own.reads_images),
+            supports_tools: Some(entry.supports_tools),
             ..by_provider
         }
     }

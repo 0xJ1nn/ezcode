@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The full-screen terminal UI: transcript, stage, crew list, dialogs, mouse and keys"
+description = "The full-screen terminal UI: transcript, stage, sessions list, dialogs, mouse and keys"
 
 [dependencies]
 crossterm = { workspace = true }

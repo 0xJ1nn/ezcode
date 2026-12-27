@@ -1,6 +1,7 @@
 //! Each tool's behaviour through its public API, on temporary directories.
 
 mod edit;
+mod env;
 #[cfg(target_os = "macos")]
 mod fenced;
 mod git;

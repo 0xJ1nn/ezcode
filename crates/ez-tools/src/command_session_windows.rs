@@ -39,7 +39,7 @@ impl Session {
             .arg(script(job.command))
             .current_dir(job.cwd)
             .env_clear()
-            .envs(job.env.iter())
+            .envs(job.env.for_command())
             .env("TERM", "dumb")
             .env("PAGER", "cat")
             .env("GIT_PAGER", "cat")
