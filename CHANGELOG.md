@@ -136,6 +136,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
 - The list of models takes less memory in `ez` and in its background server. (#311)
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
+- On Windows, pasting an image from the clipboard with ctrl+v saves it and adds its path to the prompt. (#336)
 - Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
 - Help shows the key beside each command on its Commands tab and every shortcut group on its Shortcuts tab; both tabs scroll in small windows.
 - Help, `/usage` and `/doctor` scroll in an 80x24 window, and `/loaders` moves between all its animations with the arrow keys.
