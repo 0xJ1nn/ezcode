@@ -20,6 +20,9 @@ similar = { workspace = true }
 tokio = { workspace = true, features = ["fs", "macros", "process", "time"] }
 tokio-util = { workspace = true }
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
 [target.'cfg(unix)'.dependencies]
 portable-pty = { workspace = true }
 rustix = { workspace = true }
