@@ -17,18 +17,77 @@ use crate::reply::ReplyDecoder;
 /// How many events wait for a slow reader before the provider has to.
 const WAITING: usize = 64;
 
-/// How long a reply may take to begin. A local model on a slow computer reads a long prompt for many minutes.
-const BEGINNING: Duration = Duration::from_secs(30 * 60);
-
+/// How long a hosted reply may take to begin.
+const HOSTED_BEGINNING: Duration = Duration::from_secs(10 * 60);
+/// How long one hosted reply may run in all.
+const HOSTED_TOTAL: Duration = Duration::from_secs(60 * 60);
+/// How long a local reply may take to begin: a slow computer reads a long prompt for many minutes.
+const LOCAL_BEGINNING: Duration = Duration::from_secs(30 * 60);
 /// How long a provider may send nothing once its reply has begun.
 const SILENCE: Duration = Duration::from_secs(5 * 60);
 
+/// Providers that are hosted services even when reached through a local forwarder.
+const HOSTED_PROVIDERS: [&str; 12] = [
+    "openai",
+    "openai-responses",
+    "anthropic",
+    "gemini",
+    "google",
+    "deepseek",
+    "openrouter",
+    "mistral",
+    "bedrock",
+    "groq",
+    "xai",
+    "zai",
+];
+/// Providers that run on this computer.
+const LOCAL_PROVIDERS: [&str; 7] = [
+    "local",
+    "ollama",
+    "lm-studio",
+    "lmstudio",
+    "llama.cpp",
+    "vllm",
+    "koboldcpp",
+];
+
+/// How long a reply may take to begin, and how long it may run in all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Patience {
+    beginning: Duration,
+    total: Option<Duration>,
+}
+
+impl Patience {
+    /// A hosted service gets ten minutes to begin and an hour in all. A local model gets half an hour to begin and
+    /// no total limit, since a slow computer may take as long as it needs without billing by the hour.
+    pub(crate) fn for_provider(provider: &str, address: &str) -> Self {
+        let hosted = HOSTED_PROVIDERS.contains(&provider)
+            || (!LOCAL_PROVIDERS.contains(&provider) && !crate::address::is_here(address));
+        if hosted {
+            Self {
+                beginning: HOSTED_BEGINNING,
+                total: Some(HOSTED_TOTAL),
+            }
+        } else {
+            Self {
+                beginning: LOCAL_BEGINNING,
+                total: None,
+            }
+        }
+    }
+}
+
 /// Sends `request` and decodes what comes back, on a task of its own. Dropping the stream ends it.
+/// When `fallback` is given, a 400 that names an optional field is tried once more with the plainer request.
 pub(crate) fn reply_stream<D>(
     provider: &str,
     key: &str,
     model: &ModelId,
     request: reqwest::RequestBuilder,
+    fallback: Option<reqwest::RequestBuilder>,
+    address: &str,
     mut decoder: D,
 ) -> impl Stream<Item = Event> + Send + use<D>
 where
@@ -36,52 +95,131 @@ where
 {
     decoder.for_model(model.clone());
     let (sender, receiver) = mpsc::channel(WAITING);
-    tokio::spawn(run(provider.to_owned(), key.to_owned(), request, decoder, sender));
+    let patience = Patience::for_provider(provider, address);
+    tokio::spawn(run(
+        provider.to_owned(),
+        key.to_owned(),
+        request,
+        fallback,
+        patience,
+        decoder,
+        sender,
+    ));
     Events { receiver }
+}
+
+/// Whether a refusal names a field the plainer retry leaves out.
+fn may_drop_fields(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    lower.contains("http 400")
+        && [
+            "stream_options",
+            "include_usage",
+            "reasoning_effort",
+            "reasoning",
+            "thinking",
+            "effort",
+            "budget_tokens",
+            "$schema",
+            "title",
+        ]
+        .iter()
+        .any(|field| lower.contains(field))
 }
 
 async fn run<D: ReplyDecoder>(
     provider: String,
     key: String,
     request: reqwest::RequestBuilder,
+    fallback: Option<reqwest::RequestBuilder>,
+    patience: Patience,
     mut decoder: D,
     sender: mpsc::Sender<Event>,
 ) {
     let unread = |error: reqwest::Error| format!("{provider} could not be read: {}", describe(&error));
-    let silent = |limit: Duration| format!("{provider} sent nothing for {} minutes", limit.as_secs() / 60);
-    let mut limit = BEGINNING;
-    let mut until = Instant::now() + limit;
+    let began = Instant::now();
+    let total = patience.total.map(|limit| began + limit);
+    let soonest = |wait: Duration, from: Instant| match total {
+        Some(deadline) => (from + wait).min(deadline),
+        None => from + wait,
+    };
+    let expired = |limit: Duration| -> (String, bool) {
+        if total.is_some_and(|deadline| Instant::now() >= deadline) {
+            let minutes = patience.total.map(|limit| limit.as_secs() / 60).unwrap_or_default();
+            (
+                format!("{provider} reply ran longer than {minutes} minutes and was stopped"),
+                false,
+            )
+        } else {
+            (
+                format!("{provider} sent nothing for {} minutes", limit.as_secs() / 60),
+                true,
+            )
+        }
+    };
+    let mut fallback = fallback;
+    let mut until = soonest(patience.beginning, began);
     let mut response = match while_read(&sender, timeout_at(until, request.send())).await {
         None => return,
-        Some(Ok(Ok(response))) => response,
+        Some(Ok(Ok(found))) => found,
         Some(Ok(Err(error))) => {
             decoder.reply().fail(unread(error), true);
             send_ready(&sender, &mut decoder).await;
             return;
         }
         Some(Err(_)) => {
-            decoder.reply().fail(silent(limit), true);
+            let (message, retryable) = expired(patience.beginning);
+            decoder.reply().fail(message, retryable);
             send_ready(&sender, &mut decoder).await;
             return;
         }
     };
-    let read_refusal = while_read(&sender, refusal(&provider, &key, &mut response)).await;
-    if let Some(refusal) = match read_refusal {
-        None => return,
-        Some(refusal) => refusal,
-    } {
+    loop {
+        let read_refusal = while_read(&sender, refusal(&provider, &key, &mut response)).await;
+        let refusal = match read_refusal {
+            None => return,
+            Some(None) => break,
+            Some(Some(refusal)) => refusal,
+        };
+        if may_drop_fields(&refusal.message)
+            && let Some(plain) = fallback.take()
+        {
+            until = soonest(patience.beginning, Instant::now());
+            match while_read(&sender, timeout_at(until, plain.send())).await {
+                None => return,
+                Some(Ok(Ok(found))) => {
+                    response = found;
+                    continue;
+                }
+                Some(Ok(Err(error))) => {
+                    decoder.reply().fail(unread(error), true);
+                    send_ready(&sender, &mut decoder).await;
+                    return;
+                }
+                Some(Err(_)) => {
+                    let (message, retryable) = expired(patience.beginning);
+                    decoder.reply().fail(message, retryable);
+                    send_ready(&sender, &mut decoder).await;
+                    return;
+                }
+            }
+        }
         decoder
             .reply()
             .fail_with(refusal.message, refusal.retryable, refusal.retry_after);
         send_ready(&sender, &mut decoder).await;
         return;
     }
+    let mut limit = patience.beginning;
     let mut body = std::pin::pin!(response.bytes_stream());
     loop {
         let next = while_read(&sender, timeout_at(until, poll_fn(|cx| body.as_mut().poll_next(cx)))).await;
         match next {
             None => return,
-            Some(Err(_)) => decoder.reply().fail(silent(limit), true),
+            Some(Err(_)) => {
+                let (message, retryable) = expired(limit);
+                decoder.reply().fail(message, retryable);
+            }
             Some(Ok(Some(Ok(bytes)))) => {
                 limit = SILENCE;
                 decoder.push(&bytes);
@@ -92,7 +230,7 @@ async fn run<D: ReplyDecoder>(
         if !send_ready(&sender, &mut decoder).await || decoder.reply().finished() {
             return;
         }
-        until = Instant::now() + limit;
+        until = soonest(limit, Instant::now());
     }
 }
 
@@ -126,5 +264,39 @@ impl Stream for Events {
 
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Event>> {
         self.get_mut().receiver.poll_recv(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HOSTED_TOTAL, Patience, may_drop_fields};
+
+    #[test]
+    fn only_a_400_about_an_optional_field_may_be_retried_plainer() {
+        assert!(may_drop_fields(
+            "ollama failed or refused the request (HTTP 400): Unrecognized request argument: stream_options"
+        ));
+        assert!(may_drop_fields(
+            "local failed or refused the request (HTTP 400): unknown field reasoning_effort"
+        ));
+        assert!(!may_drop_fields(
+            "deepseek failed or refused the request (HTTP 400): maximum context length is 131072 tokens"
+        ));
+        assert!(!may_drop_fields(
+            "ollama failed or refused the request (HTTP 429): busy"
+        ));
+    }
+
+    #[test]
+    fn hosted_and_local_providers_have_their_own_patience() {
+        let hosted = Patience::for_provider("openrouter", "https://openrouter.ai/api/v1");
+        assert_eq!(hosted.beginning.as_secs(), 10 * 60);
+        assert_eq!(hosted.total, Some(HOSTED_TOTAL));
+        let named_local = Patience::for_provider("ollama", "https://tunnel.example/v1");
+        assert_eq!(named_local.beginning.as_secs(), 30 * 60);
+        assert_eq!(named_local.total, None);
+        let local_box = Patience::for_provider("mybox", "http://127.0.0.1:8000/v1");
+        assert_eq!(local_box.beginning.as_secs(), 30 * 60);
+        assert_eq!(local_box.total, None);
     }
 }

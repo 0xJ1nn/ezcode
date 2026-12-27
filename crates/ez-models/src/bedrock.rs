@@ -72,6 +72,8 @@ impl Provider for BedrockConverse {
             &self.bearer_token,
             &request.model,
             self.build_request(&request),
+            None,
+            self.base_url.as_deref().unwrap_or(""),
             decoder,
         )
     }

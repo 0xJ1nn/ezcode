@@ -310,3 +310,66 @@ fn a_failed_request_says_its_cause_without_the_address_query() {
         "{message}"
     );
 }
+
+#[test]
+fn a_hosted_reply_must_begin_within_ten_minutes() {
+    let Some(runtime) = paused() else { return };
+    let Some((base, commands)) = scripted() else { return };
+    let done = runtime.block_on(async {
+        let Ok(provider) = OpenAiChat::new("deepseek", base, "key") else {
+            return false;
+        };
+        let mut stream = Box::pin(provider.stream(request()));
+        let _ = written(&commands, b"HTTP/1.1 200 OK\r\n".to_vec()).await;
+        tokio::time::advance(Duration::from_secs(6 * 60)).await;
+        let _ = written(&commands, b"Content-Type: text/event-stream\r\n\r\n".to_vec()).await;
+        let result = timeout(Duration::from_secs(5 * 60), next_event(&mut stream)).await;
+        stop(&commands);
+        matches!(
+            result,
+            Ok(Some(Event::SessionError {
+                message,
+                retryable: true,
+                ..
+            })) if message.contains("sent nothing for 10 minutes")
+        )
+    });
+    assert!(done);
+}
+
+#[test]
+fn a_hosted_reply_is_stopped_after_an_hour() {
+    let Some(runtime) = paused() else { return };
+    let Some((base, commands)) = scripted() else { return };
+    let done = runtime.block_on(async {
+        let Ok(provider) = OpenAiChat::new("deepseek", base, "key") else {
+            return false;
+        };
+        let mut stream = Box::pin(provider.stream(request()));
+        let mut first = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".to_vec();
+        first.extend_from_slice(b"data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n");
+        let ready = written(&commands, first);
+        let first = timeout(Duration::from_secs(2 * 60), next_event(&mut stream)).await;
+        let _ = ready.await;
+        if !matches!(first, Ok(Some(Event::MessageDelta { .. }))) {
+            stop(&commands);
+            return false;
+        }
+        for _ in 0..16 {
+            tokio::time::advance(Duration::from_secs(4 * 60)).await;
+            let ready = written(
+                &commands,
+                b"data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n".to_vec(),
+            );
+            let event = timeout(Duration::from_secs(2 * 60), next_event(&mut stream)).await;
+            let _ = ready.await;
+            if let Ok(Some(Event::SessionError { message, retryable, .. })) = event {
+                stop(&commands);
+                return message.contains("ran longer than 60 minutes") && !retryable;
+            }
+        }
+        stop(&commands);
+        false
+    });
+    assert!(done);
+}

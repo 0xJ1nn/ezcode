@@ -149,7 +149,7 @@ fn read_output(mut terminal: Box<dyn Read + Send>) -> (Arc<Mutex<TerminalText>>,
 fn clean_builder(program: impl AsRef<OsStr>, env: &Environment) -> CommandBuilder {
     let mut builder = CommandBuilder::new(program);
     builder.env_clear();
-    for (name, value) in env.iter() {
+    for (name, value) in env.for_command() {
         builder.env(name, value);
     }
     builder

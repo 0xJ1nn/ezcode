@@ -92,6 +92,8 @@ pub struct Limits {
     pub compact_at: Option<u64>,
     /// Whether it reads images, when known.
     pub reads_images: Option<bool>,
+    /// Whether it can call tools, when known. `None` leaves the tools on offer.
+    pub supports_tools: Option<bool>,
     /// The most letters of base64 an image may have, when the provider has such a limit.
     pub max_image: Option<u64>,
     /// The image formats the provider does not accept.

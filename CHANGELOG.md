@@ -10,6 +10,9 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Models
 
+- A model known not to call tools is sent no tool schemas.
+- When a strict Chat server refuses an optional field (stream usage, reasoning controls or JSON Schema annotations) with HTTP 400, ez retries once with the plainer request.
+- A hosted model gets ten minutes to begin a reply and an hour in all; a local model keeps half an hour to begin and no total limit.
 - Models from the live list carry their own endpoint and API format when the list overrides the provider's, so one provider can route Anthropic, Gemini, Responses, Chat and Mistral models to the right place. Configured `base_url` and `format` still win. (#295)
 - Deprecated models and OpenCode's free-tier models, which other clients cannot use, are left out of the picker; a typed `provider/model` still works. (#295)
 - Providers read their documented environment variables for keys, such as `TOGETHER_API_KEY`, `AI_GATEWAY_API_KEY`, `FIREWORKS_API_KEY`, `OPENCODE_API_KEY`, `ZHIPU_API_KEY`, `DASHSCOPE_API_KEY` and Google's `GOOGLE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY`, while a configured `key_env` still wins. (#295)
@@ -50,6 +53,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Sessions
 
+- A turn stops with a clear, retryable-by-you error after 250 model steps without finishing; the next message goes on.
 - Work in several sessions at once, one per tab, each with its own queue and draft. (#94)
 - Write while a turn runs: queue the message, steer the next step, or stop the step first. (#103)
 - Attach images with `@`, by dragging a file into the terminal, or from the clipboard with ctrl+v. (#197)
@@ -90,6 +94,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Permissions
 
+- `shell` and `git` commands no longer receive API keys, tokens or passwords from the environment `ez` was started in.
 - Four modes: Ask, Build, Auto and Bypass. Build edits the project and runs commands in a sandbox without asking. Auto never asks and has the model check risky steps. Bypass has neither sandbox nor checks. (#100, #150)
 - On macOS, a command in the sandbox can change only the project, temporary folders and its own cache, and cannot open your keychain, folders with keys such as `~/.ssh`, or files such as `.env`. In Build, `ez` asks before a command reaches a new site. There is no sandbox on Linux or Windows yet, so Build asks before each command there. (#150, #152)
 - Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)
@@ -116,6 +121,8 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Tools
 
+- `web` fetches public internet addresses only: loopback, local network and cloud metadata addresses are refused.
+- `git` operations stop after two minutes instead of waiting forever.
 - The model reads, searches, edits and writes files, runs commands, uses git, reads web pages and searches the web. Searches go to Exa and need no account. (#74, #236)
 - Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)
 - `ez` reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)

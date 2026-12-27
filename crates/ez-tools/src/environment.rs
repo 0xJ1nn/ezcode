@@ -29,6 +29,28 @@ impl Environment {
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.0.iter().map(|(name, value)| (name.as_str(), value.as_str()))
     }
+
+    /// The variables a command may see: those whose names do not mark them as secrets.
+    pub fn for_command(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.iter().filter(|(name, _)| !is_secret_name(name))
+    }
+}
+
+/// The words in a variable's name that mean its value is a secret rather than a setting.
+const SECRET_WORDS: [&str; 7] = [
+    "KEY",
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIAL",
+    "CREDENTIALS",
+];
+
+/// True when a variable's name marks it as a secret, such as `OPENROUTER_API_KEY` or `GH_TOKEN`.
+pub fn is_secret_name(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase();
+    upper.split(['_', '-']).any(|word| SECRET_WORDS.contains(&word))
 }
 
 impl From<Vec<(String, String)>> for Environment {
@@ -47,5 +69,47 @@ impl fmt::Debug for Environment {
     /// Names no variable: some of them are keys.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Environment({} variables)", self.0.len())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Environment, is_secret_name};
+
+    #[test]
+    fn a_secret_is_known_by_its_name() {
+        for name in [
+            "OPENROUTER_API_KEY",
+            "GH_TOKEN",
+            "AWS_SECRET_ACCESS_KEY",
+            "MY_PASSWORD",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+            "API_KEY",
+        ] {
+            assert!(is_secret_name(name), "{name} should be secret");
+        }
+        for name in [
+            "PATH",
+            "TERM",
+            "HOME",
+            "SSH_AUTH_SOCK",
+            "AWS_REGION",
+            "EDITOR",
+            "TOKENIZERS",
+        ] {
+            assert!(!is_secret_name(name), "{name} should be kept");
+        }
+    }
+
+    #[test]
+    fn commands_see_settings_but_not_keys() {
+        let env = Environment::from(vec![
+            ("PATH".to_owned(), "/bin".to_owned()),
+            ("OPENROUTER_API_KEY".to_owned(), "sk".to_owned()),
+            ("GH_TOKEN".to_owned(), "t".to_owned()),
+            ("DATABASE_URL".to_owned(), "postgres://".to_owned()),
+        ]);
+        let names: Vec<&str> = env.for_command().map(|(name, _)| name).collect();
+        assert_eq!(names, ["PATH", "DATABASE_URL"]);
     }
 }

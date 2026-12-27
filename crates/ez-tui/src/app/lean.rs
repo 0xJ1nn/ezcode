@@ -144,6 +144,8 @@ mod tests {
     use super::Lean;
 
     fn written(cells: &[(u16, &str, Style)]) -> String {
+        // The assertions below expect colour codes, whatever NO_COLOR says about the terminal doing the test.
+        crossterm::style::force_color_output(true);
         let cells: Vec<(u16, Cell)> = cells
             .iter()
             .map(|(x, text, style)| {
