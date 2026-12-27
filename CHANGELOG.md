@@ -36,7 +36,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Configure any provider under `providers` in `config.jsonc` with its address, API format, key variable and model limits. A project cannot set `providers`, and a key written in the file is refused with the way to add one. (#91)
 - Local providers take no key, and ez refuses to send a key over plain http to another host. A missing address says where to set one, and provider names give usable environment variable names such as `OPENDESIGN_API_KEY`. (#91)
 - `--base-url` and `--key-env` set one run's provider address and key variable; `--api-key` is refused because arguments are visible to other programs. (#91)
-- `/models` is one list: the models of every connected provider, newest first, with context and price, and below them every provider to connect. A key is added right in the list, and the provider is asked whether it works before it is saved. Typing searches models and providers together. (#91)
+- `/models` is one list: the models of every connected provider, newest first, with context and price, and below them every provider to connect. A key is added right in the list, and the provider is asked whether it works before it is saved. Typing searches models and providers together. (#91, #341)
 - Type `provider/model` to use a model that is not listed. (#91)
 - Picking a model returns to the screen the picker was opened from. Home becomes a session when the first message is sent.
 - The model list follows upstream while `ez` is open: it asks for changes every 15 minutes, and models that are gone upstream leave the list. A list that changes while the picker is open does not move the pick.
@@ -138,11 +138,11 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 - On Windows, pasting an image from the clipboard with ctrl+v saves it and adds its path to the prompt. (#336)
 - Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
-- `/help`, on ctrl+p, `?` or F1, has every command and key in one list to search and run from.
-- The session fills the window without a frame or side panels. The plan, changed files, context, cache and cost stand in one line under the prompt, which is wider and has room for two lines.
-- `/usage` and `/context` are one page, the setup check stands below the settings, and `/diff` shows all changed files in one scroll.
-- Session tabs are larger, and a click anywhere on a tab opens it.
-- Things move to their place instead of jumping: the conversation and lists when they scroll, the light on the open tab, dialogs and messages when they open, and the prompt when the first message is sent. Replies are written out evenly. Nothing is drawn while nothing changes, and the `motion` setting `off` turns it all off.
+- `/help`, on ctrl+p, `?` or F1, has every command and key in one list to search and run from. (#341)
+- The session fills the window without a frame or side panels. The plan, changed files, context, cache and cost stand in one line under the prompt, which is wider and has room for two lines. (#341)
+- `/usage` and `/context` are one page, the setup check stands below the settings, and `/diff` shows all changed files in one scroll. (#341)
+- Session tabs are larger, and a click anywhere on a tab opens it. (#341)
+- Things move to their place instead of jumping: the conversation and lists when they scroll, the light on the open tab, dialogs and messages when they open, and the prompt when the first message is sent. Replies are written out evenly. Nothing is drawn while nothing changes, and the `motion` setting `off` turns it all off. (#341)
 - Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
 - A toast clears its whole box.
 - Monochrome context and usage bars draw a distinct track, and an empty new session no longer mentions resuming.
@@ -150,7 +150,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - The object in setup is drawn sharp and shaded, and fits the room the window has at any size.
 - The wheel moves the pick in lists with a search field.
 - The wheel no longer scrolls a session that has no conversation yet.
-- Setup is one page: the look, the model and what `ez` may do without asking. A change counts as soon as it is made.
+- Setup is one page: the look, the model and what `ez` may do without asking. A change counts as soon as it is made. (#341)
 - Setup finds keys in your environment and local servers by itself. It asks the provider whether a key works before saving it, says so when it is refused, and opens the provider's page about keys with ctrl+o.
 - The first run opens setup, and Home when it ends or you leave it. While nothing is connected, `ez` starts with setup at the model. `/setup` returns to where you were.
 - The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
