@@ -3,10 +3,10 @@
 #![allow(dead_code)] // Each test file takes what it needs.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_models::{ApiFormat, ModelEntry, ProviderEntry};
+use ez_models::{ApiFormat, KeyCheck, ModelEntry, ProviderEntry};
 use ez_protocol::ModelId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, Screen};
+use ez_tui::store::{AppState, Screen, UiAction};
 
 /// Newest first: the name, what it holds, and what a million tokens cost in and out.
 const MODELS: [(&str, u64, f64, f64); 14] = [
@@ -117,4 +117,22 @@ pub fn press(state: &mut AppState, code: KeyCode) {
 
 pub fn write(state: &mut AppState, text: &str) {
     text.chars().for_each(|ch| press(state, KeyCode::Char(ch)));
+}
+
+/// The provider says that the key it was asked about last works.
+pub fn takes_the_key(state: &mut AppState) {
+    let number = state.pending_actions.iter().rev().find_map(|action| match action {
+        UiAction::CheckKey { number, .. } => Some(*number),
+        _ => None,
+    });
+    assert!(number.is_some(), "the key is asked about before it is saved");
+    state.key_checked(number.unwrap_or_default(), KeyCheck::Works);
+}
+
+/// Opens the form of a provider in the model list.
+pub fn open_form(state: &mut AppState, provider: &str) {
+    state.open_models();
+    write(state, provider);
+    press(state, KeyCode::Enter);
+    assert!(state.connect.is_some(), "{provider} takes a key");
 }

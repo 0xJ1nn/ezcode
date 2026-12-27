@@ -32,12 +32,12 @@ fn saved(count: usize) -> Vec<SavedSession> {
 fn the_palette_over_home_can_go_past_the_number_of_sessions() {
     let mut state = AppState::new(Screen::Home, "~/checkout", model());
     state.sessions = saved(1);
-    state.run_command(CommandId::Palette);
+    state.run_command(CommandId::Help);
     for _ in 0..3 {
         handle_key(&mut state, KeyEvent::from(KeyCode::Down));
         let _ = frame::rows(&mut state, 120, 40);
     }
-    assert_eq!((state.screen, state.selected), (Screen::Palette, 3));
+    assert_eq!((state.screen, state.selected), (Screen::Help, 3));
 }
 
 #[test]
@@ -109,8 +109,10 @@ fn a_search_among_the_sessions_does_not_change_what_home_opens() {
 
 #[test]
 fn a_key_that_is_half_typed_is_gone_when_another_screen_opens() {
-    let mut state = AppState::new(Screen::Login, "~/checkout", model());
+    let mut state = AppState::new(Screen::Home, "~/checkout", model());
+    state.run_command(CommandId::Login);
     handle_key(&mut state, KeyEvent::from(KeyCode::Enter));
+    assert!(state.connect.is_some());
     state.login_input = "half a key".to_owned();
     state.open_session("s-1");
     assert!(state.login_input.is_empty() && state.connect.is_none());

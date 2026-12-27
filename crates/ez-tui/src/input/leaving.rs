@@ -62,9 +62,10 @@ pub(super) fn handle_escape(state: &mut AppState) {
         state.tell(SessionAction::Cancel);
         state.toast = Some(("stopping turn".to_owned(), None, false));
     } else if state.screen == Screen::Onboarding {
-        state.back_in_setup();
-    } else if state.screen == Screen::Models && state.pick_back() {
-        state.key_awaited = false;
+        state.close_setup();
+    } else if state.screen == Screen::Models && !state.query.is_empty() {
+        state.query.clear();
+        state.pick_first();
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
         state.go_back();
         state.key_awaited = false;

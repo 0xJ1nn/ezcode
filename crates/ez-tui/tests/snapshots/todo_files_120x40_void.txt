@@ -1,0 +1,40 @@
+  ›ez ▌ ~/checkout                                                                                                      
+    ⠋ add billing webhooks ×    +                                                                                       
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                          
+                                                                                                                        
+    › add billing webhooks                                                                                              
+                                                                                                                        
+                                                                                                                        
+  ●  todo  1 of 3 · mark invoices paid                                                                                  
+                                                                                                                        
+  ●  todo  {"items":"nonsense"}                                                                                         
+                                                                                                                        
+  ⠋ working                                                                                                esc to stop  
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ez › ▌type to add to the queue                                                                                       │
+│                                                                                                                      │
+╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────────────────────────╯
+  ━━━━━━━━ 1 of 3  mark invoices paid   3 files +62 −5                                              / commands   ? help 

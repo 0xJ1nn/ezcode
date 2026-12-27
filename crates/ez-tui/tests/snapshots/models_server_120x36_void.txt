@@ -1,0 +1,36 @@
+  ›ez   ~/checkout                                                                                                      
+                                                                                                                        
+                                                      ..:::-----:::.                                                    
+                                                  .:-=+**##%%%%%#***=--:.                                               
+                                               :-=*#%@#@@##******%%%#%#*+-:.                                            
+                                             :-+#@%@#**-          :+**##%#*=-:.                                         
+                                           :-*%@%%*=  == #       = +  .+*###*+-:.                                       
+                                         .:+#@%%*: = =                   -*#*#*=-:.                                     
+                ╭─ model ────────────────────────────────────────────────────────────────── esc close ─╮                
+                │                                                                                      │                
+                │  ▌another server▏                                                          0 models  │                
+                │                                                                                      │                
+                │  not connected                                                                       │                
+                │  ○ Another server          any address that speaks the OpenAI format                 │                
+                │    name     lab-1                                                                    │                
+                │    address  https://models.example/v1                                                │                
+                │    key      ••••▌                                                                    │                
+                │    ez asks this address for its models. The key may stay empty.                      │                
+                │                                                                                      │                
+               .│                                                                                      │                
+                │  ⏎ connect   esc back   ↑↓ move                                                      │                
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯                
+                                                     :--=+#*****#+=--.                                                  
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                               ~/checkout · no model yet                                                
+                                                                                                                        
+        ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮        
+        │ ez › ▌ask for anything                                                                               │        
+        │                                                                                                      │        
+        ╰─ Build · no model yet ───────────────────────────────────────────────────────────────────────────────╯        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                    / commands   ? help 

@@ -3,32 +3,9 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_models::{KeyCheck, check_address};
 
-use crate::store::connect::{ConnectField, ConnectForm, ConnectOutcome, KeyState, ProviderRow, provider_label};
+use crate::store::connect::{ConnectField, ConnectForm, ConnectOutcome, KeyState};
 use crate::store::input_buf::delete_last_word;
-use crate::store::{AppState, Screen, UiAction};
-
-/// Opens the form of the row picked on the login screen.
-pub(super) fn open_login_selected(state: &mut AppState) {
-    let rows = state.provider_rows();
-    if rows.is_empty() {
-        return;
-    }
-    state.selected = state.selected.min(rows.len() - 1);
-    match rows[state.selected].clone() {
-        ProviderRow::NewServer => state.open_new_server(),
-        ProviderRow::Provider(name) => {
-            if state.takes_no_key(&name) {
-                state.toast = Some((
-                    format!("{} runs locally", provider_label(&name)),
-                    Some("no key needed".to_owned()),
-                    false,
-                ));
-            } else {
-                state.open_provider_form(&name);
-            }
-        }
-    }
-}
+use crate::store::{AppState, UiAction};
 
 /// Handles one key while the connect form is open.
 pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
@@ -42,7 +19,6 @@ pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
         | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
         (true, KeyCode::Char('c')) => cancel_connect(state),
         (true, KeyCode::Char('o')) => open_docs(state),
-        (_, KeyCode::Tab) if state.screen == Screen::Onboarding => state.skip_step(),
         (_, KeyCode::Esc) => go_back_field(state),
         (_, KeyCode::Enter) => submit_field(state),
         (_, KeyCode::Backspace) => pop_field(state),
@@ -60,8 +36,11 @@ pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
 
 /// Opens the page on which the provider of the form tells how to get a key.
 pub(super) fn open_docs(state: &mut AppState) {
-    let form = state.connect.as_ref().filter(|_| state.screen == Screen::Onboarding);
-    if let Some(page) = form.and_then(|form| state.docs_of(&form.provider_name())) {
+    if let Some(page) = state
+        .connect
+        .as_ref()
+        .and_then(|form| state.docs_of(&form.provider_name()))
+    {
         state.push_action(UiAction::OpenPage(page));
     }
 }
@@ -75,9 +54,7 @@ pub(super) fn paste_connect(state: &mut AppState, text: &str) {
     match field {
         ConnectField::Key => {
             state.login_input.push_str(&clean);
-            if state.screen == Screen::Onboarding {
-                state.check_typed_key(false);
-            }
+            state.check_typed_key(false);
         }
         ConnectField::Name => {
             if let Some(form) = state.connect.as_mut() {
@@ -201,19 +178,18 @@ pub(crate) fn submit_field(state: &mut AppState) {
             }
             Err(reason) => set_error(state, reason),
         },
-        ConnectField::Key if state.screen == Screen::Onboarding => submit_key(state, &form),
-        ConnectField::Key => finish_key(state),
+        ConnectField::Key => submit_key(state, &form),
     }
 }
 
-/// Saves the key in setup once the provider takes it, or once the user has read why nobody knows.
+/// Saves the key once the provider takes it, or once the user has read why nobody knows.
 fn submit_key(state: &mut AppState, form: &ConnectForm) {
     let name = form.provider_name();
     if state.login_input.trim().is_empty() {
         if form.needs_address || state.provider_is_local(&name) {
             finish_key(state);
         } else {
-            set_error(state, "Paste a key first, or skip this step with tab.".to_owned());
+            set_error(state, "Paste a key first.".to_owned());
         }
         return;
     }
@@ -270,11 +246,7 @@ pub(crate) fn finish_key(state: &mut AppState) {
         state.save_provider_address(&provider, &address);
     }
     if secret.is_empty() {
-        if !form.needs_address && state.screen != Screen::Onboarding {
-            state.close_login();
-        } else {
-            state.finish_connect(&provider, ConnectOutcome::AddressOnly);
-        }
+        state.finish_connect(&provider, ConnectOutcome::AddressOnly);
         return;
     }
     state.push_action(UiAction::SaveKey {
@@ -302,7 +274,4 @@ pub(crate) fn go_back_field(state: &mut AppState) {
 fn cancel_connect(state: &mut AppState) {
     state.close_login();
     state.key_awaited = false;
-    if state.pick.connecting && state.screen == Screen::Login {
-        state.go_back();
-    }
 }

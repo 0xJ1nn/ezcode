@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ez_core::{Config, ConfigError, LayoutMode, Look, PermissionMode, Setting};
+use ez_core::{Config, ConfigError, Look, Motion, PermissionMode, Setting};
 
 struct Files {
     root: PathBuf,
@@ -256,10 +256,21 @@ fn project_config(cwd: &Path) -> Result<Config, ConfigError> {
 }
 
 #[test]
+fn a_file_with_keys_of_older_versions_still_loads() {
+    let root = Root::new("retired");
+    root.put(
+        "user.jsonc",
+        "{ \"layout\": \"wide\", \"left_panel\": true, \"right_panel\": false, \"look\": \"paper\" }",
+    );
+    let loaded = Config::load(Some(&root.0.join("user.jsonc")), &root.0);
+    assert_eq!(loaded.ok().map(|loaded| loaded.config.look), Some(Look::Paper));
+}
+
+#[test]
 fn a_project_config_is_found_up_to_the_repository_top() {
     let root = Root::new("nearest");
     root.put("repo/.git/HEAD", "");
-    root.put("repo/.ez/config.jsonc", "{ \"look\": \"paper\", \"layout\": \"wide\" }");
+    root.put("repo/.ez/config.jsonc", "{ \"look\": \"paper\", \"motion\": \"calm\" }");
     root.put("repo/src/app/file.txt", "");
     let from_sub = project_config(&root.0.join("repo/src/app"));
     assert_eq!(from_sub.ok().map(|cfg| cfg.look), Some(Look::Paper));
@@ -267,8 +278,8 @@ fn a_project_config_is_found_up_to_the_repository_top() {
     root.put("repo/src/.ez/config.jsonc", "{ \"look\": \"term16\" }");
     let nearest = project_config(&root.0.join("repo/src/app"));
     assert_eq!(
-        nearest.ok().map(|cfg| (cfg.look, cfg.layout)),
-        Some((Look::Term16, LayoutMode::Auto)),
+        nearest.ok().map(|cfg| (cfg.look, cfg.motion)),
+        Some((Look::Term16, Motion::Full)),
         "the nearest config wins and the root one is not merged under it"
     );
 

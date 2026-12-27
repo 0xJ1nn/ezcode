@@ -212,39 +212,3 @@ pub fn columns(buf: &mut Buffer, area: Rect, values: &[f32], hues: &[Hue], pal: 
         }
     }
 }
-
-/// A light that runs around the edge of a pane: ez is at work in it.
-pub fn around(buf: &mut Buffer, pane: Rect, hue: Hue, tick_ms: Option<u64>, pal: Palette) {
-    const EDGE: [&str; 6] = ["╭", "╮", "╯", "╰", "─", "│"];
-    const LONG: f32 = 22.0;
-    if !pal.is_lit() || pane.width < 2 || pane.height < 2 {
-        return;
-    }
-    let (w, h) = (pane.width, pane.height);
-    let length = 2.0 * (f32::from(w) + f32::from(h)) - 4.0;
-    let head = tick_ms.map(|ms| (ms as f32 / 26.0) % length);
-    let (still, bright) = (pal.glow(hue, 0.55), pal.hue_color(hue));
-    let mut paint = |x: u16, y: u16, at: u16| {
-        let Some(cell) = buf.cell_mut((x, y)) else { return };
-        if !EDGE.contains(&cell.symbol()) {
-            return;
-        }
-        let behind = head.map(|head| (head - f32::from(at)).rem_euclid(length));
-        cell.fg = match behind {
-            Some(behind) if behind < LONG => {
-                let light = mix(bright, pal.ink, (0.75 - behind / 9.0).max(0.0));
-                mix(still, light, 1.0 - behind / LONG)
-            }
-            _ => still,
-        };
-    };
-    let (right, bottom) = (pane.right() - 1, pane.bottom() - 1);
-    for step in 0..w {
-        paint(pane.x + step, pane.y, step);
-        paint(right - step, bottom, w + h - 2 + step);
-    }
-    for step in 1..h - 1 {
-        paint(right, pane.y + step, w - 1 + step);
-        paint(pane.x, bottom - step, 2 * w + h - 3 + step);
-    }
-}

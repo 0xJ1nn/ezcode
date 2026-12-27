@@ -5,7 +5,7 @@ use ratatui::style::Style;
 
 use crate::kit::{fill, frame, put_str};
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Tab, TabEdge, TabLook};
+use crate::styles::tabs::{Tab, TabLook};
 
 /// Boxes tabs style.
 pub struct Boxes;
@@ -13,10 +13,6 @@ pub struct Boxes;
 impl TabLook for Boxes {
     fn rows(&self) -> u16 {
         3
-    }
-
-    fn edge(&self) -> TabEdge {
-        TabEdge::Rule
     }
 
     fn gap(&self) -> u16 {

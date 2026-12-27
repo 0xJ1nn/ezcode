@@ -91,11 +91,11 @@ fn prompt_box_height(state: &mut AppState, w: u16, h: u16) -> usize {
 }
 
 #[test]
-fn grows_from_one_line_and_stops_at_the_cap() {
+fn starts_with_room_for_two_lines_and_grows_to_the_cap() {
     for (w, h) in [(80_u16, 24_u16), (120, 40), (160, 48)] {
         let mut state = state();
         let initial = prompt_box_height(&mut state, w, h);
-        assert_eq!(initial, 3, "{w}x{h} starts at one line plus borders");
+        assert_eq!(initial, 4, "{w}x{h} starts at two lines plus borders");
         let cap = 6usize.max(usize::from(h / 3));
         let mut previous = initial;
         for line in 0..(cap + 6) {
@@ -105,7 +105,7 @@ fn grows_from_one_line_and_stops_at_the_cap() {
             type_text(&mut state, &format!("line {line}"));
             render_text(&mut state, w, h);
             let height = prompt_box_height(&mut state, w, h);
-            let expected = (line + 1).min(cap) + 2;
+            let expected = (line + 1).clamp(2, cap) + 2;
             assert_eq!(height, expected, "{w}x{h} after line {line}");
             assert!(height <= cap + 2, "{w}x{h} exceeded cap");
             assert!(height >= previous || line >= cap);

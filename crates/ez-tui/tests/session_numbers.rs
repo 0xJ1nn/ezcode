@@ -90,7 +90,7 @@ fn rewinding_resets_usage_and_turns_to_what_is_left() {
     state.screen = Screen::Usage;
     for (w, h) in [(120_u16, 40_u16), (80, 24)] {
         let screen = text(&mut state, w, h);
-        assert!(screen.contains("No usage yet."), "{w}x{h}: {screen}");
+        assert!(screen.contains("show here after the first turn"), "{w}x{h}: {screen}");
         assert!(!screen.contains("still running"), "{w}x{h}: {screen}");
     }
 
@@ -117,8 +117,8 @@ fn rewinding_resets_usage_and_turns_to_what_is_left() {
     state.screen = Screen::Usage;
     let screen = text(&mut state, 120, 40);
     assert!(!screen.contains("still running"), "{screen}");
-    assert!(screen.contains("turn 1"), "{screen}");
-    assert!(!screen.contains("turn 2"), "{screen}");
+    assert!(screen.contains("1   one"), "{screen}");
+    assert!(!screen.contains("2   two"), "{screen}");
 }
 
 #[test]
@@ -296,22 +296,6 @@ fn rewind_opens_at_the_current_session_and_requires_picking_earlier() {
     assert!(state.pending_actions.contains(&told(SessionAction::RewindTo(1))));
 }
 
-#[test]
-fn rewind_stays_line_is_clipped_at_the_dialog_edge() {
-    let mut state = session();
-    state.view.cwd = "~/a-folder-with-a-name-far-longer-than-the-dialog-side-panel-allows".to_owned();
-    state.view.rewind_points = vec![point(0, ""), point(1, "one")];
-    state.selected = 1;
-    state.screen = Screen::Rewind;
-    let rows = frame::rows(&mut state, 120, 40);
-    let stays = rows
-        .iter()
-        .find(|row| row.contains("files git ignores"))
-        .cloned()
-        .unwrap_or_default();
-    assert!(stays.contains('…'), "{stays}");
-}
-
 fn own(context_window: u64) -> ModelEntry {
     ModelEntry {
         provider: "anthropic".to_owned(),
@@ -349,31 +333,12 @@ fn a_configured_context_window_wins_over_the_catalog() {
 }
 
 #[test]
-fn login_footer_switches_to_save_and_cancel_while_editing() {
-    let mut state = session();
-    state.screen = Screen::Login;
-    state.selected = 0;
-    let before = frame::rows(&mut state, 120, 40);
-    let footer = before.last().cloned().unwrap_or_default();
-    assert!(footer.contains("add key"), "{footer}");
-    state.screen = Screen::Session;
-    state.needs_key(
-        state.view.id.clone(),
-        "anthropic",
-        "No API key for `anthropic`.".to_owned(),
-    );
-    let editing = frame::rows(&mut state, 120, 40);
-    let footer = editing.last().cloned().unwrap_or_default();
-    assert!(footer.contains("save") && footer.contains("cancel"), "{footer}");
-}
-
-#[test]
 fn compacted_context_shows_the_summary_and_its_tokens() {
     let model = ModelId {
         provider: "anthropic".to_owned(),
         id: "claude-sonnet-5-5".to_owned(),
     };
-    let mut state = AppState::new(Screen::Context, "~/checkout", model);
+    let mut state = AppState::new(Screen::Usage, "~/checkout", model);
     state.view.id = "s-1".to_owned();
     let summary = "we counted the webhooks ".repeat(20);
     let tokens = (summary.len() as u64).div_ceil(4);

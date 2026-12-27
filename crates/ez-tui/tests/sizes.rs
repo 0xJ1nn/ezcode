@@ -6,22 +6,17 @@ use ez_tui::store::{AppState, SavedSession, Screen, TranscriptItem};
 
 mod frame;
 
-const SCREENS: [Screen; 17] = [
+const SCREENS: [Screen; 12] = [
     Screen::Onboarding,
     Screen::Home,
     Screen::Session,
-    Screen::Palette,
+    Screen::Help,
     Screen::Models,
-    Screen::Login,
     Screen::Sessions,
     Screen::Rewind,
     Screen::Diff,
     Screen::Usage,
-    Screen::Context,
     Screen::Settings,
-    Screen::Loaders,
-    Screen::Keys,
-    Screen::Doctor,
     Screen::Quit,
     Screen::ExitRecap,
 ];
@@ -89,7 +84,6 @@ fn every_screen_draws_at_every_size() {
             state.screen = screen;
             for width in [0, 1, 19, 20, 60, 99, 100, 120, 200] {
                 for height in [0, 1, 7, 8, 9, 12, 16, 24, 40, 60] {
-                    state.tab = usize::from(height % 3);
                     let rows = frame::rows(&mut state, width, height);
                     assert_eq!(rows.len(), usize::from(height));
                 }

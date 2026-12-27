@@ -33,7 +33,7 @@ use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::app::TuiEnd;
 use ez_tui::store::HomeScene;
-use ez_tui::store::setup::Step;
+use ez_tui::store::SetupRow;
 use ez_tui::{AppState, Screen, SessionAction, UiAction, run_tui_with_bridge};
 
 use crate::args::{CliAction, CliArgs, ServerAction, apply_overrides, parse_args};
@@ -184,9 +184,9 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
     }
     let saved = cfg.clone();
     let (start, step) = if matches!(args.action, CliAction::Setup) {
-        (Screen::Onboarding, Step::Look)
+        (Screen::Onboarding, SetupRow::Look)
     } else if args.resume.is_some() {
-        (Screen::Session, Step::Look)
+        (Screen::Session, SetupRow::Look)
     } else {
         first_screen(&cfg, &ez_tools::Environment::current())
     };
@@ -237,7 +237,7 @@ fn resumed_model(resume: &headless::Resume) -> Option<ModelId> {
 struct Launch<'a> {
     start: Screen,
     /// Where setup starts, when that is what opens.
-    step: Step,
+    step: SetupRow,
     cfg: Config,
     saved: Config,
     cwd: &'a Path,
@@ -281,7 +281,6 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.scene = HomeScene::new(RandomState::new().hash_one(()));
     state.look = cfg.look;
     state.motion = cfg.motion;
-    state.layout_mode = cfg.layout;
     state.mouse_enabled = cfg.mouse;
     state.timestamps = cfg.timestamps;
     state.onboarded = cfg.onboarded;
@@ -303,8 +302,6 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     if start == Screen::Onboarding {
         state.open_setup_at(step);
     }
-    state.panels.left = cfg.left_panel;
-    state.panels.right = cfg.right_panel;
     if !cfg.model.is_empty() {
         state.own_model = Some(ModelEntry {
             provider: cfg.provider.clone(),

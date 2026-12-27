@@ -4,7 +4,7 @@ use ez_models::Effort;
 use ez_protocol::ModelId;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Config, LayoutMode, Look, Motion, PermissionMode, WhileWorking};
+use crate::config::{Config, Look, Motion, PermissionMode, WhileWorking};
 use crate::styles::StyleChoices;
 
 /// A setting and its new value.
@@ -14,8 +14,6 @@ pub enum Setting {
     Look(Look),
     /// How much moves.
     Motion(Motion),
-    /// Layout preference.
-    Layout(LayoutMode),
     /// Mouse reporting.
     Mouse(bool),
     /// Timestamps on transcript steps.
@@ -30,10 +28,6 @@ pub enum Setting {
     Effort(Effort),
     /// How each element is drawn.
     Styles(StyleChoices),
-    /// Whether the left panel shows.
-    LeftPanel(bool),
-    /// Whether the right panel shows.
-    RightPanel(bool),
     /// What Enter does with a message while a turn runs.
     WhileWorking(WhileWorking),
     /// Whether setup has been finished.
@@ -53,7 +47,6 @@ impl Setting {
         match self {
             Self::Look(look) => config.look = look,
             Self::Motion(motion) => config.motion = motion,
-            Self::Layout(layout) => config.layout = layout,
             Self::Mouse(on) => config.mouse = on,
             Self::Timestamps(on) => config.timestamps = on,
             Self::Mode(mode) => config.permissions.mode = mode,
@@ -68,8 +61,6 @@ impl Setting {
             }
             Self::Effort(effort) => config.effort = effort,
             Self::Styles(styles) => config.styles = styles,
-            Self::LeftPanel(on) => config.left_panel = Some(on),
-            Self::RightPanel(on) => config.right_panel = Some(on),
             Self::WhileWorking(choice) => config.while_working = choice,
             Self::Onboarded(done) => config.onboarded = done,
             Self::ProviderBaseUrl { provider, base_url } => {

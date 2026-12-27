@@ -6,9 +6,11 @@ use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::commands::filter_commands;
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
+use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, SetupRow, UiAction};
+use providers::{open_form, takes_the_key};
 
 mod frame;
+mod providers;
 mod shots;
 
 fn fresh() -> AppState {
@@ -129,7 +131,7 @@ fn a_typed_setup_opens_it() {
     let mut state = fresh();
     write(&mut state, "/setup");
     press(&mut state, KeyCode::Enter);
-    assert_eq!((state.screen, state.tab), (Screen::Onboarding, 0));
+    assert_eq!((state.screen, state.setup_row), (Screen::Onboarding, SetupRow::Look));
 }
 
 #[test]
@@ -143,18 +145,15 @@ fn a_provider_from_the_config_can_get_its_key_here() {
             ..Default::default()
         },
     );
-    state.screen = Screen::Login;
-    let row = state.providers().iter().position(|(name, _)| name == "acme");
-    assert!(row.is_some());
-    click(&mut state, &format!("login:row:{}", row.unwrap_or_default() + 1));
-    press(&mut state, KeyCode::Enter);
+    open_form(&mut state, "acme");
     write(&mut state, "k1");
     press(&mut state, KeyCode::Enter);
+    takes_the_key(&mut state);
     let save = UiAction::SaveKey {
         provider: "acme".to_owned(),
         key: "k1".to_owned(),
     };
-    assert_eq!(state.pending_actions, [save]);
+    assert_eq!(state.pending_actions.last(), Some(&save));
 }
 
 fn saved_session(id: &str, title: &str) -> SavedSession {
@@ -189,9 +188,8 @@ fn buttons_do_what_their_keys_do_and_a_session_is_deleted_only_when_asked_twice(
     click(&mut state, "key:resume");
     assert_eq!(state.view.id, "s-1");
 
-    state.screen = Screen::Login;
-    state.selected = 1;
-    click(&mut state, "key:addkey");
+    state.open_models();
+    click(&mut state, "models:use");
     assert!(state.connect.is_some());
     state.close_login();
     state.screen = Screen::Settings;
@@ -203,7 +201,7 @@ fn buttons_do_what_their_keys_do_and_a_session_is_deleted_only_when_asked_twice(
 #[test]
 fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
     let mut state = fresh();
-    state.screen = Screen::Palette;
+    state.screen = Screen::Help;
     state.selected = 0;
     shots::snapshot_screen("commands", &mut state, 120, 40);
     let count = filter_commands("").len();
@@ -212,27 +210,16 @@ fn every_command_in_the_list_can_be_reached_seen_and_clicked() {
         let rows = frame::rows(&mut state, 100, 24).join("\n");
         assert!(rows.contains(filter_commands("")[index].label), "{index}");
     }
+    press(&mut state, KeyCode::End);
+    let _ = frame::rows(&mut state, 100, 24);
+    let last = state.selected;
     press(&mut state, KeyCode::Down);
     let _ = frame::rows(&mut state, 100, 24);
-    assert_eq!(state.selected, count - 1, "the end of the list is the end");
+    assert!(last >= count - 1);
+    assert_eq!(state.selected, last, "the end of the list is the end");
     write(&mut state, "usage");
     click(&mut state, "command:0");
     assert_eq!(state.screen, Screen::Usage);
-}
-
-#[test]
-fn lm_studio_needs_no_key() {
-    let mut state = fresh();
-    state.screen = Screen::Login;
-    let row = state.providers().iter().position(|(name, _)| name == "lmstudio");
-    assert!(row.is_some());
-    click(&mut state, &format!("login:row:{}", row.unwrap_or_default() + 1));
-    let screen = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(screen.contains("lm studio"), "{screen}");
-    assert!(screen.contains("Runs on this computer. No key is needed."), "{screen}");
-    assert!(screen.contains("http://localhost:1234/v1"), "{screen}");
-    press(&mut state, KeyCode::Enter);
-    assert!(state.connect.is_none());
 }
 
 #[test]

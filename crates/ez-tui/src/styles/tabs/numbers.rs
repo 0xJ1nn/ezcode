@@ -4,7 +4,7 @@ use ratatui::style::{Modifier, Style};
 
 use crate::kit::put_str;
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Tab, TabEdge, TabLook};
+use crate::styles::tabs::{Tab, TabLook};
 
 /// Numbers tabs style.
 pub struct Numbers;
@@ -12,10 +12,6 @@ pub struct Numbers;
 impl TabLook for Numbers {
     fn rows(&self) -> u16 {
         1
-    }
-
-    fn edge(&self) -> TabEdge {
-        TabEdge::Rule
     }
 
     fn size(&self, tab: &Tab) -> u16 {

@@ -51,9 +51,7 @@ pub use bus::EventBus;
 pub use changed_files::summary;
 pub use checkpoint::{CheckpointStore, FileChange, RewindOutcome, TurnMark};
 pub use compact::CompactEnd;
-pub use config::{
-    Config, ConfigError, LayoutMode, Loaded, Look, Motion, PermissionMode, PermissionRules, WhileWorking,
-};
+pub use config::{Config, ConfigError, Loaded, Look, Motion, PermissionMode, PermissionRules, WhileWorking};
 pub use controls::Controls;
 pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, ApprovalReply, DenyAllGate};

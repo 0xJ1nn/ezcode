@@ -1,12 +1,11 @@
 //! `TestBackend` snapshot tests and invariant checks for `ez-tui`.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{LayoutMode, Look, PermissionMode, Question};
+use ez_core::{Look, PermissionMode, Question};
 use ez_models::ModelEntry;
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
-use ez_tui::layout::SizeTier;
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, FileEffect, PendingApproval, RewindPoint, SavedSession, Screen, TranscriptItem};
 use ez_tui::theme::Palette;
@@ -183,31 +182,17 @@ fn palette_colors_match_design_tokens() {
 }
 
 #[test]
-fn adaptive_breakpoints_respect_width_and_user_override() {
-    assert_eq!(SizeTier::resolve(80, LayoutMode::Auto), SizeTier::Narrow);
-    assert_eq!(SizeTier::resolve(120, LayoutMode::Auto), SizeTier::Medium);
-    assert_eq!(SizeTier::resolve(160, LayoutMode::Auto), SizeTier::Wide);
-    assert_eq!(SizeTier::resolve(160, LayoutMode::Compact), SizeTier::Narrow);
-    assert_eq!(SizeTier::resolve(120, LayoutMode::Wide), SizeTier::Wide);
-}
-
-#[test]
 fn all_screens_render_cleanly_across_sizes_and_looks() {
     let screens = [
         Screen::Onboarding,
         Screen::Home,
         Screen::Session,
-        Screen::Palette,
+        Screen::Help,
         Screen::Models,
-        Screen::Login,
         Screen::Sessions,
         Screen::Rewind,
         Screen::Usage,
-        Screen::Context,
         Screen::Settings,
-        Screen::Loaders,
-        Screen::Keys,
-        Screen::Doctor,
         Screen::Quit,
         Screen::ExitRecap,
     ];
@@ -239,7 +224,7 @@ fn keys_mouse_and_osc52_work() {
     render(&mut buf, Rect::new(0, 0, 120, 40), &mut state);
 
     handle_key(&mut state, KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
-    assert_eq!(state.screen, Screen::Palette);
+    assert_eq!(state.screen, Screen::Help);
 
     handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(state.screen, Screen::Session);
