@@ -55,6 +55,9 @@ pub(crate) struct Start {
     pub(crate) env: Environment,
     /// Whether it opens what was left in its folder.
     pub(crate) opens_left: bool,
+    /// Whether sessions started from this window skip `AGENTS.md` instructions.
+    #[serde(default)]
+    pub(crate) no_agents_md: bool,
 }
 
 impl Start {
@@ -326,6 +329,7 @@ mod tests {
                 cwd: cwd.to_owned(),
                 env: Environment::current(),
                 opens_left: true,
+                no_agents_md: false,
             },
             configured: Arc::new(Mutex::new(Configured::new(&Config::default()))),
             updates: mpsc::unbounded_channel().0,

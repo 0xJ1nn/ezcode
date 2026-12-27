@@ -66,7 +66,11 @@ pub(super) async fn begin(
     };
     let connected = connect(&session.model, means.configured, &lock(means.catalog), means.env, key);
     match connected {
-        Ok(provider) => Ok(do_work(session, work, &provider, means.tools, means.live, cancel).await),
+        Ok(provider) => {
+            let result = do_work(session, work, &provider, means.tools, means.live, cancel).await;
+            crate::tui_session::record_turn_usage(session);
+            Ok(result)
+        }
         Err(why) => Err((work, Some(why))),
     }
 }

@@ -22,5 +22,6 @@ sha256sums_aarch64=('@SHA256_AARCH64@')
 
 package() {
   install -Dm755 ez "$pkgdir/usr/bin/ez"
+  ln -s ez "$pkgdir/usr/bin/ezcode"
   install -Dm644 LICENSE third-party.md -t "$pkgdir/usr/share/licenses/$pkgname"
 }

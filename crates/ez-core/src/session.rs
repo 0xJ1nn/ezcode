@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_models::{Effort, Message};
-use ez_protocol::{Event, Image, MemberState, ModelId};
+use ez_protocol::{Event, Image, MemberState, ModelId, TokenUsage};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -71,6 +71,8 @@ pub struct Session {
     pub(crate) cut_off: bool,
     /// True once this turn read a web page, whose text may try to steer the model.
     pub(crate) read_a_page: bool,
+    /// What the last finished turn cost, until its surface records it.
+    pub(crate) turn_usage: Option<TokenUsage>,
     /// The events the conversation can be rebuilt from.
     pub(crate) record: Vec<Event>,
 }
@@ -134,6 +136,7 @@ impl Session {
             announced: false,
             cut_off: false,
             read_a_page: false,
+            turn_usage: None,
             record: Vec::new(),
         }
     }

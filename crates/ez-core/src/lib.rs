@@ -45,6 +45,7 @@ mod snapshots;
 pub mod styles;
 mod tool_call;
 pub mod turn;
+pub mod usage_log;
 mod visible_text;
 
 pub use bus::EventBus;

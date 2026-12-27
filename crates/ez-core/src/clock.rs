@@ -29,6 +29,17 @@ pub fn rfc3339_now() -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}Z")
 }
 
+/// Current UTC date as `YYYY-MM-DD`.
+pub fn today_date() -> String {
+    date_from_days(unix_secs() / 86_400)
+}
+
+/// UTC date as `YYYY-MM-DD`, counting days since 1970-01-01.
+pub fn date_from_days(days: u64) -> String {
+    let (year, month, day) = civil_from_days(days as i64);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
 // Howard Hinnant's civil_from_days algorithm (public domain).
 fn civil_from_days(z: i64) -> (i64, u64, u64) {
     let z = z + 719_468;

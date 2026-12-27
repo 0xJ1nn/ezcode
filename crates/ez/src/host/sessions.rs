@@ -15,7 +15,7 @@ use crate::host::opening::load;
 use crate::host::runner::Runner;
 use crate::host::shelf::Kept;
 use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId, config_for};
-use crate::tui_session::session_setup;
+use crate::tui_session::{Instructions, session_setup_with};
 
 /// One session that is held: its runner, and what its windows share.
 pub(super) struct Slot {
@@ -183,7 +183,12 @@ impl Host {
             windows.event(event);
             true
         });
-        let setup = session_setup(id.to_owned(), folder, &cfg, bus, self.store.clone());
+        let instructions = if start.no_agents_md {
+            Instructions::Exclude
+        } else {
+            Instructions::Include
+        };
+        let setup = session_setup_with(id.to_owned(), folder, &cfg, bus, self.store.clone(), instructions);
         let session = if events.is_empty() {
             Session::start(setup)
         } else {
