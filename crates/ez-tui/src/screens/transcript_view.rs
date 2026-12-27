@@ -6,14 +6,20 @@ use ez_core::Look;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Block, FrameCtx, FrameSpec, Line, RuleLine, draw_frame, plain, put_segs, put_str};
+use crate::kit::{Block, FrameCtx, FrameSpec, Line, RuleLine, draw_frame, plain, put_segs, put_str, soften_end};
 use crate::screens::drawn::Frame;
 use crate::screens::find;
 use crate::screens::transcript_items::{RenderCtx, render_item};
+use crate::store::glide::{Glide, Way};
 use crate::store::{AppState, Find, TranscriptItem};
 use crate::styles::DrawCtx;
 use crate::styles::tokens;
 use crate::theme::Palette;
+
+/// The most bytes of a reply that wait to be written out.
+const BEHIND: f32 = 400.0;
+/// The last letters of a reply that comes in are still faint.
+const SOFT: usize = 10;
 
 /// Renders transcript items bottom-up inside `area`, returning `(total_lines, view_rows, start_offset)`.
 pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) -> (usize, usize, usize) {
@@ -23,6 +29,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         tick_ms: state.tick_ms,
         motion: state.motion,
     };
+    let coming = coming_in(state);
     // Each section is an item with the gap under it; only the ones in sight are drawn below.
     let mut sections: Vec<(Rc<Vec<Block>>, usize)> = Vec::new();
     let mut section_hits: Vec<(usize, usize, String)> = Vec::new();
@@ -55,6 +62,8 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             if idx > 0 {
                 sections.push((Rc::new(vec![plain(Vec::new())]), 1));
             }
+            let is_last = idx + 1 == state.view.transcript.len();
+            let item = coming.as_ref().filter(|_| is_last).map_or(item, |(shown, _)| shown);
             let section = sections.len();
             let item_drawn = drawn.get(idx, item, last_end == Some(idx), || {
                 let mut blocks = Vec::new();
@@ -120,7 +129,8 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     }
     state.view.scroll = state.view.scroll.min(max_off);
     let off = state.view.scroll;
-    let start = max_off.saturating_sub(off);
+    let way = Way::line(max_off.saturating_sub(off), view);
+    let start = state.glides.to(Glide::Conversation, way).round() as usize;
     let end = start.saturating_add(view);
     let mut row = 0usize;
     for (index, (blocks, height)) in sections.iter().enumerate() {
@@ -156,6 +166,14 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             }
         }
     }
+    if let Some((_, letters)) = coming {
+        // What is being written is the last thing over the line that says what goes on.
+        let last = total - sections.last().map_or(0, |(_, height)| *height);
+        if last > start && last <= end {
+            let row = Rect::new(area.x, area.y + (last - 1 - start) as u16, area.width, 1);
+            soften_end(buf, row, letters.min(SOFT), pal);
+        }
+    }
     if let Some(find) = &find {
         find::light(buf, area, start, &found, find, pal);
     }
@@ -171,6 +189,27 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         }
     }
     (total, view, start)
+}
+
+/// The reply that comes in, as far as it is written out by now, and how many bytes of it are still to come.
+fn coming_in(state: &mut AppState) -> Option<(TranscriptItem, usize)> {
+    let Some(TranscriptItem::Reply { at, text }) = state.view.transcript.last() else {
+        return None;
+    };
+    if !state.view.turn_active {
+        return None;
+    }
+    let way = Way {
+        from: 0.0,
+        to: text.len() as f32,
+        most: BEHIND,
+    };
+    let end = text.floor_char_boundary(state.glides.to(Glide::Reply, way) as usize);
+    let shown = TranscriptItem::Reply {
+        at: at.clone(),
+        text: text.get(..end)?.to_owned(),
+    };
+    (end < text.len()).then(|| (shown, text.len() - end))
 }
 
 /// Picks the match nearest to what was in sight, and brings the picked one into sight.

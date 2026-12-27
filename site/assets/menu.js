@@ -8,7 +8,7 @@ const PLACES = [
 		["/demo", "see it in action", "/#fix"],
 		["/tabs", "a task in every tab", "/#sessions"],
 		["/background", "quit, and the work continues", "/#server"],
-		["/layout", "layouts, panels and styles", "/#layout"],
+		["/styles", "how the screen is drawn", "/docs/config#styles"],
 		["/features", "review, rewind, steering and more", "/#features"],
 		["/speed", "start time, memory and disk, measured", "/#rust"],
 		["/why", "six reasons to choose ezCODE", "/#why"],

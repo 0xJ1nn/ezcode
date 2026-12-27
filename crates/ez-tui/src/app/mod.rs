@@ -84,6 +84,7 @@ where
     let mut shown = ShownToast::default();
     let mut pace = Pace::default();
     let mut held: Option<Wake> = None;
+    state.glides.is_live = true;
     loop {
         state.tick_ms = started.elapsed().as_millis() as u64;
         state.now_unix = ez_core::clock::unix_secs();

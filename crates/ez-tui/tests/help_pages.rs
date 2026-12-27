@@ -1,4 +1,4 @@
-//! Help, Usage, Doctor, Loaders and overlay navigation fixes.
+//! Help, usage, the setup check, and the way back from a dialog.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_protocol::{ModelId, TokenUsage};
@@ -28,95 +28,39 @@ fn text(state: &mut AppState, w: u16, h: u16) -> String {
 }
 
 #[test]
-fn help_commands_show_their_key_and_fit_at_120_and_scroll_at_80() {
+fn help_has_every_command_and_key_in_one_list_that_scrolls() {
     let mut state = session();
-    state.screen = Screen::Keys;
-    state.tab = 0;
-    let wide = text(&mut state, 120, 40);
+    state.screen = Screen::Help;
+    let tall = text(&mut state, 120, 100);
     for spec in COMMANDS {
         let name = if spec.slash.is_empty() { spec.label } else { spec.slash };
-        assert!(wide.contains(name), "missing {name}");
-        assert!(wide.contains(spec.key), "missing key {} for {name}", spec.key);
-        assert!(wide.contains(spec.description), "missing description for {name}");
+        assert!(tall.contains(name), "missing {name}");
+        assert!(tall.contains(spec.key), "missing key {} for {name}", spec.key);
+        assert!(tall.contains(spec.description), "missing description for {name}");
+    }
+    for needle in ["new line", "earlier prompts", "shell command", "queue actions"] {
+        assert!(tall.contains(needle), "missing {needle}: {tall}");
     }
     assert_eq!(
         filter_commands("alt+right").iter().map(|c| c.id).collect::<Vec<_>>(),
         [CommandId::NextTab]
     );
-    assert!(
-        filter_commands("alt+left")
-            .iter()
-            .any(|c| c.id == CommandId::PreviousTab)
-    );
-    assert!(filter_commands("alt+w").iter().any(|c| c.id == CommandId::CloseTab));
 
-    state.screen = Screen::Keys;
-    state.tab = 0;
-    state.query.clear();
-    let narrow = text(&mut state, 80, 24);
-    assert!(narrow.contains("alt+right") && narrow.contains("next tab"), "{narrow}");
-    assert!(narrow.contains("more"), "{narrow}");
+    let mut state = session();
+    state.screen = Screen::Help;
+    let top = text(&mut state, 80, 24);
+    assert!(top.contains("next tab") && !top.contains("shell command"), "{top}");
     press(&mut state, KeyCode::End);
     let end = text(&mut state, 80, 24);
-    assert!(end.contains("/quit") && end.contains("above"), "{end}");
+    assert!(end.contains("delete the picked session"), "{end}");
     press(&mut state, KeyCode::Home);
-    assert_eq!(state.page_scroll, 0);
-    state.page_scroll = 5;
-    state.query.clear();
-    for ch in "xyzzy".chars() {
+    let _ = text(&mut state, 80, 24);
+    assert_eq!((state.selected, state.page_scroll), (0, 0));
+    press(&mut state, KeyCode::End);
+    for ch in "queue".chars() {
         press(&mut state, KeyCode::Char(ch));
     }
-    assert_eq!(state.page_scroll, 0, "typing a search starts at the top");
-}
-
-#[test]
-fn help_shortcuts_cover_the_keys_and_scroll_at_80() {
-    let mut state = session();
-    state.screen = Screen::Keys;
-    state.tab = 1;
-    let wide = text(&mut state, 120, 40);
-    for needle in [
-        "send",
-        "new line",
-        "earlier prompts",
-        "complete a command",
-        "stop",
-        "next mode: Ask, Build",
-        "esc esc",
-        "command palette",
-        "new session",
-        "find in session",
-        "previous tab",
-        "next tab",
-        "close tab",
-        "left panel",
-        "right panel",
-        "thinking effort",
-        "loader gallery",
-        "doctor",
-        "setup",
-        "shell command",
-        "queue actions",
-    ] {
-        assert!(wide.contains(needle), "missing {needle}: {wide}");
-    }
-    state.tab = 1;
-    state.page_scroll = 0;
-    let narrow = text(&mut state, 80, 24);
-    assert!(narrow.contains("earlier prompts"), "{narrow}");
-    assert!(!narrow.contains("shell command"), "{narrow}");
-    press(&mut state, KeyCode::PageDown);
-    assert!(state.page_scroll > 0);
-    press(&mut state, KeyCode::End);
-    let end = text(&mut state, 80, 24);
-    assert!(
-        end.contains("shell command") && end.contains("clear, stop, or twice"),
-        "{end}"
-    );
-    assert!(end.contains("above"), "{end}");
-    press(&mut state, KeyCode::Tab);
-    assert_eq!(state.page_scroll, 0);
-    assert_eq!(state.tab % 2, 0);
+    assert_eq!(state.selected, 0, "typing a search starts at the top");
 }
 
 fn usage_state() -> AppState {
@@ -160,48 +104,27 @@ fn usage_state() -> AppState {
 }
 
 #[test]
-fn usage_reaches_every_section_at_80x24_and_keeps_wide_layout() {
+fn usage_and_context_are_one_page_that_scrolls() {
     let mut state = usage_state();
-    let top = text(&mut state, 80, 24);
-    for tile in ["spent", "tokens", "cache", "time"] {
-        assert!(top.contains(tile), "missing {tile}: {top}");
+    let parts = ["context", "tokens", "turn by turn", "prices"];
+    let tall = text(&mut state, 120, 40);
+    for part in parts {
+        assert!(tall.contains(part), "missing {part}: {tall}");
     }
-    assert!(top.contains("more"), "{top}");
-    press(&mut state, KeyCode::PageDown);
-    let mid = text(&mut state, 80, 24);
-    assert!(
-        mid.contains("tokens by turn") || mid.contains("what they were"),
-        "{mid}"
-    );
+    let top = text(&mut state, 80, 16);
+    assert!(top.contains("context") && !top.contains("prices"), "{top}");
     press(&mut state, KeyCode::End);
-    let end = text(&mut state, 80, 24);
-    assert!(end.contains("prices") && end.contains("turn by turn"), "{end}");
-    assert!(end.contains("above"), "{end}");
+    let end = text(&mut state, 80, 16);
+    assert!(end.contains("prices"), "{end}");
     press(&mut state, KeyCode::Home);
     assert_eq!(state.page_scroll, 0);
-
-    let wide = text(&mut state, 120, 40);
-    for needle in [
-        "spent",
-        "tokens",
-        "cache",
-        "time",
-        "tokens by turn",
-        "turn by turn",
-        "what they were",
-        "prices",
-    ] {
-        assert!(wide.contains(needle), "wide missing {needle}: {wide}");
-    }
 }
 
-fn doctor_state() -> AppState {
-    let mut state = session();
-    state.screen = Screen::Doctor;
+fn doctor_rows() -> Vec<(String, String, &'static str, String)> {
     let check = |group: &str, name: &str, status: &'static str, detail: &str| {
         (group.to_owned(), name.to_owned(), status, detail.to_owned())
     };
-    state.doctor_rows = vec![
+    vec![
         check("terminal", "truecolor", "pass", "Ghostty"),
         check("terminal", "size", "pass", "120x40"),
         check("terminal", "clipboard", "pass", "OSC 52"),
@@ -214,57 +137,24 @@ fn doctor_state() -> AppState {
         check("models", "openrouter", "fail", "no key yet"),
         check("git", "repo", "pass", "on main"),
         check("git", "remote", "pass", "origin"),
-    ];
-    state
+    ]
 }
 
 #[test]
-fn doctor_scrolls_to_providers_and_about_at_80x24() {
-    let mut state = doctor_state();
-    let top = text(&mut state, 80, 24);
-    assert!(top.contains("terminal") && top.contains("run again"), "{top}");
-    assert!(!top.contains("what this looks at"), "{top}");
-    press(&mut state, KeyCode::End);
-    let end = text(&mut state, 80, 24);
-    assert!(end.contains("what this looks at"), "{end}");
-    assert!(end.contains("Nothing leaves this computer"), "{end}");
-    assert!(end.contains("above"), "{end}");
-    assert!(state.page_scroll > 0);
-    press(&mut state, KeyCode::Home);
-    assert_eq!(state.page_scroll, 0);
-    press(&mut state, KeyCode::Char('r'));
-    assert_eq!(state.pending_actions, [UiAction::RerunDoctor]);
-
-    state.page_scroll = 0;
-    let wide = text(&mut state, 120, 40);
-    for needle in ["terminal", "setup", "models", "git", "what this looks at"] {
-        assert!(wide.contains(needle), "wide missing {needle}: {wide}");
-    }
-}
-
-#[test]
-fn arrows_reach_every_loader() {
+fn the_setup_check_stands_below_the_settings() {
     let mut state = session();
-    state.screen = Screen::Loaders;
-    state.selected = 0;
-    let wide = text(&mut state, 120, 40);
-    for label in ["3 loaders", "Torus", "Raised cube", "Braille"] {
-        assert!(wide.contains(label), "missing {label}: {wide}");
-    }
-    for selected in [1, 2, 2] {
-        press(&mut state, KeyCode::Right);
-        assert_eq!(state.selected, selected);
-    }
-    press(&mut state, KeyCode::Left);
-    assert_eq!(state.selected, 1);
-
-    state.selected = 0;
-    let narrow = text(&mut state, 80, 24);
-    assert!(narrow.contains("Torus") && !narrow.contains("Braille"), "{narrow}");
-    press(&mut state, KeyCode::Down);
-    assert_eq!(state.selected, 2);
-    let reached = text(&mut state, 80, 24);
-    assert!(reached.contains("Braille"), "{reached}");
+    state.doctor_rows = doctor_rows();
+    state.run_command(CommandId::Doctor);
+    assert_eq!(state.screen, Screen::Settings);
+    assert_eq!(state.pending_actions, [UiAction::RerunDoctor]);
+    let shown = text(&mut state, 80, 24);
+    assert!(shown.contains("setup check"), "{shown}");
+    assert!(shown.contains("some value in the config"), "{shown}");
+    press(&mut state, KeyCode::Char('r'));
+    assert_eq!(state.pending_actions.len(), 2);
+    press(&mut state, KeyCode::Home);
+    let top = text(&mut state, 80, 24);
+    assert!(top.contains("› look"), "{top}");
 }
 
 fn saved(id: &str, title: &str) -> SavedSession {
@@ -281,11 +171,10 @@ fn saved(id: &str, title: &str) -> SavedSession {
 #[test]
 fn overlays_opened_from_home_return_to_home_and_keep_home_behind() {
     for command in [
-        CommandId::Keys,
         CommandId::Sessions,
         CommandId::Usage,
         CommandId::Doctor,
-        CommandId::Palette,
+        CommandId::Help,
     ] {
         let mut state = session();
         state.screen = Screen::Home;
@@ -293,7 +182,7 @@ fn overlays_opened_from_home_return_to_home_and_keep_home_behind() {
         state.view.transcript = vec![TranscriptItem::note("session transcript body")];
         state.run_command(command);
         assert_eq!(state.back.first(), Some(&Screen::Home), "{command:?}");
-        if command == CommandId::Keys {
+        if command == CommandId::Help {
             let open = text(&mut state, 120, 40);
             assert!(!open.lines().next().unwrap_or_default().contains('◧'), "{open}");
             assert!(!open.contains("session transcript body"), "{open}");
@@ -305,13 +194,13 @@ fn overlays_opened_from_home_return_to_home_and_keep_home_behind() {
     let mut state = session();
     state.screen = Screen::Home;
     state.sessions = vec![saved("s-2", "from home")];
-    state.run_command(CommandId::Keys);
+    state.run_command(CommandId::Help);
     handle_key(&mut state, KeyEvent::from(KeyCode::Esc));
     assert_eq!(state.screen, Screen::Home);
 
     let mut state = session();
     state.view.transcript = vec![TranscriptItem::note("session transcript body")];
-    state.run_command(CommandId::Keys);
+    state.run_command(CommandId::Help);
     press(&mut state, KeyCode::Esc);
     assert_eq!(state.screen, Screen::Session);
 }
@@ -355,12 +244,11 @@ fn toast_clears_its_box_over_other_panes() {
 }
 
 #[test]
-fn sessions_empty_search_explains_it_in_the_detail_pane() {
+fn a_search_that_finds_no_session_says_so() {
     let mut state = session();
     state.screen = Screen::Sessions;
     state.sessions = vec![saved("s-2", "billing webhooks")];
     state.query = "zzzz".to_owned();
     let screen = text(&mut state, 120, 40);
-    assert!(screen.contains("No matching sessions."), "{screen}");
-    assert!(screen.contains("Try a different search."), "{screen}");
+    assert!(screen.contains("Nothing fits."), "{screen}");
 }

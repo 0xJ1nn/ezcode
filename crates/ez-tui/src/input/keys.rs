@@ -10,7 +10,7 @@ use crate::store::{AppState, Send, UiAction};
 pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
     match key.code {
         KeyCode::Char('c') => handle_interrupt(state),
-        KeyCode::Char('p') => state.run_command(CommandId::Palette),
+        KeyCode::Char('p') => state.run_command(CommandId::Help),
         KeyCode::Char('s') => state.run_command(CommandId::Sessions),
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
         KeyCode::Char('f') => state.run_command(CommandId::Find),
@@ -33,14 +33,11 @@ pub(super) fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
     }
     let command = match key.code {
         KeyCode::Char('p') => CommandId::Models,
-        KeyCode::Char('b') => CommandId::ToggleLeft,
         KeyCode::Char('c') => CommandId::Compact,
         KeyCode::Char('k') => CommandId::Commit,
         KeyCode::Char('v') => CommandId::Diff,
-        KeyCode::Char('s') => CommandId::ToggleRight,
         KeyCode::Char('u') => CommandId::Usage,
         KeyCode::Char('x') => CommandId::Context,
-        KeyCode::Char('g') => CommandId::Loaders,
         KeyCode::Char('d') => CommandId::Doctor,
         KeyCode::Char('o') => CommandId::Setup,
         KeyCode::Char('h') => CommandId::Home,

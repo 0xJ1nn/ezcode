@@ -1,21 +1,17 @@
 //! Setup and the model picker draw in windows of every size.
 
-use crossterm::event::KeyCode;
 use ez_models::KeyCheck;
 use ez_tui::input::handle_paste;
-use ez_tui::store::Screen;
-use ez_tui::store::setup::Step;
-use providers::{connected, press, write};
+use ez_tui::store::{Screen, SetupRow};
+use providers::{connected, open_form};
 
 mod frame;
 mod providers;
 
 #[test]
-fn every_step_draws_in_every_window() {
+fn every_page_draws_in_every_window() {
     let mut key = connected(Screen::Home);
-    key.open_setup_at(Step::Provider);
-    write(&mut key, "anthropic");
-    press(&mut key, KeyCode::Enter);
+    open_form(&mut key, "anthropic");
     handle_paste(&mut key, "sk-1");
     let number = key.connect.as_ref().map(|form| form.check);
     assert!(number.is_some(), "its key is asked for");
@@ -24,20 +20,16 @@ fn every_step_draws_in_every_window() {
         KeyCheck::Unknown("no connection ".repeat(9)),
     );
     let mut server = connected(Screen::Home);
-    server.open_setup_at(Step::Provider);
-    write(&mut server, "none of these");
-    press(&mut server, KeyCode::Enter);
+    open_form(&mut server, "another server");
     let mut states = vec![key, server];
-    for step in Step::ALL {
+    let rows = [SetupRow::Look, SetupRow::Model, SetupRow::Permissions, SetupRow::Start];
+    for row in rows {
         let mut state = connected(Screen::Home);
-        state.pick.provider = Some("opencode-go".to_owned());
-        state.open_setup_at(step);
-        state.pick.provider = Some("opencode-go".to_owned());
+        state.open_setup_at(row);
         states.push(state);
     }
     let mut picker = connected(Screen::Home);
     picker.open_models();
-    press(&mut picker, KeyCode::Enter);
     states.push(picker);
     for state in &mut states {
         for width in [1, 19, 20, 30, 51, 76, 99, 100, 101, 240] {
@@ -50,17 +42,11 @@ fn every_step_draws_in_every_window() {
 
 #[test]
 fn the_answers_are_there_in_a_small_window_too() {
-    let answers = [
-        (Step::Look, "ez dark"),
-        (Step::Provider, "OpenCode Go"),
-        (Step::Permissions, "Build"),
-        (Step::Ready, "look"),
-    ];
-    for (step, answer) in answers {
-        let mut state = connected(Screen::Home);
-        state.open_setup_at(step);
-        let shown = frame::rows(&mut state, 40, 12).join("\n");
-        assert!(shown.contains(answer), "{step:?} shows\n{shown}");
+    let mut state = connected(Screen::Home);
+    state.open_setup();
+    let shown = frame::rows(&mut state, 40, 14).join("\n");
+    for answer in ["ez dark", "pick one, or add a key", "Build", "Start"] {
+        assert!(shown.contains(answer), "{answer} is missing\n{shown}");
     }
 }
 
@@ -70,6 +56,6 @@ fn the_picker_shows_what_is_picked_in_the_smallest_window() {
     state.open_models();
     for (width, height) in [(20, 8), (24, 11), (40, 12), (60, 15), (60, 16)] {
         let shown = frame::rows(&mut state, width, height).join("\n");
-        assert!(shown.contains("› ✓ OpenCod"), "{width}x{height} shows\n{shown}");
+        assert!(shown.contains("›   DeepSee"), "{width}x{height} shows\n{shown}");
     }
 }

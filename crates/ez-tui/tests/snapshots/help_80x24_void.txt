@@ -1,0 +1,24 @@
+ ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
+ │                                                                            │ 
+ │  ▌type to search commands and keys                                         │ 
+ │                                                                            │ 
+ │  recent                                                                    ┃ 
+ │› /rewind     rewind to a turn      undo files and chat to a turn  esc esc  ┃ 
+ │  /models     switch model          pick a model, connect a provid…  alt+p  ┃ 
+ │                                                                            │ 
+ │  session                                                                   │ 
+ │  /new        new session           start a fresh session               ^n  │ 
+ │  /sessions   sessions              pick a past session                 ^s  │ 
+ │              find in session       find in the transcript              ^f  │ 
+ │              next tab              go to the next session tab   alt+right  │ 
+ │              previous tab          go to the previous session …  alt+left  │ 
+ │              close tab             close this session tab           alt+w  │ 
+ │  /compact    compact context       summarise to free context        alt+c  │ 
+ │  /diff       review changes        review all changes               alt+v  │ 
+ │  /commit     commit                commit with a good message       alt+k  │ 
+ │              cycle mode            go to the next mode          shift+tab  │ 
+ │                                                                            │ 
+ │  ⏎ run   ↑↓ move                                                           │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
+╰─ Build · fake · fake ────────────────────────────────────────────────────────╯
+                                                            / commands   ? help 

@@ -1,6 +1,6 @@
 //! Command-line argument parsing for the `ez` binary (no extra parser dependency).
 
-use ez_core::{Config, LayoutMode, Look, Motion, PermissionMode};
+use ez_core::{Config, Look, Motion, PermissionMode};
 use ez_models::Effort;
 use ez_protocol::ModelId;
 
@@ -63,8 +63,6 @@ pub struct CliArgs {
     pub mode: Option<PermissionMode>,
     /// Optional override of how hard the model thinks.
     pub effort: Option<Effort>,
-    /// Optional layout override.
-    pub layout: Option<LayoutMode>,
     /// Optional look override.
     pub look: Option<Look>,
     /// Optional motion override.
@@ -120,9 +118,6 @@ pub(crate) fn apply_overrides(cfg: &mut Config, args: &CliArgs, resumed: Option<
     }
     if let Some(effort) = args.effort {
         cfg.effort = effort;
-    }
-    if let Some(layout) = args.layout {
-        cfg.layout = layout;
     }
     if let Some(look) = args.look {
         cfg.look = look;
@@ -183,7 +178,7 @@ mod tests {
         let raw = [
             "--json",
             "--model=x/y",
-            "--layout=wide",
+            "--motion=calm",
             "-r",
             "id",
             "--no-session",
@@ -193,7 +188,7 @@ mod tests {
         let parsed = parse(&raw);
         assert!(parsed.is_ok_and(|args| args.action == CliAction::Json("--x".to_owned())
             && args.model.as_deref() == Some("x/y")
-            && args.layout.as_ref().is_some_and(|l| *l == ez_core::LayoutMode::Wide)
+            && args.motion == Some(ez_core::Motion::Calm)
             && args.resume.as_deref() == Some("id")
             && args.no_session));
     }

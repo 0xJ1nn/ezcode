@@ -192,7 +192,7 @@ fn colour_belongs_to_elements_and_never_to_the_ground_of_a_page() {
         // The top row is an element, as on Home.
         assert_eq!(style(&buf, 0, 0).bg, Some(pal.glow(Hue::Acc, 0.2)));
         assert_eq!(style(&buf, 99, 0).bg, Some(pal.glow(Hue::Vio, 0.07)));
-        for screen in [Screen::Usage, Screen::Doctor, Screen::Context, Screen::Login] {
+        for screen in [Screen::Onboarding, Screen::Home] {
             state.screen = screen;
             let buf = render_buf(&mut state, 160, 48);
             let empty = |x: &u16| symbol(&buf, *x, 45) == " ";

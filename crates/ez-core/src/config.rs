@@ -42,19 +42,6 @@ pub enum Motion {
     Off,
 }
 
-/// Terminal workspace layout preference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LayoutMode {
-    /// Adapts automatically from compact to wide based on terminal columns.
-    #[default]
-    Auto,
-    /// Always use single-pane compact mode.
-    Compact,
-    /// Always prefer multi-pane layout when space permits.
-    Wide,
-}
-
 /// What a session may do without asking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -106,6 +93,9 @@ impl Default for PermissionRules {
     }
 }
 
+/// Keys of older versions. A file that still has them loads, and they change nothing.
+const RETIRED_KEYS: [&str; 3] = ["layout", "left_panel", "right_panel"];
+
 /// Full ezCODE configuration loaded from user and project JSONC files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -114,8 +104,6 @@ pub struct Config {
     pub look: Look,
     /// Active animation intensity.
     pub motion: Motion,
-    /// Adaptive layout preference.
-    pub layout: LayoutMode,
     /// Enable mouse clicks, wheel scroll, and drag selection.
     pub mouse: bool,
     /// Show timestamps and durations on transcript steps.
@@ -134,10 +122,6 @@ pub struct Config {
     pub providers: BTreeMap<String, ProviderConfig>,
     /// Active permission mode and allow/deny rule patterns.
     pub permissions: PermissionRules,
-    /// Show the left panel. Without a value, wide windows do.
-    pub left_panel: Option<bool>,
-    /// Show the right panel. Without a value, all but narrow windows do.
-    pub right_panel: Option<bool>,
     /// What Enter does with a message while a turn runs.
     pub while_working: WhileWorking,
     /// Whether the first-run onboarding/intro screen has been completed.
@@ -151,7 +135,6 @@ impl Default for Config {
         Self {
             look: Look::Void,
             motion: Motion::Full,
-            layout: LayoutMode::Auto,
             mouse: true,
             timestamps: true,
             // Paying for a model or running one locally is the user's choice, so none is made here.
@@ -162,8 +145,6 @@ impl Default for Config {
             context_window: None,
             providers: BTreeMap::new(),
             permissions: PermissionRules::default(),
-            left_panel: None,
-            right_panel: None,
             while_working: WhileWorking::Queue,
             onboarded: false,
             styles: StyleChoices::default(),
@@ -285,6 +266,9 @@ fn parse_jsonc_file(path: &Path) -> Result<serde_json::Value, ConfigError> {
         path: path.display().to_string(),
         message: error.to_string(),
     })?;
+    if let Some(object) = value.as_object_mut() {
+        object.retain(|key, _| !RETIRED_KEYS.contains(&key.as_str()));
+    }
     if let Some(object) = value.as_object_mut()
         && let Some(schema) = object.remove("$schema")
         && !schema.is_string()

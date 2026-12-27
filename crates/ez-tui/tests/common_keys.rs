@@ -148,13 +148,7 @@ fn the_wheel_only_scrolls_where_something_scrolls() {
             },
         );
     };
-    for screen in [
-        Screen::Home,
-        Screen::Settings,
-        Screen::Login,
-        Screen::Models,
-        Screen::Keys,
-    ] {
+    for screen in [Screen::Home, Screen::Settings, Screen::Models, Screen::Help] {
         state.screen = screen;
         wheel(&mut state, MouseEventKind::ScrollUp);
         assert_eq!(state.view.scroll, 0, "{screen:?} has no transcript");

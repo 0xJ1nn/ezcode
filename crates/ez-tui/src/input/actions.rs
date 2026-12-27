@@ -5,7 +5,6 @@ use ez_core::Setting;
 use ez_protocol::ModelId;
 
 use crate::commands::CommandId;
-use crate::input::connect::open_login_selected;
 use crate::preferences::PREFERENCES;
 use crate::store::picks::PickRow;
 use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
@@ -15,29 +14,20 @@ use crate::styles::ELEMENTS;
 /// Returns `true` when the key event was consumed.
 pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
     match (state.screen, key.code) {
-        (Screen::Keys, KeyCode::Tab) => {
-            state.tab = (state.tab + 1) % 2;
-            state.query.clear();
-            state.page_scroll = 0;
-            true
-        }
-        (Screen::Keys, KeyCode::Char(_) | KeyCode::Backspace) if state.tab != 0 => true,
-        (Screen::Keys, KeyCode::Enter) => true,
         (Screen::Settings, KeyCode::Tab | KeyCode::Char(' ') | KeyCode::Enter) => {
             toggle_setting(state);
             true
         }
-        (Screen::Doctor, KeyCode::Char('r')) => {
+        (Screen::Settings, KeyCode::Char('r')) => {
             state.push_action(UiAction::RerunDoctor);
             true
         }
-        (Screen::Login, KeyCode::Enter) => {
-            open_login_selected(state);
+        (Screen::Models, KeyCode::Tab) => {
+            state.pick_next_part();
             true
         }
-        (Screen::Models, KeyCode::Tab) => true,
         (Screen::Onboarding, KeyCode::Tab) => {
-            state.skip_step();
+            state.setup_row = state.setup_row.after();
             true
         }
         (Screen::Models, KeyCode::Enter) => {
@@ -52,7 +42,7 @@ pub fn handle_screen_key(state: &mut AppState, key: KeyEvent) -> bool {
             activate_session_resume(state);
             true
         }
-        (Screen::Context, KeyCode::Char('c')) => {
+        (Screen::Usage, KeyCode::Char('c')) => {
             state.run_command(CommandId::Compact);
             true
         }
@@ -72,10 +62,15 @@ pub fn found_sessions(state: &AppState) -> Vec<usize> {
         needle.is_empty() || texts.iter().any(|text| text.to_lowercase().contains(&needle))
     };
     let numbered = state.sessions.iter().enumerate();
-    numbered
+    let mut found: Vec<usize> = numbered
         .filter(|(_, saved)| fits(saved))
         .map(|(index, _)| index)
-        .collect()
+        .collect();
+    if state.screen == Screen::Sessions {
+        let is_open = |index: &usize| state.sessions_open().any(|view| view.id == state.sessions[*index].id);
+        found.sort_by_key(|index| !is_open(index));
+    }
+    found
 }
 
 /// The picked session of the Sessions screen.
@@ -109,9 +104,12 @@ pub(super) fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
 
 pub(super) fn toggle_setting(state: &mut AppState) {
     let Some(preference) = PREFERENCES.get(state.selected) else {
-        if let Some(element) = ELEMENTS.get(state.selected - PREFERENCES.len()) {
-            element.cycle(&mut state.styles);
-        }
+        let Some(element) = ELEMENTS.get(state.selected - PREFERENCES.len()) else {
+            // Below the settings stand the checks of the setup.
+            state.push_action(UiAction::RerunDoctor);
+            return;
+        };
+        element.cycle(&mut state.styles);
         save_setting(state, Setting::Styles(state.styles.clone()));
         return;
     };
@@ -130,36 +128,35 @@ fn save_setting(state: &mut AppState, setting: Setting) {
 
 /// Picks the first row that fits the search in a list with one.
 pub(crate) fn pick_first_found(state: &mut AppState) {
-    if state.screen == Screen::Login {
-        state.pick_provider_row();
-    } else if matches!(state.screen, Screen::Models | Screen::Onboarding) {
+    if state.screen == Screen::Models {
         state.pick_first();
+    } else {
+        state.selected = 0;
     }
 }
 
-/// Opens the picked provider in the model picker, or uses the picked model.
+/// Uses the picked model, or opens the form of the picked provider under its row.
 pub(super) fn activate_model_selection(state: &mut AppState) {
     match state.picked_row() {
         Some(PickRow::Model(model) | PickRow::Written(model)) => {
             apply_model_switch(state, model);
             state.go_back();
         }
-        Some(PickRow::Provider(name)) if state.connected().contains(&name) || state.takes_no_key(&name) => {
-            state.pick_models_of(&name);
+        Some(PickRow::NoModels(_)) => {
+            state.toast = Some(("type the name of a model".to_owned(), None, false));
+        }
+        Some(PickRow::Provider(name)) if state.takes_no_key(&name) => {
+            let title = state.provider_title(&name);
+            let hint = Some("start it, then open this list again".to_owned());
+            state.toast = Some((format!("{title} is not running"), hint, true));
         }
         Some(PickRow::Provider(name)) => {
-            state.open_screen(Screen::Login);
-            state.pick.connecting = true;
+            state.pick_moved = true;
             state.open_provider_form(&name);
         }
         Some(PickRow::NewServer) => {
-            state.open_screen(Screen::Login);
-            state.pick.connecting = true;
+            state.pick_moved = true;
             state.open_new_server();
-        }
-        Some(PickRow::All) => {
-            state.open_screen(Screen::Login);
-            state.selected = 0;
         }
         None => {}
     }

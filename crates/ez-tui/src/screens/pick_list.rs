@@ -1,222 +1,130 @@
-//! The rows of setup and of the model picker: one look for both, so what is learned in one works in the other.
+//! The lines of the model list. Only those on screen are written out, because the list can have hundreds.
 
 use ez_models::ModelEntry;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Style;
 
-use crate::kit::{ScrollMetrics, Segs, clip, pad, put_right, put_str, scrollbar, search_field, select_row, wrap_text};
+use crate::kit::{Segs, pad};
 use crate::prompt::wrap::cells;
-use crate::store::picks::{Line, PickRow};
-use crate::store::{AppState, Screen};
+use crate::screens::pick_form::{about_key, field};
+use crate::screens::sheet::{Item, Kind, draw_bar, list_top, put_item, settle};
+use crate::store::AppState;
+use crate::store::picks::{Line, PickRow, known_for};
 use crate::theme::Palette;
 
 /// The least width at which models have their numbers beside them.
 const COLUMNS_FROM: u16 = 52;
+/// Cells for the name of a provider.
+const NAMES: usize = 24;
 
-/// What a row says, left and right.
-struct Words {
-    left: Segs,
-    right: Segs,
-}
-
-/// Draws one row, lit when it is picked, and makes it clickable.
-pub(super) fn put_row(
-    buf: &mut Buffer,
-    row: Rect,
-    (left, right): (&Segs, &Segs),
-    (picked, hit): (bool, String),
-    state: &mut AppState,
-    pal: Palette,
-) {
-    let whole = Rect::new(row.x.saturating_sub(2), row.y, row.width + 2, 1);
-    if picked {
-        select_row(buf, whole.x, row.y, whole.width, pal);
-    }
-    let taken: usize = right.iter().map(|(text, _)| cells(text)).sum();
-    let taken = if taken == 0 { 1 } else { taken as u16 + 2 };
-    put_clipped(buf, row.x, row.y, row.width.saturating_sub(taken), left);
-    put_right(buf, row.right() - 1, row.y, right);
-    state.add_hit(whole, hit);
-}
-
-/// Writes the segments, the last one with an ellipsis where there is no room for the rest of it.
-fn put_clipped(buf: &mut Buffer, mut x: u16, y: u16, width: u16, segs: &Segs) {
-    let end = x + width;
-    for (text, style) in segs {
-        let room = end.saturating_sub(x);
-        x = put_str(buf, x, y, room, &clip(text, usize::from(room)), *style);
-    }
-}
-
-/// The search field, and what there is to find at its right.
-pub(super) fn draw_search(buf: &mut Buffer, row: Rect, note: &str, state: &AppState, pal: Palette) {
-    let width = row.width.saturating_sub(20).clamp(12, 40).min(row.width);
-    search_field(
-        buf,
-        Rect::new(row.x, row.y, width, 1),
-        &state.query,
-        "type to search",
-        pal,
-    );
-    if usize::from(row.width - width) > cells(note) + 2 {
-        put_right(buf, row.right() - 1, row.y, &[(note, pal.dim())]);
-    }
-}
-
-/// The heading over a list of models.
-pub(super) fn draw_table_head(buf: &mut Buffer, row: Rect, pal: Palette) {
-    put_str(
-        buf,
-        row.x + 2,
-        row.y,
-        row.width.saturating_sub(2),
-        "newest first",
-        pal.vio(),
-    );
-    if row.width >= COLUMNS_FROM {
-        put_right(buf, row.right() - 1, row.y, &[("context   in/out per 1M", pal.dim())]);
-    }
-}
-
-/// Draws the lines with the picked one in sight. `hit` is what a click on a row is called.
-pub(super) fn draw_lines(buf: &mut Buffer, area: Rect, lines: &[Line], hit: &str, state: &mut AppState, pal: Palette) {
-    let count = lines.iter().filter(|line| matches!(line, Line::Row(_))).count();
-    if count == 0 {
-        let why = wrap_text(nothing(state), usize::from(area.width));
-        for (line, y) in why.iter().zip(area.y..area.bottom()) {
-            put_str(buf, area.x, y, area.width, line, pal.dim());
-        }
+/// Draws the lines with the picked one in sight.
+pub(super) fn draw_lines(buf: &mut Buffer, list: Rect, lines: &[Line], state: &mut AppState, pal: Palette) {
+    if lines.is_empty() {
+        let words = "Nothing fits. Write provider/model to use a model that is not listed.";
+        put_item(buf, Rect { height: 1, ..list }, &text(words, pal), false, state, pal);
         return;
     }
-    state.selected = state.selected.min(count - 1);
-    let view = usize::from(area.height);
-    let first = first_shown(lines, state.selected, view, state.pick.top);
-    state.pick.top = first;
-    let mut index = lines[..first]
-        .iter()
-        .filter(|line| matches!(line, Line::Row(_)))
-        .count();
-    for (line, y) in lines.iter().skip(first).zip(area.y..area.bottom()) {
-        match line {
-            Line::Gap => {}
-            Line::Head(title) => {
-                put_str(buf, area.x, y, area.width, title, pal.vio());
-            }
-            Line::Row(row) => {
-                let picked = index == state.selected;
-                let words = words(row, picked, area.width, state, pal);
-                let place = Rect::new(area.x, y, area.width, 1);
-                let click = (picked, format!("{hit}:{index}"));
-                put_row(buf, place, (&words.left, &words.right), click, state, pal);
-                index += 1;
-            }
+    let kinds: Vec<Kind> = lines.iter().map(kind).collect();
+    let picked = settle(&kinds, usize::from(list.height), state);
+    let first = list_top(state.page_scroll, list, state).min(lines.len());
+    let mut index = kinds[..first].iter().filter(|kind| **kind == Kind::Row).count();
+    for ((at, line), y) in lines.iter().enumerate().skip(first).zip(list.y..list.bottom()) {
+        let item = item(line, index, picked == Some(at), list.width, state, pal);
+        index += usize::from(kinds[at] == Kind::Row);
+        let row = Rect { y, height: 1, ..list };
+        put_item(
+            buf,
+            row,
+            &item,
+            picked == Some(at) && state.connect.is_none(),
+            state,
+            pal,
+        );
+        if matches!(line, Line::About(_)) && state.connect.is_some() {
+            state.add_hit(row, "key:docs");
         }
     }
-    if first == 0 {
-        // Only a list that has moved needs to tell how far.
-        return;
-    }
-    let metrics = ScrollMetrics {
-        total: lines.len(),
-        view,
-        off: first,
-    };
-    scrollbar(buf, area.right(), area.y, area.height, metrics, pal);
+    draw_bar(buf, list, lines.len(), first, pal);
 }
 
-/// The first line to show: `top` as long as the picked row and the heading right above it are in sight from there.
-fn first_shown(lines: &[Line], selected: usize, view: usize, top: usize) -> usize {
-    let mut rows = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| matches!(line, Line::Row(_)));
-    let at = rows.nth(selected).map_or(0, |(at, _)| at);
-    let is_headed = view > 1 && at > 0 && matches!(lines[at - 1], Line::Head(_));
-    let least = (at + 1).saturating_sub(view);
-    let most = at - usize::from(is_headed);
-    top.min(lines.len().saturating_sub(view)).clamp(least, most.max(least))
-}
-
-fn nothing(state: &AppState) -> &'static str {
-    let searching = !state.query.trim().is_empty();
-    match (state.pick.provider.is_some(), searching) {
-        (true, false) => "No models are listed here yet. Type the name of one to use it.",
-        (true, true) => "Nothing fits.",
-        (false, _) => "Nothing fits. Write provider/model to use a model that is not listed.",
+const fn kind(line: &Line) -> Kind {
+    match line {
+        Line::Head(_) | Line::Models(_) => Kind::Head,
+        Line::Row(_) => Kind::Row,
+        Line::Field(_) | Line::About(_) => Kind::Under,
+        Line::Gap => Kind::Other,
     }
 }
 
-fn words(row: &PickRow, picked: bool, width: u16, state: &AppState, pal: Palette) -> Words {
-    let in_setup = state.screen == Screen::Onboarding;
-    match row {
-        PickRow::Provider(name) if in_setup => setup_provider(name, picked, state, pal),
-        PickRow::Provider(name) => picker_provider(name, picked, state, pal),
-        PickRow::NewServer if in_setup => {
-            let about = "any address that speaks the OpenAI format";
-            plain("Another server", 19, about, picked, pal)
-        }
-        PickRow::NewServer => leads_on("Another server", "add its address", picked, pal),
-        PickRow::All => {
-            let title = format!("All {} providers", state.offered().len());
-            if in_setup {
-                plain(&title, 19, "or type to search", picked, pal)
+fn text(words: &str, pal: Palette) -> Item {
+    Item::Text(vec![(words.to_owned(), pal.dim())], Segs::new())
+}
+
+fn item(line: &Line, index: usize, picked: bool, width: u16, state: &AppState, pal: Palette) -> Item {
+    match line {
+        Line::Gap => Item::Gap,
+        Line::Head(title) => Item::Head(vec![(title.clone(), pal.dim())], Segs::new()),
+        Line::Models(provider) => {
+            let columns = if width >= COLUMNS_FROM {
+                "context   in/out per 1M"
             } else {
-                leads_on(&title, "", picked, pal)
-            }
+                ""
+            };
+            let title = vec![("✓ ".to_owned(), pal.ok()), (state.provider_title(provider), pal.vio())];
+            Item::Head(title, vec![(columns.to_owned(), pal.dim())])
         }
-        PickRow::Model(model) => match state.catalog.get(model) {
-            Some(entry) if state.pick.provider.is_some() => listed_model(entry, picked, width, state, pal),
-            _ => found_model(&model.id, picked, *model == state.view.model, pal),
-        },
-        PickRow::Written(model) => Words {
-            left: vec![
-                ("  ".to_owned(), pal.text()),
-                (model.id.clone(), name_style(picked, pal)),
-            ],
-            right: vec![("use as written".to_owned(), pal.dim())],
-        },
+        Line::Field(name) => Item::Field(field(*name, state, pal)),
+        Line::About(line) => Item::Under(about_key(*line, width, state, pal)),
+        Line::Row(row) => {
+            let (left, right) = words(row, picked, width, state, pal);
+            Item::Row(left, right, format!("models:row:{index}"))
+        }
     }
 }
 
-fn name_style(picked: bool, pal: Palette) -> ratatui::style::Style {
+fn words(row: &PickRow, picked: bool, width: u16, state: &AppState, pal: Palette) -> (Segs, Segs) {
+    match row {
+        PickRow::Model(model) => match state.catalog.get(model) {
+            Some(entry) => listed_model(entry, picked, width, state, pal),
+            None => written_model(&model.id, picked, pal),
+        },
+        PickRow::Written(model) => written_model(&model.id, picked, pal),
+        PickRow::NoModels(_) => {
+            let words = "  No models are listed here. Type the name of one to use it.";
+            (vec![(words.to_owned(), pal.dim())], Segs::new())
+        }
+        PickRow::Provider(name) => provider(name, picked, state, pal),
+        PickRow::NewServer => {
+            let about = "any address that speaks the OpenAI format";
+            (
+                named("○ ", pal.line(), "Another server", about, picked, pal),
+                Segs::new(),
+            )
+        }
+    }
+}
+
+fn name_style(picked: bool, pal: Palette) -> Style {
     if picked { pal.ink_bold() } else { pal.text() }
 }
 
-/// A name padded to its column, with a space after one that is longer.
-fn column(name: &str, width: usize) -> String {
-    if cells(name) < width {
-        pad(name, width)
+fn named(sign: &str, style: Style, title: &str, about: &str, picked: bool, pal: Palette) -> Segs {
+    // A space after a name that is longer than its column.
+    let title = if cells(title) < NAMES {
+        pad(title, NAMES)
     } else {
-        format!("{name} ")
-    }
-}
-
-fn plain(title: &str, width: usize, about: &str, picked: bool, pal: Palette) -> Words {
-    Words {
-        left: vec![
-            ("○ ".to_owned(), pal.line()),
-            (column(title, width), name_style(picked, pal)),
-            (about.to_owned(), pal.dim()),
-        ],
-        right: Vec::new(),
-    }
-}
-
-/// A row of the picker that is not connected and leads to where it gets connected.
-fn leads_on(title: &str, how: &str, picked: bool, pal: Palette) -> Words {
-    let name = if picked { pal.ink_bold() } else { pal.dim() };
-    Words {
-        left: vec![
-            ("○ ".to_owned(), pal.line()),
-            (column(title, 22), name),
-            (how.to_owned(), pal.line()),
-        ],
-        right: vec![("›".to_owned(), pal.line())],
-    }
+        format!("{title} ")
+    };
+    vec![
+        (sign.to_owned(), style),
+        (title, name_style(picked, pal)),
+        (about.to_owned(), pal.dim()),
+    ]
 }
 
 /// `56 models`, or nothing while none are listed.
-pub(super) fn model_count(provider: &str, state: &AppState) -> String {
+fn model_count(provider: &str, state: &AppState) -> String {
     match state.catalog.models_of(provider).count() {
         0 => String::new(),
         1 => "1 model".to_owned(),
@@ -224,56 +132,28 @@ pub(super) fn model_count(provider: &str, state: &AppState) -> String {
     }
 }
 
-fn setup_provider(name: &str, picked: bool, state: &AppState, pal: Palette) -> Words {
+fn provider(name: &str, picked: bool, state: &AppState, pal: Palette) -> (Segs, Segs) {
     let title = state.provider_title(name);
-    let Some(how) = state.connected_how(name) else {
-        let about = match state.takes_no_key(name) {
-            true => "not running",
-            false => crate::store::picks::known_for(name),
-        };
-        return plain(&title, 19, about, picked, pal);
+    if let Some(how) = state.connected_how(name) {
+        return (named("✓ ", pal.ok(), &title, &how, picked, pal), Segs::new());
+    }
+    let about = if state.takes_no_key(name) {
+        "not running"
+    } else {
+        known_for(name)
     };
-    let right = model_count(name, state);
-    Words {
-        left: vec![
-            ("✓ ".to_owned(), pal.ok()),
-            (column(&title, 19), name_style(picked, pal)),
-            (how, pal.dim()),
-        ],
-        right: vec![(right, pal.dim())],
-    }
+    let count = vec![(model_count(name, state), pal.dim())];
+    (named("○ ", pal.line(), &title, about, picked, pal), count)
 }
 
-fn picker_provider(name: &str, picked: bool, state: &AppState, pal: Palette) -> Words {
-    let title = state.provider_title(name);
-    let in_use = name == state.view.model.provider;
-    if !state.connected().iter().any(|known| known == name) {
-        let how = if state.takes_no_key(name) {
-            "not running"
-        } else {
-            "add a key"
-        };
-        return leads_on(&title, how, picked, pal);
-    }
-    let mut right = Vec::new();
-    if in_use {
-        right.push(("in use  ".to_owned(), pal.acc()));
-    } else if state.provider_is_local(name) {
-        right.push(("local  ".to_owned(), pal.dim()));
-    }
-    right.push(("›".to_owned(), pal.line()));
-    Words {
-        left: vec![
-            ("✓ ".to_owned(), pal.ok()),
-            (column(&title, 22), name_style(picked, pal)),
-            (model_count(name, state), pal.dim()),
-        ],
-        right,
-    }
+/// A model that is in no list, by the name it is asked for with.
+fn written_model(id: &str, picked: bool, pal: Palette) -> (Segs, Segs) {
+    let left = vec![("  ".to_owned(), pal.text()), (id.to_owned(), name_style(picked, pal))];
+    (left, vec![("use as written".to_owned(), pal.dim())])
 }
 
-/// A model of the provider that is open, with what it holds and costs.
-fn listed_model(entry: &ModelEntry, picked: bool, width: u16, state: &AppState, pal: Palette) -> Words {
+/// A model with what it holds and costs.
+fn listed_model(entry: &ModelEntry, picked: bool, width: u16, state: &AppState, pal: Palette) -> (Segs, Segs) {
     let in_use = entry.model_id() == state.view.model;
     let label = entry.label.trim();
     let name = if label.is_empty() { entry.id.as_str() } else { label };
@@ -282,10 +162,7 @@ fn listed_model(entry: &ModelEntry, picked: bool, width: u16, state: &AppState, 
         (name.to_owned(), name_style(picked, pal)),
     ];
     if width < COLUMNS_FROM {
-        return Words {
-            left,
-            right: Vec::new(),
-        };
+        return (left, Segs::new());
     }
     let costs = price(entry.input_per_million, entry.output_per_million);
     let style = if costs == FREE { pal.ok() } else { pal.dim() };
@@ -293,16 +170,7 @@ fn listed_model(entry: &ModelEntry, picked: bool, width: u16, state: &AppState, 
         (format!("{:>5}  ", context(entry.context_window)), pal.dim()),
         (format!("{costs:>14}"), style),
     ];
-    Words { left, right }
-}
-
-/// A model found among all connected providers, by the name it is asked for with.
-fn found_model(id: &str, picked: bool, in_use: bool, pal: Palette) -> Words {
-    let note = if in_use { "in use" } else { "" };
-    Words {
-        left: vec![("  ".to_owned(), pal.text()), (id.to_owned(), name_style(picked, pal))],
-        right: vec![(note.to_owned(), pal.acc())],
-    }
+    (left, right)
 }
 
 const FREE: &str = "free";
@@ -327,7 +195,7 @@ fn price(input: Option<f64>, output: Option<f64>) -> String {
 }
 
 /// How much a model can hold: `1M`, `500K`.
-pub(super) fn context(tokens: u64) -> String {
+fn context(tokens: u64) -> String {
     match tokens {
         0 => String::new(),
         1..1_000 => tokens.to_string(),
@@ -338,8 +206,7 @@ pub(super) fn context(tokens: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{context, first_shown, price};
-    use crate::store::picks::{Line, PickRow};
+    use super::{context, price};
 
     #[test]
     fn numbers_are_short_and_stand_under_each_other() {
@@ -350,29 +217,5 @@ mod tests {
         assert_eq!(price(None, Some(1.0)), "");
         let shown = [0, 512, 131_072, 500_000, 999_999, 1_048_576, 2_500_000].map(context);
         assert_eq!(shown, ["", "512", "131K", "500K", "1M", "1M", "2.5M"]);
-    }
-
-    #[test]
-    fn the_list_moves_only_as_far_as_the_picked_row_needs() {
-        let row = || Line::Row(PickRow::NewServer);
-        let lines = [
-            Line::Head("a".to_owned()),
-            row(),
-            row(),
-            Line::Gap,
-            Line::Head("b".to_owned()),
-            row(),
-        ];
-        assert_eq!(first_shown(&lines, 0, 3, 0), 0);
-        assert_eq!(first_shown(&lines, 1, 3, 0), 0);
-        assert_eq!(first_shown(&lines, 2, 3, 0), 3);
-        assert_eq!(
-            first_shown(&lines, 1, 3, 3),
-            2,
-            "up again, and no further than it needs"
-        );
-        assert_eq!(first_shown(&lines, 0, 3, 2), 0, "with the heading above it");
-        assert_eq!(first_shown(&lines, 2, 3, 40), 3, "a list that became shorter");
-        assert_eq!(first_shown(&lines, 2, 9, 0), 0);
     }
 }

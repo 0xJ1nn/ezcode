@@ -6,6 +6,7 @@ pub mod mode;
 mod mode_menu;
 mod numbers;
 pub mod prompt;
+pub mod status;
 pub mod words;
 
 use ez_core::BarStyle;
@@ -131,8 +132,9 @@ pub fn dial_words(dials: &[Dial], sep: &str, pal: Palette) -> Vec<(String, Style
     out
 }
 
-/// Draws the bottom bar across the bottom rows of the area and registers its click targets.
-pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
+/// Draws the bottom bar across the bottom rows of the area and registers its click targets. Returns the part of its
+/// last row that is still free.
+pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) -> Rect {
     let style = STYLES.look(&state.styles);
     let height = style.rows(area.width);
     let y = area.bottom().saturating_sub(1);
@@ -150,6 +152,8 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let from = if style.in_prompt() { x } else { end };
     let rects = style.dial_rects(x, y, &dials, area.width);
     let right_hits = numbers::draw(ctx, state, y, from);
+    let free_from = if style.in_prompt() { x + 1 } else { end + 3 };
+    let numbers = right_hits.iter().map(|(rect, _)| rect.x).min().unwrap_or(area.right());
     for (rect, target) in rects {
         state.add_hit(rect, format!("bar:{target}"));
     }
@@ -157,6 +161,7 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
         state.add_hit(rect, target);
     }
     mode_menu::draw(ctx, state, area);
+    Rect::new(free_from, y, numbers.saturating_sub(free_from + 3), 1)
 }
 
 /// Draws dial words at a position and returns the next cell.
