@@ -256,6 +256,11 @@ impl Catalog {
         }
     }
 
+    /// Whether the list of models is here. Before that, a model without an entry may still have one.
+    pub fn is_listed(&self) -> bool {
+        self.is_listed
+    }
+
     /// Looks up one provider by id.
     pub fn provider(&self, id: &str) -> Option<&ProviderEntry> {
         self.providers.get(id)

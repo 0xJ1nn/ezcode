@@ -33,11 +33,11 @@ impl AppState {
     }
 
     /// Goes on to the next level, and says what the model on screen makes of it. Refuses models with no
-    /// effort choices instead of saving an effort they ignore.
+    /// effort choices instead of saving an effort they ignore, once the list that says so is here.
     pub fn change_effort(&mut self) -> bool {
         let model = self.view.model.clone();
         let thinks = self.catalog.limits(&model).thinks;
-        if thinks.levels.is_empty() && !thinks.budget && !thinks.can_stop {
+        if self.catalog.is_listed() && thinks.levels.is_empty() && !thinks.budget && !thinks.can_stop {
             let name = if model.id.is_empty() {
                 "this model".to_owned()
             } else {
@@ -50,7 +50,7 @@ impl AppState {
             ));
             return false;
         }
-        if thinks.levels.is_empty() && !thinks.budget {
+        if thinks.can_stop && thinks.levels.is_empty() && !thinks.budget {
             self.effort = if self.effort == Effort::Off {
                 Effort::default()
             } else {
