@@ -24,8 +24,6 @@ use crate::site_desk::SiteDesk;
 const RETRY_WAITS: [Duration; 3] = [Duration::from_secs(1), Duration::from_secs(3), Duration::from_secs(8)];
 /// The longest a provider's Retry-After may ask the turn to wait.
 const MOST_RETRY_WAIT: Duration = Duration::from_secs(5 * 60);
-/// The most model replies one turn may take before it stops and leaves the next message to the user.
-const MOST_STEPS: usize = 250;
 
 /// Where a tool call runs, and what it must keep to.
 #[derive(Debug, Clone)]
@@ -103,15 +101,7 @@ impl Session {
     {
         self.repair_cut_off();
         let mut said: Vec<String> = Vec::new();
-        let mut steps = 0_usize;
         loop {
-            if steps >= MOST_STEPS {
-                let message = format!(
-                    "this turn stopped after {MOST_STEPS} model steps without finishing; send a message to go on"
-                );
-                return self.fail_turn(message, false, None);
-            }
-            steps += 1;
             // The step begins before the notes are read, so a note that comes in between stops it.
             let step = self.controls.begin_step(&cancel);
             self.read_notes().await;

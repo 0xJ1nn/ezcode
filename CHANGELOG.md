@@ -53,7 +53,6 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 
 ### Sessions
 
-- A turn stops with a clear, retryable-by-you error after 250 model steps without finishing; the next message goes on.
 - Work in several sessions at once, one per tab, each with its own queue and draft. (#94)
 - Write while a turn runs: queue the message, steer the next step, or stop the step first. (#103)
 - Attach images with `@`, by dragging a file into the terminal, or from the clipboard with ctrl+v. (#197)
