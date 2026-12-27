@@ -122,7 +122,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 ### Tools
 
 - `web` fetches public internet addresses only: loopback, local network and cloud metadata addresses are refused.
-- `git` operations stop after two minutes instead of waiting forever.
+- Looking at a repository with `git` stops after two minutes instead of waiting forever. A commit runs until its hooks end.
 - The model reads, searches, edits and writes files, runs commands, uses git, reads web pages and searches the web. Searches go to Exa and need no account. (#74, #236)
 - Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)
 - `ez` reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)

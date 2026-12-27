@@ -170,6 +170,26 @@ async fn cancelling_a_commit_ends_its_hooks_and_their_children() {
     await_gone(pid).await;
 }
 
+/// The clock stands still and jumps to the next limit as soon as everything waits, so a limit on the hook would end it.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_commit_waits_for_slow_hooks() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("git-slow-hook");
+    init_repo(&dir);
+    dir.file("a.txt", "one\n");
+    run_cmd(&dir.path, &["add", "a.txt"]);
+    let hook = dir.file(".git/hooks/pre-commit", "#!/bin/sh\nsleep 1\n");
+    let _ = std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755));
+    let result = GitTool
+        .run(
+            json!({ "action": "commit", "message": "slow hook" }),
+            &context(&dir.path),
+        )
+        .await;
+    assert!(matches!(result, ez_protocol::ToolResult::Ok { .. }), "{result:?}");
+}
+
 #[cfg(unix)]
 async fn wait_for_pid(path: &Path) -> u32 {
     use std::time::{Duration, Instant};
