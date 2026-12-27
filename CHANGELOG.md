@@ -4,15 +4,28 @@ User-facing changes in each ezCODE release, newest first. Each PR with a change
 users will notice adds its line under Unreleased; at release the section gets the
 version and date, and its text becomes the GitHub release notes.
 
-## Unreleased
+## 0.1.0
 
-The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
+The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.
+
+```sh
+npm install -g ezcode-cli
+```
+
+The [installation guide](https://get-ezcode.pages.dev/docs/#install) has the other ways: a script for macOS and Linux, and one for PowerShell.
+
+- **A task in every tab.** Run several sessions side by side, each with its own queue.
+- **Review every change.** `/diff` goes through the changes file by file.
+- **Rewind files and chat together,** including what a command changed.
+- **Steer a running task,** or quit and let it finish in the background.
+- **Your key, your provider.** Hosted models with your own API key, or local ones in Ollama and LM Studio. No account and no telemetry.
+
+Good to know: commands run in a sandbox on macOS only. On Linux and Windows, Build mode asks before each command. The Windows program is not signed yet, so Windows may warn about it. Claude and ChatGPT subscriptions are not supported.
+
+The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 
 ### Models
 
-- A model known not to call tools is sent no tool schemas.
-- When a strict Chat server refuses an optional field (stream usage, reasoning controls or JSON Schema annotations) with HTTP 400, ez retries once with the plainer request.
-- A hosted model gets ten minutes to begin a reply and an hour in all; a local model keeps half an hour to begin and no total limit.
 - Models from the live list carry their own endpoint and API format when the list overrides the provider's, so one provider can route Anthropic, Gemini, Responses, Chat and Mistral models to the right place. Configured `base_url` and `format` still win. (#295)
 - Deprecated models and OpenCode's free-tier models, which other clients cannot use, are left out of the picker; a typed `provider/model` still works. (#295)
 - Providers read their documented environment variables for keys, such as `TOGETHER_API_KEY`, `AI_GATEWAY_API_KEY`, `FIREWORKS_API_KEY`, `OPENCODE_API_KEY`, `ZHIPU_API_KEY`, `DASHSCOPE_API_KEY` and Google's `GOOGLE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` or `GEMINI_API_KEY`, while a configured `key_env` still wins. (#295)
@@ -28,7 +41,9 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Change the model during a session, and set how hard it thinks with `/effort`. (#132)
 - The prompt box shows how hard the model thinks and which provider it comes from, on every page. Click the effort for the next level, and the provider for the list of models. (#314)
 - See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)
-- A reply that does not begin within 30 minutes, or then stays silent for five, ends with a retryable error, and a refusal is read for at most 30 seconds and 64 KiB.
+- A hosted model has ten minutes to begin a reply and an hour in all. A local model has 30 minutes to begin and no total limit. A reply that then stays silent for five minutes ends with an error you can retry, and a refusal is read for at most 30 seconds and 64 KiB.
+- When a strict Chat server refuses an optional field, such as stream usage or reasoning controls, `ez` tries once more without it.
+- A model known not to call tools is sent no tool schemas.
 - A provider's `Retry-After` header sets how long `ez` waits before trying again, within the bounded retries. Usage, plan, subscription, quota, credit, balance and billing limits end the turn as a permanent plan or quota problem instead of retrying, including HTTP 402 and quota-worded 403 refusals.
 - Reasoning fields are replayed only to routes that accept them, and zero limits in the model list are treated as unknown instead of sending a zero-token cap.
 - Tokens written to a provider's prompt cache are counted and priced.
@@ -140,7 +155,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Home and a new session show one of four moving pictures, picked at random each time you open `ez`: a black hole, the prompt sign filled with code, a starship or a ringed planet. It is drawn as large as the window allows and in the colours of your look. With `motion` set to `calm` or `off` it stands still. In a window under 34 rows, Home lists three sessions instead of six.
 - Tabs, the bottom bar, tokens, tool calls and thinking each come in several styles, in `/settings`. (#164)
 - Replies and questions carry no name while a session has one member. (#253)
-- A native program of about 10 MB that uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
+- A native program of about 11 MB on Apple silicon and 13 MB on Intel Macs. It uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)
 - The list of models takes less memory in `ez` and in its background server. (#311)
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 - On Windows, pasting an image from the clipboard with ctrl+v saves it and adds its path to the prompt. (#336)
@@ -191,16 +206,13 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Configuration files can include a `$schema` string for editor checks; `ez` keeps it when saving, includes it in `ez schema` output, and rejects a non-string value.
 - `ez doctor` lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as `info`, not a warning. (#91)
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
-- An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
+- Install `ez` with npm as `ezcode-cli`, or with an install script that checks the SHA-256 digest of the newest release and puts `ez` in `~/.local/bin`. (#219)
 - On Windows, the release includes `ez-windows-x86_64.tar.gz` with `ez.exe` and `install.ps1`, and `ez update` replaces the running program after checking the digest with certutil. The next update removes the program it replaced, and `install.ps1` works while `ez` runs. (#326)
 - `ez update` changes nothing when npm, Homebrew or the package manager of the system installed `ez`, and says what to use instead.
-- The repository's check task runs on Windows. (#328)
-- On Linux the program is 10 MB for ARM and 13 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
+- On Linux the program is 11 MB for ARM and 14 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
 - `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
 - Asking for the server's status before a window connects no longer ends the background server.
 - A `--model` override on a resumed headless session is saved only after its provider and key are ready, so a failed override leaves the saved model unchanged.
 - Provider request errors include the underlying cause, such as a refused connection, a certificate or a name that was not found, without printing a key or an address query.
-
-Nothing released yet. ezCODE is in development; see [the roadmap](docs/roadmap.md).
