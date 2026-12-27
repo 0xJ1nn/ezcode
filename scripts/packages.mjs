@@ -44,19 +44,19 @@ const shared = {
 };
 const write = (folder, manifest) => writeFileSync(join(folder, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 const npm = resolve(to, "npm");
-const folders = [];
+const commands = [];
 
 for (const { archive, os, cpu, label } of SYSTEMS) {
-	const name = `${NAME}-${os}-${cpu}`;
-	const folder = join(npm, name);
+	const system = `${os}-${cpu}`;
+	const folder = join(npm, system);
 	const program = os === "win32" ? "ez.exe" : "ez";
 	mkdirSync(join(folder, "bin"), { recursive: true });
 	execFileSync("tar", ["-xzf", resolve(from, archive), "-C", folder, "LICENSE", "third-party.md"]);
 	execFileSync("tar", ["-xzf", resolve(from, archive), "-C", join(folder, "bin"), program]);
 	chmodSync(join(folder, "bin", program), 0o755);
-	writeFileSync(join(folder, "README.md"), `# ${name}\n\nThe ez program for ${label}. Install [${NAME}](https://www.npmjs.com/package/${NAME}) instead, which picks the right one.\n`);
-	write(folder, { name, description: `The ez program of ezCODE for ${label}`, ...shared, os: [os], cpu: [cpu], files: ["bin", "third-party.md"], preferUnplugged: true });
-	folders.push(folder);
+	writeFileSync(join(folder, "README.md"), `# ${NAME} for ${label}\n\nThis version holds the ez program for ${label}. Run \`npm install -g ${NAME}\` instead, which picks the right one.\n`);
+	write(folder, { name: NAME, description: `The ez program of ezCODE for ${label}`, ...shared, version: `${version}-${system}`, os: [os], cpu: [cpu], files: ["bin", "third-party.md"], preferUnplugged: true });
+	commands.push(`npm publish --tag ${system} ${folder}`);
 }
 
 const main = join(npm, NAME);
@@ -73,9 +73,10 @@ write(main, {
 	bin: { ez: "bin/ez.js" },
 	files: ["bin"],
 	engines: { node: ">=18" },
-	optionalDependencies: Object.fromEntries(SYSTEMS.map(({ os, cpu }) => [`${NAME}-${os}-${cpu}`, version])),
+	// npm installs only the version whose "os" and "cpu" fit, in a folder with the name on the left.
+	optionalDependencies: Object.fromEntries(SYSTEMS.map(({ os, cpu }) => [`${NAME}-${os}-${cpu}`, `npm:${NAME}@${version}-${os}-${cpu}`])),
 });
-folders.push(main);
+commands.push(`npm publish ${main}`);
 
 const aur = resolve(to, "aur");
 mkdirSync(aur);
@@ -85,6 +86,6 @@ const recipe = readFileSync(join(ROOT, "scripts/aur/PKGBUILD"), "utf8")
 	.replace("@SHA256_AARCH64@", digests.get("ez-linux-aarch64.tar.gz"));
 writeFileSync(join(aur, "PKGBUILD"), recipe);
 
-console.log(`ezCODE ${version}. Publish to npm in this order, the package people install last:`);
-for (const folder of folders) console.log(`  npm publish ${folder}`);
+console.log(`ezCODE ${version}. Publish to npm in this order, the version people install last:`);
+for (const command of commands) console.log(`  ${command}`);
 console.log(`The AUR recipe is in ${aur}.`);
