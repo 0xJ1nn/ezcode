@@ -1,23 +1,23 @@
-//! Keys and clicks of the diff viewer.
+//! Keys and clicks of the changes page.
 
 use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::store::{AppState, Screen};
 
 /// Rows a page scrolls.
-const PAGE: usize = 20;
+const PAGE: isize = 20;
 
-/// Handles a key in the viewer, and says whether it was one of its own.
+/// Handles a key on the page, and says whether it was one of its own.
 pub(super) fn handle_diff_key(state: &mut AppState, key: KeyEvent) -> bool {
     match key.code {
-        KeyCode::Down => scroll(state, 1),
-        KeyCode::Up => scroll(state, -1),
-        KeyCode::PageDown | KeyCode::Char(' ') => scroll(state, PAGE as isize),
-        KeyCode::PageUp => scroll(state, -(PAGE as isize)),
-        KeyCode::Home => state.view.changes.top = 0,
-        KeyCode::End => state.view.changes.top = usize::MAX,
-        KeyCode::Char('j') => jump(state, true),
-        KeyCode::Char('k') => jump(state, false),
+        KeyCode::Down => state.scroll_changes(1),
+        KeyCode::Up => state.scroll_changes(-1),
+        KeyCode::PageDown | KeyCode::Char(' ') => state.scroll_changes(PAGE),
+        KeyCode::PageUp => state.scroll_changes(-PAGE),
+        KeyCode::Home => state.view.changes.show(0),
+        KeyCode::End => state.scroll_changes(isize::MAX),
+        KeyCode::Char('j') => state.jump_hunk(true),
+        KeyCode::Char('k') => state.jump_hunk(false),
         KeyCode::Tab => state.view.changes.next_file(),
         KeyCode::Char('a') => handle_diff_click(state, "approve"),
         KeyCode::Char('b') => handle_diff_click(state, "back"),
@@ -27,7 +27,7 @@ pub(super) fn handle_diff_key(state: &mut AppState, key: KeyEvent) -> bool {
     true
 }
 
-/// Handles a click on something of the viewer.
+/// Handles a click on something of the page.
 pub(super) fn handle_diff_click(state: &mut AppState, target: &str) {
     match target {
         "approve" => state.view.changes.toggle_approved(),
@@ -39,23 +39,6 @@ pub(super) fn handle_diff_click(state: &mut AppState, target: &str) {
                 state.view.changes.show(index);
             }
         }
-    }
-}
-
-/// Moves the viewer by rows; the drawing keeps it inside the file.
-pub(super) fn scroll(state: &mut AppState, rows: isize) {
-    state.view.changes.top = state.view.changes.top.saturating_add_signed(rows);
-}
-
-fn jump(state: &mut AppState, down: bool) {
-    let top = state.view.changes.top;
-    let next = if down {
-        state.diff_hunks.iter().find(|at| **at > top)
-    } else {
-        state.diff_hunks.iter().rev().find(|at| **at < top)
-    };
-    if let Some(next) = next {
-        state.view.changes.top = *next;
     }
 }
 

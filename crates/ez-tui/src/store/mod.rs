@@ -31,9 +31,9 @@ pub use find::Find;
 pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
 pub use leaving::Leaving;
-pub use picks::Pick;
 pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
+pub use setup::SetupRow;
 pub use speed::Speed;
 pub use tabs::Tabs;
 pub use todo_steps::{TodoItem, TodoStatus};
@@ -58,30 +58,20 @@ pub enum Screen {
     Home,
     /// Main adaptive session workspace.
     Session,
-    /// Command palette overlay (`^p`).
-    Palette,
-    /// Model sets, models, and provider picker (`alt+p` / `F2`).
+    /// Help: every command and key in one list (`^p` / `?` / `F1`).
+    Help,
+    /// Every model and provider in one list, with the keys of the providers (`alt+p` / `F2`).
     Models,
-    /// Provider login and OS keychain API key screen.
-    Login,
     /// Saved sessions browser and search (`^s`).
     Sessions,
     /// Turn rewind preview dialog (`esc esc`).
     Rewind,
     /// What the session changed, file by file.
     Diff,
-    /// Token, cache-hit, and cost breakdown screen.
+    /// What fills the context, and tokens, cache and cost.
     Usage,
-    /// Context window breakdown and compaction screen.
-    Context,
-    /// Live configuration editor (`~/.config/ezcode/config.jsonc`).
+    /// Every setting (`~/.config/ezcode/config.jsonc`), and whether the setup works.
     Settings,
-    /// Loader gallery previewing all registered `ez-motion` loaders.
-    Loaders,
-    /// Help screen with commands and shortcuts (`?` / `F1`).
-    Keys,
-    /// Terminal and setup diagnostic checks (`ez doctor`).
-    Doctor,
     /// What to do with the sessions that are running, asked before ez quits.
     Quit,
     /// Plain-text exit recap printed after leaving the alternate screen.
@@ -133,7 +123,7 @@ pub struct AppState {
     pub back: Vec<Screen>,
     /// Where setup returns when it ends.
     pub setup_return: Option<Screen>,
-    /// Scroll offset in rows for scrollable pages (Help, Usage, Doctor).
+    /// The first line shown of the open dialog.
     pub page_scroll: usize,
     /// The selected queued message while the queue dock has keyboard focus.
     pub queue_focus: Option<usize>,
@@ -183,18 +173,20 @@ pub struct AppState {
     pub query: String,
     /// Selected row index inside lists and dialogs.
     pub selected: usize,
-    /// How far into the lists of providers and models the user is.
-    pub pick: Pick,
-    /// Sub-tab index (Onboarding step, Settings section).
-    pub tab: usize,
+    /// Whether the user moved in the list of models, so the picked row is their choice and not only the first.
+    pub(crate) pick_moved: bool,
+    /// The question of setup the user is at.
+    pub setup_row: SetupRow,
     /// The open search in the session.
     pub find: Option<Find>,
     /// Optional status toast `(label, sub, is_error)`.
     pub toast: Option<(String, Option<String>, bool)>,
     /// Whether the diff viewer shows two columns.
     pub split_diff: bool,
-    /// Rows at which a hunk starts in the file the viewer shows, from the last frame.
-    pub diff_hunks: Vec<usize>,
+    /// The lines of the changes page, kept between frames.
+    pub(crate) changes_laid: Option<crate::screens::diff::Laid>,
+    /// Rows of the open dialog, which only grows while it is open.
+    pub(crate) sheet_rows: u16,
     /// The skills of the folder new sessions start in, as `/name` and what each is for.
     pub skills: Vec<(String, String)>,
     /// Loaded model catalog for picker and cost calculations.
@@ -235,7 +227,7 @@ pub struct AppState {
     pub onboarded: bool,
     /// Chosen style for each terminal element.
     pub styles: StyleChoices,
-    /// Masked API key input buffer on the Login screen.
+    /// The API key that is being typed, shown masked.
     pub login_input: String,
     /// How many keys a provider was asked about since ez started.
     pub keys_checked: u64,
@@ -277,12 +269,13 @@ impl AppState {
             home_rows: 0,
             query: String::new(),
             selected: 0,
-            pick: Pick::default(),
-            tab: 0,
+            pick_moved: false,
+            setup_row: SetupRow::default(),
             find: None,
             toast: None,
             split_diff: false,
-            diff_hunks: Vec::new(),
+            changes_laid: None,
+            sheet_rows: 0,
             skills: Vec::new(),
             catalog: Catalog::builtin(),
             choice: None,
@@ -312,7 +305,7 @@ impl AppState {
 
     /// Whether something on screen shows work going on.
     pub fn is_working(&self) -> bool {
-        self.screen == Screen::Loaders || self.sessions_open().any(SessionView::is_busy)
+        self.sessions_open().any(SessionView::is_busy)
     }
 
     /// Whether the turning cube of the first run is on screen.

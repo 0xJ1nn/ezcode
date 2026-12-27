@@ -1,13 +1,8 @@
 //! Top-level screen dispatcher rendering any `Screen` into a ratatui buffer.
 
-pub mod connect;
-pub mod context;
 mod context_parts;
-pub mod dialogs;
-pub mod dialogs_sessions;
-pub mod diff;
+pub(crate) mod diff;
 mod diff_rows_view;
-pub mod doctor;
 mod drawn;
 mod find;
 pub mod header;
@@ -15,27 +10,24 @@ pub mod help;
 pub mod home;
 pub mod home_column;
 mod home_scene;
-pub mod login;
 pub mod models;
 mod object;
 pub mod onboarding;
+mod pick_form;
 mod pick_list;
 mod queue_dock;
 pub mod quit;
 pub mod recap;
 pub mod rewind;
-mod scroll_page;
 pub mod session;
 mod session_rows;
+pub mod sessions;
 pub mod settings;
-mod setup_key;
-mod setup_steps;
-pub mod tools;
+mod sheet;
 pub mod transcript_approval;
 mod transcript_items;
 pub mod transcript_view;
 pub mod usage;
-mod usage_compact;
 
 pub use drawn::DrawnItems;
 use ratatui::buffer::Buffer;
@@ -58,7 +50,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     if area.is_empty() {
         return;
     }
-    let pal = Palette::for_look(state.look_shown());
+    let pal = Palette::for_look(state.look);
     fill(buf, area, pal.canvas());
     if !fits(area, state.screen) {
         put_str(
@@ -74,18 +66,13 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
             Screen::Onboarding => onboarding::draw_onboarding(buf, area, state, pal),
             Screen::Home => home::draw_home(buf, area, state, pal),
             Screen::Session => session::draw_session(buf, area, state, pal),
-            Screen::Palette => dialogs::draw_palette(buf, area, state, pal),
+            Screen::Help => help::draw_help(buf, area, state, pal),
             Screen::Models => models::draw_models(buf, area, state, pal),
-            Screen::Login => login::draw_login(buf, area, state, pal),
-            Screen::Sessions => dialogs_sessions::draw_sessions(buf, area, state, pal),
+            Screen::Sessions => sessions::draw_sessions(buf, area, state, pal),
             Screen::Rewind => rewind::draw_rewind(buf, area, state, pal),
             Screen::Diff => diff::draw_diff(buf, area, state, pal),
             Screen::Usage => usage::draw_usage(buf, area, state, pal),
-            Screen::Context => context::draw_context(buf, area, state, pal),
             Screen::Settings => settings::draw_settings(buf, area, state, pal),
-            Screen::Loaders => tools::draw_loaders(buf, area, state, pal),
-            Screen::Keys => help::draw_help(buf, area, state, pal),
-            Screen::Doctor => doctor::draw_doctor(buf, area, state, pal),
             Screen::Quit => quit::draw_quit(buf, area, state, pal),
             Screen::ExitRecap => recap::draw_exit_recap(buf, area, state, pal),
         }

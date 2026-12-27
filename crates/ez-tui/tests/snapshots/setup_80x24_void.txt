@@ -1,0 +1,24 @@
+ ›ez setup                                                                      
+                                                                                
+   Welcome to ez                                                                
+   All of it can change later in Settings.                                      
+                                                                                
+   look                                                                         
+ ›  ez dark   ez light   ez mono   16 colours                                   
+                                                                                
+   model                                                                        
+    ○ pick one, or add a key                                                    
+    ready on this computer: OpenCode Go, OpenDesign Cloud, Ollama               
+                                                                                
+   what it may do without asking                                                
+    Ask   Build   Auto                                                          
+    edits freely, asks to leave the sandbox                                     
+                                                                                
+    Start                                                                       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+  ↑↓  move   ←→  change   ⏎  next                                        ? help 

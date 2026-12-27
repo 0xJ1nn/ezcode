@@ -36,7 +36,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Configure any provider under `providers` in `config.jsonc` with its address, API format, key variable and model limits. A project cannot set `providers`, and a key written in the file is refused with the way to add one. (#91)
 - Local providers take no key, and ez refuses to send a key over plain http to another host. A missing address says where to set one, and provider names give usable environment variable names such as `OPENDESIGN_API_KEY`. (#91)
 - `--base-url` and `--key-env` set one run's provider address and key variable; `--api-key` is refused because arguments are visible to other programs. (#91)
-- `/models` lists your providers first, the connected ones on top, and `enter` opens the models of one: newest first, with context and price. Typing searches the models of every connected provider. The picker says when the list was last checked. (#91)
+- `/models` is one list: the models of every connected provider, newest first, with context and price, and below them every provider to connect. A key is added right in the list, and the provider is asked whether it works before it is saved. Typing searches models and providers together. (#91)
 - Type `provider/model` to use a model that is not listed. (#91)
 - Picking a model returns to the screen the picker was opened from. Home becomes a session when the first message is sent.
 - The model list follows upstream while `ez` is open: it asks for changes every 15 minutes, and models that are gone upstream leave the list. A list that changes while the picker is open does not move the pick.
@@ -69,7 +69,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A session that cannot be opened says why, keeps its waiting messages and gives back what you wrote.
 - Forking a session refuses itself or an existing session, and a failed fork leaves no new session behind.
 - The session list picks up a log that was replaced in place.
-- Move between session tabs with `alt+right` and `alt+left`, wrapping around, and close a tab with `alt+w`. These are in the command palette too; a tab that is still working is not closed.
+- Move between session tabs with `alt+right` and `alt+left`, wrapping around, and close a tab with `alt+w`. These are in the list on ctrl+p too; a tab that is still working is not closed.
 - Work the queue from the keyboard: `alt+q` focuses it when the prompt is empty, the arrow keys pick a message, and `s`, `n`, `e` and `x` steer, steer now, edit or drop it.
 - `/commit` says there is nothing to commit when the session has not changed any files.
 - Session list summaries read saved logs whose JSON fields are separated by spaces.
@@ -138,32 +138,33 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)
 - On Windows, pasting an image from the clipboard with ctrl+v saves it and adds its path to the prompt. (#336)
 - Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.
-- Help shows the key beside each command on its Commands tab and every shortcut group on its Shortcuts tab; both tabs scroll in small windows.
-- Help, `/usage` and `/doctor` scroll in an 80x24 window, and `/loaders` moves between all its animations with the arrow keys.
+- `/help`, on ctrl+p, `?` or F1, has every command and key in one list to search and run from.
+- The session fills the window without a frame or side panels. The plan, changed files, context, cache and cost stand in one line under the prompt, which is wider and has room for two lines.
+- `/usage` and `/context` are one page, the setup check stands below the settings, and `/diff` shows all changed files in one scroll.
+- Session tabs are larger, and a click anywhere on a tab opens it.
 - Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
-- The `/login` key editor shows save and cancel in its footer, and a toast clears its whole box.
-- Monochrome context and usage bars draw a distinct track, long rewind path lines are clipped at the dialog edge, and an empty new session no longer mentions resuming.
+- A toast clears its whole box.
+- Monochrome context and usage bars draw a distinct track, and an empty new session no longer mentions resuming.
 - Turning mouse support on or off in `/settings` takes effect right away, also after `--no-mouse`, and the terminal leaves mouse reporting off on exit.
 - The object in setup is drawn sharp and shaded, and fits the room the window has at any size.
 - The wheel moves the pick in lists with a search field.
 - The wheel no longer scrolls a session that has no conversation yet.
-- Setup has five steps: look, provider, model, permissions and ready. `enter` takes what is picked, `esc` goes back and `tab` skips. The look changes the whole screen as you move.
+- Setup is one page: the look, the model and what `ez` may do without asking. A change counts as soon as it is made.
 - Setup finds keys in your environment and local servers by itself. It asks the provider whether a key works before saving it, says so when it is refused, and opens the provider's page about keys with ctrl+o.
-- The first run opens setup, and Home when it ends or you leave it. While nothing is connected, `ez` starts at the provider step. `/setup` returns to where you were.
+- The first run opens setup, and Home when it ends or you leave it. While nothing is connected, `ez` starts with setup at the model. `/setup` returns to where you were.
 - The header error badge now says "error", has its own click area beside "needs you", and opens login only for a missing-key error.
-- The command palette shows shift+tab only beside cycle mode, and Help describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
+- Help shows shift+tab only beside cycle mode, and describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.
 - Escape steps back through screens opened from a session one at a time, such as help opened from usage.
 - Replies in Chinese, Japanese or Korean, and replies with emoji, wrap by terminal cell so nothing runs past the pane or is lost in prose, lists, tables or code.
 - An empty new session still shows the tab strip while other sessions are open.
 - A tab strip that does not fit always draws the current tab, marked and closable, and counts the hidden ones.
-- Hint lines show every key that works, including tab to change a setting and r to run doctor checks again.
+- Every dialog shows its keys at its foot.
 - A long line of tool output ends with an ellipsis instead of being cut without a sign.
 - The context screen leaves its bar empty and says window not known when the model's window is unknown.
 - The queue dock counts hidden messages as above or below, and its focused hint keeps every key at narrow widths.
-- The quit dialog puts each outcome under its choice on narrow screens, and the diff action row keeps every button at 60 columns.
+- The quit dialog puts each outcome under its choice on narrow screens, and the keys of the diff fit at 60 columns.
 - A failed turn closes with a cross instead of a check mark, keeping its time and tokens.
-- Scrollbars no longer cover the corners of panes on the usage and doctor screens.
-- Long text on Home, model picker, help, settings, doctor and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.
+- Long text on Home, in the model list, help, settings and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.
 - Find keeps its match count and escape hint beside a long query.
 - Help says tab completes a command or a file name.
 

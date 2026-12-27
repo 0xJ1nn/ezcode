@@ -87,7 +87,9 @@ fn draw_body(buf: &mut Buffer, body: Rect, state: &mut AppState, pal: Palette) {
 
 /// Draws what the dialog sits over, where nothing of it can be clicked.
 pub(crate) fn draw_behind(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    if state.back.first() == Some(&Screen::Home) {
+    if state.back.contains(&Screen::Onboarding) {
+        crate::screens::onboarding::draw_onboarding(buf, area, state, pal);
+    } else if state.back.first() == Some(&Screen::Home) {
         crate::screens::home::draw_home(buf, area, state, pal);
     } else {
         draw_session(buf, area, state, pal);

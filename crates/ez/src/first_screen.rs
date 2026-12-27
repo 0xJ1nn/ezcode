@@ -5,19 +5,19 @@ use ez_core::secrets::KeychainStore;
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_tools::Environment;
 use ez_tui::Screen;
-use ez_tui::store::setup::Step;
+use ez_tui::store::SetupRow;
 
 use crate::saved_keys::saved_keys;
 
-/// The screen to open, and the step in case that is setup. Whoever has seen setup but has nothing to talk to yet
-/// goes straight to the providers.
-pub(crate) fn first_screen(cfg: &Config, env: &Environment) -> (Screen, Step) {
+/// The screen to open, and the question in case that is setup. Whoever has seen setup but has nothing to talk to yet
+/// goes straight to the model.
+pub(crate) fn first_screen(cfg: &Config, env: &Environment) -> (Screen, SetupRow) {
     if !cfg.onboarded {
-        (Screen::Onboarding, Step::Look)
+        (Screen::Onboarding, SetupRow::Look)
     } else if has_provider(cfg, env) {
-        (Screen::Home, Step::Look)
+        (Screen::Home, SetupRow::Look)
     } else {
-        (Screen::Onboarding, Step::Provider)
+        (Screen::Onboarding, SetupRow::Model)
     }
 }
 
@@ -44,7 +44,7 @@ mod tests {
     use ez_models::Catalog;
     use ez_tools::Environment;
     use ez_tui::Screen;
-    use ez_tui::store::setup::Step;
+    use ez_tui::store::SetupRow;
 
     use super::{can_answer, first_screen};
 
@@ -62,7 +62,7 @@ mod tests {
     fn setup_opens_until_it_was_seen_and_home_from_then_on() {
         let env = Environment::from(vec![("OPENAI_API_KEY".to_owned(), "sk-test".to_owned())]);
         let new = Config::default();
-        assert_eq!(first_screen(&new, &env), (Screen::Onboarding, Step::Look));
+        assert_eq!(first_screen(&new, &env), (Screen::Onboarding, SetupRow::Look));
         let seen = Config {
             onboarded: true,
             ..Config::default()

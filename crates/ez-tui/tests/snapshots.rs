@@ -187,17 +187,12 @@ fn all_screens_render_cleanly_across_sizes_and_looks() {
         Screen::Onboarding,
         Screen::Home,
         Screen::Session,
-        Screen::Palette,
+        Screen::Help,
         Screen::Models,
-        Screen::Login,
         Screen::Sessions,
         Screen::Rewind,
         Screen::Usage,
-        Screen::Context,
         Screen::Settings,
-        Screen::Loaders,
-        Screen::Keys,
-        Screen::Doctor,
         Screen::Quit,
         Screen::ExitRecap,
     ];
@@ -229,7 +224,7 @@ fn keys_mouse_and_osc52_work() {
     render(&mut buf, Rect::new(0, 0, 120, 40), &mut state);
 
     handle_key(&mut state, KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL));
-    assert_eq!(state.screen, Screen::Palette);
+    assert_eq!(state.screen, Screen::Help);
 
     handle_key(&mut state, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(state.screen, Screen::Session);

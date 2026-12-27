@@ -6,7 +6,6 @@ use std::sync::{Arc, Weak};
 use ez_models::{Effort, ModelEntry, Thinking, Thinks, local_address};
 use ez_protocol::{Event, MemberState, ModelId};
 
-use crate::store::picks::Pick;
 use crate::store::{AppState, Screen, SessionAction, UiAction};
 
 /// What stands where a model's name would, while none is picked.
@@ -88,7 +87,7 @@ impl AppState {
         names.into_iter().map(str::to_owned).collect()
     }
 
-    /// Has the setup checked, unless it was, to know which providers have a key. `None` when it was not looked at.
+    /// Whether a provider has a key. `None` when it was not looked at.
     pub fn has_key(&self, provider: &str) -> Option<bool> {
         let mut checks = self.doctor_rows.iter();
         let check = checks.find(|(group, name, ..)| group == "models" && name == provider);
@@ -116,25 +115,14 @@ impl AppState {
             .collect()
     }
 
-    /// Opens the picker at the providers, the one in use first.
+    /// Opens the list at the model in use.
     pub fn open_models(&mut self) {
         self.open_screen(Screen::Models);
         self.query.clear();
-        self.pick = Pick {
-            step: self.pick.step,
-            ..Pick::default()
-        };
         self.keep_own_model();
         self.pick_first();
         // Asked every time: keys and models may have changed since the picker was last open.
         self.push_action(UiAction::RerunDoctor);
-    }
-
-    /// Has the setup checked, unless it was, to know which providers have a key.
-    pub(super) fn look_for_keys(&mut self) {
-        if self.doctor_rows.is_empty() {
-            self.push_action(UiAction::RerunDoctor);
-        }
     }
 
     /// Puts a message back in the prompt of the session that could not send it.
@@ -151,14 +139,10 @@ impl AppState {
     /// Asks for the key a session needs, and for the address first when there is none. Whoever is busy elsewhere finds the reason in the session instead.
     pub fn needs_key(&mut self, session_id: String, provider: &str, message: String) {
         if self.view.id == session_id && self.screen == Screen::Session {
-            let place = self.providers().iter().position(|(name, _)| name == provider);
-            self.open_screen(Screen::Login);
-            self.query.clear();
-            self.selected = place.map_or(0, |index| index + 1);
-            self.close_login();
+            self.open_models();
+            self.pick_key_of(Some(provider));
             self.open_provider_form(provider);
             self.key_awaited = true;
-            self.look_for_keys();
             self.toast = None;
             // Sending began a turn, and there will be none.
             self.view.member_state = MemberState::Idle;

@@ -147,10 +147,10 @@ fn after_compacting_the_context_shows_the_summary_until_the_next_reply() {
 fn the_context_screen_shows_what_fills_it() {
     let mut state = session("anthropic", "claude-sonnet-5-5");
     replied(&mut state, 9_000, 3_000, 200);
-    state.screen = Screen::Context;
+    state.screen = Screen::Usage;
     let text = frame::rows(&mut state, 120, 40).join("\n");
     assert!(
-        text.contains("instructions") && text.contains("about, in tokens") && text.contains("12.2k"),
+        text.contains("instructions") && text.contains("in use") && text.contains("12.2k"),
         "{text}"
     );
     assert!(text.contains("you") && text.contains("1 message"), "{text}");

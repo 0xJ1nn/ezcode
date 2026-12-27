@@ -35,13 +35,13 @@ fn settings_style_choice_changes_state_and_queues_save() {
         action,
         UiAction::Save(settings) if settings == &[ez_core::Setting::Styles(StyleChoices { tabs: state.styles.tabs, ..state.styles.clone() })]
     )));
-    state.styles.tabs = ez_core::TabsStyle::Underline;
+    state.styles.tabs = ez_core::TabsStyle::Numbers;
     let mut buf = TestBackend::new(120, 40).buffer().clone();
     render(&mut buf, Rect::new(0, 0, 120, 40), &mut state);
     let target = state
         .hits
         .iter()
-        .find(|hit| hit.target == "style:0:4")
+        .find(|hit| hit.target == format!("setting:{}", ez_tui::preferences::PREFERENCES.len()))
         .map(|hit| (hit.rect.x, hit.rect.y));
     assert!(target.is_some(), "style hit target is registered");
     if let Some(target) = target {

@@ -23,8 +23,10 @@ pub struct Changes {
     pub files: Vec<FileDiff>,
     /// The file that is open.
     pub open: usize,
-    /// The first row shown.
+    /// Rows of it above the first one shown.
     pub top: usize,
+    /// Goes up with every new list of files, so what was made from an old one is told from it.
+    pub version: u64,
     /// Files the user has gone through and is happy with. Only a mark; it changes nothing on disk.
     pub approved: BTreeSet<String>,
 }
@@ -49,6 +51,7 @@ impl Changes {
         self.open = index.unwrap_or(0);
         self.approved = approved;
         self.files = files;
+        self.version += 1;
     }
 
     /// The file that is open.

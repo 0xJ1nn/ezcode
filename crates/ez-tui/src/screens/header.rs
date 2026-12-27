@@ -106,7 +106,7 @@ pub fn draw_keys(buf: &mut Buffer, area: Rect, items: &[(&str, &str, &str)], sta
     wash(buf, ground, (Hue::Acc, 0.14), (Hue::Vio, 0.06), pal);
     let keys_target = crate::commands::COMMANDS
         .iter()
-        .find(|cmd| cmd.id == crate::commands::CommandId::Keys)
+        .find(|cmd| cmd.id == crate::commands::CommandId::Help)
         .map_or("key:keys", |cmd| cmd.click_target);
     let right_end = area.x + area.width.saturating_sub(1);
     let right_start = right_end.saturating_sub(6);

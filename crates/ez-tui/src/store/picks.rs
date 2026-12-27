@@ -1,11 +1,10 @@
-//! What there is to pick from in setup and in the model picker: providers first, then the models of one.
+//! What there is to pick from in the model list: the models of every connected provider, then every other provider.
 
 use ez_models::Catalog;
 use ez_protocol::ModelId;
 
-use crate::store::connect::provider_label;
+use crate::store::connect::{ConnectField, provider_label};
 use crate::store::models::ANSWERING;
-use crate::store::setup::Step;
 use crate::store::{AppState, Screen, UiAction};
 
 /// The providers most people have a key for, and what each is known for.
@@ -17,55 +16,36 @@ const POPULAR: [(&str, &str); 5] = [
     ("deepseek", ""),
 ];
 
-/// How far into the lists the user is.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Pick {
-    /// The provider whose models are listed.
-    pub provider: Option<String>,
-    /// The step setup is at, also while another page is over it.
-    pub step: Step,
-    /// Whether setup lists every provider.
-    pub all: bool,
-    /// The first line on screen, so the list only moves when the picked row would leave it.
-    pub top: usize,
-    /// Whether the user moved, so the picked row is their choice and not only the first.
-    pub moved: bool,
-    /// Whether the picker sent the user to connect a provider, and waits for them to be back.
-    pub connecting: bool,
-}
-
-/// One line of a list.
+/// One line of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Line {
     /// Nothing, between two parts.
     Gap,
     /// The name of a part.
     Head(String),
+    /// A connected provider, over its models.
+    Models(String),
     /// Something to pick.
     Row(PickRow),
+    /// A field of the form for the provider above it.
+    Field(ConnectField),
+    /// What is known about the key that is typed, in two lines.
+    About(usize),
 }
 
 /// Something to pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PickRow {
-    /// A provider, by name.
-    Provider(String),
-    /// A server with a name and an address of its own.
-    NewServer,
-    /// The list of every provider.
-    All,
     /// A model of the list.
     Model(ModelId),
     /// A model that is not in the list, by the name that was typed.
     Written(ModelId),
-}
-
-/// Which of the lists is on screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Place {
-    SetupProvider,
-    SetupModel,
-    Picker,
+    /// A connected provider that lists no models, so their names have to be typed.
+    NoModels(String),
+    /// A provider that takes a key, by name.
+    Provider(String),
+    /// A server with a name and an address of its own.
+    NewServer,
 }
 
 /// What a popular provider is known for.
@@ -78,36 +58,48 @@ pub(crate) fn known_for(provider: &str) -> &'static str {
 pub(crate) fn rows(lines: &[Line]) -> impl Iterator<Item = &PickRow> {
     lines.iter().filter_map(|line| match line {
         Line::Row(row) => Some(row),
-        Line::Gap | Line::Head(_) => None,
+        Line::Gap | Line::Head(_) | Line::Models(_) | Line::Field(_) | Line::About(_) => None,
     })
 }
 
 impl AppState {
-    fn pick_place(&self) -> Option<Place> {
-        if self.screen == Screen::Models {
-            return Some(Place::Picker);
-        }
-        if self.screen != Screen::Onboarding {
-            return None;
-        }
-        match Step::at(self.tab) {
-            Step::Provider => Some(Place::SetupProvider),
-            Step::Model => Some(Place::SetupModel),
-            Step::Look | Step::Permissions | Step::Ready => None,
-        }
-    }
-
-    /// The list on screen, line by line.
+    /// The list, line by line: the models that can be used, then the providers a key can be added for. The form
+    /// of a provider stands under its row.
     pub(crate) fn pick_lines(&self) -> Vec<Line> {
-        let searching = !self.query.trim().is_empty();
-        match (self.pick_place(), &self.pick.provider) {
-            (None, _) | (Some(Place::SetupModel), None) => Vec::new(),
-            (Some(Place::SetupProvider), _) if searching || self.pick.all => self.every_provider(),
-            (Some(Place::SetupProvider), _) => self.setup_providers(),
-            (Some(Place::SetupModel | Place::Picker), Some(provider)) => self.models_listed(provider),
-            (Some(Place::Picker), None) if searching => self.models_searched(),
-            (Some(Place::Picker), None) => self.picker_providers(),
-        }
+        let connected = self.connected();
+        let mut lines = self.models_lines(&connected);
+        let mut part = |title: String, rows: Vec<PickRow>| {
+            if rows.is_empty() {
+                return;
+            }
+            if !lines.is_empty() {
+                lines.push(Line::Gap);
+            }
+            lines.push(Line::Head(title));
+            for row in rows {
+                let form = self.connect.as_ref().filter(|form| match &row {
+                    PickRow::Provider(name) => form.provider.as_ref() == Some(name),
+                    PickRow::NewServer => form.provider.is_none(),
+                    PickRow::Model(_) | PickRow::Written(_) | PickRow::NoModels(_) => false,
+                });
+                lines.push(Line::Row(row));
+                if let Some(form) = form {
+                    lines.extend(form.fields().into_iter().map(Line::Field));
+                    lines.extend([Line::About(0), Line::About(1)]);
+                }
+            }
+        };
+        let (popular, others) = self.not_connected(&connected);
+        part("not connected".to_owned(), popular);
+        part(format!("every other provider  {}", others.len()), others);
+        let keyed = connected.iter().filter(|name| !self.takes_no_key(name));
+        let keyed = keyed.filter(|name| self.is_provider_searched(name));
+        part(
+            "change a key".to_owned(),
+            keyed.cloned().map(PickRow::Provider).collect(),
+        );
+        self.add_written(&connected, &mut lines);
+        lines
     }
 
     /// The row that is picked.
@@ -119,8 +111,8 @@ impl AppState {
 
     /// Picks what the list opens with: the name that was typed, the model in use, or the first row.
     pub(crate) fn pick_first(&mut self) {
-        self.pick.moved = false;
-        self.pick.top = 0;
+        self.pick_moved = false;
+        self.page_scroll = 0;
         let written = self.query.trim().to_lowercase();
         let lines = self.pick_lines();
         let place = rows(&lines).position(|row| match row {
@@ -129,70 +121,75 @@ impl AppState {
                 let id = model.id.to_lowercase();
                 id == written || format!("{}/{id}", model.provider.to_lowercase()) == written
             }
-            PickRow::Provider(_) | PickRow::NewServer | PickRow::All | PickRow::Written(_) => false,
+            PickRow::Provider(_) | PickRow::NewServer | PickRow::Written(_) | PickRow::NoModels(_) => false,
         });
         self.selected = place.unwrap_or(0);
     }
 
-    /// Lists the models of one provider.
-    pub(crate) fn pick_models_of(&mut self, provider: &str) {
-        self.pick.provider = Some(provider.to_owned());
-        self.query.clear();
-        self.pick_first();
-    }
-
-    /// Goes one step back inside the lists: out of a search, then out of the longer or deeper list. False when
-    /// there is no such step.
-    pub(crate) fn pick_back(&mut self) -> bool {
-        let Some(place) = self.pick_place() else {
-            return false;
-        };
-        if !self.query.is_empty() {
-            self.query.clear();
-            self.pick_first();
-            return true;
-        }
-        if place == Place::SetupProvider && self.pick.all {
-            self.pick.all = false;
-            self.pick_first();
-            return true;
-        }
-        if place != Place::Picker {
-            return false;
-        }
-        let Some(provider) = self.pick.provider.take() else {
-            return false;
-        };
-        self.pick_provider(&provider);
-        true
-    }
-
-    /// Picks the row of a provider.
+    /// Picks the first model of a provider, or the provider itself where it is not connected.
     pub(crate) fn pick_provider(&mut self, provider: &str) {
         let lines = self.pick_lines();
-        let is_it = |row: &PickRow| matches!(row, PickRow::Provider(name) if name == provider);
-        self.selected = rows(&lines).position(is_it).unwrap_or(0);
-        self.pick.top = 0;
-        self.pick.moved = true;
+        let is_model = |row: &PickRow| match row {
+            PickRow::Model(model) => model.provider == provider,
+            PickRow::NoModels(name) => name == provider,
+            PickRow::Written(_) | PickRow::Provider(_) | PickRow::NewServer => false,
+        };
+        self.selected = rows(&lines)
+            .position(is_model)
+            .or_else(|| rows(&lines).position(|row| *row == PickRow::Provider(provider.to_owned())))
+            .unwrap_or(0);
+        self.pick_moved = true;
     }
 
-    /// Changes what the lists are made of. What the user picked stays picked, wherever it is afterwards.
-    fn keep_pick(&mut self, change: impl FnOnce(&mut Self)) {
-        let picked = self.pick.moved.then(|| self.picked_row()).flatten();
-        let to_login = (self.screen == Screen::Login)
-            .then(|| self.provider_rows().get(self.selected).cloned())
-            .flatten();
-        change(self);
-        if let Some(place) = to_login.and_then(|picked| self.provider_rows().iter().position(|row| *row == picked)) {
-            self.selected = place;
+    /// Picks the row at which a key is added or changed.
+    pub(crate) fn pick_key_of(&mut self, provider: Option<&str>) {
+        let lines = self.pick_lines();
+        let is_it = |row: &PickRow| match row {
+            PickRow::Provider(name) => provider.is_none_or(|provider| provider == name),
+            PickRow::NewServer | PickRow::Model(_) | PickRow::Written(_) | PickRow::NoModels(_) => false,
+        };
+        self.selected = rows(&lines).position(is_it).unwrap_or(0);
+        self.pick_moved = true;
+    }
+
+    /// Goes on to the first row of the next part, after the last to the first.
+    pub(crate) fn pick_next_part(&mut self) {
+        let lines = self.pick_lines();
+        let (mut row, mut first, mut starts) = (0, true, Vec::new());
+        for line in &lines {
+            match line {
+                Line::Head(_) | Line::Models(_) => first = true,
+                Line::Row(_) => {
+                    if std::mem::take(&mut first) {
+                        starts.push(row);
+                    }
+                    row += 1;
+                }
+                Line::Gap | Line::Field(_) | Line::About(_) => {}
+            }
         }
-        if self.pick_place().is_none() {
+        let next = starts.iter().find(|start| **start > self.selected);
+        self.selected = next.or(starts.first()).copied().unwrap_or(0);
+        self.pick_moved = true;
+    }
+
+    /// Changes what the list is made of. What the user picked stays picked, wherever it is afterwards.
+    fn keep_pick(&mut self, change: impl FnOnce(&mut Self)) {
+        if self.screen != Screen::Models {
+            change(self);
             return;
         }
+        let picked = self.pick_moved.then(|| self.picked_row()).flatten();
+        change(self);
         let lines = self.pick_lines();
-        match picked.and_then(|picked| rows(&lines).position(|row| *row == picked)) {
-            Some(place) => self.selected = place,
-            None => self.pick_first(),
+        let place = picked
+            .as_ref()
+            .and_then(|picked| rows(&lines).position(|row| row == picked));
+        match (place, picked) {
+            (Some(place), _) => self.selected = place,
+            // Its models are known by now.
+            (None, Some(PickRow::NoModels(provider))) => self.pick_provider(&provider),
+            (None, _) => self.pick_first(),
         }
     }
 
@@ -203,8 +200,7 @@ impl AppState {
             state.catalog = catalog;
             state.keep_own_model();
         });
-        let looks_for_keys = matches!(self.screen, Screen::Onboarding | Screen::Models | Screen::Login);
-        if is_longer && looks_for_keys {
+        if is_longer && matches!(self.screen, Screen::Onboarding | Screen::Models) {
             // The list names the variables of its providers, so their keys can only be found now.
             self.push_action(UiAction::RerunDoctor);
         }
@@ -258,54 +254,31 @@ impl AppState {
         self.catalog.provider(provider)?.docs.clone()
     }
 
-    /// The popular providers without a key, after the one in use when that is missing its key.
-    fn not_connected(&self, connected: &[String]) -> Vec<Line> {
+    /// The providers without a key that fit what is typed: the one in use and the popular ones, with a server of
+    /// one's own, then all others by name.
+    fn not_connected(&self, connected: &[String]) -> (Vec<PickRow>, Vec<PickRow>) {
         let in_use = Some(self.view.model.provider.as_str()).filter(|name| !name.is_empty());
         let popular = POPULAR.iter().map(|(name, _)| *name);
-        let names = in_use.into_iter().chain(popular.filter(|name| Some(*name) != in_use));
-        names
-            .filter(|name| !connected.iter().any(|known| known == name))
-            .map(|name| Line::Row(PickRow::Provider(name.to_owned())))
-            .collect()
-    }
-
-    fn setup_providers(&self) -> Vec<Line> {
-        let connected = self.connected();
-        let mut lines = Vec::new();
-        if !connected.is_empty() {
-            lines.push(Line::Head("ready on this computer".to_owned()));
-        }
-        let missing = self.not_connected(&connected);
-        lines.extend(connected.into_iter().map(|name| Line::Row(PickRow::Provider(name))));
-        for (title, part) in [
-            ("add a key", missing),
-            ("or", vec![Line::Row(PickRow::NewServer), Line::Row(PickRow::All)]),
-        ] {
-            if part.is_empty() {
-                continue;
-            }
-            if !lines.is_empty() {
-                lines.push(Line::Gap);
-            }
-            lines.push(Line::Head(title.to_owned()));
-            lines.extend(part);
-        }
-        lines
-    }
-
-    fn picker_providers(&self) -> Vec<Line> {
-        let connected = self.connected();
-        let missing = self.not_connected(&connected);
-        let mut lines: Vec<Line> = connected
+        let first: Vec<&str> = in_use
             .into_iter()
-            .map(|name| Line::Row(PickRow::Provider(name)))
+            .chain(popular.filter(|name| Some(*name) != in_use))
             .collect();
-        if !lines.is_empty() {
-            lines.push(Line::Gap);
+        let is_free = |name: &str| !connected.iter().any(|known| known == name) && self.is_provider_searched(name);
+        let mut near: Vec<PickRow> = first
+            .iter()
+            .filter(|name| is_free(name))
+            .map(|name| PickRow::Provider((*name).to_owned()))
+            .collect();
+        if self.is_searched("another server") {
+            near.push(PickRow::NewServer);
         }
-        lines.push(Line::Head("not connected".to_owned()));
-        lines.extend(missing);
-        lines.extend([Line::Row(PickRow::NewServer), Line::Row(PickRow::All)]);
-        lines
+        let mut others = self.offered();
+        others.retain(|name| !first.contains(&name.as_str()) && is_free(name));
+        others.sort_by_key(|name| self.provider_title(name).to_lowercase());
+        (near, others.into_iter().map(PickRow::Provider).collect())
+    }
+
+    fn is_provider_searched(&self, name: &str) -> bool {
+        self.is_searched(&format!("{} {name}", self.provider_title(name)))
     }
 }

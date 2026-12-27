@@ -117,29 +117,25 @@ fn an_overflowing_tab_strip_always_draws_the_current_tab() {
 }
 
 #[test]
-fn key_hints_show_tab_and_run_again() {
+fn the_keys_of_a_dialog_stand_at_its_foot() {
     let mut settings = AppState::new(Screen::Settings, "~/checkout", model());
-    let rows = frame::rows(&mut settings, 80, 24);
-    let hint = rows.last().cloned().unwrap_or_default();
-    assert!(hint.contains("tab") && hint.contains("change"), "{hint}");
-
-    let mut doctor = AppState::new(Screen::Doctor, "~/checkout", model());
-    let rows = frame::rows(&mut doctor, 60, 24);
-    let hint = rows.last().cloned().unwrap_or_default();
-    assert!(hint.contains("r") && hint.contains("run again"), "{hint}");
+    for (width, height) in [(80, 24), (60, 24)] {
+        let shown = frame::rows(&mut settings, width, height).join("\n");
+        assert!(shown.contains("⏎ change") && shown.contains("r check again"), "{shown}");
+    }
 }
 
 #[test]
 fn an_unknown_context_window_leaves_the_bar_empty_and_says_so() {
     let mut state = AppState::new(
-        Screen::Context,
+        Screen::Usage,
         "~/checkout",
         ModelId {
             provider: "acme".to_owned(),
             id: "unknown-model".to_owned(),
         },
     );
-    state.screen = Screen::Context;
+    state.screen = Screen::Usage;
     state.look = Look::Mono;
     state.view.context_tokens = 5_000;
     state.view.transcript.push(TranscriptItem::User {
@@ -151,12 +147,7 @@ fn an_unknown_context_window_leaves_the_bar_empty_and_says_so() {
     let rows = frame::rows(&mut state, 120, 40);
     let text = rows.join("\n");
     assert!(text.contains("window not known"), "{text}");
-    let bar = rows
-        .iter()
-        .find(|row| row.chars().filter(|ch| matches!(ch, '░' | '█')).count() > 40)
-        .cloned()
-        .unwrap_or_default();
-    assert!(bar.contains('░') && !bar.contains('█'), "{bar}");
+    assert!(text.contains("5k"), "{text}");
 }
 
 #[test]
@@ -215,7 +206,7 @@ fn quit_outcomes_are_readable_at_60_columns() {
 #[test]
 fn escape_leaves_a_page_that_the_palette_opened_again() {
     let mut state = session();
-    for screen in [Screen::Usage, Screen::Palette, Screen::Usage] {
+    for screen in [Screen::Usage, Screen::Help, Screen::Usage] {
         state.open_screen(screen);
     }
     press(&mut state, KeyCode::Esc);
@@ -243,11 +234,11 @@ fn the_diff_action_row_fits_at_60_columns() {
         let rows = frame::rows(&mut state, 60, 24);
         let row = rows
             .iter()
-            .find(|row| row.contains("two columns"))
+            .find(|row| row.contains("send back"))
             .cloned()
             .unwrap_or_default();
         assert!(row.trim_end().ends_with('│'), "{row}");
-        assert!(state.hits.iter().any(|hit| hit.target == "diff:split"));
+        assert!(state.hits.iter().any(|hit| hit.target == "diff:next"));
     }
 }
 
@@ -330,35 +321,19 @@ fn monochrome_bars_have_a_distinct_track() {
     state.view.cost_usd = 0.25;
     state.view.context_tokens = 12_700;
     state.view.transcript.push(TranscriptItem::note("ready"));
-    state.screen = Screen::Context;
-    let context = frame::rows(&mut state, 120, 40).join("\n");
-    assert!(context.contains('░') && context.contains('█'), "{context}");
-    state.screen = Screen::Usage;
     let usage = frame::rows(&mut state, 120, 40).join("\n");
     assert!(usage.contains('·') && usage.contains('━'), "{usage}");
 }
 
 #[test]
-fn scrollbars_stay_off_pane_corners_in_usage_and_doctor() {
-    let mut usage = session();
-    usage.screen = Screen::Usage;
-    usage.view.usage = TokenUsage {
-        input_tokens: 9_000,
-        output_tokens: 700,
-        cache_read_tokens: 3_000,
-        cache_write_tokens: 0,
-    };
-    usage.view.context_tokens = 12_700;
-    let rows = frame::rows(&mut usage, 80, 24);
-    assert!(rows[1].ends_with('╮'), "{}", rows[1]);
-
-    let mut doctor = AppState::new(Screen::Doctor, "~/checkout", model());
-    doctor.screen = Screen::Doctor;
-    for n in 0..8 {
-        doctor
-            .doctor_rows
-            .push(("setup".to_owned(), format!("check {n}"), "pass", "ok".to_owned()));
+fn scrollbars_stay_off_the_corners_of_a_dialog() {
+    let mut settings = AppState::new(Screen::Settings, "~/checkout", model());
+    for n in 0..30 {
+        let row = ("setup".to_owned(), format!("check {n}"), "pass", "ok".to_owned());
+        settings.doctor_rows.push(row);
     }
-    let rows = frame::rows(&mut doctor, 80, 24);
-    assert!(rows[6].ends_with('╮'), "{}", rows[6]);
+    let rows = frame::rows(&mut settings, 80, 24);
+    let corner = |end: char| rows.iter().any(|row| row.trim_end().ends_with(end));
+    assert!(rows.iter().any(|row| row.contains('┃')), "there is more to scroll to");
+    assert!(corner('╮') && corner('╯'), "{}", rows.join("\n"));
 }

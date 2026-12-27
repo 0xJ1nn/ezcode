@@ -32,7 +32,7 @@ impl AppState {
 
     /// The palette is left out: it closes when its command runs.
     fn remember(&mut self, screen: Screen) {
-        if screen == Screen::Palette || self.back.last() == Some(&screen) {
+        if screen == Screen::Help || self.back.last() == Some(&screen) {
             return;
         }
         if self.back.len() >= BACK_LIMIT {
@@ -49,8 +49,6 @@ impl AppState {
         // What was picked meanwhile was a row of another list.
         if target == Screen::Models {
             self.pick_first();
-        } else if target == Screen::Onboarding {
-            self.resume_setup();
         }
     }
 
@@ -67,12 +65,12 @@ impl AppState {
             self.back.clear();
             self.query.clear();
         }
-        if screen != Screen::Login {
-            self.pick.connecting = false;
+        if screen != Screen::Models {
             self.forget_typed_key();
         }
         self.screen = screen;
         self.page_scroll = 0;
+        self.sheet_rows = 0;
         self.queue_focus = None;
     }
 
@@ -109,7 +107,7 @@ mod tests {
     fn going_back_walks_each_screen_one_step_at_a_time() {
         let mut state = state();
         state.open_screen(Screen::Usage);
-        state.open_screen(Screen::Keys);
+        state.open_screen(Screen::Settings);
         state.go_back();
         assert_eq!(state.screen, Screen::Usage);
         state.go_back();
@@ -123,16 +121,16 @@ mod tests {
     fn what_the_palette_opened_goes_back_to_the_screen_below_it() {
         let mut state = state();
         state.open_screen(Screen::Home);
-        state.open_screen(Screen::Palette);
+        state.open_screen(Screen::Help);
         state.open_screen(Screen::Usage);
         state.go_back();
         assert_eq!(state.screen, Screen::Home);
-        state.open_screen(Screen::Palette);
+        state.open_screen(Screen::Help);
         state.open_setup();
         assert_eq!(state.setup_return, Some(Screen::Home));
         state.open_screen(Screen::Session);
         state.open_screen(Screen::Usage);
-        state.open_screen(Screen::Palette);
+        state.open_screen(Screen::Help);
         state.open_setup();
         state.return_to(Screen::Usage);
         state.go_back();
@@ -144,7 +142,7 @@ mod tests {
         let mut state = state();
         state.open_screen(Screen::Home);
         state.open_screen(Screen::Usage);
-        state.open_screen(Screen::Keys);
+        state.open_screen(Screen::Settings);
         assert_eq!(state.back, [Screen::Home, Screen::Usage]);
         assert_eq!(state.back.first(), Some(&Screen::Home));
         state.open_screen(Screen::Session);
@@ -154,17 +152,17 @@ mod tests {
         assert_eq!(state.back, [Screen::Session]);
         for _ in 0..BACK_LIMIT + 5 {
             state.open_screen(Screen::Usage);
-            state.open_screen(Screen::Keys);
-            state.open_screen(Screen::Context);
+            state.open_screen(Screen::Settings);
+            state.open_screen(Screen::Sessions);
         }
         assert!(state.back.len() <= BACK_LIMIT);
         assert!(state.back.windows(2).all(|pair| pair[0] != pair[1]));
     }
 
     #[test]
-    fn leaving_login_drops_what_was_typed_in_its_form() {
+    fn leaving_the_model_list_drops_what_was_typed_in_its_form() {
         let mut state = state();
-        state.open_screen(Screen::Login);
+        state.open_screen(Screen::Models);
         state.login_input = "typed key".to_owned();
         state.go_back();
         assert_eq!(state.screen, Screen::Session);

@@ -1,40 +1,40 @@
-  ›ez   ~/checkout                                                                                                      
-                                                                                                                        
-                                                       ..::::::::::...                                                  
-                                                  .:---+****####****+---::.                                             
-                                              .:--+*#%@@#%%%@%%@%%##%%##*+--:.                                          
-                      ╭─ commands ─────────────────────────────────────────────────── esc close ─╮                      
-                      │   ▌type a command                                                        │                      
-                      │                                                                          │                      
-                      │ recent                                                                   ┃                      
-                      │ › commands                                                           ^p  ┃                      
-                      │   rewind to a turn                                              esc esc  ┃.......               
-                      │   switch model                                                    alt+p  ┃::::::.......         
-                      │                                                                          ┃::::::.:::..          
-                      │ session                                                                  ┃-:::::::...           
-                      │   new session                                                        ^n  ┃::::...               
-                      │   sessions                                                           ^s  ┃...                   
-                      │   find in session                                                    ^f  ┃                      
-                      │   next tab                                                    alt+right  ┃                      
-                   .:-│   previous tab                                                 alt+left  ┃                      
-              ..::-=+*│   close tab                                                       alt+w  ┃                      
-           .:::-=+**+*│   compact context                                                 alt+c  ┃                      
-         .:::::-=+++++│   review changes                                                  alt+v  ┃                      
-        ..::::::::::::│   commit                                                          alt+k  ┃                      
-           ...........│   cycle mode                                                  shift+tab  ┃                      
-                      │   ask mode                                                               ┃                      
-                      │   build mode                                                             ┃                      
-                      │   auto mode                                                              │                      
-                      │   bypass mode                                                            │                      
-                      │                                                                          │                      
-                      │ models                                                                   │                      
-                      │   thinking effort                                                 alt+t  │                      
-                      │   log in to a provider                                            alt+l  │                      
-        ╭─────────────│   usage                                                           alt+u  │─────────────╮        
-        │ ez › ▌ask fo│                                                                          │             │        
-        │             ╰──────────────────────────────────────────────────────────────────────────╯             │        
-        ╰─ Build · no model yet ───────────────────────────────────────────────────────────────────────────────╯        
-                                                                                                                        
-                                                                                                                        
+  ›ez   ~/checkout╭─ help ─────────────────────────────────────────────────────────────── esc close ─╮                  
+                  │                                                                                  │                  
+                  │  ▌type to search commands and keys                                               │                  
+                  │                                                                                  │                  
+                  │  recent                                                                          ┃                  
+                  │› /rewind     rewind to a turn      undo files and chat to a turn        esc esc  ┃                  
+                  │  /models     switch model          pick a model, connect a provider       alt+p  ┃                  
+                  │                                                                                  ┃                  
+                  │  session                                                                         ┃                  
+                  │  /new        new session           start a fresh session                     ^n  ┃                  
+                  │  /sessions   sessions              pick a past session                       ^s  ┃...               
+                  │              find in session       find in the transcript                    ^f  ┃::.......         
+                  │              next tab              go to the next session tab         alt+right  ┃::.:::..          
+                  │              previous tab          go to the previous session tab      alt+left  ┃::::...           
+                  │              close tab             close this session tab                 alt+w  ┃...               
+                  │  /compact    compact context       summarise to free context              alt+c  ┃                  
+                  │  /diff       review changes        review all changes                     alt+v  ┃                  
+                  │  /commit     commit                commit with a good message             alt+k  ┃                  
+                  │              cycle mode            go to the next mode                shift+tab  ┃                  
+              ..::│  /ask        ask mode              ask before every change                       │                  
+           .:::-=+│  /build      build mode            edit, ask to leave the sandbox                │                  
+         .:::::-=+│  /auto       auto mode             never ask, in a sandbox                       │                  
+        ..::::::::│  /bypass     bypass mode           never ask, no sandbox                         │                  
+           .......│                                                                                  │                  
+                  │  models                                                                          │                  
+                  │  /effort     thinking effort       how hard the model thinks              alt+t  │                  
+                  │  /login      log in to a provider  providers and API keys                 alt+l  │                  
+                  │  /usage      usage                 tokens, cache hits, cost, time         alt+u  │                  
+                  │                                                                                  │                  
+                  │  view                                                                            │                  
+                  │              home                  go back to Home                        alt+h  │                  
+                  │  /context    context               what fills the context                 alt+x  │                  
+        ╭─────────│                                                                                  │─────────╮        
+        │ ez › ▌as│  ez                                                                              │         │        
+        │         │  /settings   settings              every setting                          alt+,  │         │        
+        ╰─ Build ·│                                                                                  │─────────╯        
+                  │  ⏎ run   ↑↓ move                                                                 │                  
+                  ╰──────────────────────────────────────────────────────────────────────────────────╯                  
                                                                                                                         
                                                                                                     / commands   ? help 

@@ -139,10 +139,7 @@ fn keys_move_mark_and_send_back() {
     press(&mut state, KeyCode::Char('j'));
     assert!(state.view.changes.top > 0);
     press(&mut state, KeyCode::Char('k'));
-    assert_eq!(state.view.changes.top, 0);
-    press(&mut state, KeyCode::End);
-    let last = frame::rows(&mut state, 120, 14).join("\n");
-    assert!(last.contains("hunk 2 of 2"), "{last}");
+    assert_eq!((state.view.changes.open, state.view.changes.top), (0, 0));
     press(&mut state, KeyCode::Char('a'));
     press(&mut state, KeyCode::Tab);
     assert_eq!((state.view.changes.open, state.view.changes.approved.len()), (1, 1));

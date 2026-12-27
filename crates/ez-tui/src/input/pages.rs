@@ -1,68 +1,57 @@
-//! Keyboard paging for scrollable pages and the loader gallery.
+//! Moving by more than a line in dialogs, and through the questions of setup.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_motion::ALL;
 
 use crate::store::{AppState, Screen};
 
 /// Rows moved by one PageUp or PageDown press.
 const PAGE: usize = 10;
 
-/// Handles navigation keys of pages that scroll or pick a tile.
+/// Handles the keys that move in the open page, and says whether it was one of them.
 pub(super) fn handle_page_key(state: &mut AppState, key: KeyEvent) -> bool {
     match state.screen {
-        Screen::Keys | Screen::Usage | Screen::Doctor => scroll_page(state, key.code),
-        Screen::Loaders => handle_loader_key(state, key.code),
-        Screen::Onboarding
-        | Screen::Home
-        | Screen::Session
-        | Screen::Palette
-        | Screen::Models
-        | Screen::Login
-        | Screen::Sessions
-        | Screen::Rewind
-        | Screen::Diff
-        | Screen::Context
-        | Screen::Settings
-        | Screen::Quit
-        | Screen::ExitRecap => false,
+        Screen::Usage => {
+            let moved = line_moved(state.page_scroll, key.code);
+            state.page_scroll = moved.unwrap_or(state.page_scroll);
+            moved.is_some()
+        }
+        Screen::Help | Screen::Models | Screen::Sessions | Screen::Rewind | Screen::Settings => {
+            let moved = page_moved(state.selected, key.code);
+            state.selected = moved.unwrap_or(state.selected);
+            state.pick_moved |= moved.is_some();
+            moved.is_some()
+        }
+        Screen::Onboarding => handle_setup_key(state, key.code),
+        Screen::Home | Screen::Session | Screen::Diff | Screen::Quit | Screen::ExitRecap => false,
     }
 }
 
-fn scroll_page(state: &mut AppState, code: KeyCode) -> bool {
+fn line_moved(at: usize, code: KeyCode) -> Option<usize> {
     match code {
-        KeyCode::Up => state.page_scroll = state.page_scroll.saturating_sub(1),
-        KeyCode::Down => state.page_scroll = state.page_scroll.saturating_add(1),
-        KeyCode::PageUp => state.page_scroll = state.page_scroll.saturating_sub(PAGE),
-        KeyCode::PageDown => state.page_scroll = state.page_scroll.saturating_add(PAGE),
-        KeyCode::Home => state.page_scroll = 0,
-        KeyCode::End => state.page_scroll = usize::MAX,
+        KeyCode::Up => Some(at.saturating_sub(1)),
+        KeyCode::Down => Some(at.saturating_add(1)),
+        _ => page_moved(at, code),
+    }
+}
+
+/// Where a key leads from a row. Drawing keeps it inside the list.
+fn page_moved(at: usize, code: KeyCode) -> Option<usize> {
+    match code {
+        KeyCode::PageUp => Some(at.saturating_sub(PAGE)),
+        KeyCode::PageDown => Some(at.saturating_add(PAGE)),
+        KeyCode::Home => Some(0),
+        KeyCode::End => Some(usize::MAX),
+        _ => None,
+    }
+}
+
+fn handle_setup_key(state: &mut AppState, code: KeyCode) -> bool {
+    match code {
+        KeyCode::Up => state.setup_row = state.setup_row.before(),
+        KeyCode::Down => state.setup_row = state.setup_row.after(),
+        KeyCode::Left => state.turn_setup(false),
+        KeyCode::Right => state.turn_setup(true),
         _ => return false,
     }
     true
-}
-
-fn handle_loader_key(state: &mut AppState, code: KeyCode) -> bool {
-    let count = ALL.len();
-    if count == 0 {
-        return false;
-    }
-    let current = state.selected.min(count - 1);
-    let cols = loaders_cols(state.viewport_width);
-    let next = match code {
-        KeyCode::Left => current.saturating_sub(1),
-        KeyCode::Right => (current + 1).min(count - 1),
-        KeyCode::Up => current.saturating_sub(cols),
-        KeyCode::Down => (current + cols).min(count - 1),
-        KeyCode::Home => 0,
-        KeyCode::End => count - 1,
-        _ => return false,
-    };
-    state.selected = next;
-    true
-}
-
-/// How many loader tiles fit across a gallery of this width.
-pub(crate) fn loaders_cols(width: u16) -> usize {
-    (usize::from(width.saturating_sub(2)) / 34).max(1)
 }

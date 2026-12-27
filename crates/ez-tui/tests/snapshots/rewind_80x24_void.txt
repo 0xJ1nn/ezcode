@@ -1,24 +1,24 @@
   ›ez   checkout                                                                
+    · add billing webhooks ×    +                                               
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                  
+                                                                                
  ╭─ rewind ─────────────────────────────────────────────────────── esc close ─╮ 
  │                                                                            │ 
- │ turns                                                                      │ 
- │   3  run it                                                                │ 
- │   2  add a replay test                                                     │ 
- │ › 1  add billing webhooks                                                  │ 
- │   0  before the first message                                              │ 
+ │  3   run it                                                  you are here  │ 
+ │  2   add a replay test                                                     │ 
+ │› 1   add billing webhooks                                                  │ 
+ │        billing/webhooks.ts  +18 −4 undone                                  │ 
+ │        billing/invoices.ts  stays, changed outside ez                      │ 
+ │        tests/replay.test.ts  removed                                       │ 
+ │        2 turns are hidden and kept in history                              │ 
+ │        files git ignores and files outside the project stay                │ 
+ │  0   before the first message                                              │ 
  │                                                                            │ 
- │                                                                            │ 
- │ back to turn 1                                                             │ 
- │                                                                            │ 
- │ files go back                                                              │ 
- │   billing/webhooks.ts                      +18 −4 undone                   │ 
- │   and 2 more                                                               │ 
- │                                                                            │ 
- │ chat goes back                                                             │ 
- │   2 turns hidden, kept in history                                          │ 
- │                                                                            │ 
- │ stays                                                                      │ 
- │   files git ignores, anything outside ~/checkout                           │ 
- │  ⏎ rewind to turn 1     esc  cancel                                        │ 
+ │  ⏎ go back to this turn   ↑↓ move                                          │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
+                                                                                
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ez › ▌ask for anything                                                       │
+│                                                                              │
+╰─ Build · scripted · fake ────────────────────────────────────────────────────╯
                                                             / commands   ? help 

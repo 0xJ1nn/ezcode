@@ -1,24 +1,24 @@
- ›ez setup                                                  ✓ Look  ✓ Provider  ✓ Model  ✓ Permissions  ● Ready  5 of 5 
+ ›ez setup                                                                                                              
                                                                                                                         
                                                                                                                         
                                                                                                                         
                                                                                                                         
                                                                                                                         
-     Ready                                                                                                              
+     Welcome to ez                                                                                                      
+     All of it can change later in Settings.                                                                            
                                                                                                                         
-     Everything here can be changed later in Settings.                                                                  
-                                                                                                         =+++###++      
-     ✓ look          ez dark                                                        +***#####+=          #%#%###*++=    
-     ✓ provider      OpenCode Go  connected                                  +***%%%%%%%%%%%%%##**-      ####+------    
-     ✓ model         DeepSeek V4.1 Flash  1M context                     =@@@@@@@@@@@%%%%%%%%%%%%%%%*+   ####+------    
-     ✓ permissions   Build  asks to leave the sandbox                    ++*#@@@@@@@@@@@@@@%%%%%%%%%%%#=:++**+-----:    
-                                                                         +++++*#%@@@@@@@@@@@@@@%***+-----   =--:        
+     look                                                                                                =+++###++      
+   ›  ez dark   ez light   ez mono   16 colours                                     +***#####+=          #%#%###*++=    
+                                                                             +***%%%%%%%%%%%%%##**-      ####+------    
+     model                                                               =@@@@@@@@@@@%%%%%%%%%%%%%%%*+   ####+------    
+      ○ pick one, or add a key                                           ++*#@@@@@@@@@@@@@@%%%%%%%%%%%#=:++**+-----:    
+      ready on this computer: OpenCode Go, OpenDesign Cloud, Ollama      +++++*#%@@@@@@@@@@@@@@%***+-----   =--:        
                                                                          =++++++++#%@@@@@%**+------------               
-     Try  "explain this repo"  or  / for commands                        -+++++++++++*=------------------               
-                                                                         -=+++++++++++------------------:               
-                                                                         -===+++++++++------------------:               
+     what it may do without asking                                       -+++++++++++*=------------------               
+      Ask   Build   Auto                                                 -=+++++++++++------------------:               
+      edits freely, asks to leave the sandbox                            -===+++++++++------------------:               
                                                                          -=====+++++++------------------                
-                                                                         -========+++=------------------                
+      Start                                                              -========+++=------------------                
                                                                          -============------------------                
                                                                          :-===========------------------                
                                                                             :-========----------------::                
@@ -31,6 +31,6 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-      ⏎ open ez    esc  back                                                                                            
                                                                                                                         
-  ↑↓  choose   ⏎  open ez   esc  back                                                                            ? help 
+                                                                                                                        
+  ↑↓  move   ←→  change   ⏎  next                                                                                ? help 

@@ -1,34 +1,21 @@
 //! Connecting a provider: the list, the form, and its refusals.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyCode;
 use ez_core::{Config, Setting};
-use ez_protocol::ModelId;
-use ez_tui::input::handle_key;
 use ez_tui::store::connect::ConnectField;
 use ez_tui::store::{AppState, Screen, UiAction};
+use providers::{fresh, open_form, press, takes_the_key, write};
 
 mod frame;
 mod providers;
 mod shots;
 
-fn fresh(screen: Screen) -> AppState {
-    let none = ModelId {
-        provider: String::new(),
-        id: String::new(),
-    };
-    let mut state = AppState::new(screen, "~/checkout", none);
-    state.view.id = "s-1".to_owned();
+/// The form for another server, open at its name.
+fn new_server() -> AppState {
+    let mut state = fresh(Screen::Session);
+    open_form(&mut state, "another server");
+    state.pending_actions.clear();
     state
-}
-
-fn press(state: &mut AppState, code: KeyCode) {
-    handle_key(state, KeyEvent::from(code));
-}
-
-fn write(state: &mut AppState, text: &str) {
-    for ch in text.chars() {
-        press(state, KeyCode::Char(ch));
-    }
 }
 
 fn text(state: &mut AppState, width: u16, height: u16) -> String {
@@ -44,43 +31,35 @@ fn no_key_in_frame(state: &mut AppState, key: &str) {
 }
 
 #[test]
-fn the_login_list_is_alphabetical_searchable_and_says_which_keys_exist() {
-    let mut state = fresh(Screen::Login);
-    state.doctor_rows = vec![(
-        "models".to_owned(),
-        "anthropic".to_owned(),
-        "pass",
-        "configured".to_owned(),
-    )];
-    let names: Vec<String> = state.providers().into_iter().map(|(name, _)| name).collect();
-    assert!(names.windows(2).all(|pair| pair[0] <= pair[1]), "alphabetical");
-    let screen = text(&mut state, 120, 40);
-    let another = screen.find("another server…").unwrap_or(usize::MAX);
-    let listed = screen.find("anthropic").unwrap_or(0);
-    assert!(another < listed, "{screen}");
-    assert!(screen.contains("key saved"), "{screen}");
-    shots::snapshot_screen("connect_list", &mut state, 120, 40);
-    shots::snapshot_screen("connect_list", &mut state, 80, 24);
+fn every_provider_is_in_the_list_and_found_by_typing() {
+    let mut state = fresh(Screen::Session);
+    state.open_models();
+    state.checked(vec![providers::ready("anthropic", "configured")]);
+    let screen = text(&mut state, 120, 60);
+    assert!(
+        screen.contains("1 connected") && screen.contains("✓ Anthropic"),
+        "{screen}"
+    );
+    let offered = screen.matches("○ ").count() + screen.matches("✓ ").count();
+    // One row each, one more for another server, and one for the key of the connected provider.
+    assert_eq!(offered, state.providers().len() + 2, "{screen}");
 
-    write(&mut state, "lmst");
+    write(&mut state, "lm st");
     let screen = text(&mut state, 120, 40);
-    assert!(screen.contains("lm studio"), "{screen}");
-    assert!(!screen.contains("anthropic"), "{screen}");
-    assert!(screen.contains("no key needed"), "{screen}");
-    assert!(screen.contains("Runs on this computer. No key is needed."), "{screen}");
-    assert!(screen.contains("http://localhost:1234/v1"), "{screen}");
-
-    state.query.clear();
-    write(&mut state, "bedrock");
-    let screen = text(&mut state, 120, 40);
-    assert!(screen.contains("No address known"), "{screen}");
-    assert!(screen.contains("system's keychain"), "{screen}");
+    assert!(
+        screen.contains("LM Studio") && screen.contains("not running"),
+        "{screen}"
+    );
+    assert!(!screen.contains("Anthropic"), "{screen}");
+    press(&mut state, KeyCode::Enter);
+    assert!(state.connect.is_none(), "a runner on this computer takes no key");
+    let said = state.toast.as_ref().map(|toast| toast.0.as_str());
+    assert_eq!(said, Some("LM Studio is not running"));
 }
 
 #[test]
 fn another_server_asks_name_address_and_key_and_saves_both() {
-    let mut state = fresh(Screen::Login);
-    press(&mut state, KeyCode::Enter);
+    let mut state = new_server();
     assert_eq!(state.connect.as_ref().map(|form| form.field), Some(ConnectField::Name));
     write(&mut state, "lab-1");
     press(&mut state, KeyCode::Enter);
@@ -99,6 +78,10 @@ fn another_server_asks_name_address_and_key_and_saves_both() {
     shots::snapshot_screen("connect_key", &mut state, 80, 24);
     no_key_in_frame(&mut state, "sk-live-9");
     press(&mut state, KeyCode::Enter);
+    takes_the_key(&mut state);
+    state
+        .pending_actions
+        .retain(|action| !matches!(action, UiAction::CheckKey { .. }));
     let base_url = "https://models.example/v1".to_owned();
     let expected = [
         UiAction::Save(vec![Setting::ProviderBaseUrl {
@@ -126,8 +109,7 @@ fn another_server_asks_name_address_and_key_and_saves_both() {
 
 #[test]
 fn another_server_can_be_left_with_an_empty_key() {
-    let mut state = fresh(Screen::Login);
-    press(&mut state, KeyCode::Enter);
+    let mut state = new_server();
     write(&mut state, "local-1");
     press(&mut state, KeyCode::Enter);
     write(&mut state, "http://127.0.0.1:8080/v1");
@@ -144,18 +126,17 @@ fn another_server_can_be_left_with_an_empty_key() {
 
 #[test]
 fn escape_goes_back_one_field_and_out_of_the_first() {
-    let mut state = fresh(Screen::Login);
-    press(&mut state, KeyCode::Enter);
+    let mut state = new_server();
     write(&mut state, "lab");
     press(&mut state, KeyCode::Esc);
-    assert!(state.connect.is_none());
+    assert!(state.connect.is_none() && state.screen == Screen::Models);
     press(&mut state, KeyCode::Enter);
     write(&mut state, "lab-1");
     press(&mut state, KeyCode::Enter);
     write(&mut state, "https://models.example/v1");
     press(&mut state, KeyCode::Enter);
     write(&mut state, "sk-key");
-    assert!(text(&mut state, 120, 40).contains("esc  back"));
+    assert!(text(&mut state, 120, 40).contains("esc back"));
     press(&mut state, KeyCode::Esc);
     assert_eq!(
         state.connect.as_ref().map(|form| form.field),
@@ -168,8 +149,7 @@ fn escape_goes_back_one_field_and_out_of_the_first() {
 
 #[test]
 fn a_bad_name_is_refused_with_a_reason() {
-    let mut state = fresh(Screen::Login);
-    press(&mut state, KeyCode::Enter);
+    let mut state = new_server();
     write(&mut state, "bad name");
     press(&mut state, KeyCode::Enter);
     let screen = text(&mut state, 120, 40);
@@ -210,8 +190,7 @@ fn a_bad_name_is_refused_with_a_reason() {
 
 #[test]
 fn a_bad_address_is_refused_with_a_reason() {
-    let mut state = fresh(Screen::Login);
-    press(&mut state, KeyCode::Enter);
+    let mut state = new_server();
     write(&mut state, "lab-1");
     press(&mut state, KeyCode::Enter);
     write(&mut state, "ftp://models.example/v1");
@@ -226,8 +205,7 @@ fn a_bad_address_is_refused_with_a_reason() {
 
 #[test]
 fn plain_http_to_a_public_host_is_refused() {
-    let mut state = fresh(Screen::Login);
-    press(&mut state, KeyCode::Enter);
+    let mut state = new_server();
     write(&mut state, "lab-1");
     press(&mut state, KeyCode::Enter);
     write(&mut state, "http://models.example/v1");
@@ -253,21 +231,22 @@ fn plain_http_to_a_public_host_is_refused() {
 
 #[test]
 fn a_listed_provider_with_a_key_keeps_the_key_out_of_every_frame() {
-    let mut state = fresh(Screen::Login);
-    write(&mut state, "anthropic");
-    press(&mut state, KeyCode::Enter);
-    assert!(state.connect.is_some());
+    let mut state = fresh(Screen::Session);
+    open_form(&mut state, "anthropic");
+    state.pending_actions.clear();
     assert_eq!(state.connect.as_ref().map(|form| form.field), Some(ConnectField::Key));
     write(&mut state, "sk-live-key");
     no_key_in_frame(&mut state, "sk-live-key");
     assert!(text(&mut state, 120, 40).contains(&"•".repeat(11)));
     press(&mut state, KeyCode::Enter);
+    no_key_in_frame(&mut state, "sk-live-key");
+    takes_the_key(&mut state);
     assert_eq!(
-        state.pending_actions,
-        [UiAction::SaveKey {
+        state.pending_actions.last(),
+        Some(&UiAction::SaveKey {
             provider: "anthropic".to_owned(),
             key: "sk-live-key".to_owned(),
-        }]
+        })
     );
     no_key_in_frame(&mut state, "sk-live-key");
 }
@@ -276,7 +255,7 @@ fn a_listed_provider_with_a_key_keeps_the_key_out_of_every_frame() {
 fn a_missing_key_opens_its_form_and_an_unknown_address_opens_address_first() {
     let mut state = fresh(Screen::Session);
     state.needs_key("s-1".to_owned(), "anthropic", "No API key".to_owned());
-    assert_eq!(state.screen, Screen::Login);
+    assert_eq!(state.screen, Screen::Models);
     assert_eq!(state.connect.as_ref().map(|form| form.field), Some(ConnectField::Key));
     assert!(state.connect.is_some() && state.key_awaited);
 
@@ -292,6 +271,7 @@ fn a_missing_key_opens_its_form_and_an_unknown_address_opens_address_first() {
     press(&mut state, KeyCode::Enter);
     write(&mut state, "sk-key");
     press(&mut state, KeyCode::Enter);
+    takes_the_key(&mut state);
     assert_eq!(state.screen, Screen::Session);
     assert!(state.pending_actions.iter().any(|action| matches!(
         action,
@@ -309,9 +289,14 @@ fn a_missing_key_opens_its_form_and_an_unknown_address_opens_address_first() {
 
 #[test]
 fn a_longer_list_of_providers_leaves_the_picked_one_picked() {
-    let mut state = fresh(Screen::Login);
-    let place = state.providers().iter().position(|(name, _)| name == "mistral");
-    state.selected = place.unwrap_or_default() + 1;
+    let mut state = fresh(Screen::Session);
+    state.open_models();
+    while !text(&mut state, 120, 60).contains("› ○ Mistral") {
+        let before = state.selected;
+        press(&mut state, KeyCode::Down);
+        let _ = text(&mut state, 120, 60);
+        assert_ne!(state.selected, before, "Mistral is in the list");
+    }
     let mut longer = state.catalog.clone();
     longer.merge(vec![providers::entry("acme", "m")]);
     state.take_catalog(longer);

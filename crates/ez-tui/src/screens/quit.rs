@@ -3,8 +3,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{clip, put_right, put_str, select_row};
-use crate::screens::dialogs::center_dialog;
+use crate::kit::{Depth, Pane, clip, dim_backdrop, fill, put_right, put_str, select_row};
 use crate::screens::session::draw_behind;
 use crate::store::{AppState, Leaving, SessionView};
 use crate::styles::tabs::mark;
@@ -104,4 +103,21 @@ const fn words_of(choice: Leaving, running: usize) -> (&'static str, &'static st
         (Leaving::Stay, 0) => ("stay in ez", "ez stays open"),
         (Leaving::Stay, _) => ("stay in ez", "nothing stops, ez stays open"),
     }
+}
+
+/// Draws the frame in the middle of the window and returns the room inside it.
+fn center_dialog(buf: &mut Buffer, area: Rect, (w, h): (u16, u16), (title, hue): (&str, Hue), pal: Palette) -> Rect {
+    dim_backdrop(buf, pal);
+    let dw = w.min(area.width.saturating_sub(2)).max(16);
+    let dh = h.min(area.height.saturating_sub(2)).max(6);
+    let x = area.x + area.width.saturating_sub(dw) / 2;
+    let y = area.y + area.height.saturating_sub(dh) / 2;
+    if x < area.x + 2 {
+        // The edges of the session would stand right against those of the dialog.
+        fill(buf, Rect::new(area.x, y, area.width, dh), pal.canvas());
+    }
+    Pane::new(hue, &[(title, pal.ink_bold())])
+        .right(&[("esc", pal.ink_bold()), (" close", pal.dim())])
+        .depth(Depth::Raised)
+        .draw(buf, Rect::new(x, y, dw, dh), pal)
 }

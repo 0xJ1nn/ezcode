@@ -2,6 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_protocol::{Event, MemberState, ModelId};
+use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_paste};
 use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 
@@ -67,7 +68,7 @@ fn tab_keys_cycle_wrap_and_close_the_current_tab() {
     assert_eq!(state.view.title, "c");
     assert_eq!(state.pending_actions.last(), Some(&UiAction::Close("b".to_owned())));
 
-    state.screen = Screen::Palette;
+    state.screen = Screen::Help;
     state.query = "tab".to_owned();
     let palette = text(&mut state, 120, 40);
     for needle in [
@@ -258,9 +259,7 @@ fn typing_reaches_the_prompt_once_the_queue_is_empty() {
 fn escape_on_a_key_forgets_what_was_typed() {
     let mut state = session();
     let form = |state: &mut AppState| {
-        state.open_screen(Screen::Login);
-        state.query = "anthropic".to_owned();
-        state.selected = 1;
+        state.run_command(CommandId::Login);
         press(state, KeyCode::Enter);
         assert!(state.connect.is_some());
         state.key_awaited = true;
@@ -269,11 +268,11 @@ fn escape_on_a_key_forgets_what_was_typed() {
     press(&mut state, KeyCode::Char('d'));
     press(&mut state, KeyCode::Esc);
     assert!(state.login_input.is_empty() && state.connect.is_none() && !state.key_awaited);
-    assert_eq!(state.screen, Screen::Login);
+    assert_eq!(state.screen, Screen::Models);
 
     form(&mut state);
     press(&mut state, KeyCode::Char('d'));
-    state.open_screen(Screen::Keys);
-    assert_eq!(state.screen, Screen::Keys);
+    state.open_screen(Screen::Help);
+    assert_eq!(state.screen, Screen::Help);
     assert!(state.login_input.is_empty() && state.connect.is_none() && !state.key_awaited);
 }

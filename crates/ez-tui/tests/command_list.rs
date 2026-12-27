@@ -86,8 +86,8 @@ fn every_slash_command_appears_in_the_list_and_help_and_runs() {
         assert_eq!(list_state.last_command, Some(spec.id), "running {}", spec.slash);
         assert!(list_state.view.input.is_empty());
 
-        let mut help_state = new_state(Screen::Keys);
-        let help = render_text(&mut help_state, 120, 40);
+        let mut help_state = new_state(Screen::Help);
+        let help = render_text(&mut help_state, 120, 100);
         let name = if spec.slash.is_empty() { spec.label } else { spec.slash };
         assert!(help.contains(name), "help missing {name}: {help}");
         assert!(
@@ -99,7 +99,7 @@ fn every_slash_command_appears_in_the_list_and_help_and_runs() {
 
 #[test]
 fn shift_tab_is_shown_only_beside_cycle_mode() {
-    let mut state = new_state(Screen::Palette);
+    let mut state = new_state(Screen::Help);
     let text = render_text(&mut state, 120, 40);
     let shown: Vec<&str> = text.lines().filter(|line| line.contains("shift+tab")).collect();
     assert!(matches!(shown[..], [line] if line.contains("cycle mode")), "{text}");
@@ -107,9 +107,8 @@ fn shift_tab_is_shown_only_beside_cycle_mode() {
 
 #[test]
 fn help_describes_ctrl_c_accurately() {
-    let mut state = new_state(Screen::Keys);
-    state.tab = 1;
-    let text = render_text(&mut state, 120, 40);
+    let mut state = new_state(Screen::Help);
+    let text = render_text(&mut state, 120, 100);
     assert!(text.contains("clear, stop, or twice to leave"), "{text}");
     assert!(!text.contains("clear, then stop, then quit"), "{text}");
 }
@@ -192,40 +191,33 @@ fn clicking_a_command_row_runs_it() {
 }
 
 #[test]
-fn help_opens_from_question_mark_and_the_bar_and_tabs_switch() {
+fn help_opens_from_question_mark_and_the_bar_and_has_commands_and_keys() {
     let mut state = new_state(Screen::Session);
     press(&mut state, KeyCode::Char('?'));
-    assert_eq!(state.screen, Screen::Keys);
-    let commands = render_text(&mut state, 120, 40);
-    assert!(commands.contains("Commands"));
-    assert!(commands.contains("Shortcuts"));
-    assert!(commands.contains("search commands"));
-    assert!(commands.contains("/rewind"));
-    press(&mut state, KeyCode::Tab);
-    assert_eq!(state.tab % 2, 1);
-    let shortcuts = render_text(&mut state, 120, 40);
-    assert!(shortcuts.contains("send"));
-    assert!(shortcuts.contains("new line"));
-    assert!(shortcuts.contains("earlier prompts"));
-    assert!(shortcuts.contains("complete"));
-    assert!(shortcuts.contains("stop"));
-    assert!(shortcuts.contains("next mode: Ask, Build"));
-    assert!(shortcuts.contains("esc esc"));
-    assert!(shortcuts.contains("shell command"));
-    click(&mut state, "help:tab:0");
-    assert_eq!(state.tab % 2, 0);
+    assert_eq!(state.screen, Screen::Help);
+    let help = render_text(&mut state, 120, 100);
+    for needle in [
+        "/rewind",
+        "send",
+        "new line",
+        "earlier prompts",
+        "complete",
+        "stop",
+        "go to the next mode",
+        "esc esc",
+        "shell command",
+    ] {
+        assert!(help.contains(needle), "missing {needle}: {help}");
+    }
     type_text(&mut state, "xyzzy");
     let empty = render_text(&mut state, 120, 40);
-    assert!(empty.contains("No command matches “xyzzy”."));
-    press(&mut state, KeyCode::Backspace);
-    press(&mut state, KeyCode::Backspace);
-    press(&mut state, KeyCode::Backspace);
-    press(&mut state, KeyCode::Backspace);
-    press(&mut state, KeyCode::Backspace);
-    let mut bar_state = new_state(Screen::Session);
-    render_text(&mut bar_state, 120, 40);
-    click(&mut bar_state, "key:keys");
-    assert_eq!(bar_state.screen, Screen::Keys);
+    assert!(empty.contains("Nothing fits."), "{empty}");
+    for target in ["key:keys", "key:palette"] {
+        let mut state = new_state(Screen::Session);
+        render_text(&mut state, 120, 40);
+        click(&mut state, target);
+        assert_eq!(state.screen, Screen::Help, "{target}");
+    }
 }
 
 fn snapshot(name: &str, state: &mut AppState, w: u16, h: u16) {
@@ -246,12 +238,8 @@ fn command_list_and_help_snapshots() {
         let mut list_state = new_state(Screen::Session);
         type_text(&mut list_state, "/");
         snapshot(&format!("command_list_{suffix}_void"), &mut list_state, w, h);
-        let mut help_commands = new_state(Screen::Keys);
-        help_commands.tab = 0;
-        snapshot(&format!("help_commands_{suffix}_void"), &mut help_commands, w, h);
-        let mut help_shortcuts = new_state(Screen::Keys);
-        help_shortcuts.tab = 1;
-        snapshot(&format!("help_shortcuts_{suffix}_void"), &mut help_shortcuts, w, h);
+        let mut help = new_state(Screen::Help);
+        snapshot(&format!("help_{suffix}_void"), &mut help, w, h);
     }
 }
 

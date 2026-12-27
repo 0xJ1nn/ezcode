@@ -106,13 +106,11 @@ fn home_clips_a_long_place_line_with_an_ellipsis() {
 
 #[test]
 fn help_command_descriptions_end_with_an_ellipsis_when_cut() {
-    let mut state = AppState::new(Screen::Keys, "~/checkout", model());
-    state.screen = Screen::Keys;
-    state.tab = 0;
+    let mut state = AppState::new(Screen::Help, "~/checkout", model());
     let rows = frame::rows(&mut state, 60, 30);
     let row = rows
         .iter()
-        .find(|row| row.contains("undo files"))
+        .find(|row| row.contains("rewind to a turn"))
         .cloned()
         .unwrap_or_default();
     assert!(row.contains('…'), "{row}");
@@ -123,25 +121,21 @@ fn settings_style_notes_end_with_an_ellipsis_when_cut() {
     let mut state = AppState::new(Screen::Settings, "~/checkout", model());
     state.styles.thinking = ThinkingStyle::Fading;
     state.selected = PREFERENCES.len() + 4;
-    let rows = frame::rows(&mut state, 60, 30);
+    let rows = frame::rows(&mut state, 90, 30);
     let row = rows
         .iter()
-        .find(|row| row.contains("Only the last three"))
+        .find(|row| row.contains("Only the last"))
         .cloned()
         .unwrap_or_default();
     assert!(row.contains('…'), "{row}");
 }
 
 #[test]
-fn doctor_paths_end_with_an_ellipsis_when_cut() {
-    let mut state = AppState::new(Screen::Doctor, "~/checkout", model());
-    state.screen = Screen::Doctor;
-    state.doctor_rows = vec![(
-        "setup".to_owned(),
-        "config".to_owned(),
-        "pass",
-        "/srv/config/ezcode/a-long-config-name.jsonc".to_owned(),
-    )];
+fn checked_paths_end_with_an_ellipsis_when_cut() {
+    let mut state = AppState::new(Screen::Session, "~/checkout", model());
+    let path = "/srv/config/ezcode/a-long-config-name.jsonc".to_owned();
+    state.doctor_rows = vec![("setup".to_owned(), "config".to_owned(), "pass", path)];
+    state.run_command(CommandId::Doctor);
     let rows = frame::rows(&mut state, 60, 24);
     let row = rows
         .iter()
@@ -175,10 +169,12 @@ fn entry(n: usize) -> ModelEntry {
 
 #[test]
 fn a_long_model_count_is_whole_at_60_columns() {
-    let mut state = AppState::new(Screen::Onboarding, "~/checkout", model());
+    let mut state = AppState::new(Screen::Session, "~/checkout", model());
     state.catalog.merge((0..10_000).map(entry).collect());
-    state.pick.provider = Some(entry(0).provider);
-    state.tab = 2;
+    state.open_models();
+    for ch in "acme".chars() {
+        handle_key(&mut state, KeyEvent::from(KeyCode::Char(ch)));
+    }
     let rows = frame::rows(&mut state, 60, 30).join("\n");
     assert!(rows.contains("10000 models"), "{rows}");
 }
@@ -214,9 +210,7 @@ fn a_long_notice_wraps_so_its_reason_is_readable() {
 
 #[test]
 fn help_says_tab_completes_a_command_or_a_file_name() {
-    let mut state = AppState::new(Screen::Keys, "~/checkout", model());
-    state.screen = Screen::Keys;
-    state.tab = 1;
-    let screen = frame::rows(&mut state, 120, 40).join("\n");
+    let mut state = AppState::new(Screen::Help, "~/checkout", model());
+    let screen = frame::rows(&mut state, 120, 100).join("\n");
     assert!(screen.contains("complete a command or a file name"), "{screen}");
 }

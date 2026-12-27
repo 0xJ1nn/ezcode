@@ -33,7 +33,7 @@ use ez_models::ModelEntry;
 use ez_protocol::{Event, ModelId};
 use ez_tui::app::TuiEnd;
 use ez_tui::store::HomeScene;
-use ez_tui::store::setup::Step;
+use ez_tui::store::SetupRow;
 use ez_tui::{AppState, Screen, SessionAction, UiAction, run_tui_with_bridge};
 
 use crate::args::{CliAction, CliArgs, ServerAction, apply_overrides, parse_args};
@@ -184,9 +184,9 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
     }
     let saved = cfg.clone();
     let (start, step) = if matches!(args.action, CliAction::Setup) {
-        (Screen::Onboarding, Step::Look)
+        (Screen::Onboarding, SetupRow::Look)
     } else if args.resume.is_some() {
-        (Screen::Session, Step::Look)
+        (Screen::Session, SetupRow::Look)
     } else {
         first_screen(&cfg, &ez_tools::Environment::current())
     };
@@ -237,7 +237,7 @@ fn resumed_model(resume: &headless::Resume) -> Option<ModelId> {
 struct Launch<'a> {
     start: Screen,
     /// Where setup starts, when that is what opens.
-    step: Step,
+    step: SetupRow,
     cfg: Config,
     saved: Config,
     cwd: &'a Path,

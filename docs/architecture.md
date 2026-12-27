@@ -26,7 +26,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-core` | 2 | Sessions, the turn loop, permissions, config loading, checkpoints for rewind, the event bus | built |
 | `ez-tools` | 2 | `read`, `edit`, `write`, `shell` in a pty, `search`, `web`, `git`; each tool is one module with its schema and tests | built |
 | `ez-motion` | 3 | Loaders and the scenes of Home as pure frame functions | built |
-| `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: sessions in tabs, panels, dialogs, mouse and keys | built |
+| `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: sessions in tabs, dialogs, mouse and keys | built |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | built |
 | `ez-bench` | 3 | The speed targets, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |
 | `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
@@ -52,8 +52,7 @@ ez-tui/src/
   prompt/       wrapping, folded pastes, the lists for / and @, the ways to send
   markdown/     parsing and drawing replies
   styles/       tabs, bar, tokens, tools and thinking, one file per style
-  screens/      one file per screen, dialog or panel
-  layout/       breakpoints, and which side panels show
+  screens/      one file per screen or dialog
   kit/          panes, light, gauges and graphs, buttons, diffs, text, scrollbars
   theme/        the ez dark, ez light, ez mono and 16-colour looks, and how light mixes into them
 ```

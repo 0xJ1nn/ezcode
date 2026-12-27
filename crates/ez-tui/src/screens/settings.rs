@@ -1,174 +1,102 @@
-//! Settings: every choice on one screen, applied as it is changed.
+//! Settings: every choice in one list, applied as it is changed, and below it whether the setup works.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Modifier;
 
-use crate::kit::{Pane, clip, put_str, select_row, wash};
+use crate::kit::{Segs, pad, wrap_text};
 use crate::preferences::PREFERENCES;
-use crate::prompt::wrap::cells;
-use crate::screens::header::{draw_header, draw_keys};
+use crate::screens::sheet::{Item, Sheet, draw_items};
 use crate::store::AppState;
-use crate::styles::{ELEMENTS, Element};
+use crate::styles::ELEMENTS;
 use crate::theme::{Hue, Palette};
 
-/// Where the values start, from the left edge of the pane.
-const VALUES: u16 = 21;
+/// Cells for the names, so the values stand under each other.
+const NAMES: usize = 18;
+/// Cells for the values.
+const VALUES: usize = 30;
 
-/// Renders the interactive Settings screen.
+/// The least room for a word about each setting.
+const NOTES_FROM: usize = 80;
+
+/// Draws the list over what is behind it.
 pub fn draw_settings(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    draw_header(buf, area, state, pal);
-    let keys = [
-        ("↑↓", "move", "key:move"),
-        ("tab", "change", "key:change"),
-        ("esc", "back", "key:back"),
-    ];
-    draw_keys(buf, area, &keys, state, pal);
-    state.selected = state.selected.min(PREFERENCES.len() + ELEMENTS.len() - 1);
-    let page = Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(2));
-    if page.width >= 120 {
-        let left = Rect {
-            width: page.width * 9 / 20,
-            ..page
-        };
-        draw_preferences(buf, left, state, pal);
-        let right = Rect::new(left.right(), page.y, page.width - left.width, page.height);
-        draw_styles(buf, right, state, pal);
-        return;
-    }
-    let above = Rect {
-        height: (PREFERENCES.len() as u16 + 2).min(page.height),
-        ..page
+    let sheet = Sheet {
+        title: "settings",
+        hue: Hue::Vio,
+        width: 100,
+        ask: None,
+        note: "~/.config/ezcode/config.jsonc",
+        keys: &[
+            ("⏎", "change", "key:change"),
+            ("r", "check again", "key:rerun"),
+            ("↑↓", "move", ""),
+        ],
     };
-    draw_preferences(buf, above, state, pal);
-    let below = Rect::new(page.x, above.bottom(), page.width, page.height - above.height);
-    draw_styles(buf, below, state, pal);
+    let room = usize::from(area.width.saturating_sub(8)).min(94);
+    let items = items(state, room, pal);
+    let list = sheet.open(buf, area, items.len(), state, pal);
+    draw_items(buf, list, &items, state, pal);
 }
 
-fn draw_preferences(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    let title = [("settings", pal.ink_bold())];
-    let inner = Pane::new(Hue::Vio, &title).draw(buf, area, pal);
-    let count = PREFERENCES.len() as u16;
-    let step = [3, 2].into_iter().find(|step| count * step < inner.height).unwrap_or(1);
-    let top = inner.y + u16::from(step > 1);
+fn head(title: &str, pal: Palette) -> Item {
+    Item::Head(vec![(title.to_owned(), pal.vio())], Segs::new())
+}
+
+fn items(state: &AppState, room: usize, pal: Palette) -> Vec<Item> {
+    let choice = |index: usize, name: &str, value: &str, note: &str| {
+        let mut left = vec![(pad(name, NAMES), pal.text()), (pad(value, VALUES), pal.acc_bold())];
+        if room >= NOTES_FROM {
+            left.push((note.to_owned(), pal.dim()));
+        }
+        Item::Row(left, Segs::new(), format!("setting:{index}"))
+    };
+    let mut items = vec![head("ez", pal)];
     for (index, preference) in PREFERENCES.iter().enumerate() {
-        let y = top + index as u16 * step;
-        if y >= inner.bottom() {
-            break;
-        }
-        let picked = index == state.selected;
-        if picked && step > 1 && pal.is_lit() {
-            let row = Rect::new(inner.x, y, inner.width, 2);
-            wash(buf, row, (Hue::Acc, 0.32), (Hue::Vio, 0.12), pal);
-        }
-        if picked && (step == 1 || !pal.is_lit()) {
-            select_row(buf, inner.x, y, inner.width, pal);
-        }
-        let name = if picked { pal.ink_bold() } else { pal.text() };
-        put_str(buf, inner.x + 1, y, VALUES - 2, preference.name, name);
-        let value = (preference.value)(state);
-        let room = inner.width.saturating_sub(VALUES + 1);
-        put_str(buf, inner.x + VALUES, y, room, value, pal.acc_bold());
-        if step > 1 {
-            let room = inner.width.saturating_sub(2);
-            let note = clip(preference.note, usize::from(room));
-            put_str(buf, inner.x + 1, y + 1, room, &note, pal.dim());
-        }
-        let row = Rect::new(inner.x, y, inner.width, step.min(2));
-        state.add_hit(row, format!("setting:{index}"));
+        items.push(choice(
+            index,
+            preference.name,
+            (preference.value)(state),
+            preference.note,
+        ));
     }
-}
-
-fn draw_styles(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    if area.height < 3 {
-        return;
-    }
-    let title = [("styles", pal.ink_bold()), (" how a session is drawn", pal.dim())];
-    let inner = Pane::new(Hue::Acc, &title).draw(buf, area, pal);
-    let airy = inner.height >= 24;
-    let mut y = inner.y + u16::from(airy);
+    items.extend([Item::Gap, head("how a session is drawn", pal)]);
     for (index, element) in ELEMENTS.iter().enumerate() {
-        if y >= inner.bottom() {
-            return;
-        }
-        y = draw_element_choice(buf, inner, y, (index, *element), state, pal) + 1 + u16::from(airy);
+        let options = element.options();
+        let (value, note) = options.get(element.chosen(&state.styles)).copied().unwrap_or_default();
+        items.push(choice(PREFERENCES.len() + index, element.name(), value, note));
     }
-    draw_written(
-        buf,
-        Rect::new(inner.x + 1, y, inner.width - 2, inner.bottom().saturating_sub(y)),
-        state,
-        pal,
-    );
-}
-
-/// What the choices look like in the config file.
-fn draw_written(buf: &mut Buffer, area: Rect, state: &AppState, pal: Palette) {
-    let Ok(serde_json::Value::Object(styles)) = serde_json::to_value(&state.styles) else {
-        return;
-    };
-    let height = styles.len() as u16 + 4;
-    if area.height < height {
-        return;
+    items.extend([Item::Gap, head("setup check", pal)]);
+    if state.doctor_rows.is_empty() {
+        items.push(Item::Text(vec![("Looking.".to_owned(), pal.dim())], Segs::new()));
     }
-    let title = [("in your config", pal.ink_bold())];
-    let right = [("~/.config/ezcode/config.jsonc", pal.dim())];
-    let place = Rect { height, ..area };
-    let inner = Pane::new(Hue::Cyan, &title).right(&right).draw(buf, place, pal);
-    let last = styles.len();
-    let lines = styles.iter().zip(1..).map(|((name, value), at)| {
-        let comma = if at == last { "" } else { "," };
-        format!("  \"{name}\": {value}{comma}")
-    });
-    let lines = std::iter::once("\"styles\": {".to_owned()).chain(lines);
-    for (line, y) in lines.chain(["}".to_owned()]).zip(inner.y..) {
-        let segs = crate::markdown::code_line(&line, 0, pal).split_off(1);
-        crate::kit::put_segs(buf, inner.x + 1, y, inner.width.saturating_sub(2), &segs);
-    }
-}
-
-/// Draws one element's styles as a row of choices and returns the last row used.
-fn draw_element_choice(
-    buf: &mut Buffer,
-    inner: Rect,
-    top: u16,
-    (index, element): (usize, &dyn Element),
-    state: &mut AppState,
-    pal: Palette,
-) -> u16 {
-    let selected = state.selected == PREFERENCES.len() + index;
-    let options = element.options();
-    let chosen = element.chosen(&state.styles);
-    let left = inner.x + 16;
-    let (mut x, mut y) = (left, top);
-    if selected {
-        select_row(buf, inner.x, y, inner.width, pal);
-    }
-    let name = if selected { pal.ink_bold() } else { pal.text() };
-    put_str(buf, inner.x + 1, y, 14, element.name(), name);
-    for (position, (label, _)) in options.iter().enumerate() {
-        let text = format!(" {label} ");
-        let width = cells(&text) as u16;
-        if x + width >= inner.right() && y + 1 < inner.bottom() {
-            x = left;
-            y += 1;
-        }
-        let style = if position == chosen {
-            pal.ink_rev().add_modifier(Modifier::BOLD)
-        } else {
-            pal.dim()
+    let keyless = state.doctor_rows.iter().filter(|check| check.2 == "info").count();
+    for (_, name, status, detail) in state.doctor_rows.iter().filter(|check| check.2 != "info") {
+        let (mark, style) = match *status {
+            "pass" => ("✓ ", pal.ok()),
+            "warn" => ("! ", pal.warn()),
+            _ => ("✗ ", pal.err()),
         };
-        put_str(buf, x, y, width, &text, style);
-        state.add_hit(Rect::new(x, y, width, 1), format!("style:{index}:{position}"));
-        x += width;
+        let words = if *status == "pass" { pal.dim() } else { style };
+        let mut lines = wrap_text(detail, room.saturating_sub(NAMES + 2).max(10)).into_iter();
+        let left = vec![
+            (mark.to_owned(), style),
+            (pad(name, NAMES), pal.text()),
+            (lines.next().unwrap_or_default(), words),
+        ];
+        items.push(Item::Row(left, Segs::new(), "key:rerun".to_owned()));
+        items.extend(lines.map(|line| Item::Under(vec![(pad("", NAMES + 2) + &line, words)])));
     }
-    if (selected || inner.height >= 24)
-        && y + 1 < inner.bottom()
-        && let Some((_, note)) = options.get(chosen)
-    {
-        y += 1;
-        let room = inner.right().saturating_sub(left + 1);
-        let note = clip(note, usize::from(room));
-        put_str(buf, left + 1, y, room, &note, pal.dim());
+    if keyless > 0 {
+        let left = vec![
+            ("· ".to_owned(), pal.line()),
+            (pad("providers", NAMES), pal.text()),
+            (format!("{keyless} without a key"), pal.dim()),
+        ];
+        items.push(Item::Row(
+            left,
+            vec![("/login".to_owned(), pal.cyan())],
+            "models:login".to_owned(),
+        ));
     }
-    y
+    items
 }

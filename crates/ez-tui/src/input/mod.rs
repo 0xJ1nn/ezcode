@@ -72,7 +72,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         return;
     }
     match key.code {
-        KeyCode::F(1) => state.run_command(CommandId::Keys),
+        KeyCode::F(1) => state.run_command(CommandId::Help),
         KeyCode::F(2) => state.run_command(CommandId::Models),
         KeyCode::BackTab => run_backtab(state),
         KeyCode::Esc => handle_escape(state),
@@ -86,17 +86,13 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::PageUp => state.view.scroll = state.view.scroll.saturating_add(8),
         KeyCode::PageDown => state.view.scroll = state.view.scroll.saturating_sub(8),
         _ if handle_screen_key(state, key) => {}
-        KeyCode::Tab => state.tab = state.tab.wrapping_add(1),
         KeyCode::Char('?') if state.view.input.is_empty() && !is_text_filter_screen(state) => {
-            state.run_command(CommandId::Keys);
+            state.run_command(CommandId::Help);
         }
         KeyCode::Backspace => {
             if is_text_filter_screen(state) {
                 state.query.pop();
                 pick_first_found(state);
-                if state.screen == Screen::Keys {
-                    state.page_scroll = 0;
-                }
             } else if prompt_screen(state.screen) {
                 state.backspace_input();
             }
@@ -213,12 +209,6 @@ fn handle_file_key(state: &mut AppState, key: KeyEvent) -> bool {
 }
 
 fn run_backtab(state: &mut AppState) {
-    if state.screen == Screen::Keys {
-        state.tab = (state.tab + 1) % 2;
-        state.query.clear();
-        state.page_scroll = 0;
-        return;
-    }
     if prompt_screen(state.screen) {
         state.run_command(CommandId::CycleMode);
     }
@@ -241,7 +231,7 @@ fn handle_up(state: &mut AppState) {
         }
     }
     state.selected = state.selected.saturating_sub(1);
-    state.pick.moved = true;
+    state.pick_moved = true;
     clamp_home_selection(state);
 }
 
@@ -256,7 +246,7 @@ fn handle_down(state: &mut AppState) {
         }
     }
     state.selected = state.selected.saturating_add(1);
-    state.pick.moved = true;
+    state.pick_moved = true;
     clamp_home_selection(state);
 }
 
@@ -271,10 +261,12 @@ pub(super) fn prompt_screen(screen: Screen) -> bool {
 }
 
 pub(super) fn handle_enter(state: &mut AppState, how: Send) {
-    if state.screen == Screen::Palette {
-        let filtered = crate::commands::filter_commands(&state.query);
-        if let Some(cmd) = filtered.get(state.selected) {
-            state.run_command(cmd.id);
+    if state.screen == Screen::Help {
+        let found = crate::commands::filter_commands(&state.query);
+        match found.get(state.selected) {
+            Some(command) => state.run_command(command.id),
+            // Below the commands stand keys, and one is not run from here.
+            None => state.go_back(),
         }
         return;
     }
