@@ -14,13 +14,12 @@
                 │  ○ DeepSeek                                                                          │         14:02  
   Each webhook n│  ○ Another server          any address that speaks the OpenAI format                 │                
                 │                                                                                      │                
-  ╭─ ● needs you│  every other provider  14                                                            │─────────────╮  
+  ╭─ ● needs you│  every other provider  13                                                            │─────────────╮  
   │ wants to run│  ○ Amazon Bedrock                                                                    │             │  
   │ in ~/checkou│  ○ Cerebras                                                                          │             │  
   │             │  ○ Cohere                                                                            │             │  
   │  y allow onc│  ○ DeepInfra                                                                         │             │  
-  ╰─────────────│  ○ Google Gemini                                                                     │─────────────╯  
-                │  ○ Groq                                                                              │                
+  ╰─────────────│  ○ Groq                                                                              │─────────────╯  
                 │  ○ LM Studio               not running                                               │                
                 │  ○ Mistral                                                                           │                
                 │  ○ Ollama                  not running                                               │                
@@ -33,8 +32,9 @@
                 │  change a key                                                                        │                
                 │  ✓ Anthropic               in use                                                    │                
                 │                                                                                      │                
-╭───────────────│  ⏎ use   tab next part   ↑↓ move                                                     │───────────────╮
-│ ez › ▌y then e╰──────────────────────────────────────────────────────────────────────────────────────╯               │
+                │  ⏎ use   tab next part   ↑↓ move                                                     │                
+╭───────────────╰──────────────────────────────────────────────────────────────────────────────────────╯───────────────╮
+│ ez › ▌y then enter to allow, or type to reply                                                                        │
 │                                                                                                                      │
 ╰─ Build · Claude Sonnet 5.5 · Anthropic ──────────────────────────────────────────────────────────────────────────────╯
                                                              ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 

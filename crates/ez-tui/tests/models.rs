@@ -264,3 +264,12 @@ fn a_long_list_scrolls_with_the_wheel_and_rows_take_two_clicks() {
     handle_mouse(&mut state, click);
     assert_eq!(state.view.model.id, "m196");
 }
+
+#[test]
+fn a_provider_stands_in_the_list_once_and_is_found_by_what_it_is_known_for() {
+    let mut state = in_use("deepseek-v4.1-flash");
+    state.open_models();
+    write(&mut state, "gemini");
+    let found = text(&mut state);
+    assert_eq!(found.matches("○ Google").count(), 1, "{found}");
+}

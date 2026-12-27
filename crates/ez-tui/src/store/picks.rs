@@ -273,12 +273,13 @@ impl AppState {
             near.push(PickRow::NewServer);
         }
         let mut others = self.offered();
-        others.retain(|name| !first.contains(&name.as_str()) && is_free(name));
+        // Google goes by two names, and stands in the list under the first.
+        others.retain(|name| name != "gemini" && !first.contains(&name.as_str()) && is_free(name));
         others.sort_by_key(|name| self.provider_title(name).to_lowercase());
         (near, others.into_iter().map(PickRow::Provider).collect())
     }
 
     fn is_provider_searched(&self, name: &str) -> bool {
-        self.is_searched(&format!("{} {name}", self.provider_title(name)))
+        self.is_searched(&format!("{} {name} {}", self.provider_title(name), known_for(name)))
     }
 }

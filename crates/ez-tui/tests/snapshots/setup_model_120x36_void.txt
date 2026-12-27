@@ -15,7 +15,7 @@
       ready on t│    Hy4                                                           1M    $0.83  $2.50  ┃-   =--:        
                 │    Beam Free                                                     1M            free  ┃-               
      what it may│    Qwen4 Max                                                     1M    $1.50  $4.50  ┃-               
-      Ask   Buil│    MiMo-V2.6-Pro                                                 1M    $0.44  $0.87  │:               
+      Ask   Buil│    MiMo-V2.6-Pro                                                 1M    $0.44  $0.87  ┃:               
       edits free│    SubQ Savant 1.5                                               4M    $0.10  $0.50  │:               
                 │                                                                                      │                
       Start     │  ✓ OpenDesign Cloud                                         context   in/out per 1M  │                

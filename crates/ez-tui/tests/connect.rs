@@ -41,8 +41,10 @@ fn every_provider_is_in_the_list_and_found_by_typing() {
         "{screen}"
     );
     let offered = screen.matches("○ ").count() + screen.matches("✓ ").count();
-    // One row each, one more for another server, and one for the key of the connected provider.
-    assert_eq!(offered, state.providers().len() + 2, "{screen}");
+    // One row each, one more for another server, and one for the key of the connected provider. Google has two names
+    // and one row.
+    assert!(state.providers().iter().any(|(name, _)| name == "gemini"));
+    assert_eq!(offered, state.providers().len() + 1, "{screen}");
 
     write(&mut state, "lm st");
     let screen = text(&mut state, 120, 40);
