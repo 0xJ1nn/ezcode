@@ -1,4 +1,4 @@
-//! The turn loop's own bounds: the step budget and the tools a model is offered.
+//! How long a turn goes on, and the tools a model is offered.
 
 use std::sync::Mutex;
 
@@ -83,21 +83,16 @@ impl Provider for NoTools {
 }
 
 #[tokio::test]
-async fn a_turn_stops_after_its_step_budget() {
+async fn a_turn_goes_on_until_the_model_has_finished() {
     let (mut session, tools) = session();
-    let provider = FakeProvider::new(vec![tool("read"); 300]);
+    let mut script = vec![tool("read"); 300];
+    script.push(text("done"));
+    let provider = FakeProvider::new(script);
     let end = session
         .run_turn("go", &provider, &tools, &AllowTrustedGate, CancellationToken::new())
         .await;
-    let message = match end {
-        TurnEnd::Failed(message) => message,
-        TurnEnd::Stopped => "stopped".to_owned(),
-        TurnEnd::Done(text) => format!("done: {text}"),
-    };
-    assert!(message.contains("250 model steps"), "{message}");
-    assert_eq!(provider.requests().len(), 250);
-    let ran = tools.ran.lock().map(|ran| ran.len()).unwrap_or_default();
-    assert_eq!(ran, 250);
+    assert_eq!(end, TurnEnd::Done("done".to_owned()));
+    assert_eq!(provider.requests().len(), 301);
 }
 
 #[tokio::test]
