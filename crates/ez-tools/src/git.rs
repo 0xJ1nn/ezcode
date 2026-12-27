@@ -16,8 +16,8 @@ use tokio::process::Command;
 const DEFAULT_LOG_LIMIT: usize = 20;
 /// Maximum number of commits returned by `log`.
 const MAX_LOG_LIMIT: usize = 100;
-/// The longest one git operation may run before it is stopped.
-const GIT_TIMEOUT: Duration = Duration::from_secs(120);
+/// The longest git may take to look at a repository. A commit has no limit, since it runs the project's hooks.
+const LOOK_LIMIT: Duration = Duration::from_secs(120);
 
 /// One structured git operation the model may request.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -217,7 +217,7 @@ async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Re
         .env("GIT_PAGER", "cat")
         .env("GIT_TERMINAL_PROMPT", "0")
         .kill_on_drop(true);
-    let output = run_command(&mut cmd, &ctx.cancel, GIT_TIMEOUT).await?;
+    let output = run_command(&mut cmd, &ctx.cancel, reads.then_some(LOOK_LIMIT)).await?;
     let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !stderr.is_empty() {
@@ -251,13 +251,21 @@ async fn read_all(pipe: Option<impl tokio::io::AsyncRead + Unpin>) -> std::io::R
     Ok(bytes)
 }
 
+/// Says that git took too long once `limit` has passed. Without a limit it never does.
+async fn out_of_time(limit: Option<Duration>) -> String {
+    let Some(limit) = limit else {
+        return std::future::pending().await;
+    };
+    tokio::time::sleep(limit).await;
+    format!("git took longer than {} seconds and was stopped", limit.as_secs())
+}
+
 /// Runs git in a process group of its own and ends the group when the call does.
 async fn run_command(
     cmd: &mut Command,
     cancel: &tokio_util::sync::CancellationToken,
-    limit: Duration,
+    limit: Option<Duration>,
 ) -> Result<std::process::Output, String> {
-    let took_too_long = || format!("git took longer than {} seconds and was stopped", limit.as_secs());
     #[cfg(unix)]
     {
         use crate::process_group::{Group, KILL_GRACE, exited, terminate};
@@ -289,10 +297,10 @@ async fn run_command(
                 group.signal(Signal::KILL);
                 Err("the call was cancelled".to_owned())
             }
-            () = tokio::time::sleep(limit) => {
+            message = out_of_time(limit) => {
                 terminate(&group, &mut exited(leader)).await;
                 group.signal(Signal::KILL);
-                Err(took_too_long())
+                Err(message)
             }
             read = output => read.map_err(|error| format!("cannot run git: {error}")),
         };
@@ -317,9 +325,9 @@ async fn run_command(
                 crate::win_tree::kill_tree(pid).await;
                 Err("the call was cancelled".to_owned())
             }
-            () = tokio::time::sleep(limit) => {
+            message = out_of_time(limit) => {
                 crate::win_tree::kill_tree(pid).await;
-                Err(took_too_long())
+                Err(message)
             }
             result = child.wait_with_output() => result
                 .map_err(|error| format!("cannot run git: {error}")),
@@ -330,7 +338,7 @@ async fn run_command(
         let output = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err("the call was cancelled".to_owned()),
-            () = tokio::time::sleep(limit) => return Err(took_too_long()),
+            message = out_of_time(limit) => return Err(message),
             result = cmd.output() => result.map_err(|error| format!("cannot run git: {error}"))?,
         };
         Ok(output)
@@ -353,7 +361,7 @@ mod tests {
             .kill_on_drop(true);
         let cancel = tokio_util::sync::CancellationToken::new();
         let started = Instant::now();
-        let error = match run_command(&mut cmd, &cancel, Duration::from_millis(50)).await {
+        let error = match run_command(&mut cmd, &cancel, Some(Duration::from_millis(50))).await {
             Ok(_) => "the slow command was not stopped".to_owned(),
             Err(error) => error,
         };
