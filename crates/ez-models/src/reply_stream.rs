@@ -99,7 +99,7 @@ where
     tokio::spawn(run(
         provider.to_owned(),
         key.to_owned(),
-        request,
+        request.send(),
         fallback,
         patience,
         decoder,
@@ -130,7 +130,7 @@ fn may_drop_fields(message: &str) -> bool {
 async fn run<D: ReplyDecoder>(
     provider: String,
     key: String,
-    request: reqwest::RequestBuilder,
+    response: impl Future<Output = reqwest::Result<reqwest::Response>>,
     fallback: Option<reqwest::RequestBuilder>,
     patience: Patience,
     mut decoder: D,
@@ -159,7 +159,7 @@ async fn run<D: ReplyDecoder>(
     };
     let mut fallback = fallback;
     let mut until = soonest(patience.beginning, began);
-    let mut response = match while_read(&sender, timeout_at(until, request.send())).await {
+    let mut response = match while_read(&sender, timeout_at(until, response)).await {
         None => return,
         Some(Ok(Ok(found))) => found,
         Some(Ok(Err(error))) => {
@@ -269,7 +269,13 @@ impl Stream for Events {
 
 #[cfg(test)]
 mod tests {
-    use super::{HOSTED_TOTAL, Patience, may_drop_fields};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    use tokio::time::timeout;
+
+    use super::*;
+    use crate::chat_decoder::ChatDecoder;
 
     #[test]
     fn only_a_400_about_an_optional_field_may_be_retried_plainer() {
@@ -298,5 +304,53 @@ mod tests {
         let local_box = Patience::for_provider("mybox", "http://127.0.0.1:8000/v1");
         assert_eq!(local_box.beginning.as_secs(), 30 * 60);
         assert_eq!(local_box.total, None);
+    }
+
+    /// Answers one request with a 401 whose body never comes. `None` when nothing can listen here.
+    async fn refused() -> Option<reqwest::Result<reqwest::Response>> {
+        let listener = TcpListener::bind("127.0.0.1:0").ok()?;
+        let address = listener.local_addr().ok()?;
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut buffer = [0_u8; 4096];
+            let _ = stream.read(&mut buffer);
+            let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 100\r\n\r\n");
+            let _ = stream.read(&mut buffer);
+        });
+        let client = crate::http::client().ok()?;
+        Some(client.get(format!("http://{address}")).send().await)
+    }
+
+    #[test]
+    fn reading_a_refusal_stops_after_thirty_seconds() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+        let Ok(runtime) = runtime else { return };
+        runtime.block_on(async {
+            let Some(response) = refused().await else { return };
+            // Paused any earlier, the clock could skip past every limit before the headers are here.
+            tokio::time::pause();
+            let (sender, receiver) = mpsc::channel(WAITING);
+            let decoder = ChatDecoder::new("local", "s", "m");
+            let response = std::future::ready(response);
+            let patience = Patience::for_provider("local", "http://127.0.0.1");
+            let provider = "local".to_owned();
+            tokio::spawn(run(provider, String::new(), response, None, patience, decoder, sender));
+            let mut events = Events { receiver };
+            let next = poll_fn(|cx| Pin::new(&mut events).poll_next(cx));
+            let event = timeout(Duration::from_secs(60), next).await;
+            assert!(
+                matches!(
+                    &event,
+                    Ok(Some(Event::SessionError {
+                        message,
+                        retryable: false,
+                        ..
+                    })) if message == "the local key was refused (HTTP 401); check the key"
+                ),
+                "{event:?}"
+            );
+        });
     }
 }
