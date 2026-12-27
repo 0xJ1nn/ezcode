@@ -29,10 +29,12 @@
 <article>
 <h2 id="print">Print the reply</h2>
 <pre><code>ez -p "What decides the price of an order?"</code></pre>
-<p>ez runs one turn in the current folder, prints what the model said and exits. Only the model's reply goes to standard output; tool errors and refusals go to standard error. <code>--print</code> is the long form of <code>-p</code>.</p>
-<p>The prompt can be one quoted argument, several words, or standard input when no words are given on the command line. Trailing line endings from standard input are removed.</p>
-<pre><code>printf 'What decides the price of an order?' | ez -p
+<p>ez runs one turn in the current folder, prints what the model said and exits. Only the model's reply goes to standard output; tool errors and refusals go to standard error. <code>--print</code> and <code>--headless</code> name the mode explicitly.</p>
+<p>The prompt can be one quoted argument, several words, <code>--prompt &lt;text&gt;</code>, or standard input when no words are given or with <code>-p -</code>. Trailing line endings from standard input are removed. <code>-C &lt;path&gt;</code> or <code>--cwd &lt;path&gt;</code> runs in another folder.</p>
+<pre><code>printf 'What decides the price of an order?' | ez -p -
 ez -p Fix the failing test
+ez --print --prompt "Fix the failing test"
+ez -C ../other-project -p "Run the tests"
 ez -p -- "-v is not a flag"</code></pre>
 <p><code>--</code> ends option parsing, so a prompt that starts with a hyphen works. Options can appear before or after the prompt, and value options also accept <code>--option=value</code>. <code>-p</code> and <code>--json</code> cannot be combined, and each can be given once.</p>
 <p>By default ez saves the session so you can resume it later. Add <code>--no-session</code> to run without saving a log:</p>
@@ -44,12 +46,12 @@ ez -p -- "-v is not a flag"</code></pre>
 <h2 id="resume">Resume a saved session</h2>
 <p>Use <code>-r</code> or <code>--resume</code> with a session id to continue that session headlessly. ez loads its history and uses the folder where it worked, not the folder you run the command from:</p>
 <pre><code>ez -r &lt;session-id&gt; -p "Follow up on that change"</code></pre>
-<p>The same works with <code>--json</code>. A resumed <code>--json</code> run has no <code>session.started</code> line, and every event carries the session's id. A missing session, or one whose folder is gone, exits 1 with the reason on standard error. <code>ez setup</code> ignores <code>-r</code>.</p>
+<p><code>-c</code> or <code>--continue</code> resumes the most recent session for the current folder, and starts a new one when there is none. The same works with <code>--json</code>. A resumed <code>--json</code> run has no <code>session.started</code> line, and every event carries the session's id. A missing session, or one whose folder is gone, exits 1 with the reason on standard error. <code>ez setup</code> ignores <code>-r</code> and <code>-c</code>.</p>
 
 <h2 id="yes">Allow actions</h2>
 <p>With <code>-p</code> and <code>--json</code>, ez cannot ask you, so it refuses everything it would ask about and says that headless mode cannot ask and that <code>--yes</code> allows trusted actions. It does not report a <code>needs_you</code> status, because no one is asked. In Build mode it still edits files in the project. On macOS it also runs commands in the <a href="/docs/modes#sandbox">sandbox</a>; on Linux, which has no sandbox yet, it refuses them. Add <code>--yes</code> to allow what it would ask for:</p>
 <pre><code>ez --yes -p "Run the tests and fix what fails."</code></pre>
-<p>A command that has to leave the sandbox then runs with your own rights, and so does every command on Linux. Use <code>--yes</code> only where you would run any command yourself. Your <a href="/docs/modes#rules">deny rules</a> still hold, and once the turn has read a web page, ez refuses such requests again. To keep it from editing anything, use <code>--mode ask</code> without <code>--yes</code>.</p>
+<p>A command that has to leave the sandbox then runs with your own rights, and so does every command on Linux. Use <code>--yes</code>, <code>--auto-approve</code> or its alias <code>--yolo</code> only where you would run any command yourself; <code>--auto-approve</code> is the opt-in switch for unattended orchestration runs. Your <a href="/docs/modes#rules">deny rules</a> still hold, and once the turn has read a web page, ez refuses such requests again. To keep it from editing anything, use <code>--mode ask</code> without them.</p>
 
 <h2 id="json">Stream events</h2>
 <pre><code>ez --json "What decides the price of an order?"</code></pre>
@@ -62,6 +64,12 @@ ez -p -- "-v is not a flag"</code></pre>
 <p>For a simple one-reply run, use <code>jq</code> to pick the reply on its own:</p>
 <pre><code>ez --json "…" | jq -rj 'select(.type == "message.delta").text'</code></pre>
 <p>A turn that calls tools can produce more than one reply. Each reply has its own <code>message_id</code>, so <code>message.delta</code> lines from earlier replies also arrive. To take only the final reply, group the deltas by <code>message_id</code> and keep the last group; the example above assumes one reply.</p>
+
+<h2 id="usage">Local usage log</h2>
+<p>After each model turn ez appends one JSON line to <code>${XDG_DATA_HOME:-~/.local/share}/ezcode/usage.jsonl</code> with the timestamp, session, provider, model and token counts. Query the last seven days, or another number of days, as JSON for a status bar or dashboard:</p>
+<pre><code>ez usage --json
+ez usage --json --days 30</code></pre>
+<p>Days are counted in UTC. A failed write never interrupts a turn, and a missing or malformed line in the log is skipped.</p>
 
 <h2 id="exit">Exit codes</h2>
 <div class="scroll"><table>

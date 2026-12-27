@@ -45,6 +45,11 @@ pub fn state_dir() -> Option<PathBuf> {
     dir_in(&|name| env::var_os(name), "XDG_STATE_HOME", ".local/state")
 }
 
+/// The folder for user data such as the usage log: `XDG_DATA_HOME` or `<home>/.local/share`.
+pub fn data_dir() -> Option<PathBuf> {
+    dir_in(&|name| env::var_os(name), "XDG_DATA_HOME", ".local/share")
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;

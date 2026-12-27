@@ -61,8 +61,10 @@
 <thead><tr><th>Command</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>ez</code></td><td>Opens ez in this folder</td></tr>
-<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply. The prompt can be one quoted argument, several words, or standard input when no words are given; <code>--</code> ends options for a prompt that starts with a hyphen. <code>--print</code> is the long form</td></tr>
+<tr><td><code>ez -C &lt;path&gt;</code></td><td>Opens ez in another folder</td></tr>
+<tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply. The prompt can be one quoted argument, several words, <code>--prompt &lt;text&gt;</code>, or standard input when no words are given or with <code>-p -</code>; <code>--</code> ends options for a prompt that starts with a hyphen. <code>--print</code> and <code>--headless</code> name the same mode explicitly</td></tr>
 <tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event as a JSON line. It takes a prompt the same way as <code>-p</code></td></tr>
+<tr><td><code>ez usage --json [--days &lt;N&gt;]</code></td><td>Prints local token usage for the last N days (default 7) as JSON</td></tr>
 <tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain, git and providers. It exits 1 when any check fails; warnings still exit 0</td></tr>
 <tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
 <tr><td><code>ez import</code></td><td>Turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, after a question. <code>--yes</code> skips the question. <code>--dry-run</code> only lists the commands</td></tr>
@@ -79,8 +81,12 @@
 <div class="scroll"><table>
 <thead><tr><th>Flag</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>-p</code>, <code>--print</code></td><td>Run one turn headlessly and print the reply as text</td></tr>
+<tr><td><code>-C</code>, <code>--cwd &lt;path&gt;</code></td><td>Run in this folder instead of the current one</td></tr>
+<tr><td><code>-p</code>, <code>--prompt &lt;text&gt;</code></td><td>Run one headless turn with this prompt; <code>-</code> reads it from standard input. <code>-p</code> implies <code>--print</code></td></tr>
+<tr><td><code>--print</code>, <code>--headless</code></td><td>Run one turn headlessly and print only the reply as text; logs remain on standard error</td></tr>
 <tr><td><code>--json</code></td><td>Run one turn headlessly and stream every event as a JSON line</td></tr>
+<tr><td><code>--auto-approve</code>, <code>--yolo</code></td><td>Opt-in for unattended headless runs: approve trusted tool actions without asking. Deny rules still hold</td></tr>
+<tr><td><code>-c</code>, <code>--continue</code></td><td>Continue the most recent session for this folder; starts a new session when there is none</td></tr>
 <tr><td><code>-m</code>, <code>--model &lt;provider/id|id&gt;</code></td><td>Use this model. <code>provider/id</code> needs both parts; a bare id keeps the configured provider</td></tr>
 <tr><td><code>--base-url &lt;url&gt;</code></td><td>Address for this run's model provider</td></tr>
 <tr><td><code>--key-env &lt;NAME&gt;</code></td><td>Environment variable that holds this run's key</td></tr>
@@ -88,6 +94,7 @@
 <tr><td><code>--mode &lt;ask|build|auto|bypass&gt;</code></td><td>Start in this mode</td></tr>
 <tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session, or with <code>-p</code> or <code>--json</code> continue it from its saved folder and history. <code>ez setup</code> ignores it; a missing session or a folder that is gone is an error</td></tr>
 <tr><td><code>--no-session</code></td><td>With <code>-p</code> or <code>--json</code>, do not save a session log</td></tr>
+<tr><td><code>--no-agents-md</code></td><td>Do not load <code>AGENTS.md</code> instructions into the system prompt for this run</td></tr>
 <tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow what ez would ask about, until the turn has read a web page. With <code>ez import</code>, skip the question</td></tr>
 <tr><td><code>--look &lt;void|paper|mono|term16&gt;</code></td><td>Dark, light, mono, or your terminal's own 16 colours</td></tr>
 <tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>All animations, fewer, or none</td></tr>
@@ -95,7 +102,7 @@
 <tr><td><code>-V</code>, <code>--version</code></td><td>Print the version</td></tr>
 <tr><td><code>-h</code>, <code>--help</code></td><td>Print help</td></tr>
 </tbody></table></div>
-<p>A flag counts for that run only. Settings that stay are in the <a href="/docs/config">configuration</a>. <code>--no-session</code> is valid only with <code>-p</code> or <code>--json</code>.</p>
+<p>A flag counts for that run only. Settings that stay are in the <a href="/docs/config">configuration</a>. <code>--no-session</code> is valid only with <code>-p</code> or <code>--json</code>. A link to <code>ez</code> named <code>ezcode</code> runs the same program and shows that name in its help and version.</p>
 <p>No flag takes a key itself. <code>--api-key</code> is refused because arguments are visible to other programs; use <code>--key-env &lt;NAME&gt;</code> and put the key in that variable.</p>
 </article>
 </main>

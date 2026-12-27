@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, is_too_long};
-use ez_protocol::{Event, MemberState, ToolResult};
+use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -99,6 +99,30 @@ impl Session {
         T: ToolExecutor,
         G: ApprovalGate,
     {
+        let mut usage = None;
+        let end = self.run_steps(provider, tools, gate, cancel, &mut usage).await;
+        self.turn_usage = usage;
+        end
+    }
+
+    /// Takes what the last finished turn cost, when the provider reported it.
+    pub fn take_turn_usage(&mut self) -> Option<TokenUsage> {
+        self.turn_usage.take()
+    }
+
+    async fn run_steps<P, T, G>(
+        &mut self,
+        provider: &P,
+        tools: &T,
+        gate: &G,
+        cancel: CancellationToken,
+        usage: &mut Option<TokenUsage>,
+    ) -> TurnEnd
+    where
+        P: Provider,
+        T: ToolExecutor,
+        G: ApprovalGate,
+    {
         self.repair_cut_off();
         let mut said: Vec<String> = Vec::new();
         loop {
@@ -110,6 +134,9 @@ impl Session {
             }
             self.emit_status(MemberState::Thinking);
             let (reply, end) = self.ask(provider, tools, &step).await;
+            if let Some(cost) = reply.usage {
+                add_usage(usage, cost);
+            }
             match end {
                 StreamEnd::Done => {}
                 StreamEnd::Stopped => {
@@ -305,6 +332,18 @@ impl Session {
             self.say(note, images);
         }
         !notes.is_empty()
+    }
+}
+
+fn add_usage(total: &mut Option<TokenUsage>, usage: TokenUsage) {
+    match total {
+        Some(total) => {
+            total.input_tokens = total.input_tokens.saturating_add(usage.input_tokens);
+            total.output_tokens = total.output_tokens.saturating_add(usage.output_tokens);
+            total.cache_read_tokens = total.cache_read_tokens.saturating_add(usage.cache_read_tokens);
+            total.cache_write_tokens = total.cache_write_tokens.saturating_add(usage.cache_write_tokens);
+        }
+        None => *total = Some(usage),
     }
 }
 

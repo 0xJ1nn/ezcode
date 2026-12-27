@@ -19,7 +19,7 @@ use crate::output;
 use crate::provider_key::find_key_with;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
-use crate::tui_session::{session_setup, skills_for};
+use crate::tui_session::{Instructions, session_setup, session_setup_with, skills_for};
 
 /// What a headless turn writes to stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +54,8 @@ pub(crate) struct Request<'a> {
     pub(crate) allow_trusted: bool,
     /// Whether to run without saving a session log.
     pub(crate) no_session: bool,
+    /// Whether to leave AGENTS.md instructions out of the system prompt.
+    pub(crate) no_agents_md: bool,
     /// The saved session to continue, if any.
     pub(crate) resume: Option<&'a Resume>,
     /// A model chosen on the command line, which wins over the resumed session's model.
@@ -117,7 +119,11 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let id = request
         .resume
         .map_or_else(ez_core::clock::new_session_id, |resume| resume.id.clone());
-    let setup = session_setup(id, request.cwd, request.cfg, bus, store);
+    let setup = if request.no_agents_md {
+        session_setup_with(id, request.cwd, request.cfg, bus, store, Instructions::Exclude)
+    } else {
+        session_setup(id, request.cwd, request.cfg, bus, store)
+    };
     let mut session = match request.resume {
         Some(resume) => Session::resume(setup, &resume.events),
         None => Session::start(setup),
@@ -163,6 +169,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
             .run_turn(request.prompt, &provider, &tools, &DenyAllGate, cancel)
             .await
     };
+    crate::tui_session::record_turn_usage(&mut session);
     let finish = Finish {
         request,
         signal: &signal,

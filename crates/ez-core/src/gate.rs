@@ -49,7 +49,9 @@ impl ApprovalGate for DenyAllGate {
     }
 
     fn denial(&self, target: &str) -> String {
-        format!("not run: headless mode cannot ask for approval (pass --yes to allow trusted actions): {target}")
+        format!(
+            "not run: headless mode cannot ask for approval (pass --yes or --auto-approve to allow trusted actions): {target}"
+        )
     }
 }
 

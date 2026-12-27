@@ -118,6 +118,7 @@ impl Home {
             ("XDG_CONFIG_HOME", at("config")),
             ("XDG_CACHE_HOME", at("cache")),
             ("XDG_STATE_HOME", at("state")),
+            ("XDG_DATA_HOME", at("data")),
             // Programs a test puts in `bin` come first.
             ("PATH", self.path()),
             ("TERM", "xterm-256color".to_owned()),
@@ -142,6 +143,12 @@ impl Home {
 
     pub fn ez(&self, args: &[&str]) -> Command {
         self.program(Path::new(env!("CARGO_BIN_EXE_ez")), args)
+    }
+
+    /// Runs `ezcode`, the same program under its package name.
+    #[allow(dead_code)]
+    pub fn ezcode(&self, args: &[&str]) -> Command {
+        self.program(Path::new(env!("CARGO_BIN_EXE_ezcode")), args)
     }
 
     fn program(&self, program: &Path, args: &[&str]) -> Command {
@@ -188,12 +195,12 @@ impl Home {
 
     /// Opens a window as this version of ez does.
     pub fn window(&self) -> Fallible<Window> {
-        self.window_of(7, 0)
+        self.window_of(8, 0)
     }
 
     /// Opens a window that was started with this config.
     pub fn window_with(&self, config: &Config) -> Fallible<Window> {
-        self.open(7, 0, config)
+        self.open(8, 0, config)
     }
 
     /// Opens a window of an ez that speaks `wire` and was written at `stamp`.
@@ -212,7 +219,7 @@ impl Home {
         writeln!(stream, "{hello}\n{start}")?;
         let mut lines = BufReader::new(stream.try_clone()?).lines();
         let welcome: Value = serde_json::from_str(&lines.next().ok_or("no welcome")??)?;
-        assert_eq!(welcome["wire"], 7);
+        assert_eq!(welcome["wire"], 8);
         let (sender, news) = channel();
         std::thread::spawn(move || {
             for line in lines.map_while(Result::ok) {

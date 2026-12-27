@@ -1,5 +1,7 @@
 //! Command-line argument parsing for the `ez` binary (no extra parser dependency).
 
+use std::path::PathBuf;
+
 use ez_core::{Config, Look, Motion, PermissionMode};
 use ez_models::Effort;
 use ez_protocol::ModelId;
@@ -20,6 +22,8 @@ pub enum CliAction {
     Print(String),
     /// Run a single prompt headlessly and stream JSONL `ez-protocol` events.
     Json(String),
+    /// Print local token usage as JSON.
+    Usage,
     /// Run terminal and environment diagnostics.
     Doctor,
     /// Install the newest release.
@@ -53,6 +57,8 @@ pub enum ServerAction {
 pub struct CliArgs {
     /// Selected action.
     pub action: CliAction,
+    /// Optional working folder override.
+    pub cwd: Option<PathBuf>,
     /// Optional model override: `provider/id`, or an id of the configured provider.
     pub model: Option<String>,
     /// Optional address override for this run's model provider.
@@ -71,13 +77,25 @@ pub struct CliArgs {
     pub no_mouse: bool,
     /// Allow trusted actions once during headless `-p` / `--json` runs, and import without a question.
     pub yes: bool,
+    /// Approve trusted tool actions without asking in headless runs.
+    pub auto_approve: bool,
     /// Optional session id to resume.
     pub resume: Option<String>,
+    /// Continue the most recent session for the working folder.
+    pub resume_latest: bool,
     /// Do not save the headless session log.
     pub no_session: bool,
+    /// Do not load AGENTS.md instructions.
+    pub no_agents_md: bool,
+    /// Print usage as JSON.
+    pub usage_json: bool,
+    /// Number of days for `usage`.
+    pub usage_days: Option<u32>,
 }
 
+mod options;
 mod parse;
+mod prompt;
 mod values;
 
 pub use parse::parse_args;
@@ -131,129 +149,4 @@ pub(crate) fn apply_overrides(cfg: &mut Config, args: &CliArgs, resumed: Option<
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn parse(raw: &[&str]) -> Result<CliArgs, String> {
-        parse_args(&raw.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>())
-    }
-
-    #[test]
-    fn parses_flags_and_subcommands_in_any_order() {
-        let action = |raw: &[&str]| parse(raw).map(|args| args.action);
-        assert_eq!(action(&["-p", "hello"]), Ok(CliAction::Print("hello".to_owned())));
-        assert_eq!(action(&["hello", "-p"]), Ok(CliAction::Print("hello".to_owned())));
-        assert_eq!(
-            action(&["--print", "hi", "there"]),
-            Ok(CliAction::Print("hi there".to_owned()))
-        );
-        assert_eq!(
-            action(&["--json", "--mode=build", "hi"]),
-            Ok(CliAction::Json("hi".to_owned()))
-        );
-        assert_eq!(action(&["--json", "-foo"]), Ok(CliAction::Json("-foo".to_owned())));
-        for word in ["doctor", "update", "setup", "import", "server", "schema", "stop", "run"] {
-            assert_eq!(
-                action(&["-p", word]),
-                Ok(CliAction::Print(word.to_owned())),
-                "a prompt word that names a subcommand"
-            );
-        }
-        assert_eq!(
-            action(&["--json", "explain", "the", "schema", "and", "run", "doctor"]),
-            Ok(CliAction::Json("explain the schema and run doctor".to_owned()))
-        );
-        assert_eq!(
-            action(&["-y", "import", "--dry-run"]),
-            Ok(CliAction::Import { dry_run: true })
-        );
-        assert_eq!(action(&["--mode", "ask", "doctor"]), Ok(CliAction::Doctor));
-        assert_eq!(
-            action(&["doctor", "--help"]),
-            Ok(CliAction::Help(crate::output::HELP_DOCTOR))
-        );
-        assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
-        assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
-        assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
-        let raw = [
-            "--json",
-            "--model=x/y",
-            "--motion=calm",
-            "-r",
-            "id",
-            "--no-session",
-            "--",
-            "--x",
-        ];
-        let parsed = parse(&raw);
-        assert!(parsed.is_ok_and(|args| args.action == CliAction::Json("--x".to_owned())
-            && args.model.as_deref() == Some("x/y")
-            && args.motion == Some(ez_core::Motion::Calm)
-            && args.resume.as_deref() == Some("id")
-            && args.no_session));
-    }
-
-    #[test]
-    fn a_run_can_name_an_address_and_the_variable_of_its_key() {
-        let parsed = parse(&[
-            "-p",
-            "--base-url=http://localhost:9000/v1",
-            "--key-env",
-            "LAB_KEY",
-            "hi",
-        ]);
-        assert!(
-            parsed.is_ok_and(|args| args.base_url.as_deref() == Some("http://localhost:9000/v1")
-                && args.key_env.as_deref() == Some("LAB_KEY"))
-        );
-    }
-
-    #[test]
-    fn a_bare_model_id_keeps_the_configured_provider() {
-        let parsed = parse(&["--model", "my-model", "-p", "hi"]);
-        assert!(parsed.is_ok_and(|args| args.model.as_deref() == Some("my-model")));
-    }
-
-    #[test]
-    fn a_refused_key_is_not_repeated() {
-        let said = parse(&["--api-key=secret"]).err().unwrap_or_default();
-        assert!(!said.contains("secret"), "{said}");
-    }
-
-    #[test]
-    fn rejects_bad_arguments() {
-        let cases: &[(&[&str], &str)] = &[
-            (&["--not-a-flag"], "unknown argument"),
-            (&["-p", "--json", "hi"], "either -p or --json"),
-            (&["-p", "-p", "hi"], "only be given once"),
-            (&["hi"], "unknown argument"),
-            (&["doctor", "-p", "hi"], "cannot combine"),
-            (&["doctor", "update"], "two subcommands"),
-            (&["--no-session", "doctor"], "only valid with -p"),
-            (&["--dry-run", "doctor"], "only valid with import"),
-            (&["server", "stop", "run"], "takes one of"),
-            (&["run"], "only valid after `server`"),
-            (&["-r"], "needs a session id"),
-            (&["--model"], "needs provider/model"),
-            (&["--model="], "needs provider/model"),
-            (&["--model", ""], "needs provider/model"),
-            (&["--model", "a/b", "--model", "c/d"], "may only be given once"),
-            (&["--model", "lab/"], "provider/id"),
-            (&["--model", "/model"], "provider/id"),
-            (&["--model", "/"], "provider/id"),
-            (&["-m", "lab/"], "provider/id"),
-            (&["-r", "a", "--resume=b"], "may only be given once"),
-            (&["-p", ""], "needs a prompt string"),
-            (&["-p", "  "], "needs a prompt string"),
-            (&["--yes=1"], "does not take a value"),
-            (&["--base-url"], "needs an address"),
-            (&["--key-env", "a b"], "name of an environment variable"),
-            (&["--api-key", "secret"], "--key-env"),
-            (&["--api-key=secret"], "--key-env"),
-        ];
-        for (raw, needle) in cases {
-            let said = parse(raw).err().unwrap_or_default();
-            assert!(said.contains(needle), "{raw:?}: {said}");
-        }
-    }
-}
+mod tests;
