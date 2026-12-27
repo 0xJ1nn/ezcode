@@ -1,12 +1,10 @@
 //! Print and JSON mode, as separate processes see it.
-#![cfg(unix)]
 
 #[allow(dead_code)]
 #[path = "server/support.rs"]
 mod support;
 
-use std::io::{BufRead, BufReader};
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 use serde_json::Value;
 use support::{Fallible, Home};
@@ -19,8 +17,11 @@ fn answered(home: &Home, args: &[&str], text: &str) -> Fallible<(Output, String)
     Ok((child.wait_with_output()?, body))
 }
 
+#[cfg(unix)]
 fn interrupt(pid: u32) -> Fallible {
-    let status = Command::new("/bin/kill").args(["-INT", &pid.to_string()]).status()?;
+    let status = std::process::Command::new("/bin/kill")
+        .args(["-INT", &pid.to_string()])
+        .status()?;
     if !status.success() {
         return Err(format!("kill -INT {pid} failed").into());
     }
@@ -135,6 +136,7 @@ fn resume_says_when_a_session_does_not_exist() -> Fallible {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn ctrl_c_stops_the_turn_writes_events_and_exits_130() -> Fallible {
     let home = Home::new("headless-ctrlc")?;
@@ -166,6 +168,7 @@ fn ctrl_c_stops_the_turn_writes_events_and_exits_130() -> Fallible {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn ctrl_c_before_the_model_is_asked_exits_130() -> Fallible {
     let home = Home::new("headless-ctrlc-early")?;
@@ -174,7 +177,8 @@ fn ctrl_c_before_the_model_is_asked_exits_130() -> Fallible {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut events = BufReader::new(child.stdout.take().ok_or("no stdout")?);
+    use std::io::BufRead;
+    let mut events = std::io::BufReader::new(child.stdout.take().ok_or("no stdout")?);
     let mut first = String::new();
     events.read_line(&mut first)?;
     assert!(first.contains("session.started"), "{first}");
@@ -189,6 +193,7 @@ fn ctrl_c_before_the_model_is_asked_exits_130() -> Fallible {
     Ok(())
 }
 
+#[cfg(unix)]
 #[test]
 fn a_second_ctrl_c_ends_at_once() -> Fallible {
     let home = Home::new("headless-ctrlc-twice")?;

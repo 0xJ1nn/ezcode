@@ -1,7 +1,5 @@
 //! Opening sessions whose log cannot be read or was never written.
 
-use std::os::unix::fs::PermissionsExt;
-
 use ez_core::PermissionMode;
 use ez_protocol::{Event, ModelId};
 use ez_tui::store::Standing;
@@ -103,9 +101,6 @@ fn a_live_session_without_a_log_opens_without_a_toast() -> Fallible {
 #[test]
 fn the_window_that_asked_gets_its_message_and_key_question_back() -> Fallible {
     let home = Home::new("origin-window")?;
-    let tool = home.root.join("bin/secret-tool");
-    std::fs::write(&tool, "#!/bin/sh\nexit 1\n")?;
-    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755))?;
     let _server = home.server()?;
     let mut first = home.window()?;
     let mut second = home.window()?;
@@ -113,8 +108,8 @@ fn the_window_that_asked_gets_its_message_and_key_question_back() -> Fallible {
     second.tell(
         "s-1",
         SessionAction::SwitchModel(ModelId {
-            provider: "anthropic".to_owned(),
-            id: "claude-test".to_owned(),
+            provider: "nowhere".to_owned(),
+            id: "none".to_owned(),
         }),
     )?;
     second.tell("s-1", SessionAction::Prompt("hello".to_owned()))?;
@@ -129,7 +124,7 @@ fn the_window_that_asked_gets_its_message_and_key_question_back() -> Fallible {
         } if session_id == "s-1" => Some(provider),
         _ => None,
     })?;
-    assert_eq!(provider, "anthropic");
+    assert_eq!(provider, "nowhere");
     let seen = first.waiting();
     assert!(
         !seen.iter().any(|update| {

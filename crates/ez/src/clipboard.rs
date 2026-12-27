@@ -45,11 +45,22 @@ pub(crate) fn copy(text: &str) {
     let _ = text;
 }
 
+/// PowerShell in a console nobody sees, so that it leaves the terminal as it is.
+#[cfg(windows)]
+fn powershell(script: &str) -> Command {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = Command::new("powershell.exe");
+    command.args(["-STA", "-NoProfile", "-NonInteractive", "-Command", script]);
+    std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+    command
+}
+
 #[cfg(windows)]
 fn copy_windows(text: &str) {
-    const SCRIPT: &str = "$t=[Console]::In.ReadToEnd(); Set-Clipboard -Value $t";
-    let Ok(mut child) = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+    // Read as UTF-8: by itself PowerShell takes the code page of the system, which has no room for most letters.
+    const SCRIPT: &str = "$in=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false)); \
+        Set-Clipboard -Value $in.ReadToEnd()";
+    let Ok(mut child) = powershell(SCRIPT)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -117,8 +128,7 @@ fn write_image(path: &Path) -> bool {
     {
         let _ = file;
         const SCRIPT: &str = "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $img=[System.Windows.Forms.Clipboard]::GetImage(); if ($null -eq $img) { exit 1 }; $img.Save($env:EZ_CLIPBOARD_PNG,[System.Drawing.Imaging.ImageFormat]::Png)";
-        let saved = Command::new("powershell.exe")
-            .args(["-STA", "-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        let saved = powershell(SCRIPT)
             .env("EZ_CLIPBOARD_PNG", path)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

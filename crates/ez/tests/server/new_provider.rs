@@ -1,4 +1,6 @@
-//! A provider without an address: what waits for it, and what happens when it gets one.
+//! A provider without an address, or with one where nothing answers: what waits for it, and what does not.
+
+use std::net::TcpListener;
 
 use ez_core::Setting;
 use ez_protocol::ModelId;
@@ -32,6 +34,31 @@ fn a_new_address_reaches_the_sessions_that_are_already_open() -> Fallible {
     window.tell("s-1", prompt("now"))?;
     home.model.asked()?.begin("from mylab")?.end("")?;
     window.hears("from mylab")
+}
+
+#[test]
+fn a_provider_that_does_not_answer_does_not_hold_up_the_goodbye() -> Fallible {
+    let home = Home::new("silent")?;
+    // Connecting works, and then nothing is ever said.
+    let silent = TcpListener::bind("127.0.0.1:0")?;
+    let mut config = home.config();
+    config.providers.insert(
+        "silent".to_owned(),
+        ez_core::ProviderConfig {
+            base_url: Some(format!("http://{}/v1", silent.local_addr()?)),
+            ..ez_core::ProviderConfig::default()
+        },
+    );
+    std::fs::write(
+        home.root.join("config/ezcode/config.jsonc"),
+        serde_json::to_vec(&config)?,
+    )?;
+    let _server = home.server()?;
+    let window = home.window_with(&config)?;
+    let _asked = silent.accept()?;
+    assert_eq!(home.run(&["server", "stop"])?, "stopped\n");
+    while window.word()?.get("Bye").is_none() {}
+    Ok(())
 }
 
 #[test]

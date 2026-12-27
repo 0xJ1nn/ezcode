@@ -57,6 +57,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - Every session is saved on your computer. Resume, fork or delete one from `/sessions`. (#94, #176)
 - When you quit during a turn, choose whether it continues in the background or stops. The next `ez` in the project shows the result. Two terminals can show one session. (#138, #193)
 - On Windows, the background server listens on a local loopback port with a token in the private server folder, so turns continue after the window closes and two windows share a session. (#327)
+- When the background server stops or a newer one takes over, every window hears of it at once, also while a provider does not answer. On Windows, its commands open no console windows.
 - `ez` compacts a long conversation before it fills the model's context, and the turn continues. `/compact` does it at any time. (#92, #195)
 - `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
 - Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
@@ -110,6 +111,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - On Windows, saved provider keys are stored in Windows Credential Manager. (#319)
 - On Windows, copying text and pasting images use the system clipboard, links open in the default browser, and the clock uses the local time zone. (#321)
 - On Windows, commands run in PowerShell and deny rules follow PowerShell syntax, aliases, wrappers, variables and case. (#325)
+- On Windows, letters of every script arrive whole in what a command prints and in what you copy, `>` writes UTF-8 instead of UTF-16, a failed program is reported with its own exit code, and long output is shortened for the model as on other systems.
 
 ### Tools
 
@@ -180,7 +182,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as `info`, not a warning. (#91)
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
-- On Windows, the release includes `ez-windows-x86_64.tar.gz` with `ez.exe` and `install.ps1`, and `ez update` replaces the running program after checking the digest with certutil. (#326)
+- On Windows, the release includes `ez-windows-x86_64.tar.gz` with `ez.exe` and `install.ps1`, and `ez update` replaces the running program after checking the digest with certutil. The next update removes the program it replaced, and `install.ps1` works while `ez` runs. (#326)
 - `ez update` changes nothing when npm, Homebrew or the package manager of the system installed `ez`, and says what to use instead.
 - The repository's check task runs on Windows. (#328)
 - On Linux the program is 10 MB for ARM and 13 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
