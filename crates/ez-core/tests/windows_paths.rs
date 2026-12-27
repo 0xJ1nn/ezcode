@@ -1,4 +1,5 @@
 //! Windows path spellings that permission rules must treat as the same file.
+#![cfg(windows)]
 
 use std::path::{Path, PathBuf};
 
@@ -41,7 +42,6 @@ fn on_path(rules: &PermissionRules, cwd: &Path, name: &str, path: &str) -> Decis
     check_permission(rules, call)
 }
 
-#[cfg(windows)]
 #[test]
 fn windows_paths_are_normalized_for_rules_and_files_that_run_later() {
     let folder = Folder::new("windows-rules");
@@ -84,7 +84,6 @@ fn windows_paths_are_normalized_for_rules_and_files_that_run_later() {
     assert_eq!(decision, Decision::Allow);
 }
 
-#[cfg(windows)]
 #[test]
 fn windows_spellings_of_a_secret_file_ask() {
     let folder = Folder::new("windows-secrets");
