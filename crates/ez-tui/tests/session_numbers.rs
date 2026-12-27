@@ -1,7 +1,7 @@
 //! Compact, rewind, effort, commit, rewind selection and model number behavior.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_models::ModelEntry;
+use ez_models::{Catalog, Effort, ModelEntry};
 use ez_protocol::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
@@ -214,8 +214,12 @@ fn rewinding_away_an_unpriced_turn_clears_unpriced() {
 }
 
 #[test]
-fn effort_is_not_cycled_or_saved_on_a_model_without_levels() {
+fn effort_is_not_cycled_or_saved_on_a_model_without_levels() -> std::io::Result<()> {
     let mut state = session();
+    let saved = std::env::temp_dir().join(format!("ez-effort-list-{}.json", std::process::id()));
+    std::fs::write(&saved, r#"{"models":[],"providers":[]}"#)?;
+    state.catalog = Catalog::load(Some(&saved), None);
+    std::fs::remove_file(&saved)?;
     let before = state.effort;
     state.run_command(CommandId::Effort);
     assert_eq!(state.effort, before);
@@ -226,6 +230,16 @@ fn effort_is_not_cycled_or_saved_on_a_model_without_levels() {
     state.run_command(CommandId::Effort);
     assert_eq!(state.effort, before);
     assert!(state.pending_actions.is_empty());
+    Ok(())
+}
+
+#[test]
+fn effort_changes_before_the_list_of_models_is_here() {
+    let mut state = session();
+    state.run_command(CommandId::Effort);
+    assert_eq!(state.effort, Effort::High);
+    assert_eq!(state.toast, Some(("effort: high".to_owned(), None, false)));
+    assert_eq!(state.pending_actions.len(), 1, "the level is saved");
 }
 
 #[test]

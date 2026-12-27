@@ -45,7 +45,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A `key_env` that is not a valid environment variable name is refused, without repeating its value.
 - `--base-url` and `--key-env` also apply to the provider of a resumed session's model, and `--model` switches the model of a session resumed in the terminal UI.
 - `--model` accepts a bare model id that keeps the configured provider, and refuses an empty provider or model part.
-- `/effort` leaves the setting unchanged and says so when the model has no effort levels, and switches a model that only turns thinking on and off between off and the default level.
+- `/effort` leaves the setting unchanged and says so when the model has no effort levels, and switches a model that only turns thinking on and off between off and the default level. Before the list of models has loaded, it changes the level.
 - `--effort` with `-p` says on standard error when the model has no effort levels or takes another level.
 
 ### Sessions
