@@ -23,54 +23,8 @@ struct Step {
     args: &'static [&'static str],
 }
 
-/// The gates `check` runs on Windows, in order; the first failure stops the run.
-/// The benchmark and dependency gates use Unix hosts; the lockfile is shared with them.
-#[cfg(windows)]
-const GATES: &[Step] = &[
-    Step {
-        name: "cargo fmt",
-        program: "cargo",
-        args: &["fmt", "--all", "--check"],
-    },
-    Step {
-        name: "cargo clippy",
-        program: "cargo",
-        args: &[
-            "clippy",
-            "--workspace",
-            "--exclude",
-            "ez-bench",
-            "--all-targets",
-            "--all-features",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    },
-    Step {
-        name: "cargo xtask layers",
-        program: "cargo",
-        args: &["xtask", "layers"],
-    },
-    Step {
-        name: "cargo test",
-        program: "cargo",
-        args: &["test", "--workspace", "--exclude", "ez-bench", "--all-features"],
-    },
-    Step {
-        name: "check-repo",
-        program: "node",
-        args: &["scripts/check-repo.mjs"],
-    },
-    Step {
-        name: "cargo build --release",
-        program: "cargo",
-        args: &["build", "--release", "--locked", "--package", "ez"],
-    },
-];
-
-/// The gates `check` runs, in order; the first failure stops the run.
-#[cfg(not(windows))]
+/// The gates `check` runs, in order; the first failure stops the run. The lockfile is the same on every
+/// system, so the gates that read it run on Unix only, and so does the one that measures with Unix tools.
 const GATES: &[Step] = &[
     Step {
         name: "cargo fmt",
@@ -100,11 +54,13 @@ const GATES: &[Step] = &[
         program: "cargo",
         args: &["test", "--workspace", "--all-features"],
     },
+    #[cfg(not(windows))]
     Step {
         name: "cargo deny",
         program: "cargo",
         args: &["deny", "check"],
     },
+    #[cfg(not(windows))]
     Step {
         name: "cargo machete",
         program: "cargo",
@@ -118,8 +74,9 @@ const GATES: &[Step] = &[
     Step {
         name: "cargo build --release",
         program: "cargo",
-        args: &["build", "--release", "--package", "ez"],
+        args: &["build", "--release", "--locked", "--package", "ez"],
     },
+    #[cfg(not(windows))]
     Step {
         name: "ez-bench speed",
         program: "cargo",

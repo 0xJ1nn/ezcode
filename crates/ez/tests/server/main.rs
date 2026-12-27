@@ -1,15 +1,15 @@
 //! The background server, as separate processes see it.
-#![cfg(unix)]
 
 #[cfg(target_os = "linux")]
 mod keyring;
 mod new_provider;
+#[cfg(unix)]
 mod resume_ui;
+#[cfg(unix)]
 mod screen;
 mod sessions;
 mod support;
 
-use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 
 use ez_core::ApprovalReply;
@@ -154,17 +154,23 @@ fn a_question_waits_for_somebody_and_the_first_answer_counts() -> Fallible {
     one.tell("s-1", SessionAction::Approve(number, ApprovalReply::AllowOnce))?;
     one.tell("s-1", SessionAction::Approve(next, ApprovalReply::Deny))?;
     let refused = home.model.asked()?;
-    assert_eq!(std::fs::read_to_string(home.work().join("made"))?, "done\n");
+    let made = std::fs::read_to_string(home.work().join("made"))?;
+    assert_eq!(made.trim_start_matches('\u{feff}').trim_end(), "done");
     refused.begin("ok")?.end("")?;
     two.hears("ok")
 }
 
 #[test]
 fn a_command_runs_with_the_variables_of_its_window() -> Fallible {
+    let show_mark = if cfg!(windows) {
+        "echo $env:MARK"
+    } else {
+        "echo \"$MARK\""
+    };
     let home = Home::new("env")?;
     let _server = home.server()?;
     let mut window = home.window()?;
-    window.tell("s-1", SessionAction::Run("echo \"$MARK\"".to_owned()))?;
+    window.tell("s-1", SessionAction::Run(show_mark.to_owned()))?;
     let output = window.until(|update| match update {
         UiUpdate::Event(Event::ToolResultEvent {
             result: ToolResult::Ok { output },
@@ -181,8 +187,12 @@ fn only_the_user_can_reach_it_and_there_is_never_a_second_one() -> Fallible {
     let home = Home::new("alone")?;
     let _server = home.server()?;
     let _window = home.window()?;
-    let folder = home.socket().parent().ok_or("no folder")?.metadata()?;
-    assert_eq!(folder.permissions().mode() & 0o777, 0o700);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = home.door().parent().ok_or("no folder")?.metadata()?;
+        assert_eq!(folder.permissions().mode() & 0o777, 0o700);
+    }
     let second = home.ez(&["server", "run"]).output()?;
     assert!(second.status.success() && second.stdout.is_empty());
     Ok(())
@@ -336,7 +346,7 @@ fn print_mode_needs_no_server() -> Fallible {
     home.model.asked()?.begin("hi ")?.end("there")?;
     let printed = printing.wait_with_output()?;
     assert_eq!(String::from_utf8(printed.stdout)?, "hi there\n");
-    assert!(!home.socket().exists());
+    assert!(!home.door().exists());
     Ok(())
 }
 #[test]

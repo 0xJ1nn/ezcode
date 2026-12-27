@@ -1,10 +1,13 @@
 //! The tools a model can call: read, edit, write, shell, search, web, git and todo, one module each.
 
-#[cfg_attr(not(unix), path = "command_run_windows.rs")]
 mod command_run;
+#[cfg_attr(unix, path = "command_session_unix.rs")]
+#[cfg_attr(windows, path = "command_session_windows.rs")]
+mod command_session;
 pub mod diff;
 pub mod edit;
 pub mod environment;
+mod exit;
 pub mod git;
 mod html_md;
 #[cfg(unix)]

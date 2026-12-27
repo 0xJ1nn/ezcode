@@ -1,9 +1,7 @@
 //! Provider configuration through the CLI, against a local listener and from config files.
-#![cfg(unix)]
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -95,9 +93,13 @@ impl Place {
         }
         let place = Self(root);
         place.file("cache/ezcode/catalog-7.json", r#"{"models":[],"providers":[]}"#);
-        let tool = place.0.join("bin/secret-tool");
-        place.file("bin/secret-tool", "#!/bin/sh\necho 'no keyring here' >&2\nexit 1\n");
-        let _ = std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            place.file("bin/secret-tool", "#!/bin/sh\necho 'no keyring here' >&2\nexit 1\n");
+            let tool = place.0.join("bin/secret-tool");
+            let _ = std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755));
+        }
         place
     }
 
@@ -124,6 +126,8 @@ impl Place {
             .env("XDG_STATE_HOME", self.0.join("state"))
             .env("PATH", format!("{root}/bin:/usr/bin:/bin"))
             .env("HTTPS_PROXY", "http://127.0.0.1:9")
+            // Windows programs do not start without this one.
+            .envs(std::env::var_os("SystemRoot").map(|folder| ("SystemRoot", folder)))
             .envs(env.iter().copied())
             .stdin(Stdio::null());
         command.output().map_err(|error| error.to_string())

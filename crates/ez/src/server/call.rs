@@ -2,12 +2,12 @@
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::server::Place;
+use crate::server::transport::{self, Stream};
 use crate::server::wire::{Hello, Welcome, line};
 
 /// How long to try before going on without a server.
@@ -17,7 +17,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const ANSWER: Duration = Duration::from_secs(2);
 
 /// Reaches the server, and starts `program` as one when there is none.
-pub(crate) fn call(place: &Place, program: &Path, hello: &Hello) -> io::Result<(Welcome, BufReader<UnixStream>)> {
+pub(crate) fn call(place: &Place, program: &Path, hello: &Hello) -> io::Result<(Welcome, BufReader<Stream>)> {
     let since = Instant::now();
     loop {
         // Between an ending server and the next there is a moment without one, so one try is not enough.
@@ -35,8 +35,8 @@ pub(crate) fn call(place: &Place, program: &Path, hello: &Hello) -> io::Result<(
 }
 
 /// Greets the server that runs, if one does.
-pub(super) fn greet(place: &Place, hello: &Hello) -> io::Result<(Welcome, BufReader<UnixStream>)> {
-    let mut stream = UnixStream::connect(place.socket())?;
+pub(super) fn greet(place: &Place, hello: &Hello) -> io::Result<(Welcome, BufReader<Stream>)> {
+    let mut stream = transport::connect(place)?;
     stream.set_read_timeout(Some(ANSWER))?;
     stream.write_all(&line(hello)?)?;
     let mut reader = BufReader::new(stream);
@@ -47,7 +47,7 @@ pub(super) fn greet(place: &Place, hello: &Hello) -> io::Result<(Welcome, BufRea
 }
 
 /// Reads one value from the server.
-pub(super) fn read<T: serde::de::DeserializeOwned>(reader: &mut BufReader<UnixStream>) -> io::Result<T> {
+pub(super) fn read<T: serde::de::DeserializeOwned>(reader: &mut BufReader<Stream>) -> io::Result<T> {
     let mut line = String::new();
     if reader.read_line(&mut line)? == 0 {
         return Err(io::ErrorKind::UnexpectedEof.into());
@@ -58,10 +58,10 @@ pub(super) fn read<T: serde::de::DeserializeOwned>(reader: &mut BufReader<UnixSt
 /// Starts a server and waits until it listens. False when it ended instead, because another one runs.
 fn start(place: &Place, program: &Path) -> io::Result<bool> {
     let log = File::options().create(true).append(true).open(place.log())?;
-    let mut server = Command::new(program)
+    let mut server = Command::new(program);
+    transport::detach(&mut server);
+    let mut server = server
         .args(["server", "run"])
-        // It outlives this folder's use, and must not keep a disk from being taken out.
-        .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(log)

@@ -248,14 +248,23 @@ fn npm_package(file: &Path) -> Option<PathBuf> {
     Some(folder)
 }
 
+/// What two names of one file have in common. Windows does not tell.
+#[cfg(unix)]
+fn inode(about: &std::fs::Metadata) -> Option<u64> {
+    Some(about.ino())
+}
+
+#[cfg(not(unix))]
+fn inode(_: &std::fs::Metadata) -> Option<u64> {
+    None
+}
+
 /// Counts a file with two names once. Claude Code's program is one.
 fn bytes(path: &Path, counted: &mut BTreeSet<u64>) -> Result<u64> {
     let about = std::fs::symlink_metadata(path)?;
     if !about.is_dir() {
-        #[cfg(unix)]
-        return Ok(if counted.insert(about.ino()) { about.len() } else { 0 });
-        #[cfg(not(unix))]
-        return Ok(about.len());
+        let again = inode(&about).is_some_and(|inode| !counted.insert(inode));
+        return Ok(if again { 0 } else { about.len() });
     }
     std::fs::read_dir(path)?
         .map(|entry| bytes(&entry?.path(), counted))
