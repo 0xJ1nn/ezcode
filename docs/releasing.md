@@ -70,18 +70,18 @@ node scripts/packages.mjs target/release-files target/packages
 
 ### npm
 
-`ezcode-cli` holds a small launcher. The program itself is in one package per system, such as `ezcode-cli-linux-x64`, and npm installs only the one that fits.
+Everything is published under the name `ezcode-cli`. Version `0.1.0` holds a small launcher. The program for each system is a version of its own, such as `0.1.0-linux-x64`, and npm installs only the one that fits.
 
 1. Try it before you publish. With the packages of your computer's system:
 
    ```
-   npm pack --pack-destination target/packages target/packages/npm/ezcode-cli target/packages/npm/ezcode-cli-linux-x64
-   npm install --prefix target/packages/try target/packages/ezcode-cli-*.tgz
+   npm pack --pack-destination target/packages target/packages/npm/ezcode-cli target/packages/npm/linux-x64
+   npm install --prefix target/packages/try target/packages/ezcode-cli-0.1.0.tgz ezcode-cli-linux-x64@file:target/packages/ezcode-cli-0.1.0-linux-x64.tgz
    target/packages/try/node_modules/.bin/ez --version
    ```
 
 2. Sign in with `npm login`, to an account with two-factor authentication.
-3. Run the `npm publish` commands that the script printed, in that order. `ezcode-cli` comes last, so nobody can install it before the programs are there.
+3. Run the `npm publish` commands that the script printed, in that order. The launcher comes last, so nobody can install it before the programs are there. Keep the `--tag` of the others: without it, `npm install -g ezcode-cli` would install the program of one system.
 
 A version on npm cannot be replaced. A fault in a package needs a new release.
 
