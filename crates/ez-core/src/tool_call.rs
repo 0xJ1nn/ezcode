@@ -61,10 +61,13 @@ impl Session {
         };
         let name = call.name;
         let command_run = if name == "shell" {
-            self.begin_command().await
+            self.begin_command(cancel).await
         } else {
             None
         };
+        if cancel.is_cancelled() {
+            return refused(STOPPED.to_owned());
+        }
         let command = call.input.get("command").and_then(Value::as_str).unwrap_or_default();
         let command = command.to_owned();
         let (desk, mut requests) = SiteDesk::open();
