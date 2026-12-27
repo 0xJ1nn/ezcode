@@ -77,12 +77,15 @@ fn ps(field: &str, pid: u32) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::time::{Duration, Instant};
 
     #[cfg(not(target_os = "macos"))]
     use super::own_memory_mb;
+    #[cfg(unix)]
     use super::{cpu_seconds, memory_mb};
 
+    #[cfg(unix)]
     #[test]
     fn a_busy_process_is_seen_as_busy() -> anyhow::Result<()> {
         let before = cpu_seconds(std::process::id())?;
@@ -93,6 +96,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn memory_in_use_is_counted() -> anyhow::Result<()> {
         let before = memory_mb(std::process::id())?;

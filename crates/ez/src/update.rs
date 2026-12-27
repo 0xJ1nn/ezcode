@@ -143,8 +143,8 @@ async fn replace_program(new: &Path, program: &Path) -> anyhow::Result<()> {
     #[cfg(windows)]
     {
         let parent = program.parent().context("the program is in no folder")?;
-        let old = parent.join(format!(".ez-old-{}", std::process::id()));
-        let _ = fs::remove_file(&old).await;
+        remove_replaced(parent).await;
+        let old = parent.join(format!("{REPLACED}{}", std::process::id()));
         fs::rename(program, &old)
             .await
             .with_context(|| format!("cannot move the old program from {}", program.display()))?;
@@ -163,10 +163,31 @@ async fn replace_program(new: &Path, program: &Path) -> anyhow::Result<()> {
     }
 }
 
+/// What the name of a replaced program starts with.
+#[cfg(windows)]
+const REPLACED: &str = ".ez-old-";
+
+/// Removes the programs that earlier updates replaced. The running one cannot remove itself, and one that
+/// still runs in another window stays until the next update.
+#[cfg(windows)]
+async fn remove_replaced(folder: &Path) {
+    let Ok(mut files) = fs::read_dir(folder).await else {
+        return;
+    };
+    while let Ok(Some(file)) = files.next_entry().await {
+        if file.file_name().to_string_lossy().starts_with(REPLACED) {
+            let _ = fs::remove_file(file.path()).await;
+        }
+    }
+}
+
 /// A path without the verbatim prefix Windows adds, for programs that do not understand it.
 #[cfg(windows)]
 fn plain(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
     match text.strip_prefix(r"\\?\") {
         Some(rest) => PathBuf::from(rest),
         None => path.to_path_buf(),

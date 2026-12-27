@@ -55,7 +55,6 @@ impl Sites {
     }
 
     /// How long the command has waited for answers so far.
-    #[cfg(unix)]
     pub(crate) fn waited(&self) -> Duration {
         let waiting = lock(&self.waiting);
         waiting.before + waiting.since.map_or(Duration::ZERO, |since| since.elapsed())

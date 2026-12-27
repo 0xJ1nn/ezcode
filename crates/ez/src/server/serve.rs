@@ -1,4 +1,4 @@
-//! The server's side of the socket.
+//! The server's side of the connection.
 
 use std::fs::File;
 use std::io::{self, Write};
@@ -9,12 +9,11 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use ez_tui::UiUpdate;
 use serde::de::DeserializeOwned;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::host::{End, Host, Msg, WindowId};
+use crate::server::transport::{self, Caller, Incoming, Listener, Outgoing};
 use crate::server::wire::{Hello, News, WIRE, Wants, Welcome, line};
 use crate::server::{Place, Program};
 
@@ -26,8 +25,7 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
 
 /// Serves until no window is open and nothing is at work. Returns at once when another server runs.
 pub(crate) fn run(place: &Place, shelf: std::path::PathBuf) -> Result<()> {
-    // Out of the terminal's session, so closing the terminal does not end it.
-    let _ = rustix::process::setsid();
+    transport::leave_terminal();
     let lock = File::create(place.lock()).context("cannot open the lock")?;
     if lock.try_lock().is_err() {
         return Ok(());
@@ -38,9 +36,9 @@ pub(crate) fn run(place: &Place, shelf: std::path::PathBuf) -> Result<()> {
     let me = Program::this()?;
     let runtime = tokio::runtime::Runtime::new()?;
     runtime.block_on(async {
-        // With the lock in hand, a socket that is still there belongs to nobody.
-        let _ = std::fs::remove_file(place.socket());
-        let listener = UnixListener::bind(place.socket()).context("cannot open the socket")?;
+        // With the lock in hand, what an earlier server left there belongs to nobody.
+        transport::close(place);
+        let listener = Listener::open(place)?;
         // Whoever started this waits for the word. A closed pipe only means that nobody does.
         let _ = writeln!(io::stdout(), "ready");
         let (msgs, inbox) = mpsc::unbounded_channel();
@@ -61,7 +59,7 @@ pub(crate) fn run(place: &Place, shelf: std::path::PathBuf) -> Result<()> {
         // From here on the next server may start: every session has ended and is on disk.
         accepting.abort();
         let _ = accepting.await;
-        let _ = std::fs::remove_file(place.socket());
+        transport::close(place);
         drop(lock);
         let _ = over.send(Some(end));
         let _ = tokio::time::timeout(LAST_WORDS, over.closed()).await;
@@ -79,14 +77,14 @@ struct Door {
 }
 
 impl Door {
-    async fn accept(self, listener: UnixListener) {
+    async fn accept(self, listener: Listener) {
         loop {
             match listener.accept().await {
-                Ok((stream, _)) => {
+                Ok(caller) => {
                     let door = self.clone();
                     tokio::spawn(async move {
                         // A connection that breaks is a window that closed.
-                        let _ = door.greet(stream).await;
+                        let _ = door.greet(caller).await;
                     });
                 }
                 // Out of files, most likely; some get free again.
@@ -95,9 +93,8 @@ impl Door {
         }
     }
 
-    async fn greet(self, stream: UnixStream) -> io::Result<()> {
-        let (read, mut write) = stream.into_split();
-        let mut lines = BufReader::new(read).lines();
+    async fn greet(self, caller: Caller) -> io::Result<()> {
+        let (mut lines, mut write) = caller.enter().await?;
         let hello: Hello = next(&mut lines).await?;
         let newer = hello.wire > WIRE || hello.wire == WIRE && hello.stamp > self.me.stamp;
         if hello.wants == Wants::Window && newer {
@@ -138,7 +135,7 @@ impl Door {
     }
 
     /// Carries one window's actions in and its news out.
-    async fn show(self, mut lines: Lines<BufReader<OwnedReadHalf>>, mut write: OwnedWriteHalf) -> io::Result<()> {
+    async fn show(self, mut lines: Incoming, mut write: Outgoing) -> io::Result<()> {
         let start = Box::new(next(&mut lines).await?);
         let id: WindowId = self.windows.fetch_add(1, Ordering::Relaxed);
         let (updates, mut news) = mpsc::unbounded_channel();
@@ -147,17 +144,21 @@ impl Door {
         let mut ended = false;
         let result = loop {
             tokio::select! {
-                update = news.recv(), if !ended => {
-                    let sent = match update {
-                        Some(update) => write.write_all(&pack(update, &mut news)?).await,
-                        // The host dropped this window, which it does only when it ends.
-                        None => {
-                            ended = true;
-                            write.write_all(&farewell(id, self.clone().wait().await)?).await
-                        }
+                Some(update) = news.recv(), if !ended => {
+                    if let Err(error) = write.write_all(&pack(update, &mut news)?).await {
+                        break Err(error);
+                    }
+                }
+                // Not told by the end of the news: a task that waits for a slow network can hold that open.
+                end = self.clone().wait(), if !ended => {
+                    ended = true;
+                    let mut last = match news.try_recv() {
+                        Ok(update) => pack(update, &mut news)?,
+                        Err(_) => Vec::new(),
                     };
-                    if sent.is_err() {
-                        break sent;
+                    last.extend(farewell(id, end)?);
+                    if let Err(error) = write.write_all(&last).await {
+                        break Err(error);
                     }
                 }
                 action = next(&mut lines) => match action {
@@ -201,7 +202,7 @@ fn farewell(id: WindowId, end: Option<End>) -> io::Result<Vec<u8>> {
 }
 
 /// Reads one value. The end of the connection is an error like any other.
-async fn next<T: DeserializeOwned>(lines: &mut Lines<BufReader<OwnedReadHalf>>) -> io::Result<T> {
+async fn next<T: DeserializeOwned>(lines: &mut Incoming) -> io::Result<T> {
     let line = lines.next_line().await?.ok_or(io::ErrorKind::UnexpectedEof)?;
     Ok(serde_json::from_str(&line)?)
 }

@@ -23,6 +23,7 @@ async fn a_new_program_takes_the_place_of_the_old_one() -> anyhow::Result<()> {
     let (program, new) = (dir.join("ez.exe"), dir.join("new.exe"));
     std::fs::write(&program, b"old")?;
     std::fs::write(&new, b"new")?;
+    std::fs::write(dir.join(".ez-old-1"), b"from an earlier update")?;
     replace_program(&new, &program).await?;
     let replaced = std::fs::read(&program)? == b"new";
     let one_left = std::fs::read_dir(&dir)?.count() == 1;
@@ -35,4 +36,8 @@ async fn a_new_program_takes_the_place_of_the_old_one() -> anyhow::Result<()> {
 fn a_verbatim_prefix_is_dropped_for_tools_that_do_not_know_it() {
     assert_eq!(plain(Path::new(r"\\?\C:\work\file")), Path::new(r"C:\work\file"));
     assert_eq!(plain(Path::new(r"C:\work\file")), Path::new(r"C:\work\file"));
+    assert_eq!(
+        plain(Path::new(r"\\?\UNC\server\share\file")),
+        Path::new(r"\\server\share\file")
+    );
 }
