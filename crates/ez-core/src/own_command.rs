@@ -80,7 +80,7 @@ impl Session {
                     let mut place = self.place(&cancel, false, SiteDesk::closed());
                     place.from_user = true;
                     let result = tools.execute(&call.name, call.input.clone(), place).await;
-                    self.note_changes(running, &cancel).await;
+                    self.note_changes(running).await;
                     result
                 }
             }

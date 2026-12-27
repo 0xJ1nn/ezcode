@@ -306,14 +306,12 @@ impl Session {
     }
 
     /// Notes what a command changed, now that it is done, so a rewind can take it back.
-    pub(crate) async fn note_changes(&mut self, command: Option<RunningCommand>, cancel: &CancellationToken) {
+    pub(crate) async fn note_changes(&mut self, command: Option<RunningCommand>) {
         let Some(command) = command else {
             return;
         };
-        if cancel.is_cancelled() {
-            return;
-        }
-        let Some(after) = self.look(cancel).await else {
+        // Also after a stop: what the command did until then has to be there for a rewind. Each git call has a time limit.
+        let Some(after) = self.look(&CancellationToken::new()).await else {
             return;
         };
         let Some(Some(shadow)) = self.shadow.get() else {

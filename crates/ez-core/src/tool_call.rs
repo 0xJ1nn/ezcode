@@ -83,7 +83,7 @@ impl Session {
         };
         drop(running);
         let _ = tokio::task::spawn_blocking(move || drop(edit)).await;
-        self.note_changes(command_run, cancel).await;
+        self.note_changes(command_run).await;
         self.read_a_page |= name == "web";
         if let Some(path) = &tracked {
             self.checkpoints.record_after_async(path.clone()).await;
