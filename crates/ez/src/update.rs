@@ -86,8 +86,11 @@ fn managed(program: &Path) -> Option<String> {
             "Homebrew installed ez. To update it, run: brew upgrade {formula}"
         ));
     }
-    let npm = parts.contains(&"node_modules");
-    npm.then(|| "npm installed ez. Use npm to update it.".to_owned())
+    if parts.contains(&"node_modules") {
+        return Some("npm installed ez. To update it, run: npm install -g ezcode-cli@latest".to_owned());
+    }
+    let system = program.starts_with("/usr/bin");
+    system.then(|| "The package manager of your system installed ez. Use it to update ez.".to_owned())
 }
 
 /// The three numbers of a version, to compare.
@@ -348,7 +351,10 @@ mod tests {
     fn a_package_manager_updates_what_it_installed() {
         let advice = |path: &str| managed(Path::new(path)).unwrap_or_default();
         assert!(advice("/opt/homebrew/Cellar/ez-formula/0.1.0/bin/ez").ends_with("brew upgrade ez-formula"));
-        assert!(advice("/usr/local/lib/node_modules/some-package/bin/ez").contains("npm"));
+        let npm = advice("/usr/local/lib/node_modules/ezcode-cli/node_modules/ezcode-cli-linux-x64/bin/ez");
+        assert!(npm.ends_with("npm install -g ezcode-cli@latest"));
+        assert!(advice("/usr/bin/ez").contains("package manager of your system"));
+        assert_eq!(advice("/usr/local/bin/ez"), "");
         assert_eq!(advice("/opt/ez/bin/ez"), "");
     }
 

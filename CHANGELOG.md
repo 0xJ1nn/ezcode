@@ -181,6 +181,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - `ez doctor` exits 1 when any check fails, while warnings still exit 0; `ez server stop` says when the server is not running.
 - An install script downloads the newest release, checks its SHA-256 digest and puts `ez` in `~/.local/bin`. (#219)
 - On Windows, the release includes `ez-windows-x86_64.tar.gz` with `ez.exe` and `install.ps1`, and `ez update` replaces the running program after checking the digest with certutil. (#326)
+- `ez update` changes nothing when npm, Homebrew or the package manager of the system installed `ez`, and says what to use instead.
 - The repository's check task runs on Windows. (#328)
 - On Linux the program is 10 MB for ARM and 13 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
