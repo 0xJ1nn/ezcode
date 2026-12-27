@@ -1,0 +1,201 @@
+use super::*;
+
+fn parse(raw: &[&str]) -> Result<CliArgs, String> {
+    parse_args(&raw.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>())
+}
+
+#[test]
+fn parses_flags_and_subcommands_in_any_order() {
+    let action = |raw: &[&str]| parse(raw).map(|args| args.action);
+    assert_eq!(action(&["-p", "hello"]), Ok(CliAction::Print("hello".to_owned())));
+    assert_eq!(action(&["hello", "-p"]), Ok(CliAction::Print("hello".to_owned())));
+    assert_eq!(
+        action(&["--print", "hi", "there"]),
+        Ok(CliAction::Print("hi there".to_owned()))
+    );
+    assert_eq!(
+        action(&["--json", "--mode=build", "hi"]),
+        Ok(CliAction::Json("hi".to_owned()))
+    );
+    assert_eq!(action(&["--json", "-foo"]), Ok(CliAction::Json("-foo".to_owned())));
+    for word in [
+        "doctor", "update", "setup", "import", "server", "schema", "usage", "stop", "run",
+    ] {
+        assert_eq!(
+            action(&["-p", word]),
+            Ok(CliAction::Print(word.to_owned())),
+            "a prompt word that names a subcommand"
+        );
+    }
+    assert_eq!(
+        action(&["--json", "explain", "the", "schema", "and", "run", "doctor"]),
+        Ok(CliAction::Json("explain the schema and run doctor".to_owned()))
+    );
+    assert_eq!(
+        action(&["-y", "import", "--dry-run"]),
+        Ok(CliAction::Import { dry_run: true })
+    );
+    assert_eq!(action(&["--mode", "ask", "doctor"]), Ok(CliAction::Doctor));
+    assert_eq!(
+        action(&["doctor", "--help"]),
+        Ok(CliAction::Help(crate::output::HELP_DOCTOR))
+    );
+    assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
+    assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
+    assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
+    let raw = [
+        "--json",
+        "--model=x/y",
+        "--motion=calm",
+        "-r",
+        "id",
+        "--no-session",
+        "--",
+        "--x",
+    ];
+    let parsed = parse(&raw);
+    assert!(parsed.is_ok_and(|args| args.action == CliAction::Json("--x".to_owned())
+        && args.model.as_deref() == Some("x/y")
+        && args.motion == Some(ez_core::Motion::Calm)
+        && args.resume.as_deref() == Some("id")
+        && args.no_session));
+}
+
+#[test]
+fn prompt_and_print_flags_pair_in_either_order() {
+    let action = |raw: &[&str]| parse(raw).map(|args| args.action);
+    let hi = || Ok(CliAction::Print("hi".to_owned()));
+    assert_eq!(action(&["--print", "-p", "hi"]), hi());
+    assert_eq!(action(&["-p", "--print", "hi"]), hi());
+    assert_eq!(action(&["--headless", "--prompt", "hi"]), hi());
+    assert_eq!(action(&["--prompt", "hi", "--print"]), hi());
+    assert_eq!(action(&["--prompt=hi"]), hi());
+    assert_eq!(
+        action(&["--prompt", "hi", "--json"]),
+        Ok(CliAction::Json("hi".to_owned()))
+    );
+    assert_eq!(
+        action(&["--headless", "hi", "there"]),
+        Ok(CliAction::Print("hi there".to_owned()))
+    );
+}
+
+#[test]
+fn cwd_auto_approve_continue_and_no_agents_md_flags_parse() {
+    let parsed = parse(&[
+        "-C",
+        "/tmp/work",
+        "--auto-approve",
+        "--continue",
+        "--no-agents-md",
+        "--prompt",
+        "hi",
+    ]);
+    assert!(
+        parsed.is_ok_and(|args| args.cwd.as_deref() == Some(std::path::Path::new("/tmp/work"))
+            && args.auto_approve
+            && args.resume_latest
+            && args.no_agents_md
+            && args.action == CliAction::Print("hi".to_owned()))
+    );
+    let yolo = parse(&["--cwd=/x", "--yolo", "-c", "--print", "hi"]);
+    assert!(
+        yolo.is_ok_and(|args| args.cwd.as_deref() == Some(std::path::Path::new("/x"))
+            && args.auto_approve
+            && args.resume_latest
+            && args.action == CliAction::Print("hi".to_owned()))
+    );
+}
+
+#[test]
+fn usage_takes_json_and_days() {
+    let parsed = parse(&["usage", "--json"]);
+    assert!(parsed.is_ok_and(|args| args.action == CliAction::Usage && args.usage_json && args.usage_days.is_none()));
+    let parsed = parse(&["usage", "--days", "30", "--json"]);
+    assert!(parsed.is_ok_and(|args| args.action == CliAction::Usage && args.usage_days == Some(30)));
+    assert_eq!(
+        parse(&["usage", "--help"]).map(|args| args.action),
+        Ok(CliAction::Help(crate::output::HELP_USAGE))
+    );
+    for (raw, needle) in [
+        (&["usage"][..], "needs --json"),
+        (&["usage", "--json", "--days", "no"], "whole number"),
+        (&["--days", "3", "doctor"], "only valid with usage"),
+        (&["usage", "--json", "--days", "3", "--days", "4"], "only be given once"),
+    ] {
+        let said = parse(raw).err().unwrap_or_default();
+        assert!(said.contains(needle), "{raw:?}: {said}");
+    }
+}
+
+#[test]
+fn a_run_can_name_an_address_and_the_variable_of_its_key() {
+    let parsed = parse(&[
+        "-p",
+        "--base-url=http://localhost:9000/v1",
+        "--key-env",
+        "LAB_KEY",
+        "hi",
+    ]);
+    assert!(
+        parsed.is_ok_and(|args| args.base_url.as_deref() == Some("http://localhost:9000/v1")
+            && args.key_env.as_deref() == Some("LAB_KEY"))
+    );
+}
+
+#[test]
+fn a_bare_model_id_keeps_the_configured_provider() {
+    let parsed = parse(&["--model", "my-model", "-p", "hi"]);
+    assert!(parsed.is_ok_and(|args| args.model.as_deref() == Some("my-model")));
+}
+
+#[test]
+fn a_refused_key_is_not_repeated() {
+    let said = parse(&["--api-key=secret"]).err().unwrap_or_default();
+    assert!(!said.contains("secret"), "{said}");
+}
+
+#[test]
+fn rejects_bad_arguments() {
+    let cases: &[(&[&str], &str)] = &[
+        (&["--not-a-flag"], "unknown argument"),
+        (&["-p", "--json", "hi"], "either -p or --json"),
+        (&["-p", "-p", "hi"], "only be given once"),
+        (&["--print", "--print", "hi"], "only be given once"),
+        (&["hi"], "unknown argument"),
+        (&["doctor", "-p", "hi"], "cannot combine"),
+        (&["doctor", "update"], "two subcommands"),
+        (&["--no-session", "doctor"], "only valid with -p"),
+        (&["--dry-run", "doctor"], "only valid with import"),
+        (&["server", "stop", "run"], "takes one of"),
+        (&["run"], "only valid after `server`"),
+        (&["-r"], "needs a session id"),
+        (&["--prompt"], "needs a prompt string"),
+        (&["--prompt", ""], "needs a prompt string"),
+        (&["--cwd"], "needs a folder"),
+        (&["-C"], "needs a folder"),
+        (&["-c", "-r", "id"], "either --resume or --continue"),
+        (&["--model"], "needs provider/model"),
+        (&["--model="], "needs provider/model"),
+        (&["--model", ""], "needs provider/model"),
+        (&["--model", "a/b", "--model", "c/d"], "may only be given once"),
+        (&["--model", "lab/"], "provider/id"),
+        (&["--model", "/model"], "provider/id"),
+        (&["--model", "/"], "provider/id"),
+        (&["-m", "lab/"], "provider/id"),
+        (&["-r", "a", "--resume=b"], "may only be given once"),
+        (&["-p", ""], "needs a prompt string"),
+        (&["-p", "  "], "needs a prompt string"),
+        (&["--yes=1"], "does not take a value"),
+        (&["--auto-approve=1"], "does not take a value"),
+        (&["--no-agents-md=1"], "does not take a value"),
+        (&["--base-url"], "needs an address"),
+        (&["--key-env", "a b"], "name of an environment variable"),
+        (&["--api-key", "secret"], "--key-env"),
+        (&["--api-key=secret"], "--key-env"),
+    ];
+    for (raw, needle) in cases {
+        let said = parse(raw).err().unwrap_or_default();
+        assert!(said.contains(needle), "{raw:?}: {said}");
+    }
+}

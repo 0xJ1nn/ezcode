@@ -61,8 +61,8 @@ fn load_agents_md_in(user_files: &[PathBuf], cwd: &Path, home: Option<&Path>) ->
                 .then(|| load(&candidate))
                 .flatten()
         });
-        // The user's own file can lie on the way, when the project is below it.
-        files.extend(found.filter(|found| files.iter().all(|known| known.path != found.path)));
+        // The user's own file can lie on the way, when the project is below it, and links can share one file.
+        files.extend(found.filter(|found| files.iter().all(|known| !same_file(&known.path, &found.path))));
     }
     files
 }
@@ -73,6 +73,14 @@ fn load(path: &Path) -> Option<AgentsFile> {
         path: path.to_path_buf(),
         content,
     })
+}
+
+/// Whether two paths lead to one file, through links or not.
+fn same_file(one: &Path, other: &Path) -> bool {
+    one == other
+        || one
+            .canonicalize()
+            .is_ok_and(|real| other.canonicalize().is_ok_and(|also| real == also))
 }
 
 /// The folders to look in, nearest first: up to the repository's top or home, and only `cwd` outside both.
@@ -126,6 +134,27 @@ mod tests {
             .collect();
         assert_eq!(read, ["rules"]);
         let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn a_file_shared_through_links_is_read_once() {
+        let base = std::env::temp_dir().join(format!("ez-agents-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (home, config) = (base.join("home"), base.join("config"));
+        let project = home.join("project");
+        let nested = project.join("nested");
+        for folder in [&nested, &project.join(".git"), &config, &home.join(".agents")] {
+            assert!(std::fs::create_dir_all(folder).is_ok());
+        }
+        let link = |from: PathBuf, to: PathBuf| std::os::unix::fs::symlink(from, to).is_ok();
+        assert!(std::fs::write(home.join(".agents/AGENTS.md"), "my rules").is_ok());
+        assert!(link(home.join(".agents/AGENTS.md"), config.join("AGENTS.md")));
+        assert!(std::fs::write(project.join("AGENTS.md"), "project rules").is_ok());
+        assert!(link(project.join("AGENTS.md"), nested.join("AGENTS.md")));
+        let loaded = load_agents_md_in(&[config.join("AGENTS.md")], &nested, Some(&home));
+        let texts: Vec<&str> = loaded.iter().map(|file| file.content.as_str()).collect();
+        assert_eq!(texts, ["my rules", "project rules"]);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
