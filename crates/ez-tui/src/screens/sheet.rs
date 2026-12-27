@@ -10,10 +10,13 @@ use crate::kit::{
 use crate::prompt::wrap::cells;
 use crate::screens::session::draw_behind;
 use crate::store::AppState;
+use crate::store::glide::{Glide, Way};
 use crate::theme::{Hue, Palette};
 
 /// Windows lower than this have no rows to spare around the dialog and inside it.
 const TIGHT: u16 = 20;
+/// Rows a dialog rises while it opens.
+const RISE: f32 = 2.0;
 /// Cells before the gauge of a meter.
 const METER_LEFT: u16 = 40;
 /// Cells after it.
@@ -74,7 +77,8 @@ impl Sheet<'_> {
     /// grows with what it has to show and does not shrink while it is open.
     pub fn open(&self, buf: &mut Buffer, area: Rect, lines: usize, state: &mut AppState, pal: Palette) -> Rect {
         draw_behind(buf, area, state, pal);
-        dim_backdrop(buf, pal);
+        let there = state.glides.to(Glide::Dialog, Way::IN);
+        dim_backdrop(buf, there, pal);
         let tight = area.height < TIGHT;
         let gap = u16::from(!tight);
         let above = 1 + gap + if self.ask.is_some() { 1 + gap } else { 0 };
@@ -84,12 +88,16 @@ impl Sheet<'_> {
         let height = wanted.saturating_add(above + below).max(state.sheet_rows).min(room);
         state.sheet_rows = height;
         let width = self.width.min(area.width - if area.width < 30 { 0 } else { 2 });
-        let place = Rect::new(
+        let mut place = Rect::new(
             area.x + (area.width - width) / 2,
             area.y + (area.height - height) * 2 / 5,
             width,
             height,
         );
+        // It comes up the last rows of its way.
+        let rise = ((1.0 - there) * RISE).round() as u16;
+        place.y = (place.y + rise).min(area.bottom() - height);
+        state.dialog = Some((place, there));
         if place.x < area.x + 2 {
             // What is behind would stand right against the edges of the dialog.
             fill(
@@ -159,7 +167,7 @@ impl Sheet<'_> {
 pub(super) fn draw_items(buf: &mut Buffer, list: Rect, items: &[Item], state: &mut AppState, pal: Palette) {
     let kinds: Vec<Kind> = items.iter().map(Item::kind).collect();
     let picked = settle(&kinds, usize::from(list.height), state);
-    let first = state.page_scroll;
+    let first = list_top(state.page_scroll, list, state);
     for ((index, item), y) in items.iter().enumerate().skip(first).zip(list.y..list.bottom()) {
         put_item(
             buf,
@@ -171,6 +179,12 @@ pub(super) fn draw_items(buf: &mut Buffer, list: Rect, items: &[Item], state: &m
         );
     }
     draw_bar(buf, list, items.len(), first, pal);
+}
+
+/// The first line of a list in this frame, on its way to `top`.
+pub(super) fn list_top(top: usize, list: Rect, state: &mut AppState) -> usize {
+    let way = Way::line(top, usize::from(list.height));
+    state.glides.to(Glide::List, way).round() as usize
 }
 
 /// Moves the list so the picked row is in sight, and returns the line it is on.

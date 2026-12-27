@@ -8,7 +8,7 @@ use ratatui::style::Style;
 
 use crate::kit::{Segs, fill, put_segs, squares};
 use crate::screens::diff_rows_view::{ScreenRow, lay_out};
-use crate::screens::sheet::{Item, Sheet, draw_bar, draw_items, put_item};
+use crate::screens::sheet::{Item, Sheet, draw_bar, draw_items, list_top, put_item};
 use crate::store::{AppState, FileDiff};
 use crate::theme::{Hue, Palette};
 
@@ -169,7 +169,7 @@ pub fn draw_diff(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
 }
 
 fn draw_lines(buf: &mut Buffer, list: Rect, laid: &Laid, state: &mut AppState, pal: Palette) {
-    let first = state.changes_top(laid);
+    let first = list_top(state.changes_top(laid), list, state);
     for (line, y) in laid.lines.iter().skip(first).zip(list.y..list.bottom()) {
         let row = Rect { y, height: 1, ..list };
         match line {

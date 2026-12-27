@@ -12,6 +12,7 @@ use ratatui::style::Modifier;
 
 use crate::kit::{clip, fill, put_str, spin_glyph};
 use crate::prompt::wrap::cells;
+use crate::store::glide::{Glide, Way};
 use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
@@ -80,6 +81,8 @@ pub trait TabLook: Sync {
     }
     /// Draws one tab at its position.
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab);
+    /// Draws the light on the open tab, which is on its way there when another one was open, over all tabs.
+    fn light(&self, _ctx: &mut DrawCtx, _tab: &Tab, _place: Rect) {}
 }
 
 /// Every session tabs style. A new one is a file in this folder and a row here.
@@ -227,6 +230,12 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
             state.add_hit(Rect::new(cx + at - 1, y, 3, style.touch()), "tab:close");
         }
         cx = cx.saturating_add(size).saturating_add(gap);
+    }
+    if let Some(open) = tabs.iter().find(|tab| tab.cur) {
+        let mut place = |what, to| state.glides.to(what, Way::cell(to)).round() as u16;
+        let left = place(Glide::TabLeft, open.x);
+        let length = place(Glide::TabWidth, style.size(open));
+        style.light(ctx, open, Rect::new(left, y, length, 1));
     }
     let line = y + style.rows() / 2;
     if hidden > 0 {

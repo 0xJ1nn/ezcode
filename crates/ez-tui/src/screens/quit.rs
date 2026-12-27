@@ -1,10 +1,11 @@
 //! Quit while sessions run: which ones, and what to do with them.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Rect};
 
 use crate::kit::{Depth, Pane, clip, dim_backdrop, fill, put_right, put_str, select_row};
 use crate::screens::session::draw_behind;
+use crate::store::glide::{Glide, Way};
 use crate::store::{AppState, Leaving, SessionView};
 use crate::styles::tabs::mark;
 use crate::theme::{Hue, Palette};
@@ -15,6 +16,8 @@ const OTHER_ROWS: usize = 6;
 /// Draws the dialog over the session.
 pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
     draw_behind(buf, area, state, pal);
+    let there = state.glides.to(Glide::Dialog, Way::IN);
+    dim_backdrop(buf, there, pal);
     let running: Vec<&SessionView> = state.running().collect();
     let (count, choices) = (running.len(), state.leaving_choices());
     // The sessions have a free row below them.
@@ -70,6 +73,7 @@ pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
         }
         hits.push((row, format!("quit:{index}")));
     }
+    state.dialog = Some((dialog.outer(Margin::new(1, 1)), there));
     for (row, target) in hits {
         state.add_hit(row, target);
     }
@@ -107,7 +111,6 @@ const fn words_of(choice: Leaving, running: usize) -> (&'static str, &'static st
 
 /// Draws the frame in the middle of the window and returns the room inside it.
 fn center_dialog(buf: &mut Buffer, area: Rect, (w, h): (u16, u16), (title, hue): (&str, Hue), pal: Palette) -> Rect {
-    dim_backdrop(buf, pal);
     let dw = w.min(area.width.saturating_sub(2)).max(16);
     let dh = h.min(area.height.saturating_sub(2)).max(6);
     let x = area.x + area.width.saturating_sub(dw) / 2;

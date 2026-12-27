@@ -36,9 +36,7 @@ impl TabLook for Underline {
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
         let lit = Rect::new(tab.x, tab.y, self.size(tab), 1);
-        if tab.cur {
-            wash(ctx.buf, lit, (Hue::Acc, 0.34), (Hue::Vio, 0.2), pal);
-        } else if tab.doing == Doing::NeedsYou {
+        if tab.doing == Doing::NeedsYou && !tab.cur {
             wash(ctx.buf, lit, (Hue::Acc, 0.16), (Hue::Acc, 0.16), pal);
         }
         put_char(ctx, tab.x + 2, tab.y, tab.mark, pal.fg(pal.hue_color(tab.mark_hue)));
@@ -52,11 +50,19 @@ impl TabLook for Underline {
         if tab.cur {
             put(ctx, end + 1, tab.y, "×", pal.dim());
         }
-        if pal.is_lit() {
+        if pal.is_lit() && !tab.cur {
             line(ctx, lit, tab);
-        } else if tab.cur {
-            let rule = "━".repeat(usize::from(lit.width));
-            put(ctx, tab.x, tab.y + 1, &rule, pal.acc());
+        }
+    }
+
+    fn light(&self, ctx: &mut DrawCtx, tab: &Tab, place: Rect) {
+        let pal = ctx.pal;
+        if pal.is_lit() {
+            wash(ctx.buf, place, (Hue::Acc, 0.34), (Hue::Vio, 0.2), pal);
+            line(ctx, place, tab);
+        } else {
+            let rule = "━".repeat(usize::from(place.width));
+            put(ctx, place.x, place.y + 1, &rule, pal.acc());
         }
     }
 }

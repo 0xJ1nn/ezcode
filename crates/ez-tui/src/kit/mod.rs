@@ -117,17 +117,46 @@ pub fn put_center<S: AsRef<str>>(buf: &mut Buffer, x: u16, width: u16, y: u16, s
     put_segs(buf, x.saturating_add(pad), y, width.saturating_sub(pad), segs);
 }
 
-/// Dims every existing cell in `buf` as a dialog backdrop. Lit surfaces stay, a step quieter.
-pub fn dim_backdrop(buf: &mut Buffer, pal: Palette) {
+/// Dims every existing cell in `buf` as a dialog backdrop, `there` of the way. Lit surfaces stay, a step quieter.
+pub fn dim_backdrop(buf: &mut Buffer, there: f32, pal: Palette) {
     let style = pal.line();
+    let line = style.fg.unwrap_or(pal.line);
     for cell in &mut buf.content {
+        let (fg, bg) = (cell.fg, cell.bg);
         cell.modifier = Modifier::empty();
         cell.set_style(style);
-        cell.bg = if pal.is_lit() {
-            mix(cell.bg, pal.bg, 0.6)
-        } else {
-            pal.bg
-        };
+        cell.bg = pal.bg;
+        if pal.is_lit() {
+            cell.fg = mix(fg, line, there);
+            cell.bg = mix(bg, pal.bg, 0.6 * there);
+        }
+    }
+}
+
+/// Draws what is in `area` as far as it is `there`, 0 to 1, in a look with light.
+pub fn fade(buf: &mut Buffer, area: Rect, there: f32, pal: Palette) {
+    if there >= 1.0 || !pal.is_lit() {
+        return;
+    }
+    let area = area.intersection(buf.area);
+    for (x, y) in (area.top()..area.bottom()).flat_map(|y| (area.left()..area.right()).map(move |x| (x, y))) {
+        if let Some(cell) = buf.cell_mut((x, y)) {
+            cell.fg = mix(pal.bg, cell.fg, there);
+            cell.bg = mix(pal.bg, cell.bg, there);
+        }
+    }
+}
+
+/// Lets the last `letters` of a row fade out, in a look with light.
+pub fn soften_end(buf: &mut Buffer, row: Rect, letters: usize, pal: Palette) {
+    let written = |x: &u16| buf.cell((*x, row.y)).is_some_and(|cell| cell.symbol() != " ");
+    let Some(end) = (row.left()..row.right()).rev().find(written).filter(|_| pal.is_lit()) else {
+        return;
+    };
+    for (step, x) in (row.left()..=end).rev().take(letters).enumerate() {
+        if let Some(cell) = buf.cell_mut((x, row.y)) {
+            cell.fg = mix(cell.bg, cell.fg, (step + 1) as f32 / (letters + 1) as f32);
+        }
     }
 }
 
@@ -269,7 +298,7 @@ pub fn render_motion_frame(buf: &mut Buffer, x: u16, y: u16, frame: &Frame, pal:
     }
 }
 
-/// Draws a top-right toast notification matching `P.toast`.
+/// Draws a top-right toast notification matching `P.toast`, and returns where it is.
 pub fn toast(
     buf: &mut Buffer,
     area: Rect,
@@ -278,10 +307,10 @@ pub fn toast(
     text: &str,
     sub: Option<&str>,
     pal: Palette,
-) {
+) -> Rect {
     let w = area.width.saturating_sub(4).min(46);
     if w < 10 || area.height < 5 {
-        return;
+        return Rect::ZERO;
     }
     // A reason is worth its lines: cut off, it would not say what to do.
     let mut lines = sub.map_or_else(Vec::new, |sub| wrap_text(sub, usize::from(w - 6)));
@@ -303,6 +332,7 @@ pub fn toast(
     for (line, y) in lines.iter().zip(inner.y + 1..) {
         put_str(buf, inner.x + 3, y, inner.width.saturating_sub(4), line, pal.dim());
     }
+    bounds
 }
 
 /// Wraps plain text into lines at most `max_width` cells wide.

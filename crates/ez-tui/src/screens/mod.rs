@@ -33,7 +33,8 @@ pub use drawn::DrawnItems;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{fill, put_str, toast};
+use crate::kit::{fade, fill, put_str, toast};
+use crate::store::glide::{Glide, Place, Way};
 use crate::store::{AppState, Screen};
 use crate::theme::Palette;
 
@@ -50,6 +51,13 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
     if area.is_empty() {
         return;
     }
+    let place = Place {
+        screen: state.screen,
+        session: state.view.id.clone(),
+        size: (area.width, area.height),
+    };
+    state.glides.begin(state.tick_ms, state.motion, place);
+    state.dialog = None;
     let pal = Palette::for_look(state.look);
     fill(buf, area, pal.canvas());
     if !fits(area, state.screen) {
@@ -76,15 +84,20 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
             Screen::Quit => quit::draw_quit(buf, area, state, pal),
             Screen::ExitRecap => recap::draw_exit_recap(buf, area, state, pal),
         }
+        if let Some((place, there)) = state.dialog {
+            fade(buf, place, there, pal);
+        }
         if let Some((msg, sub, is_err)) = state.toast.clone() {
             let (mark, style) = if is_err {
                 ("✗ ", pal.err())
             } else {
                 ("✓ ", pal.ok())
             };
-            toast(buf, area, mark, style, &msg, sub.as_deref(), pal);
+            let place = toast(buf, area, mark, style, &msg, sub.as_deref(), pal);
+            fade(buf, place, state.glides.to(Glide::Toast, Way::IN), pal);
         }
     }
+    state.glides.end();
     clear_hidden(buf);
 }
 

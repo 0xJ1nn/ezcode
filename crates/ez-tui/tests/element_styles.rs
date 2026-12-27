@@ -48,6 +48,7 @@ fn every_tabs_style_snapshots_at_80_and_120() {
                 other.x = 2 + style.size(&first) + style.gap();
                 other.y = 1;
                 style.draw(&mut ctx, &other);
+                style.light(&mut ctx, &first, Rect::new(first.x, first.y, style.size(&first), 1));
             });
         }
     }

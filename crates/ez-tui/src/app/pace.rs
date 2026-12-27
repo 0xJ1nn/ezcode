@@ -9,9 +9,9 @@ const INPUT_MS: u64 = 8;
 /// The time between frames while text comes in.
 const NEWS_MS: u64 = 33;
 /// The time between frames while only a spinner or a light moves.
-const MOTION_MS: u64 = 50;
-/// The time between frames of the turning object, which moves slowly.
-const OBJECT_MS: u64 = 62;
+const MOTION_MS: u64 = 33;
+/// The time between frames of the turning object.
+const OBJECT_MS: u64 = 33;
 /// The time between frames of the scene on Home.
 const SCENE_MS: u64 = LOOP_MS / FRAMES;
 /// How often the ages of sessions are drawn again.
@@ -63,7 +63,7 @@ impl Pace {
 }
 
 fn gap(state: &AppState) -> Option<u64> {
-    if state.is_working() {
+    let steady = if state.is_working() {
         Some(MOTION_MS)
     } else if state.shows_object() {
         Some(OBJECT_MS)
@@ -71,7 +71,8 @@ fn gap(state: &AppState) -> Option<u64> {
         Some(SCENE_MS)
     } else {
         None
-    }
+    };
+    [steady, state.glides.gap_ms()].into_iter().flatten().min()
 }
 
 #[cfg(test)]
@@ -112,9 +113,9 @@ mod tests {
         let mut pace = Pace::default();
         state.view.member_state = MemberState::Thinking;
         pace.drawn(&state);
-        assert_eq!(pace.wait_ms(&state), 50);
+        assert_eq!(pace.wait_ms(&state), 33);
         state.view.member_state = MemberState::Idle;
-        assert_eq!(pace.wait_ms(&state), 50);
+        assert_eq!(pace.wait_ms(&state), 33);
         pace.drawn(&state);
         assert_eq!(pace.wait_ms(&state), 30_000);
     }
@@ -129,7 +130,7 @@ mod tests {
         assert_eq!(pace.wait_ms(&state), 100);
         state.screen = Screen::Onboarding;
         pace.drawn(&state);
-        assert_eq!(pace.wait_ms(&state), 62);
+        assert_eq!(pace.wait_ms(&state), 33);
         state.motion = Motion::Off;
         pace.drawn(&state);
         assert_eq!(pace.wait_ms(&state), 30_000);

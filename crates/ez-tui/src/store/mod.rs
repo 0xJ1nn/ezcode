@@ -6,6 +6,7 @@ mod commands;
 pub mod connect;
 mod events;
 mod find;
+pub(crate) mod glide;
 mod home_scene;
 pub mod input_buf;
 mod item;
@@ -187,6 +188,10 @@ pub struct AppState {
     pub(crate) changes_laid: Option<crate::screens::diff::Laid>,
     /// Rows of the open dialog, which only grows while it is open.
     pub(crate) sheet_rows: u16,
+    /// Where the open dialog is, and how much of it is there while it opens.
+    pub(crate) dialog: Option<(Rect, f32)>,
+    /// What is on its way to where it belongs.
+    pub(crate) glides: glide::Glides,
     /// The skills of the folder new sessions start in, as `/name` and what each is for.
     pub skills: Vec<(String, String)>,
     /// Loaded model catalog for picker and cost calculations.
@@ -276,6 +281,8 @@ impl AppState {
             split_diff: false,
             changes_laid: None,
             sheet_rows: 0,
+            dialog: None,
+            glides: glide::Glides::default(),
             skills: Vec::new(),
             catalog: Catalog::builtin(),
             choice: None,

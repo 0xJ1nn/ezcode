@@ -8,7 +8,7 @@ use ratatui::style::Style;
 use crate::kit::{Segs, pad};
 use crate::prompt::wrap::cells;
 use crate::screens::pick_form::{about_key, field};
-use crate::screens::sheet::{Item, Kind, draw_bar, put_item, settle};
+use crate::screens::sheet::{Item, Kind, draw_bar, list_top, put_item, settle};
 use crate::store::AppState;
 use crate::store::picks::{Line, PickRow, known_for};
 use crate::theme::Palette;
@@ -27,7 +27,7 @@ pub(super) fn draw_lines(buf: &mut Buffer, list: Rect, lines: &[Line], state: &m
     }
     let kinds: Vec<Kind> = lines.iter().map(kind).collect();
     let picked = settle(&kinds, usize::from(list.height), state);
-    let first = state.page_scroll;
+    let first = list_top(state.page_scroll, list, state).min(lines.len());
     let mut index = kinds[..first].iter().filter(|kind| **kind == Kind::Row).count();
     for ((at, line), y) in lines.iter().enumerate().skip(first).zip(list.y..list.bottom()) {
         let item = item(line, index, picked == Some(at), list.width, state, pal);

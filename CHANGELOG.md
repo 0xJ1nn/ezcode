@@ -142,6 +142,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - The session fills the window without a frame or side panels. The plan, changed files, context, cache and cost stand in one line under the prompt, which is wider and has room for two lines.
 - `/usage` and `/context` are one page, the setup check stands below the settings, and `/diff` shows all changed files in one scroll.
 - Session tabs are larger, and a click anywhere on a tab opens it.
+- Things move to their place instead of jumping: the conversation and lists when they scroll, the light on the open tab, dialogs and messages when they open, and the prompt when the first message is sent. Replies are written out evenly. Nothing is drawn while nothing changes, and the `motion` setting `off` turns it all off.
 - Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.
 - A toast clears its whole box.
 - Monochrome context and usage bars draw a distinct track, and an empty new session no longer mentions resuming.

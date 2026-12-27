@@ -41,7 +41,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 
 ## The terminal UI
 
-`ez-tui` is one loop over three inputs: terminal events, events from `ez-core`, and animation ticks. State is one enum per screen; input becomes commands from a single registry, so every action has a key, a click target and a palette entry, and tests can check each command has all three. Rendering is a pure function of state into ratatui's buffer, which makes every screen testable as text.
+`ez-tui` is one loop over three inputs: terminal events, events from `ez-core`, and animation ticks. State is one enum per screen; input becomes commands from a single registry, so every action has a key, a click target and a palette entry, and tests can check each command has all three. Rendering is a pure function of state into ratatui's buffer, which makes every screen testable as text. What moves on screen glides to its place by the time that passed since the last frame, so a slow terminal gets fewer steps and not a longer wait, and the loop sleeps when nothing is on its way.
 
 ```
 ez-tui/src/

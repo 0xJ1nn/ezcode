@@ -10,6 +10,7 @@ use crate::screens::header::draw_header;
 use crate::screens::home_column::draw_home_column;
 use crate::screens::transcript_view::draw_transcript;
 use crate::screens::{find, queue_dock};
+use crate::store::glide::{Glide, Way};
 use crate::store::{AppState, Screen};
 use crate::styles::{DrawCtx, bar, tabs};
 use crate::theme::Palette;
@@ -54,7 +55,11 @@ pub fn draw_session(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pal
         let dock = Rect::new(body.x, dock_y, body.width, dock_h);
         queue_dock::draw(buf, dock, state, pal);
     }
-    prompt::draw(buf, area.x, prompt_bottom, area.width, state, pal, false);
+    let mut place = |what, to| state.glides.to(what, Way::cell(to)).round() as u16;
+    let left = place(Glide::PromptLeft, area.x);
+    let bottom = place(Glide::PromptBottom, prompt_bottom);
+    let width = place(Glide::PromptWidth, area.width);
+    prompt::draw(buf, left, bottom, width, state, pal, false);
     let mut ctx = ctx(buf, area, state, pal);
     let free = bar::draw(&mut ctx, state, area);
     bar::status::draw(&mut ctx, state, free);

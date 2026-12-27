@@ -8,6 +8,7 @@ use crate::prompt;
 use crate::prompt::wrap::cells;
 use crate::screens::home_scene::draw_scene;
 use crate::screens::session_rows::{Detail, draw_row};
+use crate::store::glide::Glide;
 use crate::store::{AppState, SavedSession, Screen};
 use crate::styles::bar;
 use crate::theme::{Hue, Palette};
@@ -86,7 +87,12 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
         "header:folder",
     );
     y += 2;
-    prompt::draw(buf, mx, y + prompt_h - 1, mw, state, pal, show_sessions);
+    let place = Rect::new(mx, y + prompt_h - 1, mw, 1);
+    // From here it moves down to the end of the window when a session opens.
+    state.glides.put(Glide::PromptLeft, f32::from(place.x));
+    state.glides.put(Glide::PromptBottom, f32::from(place.y));
+    state.glides.put(Glide::PromptWidth, f32::from(place.width));
+    prompt::draw(buf, place.x, place.y, place.width, state, pal, show_sessions);
     y += prompt_h + 1;
     if sessions.is_empty() {
         if show_sessions && state.sessions_read {
