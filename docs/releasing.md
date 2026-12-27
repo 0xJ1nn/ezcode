@@ -56,4 +56,50 @@ node scripts/release-notes.mjs v0.1.0 > target/release-notes.md
 gh release create v0.1.0 --draft --title v0.1.0 --notes-file target/release-notes.md target/release-files/*
 ```
 
-`ez update` finds the release as soon as it is published.
+Publishing the draft creates the tag. Do not push the tag yourself: the `release` workflow would answer it with a release that has no files.
+
+`ez update` and the install scripts find the release as soon as it is published. The packages below come after it, because the AUR recipe downloads its files.
+
+## Packages
+
+`scripts/packages.mjs` makes the npm packages and the AUR recipe from the five archives and `SHA256SUMS`. It stops if an archive is missing or does not match its digest. Run it on macOS or Linux, in the commit of the release:
+
+```
+node scripts/packages.mjs target/release-files target/packages
+```
+
+### npm
+
+`ezcode-cli` holds a small launcher. The program itself is in one package per system, such as `ezcode-cli-linux-x64`, and npm installs only the one that fits.
+
+1. Try it before you publish. With the packages of your computer's system:
+
+   ```
+   npm pack --pack-destination target/packages target/packages/npm/ezcode-cli target/packages/npm/ezcode-cli-linux-x64
+   npm install --prefix target/packages/try target/packages/ezcode-cli-*.tgz
+   target/packages/try/node_modules/.bin/ez --version
+   ```
+
+2. Sign in with `npm login`, to an account with two-factor authentication.
+3. Run the `npm publish` commands that the script printed, in that order. `ezcode-cli` comes last, so nobody can install it before the programs are there.
+
+A version on npm cannot be replaced. A fault in a package needs a new release.
+
+### AUR
+
+`ezcode-bin` needs an AUR account with an SSH key, and a computer with Arch Linux:
+
+```
+git clone ssh://aur@aur.archlinux.org/ezcode-bin.git
+cp target/packages/aur/PKGBUILD ezcode-bin/
+cd ezcode-bin
+makepkg --cleanbuild --syncdeps
+makepkg --printsrcinfo > .SRCINFO
+git add PKGBUILD .SRCINFO
+git commit -m "ezcode-bin 0.1.0"
+git push origin HEAD:master
+```
+
+### Omarchy
+
+Omarchy takes new packages as a pull request to [`omacom/omarchy-pkgs`](https://github.com/omacom/omarchy-pkgs), which its README describes. `bin/add-package ezcode-bin --source aur` imports the recipe from the AUR. With `"watch": { "github": "0xJ1nn/ezcode", "pattern": "v(?P<version>[0-9]+(?:\\.[0-9]+)*)" }` under `upstream` in its `.omarchy/package.json`, later releases arrive there on their own.
