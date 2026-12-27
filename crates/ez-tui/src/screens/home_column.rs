@@ -21,7 +21,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     let width = area.width;
     let height = area.height;
     let narrow = width < 100;
-    let mw = width.saturating_sub(4).min(96);
+    let mw = width.saturating_sub(4).min(104);
     let mx = area.x + (width.saturating_sub(mw)) / 2;
     let bar_rows = bar::STYLES.look(&state.styles).rows(width);
     let bottom = area.bottom().saturating_sub(1 + bar_rows);

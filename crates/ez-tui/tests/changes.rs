@@ -99,7 +99,7 @@ fn viewing() -> AppState {
 }
 
 #[test]
-fn the_panels_follow_the_todo_tool_and_the_changed_files() {
+fn the_bar_follows_the_todo_tool_and_the_changed_files() {
     let mut state = session();
     let steps = json!({ "items": [
         { "text": "verify the signature", "status": "done" },
@@ -114,11 +114,10 @@ fn the_panels_follow_the_todo_tool_and_the_changed_files() {
         files: files(),
     });
     state.view.member_state = MemberState::Tool;
-    shots::snapshot_screen("panels_todo_files", &mut state, 120, 40);
+    shots::snapshot_screen("todo_files", &mut state, 120, 40);
     state.view.member_state = MemberState::Idle;
-    click(&mut state, "files:open:billing/webhooks.ts");
+    click(&mut state, "files:diff");
     assert_eq!(state.screen, Screen::Diff);
-    assert_eq!(state.view.changes.open, 1);
     let list = UiAction::Session("s-1".to_owned(), SessionAction::ListChanges);
     assert_eq!(state.pending_actions, [list]);
 }
@@ -191,7 +190,9 @@ fn reading_further_up_is_not_disturbed_by_new_lines() {
     let before = frame::rows(&mut state, 120, 30);
     state.view.transcript.push(TranscriptItem::note("something new"));
     let after = frame::rows(&mut state, 120, 30);
-    assert_eq!(before[4..18], after[4..18]);
+    // The scrollbar in the last cells moves, since there is more to scroll through.
+    let text = |rows: &[String]| -> Vec<String> { rows.iter().map(|row| row.chars().take(118).collect()).collect() };
+    assert_eq!(text(&before[4..18]), text(&after[4..18]));
     click(&mut state, "key:latest");
     assert!(frame::rows(&mut state, 120, 30).join("\n").contains("something new"));
 }

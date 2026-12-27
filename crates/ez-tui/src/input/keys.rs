@@ -33,11 +33,9 @@ pub(super) fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
     }
     let command = match key.code {
         KeyCode::Char('p') => CommandId::Models,
-        KeyCode::Char('b') => CommandId::ToggleLeft,
         KeyCode::Char('c') => CommandId::Compact,
         KeyCode::Char('k') => CommandId::Commit,
         KeyCode::Char('v') => CommandId::Diff,
-        KeyCode::Char('s') => CommandId::ToggleRight,
         KeyCode::Char('u') => CommandId::Usage,
         KeyCode::Char('x') => CommandId::Context,
         KeyCode::Char('g') => CommandId::Loaders,

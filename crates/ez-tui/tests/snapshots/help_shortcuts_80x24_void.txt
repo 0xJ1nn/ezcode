@@ -1,4 +1,4 @@
- ◧   ›ez   demo                                                               ◨ 
+  ›ez   demo                                                                    
  ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
  │                                                                            │ 
  │  Commands   Shortcuts                                                      │ 
@@ -19,6 +19,6 @@
  │ alt+⏎       steer the turn, or queue                                       │ 
  │ ^g          steer it now                                                   │ 
  │ alt+q       queue actions: steer, edit, drop                               │ 
- │ ↓ 38 more                                                                  │ 
+ │ ↓ 36 more                                                                  │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
                                                             / commands   ? help 

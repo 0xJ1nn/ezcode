@@ -6,7 +6,6 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{fill, keycap, put_right, put_segs, put_str, wash};
-use crate::layout::SizeTier;
 use crate::prompt::wrap::cells;
 use crate::store::{AppState, TranscriptItem};
 use crate::theme::{Hue, Palette};
@@ -14,20 +13,6 @@ use crate::theme::{Hue, Palette};
 /// Returns the active braille spinner glyph or a quiet dot when motion is off.
 pub fn spin_glyph(state: &AppState) -> String {
     crate::kit::spin_glyph(state.motion, state.tick_ms)
-}
-
-/// The header of a session: the same row, with a button for the side panel at each end.
-pub fn draw_session_header(buf: &mut Buffer, area: Rect, state: &mut AppState, shown: (bool, bool), pal: Palette) {
-    let inner = Rect::new(area.x + 3, area.y, area.width.saturating_sub(6), area.height);
-    draw_ground(buf, area, pal);
-    draw_words(buf, inner, state, pal);
-    let look = |on: bool| if on { pal.ink() } else { pal.line() };
-    let right = area.right().saturating_sub(2);
-    put_str(buf, area.x + 1, area.y, 1, "◧", look(shown.0));
-    put_str(buf, right, area.y, 1, "◨", look(shown.1));
-    // Wider than the sign, so it is easy to hit.
-    state.add_hit(Rect::new(area.x, area.y, 3, 1), "side:left");
-    state.add_hit(Rect::new(inner.right(), area.y, 3, 1), "side:right");
 }
 
 /// Renders the single-row top header: brand, folder, branch, errors and needs you.
@@ -44,7 +29,6 @@ pub(super) fn draw_ground(buf: &mut Buffer, area: Rect, pal: Palette) {
 }
 
 fn draw_words(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) {
-    let tier = SizeTier::resolve(area.width, state.layout_mode);
     let running = matches!(state.view.member_state, MemberState::Thinking | MemberState::Tool);
     let mut x = area.x + 1;
     let logo_start = x;
@@ -60,7 +44,7 @@ fn draw_words(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palette) 
         "header:logo",
     );
     x += 1;
-    let folder = if tier == SizeTier::Narrow {
+    let folder = if area.width < 100 {
         short_folder(&state.view.cwd).to_owned()
     } else {
         state.view.cwd.clone()

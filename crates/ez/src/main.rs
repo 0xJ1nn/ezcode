@@ -281,7 +281,6 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.scene = HomeScene::new(RandomState::new().hash_one(()));
     state.look = cfg.look;
     state.motion = cfg.motion;
-    state.layout_mode = cfg.layout;
     state.mouse_enabled = cfg.mouse;
     state.timestamps = cfg.timestamps;
     state.onboarded = cfg.onboarded;
@@ -303,8 +302,6 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     if start == Screen::Onboarding {
         state.open_setup_at(step);
     }
-    state.panels.left = cfg.left_panel;
-    state.panels.right = cfg.right_panel;
     if !cfg.model.is_empty() {
         state.own_model = Some(ModelEntry {
             provider: cfg.provider.clone(),

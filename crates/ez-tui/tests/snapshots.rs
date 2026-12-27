@@ -1,12 +1,11 @@
 //! `TestBackend` snapshot tests and invariant checks for `ez-tui`.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{LayoutMode, Look, PermissionMode, Question};
+use ez_core::{Look, PermissionMode, Question};
 use ez_models::ModelEntry;
 use ez_protocol::{MemberState, ModelId, TokenUsage};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
-use ez_tui::layout::SizeTier;
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, FileEffect, PendingApproval, RewindPoint, SavedSession, Screen, TranscriptItem};
 use ez_tui::theme::Palette;
@@ -180,15 +179,6 @@ fn palette_colors_match_design_tokens() {
     let t16 = Palette::for_look(Look::Term16);
     assert_eq!(t16.bg, Color::Black);
     assert_eq!(t16.acc, Color::Blue);
-}
-
-#[test]
-fn adaptive_breakpoints_respect_width_and_user_override() {
-    assert_eq!(SizeTier::resolve(80, LayoutMode::Auto), SizeTier::Narrow);
-    assert_eq!(SizeTier::resolve(120, LayoutMode::Auto), SizeTier::Medium);
-    assert_eq!(SizeTier::resolve(160, LayoutMode::Auto), SizeTier::Wide);
-    assert_eq!(SizeTier::resolve(160, LayoutMode::Compact), SizeTier::Narrow);
-    assert_eq!(SizeTier::resolve(120, LayoutMode::Wide), SizeTier::Wide);
 }
 
 #[test]

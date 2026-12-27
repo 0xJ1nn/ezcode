@@ -1,11 +1,11 @@
-//! Folder tab style: the open tab joins its pane.
+//! Folder tab style: the open tab joins the line under it.
 
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::kit::{put_str, tint_rect};
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Tab, TabEdge, TabLook};
+use crate::styles::tabs::{Tab, TabLook};
 
 /// Folder tabs style.
 pub struct Folder;
@@ -15,8 +15,8 @@ impl TabLook for Folder {
         1
     }
 
-    fn edge(&self) -> TabEdge {
-        TabEdge::Line
+    fn joins_line(&self) -> bool {
+        true
     }
 
     fn size(&self, tab: &Tab) -> u16 {

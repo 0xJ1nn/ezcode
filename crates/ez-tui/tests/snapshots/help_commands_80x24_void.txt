@@ -1,4 +1,4 @@
- ◧   ›ez   demo                                                               ◨ 
+  ›ez   demo                                                                    
  ╭─ help ───────────────────────────────────────────────────────── esc close ─╮ 
  │                                                                            │ 
  │  Commands   Shortcuts                                                      │ 
@@ -19,6 +19,6 @@
  │ /commit         alt+k     commit with a good message                       │ 
  │ cycle mode      shift+tab go to the next mode                              │ 
  │                                                                            │ 
- │ ↓ 17 more                                                                  │ 
+ │ ↓ 15 more                                                                  │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
                                                             / commands   ? help 

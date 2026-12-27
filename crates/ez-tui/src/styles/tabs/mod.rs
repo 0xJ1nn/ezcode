@@ -1,4 +1,4 @@
-//! Session tabs over the transcript pane: plain view struct, trait and layout.
+//! Session tabs over the conversation: plain view struct, trait and layout.
 
 pub mod blocks;
 pub mod boxes;
@@ -15,15 +15,6 @@ use crate::prompt::wrap::cells;
 use crate::store::{AppState, SessionView};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
-
-/// Which hairline the transcript pane takes from the tab row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TabEdge {
-    /// Pane hairline uses the line colour.
-    Line,
-    /// Pane hairline uses the quiet rule colour.
-    Rule,
-}
 
 /// What a session is doing, as its tab tells it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,10 +58,16 @@ pub struct Tab {
 
 /// Drawing contract for one tabs style.
 pub trait TabLook: Sync {
-    /// Rows the style occupies above the transcript pane.
+    /// Rows the style occupies above the line under the tabs.
     fn rows(&self) -> u16;
-    /// Hairline the transcript pane takes.
-    fn edge(&self) -> TabEdge;
+    /// Rows of a tab that can be clicked.
+    fn touch(&self) -> u16 {
+        self.rows()
+    }
+    /// Whether a line runs under all the tabs, which the open one joins.
+    fn joins_line(&self) -> bool {
+        false
+    }
     /// Gap in cells between adjacent tabs.
     fn gap(&self) -> u16 {
         1
@@ -92,7 +89,7 @@ pub static STYLES: Styles<TabsStyle, dyn TabLook> = Styles {
         StyleEntry {
             choice: TabsStyle::Folder,
             name: "Folder",
-            note: "The open tab joins its pane",
+            note: "The open tab joins the line under it",
             look: &folder::Folder,
         },
         StyleEntry {
@@ -194,6 +191,10 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
     let gap = style.gap();
     let mut tabs = clipped(style, view(state), width.saturating_sub(9));
     fill(ctx.buf, Rect::new(x, y, width, style.rows()), ctx.pal.canvas());
+    if style.joins_line() {
+        let line = "─".repeat(usize::from(width));
+        put_str(ctx.buf, x, y + style.rows(), width, &line, ctx.pal.line());
+    }
     let end = x.saturating_add(width).saturating_sub(6);
     let current = tabs.iter().position(|tab| tab.cur);
     let reserved = current.map_or(0, |index| style.size(&tabs[index]).saturating_add(gap));
@@ -220,9 +221,10 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         tab.x = cx;
         tab.y = y;
         style.draw(ctx, tab);
-        state.add_hit(Rect::new(cx, y, size, style.rows()), format!("tab:{}", tab.index));
+        state.add_hit(Rect::new(cx, y, size, style.touch()), format!("tab:{}", tab.index));
         if let Some(at) = style.close(tab) {
-            state.add_hit(Rect::new(cx + at, y + style.rows() / 2, 1, 1), "tab:close");
+            // The sign with a cell on each side, so it is easy to hit.
+            state.add_hit(Rect::new(cx + at - 1, y, 3, style.touch()), "tab:close");
         }
         cx = cx.saturating_add(size).saturating_add(gap);
     }
@@ -240,7 +242,7 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         ctx.pal.key()
     };
     put_str(ctx.buf, plus_x, line, width, "+", plus);
-    state.add_hit(Rect::new(plus_x, line, 1, 1), "rail:new");
+    state.add_hit(Rect::new(plus_x - 1, y, 3, style.touch()), "rail:new");
 }
 
 fn layout_width(style: &dyn TabLook, tabs: &[Tab], max: usize, gap: u16) -> usize {

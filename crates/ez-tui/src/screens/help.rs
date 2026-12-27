@@ -52,8 +52,6 @@ const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
         "views",
         &[
-            ("alt+b", "left panel"),
-            ("alt+s", "right panel"),
             ("alt+x", "context"),
             ("alt+u", "usage"),
             ("alt+v", "review changes"),

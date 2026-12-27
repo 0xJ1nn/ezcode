@@ -89,8 +89,6 @@ fn help_shortcuts_cover_the_keys_and_scroll_at_80() {
         "previous tab",
         "next tab",
         "close tab",
-        "left panel",
-        "right panel",
         "thinking effort",
         "loader gallery",
         "doctor",

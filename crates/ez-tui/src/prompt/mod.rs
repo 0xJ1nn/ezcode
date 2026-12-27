@@ -23,6 +23,10 @@ use crate::theme::{Hue, Palette};
 
 const TEXT_INSET: u16 = 11;
 const MIN_CAP: usize = 6;
+/// Rows for text in an empty prompt.
+const ROWS: usize = 2;
+/// A window lower than this has one row for text until more is typed.
+const LOW: u16 = 20;
 
 /// Computed prompt layout for one frame.
 pub struct PromptLayout {
@@ -34,6 +38,8 @@ pub struct PromptLayout {
     pub wrapped: Wrapped,
     /// Visible lines inside the cap.
     pub view: usize,
+    /// Rows the box has for text, some of them empty while little is typed.
+    pub rows: usize,
     /// First visible line index.
     pub off: usize,
     /// Width used to wrap text in cells.
@@ -59,6 +65,7 @@ pub fn layout(state: &AppState, width: u16, screen_height: u16) -> PromptLayout 
         tokens,
         wrapped,
         view,
+        rows: view.max(if screen_height < LOW { 1 } else { ROWS }),
         off,
         wrap_width,
     }
@@ -66,7 +73,7 @@ pub fn layout(state: &AppState, width: u16, screen_height: u16) -> PromptLayout 
 
 /// Height of the prompt box including its two border rows.
 pub fn height(state: &AppState, width: u16, screen_height: u16) -> u16 {
-    layout(state, width, screen_height).view as u16 + 2
+    layout(state, width, screen_height).rows as u16 + 2
 }
 
 /// Moves the caret one wrapped row up or down. False when it is already on the first or last row.
@@ -93,7 +100,7 @@ pub fn draw(
     let screen_height = state.viewport_height.max(1);
     let lay = layout(state, width, screen_height);
     state.prompt_wrap_width = lay.wrap_width;
-    let h = lay.view as u16 + 2;
+    let h = lay.rows as u16 + 2;
     let y = bottom_y.saturating_sub(h.saturating_sub(1));
     let needs = state.view.pending_approval.is_some() || state.view.member_state == MemberState::NeedsYou;
     let fill_color = if needs { pal.tint(Hue::Acc) } else { pal.s1 };

@@ -4,22 +4,10 @@ use ez_core::Setting;
 use ez_models::{Effort, Thinking};
 
 use crate::commands::CommandId;
-use crate::layout::{Side, SizeTier};
 use crate::modes;
 use crate::store::{AppState, Find, Screen, Send, SessionAction, TranscriptItem, UiAction};
 
 impl AppState {
-    fn toggle_panel(&mut self, side: Side) {
-        let width = self.viewport_width;
-        let tier = SizeTier::resolve(width, self.layout_mode);
-        let on = self.panels.toggle(side, width, tier);
-        let setting = match side {
-            Side::Left => Setting::LeftPanel(on),
-            Side::Right => Setting::RightPanel(on),
-        };
-        self.push_action(UiAction::Save(vec![setting]));
-    }
-
     /// Takes what was picked in the slash list: runs a command, or sends the name of a skill as a message.
     pub fn choose(&mut self, name: &str, command: Option<CommandId>) {
         self.clear_input();
@@ -101,8 +89,6 @@ impl AppState {
             }
             CommandId::Usage => self.open_screen(Screen::Usage),
             CommandId::Context => self.open_screen(Screen::Context),
-            CommandId::ToggleLeft => self.toggle_panel(Side::Left),
-            CommandId::ToggleRight => self.toggle_panel(Side::Right),
             CommandId::Loaders => self.open_screen(Screen::Loaders),
             CommandId::Settings => self.open_screen(Screen::Settings),
             CommandId::Keys => {

@@ -1,7 +1,7 @@
 //! The settings with a few fixed values, one row each. The Settings screen draws this list and its keys
 //! change it, so a new setting is one entry here.
 
-use ez_core::{LayoutMode, Look, Motion, Setting, WhileWorking};
+use ez_core::{Look, Motion, Setting, WhileWorking};
 
 use crate::modes;
 use crate::store::AppState;
@@ -50,23 +50,6 @@ pub const PREFERENCES: &[Preference] = &[
                 Motion::Off => Motion::Full,
             };
             Setting::Motion(state.motion)
-        },
-    },
-    Preference {
-        name: "layout",
-        note: "what a wide terminal shows beside the session",
-        value: |state| match state.layout_mode {
-            LayoutMode::Auto => "Auto (compact to wide)",
-            LayoutMode::Compact => "Compact",
-            LayoutMode::Wide => "Wide",
-        },
-        change: |state| {
-            state.layout_mode = match state.layout_mode {
-                LayoutMode::Auto => LayoutMode::Compact,
-                LayoutMode::Compact => LayoutMode::Wide,
-                LayoutMode::Wide => LayoutMode::Auto,
-            };
-            Setting::Layout(state.layout_mode)
         },
     },
     Preference {

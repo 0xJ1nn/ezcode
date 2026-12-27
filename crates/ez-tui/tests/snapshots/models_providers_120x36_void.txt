@@ -1,15 +1,15 @@
   ›ez   ~/checkout                                                                                                      
                                                                                                                         
-                                                       ..:::---::::..                                                   
-                                                  .:--=***##%%%##***+=-::.                                              
-                                               .:-+*#@%#@@%######@%%#%%#*=-:.                                           
-                                             :-+#%@%%#**=.        :=*+#%#%#+=-:.                                        
+                                                      ..:::-----:::.                                                    
+                                                  .:-=+**##%%%%%#***=--:.                                               
+                                               :-=*#%@#@@##******%%%#%#*+-:.                                            
+                                             :-+#@%@#**-          :+**##%#*=-:.                                         
                   ╭─ model ────────────────────────────────────────────────────────────── esc close ─╮                  
                   │                                                                                  │                  
                   │   ▌type to search                                                  3 connected   │                  
                   │                                                                                  │                  
-                  │ › ✓ OpenCode Go           14 models                                  in use  ›   │...               
-                  │   ✓ OpenDesign Cloud      3 models                                           ›   │:..               
+                  │ › ✓ OpenCode Go           14 models                                  in use  ›   │.                 
+                  │   ✓ OpenDesign Cloud      3 models                                           ›   │                  
                   │   ✓ Ollama                4 models                                    local  ›   │                  
                   │                                                                                  │                  
                   │   not connected                                                                  │                  
@@ -17,8 +17,8 @@
                   │   ○ OpenAI                add a key                                          ›   │                  
                   │   ○ Google                add a key                                          ›   │                  
                 .:│   ○ OpenRouter            add a key                                          ›   │                  
-              .:::│   ○ DeepSeek              add a key                                          ›   │                  
-              ...:│   ○ Another server        add its address                                    ›   │                  
+               ..:│   ○ DeepSeek              add a key                                          ›   │                  
+                  │   ○ Another server        add its address                                    ›   │                  
                   │   ○ All 21 providers                                                         ›   │                  
                   │                                                                                  │                  
                   │                                                                                  │                  
@@ -26,10 +26,10 @@
                   │                                                                                  │                  
                   │                                                                                  │                  
                   │                                                                                  │                  
-                  │  ⏎ open   type search                                                            │                  
-            ╭─────╰────────────────────────────────────────────────────────────── updated 2 min ago ─╯─────╮            
-            │ ez › ▌ask for anything                                                                       │            
-            ╰─ Build · DeepSeek V4.1 Flash · OpenCode Go ──────────────────────────────────────────────────╯            
+        ╭─────────│  ⏎ open   type search                                                            │─────────╮        
+        │ ez › ▌as╰────────────────────────────────────────────────────────────── updated 2 min ago ─╯         │        
+        │                                                                                                      │        
+        ╰─ Build · DeepSeek V4.1 Flash · OpenCode Go ──────────────────────────────────────────────────────────╯        
                                                                                                                         
                                                                                                                         
                                                                                                                         

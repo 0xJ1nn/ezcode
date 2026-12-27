@@ -5,7 +5,7 @@ use std::io::{IsTerminal, Read};
 use ez_core::valid_variable;
 use ez_models::Effort;
 
-use super::values::{parse_layout, parse_look, parse_mode, parse_motion};
+use super::values::{parse_look, parse_mode, parse_motion};
 use super::{CliAction, CliArgs, ServerAction, help_text};
 use crate::output::{HELP_DOCTOR, HELP_IMPORT, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE};
 
@@ -191,10 +191,6 @@ fn long(
             let effort =
                 Effort::from_name(&found).ok_or_else(|| format!("unknown effort `{found}`; use one of {names}"))?;
             args.effort = Some(effort);
-        }
-        "layout" => {
-            once(args.layout.is_some(), token)?;
-            args.layout = Some(parse_layout(&value(i, "auto, compact, or wide")?)?);
         }
         "look" => {
             once(args.look.is_some(), token)?;

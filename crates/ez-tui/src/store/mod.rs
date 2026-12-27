@@ -41,14 +41,13 @@ pub use view::SessionView;
 
 use std::collections::BTreeMap;
 
-use ez_core::{LayoutMode, Look, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking};
+use ez_core::{Look, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking};
 use ez_models::{Catalog, Effort, ModelEntry};
 use ez_protocol::{MemberState, ModelId};
 use ratatui::layout::Rect;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandId;
-use crate::layout::Panels;
 
 /// Every full-screen view and dialog in v0.1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,8 +141,6 @@ pub struct AppState {
     pub look: Look,
     /// Motion intensity preference.
     pub motion: Motion,
-    /// Adaptive layout preference (`Auto`, `Compact`, `Wide`).
-    pub layout_mode: LayoutMode,
     /// Whether mouse reporting is active.
     pub mouse_enabled: bool,
     /// Whether step timestamps are shown.
@@ -154,8 +151,6 @@ pub struct AppState {
     pub delete_asked: Option<(String, u64)>,
     /// When escape was last pressed with nothing to close; twice in a row opens rewind.
     pub escaped_ms: Option<u64>,
-    /// Which side panels show.
-    pub panels: Panels,
     /// The configured model, when no catalog knows it.
     pub own_model: Option<ModelEntry>,
     /// Per-provider settings from the user's config, by name.
@@ -265,13 +260,11 @@ impl AppState {
             queue_focus: None,
             look: Look::Void,
             motion: Motion::Full,
-            layout_mode: LayoutMode::Auto,
             mouse_enabled: true,
             timestamps: true,
             quit_armed_ms: None,
             delete_asked: None,
             escaped_ms: None,
-            panels: Panels::default(),
             own_model: None,
             provider_configs: BTreeMap::new(),
             connect: None,
