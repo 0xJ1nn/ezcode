@@ -11,6 +11,8 @@ use reqwest::redirect::{Action, Attempt, Policy};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Largest response body read from a web fetch, in bytes.
@@ -48,11 +50,42 @@ enum WebInput {
     },
 }
 
+/// Looks up a name to public addresses only, so a fetched page cannot reach this computer or the local network.
+struct PublicOnly;
+
+impl reqwest::dns::Resolve for PublicOnly {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let found = tokio::net::lookup_host((host.as_str(), 0))
+                .await
+                .map_err(|error| format!("cannot resolve {host}: {error}"))?;
+            let public: Vec<SocketAddr> = found.filter(|address| ez_sandbox::is_public_ip(address.ip())).collect();
+            if public.is_empty() {
+                return Err(format!("{host} resolves only to a local or private address").into());
+            }
+            let addrs: reqwest::dns::Addrs = Box::new(public.into_iter());
+            Ok(addrs)
+        })
+    }
+}
+
+/// True when a host names this computer or a local network, by name or by address.
+fn is_local_host(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(address) = host.parse::<IpAddr>() {
+        return !ez_sandbox::is_public_ip(address);
+    }
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    lower == "localhost" || lower.ends_with(".localhost") || lower.ends_with(".local")
+}
+
 /// Fetches web pages as Markdown and searches the web.
 #[derive(Debug, Clone)]
 pub struct WebTool {
     client: Option<reqwest::Client>,
     search_url: String,
+    allow_local: bool,
 }
 
 impl Default for WebTool {
@@ -62,26 +95,39 @@ impl Default for WebTool {
 }
 
 impl WebTool {
-    /// Creates a `WebTool` configured with the default timeout and search endpoint.
+    /// Creates a `WebTool` that fetches public addresses only, with the default timeout and search endpoint.
     pub fn new() -> Self {
-        let client = reqwest::Client::builder()
+        Self::build(false)
+    }
+
+    /// Creates a `WebTool` that may also fetch loopback and private addresses, for tests against a local server.
+    #[doc(hidden)]
+    pub fn for_local_tests() -> Self {
+        Self::build(true)
+    }
+
+    /// Creates a `WebTool` pointing search queries at a custom endpoint (for tests or proxies). Such an endpoint is
+    /// usually a local server, so the tool may fetch local addresses too.
+    pub fn with_search_url(search_url: impl Into<String>) -> Self {
+        let mut tool = Self::build(true);
+        tool.search_url = search_url.into();
+        tool
+    }
+
+    fn build(allow_local: bool) -> Self {
+        let mut builder = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(15))
             .timeout(REQUEST_TIMEOUT)
             .redirect(Policy::custom(same_host))
-            .user_agent("ezcode/0.1")
-            .build()
-            .ok();
-        Self {
-            client,
-            search_url: DEFAULT_SEARCH_URL.to_owned(),
+            .user_agent("ezcode/0.1");
+        if !allow_local {
+            builder = builder.dns_resolver(Arc::new(PublicOnly));
         }
-    }
-
-    /// Creates a `WebTool` pointing search queries at a custom endpoint (for tests or proxies).
-    pub fn with_search_url(search_url: impl Into<String>) -> Self {
-        let mut tool = Self::new();
-        tool.search_url = search_url.into();
-        tool
+        Self {
+            client: builder.build().ok(),
+            search_url: DEFAULT_SEARCH_URL.to_owned(),
+            allow_local,
+        }
     }
 }
 
@@ -126,6 +172,11 @@ impl WebTool {
         if !address.username().is_empty() || address.password().is_some() {
             return Err(format!(
                 "{url} has a name in front of its host; ask for the address without it"
+            ));
+        }
+        if !self.allow_local && address.host_str().is_some_and(is_local_host) {
+            return Err(format!(
+                "web fetch reaches public internet addresses only: {url} points at this computer or a local network"
             ));
         }
         let response = tokio::select! {

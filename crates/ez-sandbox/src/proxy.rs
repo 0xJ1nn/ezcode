@@ -228,10 +228,10 @@ async fn resolve(host: &str, port: u16) -> Option<SocketAddr> {
         return Some(SocketAddr::new(address, port));
     }
     let mut found = lookup_host((host, port)).await.ok()?;
-    found.find(|address| is_public(address.ip()))
+    found.find(|address| is_public_ip(address.ip()))
 }
 
-fn is_public(address: IpAddr) -> bool {
+pub fn is_public_ip(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => {
             let [first, second, ..] = address.octets();
@@ -245,7 +245,7 @@ fn is_public(address: IpAddr) -> bool {
                 || shared)
         }
         IpAddr::V6(address) => match address.to_ipv4_mapped() {
-            Some(inner) => is_public(IpAddr::V4(inner)),
+            Some(inner) => is_public_ip(IpAddr::V4(inner)),
             None => {
                 let first = address.segments()[0];
                 let local = (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80;
@@ -266,7 +266,7 @@ async fn refuse(client: &mut TcpStream, status: &str, why: &str) -> io::Result<(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_public, wanted};
+    use super::{is_public_ip, wanted};
     use std::net::IpAddr;
 
     fn site(head: &str) -> Option<(String, u16)> {
@@ -346,7 +346,7 @@ mod tests {
 
     #[test]
     fn addresses_of_this_computer_and_its_network_are_not_public() {
-        let public = |text: &str| text.parse::<IpAddr>().is_ok_and(is_public);
+        let public = |text: &str| text.parse::<IpAddr>().is_ok_and(is_public_ip);
         for local in [
             "127.0.0.1",
             "10.1.2.3",

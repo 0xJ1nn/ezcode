@@ -9,12 +9,15 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::path::{Component, Path};
 use std::process::Stdio;
+use std::time::Duration;
 use tokio::process::Command;
 
 /// Default number of commits returned by `log`.
 const DEFAULT_LOG_LIMIT: usize = 20;
 /// Maximum number of commits returned by `log`.
 const MAX_LOG_LIMIT: usize = 100;
+/// The longest one git operation may run before it is stopped.
+const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// One structured git operation the model may request.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -194,12 +197,15 @@ async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Re
         Some(fence) if !reads => {
             let fenced = fence.wrap("git", &all).ok_or("there is no sandbox on this system")?;
             let mut cmd = Command::new(fenced.program);
-            cmd.args(fenced.args).env_clear().envs(ctx.env.iter()).envs(fenced.env);
+            cmd.args(fenced.args)
+                .env_clear()
+                .envs(ctx.env.for_command())
+                .envs(fenced.env);
             cmd
         }
         Some(_) | None => {
             let mut cmd = Command::new("git");
-            cmd.args(all).env_clear().envs(ctx.env.iter());
+            cmd.args(all).env_clear().envs(ctx.env.for_command());
             cmd
         }
     };
@@ -211,7 +217,7 @@ async fn run_git(root: &Path, reads: bool, args: &[String], ctx: &Context) -> Re
         .env("GIT_PAGER", "cat")
         .env("GIT_TERMINAL_PROMPT", "0")
         .kill_on_drop(true);
-    let output = run_command(&mut cmd, &ctx.cancel).await?;
+    let output = run_command(&mut cmd, &ctx.cancel, GIT_TIMEOUT).await?;
     let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !stderr.is_empty() {
@@ -249,7 +255,9 @@ async fn read_all(pipe: Option<impl tokio::io::AsyncRead + Unpin>) -> std::io::R
 async fn run_command(
     cmd: &mut Command,
     cancel: &tokio_util::sync::CancellationToken,
+    limit: Duration,
 ) -> Result<std::process::Output, String> {
+    let took_too_long = || format!("git took longer than {} seconds and was stopped", limit.as_secs());
     #[cfg(unix)]
     {
         use crate::process_group::{Group, KILL_GRACE, exited, terminate};
@@ -281,6 +289,11 @@ async fn run_command(
                 group.signal(Signal::KILL);
                 Err("the call was cancelled".to_owned())
             }
+            () = tokio::time::sleep(limit) => {
+                terminate(&group, &mut exited(leader)).await;
+                group.signal(Signal::KILL);
+                Err(took_too_long())
+            }
             read = output => read.map_err(|error| format!("cannot run git: {error}")),
         };
         // Git may leave its own housekeeping running after a commit, and that has to finish.
@@ -304,6 +317,10 @@ async fn run_command(
                 crate::win_tree::kill_tree(pid).await;
                 Err("the call was cancelled".to_owned())
             }
+            () = tokio::time::sleep(limit) => {
+                crate::win_tree::kill_tree(pid).await;
+                Err(took_too_long())
+            }
             result = child.wait_with_output() => result
                 .map_err(|error| format!("cannot run git: {error}")),
         }
@@ -313,8 +330,34 @@ async fn run_command(
         let output = tokio::select! {
             biased;
             () = cancel.cancelled() => return Err("the call was cancelled".to_owned()),
+            () = tokio::time::sleep(limit) => return Err(took_too_long()),
             result = cmd.output() => result.map_err(|error| format!("cannot run git: {error}"))?,
         };
         Ok(output)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::run_command;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    use tokio::process::Command;
+
+    #[tokio::test]
+    async fn a_git_command_that_runs_too_long_is_stopped() {
+        let mut cmd = Command::new("sleep");
+        cmd.arg("30")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let started = Instant::now();
+        let error = match run_command(&mut cmd, &cancel, Duration::from_millis(50)).await {
+            Ok(_) => "the slow command was not stopped".to_owned(),
+            Err(error) => error,
+        };
+        assert!(error.contains("took longer than"), "{error}");
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }
