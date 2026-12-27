@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/term.css">
 <link rel="stylesheet" href="/assets/home.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ezCODE","description":"An open-source AI coding CLI with a full terminal app: a task in every tab, diff review, rewind and steering.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.1.0","license":"https://opensource.org/license/mit","url":"https://get-ezcode.pages.dev/","downloadUrl":"https://github.com/0xJ1nn/ezcode/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -33,9 +34,13 @@
 <section class="hero wrap" data-stop="0">
 <h1><span>Speed to</span> <span>do more.</span></h1>
 <p class="pitch">The fast, lightweight coding CLI that’s packed with features.</p>
-<p class="lead">Work on several tasks at once, each in its own tab. Review every change, rewind your files and chat when something goes wrong, and steer the model while it works. Planned: a desktop app, and a crew you make yourself.</p>
-<div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="#fix">See it in action</a></div>
-<p class="state">Free and open source. First release on the way.</p>
+<p class="lead">Work on several tasks at once, each in its own tab. Review every change, rewind your files and chat, and steer the model while it works. Free and open source, for macOS, Linux and Windows.</p>
+<div class="get">
+<div class="ways-in" role="group" aria-label="Way to install"><button type="button" data-way="npm" aria-pressed="true">npm</button><button type="button" data-way="curl" aria-pressed="false">curl</button><button type="button" data-way="windows" aria-pressed="false">PowerShell</button></div>
+<div class="line"><i aria-hidden="true">$</i><code>npm install -g ezcode-cli</code><button type="button" class="copy">Copy</button></div>
+<span class="sr" role="status"></span>
+</div>
+<div class="acts"><a class="btn main" href="#fix">See it in action</a><a class="btn" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a></div>
 </section>
 
 <section class="wrap" id="fix" data-stop="1">
@@ -98,7 +103,7 @@
 <h3>Also included</h3>
 <ul><li>Images and screenshots in messages</li><li>Web search and page reading</li><li>Git, from status to commit</li><li>Automatic compaction of long sessions</li><li>Token and cost tracking</li><li>Adjustable thinking effort</li><li>/commands, @files and !shell</li></ul>
 <h3>Coming next</h3>
-<ul class="soon"><li><b>v0.2</b> MCP, hooks, Plan mode, code checks after edits, browser use, the sandbox on Linux</li><li><b>v0.3</b> The desktop app and Agentic Crew</li><li><b>v0.4</b> Optional memory</li><li><b>v0.5</b> Themes, plugins, editor support</li><li><b>v1.0</b> Windows, tested support for tmux and SSH, a CI action, a stable configuration format</li></ul>
+<ul class="soon"><li><b>v0.2</b> MCP, hooks, Plan mode, code checks after edits, browser use, the sandbox on Linux</li><li><b>v0.3</b> The desktop app and Agentic Crew</li><li><b>v0.4</b> Optional memory</li><li><b>v0.5</b> Themes, plugins, editor support</li><li><b>v1.0</b> Tested support for tmux and SSH, a CI action, a stable configuration format</li></ul>
 <a class="more" href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Read the full roadmap</a>
 </div>
 </div>
@@ -194,9 +199,9 @@
 <div class="shell">
 <h2>Frequently asked questions.</h2>
 <div class="qa">
-<details><summary>How do I install it?</summary><p>Until v0.1 is released, build it from source on macOS or Linux with git and <a href="https://rustup.rs">rustup</a>: clone the repository and run <code>cargo install --locked --path crates/ez</code> in it. The <a href="/docs/#install">installation guide</a> has the steps. To be notified of v0.1, choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a>.</p></details>
+<details><summary>How do I install it?</summary><p>Run <code>npm install -g ezcode-cli</code>, or use the install script, which needs no Node.js. The <a href="/docs/#install">installation guide</a> has every way, including building from source.</p></details>
 <details><summary>What does it cost?</summary><p>ezCODE is free. With your own API key, you pay your provider for the tokens you use. Local models in Ollama or LM Studio have no usage fees. Claude and ChatGPT subscriptions are not supported.</p></details>
-<details><summary>Which systems does it support?</summary><p>macOS and Linux. Windows support is planned by v1.0.</p></details>
+<details><summary>Which systems does it support?</summary><p>macOS and Linux on ARM or Intel and AMD, and Windows on Intel or AMD. Commands run in a sandbox on macOS only; the sandbox on Linux comes with v0.2.</p></details>
 <details><summary>Can I use it in scripts and CI?</summary><p>Yes. <code>ez -p</code> prints one answer and exits, and <code>ez --json "&lt;prompt&gt;"</code> streams every event. See <a href="/docs/scripting">Scripting</a>.</p></details>
 <details><summary>Who decides what it may do?</summary><p>You do. <b>Ask</b> requests approval for each change and command. <b>Build</b> edits your project and runs commands in a sandbox, and asks before anything beyond that. <b>Auto</b> never asks: the model checks what Build would ask you, except web searches and pages. <b>Bypass</b> has no sandbox and no checks. The sandbox works on macOS; on Linux, Build asks before each command. Your deny rules apply in all four. See <a href="/docs/modes">Modes and approvals</a>.</p></details>
 <details><summary>What does rewind undo?</summary><p>The changes ez and its commands made to your project’s files, and every message after the point you choose. Files you have changed yourself since then stay as they are. The docs list <a href="/docs/sessions#rewind">what rewind does not cover</a>.</p></details>
@@ -208,10 +213,12 @@
 
 <section class="wrap end" id="install" data-stop="12">
 <h2>Get started.</h2>
-<div class="steps"><pre><code>git clone https://github.com/0xJ1nn/ezcode.git
-cd ezcode
-cargo install --locked --path crates/ez</code></pre>
-<p>On macOS or Linux, with git and <a href="https://rustup.rs">rustup</a>. Then open a project and run <code>ez</code>.</p></div>
+<p class="lead">Install it, open a project and run <code>ez</code>.</p>
+<div class="get">
+<div class="ways-in" role="group" aria-label="Way to install"><button type="button" data-way="npm" aria-pressed="true">npm</button><button type="button" data-way="curl" aria-pressed="false">curl</button><button type="button" data-way="windows" aria-pressed="false">PowerShell</button></div>
+<div class="line"><i aria-hidden="true">$</i><code>npm install -g ezcode-cli</code><button type="button" class="copy">Copy</button></div>
+<span class="sr" role="status"></span>
+</div>
 <div class="acts"><a class="btn main" href="https://github.com/0xJ1nn/ezcode">Star on GitHub</a><a class="btn" href="/docs/">Read the docs</a></div>
 </section>
 </main>
@@ -221,6 +228,7 @@ cargo install --locked --path crates/ez</code></pre>
 <nav aria-label="Footer"><a href="/docs/">Docs</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/releases">Releases</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
 </div></footer>
 <script type="module" src="/assets/home.js"></script>
+<script type="module" src="/assets/install.js"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "965454aa48654539b16e8aee5f4bd918"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

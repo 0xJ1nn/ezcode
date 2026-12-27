@@ -29,18 +29,28 @@
 <article>
 <h2 id="need">What you need</h2>
 <ul>
-<li>macOS or Linux. The program is about 10 MB, or 13 MB on Linux for Intel and AMD.</li>
+<li>macOS, Linux or Windows. On macOS and Linux, the program is about 11 MB for Apple silicon and ARM, and 13 to 14 MB for Intel and AMD.</li>
 <li>An API key from a <a href="/docs/models">provider</a>, or a local model in Ollama or LM Studio.</li>
-<li><code>git</code>, to get the source, and for commits and rewind.</li>
+<li><code>git</code>, for commits and rewind.</li>
 <li>On Linux, <code>secret-tool</code> from <code>libsecret-tools</code> or <code>libsecret</code> to save keys with <code>/login</code>; without a keyring, use the provider's API key variable.</li>
 </ul>
 
 <h2 id="install">Install</h2>
-<p>There is no release yet. Build ez from source with <a href="https://rustup.rs">rustup</a>, which gets the right version of Rust on its own:</p>
+<p>With npm, on any system:</p>
+<pre><code>npm install -g ezcode-cli</code></pre>
+<p>The package needs Node.js 18 or newer. npm starts <code>ez</code> through Node.js, which adds about 50 ms to each start. The scripts below install the program alone.</p>
+<p>With the install script, on macOS or Linux:</p>
+<pre><code>curl -fsSL https://get-ezcode.pages.dev/install.sh | sh</code></pre>
+<p>In PowerShell, on Windows:</p>
+<pre><code>irm https://get-ezcode.pages.dev/install.ps1 | iex</code></pre>
+<p>Both scripts check the SHA-256 digest of the download, put <code>ez</code> in <code>~/.local/bin</code>, or in the folder that <code>EZ_INSTALL_DIR</code> names, and say what to add to your <code>PATH</code> if it is missing there.</p>
+<p>From source, with git and <a href="https://rustup.rs">rustup</a>, which gets the right version of Rust on its own:</p>
 <pre><code>git clone https://github.com/0xJ1nn/ezcode.git
 cd ezcode
 cargo install --locked --path crates/ez</code></pre>
-<p>This puts <code>ez</code> in <code>~/.cargo/bin</code>. To hear about the first release, choose Watch and then Releases on <a href="https://github.com/0xJ1nn/ezcode">GitHub</a>.</p>
+
+<h2 id="update">Update</h2>
+<p><code>ez update</code> installs the newest release. If npm or another package manager installed ez, it changes nothing and says what to use instead.</p>
 
 <h2 id="open">Open a project</h2>
 <pre><code>cd ~/your-project
@@ -58,7 +68,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox on macOS, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox on macOS, and asks before it runs a command outside the sandbox. On Linux and Windows, which have no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>

@@ -1,7 +1,7 @@
 /* As tall as the screen without the address bar, so the bar can slide without a new size. */
 #scene{position:fixed;inset:0;width:100%;height:100%;height:100lvh;z-index:-1;pointer-events:none}
 #scene.photo{background:url(/assets/space.jpg) center/cover;filter:brightness(.6)}
-h1{font-size:clamp(64px,min(13vw,23vh),244px);letter-spacing:-.06em;line-height:.82}
+h1{font-size:clamp(64px,min(13vw,15.5vh),244px);letter-spacing:-.06em;line-height:.82}
 h1 span{display:block}
 h2{font-size:clamp(36px,4.3vw,68px);letter-spacing:-.045em;line-height:.96}
 .lead{font-size:clamp(18px,1.5vw,22px);line-height:1.5;color:#DADADD;max-width:34em;text-wrap:pretty}
@@ -23,10 +23,22 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .right .shell{margin-left:auto}
 .plan{font:500 15px var(--font-mono);color:var(--acc)}
 
-.hero{min-height:calc(100svh - 72px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(22px,3.4vh,34px);padding-block:0 8vh}
+.hero{min-height:calc(100svh - 72px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(16px,2.5vh,34px);padding-block:0 9vh}
 .pitch{font:500 clamp(23px,2.35vw,38px)/1.14 var(--font-display);letter-spacing:-.025em;max-width:17.5em;margin-top:1.4vh;text-wrap:balance}
 .hero .lead{max-width:29em;font-size:clamp(16px,1.25vw,19px)}
-.state{color:#DADADD;font-size:16px}
+.get{width:min(670px,100%);border:1px solid rgba(255,255,255,.16);border-radius:14px;overflow:hidden;background:rgba(5,5,7,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);font-family:var(--font-mono);text-align:left}
+.ways-in{display:none;gap:4px;padding:6px 8px 0}
+.live .ways-in{display:flex}
+.ways-in button{min-height:44px;padding:0 12px;border:0;background:none;color:var(--mut);font-size:14px;cursor:pointer;transition:color .18s}
+.ways-in button:hover{color:var(--ink)}
+.ways-in [aria-pressed=true]{color:var(--ink);box-shadow:inset 0 -2px var(--acc)}
+.line{display:flex;align-items:center;gap:12px;padding:0 8px 0 20px;border-top:1px solid rgba(255,255,255,.1)}
+.line i{font-style:normal;color:var(--acc)}
+.line code{flex:1;padding:18px 0;font-size:16px;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.copy{display:none;min-height:44px;padding:0 14px;border:0;border-radius:9px;background:var(--dim);font-size:14px;cursor:pointer}
+.live .copy{display:block}
+.copy:hover{background:#2A2A2E}
+.get :focus-visible{outline-offset:-3px}
 
 .rail{position:fixed;left:clamp(16px,1.6vw,28px);top:50%;translate:0 -50%;z-index:15;display:none;border:1px solid rgba(255,255,255,.13);border-radius:14px;overflow:hidden;background:rgba(5,5,7,.8);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .rail a{position:relative;padding:13px 18px 13px 16px;font:500 14px/1 var(--font-mono);color:var(--mut);text-decoration:none;transition:color .18s,background .18s}
@@ -84,9 +96,6 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .qa details:last-child{border:0}
 .end{min-height:104svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}
 .end h2{font-size:clamp(52px,10vw,168px)}
-.steps{max-width:100%;padding:20px 24px;border:1px solid rgba(255,255,255,.13);border-radius:14px;background:rgba(5,5,7,.9);text-align:left}
-.steps pre{margin:0;font:16px/1.7 var(--font-mono);overflow-x:auto}
-.steps p{margin-top:14px;color:#DADADD;font-size:17px}
 
 @media(max-width:1000px){
 .hero.wrap{justify-content:flex-end;padding-bottom:130px}
@@ -98,7 +107,7 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .pair{grid-template-columns:1fr}
 }
 @media(max-width:640px){
-h1{font-size:clamp(58px,19.4vw,112px)}
+h1{font-size:clamp(50px,min(19.4vw,9vh),112px)}
 main .wrap{padding-inline:12px}
 .hero.wrap{justify-content:flex-end;min-height:calc(100svh - 62px);padding:0 20px 96px}
 .hero .lead{font-size:16px}
@@ -112,6 +121,9 @@ main .open{align-items:end;padding-bottom:12vh}
 .facts,.facts.three,.also{grid-template-columns:1fr}
 .also .more{grid-column:1}
 .also ul{font-size:17px}
-.steps{padding:18px 14px}
-.steps pre{font-size:clamp(10px,3.05vw,16px)}
+.ways-in button{padding:0 10px}
+.line{padding-left:14px}
+.hero .acts{gap:8px}
+.hero .btn{min-height:48px;padding:0 17px;font-size:16px}
+.line code{font-size:14px}
 }

@@ -39,8 +39,8 @@
 <h2 id="sandbox">The sandbox</h2>
 <p>On macOS, Build and Auto run commands in a sandbox. There, a command can change only the project, temporary folders and a cache that ez keeps for it. It cannot open your keychain, folders with keys such as <code>~/.ssh</code> and <code>~/.aws</code>, or files such as <code>.env</code>. It reaches the internet only through ez, which checks each new site.</p>
 <ul>
-<li>A command receives the environment variables of your terminal, including any provider keys you set there. Keys that you add in ez stay in the keychain.</li>
-<li>On Linux there is no sandbox yet. Build asks before each command. In Auto, the model checks each command, which then runs with your own rights.</li>
+<li>A command receives the environment variables of your terminal, except those whose name says they hold a key, token, password or other secret, such as <code>GH_TOKEN</code>. Keys that you add in ez stay in the keychain.</li>
+<li>On Linux and Windows there is no sandbox yet. Build asks before each command. In Auto, the model checks each command, which then runs with your own rights.</li>
 <li>Files that other programs run later, such as <code>.git</code> hooks, stay closed to commands even inside the project.</li>
 <li>Turn it off with <code>permissions.sandbox</code> or in <code>/settings</code>. Build then asks before each command.</li>
 </ul>
