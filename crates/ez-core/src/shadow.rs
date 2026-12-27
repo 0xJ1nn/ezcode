@@ -5,25 +5,30 @@
 
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
+use tokio::task::JoinHandle;
 
 use crate::checkpoint::FileSnapshot;
 
 /// Larger files are left out, as the tools leave them out.
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
+/// Folders with more tracked or untracked entries than this are left alone so a turn stays responsive.
+const MAX_FILES: usize = 100_000;
+/// How long one git call may take before it is killed and the snapshot is skipped.
+const GIT_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long a shadow nobody uses is kept.
+const KEEP: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// How git writes the kind of a link, before and after a change.
 const LINK_BEFORE: &str = ":120000";
 const LINK_AFTER: &str = "120000";
 /// Folders that are made by tools and can be made again, for projects that do not say so themselves.
 const MADE: &str = "node_modules/\ntarget/\n.venv/\nvenv/\n__pycache__/\n.next/\n.gradle/\n.ez-tmp-*\n.*.ez-tmp-*\n";
-/// How long a shadow nobody uses is kept.
-const KEEP: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// The id git gives to a file that is not there.
 const NONE: &str = "0000000000000000000000000000000000000000";
 
@@ -32,6 +37,31 @@ static TEMP: AtomicU64 = AtomicU64::new(0);
 /// The project's files as they were at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Tree(String);
+
+/// Background task that opens and warms a shadow; dropping it aborts the task and kills its git child.
+pub(crate) struct WarmShadow(JoinHandle<Option<Shadow>>);
+
+impl WarmShadow {
+    /// Starts opening the shadow of `cwd` below `dir` in the background.
+    pub(crate) fn spawn(dir: PathBuf, cwd: PathBuf, session_id: String) -> Self {
+        Self(tokio::spawn(async move {
+            let shadow = Shadow::open(&dir, &cwd, &session_id).await?;
+            shadow.take().await?;
+            Some(shadow)
+        }))
+    }
+
+    /// Waits for the warm shadow to finish opening.
+    pub(crate) async fn wait(mut self) -> Option<Shadow> {
+        (&mut self.0).await.ok().flatten()
+    }
+}
+
+impl Drop for WarmShadow {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
 
 /// Takes and compares moments of one project for one session.
 #[derive(Debug, Clone)]
@@ -42,12 +72,34 @@ pub(crate) struct Shadow {
     store: PathBuf,
     /// This session's list of what is in it.
     index: PathBuf,
+    /// How long each git call may run.
+    timeout: Duration,
+    /// Most entries a snapshot may inspect.
+    max_files: usize,
 }
 
 impl Shadow {
-    /// Opens the shadow of `cwd` below `dir`. `None` when git is not there or the folder cannot be used.
+    /// Opens the shadow of `cwd` below `dir`. `None` when git is not there, `cwd` is too broad, or the folder cannot be used.
     pub(crate) async fn open(dir: &Path, cwd: &Path, session_id: &str) -> Option<Self> {
+        Self::open_with(dir, cwd, session_id, ez_models::home::home(), GIT_TIMEOUT).await
+    }
+
+    async fn open_with(
+        dir: &Path,
+        cwd: &Path,
+        session_id: &str,
+        home: Option<PathBuf>,
+        timeout: Duration,
+    ) -> Option<Self> {
         let root = tokio::fs::canonicalize(cwd).await.ok()?;
+        let home = match home {
+            Some(path) => Some(tokio::fs::canonicalize(&path).await.unwrap_or(path)),
+            None => None,
+        };
+        let real_dir = tokio::fs::canonicalize(dir).await.unwrap_or_else(|_| dir.to_path_buf());
+        if is_too_broad(&root, &real_dir, home.as_deref()) {
+            return None;
+        }
         let mut hasher = DefaultHasher::new();
         root.hash(&mut hasher);
         let store = dir.join(format!("{:016x}.git", hasher.finish()));
@@ -55,6 +107,8 @@ impl Shadow {
             index: store.join(format!("index-{session_id}")),
             root,
             store,
+            timeout,
+            max_files: MAX_FILES,
         };
         if shadow.is_old() {
             // What it held was copied to the sessions that changed it, so it can be made anew.
@@ -62,6 +116,8 @@ impl Shadow {
         }
         if !shadow.store.join("HEAD").exists() {
             shadow.make(dir).await?;
+        } else {
+            shadow.ensure_exclude(&real_dir);
         }
         if !shadow.index.exists() {
             // The list of an earlier session saves reading every file again.
@@ -73,17 +129,25 @@ impl Shadow {
     /// Makes the repository aside and moves it into place, so that no other session finds half of one.
     async fn make(&self, dir: &Path) -> Option<()> {
         std::fs::create_dir_all(dir).ok()?;
+        let real_dir = tokio::fs::canonicalize(dir).await.unwrap_or_else(|_| dir.to_path_buf());
         let aside = with_unique_suffix(&self.store, ".new");
-        let made = Command::new("git")
-            .args(["init", "-q", "--bare"])
-            .arg(&aside)
-            .output()
-            .await;
-        if !made.is_ok_and(|output| output.status.success()) {
+        let made = tokio::time::timeout(
+            self.timeout,
+            Command::new("git")
+                .args(["init", "-q", "--bare"])
+                .arg(&aside)
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        if !made.status.success() {
+            let _ = std::fs::remove_dir_all(&aside);
             return None;
         }
         std::fs::create_dir_all(aside.join("info")).ok()?;
-        std::fs::write(aside.join("info/exclude"), MADE).ok()?;
+        std::fs::write(aside.join("info/exclude"), exclude_rules(&self.root, &real_dir)).ok()?;
         if std::fs::rename(&aside, &self.store).is_err() {
             // Another session was faster, and its repository is the same.
             let _ = std::fs::remove_dir_all(&aside);
@@ -91,14 +155,27 @@ impl Shadow {
         self.store.join("HEAD").exists().then_some(())
     }
 
+    /// Keeps `info/exclude` up to date on stores made before the shadow folder itself was excluded.
+    fn ensure_exclude(&self, dir: &Path) {
+        let exclude = self.store.join("info/exclude");
+        let wanted = exclude_rules(&self.root, dir);
+        if std::fs::read_to_string(&exclude).ok().as_deref() == Some(wanted.as_str()) {
+            return;
+        }
+        let _ = std::fs::create_dir_all(self.store.join("info"));
+        let _ = std::fs::write(exclude, wanted);
+    }
+
     /// The project directory.
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
 
-    /// Whether nobody used it for a while.
+    /// Whether nobody used it for a while; falls back to `HEAD` when an earlier snapshot never finished.
     fn is_old(&self) -> bool {
-        let used = std::fs::metadata(self.store.join("index-last")).and_then(|meta| meta.modified());
+        let used = std::fs::metadata(self.store.join("index-last"))
+            .or_else(|_| std::fs::metadata(self.store.join("HEAD")))
+            .and_then(|meta| meta.modified());
         used.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > KEEP))
     }
 
@@ -107,26 +184,10 @@ impl Shadow {
         let listed = self
             .git(&["ls-files", "-z", "-m", "-o", "-d", "--exclude-standard"], None)
             .await?;
-        let paths = listed.split(|byte| *byte == 0).filter(|path| !path.is_empty());
-        let (mut changed, mut gone) = (Vec::new(), Vec::new());
-        let mut folders = HashMap::new();
-        for path in paths {
-            let name = std::str::from_utf8(path).ok();
-            // These went when their folder became a link. git would refuse to look behind it.
-            if name.is_some_and(|name| self.is_behind_link(Path::new(name), &mut folders)) {
-                gone.extend_from_slice(path);
-                gone.push(0);
-                continue;
-            }
-            let small = name
-                .and_then(|path| std::fs::symlink_metadata(self.root.join(path)).ok())
-                .is_none_or(|meta| meta.len() <= MAX_BYTES);
-            // A folder in the list is a repository inside the project, which looks after itself.
-            if small && !path.ends_with(b"/") {
-                changed.extend_from_slice(path);
-                changed.push(0);
-            }
-        }
+        let (root, max_files) = (self.root.clone(), self.max_files);
+        let (changed, gone) = tokio::task::spawn_blocking(move || filter_paths(&root, &listed, max_files))
+            .await
+            .ok()??;
         if !gone.is_empty() {
             let remove = ["update-index", "-z", "--force-remove", "--stdin"];
             self.git(&remove, Some(&gone)).await?;
@@ -143,19 +204,6 @@ impl Shadow {
         }
         let tree = String::from_utf8(self.git(&["write-tree"], None).await?).ok()?;
         Some(Tree(tree.trim().to_owned()))
-    }
-
-    /// Whether a folder on the way to `path` is a link. `known` holds the answers for the folders asked about before.
-    fn is_behind_link(&self, path: &Path, known: &mut HashMap<PathBuf, bool>) -> bool {
-        let Some(folder) = path.parent().filter(|folder| !folder.as_os_str().is_empty()) else {
-            return false;
-        };
-        if let Some(answer) = known.get(folder) {
-            return *answer;
-        }
-        let answer = self.root.join(folder).is_symlink() || self.is_behind_link(folder, known);
-        known.insert(folder.to_owned(), answer);
-        answer
     }
 
     /// Every file that differs between two moments, with what it held at each.
@@ -182,16 +230,18 @@ impl Shadow {
             .iter()
             .flat_map(|(_, before, after, _)| [before.as_str(), after.as_str()]);
         let contents = self.contents(ids.filter(|id| *id != NONE)).await;
-        let snapshots = found.into_iter().map(|(path, before, after, link)| {
-            let snapshot = FileSnapshot {
-                before: contents.get(&before).cloned(),
-                after: contents.get(&after).cloned(),
-                // For a link git keeps the target's name, which must not be put back as text.
-                shared: link,
-            };
-            (path, snapshot)
-        });
-        snapshots.collect()
+        found
+            .into_iter()
+            .map(|(path, before, after, link)| {
+                let snapshot = FileSnapshot {
+                    before: contents.get(&before).cloned(),
+                    after: contents.get(&after).cloned(),
+                    // For a link git keeps the target's name, which must not be put back as text.
+                    shared: link,
+                };
+                (path, snapshot)
+            })
+            .collect()
     }
 
     async fn contents(&self, ids: impl Iterator<Item = &str>) -> HashMap<String, Vec<u8>> {
@@ -248,10 +298,93 @@ impl Shadow {
             drop(stdin);
         };
         // Both at once: git answers while it still reads.
-        let ((), output) = tokio::join!(write, child.wait_with_output());
+        let ((), output) = tokio::time::timeout(self.timeout, async { tokio::join!(write, child.wait_with_output()) })
+            .await
+            .ok()?;
         let output = output.ok()?;
         output.status.success().then_some(output.stdout)
     }
+}
+
+/// Refuses filesystem roots, home directories, their direct parents, and folders inside the shadow store.
+fn is_too_broad(root: &Path, real_dir: &Path, home: Option<&Path>) -> bool {
+    if root.parent().is_none() {
+        return true;
+    }
+    if home.is_some_and(|home| root == home || home.parent() == Some(root)) {
+        return true;
+    }
+    root == real_dir || root.starts_with(real_dir)
+}
+
+/// Default ignores plus the shadow directory itself when it sits below `root` (git only skips `.git` by name).
+fn exclude_rules(root: &Path, real_dir: &Path) -> String {
+    let mut rules = MADE.to_owned();
+    let Ok(rel) = real_dir.strip_prefix(root) else {
+        return rules;
+    };
+    let mut escaped = String::from("/");
+    for piece in rel.components() {
+        if let Component::Normal(name) = piece {
+            if escaped.len() > 1 {
+                escaped.push('/');
+            }
+            for ch in name.to_string_lossy().chars() {
+                if matches!(ch, '\\' | '*' | '?' | '[' | ']' | '#' | '!') {
+                    escaped.push('\\');
+                }
+                escaped.push(ch);
+            }
+        }
+    }
+    if escaped.len() > 1 {
+        escaped.push('/');
+        escaped.push('\n');
+        rules.push_str(&escaped);
+    }
+    rules
+}
+
+/// Splits `git ls-files -z` output into files to add and files gone behind symlinks. `None` past `max_files`.
+fn filter_paths(root: &Path, listed: &[u8], max_files: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+    let (mut changed, mut gone) = (Vec::new(), Vec::new());
+    let mut folders = HashMap::new();
+    let mut seen = 0_usize;
+    for path in listed.split(|byte| *byte == 0).filter(|path| !path.is_empty()) {
+        seen += 1;
+        if seen > max_files {
+            return None;
+        }
+        let name = std::str::from_utf8(path).ok();
+        // These went when their folder became a link. git would refuse to look behind it.
+        if name.is_some_and(|name| is_behind_link(root, Path::new(name), &mut folders)) {
+            gone.extend_from_slice(path);
+            gone.push(0);
+            continue;
+        }
+        let small = name
+            .and_then(|path| std::fs::symlink_metadata(root.join(path)).ok())
+            .is_none_or(|meta| meta.len() <= MAX_BYTES);
+        // A folder in the list is a repository inside the project, which looks after itself.
+        if small && !path.ends_with(b"/") {
+            changed.extend_from_slice(path);
+            changed.push(0);
+        }
+    }
+    Some((changed, gone))
+}
+
+/// Whether a folder on the way to `path` is a link. `known` holds the answers for the folders asked about before.
+fn is_behind_link(root: &Path, path: &Path, known: &mut HashMap<PathBuf, bool>) -> bool {
+    let Some(folder) = path.parent().filter(|folder| !folder.as_os_str().is_empty()) else {
+        return false;
+    };
+    if let Some(answer) = known.get(folder) {
+        return *answer;
+    }
+    let answer = root.join(folder).is_symlink() || is_behind_link(root, folder, known);
+    known.insert(folder.to_owned(), answer);
+    answer
 }
 
 /// A name beside `path` with a suffix that no concurrent call shares.
@@ -262,55 +395,4 @@ fn with_unique_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn sessions_that_start_at_the_same_time_all_get_a_shadow() {
-        let dir = std::env::temp_dir().join(format!("ez-shadow-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(std::fs::create_dir_all(dir.join("project/node_modules")).is_ok());
-        for file in ["a.txt", "node_modules/b.txt"] {
-            assert!(std::fs::write(dir.join("project").join(file), "text").is_ok());
-        }
-        let (state, project) = (dir.join("shadow"), dir.join("project"));
-        let look = |id: &'static str| {
-            let (state, project) = (&state, &project);
-            async move { Shadow::open(state, project, id).await?.take().await }
-        };
-        let (one, two, three, four) = tokio::join!(look("1"), look("2"), look("3"), look("4"));
-        assert!(one.is_some());
-        assert_eq!([&two, &three, &four], [&one; 3]);
-        let left = std::fs::read_dir(&state).map(|entries| entries.flatten().count());
-        assert_eq!(left.ok(), Some(1), "nothing is left of the ones that came second");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[tokio::test]
-    async fn session_ids_with_a_dot_do_not_share_a_temporary_index() {
-        let dir = std::env::temp_dir().join(format!("ez-shadow-dots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(std::fs::create_dir_all(dir.join("project")).is_ok());
-        assert!(std::fs::write(dir.join("project/a.txt"), "text").is_ok());
-        let (state, project) = (dir.join("shadow"), dir.join("project"));
-        let first = Shadow::open(&state, &project, "s-1.foo").await;
-        assert!(first.is_some());
-        let store = std::fs::read_dir(&state)
-            .ok()
-            .and_then(|mut entries| entries.next())
-            .and_then(Result::ok)
-            .map(|entry| entry.path());
-        let Some(store) = store else {
-            return;
-        };
-        // Both `index-s-1.foo` and `index-s-1.bar` would use `index-s-1.copy` with `with_extension`.
-        assert!(std::fs::create_dir(store.join("index-s-1.copy")).is_ok());
-        let (foo, bar) = tokio::join!(
-            async { Shadow::open(&state, &project, "s-1.foo").await?.take().await },
-            async { Shadow::open(&state, &project, "s-1.bar").await?.take().await },
-        );
-        assert!(foo.is_some() && bar.is_some());
-        assert!(store.join("index-last").exists(), "the index was copied aside");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+mod tests;

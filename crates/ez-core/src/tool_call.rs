@@ -61,10 +61,13 @@ impl Session {
         };
         let name = call.name;
         let command_run = if name == "shell" {
-            self.begin_command().await
+            self.begin_command(cancel).await
         } else {
             None
         };
+        if cancel.is_cancelled() {
+            return refused(STOPPED.to_owned());
+        }
         let command = call.input.get("command").and_then(Value::as_str).unwrap_or_default();
         let command = command.to_owned();
         let (desk, mut requests) = SiteDesk::open();
@@ -80,7 +83,7 @@ impl Session {
         };
         drop(running);
         let _ = tokio::task::spawn_blocking(move || drop(edit)).await;
-        self.note_changes(command_run).await;
+        self.note_changes(command_run, cancel).await;
         self.read_a_page |= name == "web";
         if let Some(path) = &tracked {
             self.checkpoints.record_after_async(path.clone()).await;

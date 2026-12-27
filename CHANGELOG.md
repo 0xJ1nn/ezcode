@@ -86,6 +86,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS and Linux. T
 - A link to a file in the project shares that file's checkpoint, so writing through the link and the file itself rewinds as one change.
 - Rewind after a restart counts only messages that began a turn, so a note that steers a running turn does not shift where you go back to.
 - Rewind counts a file changed by someone else while a command runs as that command's change, lists every file before restoring anything, and cannot take back a command that was running when ez itself was killed.
+- Starting `ez` in your home folder, a filesystem root, or a parent of your home folder no longer snapshots it with the shadow git repository. Shadow snapshots also exclude the shadow folder itself, skip folders with more than 100,000 entries, bound each git call with a 15-second timeout, run path filtering off the async runtime, age out unfinished stores, and stop immediately when you press escape.
 
 ### Permissions
 
