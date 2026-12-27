@@ -4,17 +4,6 @@ User-facing changes in each ezCODE release, newest first. Each PR with a change
 users will notice adds its line under Unreleased; at release the section gets the
 version and date, and its text becomes the GitHub release notes.
 
-## Unreleased
-
-### Scripts and upkeep
-
-- `-C` or `--cwd <PATH>` runs `ez` in another folder. `--prompt <TEXT>` gives the prompt as a value, `-p -` reads it from standard input, and `--headless` is another name for `--print`.
-- `-c` or `--continue` goes on with the last session of the folder, and starts a new one when there is none.
-- `--auto-approve`, or `--yolo`, allows trusted actions in a headless run, like `--yes`.
-- `ez usage --json` prints the tokens used today and in the last seven days, by day and by model. `--days <N>` changes the number of days, which are counted in UTC. The counts come from `usage.jsonl` in `~/.local/share/ezcode`, to which every finished turn adds one line. The file stays on your computer.
-- `--no-agents-md` leaves instruction files out of a run, and an instruction file that several links lead to is read once.
-- A link to `ez` named `ezcode` runs the same program and shows that name in its help and version. The AUR package installs one.
-
 ## 0.1.0
 
 The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.
@@ -204,6 +193,12 @@ The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 
 ### Scripts and upkeep
 
+- `-C` or `--cwd <PATH>` runs `ez` in another folder. `--prompt <TEXT>` gives the prompt as a value, `-p -` reads it from standard input, and `--headless` is another name for `--print`.
+- `-c` or `--continue` goes on with the last session of the folder, and starts a new one when there is none.
+- `--auto-approve`, or `--yolo`, allows trusted actions in a headless run, like `--yes`.
+- `ez usage --json` prints the tokens used today and in the last seven days, by day and by model. `--days <N>` changes the number of days, which are counted in UTC. The counts come from `usage.jsonl` in `~/.local/share/ezcode`, to which every finished turn adds one line. The file stays on your computer.
+- `--no-agents-md` leaves instruction files out of a run, and an instruction file that several links lead to is read once.
+- A link to `ez` named `ezcode` runs the same program and shows that name in its help and version.
 - `ez doctor` says what to do in a terminal that does not report 24-bit colour. (#266)
 - `ez -p` prints one reply and exits. `ez --json` prints events, one JSON object per line. (#91)
 - `ez -p` and `ez --json` take a quoted prompt, words on the command line, or standard input; `--` ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept `--option=value`.
