@@ -4,7 +4,6 @@ pub mod app;
 pub mod commands;
 pub mod input;
 pub mod kit;
-pub mod layout;
 pub mod markdown;
 pub mod modes;
 pub mod preferences;

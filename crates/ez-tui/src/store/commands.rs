@@ -4,22 +4,12 @@ use ez_core::Setting;
 use ez_models::{Effort, Thinking};
 
 use crate::commands::CommandId;
-use crate::layout::{Side, SizeTier};
 use crate::modes;
+use crate::preferences::PREFERENCES;
 use crate::store::{AppState, Find, Screen, Send, SessionAction, TranscriptItem, UiAction};
+use crate::styles::ELEMENTS;
 
 impl AppState {
-    fn toggle_panel(&mut self, side: Side) {
-        let width = self.viewport_width;
-        let tier = SizeTier::resolve(width, self.layout_mode);
-        let on = self.panels.toggle(side, width, tier);
-        let setting = match side {
-            Side::Left => Setting::LeftPanel(on),
-            Side::Right => Setting::RightPanel(on),
-        };
-        self.push_action(UiAction::Save(vec![setting]));
-    }
-
     /// Takes what was picked in the slash list: runs a command, or sends the name of a skill as a message.
     pub fn choose(&mut self, name: &str, command: Option<CommandId>) {
         self.clear_input();
@@ -69,6 +59,12 @@ impl AppState {
         true
     }
 
+    /// Opens the settings, and has the setup below them checked.
+    fn open_settings(&mut self) {
+        self.open_screen(Screen::Settings);
+        self.push_action(UiAction::RerunDoctor);
+    }
+
     /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
     pub fn run_command(&mut self, cmd: CommandId) {
         self.last_command = Some(cmd);
@@ -96,27 +92,21 @@ impl AppState {
                 }
             }
             CommandId::Login => {
-                self.open_screen(Screen::Login);
-                self.look_for_keys();
+                self.open_models();
+                self.pick_key_of(None);
             }
-            CommandId::Usage => self.open_screen(Screen::Usage),
-            CommandId::Context => self.open_screen(Screen::Context),
-            CommandId::ToggleLeft => self.toggle_panel(Side::Left),
-            CommandId::ToggleRight => self.toggle_panel(Side::Right),
-            CommandId::Loaders => self.open_screen(Screen::Loaders),
-            CommandId::Settings => self.open_screen(Screen::Settings),
-            CommandId::Keys => {
-                self.open_screen(Screen::Keys);
-                self.tab = 0;
-            }
+            CommandId::Usage | CommandId::Context => self.open_screen(Screen::Usage),
+            CommandId::Settings => self.open_settings(),
+            CommandId::Help => self.open_screen(Screen::Help),
             CommandId::Setup => {
                 self.open_setup();
             }
             CommandId::Doctor => {
-                self.open_screen(Screen::Doctor);
-                self.push_action(UiAction::RerunDoctor);
+                self.open_settings();
+                self.selected = PREFERENCES.len() + ELEMENTS.len();
+                // Drawing brings this back to where the check starts at the top.
+                self.page_scroll = usize::MAX;
             }
-            CommandId::Palette => self.open_screen(Screen::Palette),
             CommandId::Find => {
                 self.find = match self.find {
                     Some(_) => None,

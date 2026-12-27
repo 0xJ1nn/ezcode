@@ -94,12 +94,6 @@ fn the_header_error_and_needs_you_have_their_own_areas_and_say_error() {
     assert!(error.right() < needs.x, "{error:?} and {needs:?} must not overlap");
     click_at(&mut state, error);
     assert_eq!(state.screen, Screen::Session, "no missing-key marker means no login");
-
-    state.screen = Screen::Settings;
-    frame::rows(&mut state, 120, 40);
-    let error = require_hit(&state, "key:latest");
-    click_at(&mut state, error);
-    assert_eq!(state.screen, Screen::Session, "the error is in the conversation");
 }
 
 #[test]
@@ -117,7 +111,7 @@ fn a_missing_key_error_leads_to_login_from_the_header() {
     assert_eq!(text_at(top, needs), " ● 1 needs you ");
     assert!(error.right() < needs.x, "{error:?} and {needs:?} must not overlap");
     click_at(&mut state, error);
-    assert_eq!(state.screen, Screen::Login);
+    assert_eq!(state.screen, Screen::Models);
 }
 
 #[test]

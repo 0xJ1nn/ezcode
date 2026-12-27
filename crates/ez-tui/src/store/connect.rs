@@ -3,7 +3,8 @@
 use ez_core::ProviderConfig;
 use ez_models::{KeyCheck, local_address};
 
-use crate::store::{AppState, Screen};
+use crate::input::connect::finish_key;
+use crate::store::{AppState, Screen, UiAction};
 
 /// One field of the connect form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,15 +133,6 @@ pub(crate) enum ConnectOutcome {
     KeySaved,
 }
 
-/// One row of the provider list of the login screen.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ProviderRow {
-    /// Add a server with its own name and address.
-    NewServer,
-    /// An existing provider, by name.
-    Provider(String),
-}
-
 /// How a provider is called on screen.
 pub fn provider_label(name: &str) -> &str {
     if name == "lmstudio" { "lm studio" } else { name }
@@ -180,45 +172,6 @@ impl AppState {
         ez_models::local_address(name).is_some() && self.provider_is_local(name) && self.has_key(name) != Some(true)
     }
 
-    /// The word at the right of a provider row, when there is one.
-    pub fn provider_status(&self, name: &str) -> Option<&'static str> {
-        if self.has_key(name) == Some(true) {
-            Some("key saved")
-        } else if self.takes_no_key(name) {
-            Some("no key needed")
-        } else {
-            None
-        }
-    }
-
-    /// The rows of the provider list that fit the search field.
-    pub(crate) fn provider_rows(&self) -> Vec<ProviderRow> {
-        let query = self.query.trim().to_lowercase();
-        let words: Vec<&str> = query.split_whitespace().collect();
-        let mut rows = vec![ProviderRow::NewServer];
-        for (name, _) in self.providers() {
-            let text = format!("{} {}", name, provider_label(&name)).to_lowercase();
-            if words.iter().all(|word| text.contains(word)) {
-                rows.push(ProviderRow::Provider(name));
-            }
-        }
-        rows
-    }
-
-    /// Picks the first provider that fits what is written, or the first row when nothing is written.
-    pub(crate) fn pick_provider_row(&mut self) {
-        if self.query.trim().is_empty() {
-            self.selected = 0;
-            return;
-        }
-        let rows = self.provider_rows();
-        let found = rows
-            .iter()
-            .position(|row| matches!(row, ProviderRow::Provider(_)))
-            .unwrap_or(0);
-        self.selected = found;
-    }
-
     /// Opens the form for another server with its own name and address.
     pub(crate) fn open_new_server(&mut self) {
         self.close_login();
@@ -255,7 +208,7 @@ impl AppState {
             base_url: Some(address.to_owned()),
             ..entry.clone()
         };
-        self.push_action(crate::store::UiAction::Save(vec![ez_core::Setting::ProviderBaseUrl {
+        self.push_action(UiAction::Save(vec![ez_core::Setting::ProviderBaseUrl {
             provider: provider.to_owned(),
             base_url: address.to_owned(),
         }]));
@@ -264,7 +217,6 @@ impl AppState {
     /// Leaves the connect form after its fields are done.
     pub(crate) fn finish_connect(&mut self, provider: &str, outcome: ConnectOutcome) {
         let awaited = std::mem::take(&mut self.key_awaited);
-        let setup = self.screen == Screen::Onboarding;
         self.close_login();
         if outcome == ConnectOutcome::KeySaved {
             // Counts as connected from now on. The check that follows the saving corrects it when that failed.
@@ -282,19 +234,46 @@ impl AppState {
             self.open_screen(Screen::Session);
             return;
         }
-        if setup {
-            self.open_setup_model(provider);
-            return;
-        }
-        if self.back.last() == Some(&Screen::Models) {
-            // Connected from the picker, so its models are what comes next.
-            self.go_back();
-            self.pick_models_of(provider);
-        }
+        // Its models are what comes next.
+        self.query.clear();
+        self.pick_provider(provider);
         let (word, hint) = match outcome {
             ConnectOutcome::KeySaved => (format!("saving {provider} key"), "OS keychain"),
             ConnectOutcome::AddressOnly => (format!("saved {provider}"), "config.jsonc"),
         };
         self.toast = Some((word, Some(hint.to_owned()), false));
+    }
+
+    /// Asks the provider about the key that is typed. `then_save` keeps it as soon as the provider takes it.
+    pub(crate) fn check_typed_key(&mut self, then_save: bool) {
+        let key = self.login_input.trim().to_owned();
+        let Some(form) = self.connect.as_mut().filter(|_| !key.is_empty()) else {
+            return;
+        };
+        self.keys_checked += 1;
+        form.check = self.keys_checked;
+        form.key = KeyState::Asked { then_save };
+        let action = UiAction::CheckKey {
+            number: form.check,
+            provider: form.provider_name(),
+            address: form.needs_address.then(|| form.address.trim().to_owned()),
+            key,
+        };
+        self.push_action(action);
+    }
+
+    /// Takes what a provider said about a key, unless another key is typed by now.
+    pub fn key_checked(&mut self, number: u64, said: KeyCheck) {
+        let Some(form) = self.connect.as_mut().filter(|form| form.check == number) else {
+            return;
+        };
+        let KeyState::Asked { then_save } = form.key else {
+            return;
+        };
+        let is_good = matches!(said, KeyCheck::Works | KeyCheck::Open);
+        form.key = KeyState::Said(said);
+        if then_save && is_good {
+            finish_key(self);
+        }
     }
 }

@@ -1,20 +1,20 @@
 //! Clicks and the wheel.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
-use ez_core::{Setting, WhileWorking};
+use ez_core::WhileWorking;
 use ez_protocol::MemberState;
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_model_selection, activate_rewind, toggle_setting};
 use crate::input::connect::open_docs;
-use crate::input::diff::{handle_diff_click, scroll};
+use crate::input::diff::handle_diff_click;
 use crate::input::leaving::handle_escape;
-use crate::input::paste::is_text_filter_screen;
 use crate::input::{answers, handle_enter, handle_key};
 use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
 use crate::prompt::files;
-use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, TranscriptItem, UiAction};
+use crate::store::setup::LOOKS;
+use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, SetupRow, TranscriptItem, UiAction};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
@@ -24,12 +24,16 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
     let transcript =
         state.screen == Screen::Session && (!state.view.transcript.is_empty() || state.view.pending_approval.is_some());
     match mouse.kind {
-        MouseEventKind::ScrollUp if state.screen == Screen::Diff => scroll(state, -3),
-        MouseEventKind::ScrollDown if state.screen == Screen::Diff => scroll(state, 3),
-        MouseEventKind::ScrollUp if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_sub(3),
-        MouseEventKind::ScrollDown if scrolls_page(state) => state.page_scroll = state.page_scroll.saturating_add(3),
-        MouseEventKind::ScrollUp if is_text_filter_screen(state) => press(state, KeyCode::Up, KeyModifiers::NONE),
-        MouseEventKind::ScrollDown if is_text_filter_screen(state) => press(state, KeyCode::Down, KeyModifiers::NONE),
+        MouseEventKind::ScrollUp if state.screen == Screen::Diff => state.scroll_changes(-3),
+        MouseEventKind::ScrollDown if state.screen == Screen::Diff => state.scroll_changes(3),
+        MouseEventKind::ScrollUp if state.screen == Screen::Usage => {
+            state.page_scroll = state.page_scroll.saturating_sub(3)
+        }
+        MouseEventKind::ScrollDown if state.screen == Screen::Usage => {
+            state.page_scroll = state.page_scroll.saturating_add(3)
+        }
+        MouseEventKind::ScrollUp if is_list(state.screen) => press(state, KeyCode::Up, KeyModifiers::NONE),
+        MouseEventKind::ScrollDown if is_list(state.screen) => press(state, KeyCode::Down, KeyModifiers::NONE),
         MouseEventKind::ScrollUp if transcript => {
             state.view.scroll = state.view.scroll.saturating_add(3);
         }
@@ -39,7 +43,7 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         MouseEventKind::Down(_) => {
             handle_click(state, mouse);
             // A click can leave the form at any time, and what was typed in it is a secret.
-            if state.screen != Screen::Login && state.screen != Screen::Onboarding {
+            if state.screen != Screen::Models {
                 state.close_login();
                 state.key_awaited = false;
             }
@@ -69,14 +73,6 @@ fn handle_click(state: &mut AppState, mouse: MouseEvent) {
         }
         return;
     }
-    if let Some(rest) = target.strip_prefix("help:tab:") {
-        if let Ok(tab) = rest.parse::<usize>() {
-            state.tab = tab % 2;
-            state.query.clear();
-            state.page_scroll = 0;
-        }
-        return;
-    }
     if let Some(spec) = COMMANDS.iter().find(|cmd| cmd.click_target == target) {
         state.run_command(spec.id);
         return;
@@ -84,21 +80,15 @@ fn handle_click(state: &mut AppState, mouse: MouseEvent) {
     handle_custom_mouse(state, &target);
 }
 
-fn scrolls_page(state: &AppState) -> bool {
-    matches!(state.screen, Screen::Keys | Screen::Usage | Screen::Doctor)
+/// Pages in which the wheel moves the picked row.
+const fn is_list(screen: Screen) -> bool {
+    matches!(
+        screen,
+        Screen::Help | Screen::Models | Screen::Sessions | Screen::Rewind | Screen::Settings
+    )
 }
 
 fn handle_custom_mouse(state: &mut AppState, target: &str) {
-    if let Some(rest) = target.strip_prefix("style:") {
-        if let Some((element, style)) = rest.split_once(':')
-            && let (Ok(element), Ok(style)) = (element.parse::<usize>(), style.parse::<usize>())
-            && let Some(element) = crate::styles::ELEMENTS.get(element)
-            && element.choose(&mut state.styles, style)
-        {
-            state.push_action(UiAction::Save(vec![Setting::Styles(state.styles.clone())]));
-        }
-        return;
-    }
     if let Some(id) = target.strip_prefix("home:session:") {
         state.open_session(id);
         return;
@@ -159,19 +149,8 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         handle_models(state, rest);
         return;
     }
-    if let Some(index) = target.strip_prefix("login:row:").and_then(|index| index.parse().ok()) {
-        state.selected = index;
-        state.close_login();
-        return;
-    }
-    if let Some(index) = target.strip_prefix("setup:").and_then(|index| index.parse().ok()) {
-        // The first click picks the row, the next one takes it.
-        if state.selected == index {
-            state.advance_setup();
-        } else {
-            state.selected = index;
-            state.pick.moved = true;
-        }
+    if let Some(rest) = target.strip_prefix("setup:") {
+        handle_setup(state, rest);
         return;
     }
     if let Some(index) = target.strip_prefix("command:").and_then(|index| index.parse().ok()) {
@@ -209,7 +188,12 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         return;
     }
     if let Some(index) = target.strip_prefix("rewind:").and_then(|index| index.parse().ok()) {
-        state.selected = index;
+        // The first click shows what would go back, the next one does it.
+        if state.selected == index {
+            activate_rewind(state);
+        } else {
+            state.selected = index;
+        }
         return;
     }
     if let Some(letter) = target.strip_prefix("answer:") {
@@ -258,13 +242,13 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         "key:stop" if state.view.member_state != MemberState::Idle => state.tell(SessionAction::Cancel),
         "key:send" => handle_enter(state, Send::by_choice(state.while_working)[0]),
         "key:setup" => state.open_setup(),
-        "key:step:back" => handle_escape(state),
         "key:next" => state.advance_setup(),
-        "key:skip" => state.skip_step(),
+        "key:turn" => state.turn_setup(true),
+        "key:keys" => state.run_command(CommandId::Help),
         "key:docs" => open_docs(state),
         "key:rerun" => state.push_action(UiAction::RerunDoctor),
         "ctx:compact" => state.run_command(CommandId::Compact),
-        "key:resume" | "key:addkey" => press(state, KeyCode::Enter, KeyModifiers::NONE),
+        "key:resume" | "key:run" => press(state, KeyCode::Enter, KeyModifiers::NONE),
         "key:change" => press(state, KeyCode::Tab, KeyModifiers::NONE),
         "key:fork" => press(state, KeyCode::Char('f'), KeyModifiers::ALT),
         "key:delete" => press(state, KeyCode::Char('x'), KeyModifiers::ALT),
@@ -362,17 +346,43 @@ fn handle_turn(state: &mut AppState, action: &str) {
     }
 }
 
-/// A click in the model picker: a row, or the button.
+/// A click in the model list: a row, a key at its foot, or a line of the form.
 fn handle_models(state: &mut AppState, target: &str) {
-    if let Some(index) = target.strip_prefix("row:").and_then(|index| index.parse().ok()) {
+    let row = target.strip_prefix("row:").and_then(|index| index.parse().ok());
+    match row {
         // The first click picks the row, the next one uses it.
-        if state.selected == index {
-            activate_model_selection(state);
-        } else {
+        Some(index) if state.selected != index => {
+            state.close_login();
             state.selected = index;
-            state.pick.moved = true;
+            state.pick_moved = true;
         }
-    } else {
-        activate_model_selection(state);
+        Some(_) if state.connect.is_some() => {}
+        Some(_) => activate_model_selection(state),
+        None if target == "part" => state.pick_next_part(),
+        None => press(state, KeyCode::Enter, KeyModifiers::NONE),
+    }
+}
+
+/// A click on an answer of setup takes it.
+fn handle_setup(state: &mut AppState, target: &str) {
+    let (question, index) = target.split_once(':').unwrap_or((target, ""));
+    let index: usize = index.parse().unwrap_or(0);
+    match question {
+        "look" => {
+            state.setup_row = SetupRow::Look;
+            state.take_look(LOOKS[index.min(LOOKS.len() - 1)]);
+        }
+        "mode" => {
+            state.setup_row = SetupRow::Permissions;
+            if let Some(spec) = state.setup_modes().get(index) {
+                state.take_mode(spec.mode);
+            }
+        }
+        "model" => {
+            state.setup_row = SetupRow::Model;
+            state.open_models();
+        }
+        "start" => state.close_setup(),
+        _ => {}
     }
 }

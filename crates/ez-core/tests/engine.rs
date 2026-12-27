@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md};
 use ez_core::bus::EventBus;
-use ez_core::config::{Config, LayoutMode, Look, PermissionMode, PermissionRules};
+use ez_core::config::{Config, Look, Motion, PermissionMode, PermissionRules};
 use ez_core::jsonc::strip_jsonc;
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
@@ -65,7 +65,7 @@ fn config_merges_jsonc_user_and_project_files_and_emits_schema() {
     let _ = std::fs::create_dir_all(proj_dir.join(".ez"));
     let _ = std::fs::write(
         &user_cfg,
-        "{\n  // user theme\n  \"look\": \"paper\",\n  \"layout\": \"wide\",\n}\n",
+        "{\n  // user theme\n  \"look\": \"paper\",\n  \"motion\": \"calm\",\n}\n",
     );
     let _ = std::fs::write(
         proj_dir.join(".ez/config.jsonc"),
@@ -75,7 +75,7 @@ fn config_merges_jsonc_user_and_project_files_and_emits_schema() {
     assert!(cfg.is_ok(), "{cfg:?}");
     if let Ok(cfg) = cfg {
         assert_eq!(cfg.look, Look::Term16);
-        assert_eq!(cfg.layout, LayoutMode::Wide);
+        assert_eq!(cfg.motion, Motion::Calm);
         assert_eq!(cfg.permissions.mode, PermissionMode::Ask);
     }
     assert!(strip_jsonc("{\"a\": \"http://x\", // c\n}").contains("http://x"));

@@ -6,7 +6,7 @@ use ratatui::style::Style;
 
 use crate::kit::{Beam, Travel, put_str, wash};
 use crate::styles::DrawCtx;
-use crate::styles::tabs::{Doing, Tab, TabEdge, TabLook};
+use crate::styles::tabs::{Doing, Tab, TabLook};
 use crate::theme::Hue;
 
 /// Underline tabs style.
@@ -17,47 +17,52 @@ impl TabLook for Underline {
         1
     }
 
-    fn edge(&self) -> TabEdge {
-        TabEdge::Rule
+    fn touch(&self) -> u16 {
+        2
     }
 
     fn gap(&self) -> u16 {
-        3
+        1
     }
 
     fn size(&self, tab: &Tab) -> u16 {
-        tab.len + if tab.cur { 4 } else { 2 }
+        tab.len + if tab.cur { 8 } else { 6 }
     }
 
     fn close(&self, tab: &Tab) -> Option<u16> {
-        tab.cur.then_some(tab.len + 3)
+        tab.cur.then_some(tab.len + 5)
     }
 
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
-        // The open tab stands in its own light, with a cell of it on each side.
-        let lit = Rect::new(tab.x.saturating_sub(1), tab.y, self.size(tab) + 2, 1);
-        if tab.cur {
-            wash(ctx.buf, lit, (Hue::Acc, 0.34), (Hue::Vio, 0.2), pal);
-        } else if tab.doing == Doing::NeedsYou {
+        let lit = Rect::new(tab.x, tab.y, self.size(tab), 1);
+        if tab.doing == Doing::NeedsYou && !tab.cur {
             wash(ctx.buf, lit, (Hue::Acc, 0.16), (Hue::Acc, 0.16), pal);
         }
-        put_char(ctx, tab.x, tab.y, tab.mark, pal.fg(pal.hue_color(tab.mark_hue)));
+        put_char(ctx, tab.x + 2, tab.y, tab.mark, pal.fg(pal.hue_color(tab.mark_hue)));
         let text = match tab.doing {
             _ if tab.cur => pal.ink_bold(),
             Doing::NeedsYou if pal.is_lit() => pal.acc(),
             Doing::Works | Doing::Done if pal.is_lit() => pal.text(),
             _ => pal.dim(),
         };
-        let end = put(ctx, tab.x + 2, tab.y, &tab.text, text);
+        let end = put(ctx, tab.x + 4, tab.y, &tab.text, text);
         if tab.cur {
             put(ctx, end + 1, tab.y, "×", pal.dim());
         }
-        if pal.is_lit() {
+        if pal.is_lit() && !tab.cur {
             line(ctx, lit, tab);
-        } else if tab.cur {
-            let rule = "━".repeat(usize::from(tab.len + 4));
-            put(ctx, tab.x, tab.y + 1, &rule, pal.acc());
+        }
+    }
+
+    fn light(&self, ctx: &mut DrawCtx, tab: &Tab, place: Rect) {
+        let pal = ctx.pal;
+        if pal.is_lit() {
+            wash(ctx.buf, place, (Hue::Acc, 0.34), (Hue::Vio, 0.2), pal);
+            line(ctx, place, tab);
+        } else {
+            let rule = "━".repeat(usize::from(place.width));
+            put(ctx, place.x, place.y + 1, &rule, pal.acc());
         }
     }
 }
@@ -94,6 +99,8 @@ fn line(ctx: &mut DrawCtx, lit: Rect, tab: &Tab) {
             travel: travel(60),
         }
     };
+    let ground = "─".repeat(cells);
+    put(ctx, lit.x, lit.y + 1, &ground, ctx.pal.rule());
     beam.draw_over(ctx.buf, lit.x, lit.y + 1, lit.width, "─", ctx.pal);
 }
 

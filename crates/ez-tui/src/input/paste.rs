@@ -7,7 +7,6 @@ use ez_core::images::{is_image, mention, words};
 use crate::input::actions::pick_first_found;
 use crate::input::connect::paste_connect;
 use crate::input::prompt_screen;
-use crate::store::setup::Step;
 use crate::store::{AppState, Screen};
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
@@ -16,10 +15,7 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
     if state.view.queued.is_empty() {
         state.queue_focus = None;
     }
-    if state.screen == Screen::Quit
-        || (state.screen == Screen::Keys && state.tab != 0)
-        || (state.screen == Screen::Session && state.queue_focus.is_some())
-    {
+    if state.screen == Screen::Quit || (state.screen == Screen::Session && state.queue_focus.is_some()) {
         return;
     }
     if state.connect.is_some() {
@@ -47,18 +43,11 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
 
 /// Screens whose keys and pastes narrow a list instead of editing the prompt.
 pub(super) fn is_text_filter_screen(state: &AppState) -> bool {
-    matches!(
-        state.screen,
-        Screen::Palette | Screen::Sessions | Screen::Models | Screen::Login
-    ) || (state.screen == Screen::Keys && state.tab == 0)
-        || (state.screen == Screen::Onboarding && matches!(Step::at(state.tab), Step::Model | Step::Provider))
+    matches!(state.screen, Screen::Help | Screen::Sessions | Screen::Models)
 }
 
 /// Adds to what is searched for.
 pub(super) fn search(state: &mut AppState, text: &str) {
-    if state.screen == Screen::Keys {
-        state.page_scroll = 0;
-    }
     state.query.push_str(text);
     pick_first_found(state);
 }

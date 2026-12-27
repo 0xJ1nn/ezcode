@@ -37,24 +37,23 @@
 <tr><td><code>/diff</code></td><td>Review all changes</td><td><kbd>alt+v</kbd></td></tr>
 <tr><td><code>/commit</code></td><td>Ask the model to commit the changes of this session. When the session has no changed files, ez says so</td><td><kbd>alt+k</kbd></td></tr>
 <tr><td><code>/compact</code></td><td>Replaces the messages in the model's context with a summary. ez also <a href="/docs/sessions#compact">does this automatically</a> when the context is almost full</td><td><kbd>alt+c</kbd></td></tr>
-<tr><td><code>/context</code></td><td>See what fills the context</td><td><kbd>alt+x</kbd></td></tr>
-<tr><td><code>/usage</code></td><td>Tokens, cache, cost and time</td><td><kbd>alt+u</kbd></td></tr>
-<tr><td><code>/models</code></td><td>Pick a provider and one of its models, or search the models of all connected providers</td><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td></tr>
+<tr><td><code>/context</code></td><td>See what fills the context, on the same page as <code>/usage</code></td><td><kbd>alt+x</kbd></td></tr>
+<tr><td><code>/usage</code></td><td>Context, tokens, cache, cost and time</td><td><kbd>alt+u</kbd></td></tr>
+<tr><td><code>/models</code></td><td>Pick a model of any connected provider, or connect another provider</td><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td></tr>
 <tr><td><code>/effort</code></td><td>How hard the model thinks. Models without effort levels leave it unchanged</td><td><kbd>alt+t</kbd></td></tr>
-<tr><td><code>/login</code></td><td>Add a provider key, or another server with its address and key</td><td><kbd>alt+l</kbd></td></tr>
+<tr><td><code>/login</code></td><td>The same list, at the providers without a key. Add a key, or another server with its address and key</td><td><kbd>alt+l</kbd></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td></td></tr>
 <tr><td><code>/build</code></td><td>Edit freely, ask to leave the sandbox</td><td></td></tr>
 <tr><td><code>/auto</code></td><td>ez never asks. The model checks what Build would ask you, except web searches and pages. On macOS, commands run in the sandbox</td><td></td></tr>
 <tr><td><code>/bypass</code></td><td>ez never asks. Commands run without the sandbox and without checks</td><td></td></tr>
 <tr><td><code>/skill-name</code></td><td>Open a <a href="/docs/tools#skills">skill</a> yourself</td><td></td></tr>
-<tr><td><code>/settings</code></td><td>Every setting</td><td><kbd>alt+,</kbd></td></tr>
-<tr><td><code>/loaders</code></td><td>See every loading animation</td><td><kbd>alt+g</kbd></td></tr>
-<tr><td><code>/keys</code></td><td>Help, commands and shortcuts</td><td><kbd>?</kbd> or <kbd>f1</kbd></td></tr>
-<tr><td><code>/setup</code></td><td>Go through setup again: look, provider, model, permissions, ready; returns where you were</td><td><kbd>alt+o</kbd></td></tr>
-<tr><td><code>/doctor</code></td><td>Check the terminal, setup and providers</td><td><kbd>alt+d</kbd></td></tr>
+<tr><td><code>/settings</code></td><td>Every setting, and a check of the setup</td><td><kbd>alt+,</kbd></td></tr>
+<tr><td><code>/help</code></td><td>Every command and key in one list</td><td><kbd>ctrl+p</kbd>, <kbd>?</kbd> or <kbd>f1</kbd></td></tr>
+<tr><td><code>/setup</code></td><td>Choose the look, the model and the mode again on one page; returns where you were</td><td><kbd>alt+o</kbd></td></tr>
+<tr><td><code>/doctor</code></td><td>Check the terminal, setup and providers, below the settings</td><td><kbd>alt+d</kbd></td></tr>
 <tr><td><code>/quit</code></td><td>Quits ez. If a session is running, ez <a href="/docs/sessions#background">asks what to do with it</a></td><td><kbd>ctrl+c twice</kbd></td></tr>
 </tbody></table></div>
-<p><kbd>ctrl+p</kbd> opens a palette with all of these and commands that have no slash spelling, such as next tab (<kbd>alt+right</kbd>), previous tab (<kbd>alt+left</kbd>), close tab (<kbd>alt+w</kbd>), and showing or hiding the side panels.</p>
+<p><kbd>ctrl+p</kbd> lists all of these and commands that have no slash spelling, such as next tab (<kbd>alt+right</kbd>), previous tab (<kbd>alt+left</kbd>) and close tab (<kbd>alt+w</kbd>). Type to search, and press <kbd>enter</kbd> to run one.</p>
 <p>A line with an unknown command stays in the prompt and is not sent. To send such a line to the model, put a space in front.</p>
 
 <h2 id="shell">From your shell</h2>
@@ -65,7 +64,7 @@
 <tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply. The prompt can be one quoted argument, several words, or standard input when no words are given; <code>--</code> ends options for a prompt that starts with a hyphen. <code>--print</code> is the long form</td></tr>
 <tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event as a JSON line. It takes a prompt the same way as <code>-p</code></td></tr>
 <tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain, git and providers. It exits 1 when any check fails; warnings still exit 0</td></tr>
-<tr><td><code>ez setup</code></td><td>Opens setup at its first step, the look</td></tr>
+<tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
 <tr><td><code>ez import</code></td><td>Turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, after a question. <code>--yes</code> skips the question. <code>--dry-run</code> only lists the commands</td></tr>
 <tr><td><code>ez update</code></td><td>Installs the newest release of ez, or says that there is none yet. If npm, Homebrew or the package manager of your system installed ez, it says so and changes nothing</td></tr>
 <tr><td><code>ez server</code></td><td>Shows the status of the <a href="/docs/sessions#server">background server</a></td></tr>
@@ -90,7 +89,6 @@
 <tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session, or with <code>-p</code> or <code>--json</code> continue it from its saved folder and history. <code>ez setup</code> ignores it; a missing session or a folder that is gone is an error</td></tr>
 <tr><td><code>--no-session</code></td><td>With <code>-p</code> or <code>--json</code>, do not save a session log</td></tr>
 <tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow what ez would ask about, until the turn has read a web page. With <code>ez import</code>, skip the question</td></tr>
-<tr><td><code>--layout &lt;auto|compact|wide&gt;</code></td><td>How the screen is arranged</td></tr>
 <tr><td><code>--look &lt;void|paper|mono|term16&gt;</code></td><td>Dark, light, mono, or your terminal's own 16 colours</td></tr>
 <tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>All animations, fewer, or none</td></tr>
 <tr><td><code>--no-mouse</code></td><td>ez ignores the mouse, so that your terminal can select text</td></tr>

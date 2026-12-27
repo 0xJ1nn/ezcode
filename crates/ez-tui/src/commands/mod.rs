@@ -5,7 +5,7 @@ use ez_core::PermissionMode;
 mod filter;
 pub use filter::{filter_commands, find_slash, slash_matches};
 
-/// Logical screen groups matching the Command palette layout.
+/// Logical screen groups of the help list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandGroup {
     /// Recently used commands.
@@ -21,7 +21,7 @@ pub enum CommandGroup {
 }
 
 impl CommandGroup {
-    /// Short lowercase heading printed inside the palette.
+    /// Short lowercase heading printed inside the list.
     pub const fn title(self) -> &'static str {
         match self {
             Self::Recent => "recent",
@@ -48,11 +48,11 @@ pub enum CommandId {
     Models,
     /// Think harder, or less hard (`alt+t`).
     Effort,
-    /// Open Provider login screen.
+    /// Open the model list at the providers without a key.
     Login,
-    /// Open Usage screen.
+    /// See tokens, cache and cost.
     Usage,
-    /// Open Context screen.
+    /// See what fills the context, on the same page.
     Context,
     /// Go through setup again.
     Setup,
@@ -60,20 +60,12 @@ pub enum CommandId {
     Diff,
     /// Have the changes committed.
     Commit,
-    /// Show or hide the left panel.
-    ToggleLeft,
-    /// Show or hide the right panel.
-    ToggleRight,
-    /// Open Loader gallery.
-    Loaders,
     /// Open Settings screen.
     Settings,
-    /// Open Help screen (`?` / `F1`).
-    Keys,
-    /// Open Doctor screen.
+    /// Open the list of every command and key (`^p` / `?` / `F1`).
+    Help,
+    /// Check the setup, below the settings.
     Doctor,
-    /// Open Command palette (`^p`).
-    Palette,
     /// Open Find bar (`^f`).
     Find,
     /// Switch to the next open session tab (`alt+right`).
@@ -114,15 +106,6 @@ pub struct CommandSpec {
 /// Complete v0.1 command registry.
 pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
-        id: CommandId::Palette,
-        group: CommandGroup::Recent,
-        label: "commands",
-        key: "^p",
-        click_target: "key:palette",
-        slash: "",
-        description: "open the command palette",
-    },
-    CommandSpec {
         id: CommandId::Rewind,
         group: CommandGroup::Recent,
         label: "rewind to a turn",
@@ -138,7 +121,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         key: "alt+p",
         click_target: "header:model",
         slash: "/models",
-        description: "pick a model or provider",
+        description: "pick a model, connect a provider",
     },
     CommandSpec {
         id: CommandId::NewSession,
@@ -309,34 +292,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         key: "alt+x",
         click_target: "header:ctx",
         slash: "/context",
-        description: "context contents and cost",
-    },
-    CommandSpec {
-        id: CommandId::ToggleLeft,
-        group: CommandGroup::View,
-        label: "left panel",
-        key: "alt+b",
-        click_target: "side:left",
-        slash: "",
-        description: "show or hide the left panel",
-    },
-    CommandSpec {
-        id: CommandId::ToggleRight,
-        group: CommandGroup::View,
-        label: "right panel",
-        key: "alt+s",
-        click_target: "side:right",
-        slash: "",
-        description: "show or hide the right panel",
-    },
-    CommandSpec {
-        id: CommandId::Loaders,
-        group: CommandGroup::View,
-        label: "loader gallery",
-        key: "alt+g",
-        click_target: "settings:loaders",
-        slash: "/loaders",
-        description: "preview every loader animation",
+        description: "what fills the context",
     },
     CommandSpec {
         id: CommandId::Settings,
@@ -348,13 +304,13 @@ pub const COMMANDS: &[CommandSpec] = &[
         description: "every setting",
     },
     CommandSpec {
-        id: CommandId::Keys,
+        id: CommandId::Help,
         group: CommandGroup::Ez,
-        label: "keys",
-        key: "?",
-        click_target: "key:keys",
-        slash: "/keys",
-        description: "help, commands and shortcuts",
+        label: "help",
+        key: "^p  ?",
+        click_target: "key:palette",
+        slash: "/help",
+        description: "every command and key",
     },
     CommandSpec {
         id: CommandId::Setup,
@@ -363,7 +319,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         key: "alt+o",
         click_target: "key:setup",
         slash: "/setup",
-        description: "go through setup again",
+        description: "choose look, model and mode again",
     },
     CommandSpec {
         id: CommandId::Doctor,
