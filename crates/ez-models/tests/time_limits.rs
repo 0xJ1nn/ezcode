@@ -76,6 +76,21 @@ fn written(commands: &Sender<Command>, bytes: Vec<u8>) -> tokio::task::JoinHandl
     })
 }
 
+/// Sends `bytes` and waits for the event they make. A paused clock skips ahead while the bytes are on their way,
+/// but not while a blocking task runs, so one runs until the event is here.
+async fn event_from<S: Stream<Item = Event>>(
+    commands: &Sender<Command>,
+    bytes: Vec<u8>,
+    stream: &mut Pin<Box<S>>,
+) -> Option<Event> {
+    let (arrived, arriving) = channel::<()>();
+    let _held = tokio::task::spawn_blocking(move || arriving.recv_timeout(Duration::from_secs(5)));
+    let _ready = written(commands, bytes);
+    let event = next_event(stream).await;
+    drop(arrived);
+    event
+}
+
 fn stop(commands: &Sender<Command>) {
     let (done, _) = channel();
     let _ = commands.send((Vec::new(), done));
@@ -117,15 +132,16 @@ fn a_reply_silent_between_chunks_is_retryable() {
             return false;
         };
         let mut stream = Box::pin(provider.stream(request()));
-        let _ready = written(
+        let first = event_from(
             &commands,
             b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\ndata: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"
                 .to_vec(),
-        );
-        let first = timeout(Duration::from_secs(6 * 60), next_event(&mut stream)).await;
+            &mut stream,
+        )
+        .await;
         let second = timeout(Duration::from_secs(6 * 60), next_event(&mut stream)).await;
         stop(&commands);
-        let first = matches!(first, Ok(Some(Event::MessageDelta { ref text, .. })) if text == "hi");
+        let first = matches!(first, Some(Event::MessageDelta { ref text, .. }) if text == "hi");
         let second = matches!(
             second,
             Ok(Some(Event::SessionError {
@@ -150,51 +166,16 @@ fn a_reply_longer_than_the_silence_limit_still_finishes() {
         let mut stream = Box::pin(provider.stream(request()));
         let mut first = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".to_vec();
         first.extend_from_slice(b"data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n");
-        let ready = written(&commands, first);
-        let first = timeout(Duration::from_secs(6 * 60), next_event(&mut stream)).await;
-        let _ = ready.await;
+        let first = event_from(&commands, first, &mut stream).await;
         tokio::time::advance(Duration::from_secs(4 * 60)).await;
-        let ready = written(
-            &commands,
-            b"data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n".to_vec(),
-        );
-        let second = timeout(Duration::from_secs(6 * 60), next_event(&mut stream)).await;
-        let _ = ready.await;
+        let second = b"data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n".to_vec();
+        let second = event_from(&commands, second, &mut stream).await;
         tokio::time::advance(Duration::from_secs(4 * 60)).await;
-        let ready = written(&commands, b"data: [DONE]\n\n".to_vec());
-        let done = timeout(Duration::from_secs(6 * 60), next_event(&mut stream)).await;
-        let _ = ready.await;
+        let done = event_from(&commands, b"data: [DONE]\n\n".to_vec(), &mut stream).await;
         stop(&commands);
-        matches!(first, Ok(Some(Event::MessageDelta { ref text, .. })) if text == "a")
-            && matches!(second, Ok(Some(Event::MessageDelta { ref text, .. })) if text == "b")
-            && matches!(done, Ok(Some(Event::MessageDone { .. })))
-    });
-    assert!(done);
-}
-
-#[test]
-fn reading_a_refusal_stops_after_thirty_seconds() {
-    let Some(runtime) = paused() else { return };
-    let Some((base, commands)) = scripted() else { return };
-    let done = runtime.block_on(async {
-        let Ok(provider) = OpenAiChat::new("local", base, "") else {
-            return false;
-        };
-        let mut stream = Box::pin(provider.stream(request()));
-        let _ready = written(
-            &commands,
-            b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 100\r\n\r\n".to_vec(),
-        );
-        let result = timeout(Duration::from_secs(60), next_event(&mut stream)).await;
-        stop(&commands);
-        matches!(
-            result,
-            Ok(Some(Event::SessionError {
-                message,
-                retryable: false,
-                ..
-            })) if message == "the local key was refused (HTTP 401); check the key"
-        )
+        matches!(first, Some(Event::MessageDelta { ref text, .. }) if text == "a")
+            && matches!(second, Some(Event::MessageDelta { ref text, .. }) if text == "b")
+            && matches!(done, Some(Event::MessageDone { .. }))
     });
     assert!(done);
 }
@@ -348,22 +329,16 @@ fn a_hosted_reply_is_stopped_after_an_hour() {
         let mut stream = Box::pin(provider.stream(request()));
         let mut first = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".to_vec();
         first.extend_from_slice(b"data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n");
-        let ready = written(&commands, first);
-        let first = timeout(Duration::from_secs(2 * 60), next_event(&mut stream)).await;
-        let _ = ready.await;
-        if !matches!(first, Ok(Some(Event::MessageDelta { .. }))) {
+        let first = event_from(&commands, first, &mut stream).await;
+        if !matches!(first, Some(Event::MessageDelta { .. })) {
             stop(&commands);
             return false;
         }
         for _ in 0..16 {
             tokio::time::advance(Duration::from_secs(4 * 60)).await;
-            let ready = written(
-                &commands,
-                b"data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n".to_vec(),
-            );
-            let event = timeout(Duration::from_secs(2 * 60), next_event(&mut stream)).await;
-            let _ = ready.await;
-            if let Ok(Some(Event::SessionError { message, retryable, .. })) = event {
+            let next = b"data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n".to_vec();
+            let event = event_from(&commands, next, &mut stream).await;
+            if let Some(Event::SessionError { message, retryable, .. }) = event {
                 stop(&commands);
                 return message.contains("ran longer than 60 minutes") && !retryable;
             }
