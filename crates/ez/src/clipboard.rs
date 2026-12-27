@@ -126,7 +126,7 @@ fn write_image(path: &Path) -> bool {
     }
     #[cfg(windows)]
     {
-        let _ = file;
+        drop(file);
         const SCRIPT: &str = "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $img=[System.Windows.Forms.Clipboard]::GetImage(); if ($null -eq $img) { exit 1 }; $img.Save($env:EZ_CLIPBOARD_PNG,[System.Drawing.Imaging.ImageFormat]::Png)";
         let saved = powershell(SCRIPT)
             .env("EZ_CLIPBOARD_PNG", path)
@@ -151,4 +151,33 @@ fn private_file(path: &Path) -> Option<File> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path).ok()
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn an_image_on_the_clipboard_is_saved_to_a_png() {
+        let set = "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $bmp = New-Object System.Drawing.Bitmap 8, 8; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.Clear([System.Drawing.Color]::Red); $g.Dispose(); [System.Windows.Forms.Clipboard]::SetImage($bmp)";
+        let Ok(status) = powershell(set).status() else {
+            return;
+        };
+        if !status.success() {
+            return;
+        }
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("ez-clipboard-test-{}-{now}.png", std::process::id()));
+        let saved = write_image(&path);
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        let _ = powershell("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Clipboard]::Clear()")
+            .status();
+        let _ = std::fs::remove_file(&path);
+        assert!(saved, "the clipboard image was not saved");
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"), "the saved file is not a PNG");
+    }
 }
