@@ -54,7 +54,7 @@ pub(super) fn apply_news(state: &mut AppState, update: UiUpdate) {
             message,
         } => state.needs_key(session_id, &provider, message),
         UiUpdate::Forked(id) => state.open_session(&id),
-        UiUpdate::Settings(_) | UiUpdate::Doing(_) => {}
+        UiUpdate::Settings(_) | UiUpdate::Doing(_) | UiUpdate::Usable(_) => {}
         UiUpdate::Branch(id, branch) => {
             if let Some(view) = state.session_mut(&id) {
                 view.branch = branch;
