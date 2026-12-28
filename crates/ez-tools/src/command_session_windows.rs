@@ -16,7 +16,7 @@ use crate::win_tree::kill_tree;
 
 /// Gives the command a console nobody sees. What it changes there, such as the encoding, stays out of the
 /// user's terminal, and no window opens when `ez` itself has no console.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// How long an ended process tree has to be gone.
 const KILL_GRACE: Duration = Duration::from_secs(5);
 
@@ -125,7 +125,7 @@ async fn read_pipe(pipe: Option<impl AsyncRead + Unpin>, output: &Mutex<Terminal
 /// turns every exit code into 1. It also reads files in that code page and has `>` write UTF-16, which
 /// other programs take for a binary file. The command is a script block of its own, so `param` works and errors
 /// name the right line. A program that only wrote to the error stream did not fail.
-fn script(command: &str) -> String {
+pub(crate) fn script(command: &str) -> String {
     let mut quoted = String::with_capacity(command.len());
     for letter in command.chars() {
         // PowerShell takes each of these for a single quote, and two of them for the letter itself.

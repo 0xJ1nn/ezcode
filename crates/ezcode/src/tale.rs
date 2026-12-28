@@ -254,15 +254,18 @@ impl Tale {
         if let (Outcome::Running(Some(since)), Some(now)) = (&step.outcome, now) {
             step.took = span(now - since);
         }
-        step.outcome = match result {
-            ToolResult::Ok { output: said } => {
-                if step.more.is_empty() {
-                    step.more = output(&said).lines().next().unwrap_or_default().to_owned();
-                }
-                Outcome::Plain
+        let said = match result {
+            ToolResult::Ok { output } => output,
+            ToolResult::Pictures { text, .. } => text.into(),
+            ToolResult::Error { .. } => {
+                step.outcome = Outcome::Failed("Failed".to_owned());
+                return;
             }
-            ToolResult::Error { .. } => Outcome::Failed("Failed".to_owned()),
         };
+        if step.more.is_empty() {
+            step.more = output(&said).lines().next().unwrap_or_default().to_owned();
+        }
+        step.outcome = Outcome::Plain;
     }
 
     /// Closes the steps that go on, and says how long they took.

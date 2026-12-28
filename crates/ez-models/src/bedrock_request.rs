@@ -46,6 +46,7 @@ pub fn bedrock_body(request: &Request) -> Value {
                         Value::String(s) => (s.clone(), "success"),
                         other => (other.to_string(), "success"),
                     },
+                    ToolResult::Pictures { text, .. } => (text.clone(), "success"),
                     ToolResult::Error { message } => (message.clone(), "error"),
                 };
                 add_turn(

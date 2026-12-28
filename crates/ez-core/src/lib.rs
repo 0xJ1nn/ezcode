@@ -25,6 +25,7 @@ mod env_key;
 pub mod gate;
 mod guest;
 pub mod history;
+mod hooks;
 pub mod images;
 pub mod jsonc;
 mod jsonc_edit;
@@ -51,11 +52,12 @@ pub use bus::EventBus;
 pub use changed_files::summary;
 pub use checkpoint::{CheckpointStore, FileChange, RewindOutcome, TurnMark};
 pub use compact::CompactEnd;
-pub use config::{ConfigError, Loaded, load_config, save_config, user_config_path};
+pub use config::{ConfigError, Loaded, ProjectHooks, load_config, load_project_hooks, save_config, user_config_path};
 pub use controls::Controls;
 pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, DenyAllGate};
 pub use guest::{Answer, Errand, Outcome, run_guest};
+pub use hooks::{HeardCall, Hearing, HookRunner, Moment, Scene, Word};
 pub use permissions::{
     CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_built_in, is_closed,
 };

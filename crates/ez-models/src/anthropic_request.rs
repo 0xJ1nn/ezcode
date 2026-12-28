@@ -58,6 +58,7 @@ pub fn anthropic_body(request: &Request) -> Value {
                         Value::String(text) => (text.clone(), false),
                         other => (other.to_string(), false),
                     },
+                    ToolResult::Pictures { text, .. } => (text.clone(), false),
                     ToolResult::Error { message } => (message.clone(), true),
                 };
                 add_turn(

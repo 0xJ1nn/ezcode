@@ -32,6 +32,8 @@ pub struct Skill {
     pub description: String,
     /// The folder with its `SKILL.md` and everything else that belongs to it.
     pub folder: PathBuf,
+    /// The file with its text when it is a command, which is one file and nothing else.
+    pub command: Option<PathBuf>,
     /// Only the user may open it; the model is not told about it.
     pub user_only: bool,
 }
@@ -39,16 +41,20 @@ pub struct Skill {
 /// Where skills for `cwd` can be, the one that counts first: from `cwd` up to the repository's top, then the
 /// user's own.
 pub fn skill_folders(cwd: &Path, home: Option<&Path>, config: Option<&Path>) -> Vec<PathBuf> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
-    let project = cwd.ancestors().take(top.map_or(1, |at| at + 1));
-    let mut folders: Vec<PathBuf> = project
-        // The home folder holds the user's skills, which come after the project's.
-        .filter(|dir| Some(*dir) != home)
+    let mut folders: Vec<PathBuf> = project_folders(cwd, home)
         .flat_map(|dir| PROJECT.iter().map(|name| dir.join(name)))
         .collect();
     folders.extend(config.map(|config| config.join("skills")));
     folders.extend(home.into_iter().flat_map(|home| HOME.map(|name| home.join(name))));
     folders
+}
+
+/// From `cwd` up to the repository's top, without the home folder, which holds what is the user's own.
+pub fn project_folders<'a>(cwd: &'a Path, home: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
+    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    cwd.ancestors()
+        .take(top.map_or(1, |at| at + 1))
+        .filter(move |dir| Some(*dir) != home)
 }
 
 /// Every skill below `folders`, by name. When two have the same name, the one in the earlier folder counts.
@@ -104,6 +110,7 @@ fn read(folder: &Path) -> Option<Skill> {
         name: name.to_owned(),
         description: head.description,
         folder: folder.canonicalize().ok()?,
+        command: None,
         user_only: head.user_only,
     })
 }

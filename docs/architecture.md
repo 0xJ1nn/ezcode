@@ -32,14 +32,14 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
 | `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
 | `ez-lsp` | 3 | Language-server diagnostics after each edit | v0.2 |
-| `ez-ext` | 3 | MCP client, hooks, user commands; later Rune scripts and WebAssembly plugins | started |
+| `ez-ext` | 3 | MCP client, hooks; later Rune scripts and WebAssembly plugins | started |
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
-| `ez-skills` | 3 | `SKILL.md` discovery and loading; install later | built |
+| `ez-skills` | 3 | `SKILL.md` and command discovery and loading, installing skills from git repositories | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
 | `ezcode` | 4 | The desktop app: a native window onto the running sessions, drawn with Rune | started, v0.3 |
 | `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends. Reads replies and tool calls for every window | built |
 | `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
-| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.2 (`ez-browser`), v0.5 (`ez-desktop`, `ez-phone`) |
+| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | `ez-browser` built for macOS and Linux, the others v0.5 |
 
 ## The terminal UI
 
@@ -70,7 +70,7 @@ The screens are designed first, cell by cell. A port copies the design's charact
 1. A surface (`ez-tui` through `ez-server`, or print mode) sends a message to an `ez-core` session.
 2. `ez-core` loads config and `AGENTS.md` files into the system prompt; `ez-server` assembles it. Roles and recalled notes are planned to reach it through traits `ez-core` defines, with `ez-crew` and `ez-memory` implementing them once those crates exist, so `ez-core` never depends on a crate above it.
 3. `ez-core` runs the turn loop, streaming from the model through `ez-models`.
-4. Tool calls go through the permission check, then to a tool from `ez-tools`, inside `ez-sandbox` where it applies. A tool from outside, such as one of an MCP server, joins the same list as `server__tool`: it asks unless a rule names it, and its answer counts as untrusted text. `ez-ext` is planned to bring the first ones.
+4. Tool calls go through the permission check, then to a tool from `ez-tools`, inside `ez-sandbox` where it applies. A tool from outside, such as one of an MCP server, joins the same list as `server__tool`: it asks unless a rule names it, and its answer counts as untrusted text. Pictures in the answer go to the model after the results of all calls of that step. `ez-ext` is planned to bring the first ones.
 5. Before each request, `ez-core` compares the size of the conversation with the limits of the model from the catalog. A conversation that is almost full is compacted: a summary replaces the older messages. The same happens once when the provider rejects a request as too long.
 6. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
 7. When `ez-memory` exists, it will read those events and write what was learned to the vault at the end.
@@ -97,7 +97,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
 ## Storage
 
 - **Sessions:** a JSONL log per session is the record: readable, greppable and safe if `ez` is killed mid-write. The list of sessions is read from the logs, and only the ones written to since are read again.
-- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ez/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it. A project's file comes with its code, so it may set how `ez` looks, suggest a model and add deny rules, but not set `base_url`, allow a command or loosen the permission mode. Saving a setting changes that key in the user's file and nothing else.
+- **Config:** JSONC, at `~/.config/ezcode/config.jsonc` and `.ez/config.jsonc` in a project. The schema is generated from the Rust types, so editors complete it. A project's file comes with its code, so it may set how `ez` looks, suggest a model and add deny rules, but not set `base_url`, allow a command or loosen the permission mode. Its hooks need the user's yes. Saving a setting changes that key in the user's file and nothing else.
 - **Rewind:** a turn keeps what its files held before and after. For an edit the tool names the file. For a command, `ez-core` compares the project before and after it, with a git repository of its own beside the sessions; the project's repository is not touched. Ignored files and files over 10 MB are left out. What another session edits while the command runs is left out too. A file that changes while commands of two sessions run has no known author, so a rewind leaves it alone. If a file cannot be put back, no turns are forgotten, the files that failed are named, and the rewind can be tried again. This works among the sessions of one process, which all tabs and windows share. An `ez -p` that runs beside them is not seen.
 - **Permissions:** rules are matched against the command, address or path a tool call names, and against the file behind a link. Deny wins, in every mode. A line whose commands cannot all be read is not covered by an allow rule. Once a turn has read a web page, allow rules stop counting until the user's next message.
   - **Ask** asks before every change and command.
@@ -105,7 +105,21 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - **Auto** never asks. What Build would ask about, the model checks in a request of its own that holds only the user's words and the step. Anything but a clear yes refuses it.
   - **Bypass** never asks, uses no sandbox and checks nothing.
 - **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS only for now; elsewhere Build asks before commands, and Auto has them checked.
+- **Hooks:** commands under `hooks` in the config, in the shape other coding tools use. They run outside the sandbox at `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop`, side by side, and get the event as JSON on their input, with `Bash`, `Edit`, `Write`, `Read`, `Grep`, `WebFetch` and `mcp__server__tool` for the names of tools.
+  - Exit code 0 lets it go on. Exit code 2 refuses the tool, or keeps the turn going, and the model reads why from the error stream. JSON on the output can say the same with `decision` and `permissionDecision`, add `additionalContext`, or end the turn with `"continue": false`.
+  - A hook makes a permission stricter, never looser: `ask` has the user asked in every mode, `allow` changes nothing. It cannot change a call or its result.
+  - Before a tool, a hook that fails, takes longer than its `timeout` (600 seconds unless it says otherwise) or answers nonsense keeps the tool from running. At the other moments one line says so and the turn goes on. When hooks keep a turn going eight times and the model does nothing in between, the turn ends.
+  - Hooks in a project's `.ez/config.jsonc` run only after `ez hooks allow`, until they change.
+- **Browser:** `ez browser` is an MCP server that uses the Chrome or Chromium of this computer. `"mcp": { "browser": { "command": "ez", "args": ["browser"] } }` in the user's config connects it to `ez`, and any other tool that speaks MCP can start it the same way.
+  - The model gets a page as text, the way a screen reader has it: a number, a role, a name and a value for each thing on it. It names the number to click or write, and can press keys, change tabs and take a picture. Clicks and keys are real input events.
+  - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open.
+  - What stands in a password field is never sent to the model. Addresses that are scripts are refused, and pages from the disk need `--files`. Files a page offers are not saved. A question of a page, such as "Delete all?", is answered with no unless the call says yes.
+  - A page that gives no sign of life for 30 seconds, or for what `--time` says, is closed, and the next call works again.
+- **Web search:** `web_search` in the user's config: `exa` (used when nothing is set), `parallel`, or `{ "searxng": "<address>" }` for a server of one's own, which needs `json` among its `search.formats`. Exa and Parallel need no account up to their free limits; a key in `EXA_API_KEY` or `PARALLEL_API_KEY` lifts them. The answer names the service. When it fails, no other is asked.
 - **Skills:** folders with a `SKILL.md`, in `.ez/skills` of the project or `~/.config/ezcode/skills`, and in the folders of `.agents`, Claude Code, opencode and Cursor. The nearest one of a name counts. The system prompt lists names and descriptions, in at most 8,000 characters; the `skill` tool opens one.
+  - `ez skills add` fetches one commit of a repository with git, over `https`, `ssh` or from this computer, with hooks off. It shows the files and asks, then copies the skill beside the config and remembers the address, the commit and the id of each file in `skills/.installed.json`.
+  - A link in a skill is refused. `ez skills update` shows the difference before it replaces anything, and says when the user changed the skill.
+- **Commands:** Markdown files in `.ez/commands` of the project or `~/.config/ezcode/commands`, which only the user starts, with `/name`. A skill of the same name counts instead. In a project, a link that leads out of it is passed over.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided
