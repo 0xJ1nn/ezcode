@@ -43,6 +43,9 @@ pub enum CliAction {
     Hooks(HooksAction),
     /// Serve the browser of this computer to a model, as an MCP server.
     Browser(ez_browser::Options),
+    /// Keep the browser `ez browser` works with: run this program with this folder as its profile.
+    #[cfg(windows)]
+    KeepBrowser(std::path::PathBuf, std::path::PathBuf),
     /// See to the skills of the user.
     Skills(SkillsAction),
 }

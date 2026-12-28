@@ -44,6 +44,8 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Mcp(_) => ("mcp", HELP_MCP),
         CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
         CliAction::Browser(_) => ("browser", HELP_BROWSER),
+        #[cfg(windows)]
+        CliAction::KeepBrowser(..) => ("browser", HELP_BROWSER),
         CliAction::Skills(_) => ("skills", HELP_SKILLS),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),

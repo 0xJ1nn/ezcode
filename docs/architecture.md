@@ -38,7 +38,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
 | `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends. Reads replies and tool calls for every window | built |
 | `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
-| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | `ez-browser` built for macOS and Linux, the others v0.5 |
+| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | `ez-browser` built, the others v0.5 |
 
 ## The terminal UI
 
@@ -119,7 +119,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - When the model for summaries or checks does not answer, the one of the session does its work.
 - **Browser:** `ez browser` is an MCP server that uses the Chrome or Chromium of this computer. `"mcp": { "browser": { "command": "ez", "args": ["browser"] } }` in the user's config connects it to `ez`, and any other tool that speaks MCP can start it the same way.
   - The model gets a page as text, the way a screen reader has it: a number, a role, a name and a value for each thing on it. It names the number to click or write, and can press keys, change tabs and take a picture. Clicks and keys are real input events.
-  - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open.
+  - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open. A process around the browser deletes the profile, also when the driver was killed: a shell on macOS and Linux, `ez` itself on Windows.
   - What stands in a password field is never sent to the model. Addresses that are scripts are refused, and pages from the disk need `--files`. Files a page offers are not saved. A question of a page, such as "Delete all?", is answered with no unless the call says yes.
   - A page that gives no sign of life for 30 seconds, or for what `--time` says, is closed, and the next call works again.
 - **Web search:** `web_search` in the user's config: `exa` (used when nothing is set), `parallel`, or `{ "searxng": "<address>" }` for a server of one's own, which needs `json` among its `search.formats`. Exa and Parallel need no account up to their free limits; a key in `EXA_API_KEY` or `PARALLEL_API_KEY` lifts them. The answer names the service. When it fails, no other is asked.
