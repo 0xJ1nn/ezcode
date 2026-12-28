@@ -69,6 +69,8 @@ pub struct SessionView {
     pub queued: Vec<String>,
     /// The model's own list of steps.
     pub todo: Vec<TodoItem>,
+    /// Every list of the session with the call that set it, so a rewind can show the one that remains.
+    pub(super) todo_lists: Vec<(String, Vec<TodoItem>)>,
     /// Files that differ from how the session found them.
     pub files: Vec<ChangedFile>,
     /// The diff viewer.
@@ -147,6 +149,7 @@ impl SessionView {
             history_draft: None,
             queued: Vec::new(),
             todo: Vec::new(),
+            todo_lists: Vec::new(),
             files: Vec::new(),
             changes: Changes::default(),
             project_files: Vec::new(),
