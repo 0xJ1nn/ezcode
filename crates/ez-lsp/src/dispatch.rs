@@ -22,7 +22,7 @@ pub(crate) fn spawn_writer<W: AsyncWrite + Unpin + Send + 'static>(
     tokio::spawn(async move {
         while let Some(msg) = write_rx.recv().await {
             if let Err(error) = message::write_message(&mut writer, &msg).await {
-                shared.mark_dead(error.to_string());
+                shared.end(&error).await;
                 break;
             }
         }
@@ -37,7 +37,7 @@ pub(crate) fn spawn_reader<R: AsyncRead + Unpin + Send + 'static>(reader: R, sha
             match message::read_message(&mut buf).await {
                 Ok(msg) => handle_incoming(&shared, msg),
                 Err(error) => {
-                    shared.mark_dead(error.to_string());
+                    shared.end(&error).await;
                     break;
                 }
             }

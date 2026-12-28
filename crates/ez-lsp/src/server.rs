@@ -16,6 +16,8 @@ use tokio::time::Instant;
 use crate::Launch;
 use crate::dispatch::{spawn_reader, spawn_writer};
 use crate::findings::{Findings, QUIET, WaitTarget};
+use crate::last_words::LastWords;
+use crate::message::MessageError;
 use crate::process::{ProcessGuard, spawn_process};
 use crate::requests::{
     ServerConfig, ServerError, WaitOutcome, diagnostic_pull_request, did_change_note, did_open_note, initialize_request,
@@ -45,6 +47,7 @@ pub(crate) struct Shared {
     pub(crate) root_uri: String,
     pub(crate) folder_name: String,
     pub(crate) options: Option<Value>,
+    words: Option<LastWords>,
 }
 
 impl Shared {
@@ -60,7 +63,19 @@ impl Shared {
         let _ = self.write_tx.send(msg);
     }
 
-    pub(crate) fn mark_dead(&self, reason: String) {
+    /// Notes that the server has ended, with what it said last.
+    pub(crate) async fn end(&self, error: &MessageError) {
+        let words = match &self.words {
+            Some(words) => words.of_the_end().await,
+            None => None,
+        };
+        self.mark_dead(match words {
+            Some(words) => format!("{error}: {words}"),
+            None => error.to_string(),
+        });
+    }
+
+    fn mark_dead(&self, reason: String) {
         {
             let mut inner = self.lock();
             if inner.dead.is_some() {
@@ -139,6 +154,7 @@ impl Server {
             root_uri: root_uri.clone(),
             folder_name: folder_name.clone(),
             options: config.options.clone(),
+            words: process.as_ref().and_then(ProcessGuard::last_words),
         });
         let writer_task = spawn_writer(writer, write_rx, Arc::clone(&shared));
         let reader_task = spawn_reader(reader, Arc::clone(&shared));
