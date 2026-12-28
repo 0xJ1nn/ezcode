@@ -4,7 +4,7 @@ use ez_protocol::{Effort, PermissionMode};
 use ezcode::session::{Block, Choices, Kind, Outcome, Part, Role, Row, Run, Standing, Step};
 use ezcode::{Background, Behind, Size, Style, Texture, Widget, Window, app};
 use rune::rune_json::Value;
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{ChromeInsets, Env, Key, KeyEvent, Runtime};
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -287,4 +287,27 @@ fn a_card_changes_its_size_and_its_place_from_its_menu() {
     window.frame(FRAME);
     assert_eq!(window.state.board.size(Widget::ToDo), Size::Half);
     assert!(window.state.menu.is_none());
+}
+
+#[test]
+fn the_buttons_of_the_window_cover_none_of_ours() {
+    let mut window = opened(small);
+    window.click("panel");
+    // The side panel glides away first.
+    for _ in 0..60 {
+        window.frame(FRAME);
+    }
+    let end = |window: &Runtime<Window>| {
+        let all = window.elements();
+        let button = all.iter().find(|one| one.key.as_deref() == Some("panel"));
+        button.map(|button| button.rect[0] + button.rect[2])
+    };
+    assert_eq!(end(&window), Some(1180.0));
+    window.set_chrome_insets(ChromeInsets::new(0.0, 138.0, 48.0));
+    window.frame(FRAME);
+    let end = end(&window);
+    assert!(
+        end.is_some_and(|end| end <= 1200.0 - 138.0),
+        "the last button ends at {end:?}"
+    );
 }
