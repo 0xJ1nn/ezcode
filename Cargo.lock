@@ -536,6 +536,7 @@ name = "ez"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ez-browser",
  "ez-client",
  "ez-core",
  "ez-models",
@@ -562,6 +563,18 @@ dependencies = [
  "portable-pty",
  "reqwest",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "ez-browser"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
