@@ -121,7 +121,17 @@ fn handle_call(mode: &str, id: &Value, message: &Value, turned: &mut bool, out: 
                 .pointer("/params/arguments/input")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            write_text_result(out, id, &format!("ok:{input}"))
+            if input != "picture" {
+                return write_text_result(out, id, &format!("ok:{input}"));
+            }
+            let content = json!([
+                { "type": "text", "text": "Here it is." },
+                { "type": "image", "data": "iVBORw0KGgo=", "mimeType": "image/png" },
+            ]);
+            write_json(
+                out,
+                &json!({ "jsonrpc": "2.0", "id": id, "result": { "content": content } }),
+            )
         }
     }
 }

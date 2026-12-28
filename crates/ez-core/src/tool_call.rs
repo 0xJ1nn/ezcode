@@ -11,6 +11,7 @@ use crate::checkpoint::normal_key;
 use crate::gate::ApprovalGate;
 use crate::history::STOPPED;
 use crate::permissions::{CallCheck, Decision, check_permission, check_site, is_built_in, real_path_of};
+use crate::question::question;
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
 use crate::turn::{ToolExecutor, refused};
@@ -27,7 +28,8 @@ enum Verdict {
 }
 
 impl Session {
-    pub(crate) async fn run_tool<P: Provider, T: ToolExecutor, G: ApprovalGate>(
+    /// Runs a call of the model's, with what the user's hooks have to say before and after it.
+    pub(crate) async fn run_call<P: Provider, T: ToolExecutor, G: ApprovalGate>(
         &mut self,
         call: ToolCall,
         provider: &P,
@@ -41,10 +43,31 @@ impl Session {
                 call.name
             ));
         }
-        let fenced = match self.decide(&call, provider, gate, cancel).await {
+        let ask = match self.hear_before(&call, cancel).await {
+            Ok(ask) => ask,
+            Err(why) => return refused(why),
+        };
+        let fenced = match self.decide(&call, ask, provider, gate, cancel).await {
             Verdict::Run { fenced } => fenced,
             Verdict::Refused(why) => return refused(why),
         };
+        let heard = self.listening.runner.is_some().then(|| call.clone());
+        let result = self.run_tool(call, fenced, provider, tools, gate, cancel).await;
+        if let Some(call) = heard {
+            self.hear_after(&call, &result, cancel).await;
+        }
+        result
+    }
+
+    async fn run_tool<P: Provider, T: ToolExecutor, G: ApprovalGate>(
+        &mut self,
+        call: ToolCall,
+        fenced: bool,
+        provider: &P,
+        tools: &T,
+        gate: &G,
+        cancel: &CancellationToken,
+    ) -> ToolResult {
         let (tracked, edit) = if matches!(call.name.as_str(), "edit" | "write") {
             let (checkpoints, neighbours) = (self.checkpoints.clone(), self.neighbours.clone());
             let (cwd, input) = (self.cwd.clone(), call.input.clone());
@@ -91,10 +114,12 @@ impl Session {
         result
     }
 
-    /// Goes through the rules, and through whoever the mode leaves the rest to.
+    /// Goes through the rules, and through whoever the mode leaves the rest to. With `ask`, a hook wants the user
+    /// asked, whatever the mode says.
     async fn decide<P: Provider, G: ApprovalGate>(
         &mut self,
         call: &ToolCall,
+        ask: Option<String>,
         provider: &P,
         gate: &G,
         cancel: &CancellationToken,
@@ -108,11 +133,27 @@ impl Session {
                 untrusted: self.heard_outside,
                 sandbox: rules.sandbox && ez_sandbox::is_available(),
             };
-            let decision = check_permission(&rules, check);
+            let decision = match (check_permission(&rules, check), &ask) {
+                (Decision::Allow | Decision::Fenced | Decision::Check(_), Some(why)) => {
+                    Decision::Ask(self.hook_question(call, why))
+                }
+                (decision, _) => decision,
+            };
             if let Some(verdict) = self.settle(decision, provider, gate, cancel).await {
                 return verdict;
             }
         }
+    }
+
+    /// What the user is asked when a hook wants them to. No "always" covers it: the hook asks each time.
+    fn hook_question(&self, call: &ToolCall, why: &str) -> Question {
+        let text = |key: &str| call.input.get(key).and_then(Value::as_str);
+        let target = ["command", "path", "url", "query", "action"].into_iter().find_map(text);
+        let mut question = question(&call.name, target.unwrap_or_default(), &call.input, true);
+        question
+            .detail
+            .insert(0, crate::visible_text(&format!("a hook asks: {why}")));
+        question
     }
 
     /// The same for a site a command in the sandbox wants to reach.

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
 use ez_core::{CheckpointStore, Session};
-use ez_protocol::{Environment, Event, SessionAction, UiUpdate};
+use ez_protocol::{Config, Environment, Event, SessionAction, UiUpdate};
 use ez_skills::Skill;
 use ez_tools::project_files::project_files;
 use tokio::sync::mpsc;
@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
 use crate::error::ConnectError;
+use crate::hooks::SessionHooks;
 use crate::host::catalog::SharedCatalog;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
@@ -29,6 +30,7 @@ pub(super) struct Runner {
     catalog: SharedCatalog,
     tools: BuiltinTools,
     mcp: McpServers,
+    hooks: SessionHooks,
     env: Environment,
     live: Arc<Live>,
     /// Whether the queue waits because the last message of it could not be sent.
@@ -40,15 +42,16 @@ pub(super) struct Runner {
 impl Runner {
     pub(super) fn new(
         session: Session,
+        cfg: &Config,
         configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
-        mcp: McpServers,
         env: Environment,
     ) -> Self {
         Self {
-            tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()),
-            mcp,
+            tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()).with_search(cfg.web_search.clone()),
+            mcp: McpServers::new(cfg, &session.cwd, env.clone()),
+            hooks: SessionHooks::new(cfg, &session.cwd, env.clone()),
             session,
             configured,
             catalog,
@@ -154,6 +157,7 @@ impl Runner {
             catalog: &self.catalog,
             tools: &self.tools,
             mcp: &self.mcp,
+            hooks: &self.hooks,
             env: &self.env,
             live: &self.live,
         };

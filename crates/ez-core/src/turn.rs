@@ -123,12 +123,14 @@ impl Session {
         G: ApprovalGate,
     {
         self.repair_cut_off();
+        self.hear_start(&cancel).await;
         let mut said: Vec<String> = Vec::new();
+        let mut kept_going = false;
         loop {
             // The step begins before the notes are read, so a note that comes in between stops it.
             let step = self.controls.begin_step(&cancel);
             self.read_notes().await;
-            if cancel.is_cancelled() {
+            if cancel.is_cancelled() || self.hooks_end() {
                 return self.stop_turn().await;
             }
             self.emit_status(MemberState::Thinking);
@@ -160,22 +162,31 @@ impl Session {
                 if self.read_notes().await {
                     continue;
                 }
+                let last = said.last().cloned().unwrap_or_default();
+                if self.hear_stop(kept_going, &last, &cancel).await {
+                    kept_going = true;
+                    continue;
+                }
+                if cancel.is_cancelled() {
+                    return self.stop_turn().await;
+                }
                 self.emit_status(MemberState::Idle);
                 return TurnEnd::Done(said.join("\n\n"));
             }
             self.emit_status(MemberState::Tool);
             for call in calls {
-                if step.is_cancelled() {
+                if step.is_cancelled() || self.hooks_end() {
                     break;
                 }
                 let call_id = call.call_id.clone();
-                let result = self.run_tool(call, provider, tools, gate, &step).await;
+                let result = self.run_call(call, provider, tools, gate, &step).await;
                 self.answer(call_id, result);
             }
             if cancel.is_cancelled() {
                 return self.stop_turn().await;
             }
             self.close_open_calls();
+            self.read_hook_notes();
         }
     }
 

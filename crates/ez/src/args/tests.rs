@@ -49,6 +49,35 @@ fn parses_flags_and_subcommands_in_any_order() {
         Ok(CliAction::Mcp(McpAction::Allow("update".to_owned()))),
         "a server can have the name of a command"
     );
+    assert_eq!(action(&["hooks"]), Ok(CliAction::Hooks(HooksAction::List)));
+    assert_eq!(
+        action(&["hooks", "allow", "--yes"]),
+        Ok(CliAction::Hooks(HooksAction::Allow))
+    );
+    assert!(action(&["hooks", "allow", "forget"]).is_err());
+    assert_eq!(action(&["skills"]), Ok(CliAction::Skills(SkillsAction::List)));
+    let add = SkillsAction::Add(vec!["a/b#v1".to_owned(), "update".to_owned()]);
+    assert_eq!(
+        action(&["skills", "add", "a/b#v1", "update", "-y"]),
+        Ok(CliAction::Skills(add))
+    );
+    assert_eq!(
+        action(&["skills", "update"]),
+        Ok(CliAction::Skills(SkillsAction::Update(Vec::new())))
+    );
+    let browser = |arguments: &[&str]| match action(arguments) {
+        Ok(CliAction::Browser(options)) => {
+            Ok((options.program, options.time.map(|time| time.as_secs()), options.files))
+        }
+        Ok(other) => Err(format!("{other:?}")),
+        Err(why) => Err(why),
+    };
+    let closed = ez_browser::Files::Closed;
+    assert_eq!(browser(&["browser"]), Ok((None, Some(30), closed)));
+    let all = browser(&["browser", "--time=0", "--files", "--browser", "/x"]);
+    assert_eq!(all, Ok((Some("/x".into()), None, ez_browser::Files::Open)));
+    assert!(browser(&["browser", "--time", "soon"]).is_err_and(|why| why.contains("--time")));
+    assert!(browser(&["browser", "--model", "x/y"]).is_err());
     let raw = [
         "--json",
         "--model=x/y",
@@ -174,6 +203,9 @@ fn rejects_bad_arguments() {
         (&["--no-session", "doctor"], "only valid with -p"),
         (&["--dry-run", "doctor"], "only valid with import"),
         (&["server", "stop", "run"], "takes one of"),
+        (&["skills", "add"], "name a repository"),
+        (&["skills", "remove"], "name the skill"),
+        (&["skills", "find"], "takes `add <address>"),
         (&["mcp", "forget"], "name the MCP server"),
         (&["mcp", "start"], "takes `allow <name>`"),
         (&["mcp", "allow", "a", "b"], "one MCP server at a time"),

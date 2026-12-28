@@ -41,6 +41,13 @@ pub enum ToolResult {
         /// The tool's output, in the shape that tool defines.
         output: serde_json::Value,
     },
+    /// The tool ran, and gave pictures beside its text.
+    Pictures {
+        /// Its text, with a line for each picture.
+        text: String,
+        /// The pictures, in order.
+        images: Vec<Arc<Image>>,
+    },
     /// The tool refused or failed, with what the reader needs to act on.
     Error {
         /// Why the call produced no result.

@@ -169,6 +169,7 @@ impl SessionView {
             Event::ToolResultEvent { call_id, result, .. } => {
                 let (text, failed) = match result {
                     ToolResult::Ok { output } => (ez_client::reading::output(&output), false),
+                    ToolResult::Pictures { text, .. } => (ez_client::reading::output(&text.into()), false),
                     ToolResult::Error { message } => (message, true),
                 };
                 let now = now.tick_ms;

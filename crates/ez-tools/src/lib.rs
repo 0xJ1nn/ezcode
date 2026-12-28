@@ -10,6 +10,7 @@ mod exit;
 pub mod git;
 mod html_md;
 pub mod outside;
+pub mod piped;
 #[cfg(unix)]
 mod process_group;
 mod project;
@@ -23,6 +24,7 @@ mod terminal_text;
 pub mod todo_tool;
 pub mod tool;
 pub mod web;
+mod web_search;
 #[cfg(windows)]
 mod win_tree;
 pub mod write;
@@ -30,6 +32,7 @@ pub mod write;
 pub use edit::EditTool;
 pub use git::GitTool;
 pub use outside::{NameTaken, OutsideTool, OutsideTools};
+pub use piped::{Ended, Piped, PipedJob};
 pub use read::ReadTool;
 pub use search::SearchTool;
 pub use shell::ShellTool;

@@ -54,6 +54,7 @@ pub struct Session {
     /// What the sessions beside this one change at the same time.
     pub(crate) neighbours: Neighbours,
     pub(crate) controls: Controls,
+    pub(crate) listening: crate::hooks::Listening,
     /// The provider's count of the conversation, until it changes in another way than by growing.
     pub(crate) counted: Option<Counted>,
     bus: EventBus,
@@ -87,6 +88,7 @@ impl Session {
     pub fn resume(setup: SessionSetup, events: &[Event]) -> Self {
         let mut session = Self::new(setup);
         session.announced = true;
+        session.listening.again = true;
         session.messages.extend(messages_from_events(events));
         session.record = events
             .iter()
@@ -124,6 +126,7 @@ impl Session {
             checkpoints,
             neighbours: setup.log.as_ref().map(|log| log.neighbours.clone()).unwrap_or_default(),
             controls: Controls::new(setup.rules, setup.effort),
+            listening: crate::hooks::Listening::default(),
             counted: None,
             bus: setup.bus,
             store: setup.log,

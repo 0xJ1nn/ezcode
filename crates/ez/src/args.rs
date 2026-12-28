@@ -39,6 +39,36 @@ pub enum CliAction {
     Server(ServerAction),
     /// See to the MCP servers of this folder.
     Mcp(McpAction),
+    /// See to the hooks of this folder.
+    Hooks(HooksAction),
+    /// Serve the browser of this computer to a model, as an MCP server.
+    Browser(ez_browser::Options),
+    /// See to the skills of the user.
+    Skills(SkillsAction),
+}
+
+/// What to do about skills.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkillsAction {
+    /// Print them all.
+    List,
+    /// Install some of a repository: its address, then their names.
+    Add(Vec<String>),
+    /// Bring those named up to date, or all when none is named.
+    Update(Vec<String>),
+    /// Delete those named.
+    Remove(Vec<String>),
+}
+
+/// What to do about hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HooksAction {
+    /// Print them all.
+    List,
+    /// Show those of the project and take the user's yes to them.
+    Allow,
+    /// Take that yes back.
+    Forget,
 }
 
 /// What to do about MCP servers.
@@ -104,6 +134,7 @@ pub struct CliArgs {
     pub usage_days: Option<u32>,
 }
 
+mod browser;
 mod options;
 mod parse;
 mod prompt;

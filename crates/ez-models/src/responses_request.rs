@@ -41,6 +41,7 @@ pub fn responses_body(request: &Request) -> Value {
                         Value::String(text) => text.clone(),
                         other => other.to_string(),
                     },
+                    ToolResult::Pictures { text, .. } => text.clone(),
                     ToolResult::Error { message } => format!("Error: {message}"),
                 };
                 input.push(json!({

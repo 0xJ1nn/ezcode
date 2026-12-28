@@ -11,6 +11,7 @@ pub mod environment;
 pub mod event;
 pub mod file_diff;
 pub mod home;
+mod hooks;
 pub mod image;
 pub mod key_check;
 pub mod mcp;
@@ -25,6 +26,7 @@ pub mod settings;
 pub mod start;
 pub mod styles;
 pub mod update;
+mod web_search;
 pub mod wire;
 
 pub use action::{SessionAction, UiAction, own_command};
@@ -34,6 +36,7 @@ pub use effort::{Effort, Thinking, Thinks};
 pub use environment::{Environment, is_secret_name};
 pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 pub use file_diff::FileDiff;
+pub use hooks::{Hook, HookGroup, HookKind, Hooks};
 pub use image::{Image, ImageType};
 pub use key_check::KeyCheck;
 pub use mcp::{Guests, McpServer};
@@ -48,6 +51,7 @@ pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
 pub use start::{Doing, SessionStatus, Start};
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use update::{Standing, UiUpdate};
+pub use web_search::WebSearch;
 pub use wire::{Hello, News, WIRE, Wants, Welcome, line};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.

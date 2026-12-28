@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ez_models::{Limits, Message, image_from_bytes};
-use ez_protocol::Image;
+use ez_protocol::{Image, ToolResult};
 
 const KINDS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
 
@@ -73,16 +73,35 @@ fn mentioned(text: &str) -> Vec<PathBuf> {
 
 /// The conversation as a model with these limits can take it: a note stands for an image it cannot.
 pub(crate) fn readable(messages: &[Message], limits: &Limits) -> Vec<Message> {
-    let fits = |message: &Message| match message {
-        Message::Image(image) => match refusal(image, limits) {
-            Some(reason) => Message::User {
-                text: format!("(The image was not sent to you: {reason}. Tell the user.)"),
-            },
-            None => message.clone(),
+    let fits = |image: &Arc<Image>| match refusal(image, limits) {
+        Some(reason) => Message::User {
+            text: format!("(The image was not sent to you: {reason}. Tell the user.)"),
         },
-        Message::System { .. } | Message::User { .. } | Message::Model { .. } | Message::Tool { .. } => message.clone(),
+        None => Message::Image(Arc::clone(image)),
     };
-    messages.iter().map(fits).collect()
+    let mut out = Vec::with_capacity(messages.len());
+    // Providers want the results of all calls first, and most take no pictures inside one.
+    let mut shown = Vec::new();
+    for message in messages {
+        if !matches!(message, Message::Tool { .. }) {
+            out.append(&mut shown);
+        }
+        match message {
+            Message::Image(image) => out.push(fits(image)),
+            Message::Tool {
+                result: ToolResult::Pictures { images, .. },
+                ..
+            } => {
+                out.push(message.clone());
+                shown.extend(images.iter().map(fits));
+            }
+            Message::System { .. } | Message::User { .. } | Message::Model { .. } | Message::Tool { .. } => {
+                out.push(message.clone());
+            }
+        }
+    }
+    out.append(&mut shown);
+    out
 }
 
 fn refusal(image: &Image, limits: &Limits) -> Option<String> {
@@ -107,7 +126,7 @@ mod tests {
     use std::sync::Arc;
 
     use ez_models::{Limits, Message};
-    use ez_protocol::{Image, ImageType};
+    use ez_protocol::{Image, ImageType, ToolResult};
 
     use super::{mention, mentioned, readable};
 
@@ -120,6 +139,30 @@ mod tests {
             mentioned("@a.PNG,\n@b.webp. @c.svg"),
             ["a.PNG", "b.webp"].map(PathBuf::from)
         );
+    }
+
+    #[test]
+    fn pictures_of_tools_come_after_all_results() {
+        let image = Arc::new(Image {
+            media_type: ImageType::Png,
+            data: "iVBORw==".to_owned(),
+        });
+        let tool = |call_id: &str, images: Vec<Arc<Image>>| Message::Tool {
+            call_id: call_id.to_owned(),
+            result: ToolResult::Pictures {
+                text: "[image: image/png]".to_owned(),
+                images,
+            },
+        };
+        let user = Message::User {
+            text: "go on".to_owned(),
+        };
+        let messages = [tool("a", vec![Arc::clone(&image)]), tool("b", Vec::new()), user.clone()];
+        let sent = readable(&messages, &Limits::default());
+        let [a, b, _] = &messages;
+        assert_eq!(sent, [a.clone(), b.clone(), Message::Image(Arc::clone(&image)), user]);
+        let last = readable(&messages[..1], &Limits::default());
+        assert_eq!(last, [a.clone(), Message::Image(image)]);
     }
 
     #[test]
