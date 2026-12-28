@@ -93,9 +93,10 @@ struct RawServer {
 /// Reads the nearest `.mcp.json` from `cwd` up to the repository's top, or only the one in `cwd` outside a
 /// repository. Without a file the result is empty.
 pub fn read_project_file(cwd: &Path) -> Result<ProjectFile, ProjectFileError> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let top = cwd.ancestors().position(ez_protocol::repository::is_repository);
     let mut folders = cwd.ancestors().take(top.map_or(1, |at| at + 1));
-    let Some(folder) = folders.find(|dir| dir.join(PROJECT_MCP_FILE).exists()) else {
+    // While a command runs in the sandbox on Linux, an empty folder can stand where a project has no such file.
+    let Some(folder) = folders.find(|dir| dir.join(PROJECT_MCP_FILE).is_file()) else {
         return Ok(ProjectFile::default());
     };
     let path = folder.join(PROJECT_MCP_FILE);
@@ -279,6 +280,22 @@ mod tests {
         let file = read_project_file(&missing)?;
         assert!(file.servers.is_empty());
         assert!(file.skipped.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_with_its_name_does_not_hide_the_file_further_up() -> Result<(), Box<dyn std::error::Error>> {
+        let top = std::env::temp_dir().join(format!("ez-folder-mcp-{}", std::process::id()));
+        let inner = top.join("inner");
+        std::fs::create_dir_all(top.join(".git/refs"))?;
+        std::fs::create_dir_all(inner.join(PROJECT_MCP_FILE))?;
+        std::fs::write(
+            top.join(PROJECT_MCP_FILE),
+            r#"{"mcpServers": {"local": {"command": "demo"}}}"#,
+        )?;
+        let file = read_project_file(&inner);
+        std::fs::remove_dir_all(&top)?;
+        assert!(file?.servers.contains_key("local"));
         Ok(())
     }
 

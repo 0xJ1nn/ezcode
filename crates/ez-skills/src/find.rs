@@ -51,7 +51,7 @@ pub fn skill_folders(cwd: &Path, home: Option<&Path>, config: Option<&Path>) -> 
 
 /// From `cwd` up to the repository's top, without the home folder, which holds what is the user's own.
 pub fn project_folders<'a>(cwd: &'a Path, home: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let top = cwd.ancestors().position(ez_protocol::repository::is_repository);
     cwd.ancestors()
         .take(top.map_or(1, |at| at + 1))
         .filter(move |dir| Some(*dir) != home)

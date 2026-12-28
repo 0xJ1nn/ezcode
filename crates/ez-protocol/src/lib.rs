@@ -20,6 +20,7 @@ pub mod model_list;
 pub mod parse;
 pub mod provider_config;
 pub mod question;
+pub mod repository;
 pub mod rewind;
 pub mod saved_session;
 pub mod settings;

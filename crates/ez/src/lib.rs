@@ -49,6 +49,10 @@ enum Outcome {
 
 /// Runs the command-line program and returns its exit code.
 pub fn run_main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(code) = ez_sandbox::run_fence(std::env::args_os()) {
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     let program = program::name();
     let raw = match std::env::args_os()
         .skip(1)
