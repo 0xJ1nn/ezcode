@@ -1,11 +1,11 @@
 //! The tools of a session, ours and those from outside, behind `ez-core`'s `ToolExecutor` trait.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_built_in, is_closed};
 use ez_models::ToolSpec;
-use ez_protocol::{Environment, ToolResult, WebSearch};
+use ez_protocol::{Environment, PermissionRules, ToolResult, WebSearch};
 use ez_sandbox::{Fence, temporary_folders};
 use ez_skills::{Skill, SkillTool};
 use ez_tools::ShellTool;
@@ -97,20 +97,7 @@ impl ToolExecutor for BuiltinTools {
             });
         }
         let readable: Vec<PathBuf> = self.skills().iter().map(|skill| skill.folder.clone()).collect();
-        let fence = fenced.then(|| {
-            let closed = closed_patterns(&rules);
-            Fence {
-                root: cwd.clone(),
-                home: ez_protocol::home::home().unwrap_or_default(),
-                readable: readable.clone(),
-                temporary: temporary_folders(),
-                secrets: closed.secrets,
-                copies: closed.copies,
-                allowed: closed.allowed,
-                denied: closed.denied,
-                proxy: None,
-            }
-        });
+        let fence = fenced.then(|| fence(&cwd, &rules, readable.clone()));
         let closed = ClosedFiles::new(move |path| is_closed(&rules, path));
         let ctx = Context {
             cwd,
@@ -144,6 +131,22 @@ impl ToolExecutor for BuiltinTools {
                 message: format!("unknown tool `{other}`"),
             },
         }
+    }
+}
+
+/// The sandbox of a folder, without the network.
+pub(crate) fn fence(folder: &Path, rules: &PermissionRules, readable: Vec<PathBuf>) -> Fence {
+    let closed = closed_patterns(rules);
+    Fence {
+        root: folder.to_path_buf(),
+        home: ez_protocol::home::home().unwrap_or_default(),
+        readable,
+        temporary: temporary_folders(),
+        secrets: closed.secrets,
+        copies: closed.copies,
+        allowed: closed.allowed,
+        denied: closed.denied,
+        proxy: None,
     }
 }
 

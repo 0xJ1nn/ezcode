@@ -352,6 +352,7 @@ async fn a_resumed_call_cut_off_by_a_crash_has_its_result_saved_and_stays_in_ord
                 cache_write_tokens: 0,
             },
             truncated: false,
+            model: None,
         },
     ];
     if let Ok(mut log) = store.open_log("s-1") {

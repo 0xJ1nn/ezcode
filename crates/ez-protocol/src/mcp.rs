@@ -29,9 +29,37 @@ pub struct McpServer {
     /// HTTP headers sent with every request, expanded before launch.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub headers: BTreeMap<String, String>,
+    /// How to sign in to a server that does not know ezCODE by itself.
+    #[serde(skip_serializing_if = "McpSignIn::is_empty")]
+    pub oauth: McpSignIn,
     /// Leaves the server configured without starting it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+}
+
+/// What a server's owner gave out for signing in. Most servers need none of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpSignIn {
+    /// The name the server knows this program by.
+    #[serde(skip_serializing_if = "Option::is_none", alias = "clientId")]
+    pub client_id: Option<String>,
+    /// The secret that belongs to that name, expanded before use.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_secret: Option<String>,
+    /// The port of this computer the browser comes back to; a free one when not set.
+    #[serde(skip_serializing_if = "Option::is_none", alias = "callbackPort")]
+    pub callback_port: Option<u16>,
+    /// What to ask for; what the server names when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scopes: Vec<String>,
+}
+
+impl McpSignIn {
+    /// Whether nothing is set.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Limits applied to guest MCP servers; setting a field to `null` switches that limit off.

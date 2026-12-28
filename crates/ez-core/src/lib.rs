@@ -8,6 +8,7 @@ pub mod checkpoint;
 mod checkpoint_key;
 mod checkpoint_put_back;
 pub mod clock;
+mod code_checks;
 mod command_expansions;
 mod command_here;
 #[cfg(windows)]
@@ -37,6 +38,7 @@ mod project_config;
 mod provider_config;
 mod question;
 mod reply;
+mod routes;
 pub mod secrets;
 pub mod session;
 pub mod session_log;
@@ -51,6 +53,7 @@ mod visible_text;
 pub use bus::EventBus;
 pub use changed_files::summary;
 pub use checkpoint::{CheckpointStore, FileChange, RewindOutcome, TurnMark};
+pub use code_checks::{Checking, CodeChecks};
 pub use compact::CompactEnd;
 pub use config::{ConfigError, Loaded, ProjectHooks, load_config, load_project_hooks, save_config, user_config_path};
 pub use controls::Controls;
@@ -62,6 +65,7 @@ pub use permissions::{
     CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_built_in, is_closed,
 };
 pub use question::question;
+pub use routes::{Connecting, ModelSource};
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session::{Session, SessionSetup};
 pub use session_log::{LogError, SessionLog, SessionStore, SessionSummary};

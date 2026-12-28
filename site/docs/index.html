@@ -58,7 +58,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox on macOS, and asks before it runs a command outside the sandbox. On Linux, which has no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a <a href="/docs/modes#sandbox">sandbox</a> on macOS and on Linux with bubblewrap, and asks before it runs a command outside the sandbox. Where there is no sandbox, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>

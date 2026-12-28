@@ -49,6 +49,14 @@ fn parses_flags_and_subcommands_in_any_order() {
         Ok(CliAction::Mcp(McpAction::Allow("update".to_owned()))),
         "a server can have the name of a command"
     );
+    let login = |browser| {
+        let name = "docs".to_owned();
+        Ok(CliAction::Mcp(McpAction::Login { name, browser }))
+    };
+    assert_eq!(action(&["mcp", "login", "docs"]), login(Browser::Open));
+    assert_eq!(action(&["mcp", "login", "--no-browser", "docs"]), login(Browser::Print));
+    assert!(action(&["mcp", "logout"]).is_err());
+    assert!(action(&["mcp", "--no-browser"]).is_err());
     assert_eq!(action(&["hooks"]), Ok(CliAction::Hooks(HooksAction::List)));
     assert_eq!(
         action(&["hooks", "allow", "--yes"]),
@@ -207,7 +215,7 @@ fn rejects_bad_arguments() {
         (&["skills", "remove"], "name the skill"),
         (&["skills", "find"], "takes `add <address>"),
         (&["mcp", "forget"], "name the MCP server"),
-        (&["mcp", "start"], "takes `allow <name>`"),
+        (&["mcp", "start"], "`login` or `logout`"),
         (&["mcp", "allow", "a", "b"], "one MCP server at a time"),
         (&["run"], "only valid after `server`"),
         (&["-r"], "needs a session id"),

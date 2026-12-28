@@ -14,9 +14,10 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
 use crate::handler::{McpHandler, ProgressMap, bump, tool_mark};
-use crate::launch::start_and_list;
+use crate::launch::{ConnectError, start_and_list};
 use crate::marks::{ToolMark, TrustStatus};
 use crate::servers::{ConnectionLimits, ServerStatus};
+use crate::sign_in::kept::SignIns;
 use crate::tool::{format_duration, is_transport_error};
 use crate::trust::{Source, Trust};
 
@@ -30,6 +31,7 @@ pub(crate) struct ConnectionSpec {
     pub(crate) place: String,
     pub(crate) config: McpServer,
     pub(crate) trust: Trust,
+    pub(crate) sign_ins: SignIns,
     pub(crate) limits: ConnectionLimits,
     pub(crate) env: Environment,
     pub(crate) folder: PathBuf,
@@ -271,6 +273,10 @@ async fn run_attempt(supervisor: &Supervisor) -> bool {
     };
     let (mut running, tools) = match start_and_list(spec, handler.clone()).await {
         Ok(started) => started,
+        Err(ConnectError::NeedsSignIn) => {
+            supervisor.publish_status(ServerStatus::NeedsSignIn);
+            return supervisor.wait_for_restart().await;
+        }
         Err(error) => return supervisor.handle_failure(error.to_string(), error.is_retryable()).await,
     };
     if let Some(status) = reconcile_trust(spec, launch_was_new, &tools) {

@@ -51,6 +51,6 @@ pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
 pub use openai_responses::OpenAiResponses;
 pub use overflow::is_too_long;
-pub use provider::{KeptReply, Limits, Message, Provider, Request, ToolCall, ToolSpec, compact_at};
+pub use provider::{AnyProvider, KeptReply, Limits, Message, Provider, Request, ToolCall, ToolSpec, compact_at};
 pub use providers::key_envs_for;
 pub use reply::{ReplyDecoder, ReplyEvents};

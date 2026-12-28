@@ -212,7 +212,7 @@ async fn call_server(
             if is_transport_error(&error) {
                 state.transport_lost.store(true, Ordering::Release);
             }
-            return Err(error.to_string());
+            return Err(what_went_wrong(&error));
         }
     };
     let request_id = handle.id.clone();
@@ -284,9 +284,9 @@ async fn wait_for_response(
             response = &mut response_fut => {
                 return response.map_err(|error| {
                     if is_transport_error(&error) {
-                        format!("transport:{error}")
+                        format!("transport:{}", what_went_wrong(&error))
                     } else {
-                        error.to_string()
+                        what_went_wrong(&error)
                     }
                 });
             }
@@ -306,6 +306,15 @@ pub(crate) fn format_duration(duration: std::time::Duration) -> String {
         format!("{}s", duration.as_secs())
     } else {
         format!("{:.1}s", duration.as_secs_f64())
+    }
+}
+
+/// What went wrong with a call. Some servers let anybody look at their tools and ask who it is at the first call.
+fn what_went_wrong(error: &rmcp::ServiceError) -> String {
+    if error.is_authorization_required() {
+        "it needs the user to sign in; `ez mcp login` with the name of the server does that".to_owned()
+    } else {
+        error.to_string()
     }
 }
 

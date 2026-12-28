@@ -44,7 +44,7 @@
 <tr><td><code>/login</code></td><td>The same list, at the providers without a key. Add a key, or another server with its address and key</td><td><kbd>alt+l</kbd></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td></td></tr>
 <tr><td><code>/build</code></td><td>Edit freely, ask to leave the sandbox</td><td></td></tr>
-<tr><td><code>/auto</code></td><td>ez never asks. The model checks what Build would ask you, except web searches and pages. On macOS, commands run in the sandbox</td><td></td></tr>
+<tr><td><code>/auto</code></td><td>ez never asks. The model checks what Build would ask you, except web searches and pages. Commands run in the <a href="/docs/modes#sandbox">sandbox</a> where there is one</td><td></td></tr>
 <tr><td><code>/bypass</code></td><td>ez never asks. Commands run without the sandbox and without checks</td><td></td></tr>
 <tr><td><code>/skill-name</code></td><td>Open a <a href="/docs/tools#skills">skill</a>, or a <a href="/docs/tools#commands">command of your own</a></td><td></td></tr>
 <tr><td><code>/settings</code></td><td>Every setting, and a check of the setup</td><td><kbd>alt+,</kbd></td></tr>
@@ -71,6 +71,8 @@
 <tr><td><code>ez mcp</code></td><td>Lists the <a href="/docs/tools#mcp">MCP servers</a> of your config and of this project, and what each is doing</td></tr>
 <tr><td><code>ez mcp allow &lt;name&gt;</code></td><td>Shows how a server is reached and what tools it has, then asks for your yes. <code>--yes</code> skips the questions</td></tr>
 <tr><td><code>ez mcp forget &lt;name&gt;</code></td><td>Takes that yes back</td></tr>
+<tr><td><code>ez mcp login &lt;name&gt;</code></td><td><a href="/docs/tools#mcp-login">Signs you in</a> to a server in your browser. <code>--no-browser</code> only prints the page. For a server of the project ez asks first, and <code>--yes</code> skips that question</td></tr>
+<tr><td><code>ez mcp logout &lt;name&gt;</code></td><td>Deletes the key of that sign-in and asks the server to end it</td></tr>
 <tr><td><code>ez hooks</code></td><td>Lists the <a href="/docs/tools#hooks">hooks</a> of your config and of this project</td></tr>
 <tr><td><code>ez hooks allow</code></td><td>Shows what the hooks of this project run, then asks for your yes. <code>--yes</code> skips the question. <code>ez hooks forget</code> takes the yes back</td></tr>
 <tr><td><code>ez skills</code></td><td>Lists your <a href="/docs/tools#skills">skills</a> and commands</td></tr>

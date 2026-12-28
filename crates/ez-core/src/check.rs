@@ -1,10 +1,11 @@
 //! The check in Auto mode: the model looks at a risky step again, apart from the conversation that led to it.
 
-use ez_models::{Limits, Message, Provider, Request};
+use ez_models::{Limits, Message, Request};
 use ez_protocol::{Effort, Event, Question};
 use tokio_util::sync::CancellationToken;
 
-use crate::reply::{StreamEnd, read_reply};
+use crate::reply::{Reply, StreamEnd, read_reply};
+use crate::routes::{Asked, Part};
 use crate::session::Session;
 
 /// What the checker is told. It sees what the user wrote and the step, never what a page or a file said, so
@@ -31,16 +32,37 @@ const MESSAGES: usize = 6;
 
 impl Session {
     /// Has the model check a step. An answer that is not a clear yes is a no.
-    pub(crate) async fn check<P: Provider>(
+    pub(crate) async fn check(
         &mut self,
         question: &Question,
-        provider: &P,
+        asked: &Asked<'_>,
         cancel: &CancellationToken,
     ) -> Result<(), String> {
+        let helper = self.helper(Part::Check, asked, cancel).await;
+        let (mut reply, mut end) = self
+            .check_with(helper.as_ref().unwrap_or(asked), question, cancel)
+            .await;
+        if let (Some(helper), StreamEnd::Failed { message, .. }) = (&helper, &end) {
+            self.step_in(asked.model.clone(), helper.model.clone(), message.clone());
+            (reply, end) = self.check_with(asked, question, cancel).await;
+        }
+        match end {
+            StreamEnd::Stopped => Err(crate::history::STOPPED.to_owned()),
+            StreamEnd::Failed { message, .. } => Err(format!("not run; the check could not be made: {message}")),
+            StreamEnd::Done => verdict(&reply.text),
+        }
+    }
+
+    async fn check_with(
+        &mut self,
+        asked: &Asked<'_>,
+        question: &Question,
+        cancel: &CancellationToken,
+    ) -> (Reply, StreamEnd) {
         let request = Request {
             session_id: self.id.clone(),
             message_id: self.next_message_id(),
-            model: self.model.clone(),
+            model: asked.model.clone(),
             messages: vec![
                 Message::System { text: TASK.to_owned() },
                 Message::User {
@@ -51,18 +73,13 @@ impl Session {
             effort: Effort::Low,
             limits: Limits::default(),
         };
-        let (reply, end) = read_reply(provider.stream(request), cancel, |event| {
+        read_reply(asked.stream(request), cancel, |event| {
             // The check is not part of the conversation, but it does cost.
             if matches!(event, Event::MessageDone { .. }) {
-                self.emit(event);
+                self.emit_from(&asked.model, event);
             }
         })
-        .await;
-        match end {
-            StreamEnd::Stopped => Err(crate::history::STOPPED.to_owned()),
-            StreamEnd::Failed { message, .. } => Err(format!("not run; the check could not be made: {message}")),
-            StreamEnd::Done => verdict(&reply.text),
-        }
+        .await
     }
 
     fn describe(&self, question: &Question) -> String {

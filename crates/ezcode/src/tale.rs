@@ -1,7 +1,7 @@
 //! One session as the window knows it: its events, folded into the parts of a conversation.
 
 use ez_client::reading::{output, subject};
-use ez_protocol::{Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult};
+use ez_protocol::{CodeError, Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult};
 use serde_json::Value;
 
 use crate::diff::Diff;
@@ -107,6 +107,7 @@ impl Tale {
             Event::SessionRetrying { message, wait_ms, .. } => {
                 self.note(format!("{message} It tries again in {} s.", wait_ms / 1000));
             }
+            Event::ModelSteppedIn { model, reason, .. } => self.note(format!("{reason} · {model} steps in")),
             Event::TurnStopped { .. } => {
                 self.rest(now);
                 self.note("Stopped".to_owned());
@@ -129,6 +130,7 @@ impl Tale {
                 });
                 self.changed(files.collect());
             }
+            Event::CodeErrors { errors, more, .. } => self.errors_in_code(&errors, more),
             Event::ThinkingDelta { .. } | Event::ReplyKept { .. } => {}
         }
     }
@@ -183,6 +185,18 @@ impl Tale {
     /// Says what went wrong, and whether it can be tried again.
     pub fn fail(&mut self, words: String, again: bool) {
         self.put(Part::Trouble { words, again });
+    }
+
+    /// Says how many errors a language server sees after a change, and the first of them.
+    fn errors_in_code(&mut self, errors: &[CodeError], more: u64) {
+        let Some(first) = errors.first() else { return };
+        let count = errors.len() as u64 + more;
+        let many = if count == 1 { "" } else { "s" };
+        let message = first.message.lines().next().unwrap_or_default();
+        self.note(format!(
+            "{count} error{many} in the code · {}:{} {message}",
+            first.path, first.line
+        ));
     }
 
     /// Says something about the session itself.

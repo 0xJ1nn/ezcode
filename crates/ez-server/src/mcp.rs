@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use ez_core::KeychainStore;
 use ez_ext::{
-    Found, Ground, PROJECT_MCP_FILE, ServerEntry, ServerStatus, Servers, SkippedServer, Source, Trust,
-    read_project_file,
+    ConnectError, Ended, Found, Ground, PROJECT_MCP_FILE, ServerEntry, ServerStatus, Servers, SignIn, SignIns,
+    SkippedServer, Source, Trust, TrustStatus, read_project_file,
 };
 use ez_protocol::{Config, Environment, Guests, McpServer};
 use ez_tools::OutsideTools;
@@ -186,6 +187,7 @@ impl McpServers {
         let place = state.join("ezcode").join("mcp");
         Ok(Ground {
             trust: Trust::open(place.join("allowed.json")).map_err(|error| error.to_string())?,
+            sign_ins: SignIns::new(place.clone(), Arc::new(KeychainStore)),
             limits: (&self.guests).into(),
             env: self.env.clone(),
             folder,
@@ -227,8 +229,28 @@ impl OneServer {
 
     /// Starts it for a look at its tools, and ends it.
     pub async fn look(&self) -> Result<Found, String> {
-        let found = self.ground.look(&self.entry).await;
-        found.map_err(|error| format!("{}: {error}", self.entry.name))
+        let name = &self.entry.name;
+        self.ground.look(&self.entry).await.map_err(|error| match error {
+            ConnectError::NeedsSignIn => format!("{name} {}", in_words(&ServerStatus::NeedsSignIn, name)),
+            error => format!("{name}: {error}"),
+        })
+    }
+
+    /// Whether the user has agreed to it as it is now. What stands in their own config needs no yes.
+    pub fn is_allowed(&self) -> bool {
+        self.entry.source == Source::User || self.ground.agreed(&self.entry) == TrustStatus::Agreed
+    }
+
+    /// Gets the page ready on which the user signs in to it.
+    pub async fn sign_in(&self) -> Result<SignIn, String> {
+        let ready = self.ground.sign_in(&self.entry).await;
+        ready.map_err(|error| format!("{}: {error}", self.entry.name))
+    }
+
+    /// Deletes the sign-in, and asks the server to end it.
+    pub async fn sign_out(&self) -> Result<Ended, String> {
+        let ended = self.ground.sign_out(&self.entry).await;
+        ended.map_err(|error| format!("{}: {error}", self.entry.name))
     }
 
     /// Keeps the user's yes to it and to the tools they were shown.
@@ -245,6 +267,7 @@ impl OneServer {
 fn in_words(state: &ServerStatus, name: &str) -> String {
     match state {
         ServerStatus::WaitingForYes => format!("waits for your yes: ez mcp allow {name}"),
+        ServerStatus::NeedsSignIn => format!("needs you to sign in: ez mcp login {name}"),
         ServerStatus::Starting => "is starting".to_owned(),
         ServerStatus::Ready { tools: 1 } => "ready, 1 tool".to_owned(),
         ServerStatus::Ready { tools } => format!("ready, {tools} tools"),

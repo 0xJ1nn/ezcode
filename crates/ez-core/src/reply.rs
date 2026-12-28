@@ -95,12 +95,14 @@ pub(crate) async fn read_reply(
             | Event::ThinkingDelta { .. }
             | Event::Status { .. }
             | Event::ToolResultEvent { .. }
+            | Event::CodeErrors { .. }
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
             | Event::FilesChanged { .. }
-            | Event::ModelSwitched { .. } => {}
+            | Event::ModelSwitched { .. }
+            | Event::ModelSteppedIn { .. } => {}
         }
         pass_on(event);
     }

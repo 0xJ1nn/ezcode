@@ -29,17 +29,17 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: sessions in tabs, dialogs, mouse and keys | built |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | built |
 | `ez-bench` | 3 | The speed targets, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |
-| `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
+| `ez-sandbox` | 2 | Seatbelt on macOS, bubblewrap and a seccomp filter on Linux; Windows later | built for macOS and Linux |
 | `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
-| `ez-lsp` | 3 | Language-server diagnostics after each edit | v0.2 |
-| `ez-ext` | 3 | MCP client, hooks; later Rune scripts and WebAssembly plugins | started |
+| `ez-lsp` | 3 | Errors from language servers after each change | built |
+| `ez-ext` | 3 | MCP client with sign-in, hooks; later Rune scripts and WebAssembly plugins | started |
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
 | `ez-skills` | 3 | `SKILL.md` and command discovery and loading, installing skills from git repositories | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
 | `ezcode` | 4 | The desktop app: a native window onto the running sessions, drawn with Rune | started, v0.3 |
 | `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends. Reads replies and tool calls for every window | built |
 | `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
-| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | `ez-browser` built for macOS and Linux, the others v0.5 |
+| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | `ez-browser` built, the others v0.5 |
 
 ## The terminal UI
 
@@ -104,15 +104,23 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - **Build** edits files in the project and runs commands in the sandbox. It asks before a command leaves the sandbox, before a file with secrets such as `.env` is read, and before a file other programs run or obey later is changed (`.git`, `.vscode`, shell startup files).
   - **Auto** never asks. What Build would ask about, the model checks in a request of its own that holds only the user's words and the step. Anything but a clear yes refuses it.
   - **Bypass** never asks, uses no sandbox and checks nothing.
-- **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS only for now; elsewhere Build asks before commands, and Auto has them checked.
+- **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS uses Seatbelt. Linux uses `bwrap` for the disk and the network and a seccomp filter against ways around them; `ez` starts itself inside to put the filter on and to lead the proxy in. Where neither works, Build asks before commands, and Auto has them checked.
 - **Hooks:** commands under `hooks` in the config, in the shape other coding tools use. They run outside the sandbox at `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop`, side by side, and get the event as JSON on their input, with `Bash`, `Edit`, `Write`, `Read`, `Grep`, `WebFetch` and `mcp__server__tool` for the names of tools.
   - Exit code 0 lets it go on. Exit code 2 refuses the tool, or keeps the turn going, and the model reads why from the error stream. JSON on the output can say the same with `decision` and `permissionDecision`, add `additionalContext`, or end the turn with `"continue": false`.
   - A hook makes a permission stricter, never looser: `ask` has the user asked in every mode, `allow` changes nothing. It cannot change a call or its result.
   - Before a tool, a hook that fails, takes longer than its `timeout` (600 seconds unless it says otherwise) or answers nonsense keeps the tool from running. At the other moments one line says so and the turn goes on. When hooks keep a turn going eight times and the model does nothing in between, the turn ends.
   - Hooks in a project's `.ez/config.jsonc` run only after `ez hooks allow`, until they change.
+- **Code checks:** with `lsp` in the user's config, `ez-lsp` asks the language servers of this computer after each step that changed files. It starts one when a file of its language is read or changed, and keeps it for the session. What it finds is added to the result of the last edit of the step, so the model reads it before it goes on.
+  - Only errors count: those in the changed files, and those in other files that were not there before. An answer to an older version of a file is not used.
+  - A server runs in the sandbox where there is one, without the network, since some run code of the project. A project cannot turn checks on or name a server.
+  - A server that is missing, slow or broken costs one line, and the turn goes on. `guests.start` and `guests.tries` count for it too.
+- **Other models:** `models` in the user's config names a model that sums up (`summary`), one that checks steps in Auto (`check`), and those that go on with a turn whose model does not answer (`fallback`). None is set by default, and a project cannot set one.
+  - A model counts as not answering when its provider refuses for good, is still failing after three more tries, or asks for a longer wait than those tries take. A conversation that is too long does not count, and neither does a reply that broke off.
+  - The next model works until the turn ends. One that has no key or cannot hold the conversation is passed over. The session keeps its model, and `model.stepped_in` says who does the work and why.
+  - When the model for summaries or checks does not answer, the one of the session does its work.
 - **Browser:** `ez browser` is an MCP server that uses the Chrome or Chromium of this computer. `"mcp": { "browser": { "command": "ez", "args": ["browser"] } }` in the user's config connects it to `ez`, and any other tool that speaks MCP can start it the same way.
   - The model gets a page as text, the way a screen reader has it: a number, a role, a name and a value for each thing on it. It names the number to click or write, and can press keys, change tabs and take a picture. Clicks and keys are real input events.
-  - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open.
+  - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open. A process around the browser deletes the profile, also when the driver was killed: a shell on macOS and Linux, `ez` itself on Windows.
   - What stands in a password field is never sent to the model. Addresses that are scripts are refused, and pages from the disk need `--files`. Files a page offers are not saved. A question of a page, such as "Delete all?", is answered with no unless the call says yes.
   - A page that gives no sign of life for 30 seconds, or for what `--time` says, is closed, and the next call works again.
 - **Web search:** `web_search` in the user's config: `exa` (used when nothing is set), `parallel`, or `{ "searxng": "<address>" }` for a server of one's own, which needs `json` among its `search.formats`. Exa and Parallel need no account up to their free limits; a key in `EXA_API_KEY` or `PARALLEL_API_KEY` lifts them. The answer names the service. When it fails, no other is asked.

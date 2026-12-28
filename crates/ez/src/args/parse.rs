@@ -6,6 +6,7 @@ use super::browser::parse_browser;
 use super::options::{Long, long};
 use super::prompt::{OutputMode, PromptInput};
 use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction, help_text};
+use crate::mcp_sign_in::Browser;
 use crate::output::{
     HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_SKILLS,
     HELP_UPDATE, HELP_USAGE,
@@ -44,6 +45,8 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Mcp(_) => ("mcp", HELP_MCP),
         CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
         CliAction::Browser(_) => ("browser", HELP_BROWSER),
+        #[cfg(windows)]
+        CliAction::KeepBrowser(..) => ("browser", HELP_BROWSER),
         CliAction::Skills(_) => ("skills", HELP_SKILLS),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),
@@ -194,7 +197,9 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
             command_text(&args.action).0
         ));
     }
-    if let CliAction::Mcp(McpAction::Allow(name) | McpAction::Forget(name)) = &args.action
+    if let CliAction::Mcp(
+        McpAction::Allow(name) | McpAction::Forget(name) | McpAction::Login { name, .. } | McpAction::Logout(name),
+    ) = &args.action
         && name.is_empty()
     {
         return Err("name the MCP server; `ez mcp` lists them".to_owned());
@@ -365,17 +370,29 @@ fn skills_word(action: &mut SkillsAction, token: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `allow` or `forget`, then the name of a server, which can be any word.
+/// What to do, then the name of a server, which can be any word.
 fn mcp_word(action: &mut McpAction, token: &str) -> Result<(), String> {
     match action {
-        McpAction::List => match token {
-            "allow" => *action = McpAction::Allow(String::new()),
-            "forget" => *action = McpAction::Forget(String::new()),
-            _ => return Err("`mcp` takes `allow <name>` or `forget <name>`".to_owned()),
-        },
-        McpAction::Allow(name) | McpAction::Forget(name) if name.is_empty() => token.clone_into(name),
-        McpAction::Allow(_) | McpAction::Forget(_) => {
-            return Err(format!("unexpected argument `{token}`; name one MCP server at a time"));
+        McpAction::List => {
+            let name = String::new();
+            *action = match token {
+                "allow" => McpAction::Allow(name),
+                "forget" => McpAction::Forget(name),
+                "login" => McpAction::Login {
+                    name,
+                    browser: Browser::Open,
+                },
+                "logout" => McpAction::Logout(name),
+                _ => {
+                    return Err("`mcp` takes `allow`, `forget`, `login` or `logout`, and a server".to_owned());
+                }
+            };
+        }
+        McpAction::Allow(name) | McpAction::Forget(name) | McpAction::Login { name, .. } | McpAction::Logout(name) => {
+            if !name.is_empty() {
+                return Err(format!("unexpected argument `{token}`; name one MCP server at a time"));
+            }
+            token.clone_into(name);
         }
     }
     Ok(())

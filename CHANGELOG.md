@@ -15,8 +15,12 @@ version and date, and its text becomes the GitHub release notes.
 - A Markdown file in `.ez/commands` of a project, or in `commands` beside your config, is a command of your own: `review.md` is `/review`. (#387)
 - `ez -p "/name"` opens the skill or command of that name, as the prompt of the app does. (#387)
 - `ez skills add owner/repo` installs skills from a git repository, after showing their files and the commit. `ez skills update` shows the difference and asks, `ez skills remove` deletes one, and `ez skills` lists all. (#389)
-- `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. macOS and Linux. (#393)
+- `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. (#393, #417)
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
+- With `"lsp": true` in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. `ez` uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)
+- On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs say how to allow it on Ubuntu and what differs from macOS. It is new and has not been tested on a Linux computer yet. (#421)
+- Name other models for some of the work under `models` in your config: `summary` sums up long conversations, `check` checks risky steps in Auto, and `fallback` lists who goes on with a turn when the chosen model does not answer. A line says which one stepped in and why. (#427)
+- Sign in to MCP servers in the browser with `ez mcp login <name>`. The key is kept in your keychain, renewed when it runs out, and sent only to that server. `ez mcp logout <name>` deletes it and asks the server to end it. (#433)
 - `third-party.md` in a release lists every library in the program, with its license and notices. (#404)
 - A desktop app, `ezcode-desktop`: a native window onto your sessions, the same ones as in the terminal. Start a session in a project, follow its steps, answer its questions, and choose the mode, the model and the effort. (#378)
 - The desktop window has an Appearance sheet: five themes, seven backgrounds, three accents, spacing, corners and zoom. The window keeps your choice in `~/.local/state/ezcode/window.json`. (#397)
@@ -101,7 +105,7 @@ The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 - When the background server stops or a newer one takes over, every window hears of it at once, also while a provider does not answer. On Windows, its commands open no console windows.
 - `ez` compacts a long conversation before it fills the model's context, and the turn continues. `/compact` does it at any time. (#92, #195)
 - `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
-- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
+- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost, context and the to-do list match the turns that remain. (#420)
 - Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.
 - On screens that hide the prompt, such as `/login` and `/settings`, keys no longer change what you were writing.
 - On Home, the arrow keys stop at the last session shown.
