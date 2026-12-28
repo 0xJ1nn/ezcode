@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use super::options::{Long, long};
 use super::prompt::{OutputMode, PromptInput};
-use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, help_text};
+use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction, help_text};
 use crate::output::{
-    HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE, HELP_USAGE,
+    HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_SKILLS, HELP_UPDATE,
+    HELP_USAGE,
 };
 
 #[derive(Debug, Default)]
@@ -25,6 +26,7 @@ fn parse_command(token: &str) -> Option<CliAction> {
         "server" => CliAction::Server(ServerAction::Status),
         "mcp" => CliAction::Mcp(McpAction::List),
         "hooks" => CliAction::Hooks(HooksAction::List),
+        "skills" => CliAction::Skills(SkillsAction::List),
         "schema" => CliAction::Schema,
         "usage" => CliAction::Usage,
         _ => return None,
@@ -40,6 +42,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Server(_) => ("server", HELP_SERVER),
         CliAction::Mcp(_) => ("mcp", HELP_MCP),
         CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
+        CliAction::Skills(_) => ("skills", HELP_SKILLS),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),
         CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
@@ -188,6 +191,15 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
     {
         return Err("name the MCP server; `ez mcp` lists them".to_owned());
     }
+    match &args.action {
+        CliAction::Skills(SkillsAction::Add(words)) if words.is_empty() => {
+            return Err("name a repository, such as owner/repo".to_owned());
+        }
+        CliAction::Skills(SkillsAction::Remove(names)) if names.is_empty() => {
+            return Err("name the skill; `ez skills` lists them".to_owned());
+        }
+        _ => {}
+    }
     let Some(word) = words.first() else {
         return Ok(());
     };
@@ -274,6 +286,9 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
     if let CliAction::Mcp(action) = &mut args.action {
         return mcp_word(action, token);
     }
+    if let CliAction::Skills(action) = &mut args.action {
+        return skills_word(action, token);
+    }
     if let CliAction::Hooks(action) = &mut args.action {
         *action = match (*action, token) {
             (HooksAction::List, "allow") => HooksAction::Allow,
@@ -320,6 +335,26 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
             command_text(action).0
         )),
     }
+}
+
+/// `add`, `update` or `remove`, then an address or names, which can be any words.
+fn skills_word(action: &mut SkillsAction, token: &str) -> Result<(), String> {
+    match action {
+        SkillsAction::List => {
+            *action = match token {
+                "add" => SkillsAction::Add(Vec::new()),
+                "update" => SkillsAction::Update(Vec::new()),
+                "remove" => SkillsAction::Remove(Vec::new()),
+                _ => {
+                    return Err("`skills` takes `add <address> [name]`, `update [name]` or `remove <name>`".to_owned());
+                }
+            }
+        }
+        SkillsAction::Add(words) | SkillsAction::Update(words) | SkillsAction::Remove(words) => {
+            words.push(token.to_owned());
+        }
+    }
+    Ok(())
 }
 
 /// `allow` or `forget`, then the name of a server, which can be any word.
