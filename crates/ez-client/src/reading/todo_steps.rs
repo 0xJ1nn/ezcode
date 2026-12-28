@@ -23,7 +23,7 @@ pub struct TodoItem {
 }
 
 /// Reads the list from a call's arguments. A list that cannot be read leaves the one shown alone.
-pub(super) fn read_todo(input: &Value) -> Option<Vec<TodoItem>> {
+pub fn read_todo(input: &Value) -> Option<Vec<TodoItem>> {
     let step = |item: &Value| {
         let status = match item.get("status")?.as_str()? {
             "pending" => TodoStatus::Pending,

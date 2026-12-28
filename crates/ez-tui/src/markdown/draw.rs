@@ -1,9 +1,10 @@
 //! Draws a parsed reply as lines and frames.
 
+use ez_client::reading::{MdBlock, parse};
 use ratatui::style::Modifier;
 
 use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, plain, wrap_segs};
-use crate::markdown::{MdBlock, code_line, inline, parse, table};
+use crate::markdown::{code_line, inline, table};
 use crate::prompt::wrap::graphemes;
 use crate::theme::{Hue, Palette};
 

@@ -1,12 +1,12 @@
 //! Folds `ez-protocol` events into the session they belong to.
 
+use ez_client::reading::{read_todo, subject};
 use ez_models::switch_model;
 use ez_protocol::{Event, MemberState, ModelList, PendingApproval, SessionAction, TokenUsage, ToolResult};
 
 use crate::kit::{tilde, time_of_day};
-use crate::store::todo_steps::read_todo;
 use crate::store::view::UNTITLED;
-use crate::store::{AppState, Mark, Screen, SessionView, TranscriptItem, tool_text};
+use crate::store::{AppState, Mark, Screen, SessionView, TranscriptItem};
 
 /// What a session needs to know of the rest of the app to take in an event.
 #[derive(Clone, Copy)]
@@ -157,7 +157,7 @@ impl SessionView {
                 }
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
-                    arg: tool_text::subject(&name, &input),
+                    arg: subject(&name, &input),
                     name,
                     output: None,
                     failed: false,
@@ -168,7 +168,7 @@ impl SessionView {
             }
             Event::ToolResultEvent { call_id, result, .. } => {
                 let (text, failed) = match result {
-                    ToolResult::Ok { output } => (tool_text::output(&output), false),
+                    ToolResult::Ok { output } => (ez_client::reading::output(&output), false),
                     ToolResult::Error { message } => (message, true),
                 };
                 let now = now.tick_ms;

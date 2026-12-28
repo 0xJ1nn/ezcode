@@ -682,6 +682,7 @@ name = "ez-tui"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "ez-client",
  "ez-core",
  "ez-models",
  "ez-motion",

@@ -8,6 +8,7 @@ Layer 4, a window's way to the running sessions: finding the background server, 
 - `connect_unix.rs` and `connect_windows.rs`: everything that differs between systems on the window's side.
 - `call.rs`: greeting the server and starting one.
 - `link/`: one window's connection.
+- `reading/`: a reply in blocks and runs, a tool call in a few words, the to-do list. Text only: each window draws it its own way.
 
 ## Does not belong here
 
