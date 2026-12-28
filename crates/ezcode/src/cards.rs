@@ -127,7 +127,7 @@ fn moment(window: &Window) -> (&'static rune::Icon, &'static str, String) {
         Kind::Crew(Role::Builder) => (&icons::EDIT, "Builder"),
         Kind::Crew(Role::Tester) => (&icons::FLASK, "Tester"),
         Kind::Crew(Role::Reviewer) => (&icons::EYE, "Reviewer"),
-        Kind::Look | Kind::Change | Kind::Command | Kind::Web | Kind::Plan | Kind::Other => (sign, "ez"),
+        Kind::Read | Kind::Search | Kind::Change | Kind::Command | Kind::Web | Kind::Plan | Kind::Other => (sign, "ez"),
     };
     (sign, name, said(step))
 }
@@ -135,7 +135,7 @@ fn moment(window: &Window) -> (&'static rune::Icon, &'static str, String) {
 fn said(step: &Step) -> String {
     match step.kind {
         Kind::Crew(_) => step.what.clone(),
-        Kind::Look | Kind::Change | Kind::Command | Kind::Web | Kind::Plan | Kind::Other => {
+        Kind::Read | Kind::Search | Kind::Change | Kind::Command | Kind::Web | Kind::Plan | Kind::Other => {
             format!("{} {}", step.what, step.more).trim_end().to_owned()
         }
     }

@@ -1,13 +1,14 @@
 //! The conversation: one column with one left edge. Only the parts in view are built, however long it is.
 
-use rune::{Curve, Easing, El, ScrollSpec, Transition, Vec2, col, el, row, text};
+use rune::{Curve, Easing, El, Icon, ScrollSpec, Transition, Vec2, col, el, icon, row, text};
 
 use ez_protocol::ApprovalReply;
 
 use crate::answer::answer;
+use crate::icons;
 use crate::look::{BODY, Look, SMALL, TITLE};
 use crate::parts::{accent_button, body, quiet_button, raised_button};
-use crate::session::{Ask, Part};
+use crate::session::{Ask, Part, Sign};
 use crate::steps::{changed, steps};
 use crate::window::Window;
 
@@ -74,8 +75,28 @@ fn part(at: usize, part: &Part, window: &Window, look: &Look) -> El {
         Part::Answer(blocks) => answer(blocks, look),
         Part::Steps { .. } => steps(at, part, window, look),
         Part::Files(files) => changed(files, window, look),
-        Part::Note(words) => body(words.clone(), look.mut_).wrap(),
+        Part::Note(sign, words) => note(*sign, words, look),
         Part::Trouble { words, again } => trouble(words, *again, look),
+    }
+}
+
+/// A line at the place where something happened to the session.
+fn note(sign: Option<Sign>, words: &str, look: &Look) -> El {
+    let line = row().w_full().min_h(28.0).gap(8.0).center_y();
+    let line = match sign {
+        Some(sign) => line.child(icon(picture(sign), 14.0).color(look.mut_)),
+        None => line,
+    };
+    line.child(body(words.to_owned(), look.mut_).wrap().max_w_frac(0.8))
+        .child(el().grow(1.0).h(1.0).fill(look.hair))
+}
+
+const fn picture(sign: Sign) -> &'static Icon {
+    match sign {
+        Sign::Model => &icons::LOOK,
+        Sign::Back => &icons::BACK,
+        Sign::Summary => &icons::NOTE,
+        Sign::Stop => &icons::CLOSE,
     }
 }
 

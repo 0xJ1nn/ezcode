@@ -61,7 +61,10 @@ pub fn blocks(answer: &str) -> Vec<Block> {
                 let cells = |row: Vec<String>| row.iter().map(|cell| runs(cell)).collect();
                 all.push(Block::Table(std::iter::once(head).chain(rows).map(cells).collect()));
             }
-            MdBlock::Code { lines, .. } => all.push(Block::Code(lines.join("\n"))),
+            MdBlock::Code { title, lines } => {
+                let lines = lines.join("\n");
+                all.push(Block::Code { title, lines });
+            }
         }
     }
     all
@@ -96,7 +99,7 @@ mod tests {
             Block::Heading(_),
             Block::Text(text),
             Block::List(points),
-            Block::Code(code),
+            Block::Code { title, lines },
             Block::Table(rows),
         ] = read.as_slice()
         else {
@@ -106,7 +109,7 @@ mod tests {
         assert_eq!(points.len(), 2);
         assert_eq!(points[0].words[1], Run::Code("a.rs".to_owned()));
         assert!(points[0].marker.is_none());
-        assert_eq!(code, "fn main() {}");
+        assert_eq!((title.as_str(), lines.as_str()), ("rust", "fn main() {}"));
         assert_eq!(rows.len(), 2);
         Ok(())
     }
@@ -114,6 +117,6 @@ mod tests {
     #[test]
     fn half_an_answer_is_drawn_too() {
         assert_eq!(blocks("Now **so").len(), 1);
-        assert!(matches!(blocks("```\nlet a").as_slice(), [Block::Code(_)]));
+        assert!(matches!(blocks("```\nlet a").as_slice(), [Block::Code { .. }]));
     }
 }
