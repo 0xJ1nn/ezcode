@@ -11,6 +11,7 @@ version and date, and its text becomes the GitHub release notes.
 - A server that fails, hangs or sends too much stops alone: the turn goes on without it, and one line says why. The limits are under `guests` in your config, and `null` switches one off. (#376)
 - Run commands of your own at fixed moments: when a session starts, before and after a tool, and before a turn ends. Name them under `hooks` in your config, in the shape other coding tools use. A hook can refuse a call, have you asked first, tell the model something, or keep a turn going until the tests pass. It cannot allow what your permissions do not. (#384)
 - The hooks of a project run only after `ez hooks allow`, which shows what they run. `ez` asks again when they change. (#384)
+- Choose who answers web searches with `web_search` in your config: Exa as before, Parallel, or your own SearXNG server. The answer names the service. (#386)
 
 ## 0.1.0
 

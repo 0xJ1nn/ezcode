@@ -25,6 +25,7 @@ pub mod settings;
 pub mod start;
 pub mod styles;
 pub mod update;
+mod web_search;
 pub mod wire;
 
 pub use action::{SessionAction, UiAction, own_command};
@@ -48,6 +49,7 @@ pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
 pub use start::{Doing, SessionStatus, Start};
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use update::{Standing, UiUpdate};
+pub use web_search::WebSearch;
 pub use wire::{Hello, News, WIRE, Wants, Welcome, line};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.

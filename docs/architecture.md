@@ -109,6 +109,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - A hook makes a permission stricter, never looser: `ask` has the user asked in every mode, `allow` changes nothing. It cannot change a call or its result.
   - Before a tool, a hook that fails, takes longer than its `timeout` (600 seconds unless it says otherwise) or answers nonsense keeps the tool from running. At the other moments one line says so and the turn goes on. When hooks keep a turn going eight times and the model does nothing in between, the turn ends.
   - Hooks in a project's `.ez/config.jsonc` run only after `ez hooks allow`, until they change.
+- **Web search:** `web_search` in the user's config: `exa` (used when nothing is set), `parallel`, or `{ "searxng": "<address>" }` for a server of one's own, which needs `json` among its `search.formats`. Exa and Parallel need no account up to their free limits; a key in `EXA_API_KEY` or `PARALLEL_API_KEY` lifts them. The answer names the service. When it fails, no other is asked.
 - **Skills:** folders with a `SKILL.md`, in `.ez/skills` of the project or `~/.config/ezcode/skills`, and in the folders of `.agents`, Claude Code, opencode and Cursor. The nearest one of a name counts. The system prompt lists names and descriptions, in at most 8,000 characters; the `skill` tool opens one.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 

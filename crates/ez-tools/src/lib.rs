@@ -24,6 +24,7 @@ mod terminal_text;
 pub mod todo_tool;
 pub mod tool;
 pub mod web;
+mod web_search;
 #[cfg(windows)]
 mod win_tree;
 pub mod write;
