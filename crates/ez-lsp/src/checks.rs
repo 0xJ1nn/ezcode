@@ -274,7 +274,7 @@ impl Manager {
         let outcome = (self.connector)(slot.spec.clone(), Arc::clone(&self.env)).await;
         match outcome {
             ConnectOutcome::Ready(server) => {
-                slot.lock().state = SlotState::Running(Arc::new(server));
+                slot.lock().state = SlotState::Running(server);
             }
             ConnectOutcome::Missing => {
                 slot.lock().state = SlotState::Missing;
