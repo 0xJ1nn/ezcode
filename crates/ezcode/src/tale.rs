@@ -27,6 +27,8 @@ pub struct Tale {
     pub draft: String,
     /// What the cards beside the conversation show.
     pub facts: Facts,
+    /// The branch the session works on, in a project under git.
+    pub branch: Option<String>,
     /// What changed in each file, once that was asked for.
     pub diffs: Vec<Diff>,
     /// The answer that is being written, as it comes.

@@ -258,6 +258,7 @@ fn sample() -> Window {
     window.tale.since = Some(NOW - 1106);
     window.tale.facts = facts();
     window.room = Some(200_000);
+    window.tale.branch = Some("feat/webhooks".to_owned());
     window.tale.diffs = vec![webhooks()];
     window.seconds = NOW;
     window.whole = true;
@@ -338,6 +339,7 @@ const SCENES: &[Scene] = &[
         window.view = View::Changes;
         window.file = Some("src/webhooks.rs".to_owned());
     }),
+    ("menu-commit", |window| window.menu = Some(Menu::Commit)),
     ("menu-card", |window| window.menu = Some(Menu::Card(Widget::Changes))),
     ("menu-project", |window| {
         window.shown = None;

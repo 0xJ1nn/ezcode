@@ -1,14 +1,14 @@
 //! The conversation's sheet: its bar with the island, the light behind it, the conversation and the prompt box.
 
-use rune::{Color, Cx, El, col, el, icon, row, text};
+use rune::{Color, Cx, El, col, el, row, text};
 
 use crate::background::Clear;
 use crate::look::{Look, MEDIUM, NUMBER, Theme, lies, ring};
-use crate::parts::{button, icon_button};
+use crate::parts::icon_button;
 use crate::session::Standing;
 use crate::times::running;
 use crate::window::Window;
-use crate::{conversation, dots, home, icons, prompt, sidebar};
+use crate::{commit, conversation, dots, home, icons, prompt, sidebar};
 
 /// The whole sheet.
 pub fn sheet(window: &Window, cx: &mut Cx<Window>, look: &Look) -> El {
@@ -98,15 +98,9 @@ fn bar(window: &Window, cx: &Cx<Window>, look: &Look) -> El {
     };
     let panel =
         icon_button("panel", &icons::SIDE_RIGHT, name, ink, look).on_press(|window: &mut Window| window.turn_panel());
-    if !window.whole {
-        return bar.child(right.child(panel));
-    }
-    let commit = button("commit", "Commit", look).child(icon(&icons::DOWN, 12.0).color(look.mut_));
-    // At the start there is nothing to commit.
-    let right = if window.shown.is_none() {
-        right
-    } else {
-        right.child(commit.on_press(crate::parts::later))
+    let right = match commit::commit(window, look) {
+        Some(commit) => right.child(commit),
+        None => right,
     };
     bar.child(right.child(panel))
 }

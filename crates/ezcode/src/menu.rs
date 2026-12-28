@@ -8,7 +8,7 @@ use crate::board::Widget;
 use crate::look::{BODY, Look, SMALL};
 use crate::parts::ICON;
 use crate::window::Window;
-use crate::{effort, icons, panel, words};
+use crate::{commit, effort, icons, panel, words};
 
 /// A menu that can be open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,8 @@ pub enum Menu {
     Project,
     /// Whose sessions the list shows.
     Only,
+    /// What can be done with the changes.
+    Commit,
     /// What can be done with a card of the panel.
     Card(Widget),
 }
@@ -41,6 +43,7 @@ impl Menu {
             Self::Effort => "effort",
             Self::Project => "project",
             Self::Only => "projects",
+            Self::Commit => "commit",
             Self::Card(widget) => panel::opener(widget),
         }
     }
@@ -81,12 +84,13 @@ pub fn open(window: &Window, look: &Look) -> Option<El> {
         Menu::Effort => effort::panel(window, look),
         Menu::Project => projects(window, look),
         Menu::Only => only(window, look),
+        Menu::Commit => commit::menu(window, look),
         Menu::Card(widget) => panel::menu(widget, window, look),
     };
     let (side, align, corner) = match menu {
         Menu::Mode | Menu::Project => (Side::Top, Align::Start, Vec2::new(0.0, 1.0)),
         Menu::Model | Menu::Effort => (Side::Top, Align::End, Vec2::new(1.0, 1.0)),
-        Menu::Only | Menu::Card(_) => (Side::Bottom, Align::End, Vec2::new(1.0, 0.0)),
+        Menu::Only | Menu::Commit | Menu::Card(_) => (Side::Bottom, Align::End, Vec2::new(1.0, 0.0)),
     };
     let [near, far] = look.floats();
     let opens = Transition::scale_anchor(0.97, corner).combined(Transition::opacity());
@@ -109,8 +113,9 @@ pub fn list(name: &'static str, wide: f32) -> El {
     col().role("menu").label(name).min_w(wide).padding(4.0).focus_group()
 }
 
-fn heading(words: &'static str, look: &Look) -> El {
-    let name = text(words).font(SMALL).color(look.mut_);
+/// The small words over a part of a menu.
+pub fn heading(words: &str, look: &Look) -> El {
+    let name = text(words.to_owned()).font(SMALL).color(look.mut_);
     row().pt(8.0).px(8.0).pb(4.0).child(name)
 }
 
