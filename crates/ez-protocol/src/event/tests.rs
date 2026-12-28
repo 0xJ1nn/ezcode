@@ -3,6 +3,7 @@
 mod refused;
 
 use super::{ChangedFile, CodeError, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use crate::error_cause::ErrorCause;
 use crate::image::{Image, ImageType};
 use crate::parse::parse_event;
 use crate::plan_mode::{Plan, PlanState, PlanStep};
@@ -69,6 +70,7 @@ fn session_events() -> Vec<Valid> {
                 message: "the provider dropped the stream".to_owned(),
                 retryable: true,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             },
         },
         Valid {
@@ -79,6 +81,18 @@ fn session_events() -> Vec<Valid> {
                 message: "openai is rate limiting requests".to_owned(),
                 retryable: true,
                 retry_after_ms: Some(2500),
+                cause: ErrorCause::Other,
+            },
+        },
+        Valid {
+            json: r#"{"type":"session.error","session_id":"s-1","message":"the openai key was refused","retryable":false,"cause":"key"}"#,
+            tag: "session.error",
+            event: Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: "the openai key was refused".to_owned(),
+                retryable: false,
+                retry_after_ms: None,
+                cause: ErrorCause::Key,
             },
         },
         Valid {

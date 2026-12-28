@@ -136,6 +136,7 @@ impl Session {
             message,
             retryable,
             retry_after_ms,
+            cause,
         } = end
         else {
             return Some((reply, end));
@@ -163,6 +164,7 @@ impl Session {
             message: in_a_row(&reasons),
             retryable,
             retry_after_ms,
+            cause,
         };
         Some((reply, end))
     }

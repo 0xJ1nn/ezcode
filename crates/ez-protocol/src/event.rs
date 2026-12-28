@@ -6,6 +6,7 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::error_cause::ErrorCause;
 use crate::image::Image;
 use crate::plan_mode::{Plan, PlanState};
 
@@ -262,6 +263,9 @@ pub enum Event {
         /// How long the provider asked to wait before another try, when it said.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retry_after_ms: Option<u64>,
+        /// What stands in the way, so a surface can offer what helps.
+        #[serde(default, skip_serializing_if = "ErrorCause::is_other")]
+        cause: ErrorCause,
     },
     /// The provider dropped the request before replying, and it will be sent again.
     #[serde(rename = "session.retrying")]

@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
 use ez_models::local_address;
-use ez_protocol::{Effort, Event, MemberState, ModelEntry, ModelId, SessionAction, Thinking, Thinks, UiAction};
+use ez_protocol::{
+    Effort, ErrorCause, Event, MemberState, ModelEntry, ModelId, SessionAction, Thinking, Thinks, UiAction,
+};
 
 use crate::store::{AppState, Screen};
 
@@ -158,6 +160,7 @@ impl AppState {
             message,
             retryable: false,
             retry_after_ms: None,
+            cause: ErrorCause::Other,
         });
         if let Some(view) = self.session_mut(&id) {
             view.key_error = true;

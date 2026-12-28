@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::question;
-use ez_protocol::{Event, ModelId, PendingApproval, SessionAction, ToolResult, UiAction};
+use ez_protocol::{ErrorCause, Event, ModelId, PendingApproval, SessionAction, ToolResult, UiAction};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, Screen};
@@ -122,6 +122,7 @@ fn r_and_enter_tries_a_failed_turn_again_but_a_sentence_never_does() {
         message: "busy".to_owned(),
         retryable: true,
         retry_after_ms: None,
+        cause: ErrorCause::Other,
     });
     for ch in "run it".chars() {
         handle_key(&mut state, KeyEvent::from(KeyCode::Char(ch)));

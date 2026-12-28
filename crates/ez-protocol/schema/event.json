@@ -377,6 +377,10 @@
       "description": "The session failed, and says whether another attempt may work.",
       "type": "object",
       "properties": {
+        "cause": {
+          "description": "What stands in the way, so a surface can offer what helps.",
+          "$ref": "#/$defs/ErrorCause"
+        },
         "message": {
           "description": "What went wrong, in words the user can act on.",
           "type": "string"
@@ -711,6 +715,31 @@
         "line",
         "column",
         "message"
+      ]
+    },
+    "ErrorCause": {
+      "description": "What stands in the way when a session fails.",
+      "oneOf": [
+        {
+          "description": "The provider refused the key.",
+          "type": "string",
+          "const": "key"
+        },
+        {
+          "description": "The plan, the balance or a quota at the provider is used up.",
+          "type": "string",
+          "const": "plan"
+        },
+        {
+          "description": "The provider was busy, did not answer, or stopped in the middle of a reply.",
+          "type": "string",
+          "const": "no_answer"
+        },
+        {
+          "description": "Something the message alone explains.",
+          "type": "string",
+          "const": "other"
+        }
       ]
     },
     "FileKind": {

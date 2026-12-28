@@ -204,9 +204,7 @@ async fn run<D: ReplyDecoder>(
                 }
             }
         }
-        decoder
-            .reply()
-            .fail_with(refusal.message, refusal.retryable, refusal.retry_after);
+        decoder.reply().fail_with(refusal);
         send_ready(&sender, &mut decoder).await;
         return;
     }

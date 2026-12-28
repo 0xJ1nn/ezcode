@@ -16,6 +16,7 @@ pub mod compat;
 pub mod gemini;
 mod gemini_request;
 mod http;
+mod http_date;
 mod identity;
 mod image;
 mod key_check;
