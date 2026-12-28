@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_models::Message;
-use ez_protocol::{Effort, Event, Image, MemberState, ModelId, TokenUsage};
+use ez_protocol::{Effort, Event, Image, MemberState, ModelId, PermissionRules, TokenUsage};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -12,7 +12,6 @@ use crate::bus::EventBus;
 use crate::changed_files::changed_files;
 use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
-use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::controls::Controls;
 use crate::history::messages_from_events;

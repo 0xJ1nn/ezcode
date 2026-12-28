@@ -5,13 +5,12 @@ use std::sync::Arc;
 
 use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_closed};
 use ez_models::ToolSpec;
-use ez_protocol::ToolResult;
+use ez_protocol::{Environment, ToolResult};
 use ez_sandbox::{Fence, temporary_folders};
 use ez_skills::{Skill, SkillTool};
 use ez_tools::ShellTool;
 use ez_tools::{
-    ClosedFiles, Context, EditTool, Environment, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool,
-    WriteTool,
+    ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool, WriteTool,
 };
 use serde_json::Value;
 
@@ -133,10 +132,9 @@ fn spec_for<T: Tool>(tool: &T) -> ToolSpec {
 #[cfg(test)]
 mod tests {
     use super::BuiltinTools;
-    use ez_core::{CallPlace, PermissionRules, SiteDesk, ToolExecutor};
-    use ez_protocol::ToolResult;
+    use ez_core::{CallPlace, SiteDesk, ToolExecutor};
+    use ez_protocol::{Environment, PermissionRules, ToolResult};
     use ez_skills::Skill;
-    use ez_tools::Environment;
     use serde_json::json;
 
     fn place(from_user: bool) -> CallPlace {

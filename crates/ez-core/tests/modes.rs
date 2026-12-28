@@ -4,12 +4,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use ez_core::{
-    ApprovalGate, CallCheck, CallPlace, Decision, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor,
-    check_permission, question,
+    ApprovalGate, CallCheck, CallPlace, Decision, EventBus, Session, SessionSetup, ToolExecutor, check_permission,
+    question,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{ApprovalReply, Effort, ModelId, PermissionMode, Question, ToolResult};
+use ez_protocol::{ApprovalReply, Effort, ModelId, PermissionMode, PermissionRules, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

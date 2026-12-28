@@ -1,9 +1,7 @@
 use super::{Configured, adapter, connect, target};
 use crate::provider_key::NoKey;
-use ez_core::Config;
 use ez_models::Catalog;
-use ez_protocol::{ApiFormat, ModelEntry, ModelId, ProviderEntry};
-use ez_tools::Environment;
+use ez_protocol::{ApiFormat, Config, Environment, ModelEntry, ModelId, ProviderEntry};
 
 #[test]
 fn a_refused_address_is_not_repeated_with_its_password() {

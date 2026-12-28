@@ -4,12 +4,11 @@ use std::sync::Mutex;
 
 use ez_core::history::{STOPPED, messages_from_events};
 use ez_core::{
-    AllowTrustedGate, ApprovalGate, CallPlace, Controls, EventBus, PermissionRules, Session, SessionSetup,
-    ToolExecutor, TurnEnd,
+    AllowTrustedGate, ApprovalGate, CallPlace, Controls, EventBus, Session, SessionSetup, ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec, UNREADABLE};
-use ez_protocol::{ApprovalReply, Event, MemberState, ModelId, PermissionMode, Question, ToolResult};
+use ez_protocol::{ApprovalReply, Event, MemberState, ModelId, PermissionMode, PermissionRules, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::CancellationToken;

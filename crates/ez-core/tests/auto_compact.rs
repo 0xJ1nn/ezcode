@@ -1,10 +1,10 @@
 //! A conversation that fills the model's context is compacted, and the turn goes on.
 
 use ez_core::history::messages_from_events;
-use ez_core::{AllowTrustedGate, CallPlace, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor, TurnEnd};
+use ez_core::{AllowTrustedGate, CallPlace, EventBus, Session, SessionSetup, ToolExecutor, TurnEnd};
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Limits, Message, Provider, Request, ToolSpec};
-use ez_protocol::{Event, MemberState, ModelId, PermissionMode, ToolResult};
+use ez_protocol::{Event, MemberState, ModelId, PermissionMode, PermissionRules, ToolResult};
 use futures_core::Stream;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;

@@ -6,12 +6,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, is_too_long};
-use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
+use ez_protocol::{Event, MemberState, PermissionRules, TokenUsage, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::compact::CompactEnd;
-use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::gate::ApprovalGate;
 use crate::history::{STOPPED, answer_open_calls, open_calls};

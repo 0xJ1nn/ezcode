@@ -3,10 +3,8 @@
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ez_protocol::{Effort, PermissionMode, Question};
+use ez_protocol::{Effort, PermissionMode, PermissionRules, Question};
 use tokio_util::sync::CancellationToken;
-
-use crate::config::PermissionRules;
 
 /// A handle on a session that keeps working while the session is busy with a turn.
 #[derive(Debug, Clone, Default)]

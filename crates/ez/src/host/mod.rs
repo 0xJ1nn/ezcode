@@ -16,10 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use ez_core::SessionStore;
-use ez_core::config::Config;
 use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::{SessionAction, UiAction, UiUpdate};
-use ez_tools::Environment;
+use ez_protocol::{Config, Environment, SessionAction, UiAction, UiUpdate};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
@@ -302,7 +300,7 @@ impl Host {
 fn config_for(start: &Start, folder: &Path) -> Config {
     let mut cfg = start.cfg.clone();
     if folder != start.cwd
-        && let Ok(theirs) = Config::load(Config::user_path().as_deref(), folder)
+        && let Ok(theirs) = ez_core::load_config(ez_core::user_config_path().as_deref(), folder)
     {
         cfg.permissions = theirs.config.permissions;
     }
@@ -314,9 +312,7 @@ mod tests {
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
 
-    use ez_core::config::Config;
-    use ez_protocol::{SessionAction, UiAction};
-    use ez_tools::Environment;
+    use ez_protocol::{Config, Environment, SessionAction, UiAction};
     use tokio::sync::mpsc;
 
     use super::{Configured, Host, Msg, Start, Window};

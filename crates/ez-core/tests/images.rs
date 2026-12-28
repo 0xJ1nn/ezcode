@@ -3,12 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use ez_core::history::messages_from_events;
-use ez_core::{
-    AllowTrustedGate, CallPlace, EventBus, PermissionRules, Session, SessionSetup, SessionStore, ToolExecutor,
-};
+use ez_core::{AllowTrustedGate, CallPlace, EventBus, Session, SessionSetup, SessionStore, ToolExecutor};
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Limits, Message, Provider, Request, ToolSpec};
-use ez_protocol::{Effort, Event, ImageType, ModelId, ToolResult};
+use ez_protocol::{Effort, Event, ImageType, ModelId, PermissionRules, ToolResult};
 use futures_core::Stream;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;

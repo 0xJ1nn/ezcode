@@ -573,7 +573,6 @@ dependencies = [
  "ez-protocol",
  "ez-sandbox",
  "futures-core",
- "schemars",
  "serde",
  "serde_json",
  "similar",

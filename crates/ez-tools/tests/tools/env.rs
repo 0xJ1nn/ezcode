@@ -10,7 +10,7 @@ use serde_json::json;
 async fn keys_in_the_environment_never_reach_the_command() {
     let dir = TempDir::new("shell-secret-env");
     let mut ctx = context(&dir.path);
-    ctx.env = ez_tools::Environment::from(vec![
+    ctx.env = ez_protocol::Environment::from(vec![
         ("PATH".to_owned(), std::env::var("PATH").unwrap_or_default()),
         ("OPENROUTER_API_KEY".to_owned(), "sk-or-secret".to_owned()),
         ("GH_TOKEN".to_owned(), "ghp_secret".to_owned()),

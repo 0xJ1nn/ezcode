@@ -4,7 +4,7 @@ mod paths;
 
 use std::path::{Path, PathBuf};
 
-use ez_protocol::{PermissionMode, Question};
+use ez_protocol::{PermissionMode, PermissionRules, Question};
 use paths::{file_name, plain_last_name, project_path, runs_later, slashes};
 use serde_json::{Value, json};
 
@@ -12,7 +12,6 @@ use crate::agents_md::NAMES;
 use crate::command_parts::command_parts;
 use crate::command_spellings::spellings;
 use crate::command_words::{could_match, is_open};
-use crate::config::PermissionRules;
 use crate::question::question;
 
 /// Outcome of evaluating a pending tool call against active policy rules.

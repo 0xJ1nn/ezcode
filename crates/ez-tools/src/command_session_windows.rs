@@ -148,10 +148,10 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
+    use ez_protocol::Environment;
     use tokio_util::sync::CancellationToken;
 
     use crate::command_run::{Job, run};
-    use crate::environment::Environment;
 
     async fn said(command: &str, seconds: u64, cancel: &CancellationToken) -> Result<String, String> {
         let env = Environment::current();

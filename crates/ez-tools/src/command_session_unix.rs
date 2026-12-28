@@ -1,10 +1,10 @@
 //! Starts a command in a terminal of its own, in the user's shell. The Unix half of `command_run`.
 
 use crate::command_run::Job;
-use crate::environment::Environment;
 use crate::exit::Exit;
 use crate::process_group::{Group, terminate};
 use crate::terminal_text::TerminalText;
+use ez_protocol::Environment;
 use portable_pty::{CommandBuilder, PtyPair, PtySize, native_pty_system};
 use rustix::process::Pid;
 use std::ffi::OsStr;

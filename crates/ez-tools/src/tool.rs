@@ -1,8 +1,7 @@
 //! What every tool shares: its name, its schema and the context one call runs in.
 
-use crate::environment::Environment;
 use crate::sites::Sites;
-use ez_protocol::ToolResult;
+use ez_protocol::{Environment, ToolResult};
 use ez_sandbox::Fence;
 
 use serde_json::Value;

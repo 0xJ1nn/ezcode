@@ -3,12 +3,10 @@
 use std::sync::Mutex;
 
 use ez_core::history::STOPPED;
-use ez_core::{
-    AllowTrustedGate, CallPlace, EventBus, PermissionRules, Session, SessionSetup, SessionStore, ToolExecutor, TurnEnd,
-};
+use ez_core::{AllowTrustedGate, CallPlace, EventBus, Session, SessionSetup, SessionStore, ToolExecutor, TurnEnd};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{Event, ModelId, PermissionMode, ToolResult};
+use ez_protocol::{Event, ModelId, PermissionMode, PermissionRules, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

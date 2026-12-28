@@ -3,9 +3,8 @@
 use std::time::Duration;
 
 use ez_core::{CompactEnd, Session};
-use ez_protocol::UiUpdate;
+use ez_protocol::{Environment, UiUpdate};
 use ez_skills::Skill;
-use ez_tools::Environment;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

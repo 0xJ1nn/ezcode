@@ -5,14 +5,13 @@ use std::fmt;
 use std::pin::Pin;
 
 use anyhow::{Result, anyhow, bail};
-use ez_core::config::Config;
 use ez_core::secrets::KeychainStore;
 use ez_models::{
     AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
     Provider, Request, compact_at,
 };
-use ez_protocol::{ApiFormat, Event, ModelId, ProviderConfig};
-use ez_tools::{Environment, NO_CLIENT};
+use ez_protocol::{ApiFormat, Config, Environment, Event, ModelId, ProviderConfig};
+use ez_tools::NO_CLIENT;
 use futures_core::Stream;
 
 use crate::provider_key::{NoKey, required_key};

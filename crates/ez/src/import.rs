@@ -6,7 +6,7 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use ez_core::{Config, holds_secrets, visible_text};
+use ez_core::{holds_secrets, visible_text};
 use ez_skills::{find_skills, skill_folders, split_head};
 use ez_tui::commands::find_slash;
 use ez_tui::kit::tilde;
@@ -54,7 +54,7 @@ impl Places {
         Self {
             cwd,
             home: ez_models::home::home(),
-            config: Config::user_path().and_then(|path| path.parent().map(Path::to_path_buf)),
+            config: ez_core::user_config_path().and_then(|path| path.parent().map(Path::to_path_buf)),
         }
     }
 }

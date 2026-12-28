@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use ez_core::{CallCheck, Controls, Decision, PermissionRules, check_permission, question};
-use ez_protocol::PermissionMode;
+use ez_core::{CallCheck, Controls, Decision, check_permission, question};
+use ez_protocol::{PermissionMode, PermissionRules};
 use serde_json::{Value, json};
 
 fn rules(allow: &[&str], deny: &[&str]) -> PermissionRules {
