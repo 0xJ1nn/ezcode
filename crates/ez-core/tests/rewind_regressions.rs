@@ -12,8 +12,8 @@ use ez_core::{
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
 #[cfg(unix)]
-use ez_protocol::{Effort, Event, PermissionRules};
-use ez_protocol::{ModelId, ToolResult};
+use ez_protocol::Event;
+use ez_protocol::{Effort, ModelId, PermissionRules, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

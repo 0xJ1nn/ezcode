@@ -11,13 +11,14 @@ use ez_protocol::{Environment, Guests};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use crate::known::{self, ServerSpec};
+use crate::last_words::LastWords;
 use crate::requests::{ServerConfig, ServerError};
 use crate::server::Server;
 use crate::{Launch, Wrap};
 
 /// Outcome of attempting to locate and connect a language server.
 pub(crate) enum ConnectOutcome {
-    Ready(Server),
+    Ready(Arc<Server>),
     Missing,
     Failed(ServerError),
 }
@@ -37,12 +38,14 @@ pub(crate) struct SharedEnv {
 /// Holds a spawned child process and kills its process group on drop on Unix.
 pub(crate) struct ProcessGuard {
     child: Child,
+    words: Option<LastWords>,
     #[cfg(unix)]
     group: Option<rustix::process::Pid>,
 }
 
 impl ProcessGuard {
-    fn new(child: Child) -> Self {
+    fn new(mut child: Child) -> Self {
+        let words = child.stderr.take().map(LastWords::listen);
         #[cfg(unix)]
         let group = child
             .id()
@@ -50,9 +53,15 @@ impl ProcessGuard {
             .and_then(rustix::process::Pid::from_raw);
         Self {
             child,
+            words,
             #[cfg(unix)]
             group,
         }
+    }
+
+    /// What the server prints beside its messages.
+    pub(crate) fn last_words(&self) -> Option<LastWords> {
+        self.words.clone()
     }
 }
 
@@ -90,13 +99,13 @@ pub(crate) fn spawn_real_server(spec: ServerSpec, env: Arc<SharedEnv>) -> Connec
             start_limit: env.guests.start.map(Duration::from_secs),
         };
         match Server::spawn(launch, config, &env.env, &spec.env).await {
-            Ok(server) => ConnectOutcome::Ready(server),
+            Ok(server) => ConnectOutcome::Ready(Arc::new(server)),
             Err(error) => ConnectOutcome::Failed(error),
         }
     })
 }
 
-/// Starts a language server child with piped stdin/stdout, null stderr, and sanitized environment.
+/// Starts a language server child with piped input and output and a sanitized environment.
 pub(crate) fn spawn_process(
     launch: Launch,
     folder: &Path,
@@ -108,7 +117,7 @@ pub(crate) fn spawn_process(
         .args(&launch.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .current_dir(folder)
         .env_clear()
         .envs(env.for_command())

@@ -9,6 +9,7 @@ const DEFAULT_START_SECONDS: u64 = 30;
 const DEFAULT_TIME_SECONDS: u64 = 60;
 const DEFAULT_TRIES: u32 = 5;
 const DEFAULT_SIZE_BYTES: u64 = 262_144;
+const DEFAULT_SHARE_PERCENT: u32 = 5;
 
 /// One MCP server configured by the user.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -74,6 +75,9 @@ pub struct Guests {
     pub tries: Option<u32>,
     /// Bytes of a tool answer kept in memory before spilling the full answer to disk.
     pub size: Option<u64>,
+    /// Percent of the model's context window the definitions of their tools may take in a request. Past it the
+    /// request has the names, and the model looks the definitions up. `null` always sends them.
+    pub share: Option<u32>,
 }
 
 impl Default for Guests {
@@ -83,6 +87,7 @@ impl Default for Guests {
             time: Some(DEFAULT_TIME_SECONDS),
             tries: Some(DEFAULT_TRIES),
             size: Some(DEFAULT_SIZE_BYTES),
+            share: Some(DEFAULT_SHARE_PERCENT),
         }
     }
 }
@@ -98,7 +103,9 @@ mod tests {
             time: None,
             tries: None,
             size: None,
+            share: None,
         });
+        assert_eq!(defaults.share, Some(5));
         assert_eq!(defaults.start, Some(30));
         assert_eq!(defaults.time, Some(60));
         assert_eq!(defaults.tries, Some(5));
@@ -112,6 +119,7 @@ mod tests {
                 time: None,
                 tries: Some(2),
                 size: Some(262_144),
+                share: Some(5),
             })
         );
     }

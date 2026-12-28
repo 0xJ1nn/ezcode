@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_models::Message;
-use ez_protocol::{Effort, Event, Image, MemberState, ModelId, PermissionRules, TokenUsage};
+use ez_protocol::{Effort, ErrorCause, Event, Image, MemberState, ModelId, PermissionRules, TokenUsage};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -54,6 +54,7 @@ pub struct Session {
     /// What the sessions beside this one change at the same time.
     pub(crate) neighbours: Neighbours,
     pub(crate) controls: Controls,
+    pub(crate) plans: crate::plan_mode::Plans,
     pub(crate) listening: crate::hooks::Listening,
     pub(crate) checked: crate::code_checks::Checked,
     pub(crate) routes: crate::routes::Routes,
@@ -67,7 +68,7 @@ pub struct Session {
     /// Tells what a command changed. It gets ready while the model reads the first message.
     shadow: OnceCell<Option<Shadow>>,
     getting_ready: Mutex<Option<WarmShadow>>,
-    last_message: u64,
+    pub(crate) last_message: u64,
     announced: bool,
     /// True when the log ends in the middle of a turn, until the next one begins.
     pub(crate) cut_off: bool,
@@ -97,6 +98,7 @@ impl Session {
             .filter(|event| shapes_conversation(event))
             .cloned()
             .collect();
+        session.plans = crate::plan_mode::Plans::from_events(&session.record);
         if session.checkpoints.turns().is_empty() {
             session.checkpoints.adopt(events);
         }
@@ -128,6 +130,7 @@ impl Session {
             checkpoints,
             neighbours: setup.log.as_ref().map(|log| log.neighbours.clone()).unwrap_or_default(),
             controls: Controls::new(setup.rules, setup.effort),
+            plans: crate::plan_mode::Plans::default(),
             listening: crate::hooks::Listening::default(),
             checked: crate::code_checks::Checked::default(),
             routes: crate::routes::Routes::default(),
@@ -198,6 +201,7 @@ impl Session {
                 message,
                 retryable: false,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             });
             self.emit_files().await;
             return false;
@@ -213,6 +217,7 @@ impl Session {
             kept: names(outcome.kept),
         };
         self.emit(event);
+        self.rewind_plans();
         self.emit_files().await;
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
@@ -223,6 +228,7 @@ impl Session {
 
     pub(crate) async fn begin_turn(&mut self, text: &str, images: Vec<Arc<Image>>) {
         self.controls.forget_always();
+        self.leave_plan();
         self.get_shadow_ready();
         self.heard_outside = false;
         if !self.announced {

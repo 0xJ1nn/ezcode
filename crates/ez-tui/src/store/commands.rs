@@ -1,6 +1,6 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
-use ez_protocol::{Effort, SessionAction, Setting, Thinking, UiAction};
+use ez_protocol::{Effort, PermissionMode, SessionAction, Setting, Thinking, UiAction};
 
 use crate::commands::CommandId;
 use crate::modes;
@@ -121,6 +121,7 @@ impl AppState {
             CommandId::PreviousTab => self.previous_tab(),
             CommandId::CloseTab => self.close_session(),
             CommandId::CycleMode => self.set_mode(modes::next(self.view.mode)),
+            CommandId::SetMode(PermissionMode::Plan) => self.plan_again(),
             CommandId::SetMode(mode) => self.set_mode(mode),
             CommandId::Diff => {
                 self.open_screen(Screen::Diff);

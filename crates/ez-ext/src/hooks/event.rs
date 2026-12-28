@@ -43,6 +43,7 @@ pub(super) fn json(scene: Scene<'_>, moment: Moment<'_>) -> Value {
         "cwd": scene.cwd,
         "model": scene.model.id,
         "permission_mode": match scene.mode {
+            PermissionMode::Plan => "plan",
             PermissionMode::Ask => "default",
             PermissionMode::Build => "acceptEdits",
             PermissionMode::Auto => "auto",

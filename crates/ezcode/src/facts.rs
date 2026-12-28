@@ -55,6 +55,7 @@ impl Facts {
             | Event::ModelSwitched { .. }
             | Event::FilesChanged { .. }
             | Event::CodeErrors { .. }
+            | Event::PlanChanged { .. }
             | Event::ModelSteppedIn { .. } => {}
         }
     }

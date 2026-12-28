@@ -6,7 +6,7 @@ pub mod ledger;
 pub mod line;
 pub mod trace;
 
-use ez_protocol::{MemberState, TokenUsage, TokensStyle};
+use ez_protocol::{MemberState, PermissionMode, TokenUsage, TokensStyle};
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, Segs, fmt_duration, fmt_short, shim, spin_glyph};
@@ -90,6 +90,7 @@ pub static STYLES: Styles<TokensStyle, dyn TokenLook> = Styles {
 
 fn run_view(state: &AppState) -> TokenView {
     let (word, hue) = match state.view.member_state {
+        MemberState::Thinking if state.view.mode == PermissionMode::Plan => ("planning", Hue::Vio),
         MemberState::Thinking => ("thinking", Hue::Vio),
         MemberState::Tool => ("working", Hue::Ok),
         MemberState::NeedsYou => ("needs you", Hue::Acc),

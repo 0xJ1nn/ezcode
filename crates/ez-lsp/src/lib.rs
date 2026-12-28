@@ -10,6 +10,7 @@ mod checks;
 mod dispatch;
 mod findings;
 mod known;
+mod last_words;
 mod message;
 mod process;
 mod requests;

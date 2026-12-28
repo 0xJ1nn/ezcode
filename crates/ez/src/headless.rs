@@ -176,7 +176,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     session.set_routes(request.cfg.models.clone(), Arc::new(others));
     let tools = BuiltinTools::new(skills_for(request.cwd), env)
         .with_search(request.cfg.web_search.clone())
-        .with_outside(mcp.tools());
+        .with_outside(mcp.tools(), request.cfg.guests.share);
     let end = if request.allow_trusted {
         run_prompt(
             &mut session,

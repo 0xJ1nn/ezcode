@@ -280,3 +280,32 @@ fn a_command_of_the_project_opens_by_its_name() -> Fallible {
     assert!(body.contains("/usr/bin is full"), "{body}");
     Ok(())
 }
+
+#[test]
+fn plan_mode_prints_the_plan_and_changes_nothing() -> Fallible {
+    let home = Home::new("headless-plan")?;
+    let start = || {
+        let args = ["-p", "--mode", "plan", "leave a note"];
+        home.ez(&args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+    };
+    let child = start()?;
+    home.model.asked()?.run("echo hello > note.txt")?;
+    let refused = home.model.asked()?;
+    assert!(refused.body.contains("Plan mode changes nothing"), "{}", refused.body);
+    refused.begin("I would ")?.end("write it.")?;
+    assert_eq!(
+        String::from_utf8(child.wait_with_output()?.stdout)?,
+        "I would write it.\n"
+    );
+
+    let child = start()?;
+    let steps = serde_json::json!([{ "text": "Write the note", "file": "note.txt" }]);
+    let plan = serde_json::json!({ "say": "There is no note yet.", "steps": steps, "check": "cat note.txt" });
+    home.model.asked()?.call("plan", &plan)?;
+    let output = child.wait_with_output()?;
+    let printed = "There is no note yet.\n\n1. Write the note (note.txt)\n\nChecked by: cat note.txt\n";
+    assert_eq!(String::from_utf8(output.stdout)?, printed);
+    assert!(output.status.success());
+    assert!(!home.work().join("note.txt").exists());
+    Ok(())
+}
