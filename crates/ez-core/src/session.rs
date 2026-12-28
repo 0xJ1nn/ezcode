@@ -14,7 +14,7 @@ use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
 use crate::context::Counted;
 use crate::controls::Controls;
-use crate::history::messages_from_events;
+use crate::history::{messages_from_events, shapes_conversation};
 use crate::neighbours::{Neighbours, RunningCommand};
 use crate::session_log::{LogError, SessionLog, SessionStore};
 use crate::shadow::{Shadow, Tree, WarmShadow};
@@ -55,6 +55,7 @@ pub struct Session {
     pub(crate) neighbours: Neighbours,
     pub(crate) controls: Controls,
     pub(crate) listening: crate::hooks::Listening,
+    pub(crate) checked: crate::code_checks::Checked,
     /// The provider's count of the conversation, until it changes in another way than by growing.
     pub(crate) counted: Option<Counted>,
     bus: EventBus,
@@ -127,6 +128,7 @@ impl Session {
             neighbours: setup.log.as_ref().map(|log| log.neighbours.clone()).unwrap_or_default(),
             controls: Controls::new(setup.rules, setup.effort),
             listening: crate::hooks::Listening::default(),
+            checked: crate::code_checks::Checked::default(),
             counted: None,
             bus: setup.bus,
             store: setup.log,
@@ -324,6 +326,9 @@ impl Session {
         };
         let changes = command.changes(shadow, after).await;
         if !changes.is_empty() {
+            if let Some(checks) = &self.checked.by {
+                checks.touched(changes.iter().map(|(path, _)| path.clone()).collect());
+            }
             self.checkpoints.record_changes_async(changes).await;
             self.emit_files().await;
         }
@@ -371,20 +376,6 @@ fn under_way(event: &Event) -> Option<bool> {
         Event::Status { state, .. } => Some(*state != MemberState::Idle),
         _ => None,
     }
-}
-
-fn shapes_conversation(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::MessageUser { .. }
-            | Event::MessageDelta { .. }
-            | Event::ToolCall { .. }
-            | Event::ReplyKept { .. }
-            | Event::ToolResultEvent { .. }
-            | Event::SessionError { .. }
-            | Event::SessionRewound { .. }
-            | Event::SessionCompacted { .. }
-    )
 }
 
 fn message_number(event: &Event) -> Option<u64> {

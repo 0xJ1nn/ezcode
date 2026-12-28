@@ -54,6 +54,7 @@ pub(super) fn summarize_log(path: &Path) -> Option<SessionSummary> {
             | Event::Status { .. }
             | Event::ToolCall { .. }
             | Event::ToolResultEvent { .. }
+            | Event::CodeErrors { .. }
             | Event::SessionError { .. }
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }

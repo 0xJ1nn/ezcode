@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
+use crate::code_checks::language_servers;
 use crate::error::ConnectError;
 use crate::hooks::SessionHooks;
 use crate::host::catalog::SharedCatalog;
@@ -41,13 +42,16 @@ pub(super) struct Runner {
 
 impl Runner {
     pub(super) fn new(
-        session: Session,
+        mut session: Session,
         cfg: &Config,
         configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
         env: Environment,
     ) -> Self {
+        let (id, windows) = (session.id.clone(), Arc::clone(&live));
+        let tell = move |line| windows.send(&UiUpdate::Notice(id.clone(), line));
+        session.set_code_checks(language_servers(cfg, &session, env.clone(), tell));
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()).with_search(cfg.web_search.clone()),
             mcp: McpServers::new(cfg, &session.cwd, env.clone()),

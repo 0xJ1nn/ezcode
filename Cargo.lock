@@ -622,6 +622,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ez-lsp"
+version = "0.1.0"
+dependencies = [
+ "ez-core",
+ "ez-protocol",
+ "rustix",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ez-models"
 version = "0.1.0"
 dependencies = [
@@ -661,6 +672,7 @@ dependencies = [
  "ez-client",
  "ez-core",
  "ez-ext",
+ "ez-lsp",
  "ez-models",
  "ez-protocol",
  "ez-sandbox",

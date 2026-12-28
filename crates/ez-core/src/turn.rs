@@ -186,6 +186,7 @@ impl Session {
                 return self.stop_turn().await;
             }
             self.close_open_calls();
+            self.check_code(&step).await;
             self.read_hook_notes();
         }
     }

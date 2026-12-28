@@ -7,6 +7,7 @@
 
 mod branch;
 mod changes_view;
+mod code_checks;
 mod error;
 pub mod hooks;
 mod host;
@@ -27,6 +28,7 @@ mod tools_adapter;
 mod tui_session;
 
 pub use branch::branch;
+pub use code_checks::language_servers;
 pub use error::{ConnectError, ServeError};
 pub use hooks::SessionHooks;
 pub use mcp::{McpRow, McpServers, OneServer};

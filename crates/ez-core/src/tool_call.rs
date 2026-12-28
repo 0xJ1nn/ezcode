@@ -82,6 +82,11 @@ impl Session {
             (None, None)
         };
         let name = call.name;
+        if name == "read"
+            && let Some(path) = call.input.get("path").and_then(Value::as_str)
+        {
+            self.note_read(path);
+        }
         let command_run = if name == "shell" {
             self.begin_command(cancel).await
         } else {
@@ -109,6 +114,9 @@ impl Session {
         self.heard_outside |= name == "web" || !is_built_in(&name);
         if let Some(path) = &tracked {
             self.checkpoints.record_after_async(path.clone()).await;
+            if matches!(result, ToolResult::Ok { .. }) {
+                self.note_edit(&call.call_id, path);
+            }
             self.emit_files().await;
         }
         result

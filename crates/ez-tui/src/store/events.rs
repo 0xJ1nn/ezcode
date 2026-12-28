@@ -190,6 +190,18 @@ impl SessionView {
                     }
                 }
             }
+            Event::CodeErrors { errors, more, .. } => {
+                if let Some(first) = errors.first() {
+                    let count = errors.len() as u64 + more;
+                    let message = first.message.lines().next().unwrap_or_default();
+                    self.transcript.push(TranscriptItem::note(format!(
+                        "{count} error{} in the code · {}:{} {message}",
+                        if count == 1 { "" } else { "s" },
+                        first.path,
+                        first.line
+                    )));
+                }
+            }
             Event::SessionRetrying {
                 message,
                 attempt,

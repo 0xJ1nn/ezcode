@@ -31,7 +31,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-bench` | 3 | The speed targets, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |
 | `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
 | `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
-| `ez-lsp` | 3 | Language-server diagnostics after each edit | v0.2 |
+| `ez-lsp` | 3 | Errors from language servers after each change | built |
 | `ez-ext` | 3 | MCP client, hooks; later Rune scripts and WebAssembly plugins | started |
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
 | `ez-skills` | 3 | `SKILL.md` and command discovery and loading, installing skills from git repositories | built |
@@ -109,6 +109,10 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - A hook makes a permission stricter, never looser: `ask` has the user asked in every mode, `allow` changes nothing. It cannot change a call or its result.
   - Before a tool, a hook that fails, takes longer than its `timeout` (600 seconds unless it says otherwise) or answers nonsense keeps the tool from running. At the other moments one line says so and the turn goes on. When hooks keep a turn going eight times and the model does nothing in between, the turn ends.
   - Hooks in a project's `.ez/config.jsonc` run only after `ez hooks allow`, until they change.
+- **Code checks:** with `lsp` in the user's config, `ez-lsp` asks the language servers of this computer after each step that changed files. It starts one when a file of its language is read or changed, and keeps it for the session. What it finds is added to the result of the last edit of the step, so the model reads it before it goes on.
+  - Only errors count: those in the changed files, and those in other files that were not there before. An answer to an older version of a file is not used.
+  - A server runs in the sandbox where there is one, without the network, since some run code of the project. A project cannot turn checks on or name a server.
+  - A server that is missing, slow or broken costs one line, and the turn goes on. `guests.start` and `guests.tries` count for it too.
 - **Browser:** `ez browser` is an MCP server that uses the Chrome or Chromium of this computer. `"mcp": { "browser": { "command": "ez", "args": ["browser"] } }` in the user's config connects it to `ez`, and any other tool that speaks MCP can start it the same way.
   - The model gets a page as text, the way a screen reader has it: a number, a role, a name and a value for each thing on it. It names the number to click or write, and can press keys, change tabs and take a picture. Clicks and keys are real input events.
   - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open.
