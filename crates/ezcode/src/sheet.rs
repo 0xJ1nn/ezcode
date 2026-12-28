@@ -91,19 +91,24 @@ fn bar(window: &Window, cx: &Cx<Window>, look: &Look) -> El {
         } else {
             island(window)
         });
+    let (name, ink) = if window.shows_panel() {
+        ("Hide side panel", look.ink)
+    } else {
+        ("Show side panel", look.mut_)
+    };
+    let panel =
+        icon_button("panel", &icons::SIDE_RIGHT, name, ink, look).on_press(|window: &mut Window| window.turn_panel());
     if !window.whole {
-        return bar.child(right);
+        return bar.child(right.child(panel));
     }
     let commit = button("commit", "Commit", look).child(icon(&icons::DOWN, 12.0).color(look.mut_));
-    let panel = icon_button("panel", &icons::SIDE_RIGHT, "Show side panel", look.mut_, look);
     // At the start there is nothing to commit.
     let right = if window.shown.is_none() {
         right
     } else {
         right.child(commit.on_press(crate::parts::later))
     };
-    let right = right.child(panel.on_press(crate::parts::later));
-    bar.child(right)
+    bar.child(right.child(panel))
 }
 
 /// Says which session this is, and that it is alive.
@@ -119,7 +124,10 @@ fn island(window: &Window) -> El {
     } else {
         sidebar::mark(session.standing, window.tick, &look)
     };
-    let said = if works {
+    // The panel has the same clock, only larger.
+    let said = if works && window.shows_panel() {
+        String::new()
+    } else if works {
         window
             .tale
             .since

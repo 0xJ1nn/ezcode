@@ -6,9 +6,10 @@
 
 use std::path::PathBuf;
 
+use ez_client::reading::{TodoItem, TodoStatus};
 use ez_protocol::{Effort, ModelId, PermissionMode};
 use ezcode::session::{Ask, Block, Changed, Choices, Kind, Outcome, Part, Point, Role, Row, Run, Standing, Step};
-use ezcode::{Behind, Menu, Offer, Over, Scene, Style, Texture, Theme, Window};
+use ezcode::{Behind, Facts, Menu, Offer, Over, Scene, Size, Style, Tale, Texture, Theme, Widget, Window};
 
 fn row(id: &str, title: &str, project: &str, ago: &str, standing: Standing) -> Row {
     let [id, title, project, ago] = [id, title, project, ago].map(str::to_owned);
@@ -158,6 +159,25 @@ fn talk() -> Vec<Part> {
     ]
 }
 
+/// What is to be done in the sample, and how much its model holds.
+fn facts() -> Facts {
+    let item = |(text, status): (&str, TodoStatus)| TodoItem {
+        text: text.to_owned(),
+        status,
+    };
+    let todo = [
+        ("Store each event before answering", TodoStatus::Done),
+        ("Skip events seen before", TodoStatus::Done),
+        ("Retry with a growing delay", TodoStatus::Done),
+        ("Pass the whole test suite", TodoStatus::InProgress),
+        ("Write the docs page", TodoStatus::Pending),
+    ];
+    let mut facts = Facts::default();
+    facts.todo = todo.map(item).into();
+    facts.held = 76_000;
+    facts
+}
+
 /// The models of the design, and the highest level of each.
 fn offers() -> Vec<Offer> {
     let all = [
@@ -199,7 +219,9 @@ fn sample() -> Window {
     window.sessions = sessions();
     window.shown = Some("hooks".to_owned());
     window.tale.talk = talk();
-    window.tale.since = Some(NOW - 148);
+    window.tale.since = Some(NOW - 1106);
+    window.tale.facts = facts();
+    window.room = Some(200_000);
     window.seconds = NOW;
     window.whole = true;
     window.projects = ["checkout", "atlas", "site"].map(PathBuf::from).into();
@@ -254,6 +276,23 @@ const SCENES: &[Scene] = &[
     ("menu-model", |window| window.menu = Some(Menu::Model)),
     ("menu-effort", |window| window.menu = Some(Menu::Effort)),
     ("menu-only", |window| window.menu = Some(Menu::Only)),
+    ("cards-half", |window| {
+        window.board.resize(Widget::Changes, Size::Half);
+        window.board.resize(Widget::ToDo, Size::Half);
+    }),
+    ("cards-half-black", |window| {
+        window.style.theme = Theme::Black;
+        window.board.resize(Widget::Changes, Size::Half);
+        window.board.resize(Widget::ToDo, Size::Half);
+    }),
+    ("cards-new", |window| {
+        window.tale = Tale::default();
+        window.room = None;
+        if let Some(session) = window.sessions.first_mut() {
+            session.standing = Standing::Ready;
+        }
+    }),
+    ("menu-card", |window| window.menu = Some(Menu::Card(Widget::Changes))),
     ("menu-project", |window| {
         window.shown = None;
         window.menu = Some(Menu::Project);

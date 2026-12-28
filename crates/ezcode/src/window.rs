@@ -5,9 +5,10 @@ use std::path::PathBuf;
 
 use rune::{FileDialogOptions, FileDialogResult, KeyEvent, TextEdit, Tx};
 
-use ez_protocol::{ApprovalReply, Effort, PermissionMode};
+use ez_protocol::{ApprovalReply, Effort};
 
 use crate::background::{Background, Texture};
+use crate::board::Board;
 use crate::conversation::RISE;
 use crate::effort::Glow;
 use crate::find::Find;
@@ -33,6 +34,12 @@ pub struct Window {
     pub style: Style,
     /// Whether the left side shows.
     pub side: bool,
+    /// Whether the panel shows, once you have said so. Until then it does where there is room.
+    pub panel: Option<bool>,
+    /// The cards in the panel.
+    pub board: Board,
+    /// How many tokens the model of the session can hold, when that is known.
+    pub room: Option<u64>,
     /// Your name.
     pub name: String,
     /// Every session.
@@ -82,6 +89,8 @@ pub struct Window {
     fresh: Option<(usize, f64)>,
     /// Whether the system asks for less motion, which only the drawing side is told.
     pub(crate) still: Cell<bool>,
+    /// Whether there is room for the panel beside the conversation, which only the drawing side knows.
+    pub(crate) roomy: Cell<bool>,
 }
 
 impl Window {
@@ -91,6 +100,9 @@ impl Window {
         let mut window = Self {
             style,
             side: true,
+            panel: None,
+            board: Board::default(),
+            room: None,
             name: String::new(),
             sessions: Vec::new(),
             shown: None,
@@ -116,6 +128,7 @@ impl Window {
             now: 0.0,
             fresh: None,
             still: Cell::new(false),
+            roomy: Cell::new(true),
         };
         window.background.see_through(window.texture(style.behind));
         window
@@ -163,6 +176,7 @@ impl Window {
                 self.shown = None;
             }
             self.fresh = None;
+            self.panel = self.panel.filter(|shows| !shows);
         }
         tx.focus("message", false);
     }
@@ -215,19 +229,6 @@ impl Window {
         self.reply(number, reply);
     }
 
-    pub(crate) fn set_mode(&mut self, mode: PermissionMode) {
-        self.menu = None;
-        self.choices.mode = mode;
-        self.tell_mode(mode);
-    }
-
-    pub(crate) fn pick_model(&mut self, at: usize) {
-        self.menu = None;
-        if let Some(offer) = self.offers.get(at).cloned() {
-            self.choose_model(offer);
-        }
-    }
-
     pub(crate) fn set_effort(&mut self, level: Effort, tx: &mut Tx) {
         if self.choices.level() == Some(level) {
             return;
@@ -238,16 +239,6 @@ impl Window {
             self.glow.ring(self.choices.place(), self.choices.levels.len());
             self.ring_out(tx);
         }
-    }
-
-    pub(crate) fn pick_project(&mut self, at: usize) {
-        self.menu = None;
-        self.project = self.projects.get(at).cloned();
-    }
-
-    pub(crate) fn show_only(&mut self, name: Option<String>) {
-        self.menu = None;
-        self.only = name;
     }
 
     /// Asks for a folder and begins a new session in it.
@@ -290,6 +281,8 @@ impl Window {
             self.open_folder(tx);
         } else if key.is_command('b') {
             self.side = !self.side;
+        } else if key.is_command('.') {
+            self.turn_panel();
         } else if key.is_command('k') {
             self.open_find();
         } else {

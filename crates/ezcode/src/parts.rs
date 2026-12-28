@@ -2,7 +2,7 @@
 
 use rune::{Color, El, Icon, SpanBox, Tx, icon, rich, row, text};
 
-use crate::look::{BODY, CODE, Look, MEDIUM, NUMBER, blend};
+use crate::look::{BODY, CODE, Look, MEDIUM, NUMBER, below, blend};
 use crate::session::Run;
 use crate::window::Window;
 
@@ -64,14 +64,53 @@ pub fn quiet_button(key: &'static str, word: &str, look: &Look) -> El {
     worded(key, word, look.mut_, look).hover_fill(look.fill)
 }
 
+/// The bed of a few choices that stand side by side, of which one is chosen.
+pub fn segments(name: &'static str, look: &Look) -> El {
+    row()
+        .padding(2.0)
+        .radius(look.corner(8.0))
+        .fill(if look.dark { look.fill2 } else { look.fill })
+        .role("radiogroup")
+        .label(name)
+        .focus_group()
+}
+
+/// One of these choices.
+pub fn segment(name: &'static str, chosen: bool, look: &Look) -> El {
+    let one = row()
+        .role("radio")
+        .label(name)
+        .checked(chosen)
+        .focusable(true)
+        .h(24.0)
+        .px(12.0)
+        .center()
+        .radius(look.corner(6.0))
+        .child(text(name).font(MEDIUM).color(if chosen { look.ink } else { look.mut_ }));
+    if !chosen {
+        return one;
+    }
+    let up = if look.dark {
+        blend(look.bg, look.ink, 0.16)
+    } else {
+        look.up
+    };
+    one.fill(up).box_shadow(below(1.0, 2.0, Color::BLACK.alpha(0.16)))
+}
+
 /// Lines added and lines removed.
 pub fn lines(added: u32, removed: u32, gap: f32, look: &Look) -> El {
-    let plus = text(format!("+{added}")).font(NUMBER).color(look.add);
+    lines_in(NUMBER, added, removed, gap, look)
+}
+
+/// The same in another size.
+pub fn lines_in(font: rune::TextStyle, added: u32, removed: u32, gap: f32, look: &Look) -> El {
+    let plus = text(format!("+{added}")).font(font).color(look.add);
     let both = row().gap(gap).child(plus);
     if removed == 0 {
         return both;
     }
-    both.child(text(format!("\u{2212}{removed}")).font(NUMBER).color(look.del))
+    both.child(text(format!("\u{2212}{removed}")).font(font).color(look.del))
 }
 
 /// Text in several looks that wraps at its width.

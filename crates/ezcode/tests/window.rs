@@ -2,7 +2,7 @@
 
 use ez_protocol::{Effort, PermissionMode};
 use ezcode::session::{Block, Choices, Kind, Outcome, Part, Role, Row, Run, Standing, Step};
-use ezcode::{Background, Behind, Style, Texture, Window, app};
+use ezcode::{Background, Behind, Size, Style, Texture, Widget, Window, app};
 use rune::rune_json::Value;
 use rune::{Env, Key, KeyEvent, Runtime};
 
@@ -244,4 +244,47 @@ fn a_menu_stays_open_until_something_is_chosen_or_it_is_left() {
         window.frame(FRAME);
         assert!(window.state.menu.is_none(), "Escape closes {key}");
     }
+}
+
+#[test]
+fn the_panel_is_there_where_it_has_room_and_opens_over_the_conversation_elsewhere() {
+    let panel = |window: &Runtime<Window>| names(window, "complementary").contains(&"Side panel".to_owned());
+    let mut wide = opened(small);
+    assert!(panel(&wide));
+    wide.click("panel");
+    wide.frame(FRAME);
+    assert!(!panel(&wide), "its button closes it");
+
+    let mut narrow = app(small, &[]).headless_runtime((1000.0, 800.0), Env::new(true, 1.0));
+    for _ in 0..10 {
+        narrow.frame(FRAME);
+    }
+    assert!(!panel(&narrow));
+    let mut keys = KeyEvent::from(Key::Command('.'));
+    keys.mods.cmd = true;
+    narrow.key(keys);
+    narrow.frame(FRAME);
+    assert!(panel(&narrow), "its keys open it");
+}
+
+#[test]
+fn a_card_changes_its_size_and_its_place_from_its_menu() {
+    let mut window = opened(small);
+    let cards = |window: &Runtime<Window>| {
+        let all = names(window, "region");
+        let is_card = |name: &String| Widget::ALL.iter().any(|widget| widget.name() == name);
+        all.into_iter().filter(is_card).collect::<Vec<_>>()
+    };
+    assert_eq!(cards(&window), ["Now", "Changes", "To do", "Context"]);
+    window.click("more-to-do");
+    window.frame(FRAME);
+    window.click("card-up");
+    window.frame(FRAME);
+    assert_eq!(cards(&window), ["Now", "To do", "Changes", "Context"]);
+    window.click("more-to-do");
+    window.frame(FRAME);
+    window.click("size-Half");
+    window.frame(FRAME);
+    assert_eq!(window.state.board.size(Widget::ToDo), Size::Half);
+    assert!(window.state.menu.is_none());
 }
