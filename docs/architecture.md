@@ -32,9 +32,9 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
 | `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
 | `ez-lsp` | 3 | Language-server diagnostics after each edit | v0.2 |
-| `ez-ext` | 3 | MCP client, hooks, user commands; later Rune scripts and WebAssembly plugins | started |
+| `ez-ext` | 3 | MCP client, hooks; later Rune scripts and WebAssembly plugins | started |
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
-| `ez-skills` | 3 | `SKILL.md` discovery and loading; install later | built |
+| `ez-skills` | 3 | `SKILL.md` and command discovery and loading; install later | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
 | `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends. Reads replies and tool calls for every window | built |
 | `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
@@ -111,6 +111,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - Hooks in a project's `.ez/config.jsonc` run only after `ez hooks allow`, until they change.
 - **Web search:** `web_search` in the user's config: `exa` (used when nothing is set), `parallel`, or `{ "searxng": "<address>" }` for a server of one's own, which needs `json` among its `search.formats`. Exa and Parallel need no account up to their free limits; a key in `EXA_API_KEY` or `PARALLEL_API_KEY` lifts them. The answer names the service. When it fails, no other is asked.
 - **Skills:** folders with a `SKILL.md`, in `.ez/skills` of the project or `~/.config/ezcode/skills`, and in the folders of `.agents`, Claude Code, opencode and Cursor. The nearest one of a name counts. The system prompt lists names and descriptions, in at most 8,000 characters; the `skill` tool opens one.
+- **Commands:** Markdown files in `.ez/commands` of the project or `~/.config/ezcode/commands`, which only the user starts, with `/name`. A skill of the same name counts instead. In a project, a link that leads out of it is passed over.
 - **Secrets:** API keys and tokens live in the OS keychain, through `ez-core`'s secret store only.
 
 ## Where things are decided

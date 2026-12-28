@@ -87,7 +87,7 @@ fn the_list_says_what_stays_and_a_second_run_changes_nothing() {
     for line in [
         "/front-new-page  (Claude Code, .claude/commands/front/new page.md)\n      to .ez/skills/front-new-page\n",
         "/commit  ez has a command with this name",
-        "/review  there is a skill with this name",
+        "/review  there is a skill or command with this name",
         "MCP servers  .cursor/mcp.json",
     ] {
         assert!(first.contains(line), "{line} is missing in {first}");

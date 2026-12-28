@@ -187,12 +187,14 @@ mod tests {
                 name: "a".to_owned(),
                 description: "First.".to_owned(),
                 folder: nowhere.clone(),
+                command: None,
                 user_only: false,
             },
             Skill {
                 name: "b".to_owned(),
                 description: "Second.".to_owned(),
                 folder: nowhere.clone(),
+                command: None,
                 user_only: true,
             },
         ];
@@ -267,6 +269,7 @@ mod tests {
             name: "a".to_owned(),
             description: "First.".to_owned(),
             folder: std::env::temp_dir(),
+            command: None,
             user_only: false,
         };
         let tools = BuiltinTools::new(vec![skill], Environment::default());
