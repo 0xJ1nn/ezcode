@@ -7,11 +7,14 @@ use crate::conversation::SPRING;
 use crate::look::{Look, SMALL_MEDIUM, lies};
 use crate::menu::{Menu, item, line, list, signed};
 use crate::parts::{ICON, body, icon_button, later, segment, segments};
+use crate::review::review;
 use crate::window::Window;
 use crate::{cards, icons, pictures};
 
 /// The width of the board.
 const WIDE: f32 = 344.0;
+/// The width of a view with more to read.
+const READING: f32 = 440.0;
 /// The space between two cards.
 const GAP: f32 = 8.0;
 /// The height of a half card.
@@ -22,12 +25,31 @@ const NOW: f32 = 96.0;
 const GLIDE: f32 = 0.4;
 
 /// The views that nothing stands behind yet.
-const VIEWS: [(&Icon, &str); 4] = [
-    (&icons::DIFF, "Changes"),
+const LATER: [(&Icon, &str); 3] = [
     (&icons::GLOBE, "Preview"),
     (&icons::FOLDER, "Files"),
     (&icons::TERM, "Terminal"),
 ];
+
+/// What the panel shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    /// The board of cards.
+    Widgets,
+    /// What changed in each file.
+    Changes,
+}
+
+impl View {
+    const ALL: [Self; 2] = [Self::Widgets, Self::Changes];
+
+    const fn face(self) -> (&'static Icon, &'static str) {
+        match self {
+            Self::Widgets => (&icons::GRID, "Widgets"),
+            Self::Changes => (&icons::DIFF, "Changes"),
+        }
+    }
+}
 
 impl Window {
     /// Whether the panel shows: as you said, or else beside a session wherever there is room.
@@ -37,6 +59,7 @@ impl Window {
 
     pub(crate) fn turn_panel(&mut self) {
         self.panel = Some(!self.shows_panel());
+        self.look_up_changes();
     }
 
     /// Changes the board, and keeps it for the next start.
@@ -58,14 +81,21 @@ pub fn panel(window: &Window, roomy: bool, side: &Look, look: &Look) -> El {
         .label("Side panel")
         .gap(GAP)
         .h_full()
-        .child(bar(window, side))
-        .child(board(window, look));
+        .child(bar(window, side));
+    let wide = match window.view {
+        View::Changes if roomy => READING,
+        View::Widgets | View::Changes => WIDE,
+    };
+    let all = all.child(match window.view {
+        View::Widgets => board(window, look),
+        View::Changes => review(window, wide, look),
+    });
     if roomy {
-        return all.w(WIDE);
+        return all.w(wide);
     }
     let [near, far] = side.floats();
     all.pin(None, Some(0.0), Some(0.0), Some(0.0))
-        .w(WIDE + 2.0 * GAP)
+        .w(wide + 2.0 * GAP)
         .padding(GAP)
         .fill(side.side)
         .box_shadow(far)
@@ -73,26 +103,20 @@ pub fn panel(window: &Window, roomy: bool, side: &Look, look: &Look) -> El {
 }
 
 fn bar(window: &Window, look: &Look) -> El {
-    let here = row()
-        .role("tab")
-        .label("Widgets")
-        .a11y_selected(true)
-        .h(28.0)
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(look.corner(8.0))
-        .fill(look.bg)
-        .box_shadow(lies())
-        .box_shadow(look.ring())
-        .child(icon(&icons::GRID, ICON).color(look.ink))
-        .child(body("Widgets", look.ink));
-    let tabs = row().role("tablist").gap(2.0).grow(1.0).child(here);
+    let tabs = row()
+        .role("tablist")
+        .label("Side panel")
+        .focus_group()
+        .gap(2.0)
+        .grow(1.0);
+    let tabs = View::ALL
+        .into_iter()
+        .fold(tabs, |all, view| all.child(tab(view, window.view == view, look)));
     let all = row().h(40.0).px(4.0).gap(8.0).center_y();
     if !window.whole {
         return all.child(tabs);
     }
-    let tabs = VIEWS.into_iter().fold(tabs, |all, (sign, name)| {
+    let tabs = LATER.into_iter().fold(tabs, |all, (sign, name)| {
         all.child(
             icon_button(name, sign, name, look.mut_, look)
                 .w(32.0)
@@ -100,8 +124,38 @@ fn bar(window: &Window, look: &Look) -> El {
                 .on_press(later),
         )
     });
+    if window.view != View::Widgets {
+        return all.child(tabs);
+    }
     let add = icon_button("add-widget", &icons::PLUS, "Add a widget", look.mut_, look);
     all.child(tabs).child(add.on_press(later))
+}
+
+fn tab(view: View, chosen: bool, look: &Look) -> El {
+    let (sign, name) = view.face();
+    let one = if chosen {
+        row()
+            .key(format!("tab-{name}"))
+            .label(name)
+            .focusable(true)
+            .h(28.0)
+            .px(8.0)
+            .gap(8.0)
+            .center_y()
+            .radius(look.corner(8.0))
+            .fill(look.bg)
+            .box_shadow(lies())
+            .box_shadow(look.ring())
+            .child(icon(sign, ICON).color(look.ink))
+            .child(body(name, look.ink))
+    } else {
+        icon_button("", sign, name, look.mut_, look)
+            .key(format!("tab-{name}"))
+            .w(32.0)
+    };
+    one.role("tab")
+        .a11y_selected(chosen)
+        .on_press(move |window: &mut Window| window.turn_panel_to(view))
 }
 
 fn board(window: &Window, look: &Look) -> El {

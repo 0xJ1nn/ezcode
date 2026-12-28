@@ -4,6 +4,7 @@ use ez_client::reading::{output, subject};
 use ez_protocol::{Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult};
 use serde_json::Value;
 
+use crate::diff::Diff;
 use crate::facts::Facts;
 use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Step};
 use crate::times::span;
@@ -26,6 +27,8 @@ pub struct Tale {
     pub draft: String,
     /// What the cards beside the conversation show.
     pub facts: Facts,
+    /// What changed in each file, once that was asked for.
+    pub diffs: Vec<Diff>,
     /// The answer that is being written, as it comes.
     writes: Option<String>,
     /// Whether the answer has grown since it was last read.

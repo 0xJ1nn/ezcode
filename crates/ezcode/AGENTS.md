@@ -9,7 +9,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 - `server.rs`: the way to the server. `shell.rs`: your shell's variables, for a window without a terminal. `live.rs`: what the server has said, with `live/hear.rs` for taking news in and `live/tell.rs` for passing on what you do.
 - `tale.rs`: turns the events of a session into the parts of a conversation. `session.rs`: those parts, as plain data.
 - `sidebar.rs`, `sheet.rs`, `home.rs`, `conversation.rs`, `answer.rs`, `steps.rs`, `prompt.rs`, `menu.rs`, `effort.rs`: the parts of the window.
-- `panel.rs`: the side panel and the frame of its cards. `cards.rs`: what the cards say. `pictures.rs`: the pictures on them. `board.rs`: their order and sizes, and the file that keeps them. `facts.rs`: what the cards know that the conversation does not show.
+- `panel.rs`: the side panel, its views and the frame of its cards. `review.rs`: the view in which you read what changed. `diff.rs`: a difference as numbered lines. `cards.rs`: what the cards say. `pictures.rs`: the pictures on them. `board.rs`: their order and sizes, and the file that keeps them. `facts.rs`: what the cards know that the conversation does not show.
 - `offers.rs`: which models and levels can be chosen. `words.rs`, `times.rs`: how things are said.
 - `style.rs`: how you want the window to look, and the file that keeps it. `appearance.rs`: the sheet you choose it in. `find.rs`: the search. `over.rs`: how a sheet opens over the window.
 - `look.rs`: the colours and type of the design. `icons.rs`: its icons.
