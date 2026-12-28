@@ -57,7 +57,7 @@ pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, DenyAllGate};
 pub use guest::{Answer, Errand, Outcome, run_guest};
 pub use permissions::{
-    CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_closed,
+    CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_built_in, is_closed,
 };
 pub use question::question;
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};

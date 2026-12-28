@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::checkpoint::normal_key;
 use crate::gate::ApprovalGate;
 use crate::history::STOPPED;
-use crate::permissions::{CallCheck, Decision, check_permission, check_site, real_path_of};
+use crate::permissions::{CallCheck, Decision, check_permission, check_site, is_built_in, real_path_of};
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
 use crate::turn::{ToolExecutor, refused};
@@ -83,7 +83,7 @@ impl Session {
         drop(running);
         let _ = tokio::task::spawn_blocking(move || drop(edit)).await;
         self.note_changes(command_run).await;
-        self.read_a_page |= name == "web";
+        self.heard_outside |= name == "web" || !is_built_in(&name);
         if let Some(path) = &tracked {
             self.checkpoints.record_after_async(path.clone()).await;
             self.emit_files().await;
@@ -105,7 +105,7 @@ impl Session {
                 name: &call.name,
                 input: &call.input,
                 cwd: &self.cwd,
-                untrusted: self.read_a_page,
+                untrusted: self.heard_outside,
                 sandbox: rules.sandbox && ez_sandbox::is_available(),
             };
             let decision = check_permission(&rules, check);
@@ -125,7 +125,7 @@ impl Session {
         cancel: &CancellationToken,
     ) -> bool {
         loop {
-            let decision = check_site(&self.controls.rules(), site, command, self.read_a_page);
+            let decision = check_site(&self.controls.rules(), site, command, self.heard_outside);
             if let Some(verdict) = self.settle(decision, provider, gate, cancel).await {
                 return matches!(verdict, Verdict::Run { .. });
             }

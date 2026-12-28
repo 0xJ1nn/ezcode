@@ -3,7 +3,7 @@
 use ez_protocol::Question;
 use serde_json::Value;
 
-use crate::permissions::leaves_sandbox;
+use crate::permissions::{is_built_in, leaves_sandbox};
 use crate::visible_text::visible_text;
 
 /// Describes a call to `name` on `target`.
@@ -53,6 +53,8 @@ fn detail(name: &str, input: &Value) -> Vec<String> {
             let paths = paths.filter_map(Value::as_str).map(str::to_owned);
             text("message").lines().map(str::to_owned).chain(paths).collect()
         }
+        name if !is_built_in(name) => serde_json::to_string_pretty(input)
+            .map_or_else(|_| Vec::new(), |text| text.lines().map(str::to_owned).collect()),
         _ => Vec::new(),
     }
 }

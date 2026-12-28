@@ -9,6 +9,7 @@ pub mod edit;
 mod exit;
 pub mod git;
 mod html_md;
+pub mod outside;
 #[cfg(unix)]
 mod process_group;
 mod project;
@@ -28,6 +29,7 @@ pub mod write;
 
 pub use edit::EditTool;
 pub use git::GitTool;
+pub use outside::{NameTaken, OutsideTool, OutsideTools};
 pub use read::ReadTool;
 pub use search::SearchTool;
 pub use shell::ShellTool;
