@@ -44,8 +44,14 @@ pub struct Look {
     pub add: Color,
     /// Removed lines, and what failed.
     pub del: Color,
+    /// Whether the surfaces are dark.
+    pub dark: bool,
+    /// The part of a slider that slides.
+    pub thumb: Color,
     /// The sheet and the theme's two soft colours, as the background draws them.
     pub light: [u32; 3],
+    /// What floats and the theme's three colours, as the picture of the effort is drawn.
+    pub glow: [u32; 4],
     shade: [Color; 2],
 }
 
@@ -59,7 +65,7 @@ impl Theme {
                     0x0a0a0b, 0x101012, 0x19191c, 0x1d1d20, 0x28282c, 0x232327, 0xededef, 0x98989f, 0x2e2e33,
                 ],
                 [0x5b8cff, 0x050505, 0x4cc38a, 0xff7a7a],
-                [0x1f4fe6, 0x5b8cff],
+                [0x1f4fe6, 0x5b8cff, 0xe8f0ff],
                 [0x0000_0066, 0x0000_0080],
             ),
             Self::Graphite => Look::of(
@@ -67,7 +73,7 @@ impl Theme {
                     0x18191b, 0x1e1f22, 0x27282c, 0x2a2b2f, 0x36373c, 0x303136, 0xf0f0f2, 0xa6a7ae, 0x3e3f45,
                 ],
                 [0x6e9aff, 0x050505, 0x5bcb96, 0xff8f8f],
-                [0x4a5570, 0xc4d8ff],
+                [0x4a5570, 0xc4d8ff, 0xffffff],
                 [0x0000_0059, 0x0000_006b],
             ),
             Self::White => Look::of(
@@ -75,7 +81,7 @@ impl Theme {
                     0xffffff, 0xf7f7f8, 0xffffff, 0xefeff1, 0xe4e4e7, 0xe6e6e9, 0x111113, 0x62626a, 0xd9d9de,
                 ],
                 [0x1f4fe6, 0xffffff, 0x08713f, 0xbe2b2b],
-                [0xc4d8ff, 0x5b8cff],
+                [0xc4d8ff, 0x5b8cff, 0x1f4fe6],
                 [0x0000_000f, 0x0000_001f],
             ),
             Self::Silver => Look::of(
@@ -83,7 +89,7 @@ impl Theme {
                     0xfafafb, 0xe9eaed, 0xffffff, 0xecedf0, 0xdee0e4, 0xdddfe3, 0x0f1013, 0x585a63, 0xd0d2d8,
                 ],
                 [0x1f4fe6, 0xffffff, 0x076b3b, 0xb52828],
-                [0xafc6f7, 0x3f70f2],
+                [0xafc6f7, 0x3f70f2, 0x0b2a94],
                 [0x0c0e_1412, 0x0c0e_1424],
             ),
         }
@@ -100,9 +106,10 @@ impl Theme {
 }
 
 impl Look {
-    fn of(surfaces: [u32; 9], marks: [u32; 4], light: [u32; 2], shade: [u32; 2]) -> Self {
+    fn of(surfaces: [u32; 9], marks: [u32; 4], light: [u32; 3], shade: [u32; 2]) -> Self {
         let [bg, side, up, fill, fill2, hair, ink, mut_, off] = surfaces.map(Color::srgb);
         let [acc, on_acc, add, del] = marks.map(Color::srgb);
+        let dark = surfaces[0] < 0x80_0000;
         Self {
             bg,
             side,
@@ -117,7 +124,11 @@ impl Look {
             on_acc,
             add,
             del,
+            // A slider lies on a filled track. Where the surfaces are dark, only the lightest grey stands out on it.
+            thumb: if dark { off } else { up },
+            dark,
             light: [surfaces[0], light[0], light[1]],
+            glow: [surfaces[2], light[0], light[1], light[2]],
             shade: shade.map(Color::srgba),
         }
     }
@@ -211,6 +222,8 @@ pub const NUMBER: TextStyle = TextStyle {
 pub const ANSWER: TextStyle = sans(14.0, 400.0, 22.0);
 /// What you type.
 pub const TYPED: TextStyle = sans(16.0, 400.0, 24.0);
+/// A question, and the heading of an answer.
+pub const TITLE: TextStyle = sans(16.0, 500.0, 24.0);
 /// Code.
 pub const CODE: Family = Family::Mono;
 

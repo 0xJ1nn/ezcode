@@ -16,6 +16,7 @@ grep-searcher = "=0.1.18"
 ignore = "=0.4.35"
 portable-pty = "=0.9.0"
 ratatui = "=0.30.2"
+rmcp = { version = "=3.17.0", default-features = false, features = ["client", "transport-child-process", "transport-streamable-http-client-reqwest"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "stream"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "51fd90cb4d27dcfc0317040b0ed0053e9c358b75", default-features = false }
 rustix = { version = "=1.1.7", features = ["process"] }

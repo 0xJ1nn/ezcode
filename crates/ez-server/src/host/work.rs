@@ -12,12 +12,13 @@ use tokio_util::sync::CancellationToken;
 use crate::host::WindowId;
 use crate::host::catalog::{SharedCatalog, lock};
 use crate::host::live::Live;
+use crate::mcp::McpServers;
 use crate::provider_key::find_key_with;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
 
-/// How long the keychain may take before the user is told that a turn waits for it.
-const KEYCHAIN_WAIT: Duration = Duration::from_secs(2);
+/// How long the keychain or an MCP server may take before the user is told that a turn waits for it.
+const QUIET_WAIT: Duration = Duration::from_secs(2);
 
 /// What keeps a session busy.
 pub(super) enum Work {
@@ -31,6 +32,7 @@ pub(super) struct Means<'a> {
     pub(super) configured: &'a Configured,
     pub(super) catalog: &'a SharedCatalog,
     pub(super) tools: &'a BuiltinTools,
+    pub(super) mcp: &'a McpServers,
     pub(super) env: &'a Environment,
     pub(super) live: &'a Live,
 }
@@ -42,7 +44,7 @@ async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
         .provider(provider)
         .and_then(|entry| entry.key_env.clone());
     let mut finding = Box::pin(find_key_with(provider, means.configured, listed.as_deref(), means.env));
-    if let Ok(key) = tokio::time::timeout(KEYCHAIN_WAIT, &mut finding).await {
+    if let Ok(key) = tokio::time::timeout(QUIET_WAIT, &mut finding).await {
         return key;
     }
     means.live.send(&UiUpdate::Toast {
@@ -51,6 +53,27 @@ async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
         error: false,
     });
     finding.await
+}
+
+/// The tools of this turn, with those of the MCP servers that are there. What the user has to know of the others
+/// goes into the conversation.
+async fn all_tools(id: &str, means: &Means<'_>) -> BuiltinTools {
+    let mut starting = Box::pin(means.mcp.get_ready());
+    let lines = match tokio::time::timeout(QUIET_WAIT, &mut starting).await {
+        Ok(lines) => lines,
+        Err(_) => {
+            means.live.send(&UiUpdate::Toast {
+                text: "waiting for MCP servers".to_owned(),
+                sub: Some("ez mcp lists them".to_owned()),
+                error: false,
+            });
+            starting.await
+        }
+    };
+    for line in lines {
+        means.live.send(&UiUpdate::Notice(id.to_owned(), line));
+    }
+    means.tools.clone().with_outside(means.mcp.tools())
 }
 
 /// Connects the provider, then does the work. Hands the work back when it could not begin, with the reason
@@ -68,7 +91,11 @@ pub(super) async fn begin(
     let connected = connect(&session.model, means.configured, &lock(means.catalog), means.env, key);
     match connected {
         Ok(provider) => {
-            let result = do_work(session, work, &provider, means.tools, means.live, cancel).await;
+            let tools = tokio::select! {
+                tools = all_tools(&session.id, means) => tools,
+                () = cancel.cancelled() => return Err((work, None)),
+            };
+            let result = do_work(session, work, &provider, &tools, means.live, cancel).await;
             crate::tui_session::record_turn_usage(session);
             Ok(result)
         }

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
 use crate::model_list::ModelList;
@@ -9,6 +10,7 @@ use crate::question::PendingApproval;
 use crate::rewind::RewindPoint;
 use crate::saved_session::SavedSession;
 use crate::settings::PermissionMode;
+use crate::start::Doing;
 
 /// Where a session stands, beyond what its events say.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,8 +81,15 @@ pub enum UiUpdate {
     },
     /// The saved sessions, the last used first.
     Sessions(Vec<SavedSession>),
+    /// What the sessions the server holds are doing: all of them, each time one changes.
+    Doing(Vec<Doing>),
+    /// The settings, for a window that does not read the files itself.
+    Settings(Box<Config>),
     /// The models and providers there are.
     Models(ModelList),
+    /// The providers that can be used, for a window that does not look for keys itself: those with a key, those
+    /// with a server that answers, and the one in the settings.
+    Usable(Vec<String>),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

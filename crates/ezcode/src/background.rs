@@ -47,7 +47,8 @@ static SPECS: LazyLock<[ShaderSpec; 7]> = LazyLock::new(|| {
     TEXTURES.map(|texture| {
         let number = texture.grain().number;
         ShaderSpec::new(format!(
-            "const TEXTURE: i32 = {number};\n{}",
+            "const TEXTURE: i32 = {number};\n{}\n{}",
+            include_str!("light.wgsl"),
             include_str!("background.wgsl")
         ))
     })
@@ -129,9 +130,9 @@ impl Background {
         tx.wake_at(self.seen + every);
     }
 
-    /// The shader of the sheet, with what it keeps clear of.
+    /// The shader of the sheet, with what it keeps clear of and how much of the light there is.
     #[must_use]
-    pub fn shader(&self, look: &Look, clear: Clear) -> Option<ElementShader> {
+    pub fn shader(&self, look: &Look, clear: Clear, strength: f32) -> Option<ElementShader> {
         let grain = self.texture?.grain();
         let spec = SPECS.get(usize::from(grain.number) - 1)?;
         let mut shader = ElementShader::new(spec)
@@ -139,7 +140,7 @@ impl Background {
             .live_f32(&self.clock)
             .live_f32(&self.energy)
             .live_f32(&self.since_ring)
-            .uniform_f32(0.28)
+            .uniform_f32(strength)
             .uniform_vec4(clear.text)
             .uniform_vec4(clear.prompt)
             .uniform_vec4([20.0, grain.edge, grain.square, 0.0]);

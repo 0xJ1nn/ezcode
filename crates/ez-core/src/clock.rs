@@ -1,14 +1,4 @@
-//! Timestamps and session identifiers.
-
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static OPENED: AtomicU64 = AtomicU64::new(0);
-
-/// A session id no other session has: the second, the process and a count, since one process opens several.
-pub fn new_session_id() -> String {
-    let count = OPENED.fetch_add(1, Ordering::Relaxed);
-    format!("s-{}-{}-{count}", unix_secs(), std::process::id())
-}
+//! Timestamps.
 
 /// Current Unix timestamp in seconds.
 pub fn unix_secs() -> u64 {

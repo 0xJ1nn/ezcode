@@ -37,6 +37,19 @@ pub enum CliAction {
     Schema,
     /// See to the background server.
     Server(ServerAction),
+    /// See to the MCP servers of this folder.
+    Mcp(McpAction),
+}
+
+/// What to do about MCP servers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpAction {
+    /// Print them all.
+    List,
+    /// Show one and take the user's yes to it.
+    Allow(String),
+    /// Take that yes back.
+    Forget(String),
 }
 
 /// What to do about the background server.

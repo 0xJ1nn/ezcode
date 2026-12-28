@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use ez_protocol::{Config, Event, PermissionMode, SessionAction, UiAction, UiUpdate};
+use ez_protocol::{Config, Event, PermissionMode, SessionAction, UiAction, UiUpdate, WIRE};
 use serde_json::{Value, json};
 
 pub use model::Model;
@@ -193,12 +193,25 @@ impl Home {
 
     /// Opens a window as this version of ez does.
     pub fn window(&self) -> Fallible<Window> {
-        self.window_of(9, 0)
+        self.window_of(WIRE, 0)
     }
 
     /// Opens a window that was started with this config.
     pub fn window_with(&self, config: &Config) -> Fallible<Window> {
-        self.open(9, 0, config)
+        self.open(WIRE, 0, config)
+    }
+
+    /// Opens a window that has no engine in it: the server reads the config files for it.
+    pub fn window_without_files(&self) -> Fallible<Window> {
+        let nothing = Config::default();
+        self.start_with(
+            WIRE,
+            0,
+            &json!({
+                "cfg": nothing, "saved": nothing, "cwd": self.work(), "env": self.variables(), "opens_left": true,
+                "reads_files": true,
+            }),
+        )
     }
 
     /// Opens a window of an ez that speaks `wire` and was written at `stamp`.
@@ -212,12 +225,16 @@ impl Home {
         let start = json!({
             "cfg": config, "saved": config, "cwd": self.work(), "env": variables, "opens_left": true,
         });
+        self.start_with(wire, stamp, &start)
+    }
+
+    fn start_with(&self, wire: u32, stamp: u64, start: &Value) -> Fallible<Window> {
         let mut stream = self.connect()?;
         let hello = json!({ "wire": wire, "program": "/new/ez", "stamp": stamp, "wants": "window" });
         writeln!(stream, "{hello}\n{start}")?;
         let mut lines = BufReader::new(stream.try_clone()?).lines();
         let welcome: Value = serde_json::from_str(&lines.next().ok_or("no welcome")??)?;
-        assert_eq!(welcome["wire"], 9);
+        assert_eq!(welcome["wire"], WIRE);
         let (sender, news) = channel();
         std::thread::spawn(move || {
             for line in lines.map_while(Result::ok) {

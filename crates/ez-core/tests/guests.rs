@@ -222,6 +222,12 @@ async fn overflow_writes_full_ordered_answer_and_skips_check() {
     assert!(!checked.load(Ordering::SeqCst));
     let files = overflow_files(dir.path());
     assert_eq!(files.len(), 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&files[0]).map(|file| file.permissions().mode() & 0o777);
+        assert_eq!(mode.ok(), Some(0o600), "only the user can read it");
+    }
     assert_eq!(fs::read(&files[0]).ok(), Some(b"abcdefghi".to_vec()));
     assert_eq!(
         outcome,

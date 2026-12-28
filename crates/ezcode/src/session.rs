@@ -1,5 +1,7 @@
 //! What the window shows of a session, as plain data: its line in the list, and its conversation.
 
+use ez_protocol::{Effort, PermissionMode};
+
 /// Where a session stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
@@ -36,8 +38,10 @@ pub struct Row {
     pub id: String,
     /// What it is about.
     pub title: String,
-    /// The project, or what it waits for.
-    pub below: String,
+    /// The project it works in.
+    pub project: String,
+    /// What it waits for, while it does.
+    pub waits: Option<String>,
     /// How long ago something happened.
     pub ago: String,
     /// Where it stands.
@@ -61,7 +65,28 @@ pub enum Block {
     /// A paragraph.
     Text(Vec<Run>),
     /// A list.
-    List(Vec<Vec<Run>>),
+    List(Vec<Point>),
+    /// A heading.
+    Heading(Vec<Run>),
+    /// Something quoted.
+    Quote(Vec<Run>),
+    /// Lines of code.
+    Code(String),
+    /// Rows of cells, the first of them the head.
+    Table(Vec<Vec<Vec<Run>>>),
+    /// A line across.
+    Rule,
+}
+
+/// One entry of a list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Point {
+    /// How deep it lies, from zero.
+    pub depth: usize,
+    /// Its number or its box. Without one it has a dot.
+    pub marker: Option<String>,
+    /// What it says.
+    pub words: Vec<Run>,
 }
 
 /// Who did a step.
@@ -77,6 +102,25 @@ pub enum Role {
     Reviewer,
 }
 
+/// What a step is, for the sign in front of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Work of a crew member.
+    Crew(Role),
+    /// It looked at something in the project.
+    Look,
+    /// It changed a file.
+    Change,
+    /// It ran a command.
+    Command,
+    /// It went to the web.
+    Web,
+    /// It wrote down what is to be done.
+    Plan,
+    /// It used something else.
+    Other,
+}
+
 /// What a step came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -86,15 +130,20 @@ pub enum Outcome {
     Lines(u32, u32),
     /// What went wrong, in a word or two.
     Failed(String),
-    /// It goes on.
-    Running,
+    /// It goes on, since this moment of the window's clock when that is known.
+    Running(Option<Seconds>),
 }
+
+/// A moment of the window's clock, in whole seconds.
+pub type Seconds = i64;
 
 /// Something the session did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
-    /// Who did it.
-    pub role: Role,
+    /// What kind of step it is.
+    pub kind: Kind,
+    /// The call it stands for, when it is one.
+    pub call: String,
     /// What it was.
     pub what: String,
     /// More about it.
@@ -125,13 +174,17 @@ pub enum Part {
         words: String,
         /// What became of it, while that is worth saying.
         note: Option<&'static str>,
+        /// The id of the message, once it has one.
+        id: String,
     },
     /// What ez wrote.
     Answer(Vec<Block>),
     /// What was done, under one line that opens and closes.
     Steps {
-        /// The line.
-        head: String,
+        /// How long it took, once it is over and that is known.
+        took: Option<String>,
+        /// Since when it goes on.
+        since: Option<Seconds>,
         /// The steps.
         steps: Vec<Step>,
         /// Whether they show.
@@ -139,28 +192,65 @@ pub enum Part {
     },
     /// The files that changed.
     Files(Vec<Changed>),
+    /// A line about the session itself.
+    Note(String),
+    /// Something went wrong.
+    Trouble {
+        /// What.
+        words: String,
+        /// Whether it can be tried again.
+        again: bool,
+    },
 }
 
-/// The settings a message is sent with, as the prompt box names them.
+/// A question that waits for an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ask {
+    /// Its number, to answer it by.
+    pub number: u64,
+    /// What it asks.
+    pub title: String,
+    /// More about it.
+    pub detail: String,
+    /// Whether the same may be allowed until the message is done. It may not after reading from the web.
+    pub always: bool,
+}
+
+/// The settings a message is sent with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choices {
     /// What the session may do.
-    pub mode: String,
-    /// Who works on it.
-    pub crew: String,
-    /// The model.
+    pub mode: PermissionMode,
+    /// Who works on it, once there is a crew to choose.
+    pub crew: Option<String>,
+    /// The name of the model. Empty until one is chosen.
     pub model: String,
     /// Who serves the model.
     pub provider: String,
-    /// The name of the effort.
-    pub effort: String,
-    /// Which of the model's levels that is, from one, and how many it has.
-    pub level: (u8, u8),
+    /// How hard the model is asked to think.
+    pub effort: Effort,
+    /// The levels the model has, from the least to the most.
+    pub levels: Vec<Effort>,
 }
 
 impl Choices {
+    /// The level the model thinks at: what was asked for, or the next one up it knows, or its highest.
+    #[must_use]
+    pub fn level(&self) -> Option<Effort> {
+        let near = self.levels.iter().find(|level| **level >= self.effort);
+        near.or(self.levels.last()).copied()
+    }
+
+    /// The place of that level among them, from zero.
+    #[must_use]
+    pub fn place(&self) -> usize {
+        let level = self.level();
+        self.levels.iter().position(|one| Some(*one) == level).unwrap_or(0)
+    }
+
     /// Whether the effort is the model's highest.
-    pub(crate) fn at_the_top(&self) -> bool {
-        self.level.0 == self.level.1
+    #[must_use]
+    pub fn at_the_top(&self) -> bool {
+        !self.levels.is_empty() && self.place() + 1 == self.levels.len()
     }
 }

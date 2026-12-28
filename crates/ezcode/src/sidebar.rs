@@ -1,15 +1,16 @@
 //! The left side: where you can go, and every session by where it stands.
 
-use rune::{Current, El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{Current, El, HasPopup, Icon, ScrollSpec, Tx, col, el, icon, row, text};
 
 use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_MEDIUM, SMALL_NUMBER, head, lies};
+use crate::menu::Menu;
 use crate::parts::{ICON, body, icon_button};
 use crate::session::{Row, STANDINGS, Standing};
 use crate::window::Window;
 use crate::{dots, icons};
 
-const PLACES: [(&Icon, &str, &str); 6] = [
-    (&icons::PLUS, "New session", "\u{2318}N"),
+/// The places nothing stands behind yet.
+const PLACES: [(&Icon, &str, &str); 5] = [
     (&icons::FIND, "Search", "\u{2318}K"),
     (&icons::CREW, "Crew", ""),
     (&icons::BOLT, "Skills", ""),
@@ -29,11 +30,17 @@ pub fn side(window: &Window, look: &Look) -> El {
         .center_y()
         .justify_end()
         .child(hide);
-    let places = PLACES
-        .iter()
-        .fold(col().px(8.0).role("navigation").label("Main"), |all, place| {
-            all.child(go(place, look))
-        });
+    let keys = if cfg!(target_os = "macos") {
+        "\u{2318}N"
+    } else {
+        "Ctrl N"
+    };
+    let new = go(&(&icons::PLUS, "New session", keys), window.shown.is_none(), look)
+        .on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
+    let places = col().px(8.0).role("navigation").label("Main").child(new);
+    let places = PLACES.iter().filter(|_| window.whole).fold(places, |all, place| {
+        all.child(go(place, false, look).on_press(crate::parts::later))
+    });
     col()
         .key("side")
         .role("complementary")
@@ -43,7 +50,7 @@ pub fn side(window: &Window, look: &Look) -> El {
         .child(bar)
         .child(wordmark(look))
         .child(places)
-        .child(heading(look))
+        .child(heading(window, look))
         .child(list(window, look))
         .child(you(window, look))
 }
@@ -64,7 +71,7 @@ fn wordmark(look: &Look) -> El {
         .child(el().child(code).child(ez))
 }
 
-fn go((what, name, keys): &(&'static Icon, &'static str, &'static str), look: &Look) -> El {
+fn go((what, name, keys): &(&'static Icon, &'static str, &'static str), here: bool, look: &Look) -> El {
     let words = body(*name, look.ink).grow(1.0);
     let line = row()
         .key(format!("go-{name}"))
@@ -77,9 +84,13 @@ fn go((what, name, keys): &(&'static Icon, &'static str, &'static str), look: &L
         .center_y()
         .radius(8.0)
         .hover_fill(look.fill)
-        .child(icon(*what, ICON).color(look.mut_))
-        .child(words)
-        .on_press(crate::parts::later);
+        .child(icon(*what, ICON).color(if here { look.ink } else { look.mut_ }))
+        .child(words);
+    let line = if here {
+        line.fill(look.fill2).current(Current::Page)
+    } else {
+        line
+    };
     if keys.is_empty() {
         line
     } else {
@@ -87,11 +98,14 @@ fn go((what, name, keys): &(&'static Icon, &'static str, &'static str), look: &L
     }
 }
 
-fn heading(look: &Look) -> El {
+fn heading(window: &Window, look: &Look) -> El {
+    let shown = window.only.clone().unwrap_or_else(|| "All projects".to_owned());
     let which = row()
         .key("projects")
         .role("button")
-        .label("All projects")
+        .label(format!("Shown: {shown}"))
+        .has_popup(HasPopup::Menu)
+        .expanded(window.menu == Some(Menu::Only))
         .focusable(true)
         .h(24.0)
         .px(8.0)
@@ -99,9 +113,9 @@ fn heading(look: &Look) -> El {
         .center_y()
         .radius(8.0)
         .hover_fill(look.fill)
-        .child(body("All projects", look.mut_))
+        .child(body(shown, look.mut_))
         .child(icon(&icons::DOWN, 12.0).color(look.mut_))
-        .on_press(crate::parts::later);
+        .on_press(|window: &mut Window| window.open_menu(Menu::Only));
     let name = text("Sessions").font(MEDIUM).color(look.ink).role("heading").grow(1.0);
     row()
         .h(32.0)
@@ -117,7 +131,9 @@ fn list(window: &Window, look: &Look) -> El {
     let mut all = col().w_full().px(8.0).pb(8.0);
     let mut first = true;
     for standing in STANDINGS {
-        let mut rows = window.sessions.iter().filter(|row| row.standing == standing).peekable();
+        let is_listed = |row: &&Row| window.only.as_ref().is_none_or(|only| row.project == *only);
+        let rows = window.sessions.iter().filter(is_listed);
+        let mut rows = rows.filter(|row| row.standing == standing).peekable();
         if rows.peek().is_none() {
             continue;
         }
@@ -143,7 +159,8 @@ fn session(line: &Row, window: &Window, look: &Look) -> El {
         .truncate()
         .grow(1.0);
     let waits = line.standing == Standing::NeedsYou;
-    let below = text(line.below.clone())
+    let said = line.waits.as_ref().unwrap_or(&line.project);
+    let below = text(said.clone())
         .font(SMALL)
         .color(if waits { look.ink } else { look.mut_ })
         .truncate()
@@ -153,7 +170,7 @@ fn session(line: &Row, window: &Window, look: &Look) -> El {
     let all = col()
         .key(format!("session-{}", line.id))
         .role("button")
-        .label(format!("{}, {}, {}", line.title, line.below, line.standing.name()))
+        .label(format!("{}, {said}, {}", line.title, line.standing.name()))
         .focusable(true)
         .w_full()
         .px(8.0)
@@ -167,7 +184,7 @@ fn session(line: &Row, window: &Window, look: &Look) -> El {
                 .child(mark(line.standing, window.tick, look)),
         )
         .child(row().gap(8.0).child(below).child(ago))
-        .on_press(move |window: &mut Window| window.show(&id));
+        .on_press(move |window: &mut Window, tx: &mut Tx| window.show(&id, tx));
     if shown {
         return all
             .current(Current::Page)
@@ -197,15 +214,18 @@ fn you(window: &Window, look: &Look) -> El {
         .collect::<String>();
     let round = row().size(24.0, 24.0).center().radius(12.0).fill(look.fill2);
     let round = round.child(text(first).font(SMALL_MEDIUM).color(look.ink));
-    let gear = icon_button("appearance", &icons::GEAR, "Appearance", look.mut_, look).on_press(crate::parts::later);
     let name = body(window.name.clone(), look.ink).truncate().grow(1.0);
-    row()
+    let line = row()
         .h(48.0)
         .pl(16.0)
         .pr(12.0)
         .gap(8.0)
         .center_y()
         .child(round)
-        .child(name)
-        .child(gear)
+        .child(name);
+    if !window.whole {
+        return line;
+    }
+    let gear = icon_button("appearance", &icons::GEAR, "Appearance", look.mut_, look);
+    line.child(gear.on_press(crate::parts::later))
 }

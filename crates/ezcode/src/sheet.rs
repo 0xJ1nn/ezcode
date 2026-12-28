@@ -6,22 +6,28 @@ use crate::background::Clear;
 use crate::look::{Look, MEDIUM, NUMBER, Theme, lies, ring};
 use crate::parts::{button, icon_button};
 use crate::session::Standing;
+use crate::times::running;
 use crate::window::Window;
-use crate::{conversation, dots, icons, prompt, sidebar};
+use crate::{conversation, dots, home, icons, prompt, sidebar};
 
 /// The whole sheet.
 pub fn sheet(window: &Window, cx: &mut Cx<Window>, look: &Look) -> El {
     let clear = keeps_clear(cx);
     let light = el().absolute(0.0, 0.0).w_full().h_full().fill(look.bg);
-    let light = match window.background.shader(look, clear) {
+    let home = window.shown.is_none();
+    let strength = if home { 0.34 } else { 0.28 };
+    let light = match window.background.shader(look, clear, strength) {
         Some(shader) => light.shader(shader),
         None => light,
     };
-    let above = col()
-        .w_full()
-        .h_full()
-        .child(bar(window, cx, look))
-        .child(conversation::flow(window, look));
+    let above = col().w_full().h_full().child(bar(window, cx, look));
+    let above = if home {
+        above.child(home::home(window, look))
+    } else {
+        above
+            .child(conversation::flow(window, look))
+            .child(prompt::dock(window, look))
+    };
     col()
         .key("sheet")
         .role("main")
@@ -39,7 +45,7 @@ pub fn sheet(window: &Window, cx: &mut Cx<Window>, look: &Look) -> El {
                 .clip_rounded(16.0)
                 .child(light),
         )
-        .child(above.child(prompt::dock(window, look)))
+        .child(above)
 }
 
 /// Where the text and the prompt box lie, for the light to keep clear of.
@@ -55,9 +61,9 @@ fn keeps_clear(cx: &Cx<Window>) -> Clear {
         cx.layout(key)
             .map(|[x, y, w, h]| [x - left, y - top, x - left + w, y - top + h])
     };
-    let text = inside("talk").map_or(NOWHERE, |[x, _, right, below]| {
-        [x - 8.0, -999.0, right + 8.0, below + 12.0]
-    });
+    let talk = inside("talk").map(|[x, _, right, below]| [x - 8.0, -999.0, right + 8.0, below + 12.0]);
+    let hello = || inside("hello").map(|[x, y, right, below]| [x - 8.0, y - 8.0, right + 8.0, below + 12.0]);
+    let text = talk.or_else(hello).unwrap_or(NOWHERE);
     Clear {
         text,
         prompt: inside("prompt-box").unwrap_or(NOWHERE),
@@ -73,20 +79,31 @@ fn bar(window: &Window, cx: &Cx<Window>, look: &Look) -> El {
             .on_press(|window: &mut Window| window.side = true);
         left.child(el().w(cx.titlebar_inset())).child(show)
     };
-    let commit = button("commit", "Commit", look).child(icon(&icons::DOWN, 12.0).color(look.mut_));
-    let panel = icon_button("panel", &icons::SIDE_RIGHT, "Show side panel", look.mut_, look);
     let right = row().grow(1.0).gap(8.0).center_y().justify_end();
-    let right = right
-        .child(commit.on_press(crate::parts::later))
-        .child(panel.on_press(crate::parts::later));
-    row()
+    let bar = row()
         .window_drag()
         .h(56.0)
         .px(12.0)
         .center_y()
         .child(left)
-        .child(island(window))
-        .child(right)
+        .child(if window.shown.is_none() {
+            text("New session").font(MEDIUM).color(look.ink)
+        } else {
+            island(window)
+        });
+    if !window.whole {
+        return bar.child(right);
+    }
+    let commit = button("commit", "Commit", look).child(icon(&icons::DOWN, 12.0).color(look.mut_));
+    let panel = icon_button("panel", &icons::SIDE_RIGHT, "Show side panel", look.mut_, look);
+    // At the start there is nothing to commit.
+    let right = if window.shown.is_none() {
+        right
+    } else {
+        right.child(commit.on_press(crate::parts::later))
+    };
+    let right = right.child(panel.on_press(crate::parts::later));
+    bar.child(right)
 }
 
 /// Says which session this is, and that it is alive.
@@ -103,7 +120,10 @@ fn island(window: &Window) -> El {
         sidebar::mark(session.standing, window.tick, &look)
     };
     let said = if works {
-        window.working_for.clone()
+        window
+            .tale
+            .since
+            .map_or_else(String::new, |since| running(window.seconds - since))
     } else {
         session.standing.name().to_owned()
     };
