@@ -1,9 +1,11 @@
 //! What you do in the window, passed on to the server.
 
 use ez_protocol::{
-    ApprovalReply, Effort, ErrorCause, PermissionMode, SavedSession, SessionAction, Setting, UiAction, WhileWorking,
-    new_session_id,
+    ApprovalReply, Effort, ErrorCause, PermissionMode, Plan, SavedSession, SessionAction, Setting, UiAction,
+    WhileWorking, new_session_id,
 };
+
+use rune::Tx;
 
 use crate::live::{clock, typed};
 use crate::offers::Offer;
@@ -115,6 +117,49 @@ impl Window {
     pub(crate) fn try_now(&mut self) {
         self.tale.again = None;
         self.tell_shown(SessionAction::TryNow);
+    }
+
+    /// Has the open plan built in a mode, which the session is in from then on.
+    pub(crate) fn build_plan(&mut self, mode: PermissionMode, tx: &mut Tx) {
+        let Some(id) = self.tale.open_plan().map(|open| open.id.clone()) else {
+            return;
+        };
+        if self.works() {
+            return self.say("Still working. Wait for it, or stop it with esc.".to_owned(), true, tx);
+        }
+        self.set_mode(mode);
+        self.tell_shown(SessionAction::BuildPlan(id));
+    }
+
+    /// Puts the open plan away, or first the changes to it. Says whether there was one.
+    pub(crate) fn leave_plan(&mut self) -> bool {
+        if self.tale.edit.take().is_some() {
+            return true;
+        }
+        let id = self.tale.open_plan().map(|open| open.id.clone());
+        let found = id.is_some();
+        if let Some(id) = id {
+            self.tell_shown(SessionAction::PutPlanAway(id));
+        }
+        found
+    }
+
+    /// Opens a plan again that was put away.
+    pub(crate) fn show_plan(&self, id: &str) {
+        self.tell_shown(SessionAction::ShowPlan(id.to_owned()));
+    }
+
+    /// Keeps the changes to the open plan.
+    pub(crate) fn save_plan(&mut self) {
+        let Some(edit) = self.tale.edit.take() else { return };
+        let Some(open) = self.tale.open_plan() else { return };
+        let plan = Plan {
+            steps: edit.steps(),
+            ..open.plan.clone()
+        };
+        if plan != open.plan {
+            self.tell_shown(SessionAction::EditPlan(edit.id, plan));
+        }
     }
 
     pub(crate) fn tell_mode(&mut self, mode: PermissionMode) {

@@ -1,7 +1,9 @@
 //! What a session says about itself beside the conversation: its list of things to do, and how much its model holds.
 
 use ez_client::reading::{TodoItem, read_todo};
-use ez_protocol::Event;
+use ez_protocol::{Event, PlanState};
+
+use crate::tale::plan_mode::to_do;
 
 /// How many bytes of a summary make a token, about.
 const BYTES_A_TOKEN: u64 = 4;
@@ -15,6 +17,8 @@ pub struct Facts {
     pub held: u64,
     /// Each message you sent, with what was held and what was to be done before it.
     before: Vec<(String, u64, Vec<TodoItem>)>,
+    /// The message that has a plan built, and the steps of the plan.
+    taken: Option<(String, Vec<TodoItem>)>,
 }
 
 impl Facts {
@@ -23,6 +27,9 @@ impl Facts {
         match event {
             Event::MessageUser { message_id, .. } => {
                 self.before.push((message_id.clone(), self.held, self.todo.clone()));
+                if let Some((_, steps)) = self.taken.take_if(|(id, _)| id == message_id) {
+                    self.todo = steps;
+                }
             }
             Event::MessageDone { usage, .. } => {
                 self.held = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
@@ -32,6 +39,11 @@ impl Facts {
                     self.todo = todo;
                 }
             }
+            Event::PlanChanged {
+                plan,
+                state: PlanState::Accepted { message_id, .. },
+                ..
+            } => self.taken = Some((message_id.clone(), to_do(plan))),
             Event::SessionCompacted { summary, .. } => {
                 self.held = (summary.len() as u64).div_ceil(BYTES_A_TOKEN);
             }

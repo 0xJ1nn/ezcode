@@ -132,6 +132,7 @@ impl Runner {
             SessionAction::Retry => self.work(Work::Again { from: window }, actions).await,
             SessionAction::Compact => self.work(Work::Compact { from: window }, actions).await,
             SessionAction::BuildPlan(id) => self.work(Work::BuildPlan { id, from: window }, actions).await,
+            SessionAction::EditPlan(id, plan) => self.session.edit_plan(&id, plan),
             SessionAction::PutPlanAway(id) => self.session.put_plan_away(&id),
             SessionAction::ShowPlan(id) => self.session.show_plan(&id),
             SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),

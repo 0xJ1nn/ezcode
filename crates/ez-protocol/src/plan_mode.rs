@@ -19,6 +19,15 @@ pub struct Plan {
     pub check: String,
 }
 
+impl Plan {
+    /// Whether it has at least one step, and every text says something.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        let mut texts = self.steps.iter().map(|step| &step.text).chain([&self.say, &self.check]);
+        !self.steps.is_empty() && texts.all(|text| !text.trim().is_empty())
+    }
+}
+
 /// One step of a plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

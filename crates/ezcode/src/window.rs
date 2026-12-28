@@ -162,6 +162,7 @@ impl Window {
             _ if self.shown.is_none() => "Describe what you want to build\u{2026}",
             Some(Standing::Working) => "Add something, or change direction\u{2026}",
             Some(Standing::NeedsYou) => "Answer above, or say what to do instead\u{2026}",
+            _ if self.tale.open_plan().is_some() => "Write what to change in the plan\u{2026}",
             Some(Standing::Ready | Standing::Done) | None => "Ask for the next thing\u{2026}",
         }
     }
@@ -308,13 +309,16 @@ impl Window {
         true
     }
 
-    /// Stops the work when the key is Escape. True when it did.
-    pub(crate) fn stop_on(&self, key: &KeyEvent) -> bool {
-        let stops = key.key == rune::Key::Escape && self.menu.is_none() && self.works();
-        if stops {
-            self.stop();
+    /// Stops the work when the key is Escape, or puts the open plan away. True when there was something to leave.
+    pub(crate) fn stop_on(&mut self, key: &KeyEvent) -> bool {
+        if key.key != rune::Key::Escape || self.menu.is_some() {
+            return false;
         }
-        stops
+        if !self.works() {
+            return self.leave_plan();
+        }
+        self.stop();
+        true
     }
 
     /// Whether the part at this place was sent just now.

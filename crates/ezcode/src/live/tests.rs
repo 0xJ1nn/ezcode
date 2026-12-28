@@ -21,6 +21,7 @@ use crate::window::Window;
 
 mod connect;
 mod panel;
+mod plan_mode;
 
 type Fallible = Result<(), Box<dyn std::error::Error>>;
 

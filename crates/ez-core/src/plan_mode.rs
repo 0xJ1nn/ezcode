@@ -32,6 +32,8 @@ pub(crate) struct Plans {
     all: Vec<Written>,
     /// The mode the conversation tells the model of. Only the running session has these words, not its log.
     told: bool,
+    /// Whether the user changed the open plan and the model has not heard of it.
+    edited: bool,
     /// The plan this step wrote, as text. It ends the turn.
     pub(crate) written: Option<String>,
 }
@@ -41,13 +43,20 @@ struct Written {
     id: String,
     plan: Plan,
     state: PlanState,
+    /// Whether the user changed the plan since the model wrote it.
+    edited: bool,
 }
 
 impl Plans {
     /// The plans a session's events describe.
     pub(crate) fn from_events(events: &[Event]) -> Self {
+        let all = written(events);
+        let edited = all
+            .last()
+            .is_some_and(|last| last.edited && last.state == PlanState::Open);
         Self {
-            all: written(events),
+            all,
+            edited,
             ..Self::default()
         }
     }
@@ -60,11 +69,14 @@ fn written(events: &[Event]) -> Vec<Written> {
             plan_id, plan, state, ..
         } = event
         {
+            let was = all.iter().find(|known| known.id == *plan_id);
+            let edited = was.is_some_and(|known| known.edited || (known.plan != *plan && *state == PlanState::Open));
             all.retain(|known| known.id != *plan_id);
             all.push(Written {
                 id: plan_id.clone(),
                 plan: plan.clone(),
                 state: state.clone(),
+                edited,
             });
         }
         if let Event::SessionRewound { message_id: first, .. } = event {
@@ -109,12 +121,25 @@ pub(crate) fn without_note(text: &str) -> String {
 }
 
 impl Session {
-    /// Tells the model when Plan mode began or ended since it last heard of it.
+    /// Tells the model when Plan mode began or ended since it last heard of it, and what the user changed in its plan.
     pub(crate) fn tell_mode(&mut self) {
         let planning = self.controls.rules().mode == PermissionMode::Plan;
         if planning != self.plans.told {
             self.plans.told = planning;
             add_to_last(&mut self.messages, if planning { ENTERED } else { LEFT });
+        }
+        self.tell_edit();
+    }
+
+    /// Tells the model what the open plan says since the user changed it.
+    fn tell_edit(&mut self) {
+        if !self.plans.edited {
+            return;
+        }
+        if let Some(open) = self.find_plan(|known| known.state == PlanState::Open) {
+            self.plans.edited = false;
+            let note = format!("\n\nFrom ez: the user changed the plan. It says now:\n\n{}", open.plan);
+            add_to_last(&mut self.messages, &note);
         }
     }
 
@@ -129,6 +154,7 @@ impl Session {
     pub(crate) fn write_plan(&mut self, call: ToolCall) {
         if let Ok(plan) = serde_json::from_value::<Plan>(call.input) {
             self.put_open_plan_away();
+            self.plans.edited = false;
             self.plans.written = Some(plan.to_string());
             self.change_plan(call.call_id, plan, PlanState::Open);
         }
@@ -141,6 +167,7 @@ impl Session {
             id: plan_id.clone(),
             plan: plan.clone(),
             state: state.clone(),
+            edited: self.plans.edited,
         });
         self.emit(Event::PlanChanged {
             session_id: self.id.clone(),
@@ -167,13 +194,19 @@ impl Session {
         }
     }
 
+    /// Changes what an open plan says. One without a step or with an empty text is not taken, as from the model.
+    pub fn edit_plan(&mut self, id: &str, plan: Plan) {
+        let known = self.find_plan(|known| known.id == id && known.state == PlanState::Open);
+        if known.is_some_and(|known| known.plan != plan) && plan.is_whole() {
+            self.plans.edited = true;
+            self.change_plan(id.to_owned(), plan, PlanState::Open);
+        }
+    }
+
     /// Puts the plan with this id away, when it is open. Nothing of it is done.
     pub fn put_plan_away(&mut self, id: &str) {
-        if self
-            .find_plan(|known| known.id == id && known.state == PlanState::Open)
-            .is_some()
-        {
-            self.put_open_plan_away();
+        if let Some(found) = self.find_plan(|known| known.id == id && known.state == PlanState::Open) {
+            self.change_plan(found.id, found.plan, PlanState::PutAway);
         }
     }
 
@@ -220,13 +253,84 @@ impl Session {
     pub(crate) fn rewind_plans(&mut self) {
         let before = std::mem::replace(&mut self.plans, Plans::from_events(&self.record));
         for now in self.plans.all.clone() {
-            if before
+            let changed = before
                 .all
                 .iter()
-                .any(|known| known.id == now.id && known.state != now.state)
-            {
+                .find(|known| known.id == now.id)
+                .is_some_and(|known| known.state != now.state || known.plan != now.plan);
+            if changed {
                 self.change_plan(now.id, now.plan, now.state);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Plans, written};
+    use ez_protocol::{Event, Plan, PlanState, PlanStep};
+
+    fn plan(say: &str) -> Plan {
+        Plan {
+            say: say.to_owned(),
+            steps: vec![PlanStep {
+                text: "One source of time".to_owned(),
+                file: None,
+            }],
+            check: "cargo test".to_owned(),
+        }
+    }
+
+    fn user(message_id: &str) -> Event {
+        Event::MessageUser {
+            session_id: "s-1".to_owned(),
+            message_id: message_id.to_owned(),
+            text: "go".to_owned(),
+            images: Vec::new(),
+        }
+    }
+
+    fn changed(plan: Plan) -> Event {
+        Event::PlanChanged {
+            session_id: "s-1".to_owned(),
+            plan_id: "c-1".to_owned(),
+            plan,
+            state: PlanState::Open,
+        }
+    }
+
+    fn rewound(message_id: &str) -> Event {
+        Event::SessionRewound {
+            session_id: "s-1".to_owned(),
+            turn: 1,
+            message_id: message_id.to_owned(),
+            restored: Vec::new(),
+            kept: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_edit_thrown_away_by_a_rewind_is_not_told_again() {
+        let first = plan("Why.");
+        let second = plan("Why, changed.");
+        let events = [
+            user("m-1"),
+            changed(first.clone()),
+            user("m-2"),
+            changed(second),
+            rewound("m-2"),
+        ];
+        let plans = Plans::from_events(&events);
+        assert!(!plans.edited);
+        assert_eq!(written(&events).last().map(|known| &known.plan), Some(&first));
+    }
+
+    #[test]
+    fn an_edit_kept_in_the_log_is_told_once() {
+        let first = plan("Why.");
+        let second = plan("Why, changed.");
+        let plans = Plans::from_events(&[user("m-1"), changed(first), changed(second.clone())]);
+        assert!(plans.edited);
+        assert_eq!(written(&[changed(second)]).len(), 1);
     }
 }

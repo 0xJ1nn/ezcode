@@ -4,6 +4,7 @@ use ez_protocol::{
     CodeError, Commits, ErrorCause, Event, FileKind, MemberState, ModelId, PendingApproval, PermissionMode, Standing,
 };
 
+pub mod plan_mode;
 mod steps;
 
 use crate::diff::Diff;
@@ -39,6 +40,12 @@ pub struct Tale {
     pub commits: Option<Commits>,
     /// The files of its project, once those were asked for.
     pub tree: Tree,
+    /// The changes to the open plan, while it is changed.
+    pub edit: Option<plan_mode::Edit>,
+    /// The accepted plan that is built now, or was built last.
+    builds: Option<String>,
+    /// Whether a turn runs, also in a session that is opened again.
+    busy: bool,
     /// The answer that is being written, as it comes.
     writes: Option<String>,
     /// Whether the answer has grown since it was last read.
@@ -73,6 +80,7 @@ impl Tale {
     /// Takes in what happened. Without the time it happened at, as in a saved session, no step says how long it took.
     pub fn apply(&mut self, event: Event, now: Option<Seconds>) {
         self.facts.apply(&event);
+        self.follow_plan();
         self.again = None;
         match event {
             Event::SessionStarted { model, .. } => self.model = Some(model),
@@ -137,7 +145,8 @@ impl Tale {
                 self.mark(Sign::Stop, "Stopped".to_owned());
             }
             Event::SessionRewound { message_id, .. } => {
-                let gone = |part: &Part| matches!(part, Part::You { id, .. } if *id == message_id);
+                let gone =
+                    |part: &Part| matches!(part, Part::You { id, .. } | Part::Building { id, .. } if *id == message_id);
                 if let Some(at) = self.talk.iter().position(gone) {
                     self.talk.truncate(at);
                 }
@@ -156,7 +165,10 @@ impl Tale {
                 self.changed(files.collect());
             }
             Event::CodeErrors { errors, more, .. } => self.errors_in_code(&errors, more),
-            Event::PlanChanged { .. } | Event::ThinkingDelta { .. } | Event::ReplyKept { .. } => {}
+            Event::PlanChanged {
+                plan_id, plan, state, ..
+            } => self.change_plan(plan_id, plan, state),
+            Event::ThinkingDelta { .. } | Event::ReplyKept { .. } => {}
         }
     }
 
@@ -281,7 +293,9 @@ impl Tale {
             self.talk.remove(at);
         }
         self.end_steps(now);
-        self.put(Part::You { words, note: None, id });
+        let said = self.said(id, words);
+        self.put(said);
+        self.busy = true;
         self.since = self.since.or(now);
     }
 
@@ -294,6 +308,7 @@ impl Tale {
     fn rest(&mut self, now: Option<Seconds>) {
         self.close_answer();
         self.end_steps(now);
+        self.busy = false;
         self.since = None;
         self.ask = None;
     }

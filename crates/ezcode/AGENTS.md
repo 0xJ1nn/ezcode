@@ -7,7 +7,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 - `app.rs`: the window itself and how its sheets lie on the desk. `start.rs`: opening it on your sessions.
 - `window.rs`: what one window knows, what you do in it, and its clock.
 - `server.rs`: the way to the server. `shell.rs`: your shell's variables, for a window without a terminal. `live.rs`: what the server has said, with `live/hear.rs` for taking news in and `live/tell.rs` for passing on what you do.
-- `tale.rs`: turns the events of a session into the parts of a conversation, with `tale/steps.rs` for what was done. `session.rs`: those parts, as plain data.
+- `tale.rs`: turns the events of a session into the parts of a conversation, with `tale/steps.rs` for what was done and `tale/plan_mode.rs` for what became of each plan. `plan_card.rs`: the plan in the conversation. `session.rs`: those parts, as plain data.
 - `sidebar.rs`, `sheet.rs`, `home.rs`, `conversation.rs`, `answer.rs`, `steps.rs`, `prompt.rs`, `menu.rs`, `effort.rs`: the parts of the window.
 - `panel.rs`: the side panel, its views and the frame of its cards. `review.rs`: the view in which you read what changed. `diff.rs`: a difference as numbered lines. `files.rs`: the view with the files of the project. `cards.rs`: what the cards say. `pictures.rs`: the pictures on them. `board.rs`: their order and sizes, and the file that keeps them. `widgets.rs`: the sheet in which you choose them, and the note. `facts.rs`: what the cards know that the conversation does not show.
 - `commit.rs`: the Commit button and what it asks the session for.

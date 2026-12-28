@@ -175,6 +175,12 @@ fn band(end: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
+/// The light on a card of this size that a plan stands on.
+pub fn washed(card: El, [wide, high]: [f32; 2], look: &Look) -> El {
+    let light = [(0.0, look.acc.alpha(0.13)), (1.0, look.acc.alpha(0.0))];
+    card.radial_gradient([0.92, 1.12], [wide * 0.75, high * 0.9], light)
+}
+
 /// The light on a card of this size whose subject is running.
 pub fn lit(card: El, [wide, high]: [f32; 2], look: &Look) -> El {
     let light = [(0.0, look.acc.alpha(0.15)), (1.0, look.acc.alpha(0.0))];
