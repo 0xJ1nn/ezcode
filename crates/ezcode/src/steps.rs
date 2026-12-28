@@ -3,6 +3,7 @@
 use rune::{Color, El, Icon, col, el, icon, row, text};
 
 use crate::look::{BODY, Look, MEDIUM, NUMBER, SMALL};
+use crate::panel::View;
 use crate::parts::{ICON, body, button, lines};
 use crate::session::{Changed, Kind, Outcome, Part, Role, Standing, Step};
 use crate::shine::Shine;
@@ -152,12 +153,9 @@ pub fn changed(files: &[Changed], window: &Window, look: &Look) -> El {
         .center_y()
         .child(name)
         .child(lines(added, removed, 8.0, look));
-    let head = if window.whole {
-        head.child(el().grow(1.0))
-            .child(button("review", "Review", look).on_press(crate::parts::later))
-    } else {
-        head
-    };
+    let review = button("review", "Review", look);
+    let review = review.on_press(|window: &mut Window| window.turn_panel_to(View::Changes));
+    let head = head.child(el().grow(1.0)).child(review);
     let card = col()
         .w_full()
         .radius(look.corner(12.0))
@@ -167,19 +165,19 @@ pub fn changed(files: &[Changed], window: &Window, look: &Look) -> El {
     if window.shows_panel() {
         return card;
     }
-    card.child(file_lines(files, window.whole, look).px(4.0).pb(4.0))
+    card.child(file_lines(files, look).px(4.0).pb(4.0))
 }
 
-/// Every file, with how much of the change it is. `whole` also draws what cannot be opened yet.
-pub fn file_lines(files: &[Changed], whole: bool, look: &Look) -> El {
+/// Every file, with how much of the change it is.
+pub fn file_lines(files: &[Changed], look: &Look) -> El {
     let size = |file: &Changed| file.added + file.removed;
     let most = files.iter().map(size).max().unwrap_or(1).max(1);
-    files.iter().fold(col().w_full(), |all, file| {
-        all.child(file_line(file, most, whole, look))
-    })
+    files
+        .iter()
+        .fold(col().w_full(), |all, file| all.child(file_line(file, most, look)))
 }
 
-fn file_line(file: &Changed, most: u32, whole: bool, look: &Look) -> El {
+fn file_line(file: &Changed, most: u32, look: &Look) -> El {
     let (folder, name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
     let folder = if name.chars().count() > 18 { "" } else { folder };
     let wide = |lines: u32| (lines as f32 / most as f32 * BAR).max(3.0);
@@ -192,7 +190,8 @@ fn file_line(file: &Changed, most: u32, whole: bool, look: &Look) -> El {
         bar.child(part(wide(file.added).min(BAR - 2.0 - removed), look.add))
             .child(part(removed, look.del))
     };
-    let line = row()
+    let path = file.path.clone();
+    row()
         .key(format!("file-{}", file.path))
         .label(format!(
             "{}, {} lines added, {} removed",
@@ -214,13 +213,9 @@ fn file_line(file: &Changed, most: u32, whole: bool, look: &Look) -> El {
                 .grow(1.0),
         )
         .child(bar)
-        .child(lines(file.added, file.removed, 4.0, look).min_w(60.0).justify_end());
-    if whole {
-        line.role("button")
-            .focusable(true)
-            .hover_fill(look.fill)
-            .on_press(crate::parts::later)
-    } else {
-        line.role("listitem")
-    }
+        .child(lines(file.added, file.removed, 4.0, look).min_w(60.0).justify_end())
+        .role("button")
+        .focusable(true)
+        .hover_fill(look.fill)
+        .on_press(move |window: &mut Window| window.open_file(path.clone()))
 }

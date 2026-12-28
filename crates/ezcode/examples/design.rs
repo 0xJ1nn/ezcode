@@ -7,9 +7,9 @@
 use std::path::PathBuf;
 
 use ez_client::reading::{TodoItem, TodoStatus};
-use ez_protocol::{Effort, ModelId, PermissionMode};
+use ez_protocol::{ChangedFile, Effort, FileDiff, FileKind, ModelId, PermissionMode};
 use ezcode::session::{Ask, Block, Changed, Choices, Kind, Outcome, Part, Point, Role, Row, Run, Standing, Step};
-use ezcode::{Behind, Facts, Menu, Offer, Over, Scene, Size, Style, Tale, Texture, Theme, Widget, Window};
+use ezcode::{Behind, Diff, Facts, Menu, Offer, Over, Scene, Size, Style, Tale, Texture, Theme, View, Widget, Window};
 
 fn row(id: &str, title: &str, project: &str, ago: &str, standing: Standing) -> Row {
     let [id, title, project, ago] = [id, title, project, ago].map(str::to_owned);
@@ -159,6 +159,42 @@ fn talk() -> Vec<Part> {
     ]
 }
 
+/// What changed in the file of the sample that can be read.
+fn webhooks() -> Diff {
+    const LINES: &str = r#"@@ -38,6 +38,18 @@
+ pub async fn receive(State(db): State<Db>, body: Bytes) -> Result<StatusCode> {
+     let event = Event::verified(&body, &db.secret)?;
+-    handle(&db, event).await?;
++    // Stripe repeats an event when it gets no answer in time.
++    if !db.remember(&event.id).await? {
++        return Ok(StatusCode::OK);
++    }
++    db.queue(event).await?;
+     Ok(StatusCode::ACCEPTED)
+ }
+ 
++impl Db {
++    /// True the first time an event is seen.
++    pub async fn remember(&self, id: &str) -> Result<bool> {
++        let done = sqlx::query!("insert into webhook_events (id) values ($1) on conflict do nothing", id)
++            .execute(&self.pool).await?;
++        Ok(done.rows_affected() == 1)
++    }
++}
+"#;
+    let file = ChangedFile {
+        path: "src/webhooks.rs".to_owned(),
+        kind: FileKind::Modified,
+        added: 118,
+        removed: 6,
+    };
+    Diff::from(FileDiff {
+        file,
+        diff: LINES.to_owned(),
+        changed_outside: false,
+    })
+}
+
 /// What is to be done in the sample, and how much its model holds.
 fn facts() -> Facts {
     let item = |(text, status): (&str, TodoStatus)| TodoItem {
@@ -222,6 +258,7 @@ fn sample() -> Window {
     window.tale.since = Some(NOW - 1106);
     window.tale.facts = facts();
     window.room = Some(200_000);
+    window.tale.diffs = vec![webhooks()];
     window.seconds = NOW;
     window.whole = true;
     window.projects = ["checkout", "atlas", "site"].map(PathBuf::from).into();
@@ -291,6 +328,15 @@ const SCENES: &[Scene] = &[
         if let Some(session) = window.sessions.first_mut() {
             session.standing = Standing::Ready;
         }
+    }),
+    ("changes", |window| {
+        window.view = View::Changes;
+        window.file = Some("src/webhooks.rs".to_owned());
+    }),
+    ("changes-black", |window| {
+        window.style.theme = Theme::Black;
+        window.view = View::Changes;
+        window.file = Some("src/webhooks.rs".to_owned());
     }),
     ("menu-card", |window| window.menu = Some(Menu::Card(Widget::Changes))),
     ("menu-project", |window| {

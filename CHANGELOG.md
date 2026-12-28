@@ -24,6 +24,7 @@ version and date, and its text becomes the GitHub release notes.
 - A desktop window opened from the Dock or the Finder finds the same tools and keys as a terminal: it asks your login shell for them. (#400)
 - The desktop window as a macOS app: `scripts/desktop.sh` builds `ezCODE.app` with the `ez` that runs its sessions. (#401)
 - The desktop window has a side panel with four cards: what happens now, the files that changed, what is to be done, and how full the model's context is. Command full stop opens and closes it. Each card can be moved, and two of them can be made smaller. (#416)
+- Read what changed in a file in the desktop window: click it in the conversation or in the side panel, and the panel shows its lines added and removed. (#419)
 
 ## 0.1.0
 

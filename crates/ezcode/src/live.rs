@@ -74,7 +74,7 @@ impl Live {
         }
     }
 
-    fn tell(&self, id: &str, action: SessionAction) {
+    pub(crate) fn tell(&self, id: &str, action: SessionAction) {
         self.way.act(UiAction::Session(id.to_owned(), action));
     }
 
