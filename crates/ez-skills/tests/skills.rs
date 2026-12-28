@@ -13,7 +13,7 @@ impl Place {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("ez-skills-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        assert!(std::fs::create_dir_all(path.join("project/.git")).is_ok());
+        assert!(std::fs::create_dir_all(path.join("project/.git/refs")).is_ok());
         Self(path.canonicalize().unwrap_or(path))
     }
 

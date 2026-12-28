@@ -158,7 +158,7 @@ fn parse_jsonc_file(path: &Path) -> Result<serde_json::Value, ConfigError> {
 
 /// The nearest `.ez/config.jsonc` from `cwd` up to the repository's top, or only `cwd` outside one.
 fn project_config_path(cwd: &Path) -> Option<PathBuf> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let top = cwd.ancestors().position(ez_protocol::repository::is_repository);
     let mut folders: Vec<&Path> = cwd.ancestors().collect();
     folders.truncate(top.map_or(1, |at| at + 1));
     folders

@@ -15,7 +15,7 @@ impl Place {
     fn new(name: &str) -> std::io::Result<Self> {
         let path = std::env::temp_dir().join(format!("ez-commands-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(path.join("project/.git"))?;
+        std::fs::create_dir_all(path.join("project/.git/refs"))?;
         Ok(Self(path.canonicalize()?))
     }
 

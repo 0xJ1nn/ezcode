@@ -43,7 +43,7 @@
 <p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
 
 <h2 id="shell">Commands</h2>
-<p>On macOS, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. On Linux, which has no sandbox yet, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
+<p>On macOS, and on Linux with bubblewrap, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. Where there is none, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
 
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
@@ -106,7 +106,7 @@
   "ruby": { "command": "ruby-lsp", "extensions": { ".rb": "ruby" } }
 }</code></pre>
 <p>The model reads errors, not warnings, and at most 20 after one step. A change waits up to 10 seconds for them. In a large project the first answer can take longer: ez then says so, and the errors come with a later change.</p>
-<p>Some language servers run code of the project, such as build scripts. On macOS a server runs in the <a href="/docs/modes#sandbox">sandbox</a>, without the network, unless you turned the sandbox off. Swift's server needs a service of the system that the sandbox refuses, so on macOS it works only with the sandbox off. Without a sandbox it runs with your own rights, so turn checks on only for projects you trust.</p>
+<p>Some language servers run code of the project, such as build scripts. A server runs in the <a href="/docs/modes#sandbox">sandbox</a>, without the network, unless you turned the sandbox off. On Linux it can change files only in the folders that are there when it starts, so build a project once before you turn checks on: for Rust, that makes the <code>target</code> folder. Swift's server needs a service of the system that the sandbox refuses, so on macOS it works only with the sandbox off. Without a sandbox it runs with your own rights, so turn checks on only for projects you trust.</p>
 
 <h2 id="hooks">Hooks</h2>
 <p>A hook is a command of yours that runs at a fixed moment. Name it under <code>hooks</code> in <a href="/docs/config">your config</a>, in the shape other coding tools use. This one runs the tests before a turn may end, and keeps the turn going while they fail:</p>
