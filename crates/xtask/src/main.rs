@@ -1,6 +1,7 @@
 //! The repository's task runner: one command for the gates a change must pass.
 
 mod commit_msg;
+mod json;
 mod layers;
 
 use std::env;
