@@ -43,6 +43,7 @@ pub fn gemini_body(request: &Request) -> Value {
             Message::Tool { call_id, result } => {
                 let response = match result {
                     ToolResult::Ok { output } => json!({ "output": output }),
+                    ToolResult::Pictures { text, .. } => json!({ "output": text }),
                     ToolResult::Error { message } => json!({ "error": message }),
                 };
                 let name = calls.get(call_id.as_str()).copied().unwrap_or(call_id);

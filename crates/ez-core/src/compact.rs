@@ -225,13 +225,17 @@ fn recent(messages: &[Message], keep: u64) -> usize {
     from
 }
 
-/// Cuts what a tool returned down to its beginning.
+/// Cuts what a tool returned down to its beginning, without its pictures.
 fn shorten(message: &mut Message) {
-    if let Message::Tool {
-        result: ToolResult::Ok { output },
-        ..
-    } = message
-    {
+    let Message::Tool { result, .. } = message else {
+        return;
+    };
+    if let ToolResult::Pictures { text, .. } = result {
+        *result = ToolResult::Ok {
+            output: std::mem::take(text).into(),
+        };
+    }
+    if let ToolResult::Ok { output } = result {
         let text = output.to_string();
         if text.len() > SHORT {
             let start: String = text.chars().take(SHORT).collect();

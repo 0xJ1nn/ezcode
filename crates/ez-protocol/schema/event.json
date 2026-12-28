@@ -729,6 +729,33 @@
           ]
         },
         {
+          "description": "The tool ran, and gave pictures beside its text.",
+          "type": "object",
+          "properties": {
+            "images": {
+              "description": "The pictures, in order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Image"
+              }
+            },
+            "text": {
+              "description": "Its text, with a line for each picture.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "pictures"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "text",
+            "images"
+          ]
+        },
+        {
           "description": "The tool refused or failed, with what the reader needs to act on.",
           "type": "object",
           "properties": {

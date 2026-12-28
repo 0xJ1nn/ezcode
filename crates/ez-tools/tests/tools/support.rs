@@ -73,6 +73,7 @@ pub fn context(cwd: &Path) -> Context {
 pub fn output(result: &ToolResult) -> &str {
     match result {
         ToolResult::Ok { output } => output.as_str().unwrap_or_default(),
+        ToolResult::Pictures { text, .. } => text,
         ToolResult::Error { .. } => "",
     }
 }
