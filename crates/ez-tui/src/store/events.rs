@@ -114,20 +114,15 @@ impl SessionView {
                     });
                 }
             }
-            Event::MessageDone { usage, truncated, .. } => {
+            Event::MessageDone {
+                usage,
+                truncated,
+                model,
+                ..
+            } => {
                 self.finish_thinking(now.tick_ms);
-                self.usage.input_tokens = self.usage.input_tokens.saturating_add(usage.input_tokens);
-                self.usage.output_tokens = self.usage.output_tokens.saturating_add(usage.output_tokens);
-                self.usage.cache_read_tokens = self.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens);
-                self.usage.cache_write_tokens = self.usage.cache_write_tokens.saturating_add(usage.cache_write_tokens);
-                self.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
-                match now.catalog.get(&self.model).and_then(|entry| entry.cost_usd(usage)) {
-                    Some(cost) => self.cost_usd += cost,
-                    None => {
-                        self.unpriced = true;
-                        self.turn_unpriced = true;
-                    }
-                }
+                let price = now.catalog.get(model.as_ref().unwrap_or(&self.model));
+                self.count(usage, price.and_then(|entry| entry.cost_usd(usage)));
                 if truncated {
                     self.transcript.push(TranscriptItem::note(
                         "reply reached token limit; partial tool calls dropped".to_owned(),
@@ -255,6 +250,11 @@ impl SessionView {
                         summary_tokens: 0,
                     });
                 }
+            }
+            Event::ModelSteppedIn { model, reason, .. } => {
+                self.finish_thinking(now.tick_ms);
+                self.transcript
+                    .push(TranscriptItem::note(format!("{reason} · {model} steps in")));
             }
             Event::SessionCompacted { summary, .. } => {
                 let tokens = (summary.len() as u64).div_ceil(4);

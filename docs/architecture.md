@@ -113,6 +113,10 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - Only errors count: those in the changed files, and those in other files that were not there before. An answer to an older version of a file is not used.
   - A server runs in the sandbox where there is one, without the network, since some run code of the project. A project cannot turn checks on or name a server.
   - A server that is missing, slow or broken costs one line, and the turn goes on. `guests.start` and `guests.tries` count for it too.
+- **Other models:** `models` in the user's config names a model that sums up (`summary`), one that checks steps in Auto (`check`), and those that go on with a turn whose model does not answer (`fallback`). None is set by default, and a project cannot set one.
+  - A model counts as not answering when its provider refuses for good, is still failing after three more tries, or asks for a longer wait than those tries take. A conversation that is too long does not count, and neither does a reply that broke off.
+  - The next model works until the turn ends. One that has no key or cannot hold the conversation is passed over. The session keeps its model, and `model.stepped_in` says who does the work and why.
+  - When the model for summaries or checks does not answer, the one of the session does its work.
 - **Browser:** `ez browser` is an MCP server that uses the Chrome or Chromium of this computer. `"mcp": { "browser": { "command": "ez", "args": ["browser"] } }` in the user's config connects it to `ez`, and any other tool that speaks MCP can start it the same way.
   - The model gets a page as text, the way a screen reader has it: a number, a role, a name and a value for each thing on it. It names the number to click or write, and can press keys, change tabs and take a picture. Clicks and keys are real input events.
   - The browser runs without a window and with an empty profile, which is deleted when it ends. It is reached over two pipes, so no port is open.

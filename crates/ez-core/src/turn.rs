@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, is_too_long};
-use ez_protocol::{Event, MemberState, PermissionRules, TokenUsage, ToolResult};
+use ez_models::{AnyProvider, Limits, Message, Request, ToolCall, ToolSpec, is_too_long};
+use ez_protocol::{Event, MemberState, ModelId, PermissionRules, TokenUsage, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -16,6 +16,7 @@ use crate::gate::ApprovalGate;
 use crate::history::{STOPPED, answer_open_calls, open_calls};
 use crate::images::{attached, readable};
 use crate::reply::{Reply, StreamEnd, read_reply};
+use crate::routes::Asked;
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
 
@@ -76,7 +77,7 @@ impl Session {
         cancel: CancellationToken,
     ) -> TurnEnd
     where
-        P: Provider,
+        P: AnyProvider,
         T: ToolExecutor,
         G: ApprovalGate,
     {
@@ -94,31 +95,31 @@ impl Session {
         cancel: CancellationToken,
     ) -> TurnEnd
     where
-        P: Provider,
+        P: AnyProvider,
         T: ToolExecutor,
         G: ApprovalGate,
     {
-        let mut usage = None;
-        let end = self.run_steps(provider, tools, gate, cancel, &mut usage).await;
+        let mut usage = Vec::new();
+        let asked = self.chosen(provider);
+        let end = self.run_steps(asked, tools, gate, cancel, &mut usage).await;
         self.turn_usage = usage;
         end
     }
 
-    /// Takes what the last finished turn cost, when the provider reported it.
-    pub fn take_turn_usage(&mut self) -> Option<TokenUsage> {
-        self.turn_usage.take()
+    /// Takes what the last finished turn cost with each model whose provider reported it.
+    pub fn take_turn_usage(&mut self) -> Vec<(ModelId, TokenUsage)> {
+        std::mem::take(&mut self.turn_usage)
     }
 
-    async fn run_steps<P, T, G>(
+    async fn run_steps<T, G>(
         &mut self,
-        provider: &P,
+        mut asked: Asked<'_>,
         tools: &T,
         gate: &G,
         cancel: CancellationToken,
-        usage: &mut Option<TokenUsage>,
+        usage: &mut Vec<(ModelId, TokenUsage)>,
     ) -> TurnEnd
     where
-        P: Provider,
         T: ToolExecutor,
         G: ApprovalGate,
     {
@@ -134,9 +135,9 @@ impl Session {
                 return self.stop_turn().await;
             }
             self.emit_status(MemberState::Thinking);
-            let (reply, end) = self.ask(provider, tools, &step).await;
+            let (reply, end) = self.ask(&mut asked, tools, &step).await;
             if let Some(cost) = reply.usage {
-                add_usage(usage, cost);
+                add_usage(usage, &asked.model, cost);
             }
             match end {
                 StreamEnd::Done => {}
@@ -179,7 +180,7 @@ impl Session {
                     break;
                 }
                 let call_id = call.call_id.clone();
-                let result = self.run_call(call, provider, tools, gate, &step).await;
+                let result = self.run_call(call, &asked, tools, gate, &step).await;
                 self.answer(call_id, result);
             }
             if cancel.is_cancelled() {
@@ -191,31 +192,46 @@ impl Session {
         }
     }
 
-    /// Asks for one reply, and asks again when the provider drops the request before any of it arrived.
-    async fn ask<P: Provider, T: ToolExecutor>(
+    /// Asks for one reply. When the model does not answer, the next one the user named goes on.
+    async fn ask<T: ToolExecutor>(
         &mut self,
-        provider: &P,
+        asked: &mut Asked<'_>,
+        tools: &T,
+        cancel: &CancellationToken,
+    ) -> (Reply, StreamEnd) {
+        loop {
+            let (reply, end) = self.ask_model(asked, tools, cancel).await;
+            if let Some(end) = self.go_on(asked, reply, end, cancel).await {
+                return end;
+            }
+        }
+    }
+
+    /// Asks one model, and asks it again when its provider drops the request before any of the reply arrived.
+    async fn ask_model<T: ToolExecutor>(
+        &mut self,
+        asked: &Asked<'_>,
         tools: &T,
         cancel: &CancellationToken,
     ) -> (Reply, StreamEnd) {
         let mut waits = RETRY_WAITS.iter().zip(1_u32..);
         loop {
-            if self.is_full(provider.limits().compact_at) && !cancel.is_cancelled() {
+            if self.is_full(asked.limits().compact_at) && !cancel.is_cancelled() {
                 // When it fails, the request may still fit.
-                self.make_room(provider, tools, cancel).await;
+                self.make_room(asked, tools, cancel).await;
             }
-            let limits = provider.limits();
+            let limits = asked.limits();
             let request = Request {
                 session_id: self.id.clone(),
                 message_id: self.next_message_id(),
-                model: self.model.clone(),
+                model: asked.model.clone(),
                 messages: readable(&self.messages, &limits),
                 tools: offered_tools(&limits, tools),
                 effort: self.controls.effort(),
                 limits: Limits::default(),
             };
-            let stream = provider.stream(request);
-            let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;
+            let stream = asked.stream(request);
+            let (reply, end) = read_reply(stream, cancel, |event| self.emit_from(&asked.model, event)).await;
             let StreamEnd::Failed {
                 message,
                 retryable,
@@ -227,7 +243,7 @@ impl Session {
             if !reply.is_empty() {
                 return (reply, end);
             }
-            if is_too_long(message) && self.make_room(provider, tools, cancel).await == CompactEnd::Done {
+            if is_too_long(message) && self.make_room(asked, tools, cancel).await == CompactEnd::Done {
                 continue;
             }
             if !retryable {
@@ -239,6 +255,9 @@ impl Session {
             let wait = (*retry_after_ms)
                 .map(|ms| Duration::from_millis(ms).min(MOST_RETRY_WAIT))
                 .unwrap_or(fallback);
+            if asked.has_next() && RETRY_WAITS.last().is_some_and(|longest| wait > *longest) {
+                return (reply, end);
+            }
             self.emit(Event::SessionRetrying {
                 session_id: self.id.clone(),
                 message: message.clone(),
@@ -346,15 +365,15 @@ impl Session {
     }
 }
 
-fn add_usage(total: &mut Option<TokenUsage>, usage: TokenUsage) {
-    match total {
-        Some(total) => {
+fn add_usage(costs: &mut Vec<(ModelId, TokenUsage)>, model: &ModelId, usage: TokenUsage) {
+    match costs.iter_mut().find(|(known, _)| known == model) {
+        Some((_, total)) => {
             total.input_tokens = total.input_tokens.saturating_add(usage.input_tokens);
             total.output_tokens = total.output_tokens.saturating_add(usage.output_tokens);
             total.cache_read_tokens = total.cache_read_tokens.saturating_add(usage.cache_read_tokens);
             total.cache_write_tokens = total.cache_write_tokens.saturating_add(usage.cache_write_tokens);
         }
-        None => *total = Some(usage),
+        None => costs.push((model.clone(), usage)),
     }
 }
 

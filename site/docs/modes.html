@@ -31,7 +31,7 @@
 <div class="scroll"><table><thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead><tbody>
 <tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web searches and pages, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
 <tr><td>Build</td><td>The same, plus edits and new files in the project, and commands in the sandbox</td><td>A command that has to leave the sandbox, each new site a command wants to reach, web searches and pages, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
-<tr><td>Auto</td><td>The same, plus web searches and pages</td><td>Nothing. The model checks what Build would ask you, except web searches and pages, which run without a check</td></tr>
+<tr><td>Auto</td><td>The same, plus web searches and pages</td><td>Nothing. The model, or <a href="/docs/models#others">one you name for it</a>, checks what Build would ask you, except web searches and pages, which run without a check</td></tr>
 <tr><td>Bypass</td><td>Everything, without the sandbox and without checks</td><td>Nothing</td></tr>
 </tbody></table></div>
 <p>New sessions start in Build, unless you choose another mode in setup or <code>/settings</code>. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>

@@ -9,6 +9,7 @@ use crate::effort::Effort;
 use crate::hooks::Hooks;
 use crate::lsp::Lsp;
 use crate::mcp::{Guests, McpServer};
+use crate::model_routes::ModelRoutes;
 use crate::provider_config::ProviderConfig;
 use crate::settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
 use crate::styles::StyleChoices;
@@ -61,6 +62,8 @@ pub struct Config {
     pub base_url: Option<String>,
     /// How many tokens `model` can hold, for a model the catalog does not know.
     pub context_window: Option<u64>,
+    /// Other models that sum up, check steps, or go on when `model` does not answer.
+    pub models: ModelRoutes,
     /// Per-provider addresses, formats, key variables and model limits.
     pub providers: BTreeMap<String, ProviderConfig>,
     /// Active permission mode and allow/deny rule patterns.
@@ -96,6 +99,7 @@ impl Default for Config {
             effort: Effort::Medium,
             base_url: None,
             context_window: None,
+            models: ModelRoutes::default(),
             providers: BTreeMap::new(),
             permissions: PermissionRules::default(),
             while_working: WhileWorking::Queue,

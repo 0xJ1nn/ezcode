@@ -1,5 +1,7 @@
 //! The numbers under the prompt are true or absent.
 
+use std::sync::Arc;
+
 use ez_protocol::{Event, ModelEntry, ModelId, TokenUsage};
 use ez_tui::screens::recap::format_exit_recap;
 use ez_tui::store::{AppState, Screen};
@@ -55,6 +57,7 @@ fn replied(state: &mut AppState, new: u64, cached: u64, written: u64) {
             cache_write_tokens: 0,
         },
         truncated: false,
+        model: None,
     });
 }
 
@@ -161,4 +164,41 @@ fn the_recap_says_how_to_go_on_and_is_silent_when_nothing_happened() {
     assert!(format_exit_recap(&state).contains("ez --resume s-1"));
     state.new_session();
     assert_eq!(format_exit_recap(&state), "");
+}
+
+#[test]
+fn a_reply_counts_with_the_price_of_the_model_that_wrote_it() {
+    let mut state = session("acme", "secret-1");
+    let priced = ModelEntry {
+        id: "swift-9".to_owned(),
+        input_per_million: Some(1.0),
+        output_per_million: Some(5.0),
+        ..own(8_000)
+    };
+    let known = priced.model_id();
+    Arc::make_mut(&mut state.catalog.entries).insert(known.to_string(), priced);
+    state.apply_event(Event::ModelSteppedIn {
+        session_id: "s-1".to_owned(),
+        model: known.clone(),
+        instead_of: state.view.model.clone(),
+        reason: "acme is overloaded".to_owned(),
+    });
+    state.apply_event(Event::MessageDone {
+        session_id: "s-1".to_owned(),
+        message_id: "m-2".to_owned(),
+        usage: TokenUsage {
+            input_tokens: 1_000,
+            output_tokens: 200,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+        },
+        truncated: false,
+        model: Some(known),
+    });
+    assert_eq!(state.view.cost(), Some(0.002));
+    let screen = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(
+        screen.contains("acme is overloaded · acme/swift-9 steps in"),
+        "{screen}"
+    );
 }

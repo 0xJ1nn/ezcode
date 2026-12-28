@@ -15,6 +15,7 @@ mod host;
 #[cfg_attr(windows, path = "listen_windows.rs")]
 mod listen;
 mod mcp;
+mod model_routes;
 mod model_servers;
 mod own_host;
 mod prompt;
@@ -32,6 +33,7 @@ pub use code_checks::language_servers;
 pub use error::{ConnectError, ServeError};
 pub use hooks::SessionHooks;
 pub use mcp::{McpRow, McpServers, OneServer};
+pub use model_routes::AnyModel;
 pub use model_servers::models_here;
 pub use own_host::host_here;
 pub use prompt::run_prompt;

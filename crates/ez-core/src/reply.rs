@@ -101,7 +101,8 @@ pub(crate) async fn read_reply(
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
             | Event::FilesChanged { .. }
-            | Event::ModelSwitched { .. } => {}
+            | Event::ModelSwitched { .. }
+            | Event::ModelSteppedIn { .. } => {}
         }
         pass_on(event);
     }

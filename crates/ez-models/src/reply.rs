@@ -129,6 +129,7 @@ impl ReplyEvents {
             message_id: self.message_id.clone(),
             usage: self.usage,
             truncated: self.truncated,
+            model: None,
         });
         self.queue.extend(events);
         self.finished = true;
