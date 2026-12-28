@@ -1,6 +1,6 @@
 //! What the window shows of a session, as plain data: its line in the list, and its conversation.
 
-use ez_protocol::{Effort, PermissionMode};
+use ez_protocol::{Effort, ErrorCause, PermissionMode};
 
 /// Where a session stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,12 +220,20 @@ pub enum Part {
     /// A line about the session itself.
     Note(Option<Sign>, String),
     /// Something went wrong.
-    Trouble {
-        /// What.
-        words: String,
-        /// Whether it can be tried again.
-        again: bool,
-    },
+    Trouble(Trouble),
+}
+
+/// What went wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trouble {
+    /// What happened, in words.
+    pub words: String,
+    /// What stands in the way.
+    pub cause: ErrorCause,
+    /// The id of the provider the session talked to.
+    pub provider: Option<String>,
+    /// Whether it can be tried again.
+    pub again: bool,
 }
 
 /// A question that waits for an answer.

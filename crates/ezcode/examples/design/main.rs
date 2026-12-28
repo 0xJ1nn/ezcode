@@ -355,6 +355,11 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.tale.talk = states::answers();
     }),
+    ("errors", |window| window.tale.talk = states::errors()),
+    ("errors-black", |window| {
+        window.style.theme = Theme::Black;
+        window.tale.talk = states::errors();
+    }),
     ("notes", |window| window.tale.talk = states::notes()),
     ("notes-black", |window| {
         window.style.theme = Theme::Black;

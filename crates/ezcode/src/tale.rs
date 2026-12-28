@@ -1,12 +1,14 @@
 //! One session as the window knows it: its events, folded into the parts of a conversation.
 
 use ez_client::reading::{output, subject};
-use ez_protocol::{CodeError, Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult};
+use ez_protocol::{
+    CodeError, ErrorCause, Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult,
+};
 use serde_json::Value;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
-use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Sign, Step};
+use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Sign, Step, Trouble};
 use crate::times::span;
 use crate::words::blocks;
 
@@ -100,9 +102,20 @@ impl Tale {
                     self.rest(now);
                 }
             }
-            Event::SessionError { message, retryable, .. } => {
+            Event::SessionError {
+                message,
+                retryable,
+                cause,
+                ..
+            } => {
                 self.rest(now);
-                self.fail(message, retryable);
+                let provider = self.model.as_ref().map(|model| model.provider.clone());
+                self.put(Part::Trouble(Trouble {
+                    words: message,
+                    cause,
+                    provider,
+                    again: retryable,
+                }));
             }
             Event::SessionRetrying { message, wait_ms, .. } => {
                 self.note(format!("{message} It tries again in {} s.", wait_ms / 1000));
@@ -186,7 +199,12 @@ impl Tale {
 
     /// Says what went wrong, and whether it can be tried again.
     pub fn fail(&mut self, words: String, again: bool) {
-        self.put(Part::Trouble { words, again });
+        self.put(Part::Trouble(Trouble {
+            words,
+            cause: ErrorCause::Other,
+            provider: None,
+            again,
+        }));
     }
 
     /// Says how many errors a language server sees after a change, and the first of them.

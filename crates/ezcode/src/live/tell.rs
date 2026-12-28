@@ -1,7 +1,8 @@
 //! What you do in the window, passed on to the server.
 
 use ez_protocol::{
-    ApprovalReply, Effort, PermissionMode, SavedSession, SessionAction, Setting, UiAction, WhileWorking, new_session_id,
+    ApprovalReply, Effort, ErrorCause, PermissionMode, SavedSession, SessionAction, Setting, UiAction, WhileWorking,
+    new_session_id,
 };
 
 use crate::live::{clock, typed};
@@ -99,7 +100,7 @@ impl Window {
     pub(crate) fn try_again(&mut self) {
         self.tale
             .talk
-            .retain(|part| !matches!(part, Part::Trouble { again: true, .. }));
+            .retain(|part| !matches!(part, Part::Trouble(what) if what.again || what.cause != ErrorCause::Other));
         self.tell_shown(SessionAction::Retry);
     }
 
