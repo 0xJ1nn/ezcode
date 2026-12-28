@@ -37,7 +37,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-skills` | 3 | `SKILL.md` discovery and loading; install later | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
 | `ezcode` | 4 | The desktop app: a native window onto the running sessions, drawn with Rune | started, v0.3 |
-| `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends | built |
+| `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends. Reads replies and tool calls for every window | built |
 | `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
 | `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.2 (`ez-browser`), v0.5 (`ez-desktop`, `ez-phone`) |
 

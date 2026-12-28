@@ -7,6 +7,7 @@ repository.workspace = true
 description = "The full-screen terminal UI: transcript, stage, sessions list, dialogs, mouse and keys"
 
 [dependencies]
+ez-client = { path = "../ez-client" }
 crossterm = { workspace = true }
 ez-core = { path = "../ez-core" }
 ez-models = { path = "../ez-models" }

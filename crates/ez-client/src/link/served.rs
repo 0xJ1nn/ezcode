@@ -10,7 +10,7 @@ use ez_protocol::{Hello, News, UiAction, UiUpdate, WIRE, Wants, line};
 use crate::call::call;
 use crate::connect::Stream;
 use crate::link::{Heard, Link, State, Way};
-use crate::place::{Place, Program};
+use crate::place::Place;
 
 /// How a connection ended.
 enum Ending {
@@ -24,7 +24,7 @@ impl Link {
     /// Keeps this window connected to a server for as long as it is open.
     pub(super) fn keep_connected(&self) {
         let place = Place::folder().and_then(|dir| Place::open(&dir).ok());
-        let (Some(place), Ok(me)) = (place, Program::this()) else {
+        let (Some(place), Some(me)) = (place, self.program.clone()) else {
             return self.host_here();
         };
         let mut program = me.path.clone();

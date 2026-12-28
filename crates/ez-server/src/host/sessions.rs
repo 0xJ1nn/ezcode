@@ -5,14 +5,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::clock::new_session_id;
 use ez_core::{EventBus, LogError, Session};
-use ez_protocol::{Event, SessionAction, Setting, UiAction, UiUpdate};
+use ez_protocol::{Event, SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
 use crate::host::live::Live;
 use crate::host::opening::load;
 use crate::host::runner::Runner;
+use crate::host::settings::{config_for, new_address};
 use crate::host::shelf::Kept;
-use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId, config_for};
+use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId};
 use crate::tui_session::{Instructions, session_setup_with};
 
 /// One session that is held: its runner, and what its windows share.
@@ -30,7 +31,7 @@ pub(super) struct Slot {
 }
 
 impl Slot {
-    fn tell(&mut self, window: WindowId, action: SessionAction) {
+    pub(super) fn tell(&mut self, window: WindowId, action: SessionAction) {
         self.at_work = true;
         self.stopped = matches!(action, SessionAction::StopAll);
         self.live.tell(&self.runner, window, action);
@@ -54,6 +55,11 @@ impl Host {
         }
         match action {
             UiAction::Session(id, action) => self.tell(window, &id, action),
+            UiAction::Begin(id, folder) => {
+                if let Some(window) = self.windows.get_mut(&window) {
+                    window.folders.insert(id, folder);
+                }
+            }
             UiAction::Open(id) => self.open(window, &id),
             UiAction::Close(id) => self.close(window, &id),
             UiAction::Draft(id, text) => {
@@ -102,7 +108,7 @@ impl Host {
             return;
         };
         let updates = from.updates.clone();
-        let current = from.start.cwd.clone();
+        let current = from.folders.get(id).unwrap_or(&from.start.cwd).clone();
         if !self.sessions.contains_key(id) {
             let (events, folder) = match load(self.store.as_ref(), id) {
                 Ok(Some(events)) => {
@@ -227,6 +233,7 @@ impl Host {
     fn close(&mut self, window: WindowId, id: &str) {
         if let Some(window) = self.windows.get_mut(&window) {
             window.drafts.remove(id);
+            window.folders.remove(id);
         }
         if let Some(slot) = self.sessions.get(id) {
             slot.live.part(window);
@@ -265,7 +272,7 @@ impl Host {
             // Nothing was ever sent in it, so no list of sessions leads back to it.
             let saved = self.store.as_ref().is_some_and(|store| store.log_path(&id).exists());
             let mut kept = self.shelf.take(&id).unwrap_or_else(|| Kept {
-                cwd: left.start.cwd.clone(),
+                cwd: left.folders.remove(&id).unwrap_or_else(|| left.start.cwd.clone()),
                 opens: !saved,
                 ..Kept::default()
             });
@@ -328,38 +335,6 @@ impl Host {
         status.collect()
     }
 
-    /// Writes settings, against what the files say and not against what a flag or a switch made
-    /// of it for this run.
-    fn save(&mut self, window: WindowId, settings: Vec<Setting>) {
-        let Some(from) = self.windows.get_mut(&window) else {
-            return;
-        };
-        let mut next = from.start.saved.clone();
-        for setting in settings {
-            // These are about how to work from now on, so the window's open sessions follow.
-            let follow = if let Setting::Effort(effort) = &setting {
-                Some(SessionAction::SetEffort(*effort))
-            } else if let Setting::Sandbox(on) = &setting {
-                Some(SessionAction::SetSandbox(*on))
-            } else {
-                None
-            };
-            if let Some(action) = follow {
-                for slot in self.sessions.values_mut().filter(|slot| slot.live.is_shown_in(window)) {
-                    slot.tell(window, action.clone());
-                }
-            }
-            next.apply(setting);
-        }
-        let Some(path) = ez_core::user_config_path() else {
-            return;
-        };
-        match ez_core::save_config(&from.start.saved, &next, &path) {
-            Ok(()) => from.start.saved = next,
-            Err(error) => self.toast(window, "cannot save config", Some(error.to_string()), true),
-        }
-    }
-
     fn report<T>(&self, window: WindowId, result: Option<Result<T, LogError>>, done: &str, failed: &str) {
         match result {
             Some(Ok(_)) => {
@@ -381,12 +356,4 @@ impl Host {
             let _ = window.updates.send(update);
         }
     }
-}
-
-/// The provider and the address a setting gives it.
-fn new_address(setting: &Setting) -> Option<(String, String)> {
-    let Setting::ProviderBaseUrl { provider, base_url } = setting else {
-        return None;
-    };
-    Some((provider.clone(), base_url.clone()))
 }
