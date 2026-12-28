@@ -41,7 +41,7 @@ pub use question::{ApprovalReply, PendingApproval, Question};
 pub use rewind::{FileEffect, RewindPoint};
 pub use saved_session::SavedSession;
 pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
-pub use start::{SessionStatus, Start};
+pub use start::{Doing, SessionStatus, Start};
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use update::{Standing, UiUpdate};
 pub use wire::{Hello, News, WIRE, Wants, Welcome, line};

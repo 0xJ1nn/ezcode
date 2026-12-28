@@ -18,16 +18,16 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 9);
-    let hello: Hello = same(r#"{"wire":9,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
+    assert_eq!(WIRE, 10);
+    let hello: Hello = same(r#"{"wire":10,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
     same::<Wants>(r#""stop""#)?;
-    same::<Welcome>(r#"{"wire":9,"version":"0.2.0","pid":12}"#)?;
+    same::<Welcome>(r#"{"wire":10,"version":"0.2.0","pid":12}"#)?;
     Ok(())
 }
 
-const ACTIONS: [&str; 13] = [
+const ACTIONS: [&str; 14] = [
     r#"{"Session":["s-1","Cancel"]}"#,
     r#"{"Open":"s-1"}"#,
     r#"{"Close":"s-1"}"#,
@@ -41,6 +41,7 @@ const ACTIONS: [&str; 13] = [
     r#"{"Copy":"text"}"#,
     r#""PasteImage""#,
     r#""RerunDoctor""#,
+    r#"{"Begin":["s-1","/work"]}"#,
 ];
 
 /// Its place in [`ACTIONS`]. A new action does not compile until it has one.
@@ -59,6 +60,7 @@ fn action_place(action: &UiAction) -> usize {
         UiAction::Copy(_) => 10,
         UiAction::PasteImage => 11,
         UiAction::RerunDoctor => 12,
+        UiAction::Begin(..) => 13,
     }
 }
 
@@ -125,7 +127,7 @@ fn what_a_window_asks_of_a_session() -> Checked {
     Ok(())
 }
 
-const UPDATES: [&str; 20] = [
+const UPDATES: [&str; 21] = [
     r#"{"Event":{"type":"files.changed","session_id":"s-1","files":[]}}"#,
     r#"{"Ask":["s-1",{"number":1,"question":{"verb":"run","target":"ls","detail":[],"untrusted":false},"open":false}]}"#,
     r#"{"Answered":"s-1"}"#,
@@ -146,6 +148,7 @@ const UPDATES: [&str; 20] = [
     r#"{"Sessions":[{"id":"s-1","title":"go","folder":"/work","model":"acme/m1","turns":1,"active_at":7}]}"#,
     r#"{"Models":{"entries":{},"providers":{},"is_listed":false,"checked_at":null}}"#,
     r#"{"Toast":{"text":"saved","sub":null,"error":false}}"#,
+    r#"{"Doing":[{"id":"s-1","asks":false,"at_work":true}]}"#,
 ];
 
 /// Its place in [`UPDATES`]. A new update does not compile until it has one.
@@ -171,6 +174,9 @@ fn update_place(update: &UiUpdate) -> usize {
         UiUpdate::Sessions(_) => 17,
         UiUpdate::Models(_) => 18,
         UiUpdate::Toast { .. } => 19,
+        UiUpdate::Doing(_) => 20,
+        // The whole config, which has its own tests.
+        UiUpdate::Settings(_) => 21,
     }
 }
 
@@ -190,5 +196,5 @@ fn what_the_server_tells() -> Checked {
 fn what_nobody_says_is_refused() {
     assert!(serde_json::from_str::<UiAction>(r#""Explode""#).is_err());
     assert!(serde_json::from_str::<UiUpdate>(r#"{"Mode":["s-1","reckless"]}"#).is_err());
-    assert!(serde_json::from_str::<Hello>(r#"{"wire":9}"#).is_err());
+    assert!(serde_json::from_str::<Hello>(r#"{"wire":10}"#).is_err());
 }
