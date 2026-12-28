@@ -23,6 +23,7 @@ mod context;
 pub mod controls;
 mod env_key;
 pub mod gate;
+mod guest;
 pub mod history;
 pub mod images;
 pub mod jsonc;
@@ -55,6 +56,7 @@ pub use config::{Config, ConfigError, Loaded, PermissionRules};
 pub use controls::Controls;
 pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, DenyAllGate};
+pub use guest::{Answer, Errand, Outcome, run_guest};
 pub use permissions::{
     CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_closed,
 };
