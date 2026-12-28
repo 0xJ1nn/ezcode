@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use ez_ext::{ConnectionLimits, Ground, ServerEntry, ServerStatus, Servers, Source, Trust, TrustStatus};
+use ez_core::MemoryStore;
+use ez_ext::{ConnectionLimits, Ground, ServerEntry, ServerStatus, Servers, SignIns, Source, Trust, TrustStatus};
 use ez_protocol::{Environment, McpServer, ToolResult};
 use serde_json::{Value, json};
 use tokio::time::timeout;
@@ -56,6 +57,7 @@ fn fast_limits() -> ConnectionLimits {
 fn ground(folder: &TempFolder, limits: ConnectionLimits) -> Result<Ground, Box<dyn std::error::Error>> {
     Ok(Ground {
         trust: Trust::open(folder.0.join("trust.json"))?,
+        sign_ins: SignIns::new(folder.0.clone(), std::sync::Arc::new(MemoryStore::default())),
         limits,
         env: Environment::current(),
         folder: folder.0.clone(),

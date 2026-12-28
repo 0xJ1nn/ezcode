@@ -32,7 +32,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-sandbox` | 2 | Seatbelt on macOS, bubblewrap and a seccomp filter on Linux; Windows later | built for macOS and Linux |
 | `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
 | `ez-lsp` | 3 | Errors from language servers after each change | built |
-| `ez-ext` | 3 | MCP client, hooks; later Rune scripts and WebAssembly plugins | started |
+| `ez-ext` | 3 | MCP client with sign-in, hooks; later Rune scripts and WebAssembly plugins | started |
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
 | `ez-skills` | 3 | `SKILL.md` and command discovery and loading, installing skills from git repositories | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |

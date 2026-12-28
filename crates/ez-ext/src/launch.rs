@@ -4,21 +4,21 @@ use std::collections::{BTreeMap, HashMap};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 use std::process::Stdio;
-use std::time::Duration;
 
 use rmcp::model::Tool as RmcpTool;
 use rmcp::serve_client;
 use rmcp::service::{RoleClient, RunningService};
-use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::child_process::TokioChildProcess;
 use rmcp::transport::child_process::process_wrap::tokio::CommandWrap;
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
+use rmcp::transport::{AuthClient, StreamableHttpClientTransport};
 use thiserror::Error;
 use tokio::time::timeout;
 
 use crate::connection::ConnectionSpec;
+use crate::expand::expand_server;
 use crate::handler::McpHandler;
-use crate::project_file::expand_server;
+use crate::sign_in::{has_own_key, signed_in};
 use crate::tool::format_duration;
 
 /// Maximum incoming JSON-RPC line or HTTP response accepted from a server.
@@ -33,7 +33,7 @@ pub enum ConnectError {
     Config(String),
     /// Expanding `${VAR}` references in the server definition failed.
     #[error("{0}")]
-    Expand(#[from] crate::project_file::ExpandError),
+    Expand(#[from] crate::expand::ExpandError),
     /// Plain HTTP with custom headers was pointed at a non-loopback host.
     #[error("refusing plain HTTP URL with headers for non-loopback host `{host}`")]
     InsecureHttp {
@@ -52,6 +52,12 @@ pub enum ConnectError {
     /// The MCP handshake did not complete.
     #[error("handshake failed: {0}")]
     Handshake(String),
+    /// The server wants the user to sign in, or to do it again.
+    #[error("needs you to sign in")]
+    NeedsSignIn,
+    /// The server does not take the key the user set for it.
+    #[error("refused the Authorization header in its settings")]
+    KeyRefused,
     /// Listing tools failed after the handshake.
     #[error("failed to list tools: {0}")]
     ListTools(String),
@@ -69,10 +75,19 @@ impl ConnectError {
     }
 }
 
-pub(crate) async fn start_and_list(
-    spec: &ConnectionSpec,
-    handler: McpHandler,
-) -> Result<(RunningService<RoleClient, McpHandler>, Vec<RmcpTool>), ConnectError> {
+type Started = (RunningService<RoleClient, McpHandler>, Vec<RmcpTool>);
+
+pub(crate) async fn start_and_list(spec: &ConnectionSpec, handler: McpHandler) -> Result<Started, ConnectError> {
+    let work = start(spec, handler);
+    match spec.limits.start {
+        Some(duration) => timeout(duration, work)
+            .await
+            .map_err(|_| ConnectError::StartTimeout(format_duration(duration)))?,
+        None => work.await,
+    }
+}
+
+async fn start(spec: &ConnectionSpec, handler: McpHandler) -> Result<Started, ConnectError> {
     let expanded = expand_server(&spec.config, &spec.env)?;
     match (&expanded.command, &expanded.url) {
         (Some(_), Some(_)) => Err(ConnectError::Config(
@@ -96,42 +111,67 @@ pub(crate) async fn start_and_list(
                 .stderr(Stdio::from(log_file))
                 .max_line_length(MAX_MESSAGE_BYTES)
                 .spawn()?;
-            connect_within(spec.limits.start, handler, transport).await
+            connect(handler, transport).await
         }
         (None, Some(url)) => {
             let http_config = build_http_config(url, &expanded.headers)?;
-            let transport = StreamableHttpClientTransport::from_config(http_config);
-            connect_within(spec.limits.start, handler, transport).await
+            if has_own_key(&expanded.headers) {
+                let started = connect(handler, StreamableHttpClientTransport::from_config(http_config)).await;
+                return started.map_err(|error| match error {
+                    ConnectError::NeedsSignIn => ConnectError::KeyRefused,
+                    other => other,
+                });
+            }
+            let key = signed_in(&spec.sign_ins, url).await;
+            match key.map_err(|error| ConnectError::Handshake(error.to_string()))? {
+                Some(manager) => {
+                    validate_http_url(url, true)?;
+                    let client = AuthClient::new(http_client()?, manager);
+                    connect(handler, StreamableHttpClientTransport::with_client(client, http_config)).await
+                }
+                None => connect(handler, StreamableHttpClientTransport::from_config(http_config)).await,
+            }
         }
     }
 }
 
-async fn connect_within<T, E, A>(
-    limit: Option<Duration>,
-    handler: McpHandler,
-    transport: T,
-) -> Result<(RunningService<RoleClient, McpHandler>, Vec<RmcpTool>), ConnectError>
+/// Like the library's own, which it does not give out: a redirect counts only when it stays with the server and
+/// keeps the message.
+fn http_client() -> Result<reqwest::Client, ConnectError> {
+    let stays = reqwest::redirect::Policy::custom(|attempt| {
+        let same = attempt.previous().first().map(reqwest::Url::origin) == Some(attempt.url().origin());
+        if same && matches!(attempt.status().as_u16(), 307 | 308) {
+            reqwest::redirect::Policy::default().redirect(attempt)
+        } else {
+            attempt.stop()
+        }
+    });
+    let client = reqwest::Client::builder().pool_max_idle_per_host(0).redirect(stays);
+    client
+        .build()
+        .map_err(|error| ConnectError::Handshake(error.to_string()))
+}
+
+async fn connect<T, E, A>(handler: McpHandler, transport: T) -> Result<Started, ConnectError>
 where
     T: rmcp::transport::IntoTransport<RoleClient, E, A>,
     E: std::error::Error + Send + Sync + 'static,
 {
-    let work = async {
-        let running = serve_client(handler, transport)
-            .await
-            .map_err(|error| ConnectError::Handshake(error.to_string()))?;
-        let tools = running
-            .peer()
-            .list_all_tools()
-            .await
-            .map_err(|error| ConnectError::ListTools(error.to_string()))?;
-        Ok((running, tools))
-    };
-    match limit {
-        Some(duration) => timeout(duration, work)
-            .await
-            .map_err(|_| ConnectError::StartTimeout(format_duration(duration)))?,
-        None => work.await,
-    }
+    let running = serve_client(handler, transport).await.map_err(|error| {
+        if error.is_authorization_required() {
+            ConnectError::NeedsSignIn
+        } else {
+            ConnectError::Handshake(error.to_string())
+        }
+    })?;
+    let tools = running.peer().list_all_tools().await.map_err(|error| {
+        if error.is_authorization_required() {
+            ConnectError::NeedsSignIn
+        } else {
+            ConnectError::ListTools(error.to_string())
+        }
+    })?;
+    Ok((running, tools))
 }
 
 fn open_log_file(path: &Path) -> std::io::Result<std::fs::File> {
@@ -169,7 +209,7 @@ fn build_http_config(
         .max_sse_event_size(MAX_MESSAGE_BYTES))
 }
 
-fn validate_http_url(url: &str, has_headers: bool) -> Result<(), ConnectError> {
+pub(crate) fn validate_http_url(url: &str, has_headers: bool) -> Result<(), ConnectError> {
     let Some((scheme, rest)) = url.split_once("://") else {
         return Err(ConnectError::Config(format!("invalid server URL `{url}`")));
     };

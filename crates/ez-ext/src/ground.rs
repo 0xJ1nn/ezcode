@@ -13,6 +13,7 @@ use crate::handler::{McpHandler, tool_mark};
 use crate::launch::{ConnectError, start_and_list};
 use crate::marks::{ToolMark, TrustStatus};
 use crate::servers::ConnectionLimits;
+use crate::sign_in::kept::SignIns;
 use crate::trust::{Source, Trust, TrustError, place_key};
 
 /// One MCP server as the user or a project named it.
@@ -31,6 +32,8 @@ pub struct ServerEntry {
 pub struct Ground {
     /// What the user agreed to.
     pub trust: Trust,
+    /// Where the user has signed in.
+    pub sign_ins: SignIns,
     /// Times, tries and sizes.
     pub limits: ConnectionLimits,
     /// The variables programs start with and `${VAR}` is filled in from.
@@ -106,6 +109,7 @@ impl Ground {
             source: entry.source,
             config: entry.config,
             trust: self.trust.clone(),
+            sign_ins: self.sign_ins.clone(),
             limits: self.limits.clone(),
             env: self.env.clone(),
             folder: self.folder.clone(),
