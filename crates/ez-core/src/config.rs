@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ez_protocol::Config;
+use ez_protocol::{Config, Hooks};
 use thiserror::Error;
 
 use crate::jsonc::strip_jsonc;
@@ -79,6 +79,34 @@ pub fn load_config(user_path: Option<&Path>, project_dir: &Path) -> Result<Loade
         message: error.to_string(),
     })?;
     Ok(Loaded { config, ignored })
+}
+
+/// The hooks a project brings, which run only once the user has agreed to them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectHooks {
+    /// The project's folder.
+    pub folder: PathBuf,
+    /// What its config file says.
+    pub hooks: Hooks,
+}
+
+/// Reads the hooks in a project's `.ez/config.jsonc`, when it has any.
+pub fn load_project_hooks(project_dir: &Path) -> Result<Option<ProjectHooks>, ConfigError> {
+    let Some(path) = project_config_path(project_dir) else {
+        return Ok(None);
+    };
+    let Some(hooks) = parse_jsonc_file(&path)?.get_mut("hooks").map(serde_json::Value::take) else {
+        return Ok(None);
+    };
+    let hooks: Hooks = serde_json::from_value(hooks).map_err(|error| ConfigError::Parse {
+        path: path.display().to_string(),
+        message: format!("hooks: {error}"),
+    })?;
+    let folder = path.parent().and_then(Path::parent).unwrap_or(project_dir);
+    Ok((!hooks.is_empty()).then(|| ProjectHooks {
+        folder: folder.to_path_buf(),
+        hooks,
+    }))
 }
 
 /// Writes what differs between `before` and `next` into the file at `path`, and nothing else.

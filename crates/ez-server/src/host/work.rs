@@ -1,5 +1,6 @@
 //! The work of a session: a turn, one more try, or summing up. It begins once the provider's key is there.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::error::ConnectError;
@@ -9,6 +10,7 @@ use ez_skills::Skill;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+use crate::hooks::SessionHooks;
 use crate::host::WindowId;
 use crate::host::catalog::{SharedCatalog, lock};
 use crate::host::live::Live;
@@ -33,8 +35,9 @@ pub(super) struct Means<'a> {
     pub(super) catalog: &'a SharedCatalog,
     pub(super) tools: &'a BuiltinTools,
     pub(super) mcp: &'a McpServers,
+    pub(super) hooks: &'a SessionHooks,
     pub(super) env: &'a Environment,
-    pub(super) live: &'a Live,
+    pub(super) live: &'a Arc<Live>,
 }
 
 /// Finds the provider's key, and tells the user what a longer wait is for.
@@ -95,6 +98,9 @@ pub(super) async fn begin(
                 tools = all_tools(&session.id, means) => tools,
                 () = cancel.cancelled() => return Err((work, None)),
             };
+            let (id, live) = (session.id.clone(), Arc::clone(means.live));
+            let tell = move |line: String| live.send(&UiUpdate::Notice(id.clone(), line));
+            session.set_hooks(means.hooks.ready(tell).await);
             let result = do_work(session, work, &provider, &tools, means.live, cancel).await;
             crate::tui_session::record_turn_usage(session);
             Ok(result)

@@ -39,6 +39,19 @@ pub enum CliAction {
     Server(ServerAction),
     /// See to the MCP servers of this folder.
     Mcp(McpAction),
+    /// See to the hooks of this folder.
+    Hooks(HooksAction),
+}
+
+/// What to do about hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HooksAction {
+    /// Print them all.
+    List,
+    /// Show those of the project and take the user's yes to them.
+    Allow,
+    /// Take that yes back.
+    Forget,
 }
 
 /// What to do about MCP servers.

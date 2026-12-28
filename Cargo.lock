@@ -598,6 +598,8 @@ dependencies = [
  "ez-core",
  "ez-protocol",
  "ez-tools",
+ "grep-regex",
+ "grep-searcher",
  "rmcp",
  "serde",
  "serde_json",

@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use super::options::{Long, long};
 use super::prompt::{OutputMode, PromptInput};
-use super::{CliAction, CliArgs, McpAction, ServerAction, help_text};
+use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, help_text};
 use crate::output::{
-    HELP_DOCTOR, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE, HELP_USAGE,
+    HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE, HELP_USAGE,
 };
 
 #[derive(Debug, Default)]
@@ -24,6 +24,7 @@ fn parse_command(token: &str) -> Option<CliAction> {
         "import" => CliAction::Import { dry_run: false },
         "server" => CliAction::Server(ServerAction::Status),
         "mcp" => CliAction::Mcp(McpAction::List),
+        "hooks" => CliAction::Hooks(HooksAction::List),
         "schema" => CliAction::Schema,
         "usage" => CliAction::Usage,
         _ => return None,
@@ -38,6 +39,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Update => ("update", HELP_UPDATE),
         CliAction::Server(_) => ("server", HELP_SERVER),
         CliAction::Mcp(_) => ("mcp", HELP_MCP),
+        CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),
         CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
@@ -271,6 +273,14 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
     }
     if let CliAction::Mcp(action) = &mut args.action {
         return mcp_word(action, token);
+    }
+    if let CliAction::Hooks(action) = &mut args.action {
+        *action = match (*action, token) {
+            (HooksAction::List, "allow") => HooksAction::Allow,
+            (HooksAction::List, "forget") => HooksAction::Forget,
+            _ => return Err("`hooks` takes one of `allow` or `forget`".to_owned()),
+        };
+        return Ok(());
     }
     if let Some(command) = parse_command(token) {
         return match &args.action {

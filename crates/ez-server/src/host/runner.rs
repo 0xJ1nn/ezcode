@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
 use crate::error::ConnectError;
+use crate::hooks::SessionHooks;
 use crate::host::catalog::SharedCatalog;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
@@ -29,6 +30,7 @@ pub(super) struct Runner {
     catalog: SharedCatalog,
     tools: BuiltinTools,
     mcp: McpServers,
+    hooks: SessionHooks,
     env: Environment,
     live: Arc<Live>,
     /// Whether the queue waits because the last message of it could not be sent.
@@ -44,11 +46,13 @@ impl Runner {
         catalog: SharedCatalog,
         live: Arc<Live>,
         mcp: McpServers,
+        hooks: SessionHooks,
         env: Environment,
     ) -> Self {
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()),
             mcp,
+            hooks,
             session,
             configured,
             catalog,
@@ -154,6 +158,7 @@ impl Runner {
             catalog: &self.catalog,
             tools: &self.tools,
             mcp: &self.mcp,
+            hooks: &self.hooks,
             env: &self.env,
             live: &self.live,
         };

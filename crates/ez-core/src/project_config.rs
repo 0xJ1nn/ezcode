@@ -2,7 +2,7 @@
 //!
 //! The file comes with the code, so whoever wrote the code wrote it. It may choose how ez looks and which
 //! model it suggests, and ask for more care. It may not send the user's key somewhere, allow a command, or start
-//! a program: the MCP servers of a project are in its `.mcp.json`, and each needs the user's yes.
+//! a program: its hooks and the MCP servers in its `.mcp.json` each need the user's yes first.
 
 use serde_json::Value;
 
@@ -18,6 +18,8 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
     if keys.remove("providers").is_some_and(|providers| !providers.is_null()) {
         ignored.push("providers");
     }
+    // They are read apart from the rest, by `load_project_hooks`.
+    keys.remove("hooks");
     if keys.remove("mcp").is_some_and(|servers| !servers.is_null()) {
         ignored.push("mcp");
     }

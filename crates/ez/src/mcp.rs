@@ -9,7 +9,7 @@ use ez_protocol::Environment;
 use ez_server::McpServers;
 
 use crate::args::McpAction;
-use crate::output;
+use crate::output::{agrees, say};
 
 /// Does what the user wants with the servers of `cwd`. With `yes`, nothing is asked.
 pub(crate) fn mcp(cwd: &Path, wanted: &McpAction, yes: bool) -> anyhow::Result<()> {
@@ -86,16 +86,4 @@ async fn allow(servers: &McpServers, name: &str, yes: bool) -> anyhow::Result<()
     say(&format!(
         "{name} is allowed. Its tools still follow your permission mode."
     ))
-}
-
-/// Prints what may hold text of others.
-fn say(text: &str) -> anyhow::Result<()> {
-    Ok(output::line(&visible_text(text))?)
-}
-
-fn agrees(question: &str) -> std::io::Result<bool> {
-    output::text(&format!("\n{} [y/N] ", visible_text(question)))?;
-    let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer)?;
-    Ok(matches!(answer.trim().to_lowercase().as_str(), "y" | "yes"))
 }

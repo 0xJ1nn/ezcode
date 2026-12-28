@@ -49,6 +49,12 @@ fn parses_flags_and_subcommands_in_any_order() {
         Ok(CliAction::Mcp(McpAction::Allow("update".to_owned()))),
         "a server can have the name of a command"
     );
+    assert_eq!(action(&["hooks"]), Ok(CliAction::Hooks(HooksAction::List)));
+    assert_eq!(
+        action(&["hooks", "allow", "--yes"]),
+        Ok(CliAction::Hooks(HooksAction::Allow))
+    );
+    assert!(action(&["hooks", "allow", "forget"]).is_err());
     let raw = [
         "--json",
         "--model=x/y",
