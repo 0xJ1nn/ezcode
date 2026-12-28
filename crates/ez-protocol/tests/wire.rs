@@ -18,8 +18,8 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 10);
-    let hello: Hello = same(r#"{"wire":10,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
+    assert_eq!(WIRE, 12);
+    let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
     same::<Wants>(r#""stop""#)?;
@@ -127,7 +127,7 @@ fn what_a_window_asks_of_a_session() -> Checked {
     Ok(())
 }
 
-const UPDATES: [&str; 21] = [
+const UPDATES: [&str; 22] = [
     r#"{"Event":{"type":"files.changed","session_id":"s-1","files":[]}}"#,
     r#"{"Ask":["s-1",{"number":1,"question":{"verb":"run","target":"ls","detail":[],"untrusted":false},"open":false}]}"#,
     r#"{"Answered":"s-1"}"#,
@@ -149,6 +149,7 @@ const UPDATES: [&str; 21] = [
     r#"{"Models":{"entries":{},"providers":{},"is_listed":false,"checked_at":null}}"#,
     r#"{"Toast":{"text":"saved","sub":null,"error":false}}"#,
     r#"{"Doing":[{"id":"s-1","asks":false,"at_work":true}]}"#,
+    r#"{"Usable":["acme"]}"#,
 ];
 
 /// Its place in [`UPDATES`]. A new update does not compile until it has one.
@@ -175,8 +176,9 @@ fn update_place(update: &UiUpdate) -> usize {
         UiUpdate::Models(_) => 18,
         UiUpdate::Toast { .. } => 19,
         UiUpdate::Doing(_) => 20,
+        UiUpdate::Usable(_) => 21,
         // The whole config, which has its own tests.
-        UiUpdate::Settings(_) => 21,
+        UiUpdate::Settings(_) => 22,
     }
 }
 

@@ -28,8 +28,7 @@ const HOME: [(&str, &str); 5] = [
     ("Cursor", ".cursor/commands"),
 ];
 /// What `ez` has no place for yet, in either folder.
-const NOT_YET: [(&str, &str); 7] = [
-    ("MCP servers", ".mcp.json"),
+const NOT_YET: [(&str, &str); 6] = [
     ("MCP servers", ".cursor/mcp.json"),
     ("rules", ".cursor/rules"),
     ("subagents", ".claude/agents"),

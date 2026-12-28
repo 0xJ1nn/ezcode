@@ -116,9 +116,13 @@ impl Asked {
 
     /// Asks for a command and ends the reply.
     pub fn run(self, command: &str) -> Fallible {
+        self.call("shell", &json!({ "command": command }))
+    }
+
+    /// Asks for a tool and ends the reply.
+    pub fn call(self, tool: &str, input: &Value) -> Fallible {
         let mut reply = self.begin("")?;
-        let arguments = json!({ "command": command }).to_string();
-        let call = json!({ "index": 0, "id": "c-1", "function": { "name": "shell", "arguments": arguments } });
+        let call = json!({ "index": 0, "id": "c-1", "function": { "name": tool, "arguments": input.to_string() } });
         reply.delta(&json!({ "tool_calls": [call] }), None)?;
         reply.delta(&json!({}), Some("tool_calls"))?;
         write!(reply.stream, "data: [DONE]\n\n")?;

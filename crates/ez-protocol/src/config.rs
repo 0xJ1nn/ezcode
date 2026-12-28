@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
+use crate::mcp::{Guests, McpServer};
 use crate::provider_config::ProviderConfig;
 use crate::settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
 use crate::styles::StyleChoices;
@@ -67,6 +68,10 @@ pub struct Config {
     pub onboarded: bool,
     /// Element styles for tabs, the bottom bar, tokens, tools and thinking.
     pub styles: StyleChoices,
+    /// Configured MCP servers, keyed by server name.
+    pub mcp: BTreeMap<String, McpServer>,
+    /// Limits applied to guest MCP servers.
+    pub guests: Guests,
 }
 
 impl Default for Config {
@@ -87,6 +92,8 @@ impl Default for Config {
             while_working: WhileWorking::Queue,
             onboarded: false,
             styles: StyleChoices::default(),
+            mcp: BTreeMap::new(),
+            guests: Guests::default(),
         }
     }
 }
