@@ -82,6 +82,7 @@ fn handle_notification(shared: &Shared, method: &str, params: &Value) {
             inner.findings.record_publish(params, open_version);
         }
         "$/progress" => inner.findings.record_progress(params),
+        "experimental/serverStatus" => inner.findings.record_status(params),
         _ => {}
     }
     drop(inner);
