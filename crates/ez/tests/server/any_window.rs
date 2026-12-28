@@ -91,3 +91,24 @@ fn it_hears_of_work_and_questions_in_sessions_it_does_not_show() -> Fallible {
     doing(&watches, |all| all.iter().all(|one| !one.at_work))?;
     Ok(())
 }
+
+#[test]
+fn it_is_told_which_providers_can_be_used_and_never_a_key() -> Fallible {
+    let home = Home::new("any-usable")?;
+    let _server = home.server()?;
+    let window = home.window_without_files()?;
+    let usable = |update| match update {
+        UiUpdate::Usable(names) => Some(names),
+        _ => None,
+    };
+    assert_eq!(window.until(usable)?, ["lab"], "the one in the settings");
+
+    // Another window saves a key, and says so.
+    let saved = home.root.join("state/ezcode/saved-keys");
+    std::fs::create_dir_all(saved.parent().ok_or("no folder")?)?;
+    std::fs::write(saved, "groq\n")?;
+    home.window()?.act(&UiAction::RerunDoctor)?;
+    let has_both = |update| usable(update).filter(|names| names.len() > 1);
+    assert_eq!(window.until(has_both)?, ["groq", "lab"]);
+    Ok(())
+}
