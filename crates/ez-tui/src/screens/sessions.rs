@@ -1,5 +1,6 @@
 //! Sessions (`^s`): every session in one list, the open ones first.
 
+use ez_protocol::SavedSession;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -7,7 +8,7 @@ use crate::input::actions::found_sessions;
 use crate::kit::{Segs, clip, tilde};
 use crate::screens::session_rows::standing;
 use crate::screens::sheet::{Item, Sheet, draw_items};
-use crate::store::{AppState, SavedSession};
+use crate::store::AppState;
 use crate::styles::tabs::mark;
 use crate::theme::{Hue, Palette};
 

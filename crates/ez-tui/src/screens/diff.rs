@@ -1,6 +1,6 @@
 //! Changes: every file the session changed under each other, in one scroll.
 
-use ez_protocol::{FileKind, Look};
+use ez_protocol::{FileDiff, FileKind, Look};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -8,7 +8,7 @@ use ratatui::style::Style;
 use crate::kit::{Segs, fill, put_segs, squares};
 use crate::screens::diff_rows_view::{ScreenRow, lay_out};
 use crate::screens::sheet::{Item, Sheet, draw_bar, draw_items, list_top, put_item};
-use crate::store::{AppState, FileDiff};
+use crate::store::AppState;
 use crate::theme::{Hue, Palette};
 
 /// The least width with room for two columns.

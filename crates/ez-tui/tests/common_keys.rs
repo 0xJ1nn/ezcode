@@ -1,9 +1,9 @@
 //! The keys and signs people know from other command lines.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, MemberState, ModelId, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 mod shots;

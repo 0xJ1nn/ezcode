@@ -7,14 +7,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use ez_tui::UiUpdate;
+use ez_protocol::{Hello, News, UiUpdate, WIRE, Wants, Welcome, line};
 use serde::de::DeserializeOwned;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::host::{End, Host, Msg, WindowId};
 use crate::server::transport::{self, Caller, Incoming, Listener, Outgoing};
-use crate::server::wire::{Hello, News, WIRE, Wants, Welcome, line};
 use crate::server::{Place, Program};
 
 /// A server nobody ever connects to ends after this.

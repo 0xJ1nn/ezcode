@@ -1,6 +1,8 @@
 //! Quitting while sessions are running: what can be done with them, and doing it.
 
-use crate::store::{AppState, Screen, SessionAction, SessionView, UiAction};
+use ez_protocol::{SessionAction, UiAction};
+
+use crate::store::{AppState, Screen, SessionView};
 
 /// What the user can do with the sessions that are running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

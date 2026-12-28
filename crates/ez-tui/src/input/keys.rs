@@ -1,11 +1,12 @@
 //! Control and Alt shortcuts that open commands or send a message another way.
 
 use crossterm::event::{KeyCode, KeyEvent};
+use ez_protocol::UiAction;
 
 use crate::commands::CommandId;
 use crate::input::leaving::handle_interrupt;
 use crate::input::{handle_enter, prompt_screen, queue};
-use crate::store::{AppState, Send, UiAction};
+use crate::store::{AppState, Send};
 
 pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
     match key.code {

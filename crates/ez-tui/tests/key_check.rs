@@ -1,9 +1,9 @@
 //! The key of a provider: asked about before it is saved, and never mixed up with another.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::KeyCheck;
+use ez_protocol::{KeyCheck, UiAction};
 use ez_tui::input::{handle_key, handle_paste};
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 use providers::{connected, entry, fresh, open_form, press, write};
 
 mod frame;

@@ -1,13 +1,13 @@
 //! How a saved session reads in a list: what it is doing, its title, where it works and how old it is.
 
-use ez_protocol::Motion;
+use ez_protocol::{Motion, SavedSession};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
 use crate::kit::{Beam, Travel, age, clip, put_right, put_str, select_row, tilde};
 use crate::prompt::wrap::cells;
-use crate::store::{AppState, SavedSession};
+use crate::store::AppState;
 use crate::styles::tabs::mark;
 use crate::theme::{Hue, Palette};
 

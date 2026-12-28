@@ -1,12 +1,13 @@
 //! Rewind: the turns in one list, and under the picked one what going back to it would do.
 
+use ez_protocol::{FileEffect, RewindPoint};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::kit::Segs;
 use crate::screens::diff::path_end;
 use crate::screens::sheet::{Item, Sheet, draw_items};
-use crate::store::{AppState, FileEffect, RewindPoint};
+use crate::store::AppState;
 use crate::theme::{Hue, Palette};
 
 /// The files that are named under a turn.

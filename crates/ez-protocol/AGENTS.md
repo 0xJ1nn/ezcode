@@ -18,4 +18,5 @@ Layer 1, the contracts every other crate shares: events, messages, config and wi
 - The wire names are snake_case and stable; the Rust name follows `AGENTS.md`, the wire name is set with serde.
 - An unknown field or an unknown tag is an error, so a typo fails loudly instead of being dropped.
 - Every event keeps a valid and an invalid test value, and a test match over the variants, so adding one cannot skip either.
+- `tests/wire.rs` spells out every line a window and the server send each other. A line that changes there raises `WIRE`.
 - `schema/event.json` is generated: change the types, then run `cargo xtask schema`.

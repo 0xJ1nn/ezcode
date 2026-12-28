@@ -1,10 +1,10 @@
 //! Help, usage, the setup check, and the way back from a dialog.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::{ModelId, TokenUsage};
+use ez_protocol::{ModelId, SavedSession, TokenUsage, UiAction};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, SavedSession, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 

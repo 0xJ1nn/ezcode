@@ -2,11 +2,14 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_models::Catalog;
-use ez_protocol::{ChangedFile, Effort, Event, FileKind, MemberState, ModelEntry, ModelId, TokenUsage};
+use ez_protocol::{
+    ChangedFile, Effort, Event, FileEffect, FileKind, MemberState, ModelEntry, ModelId, RewindPoint, SessionAction,
+    TokenUsage, UiAction,
+};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::kit::fmt_short;
-use ez_tui::store::{AppState, FileEffect, RewindPoint, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 

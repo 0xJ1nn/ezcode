@@ -1,5 +1,6 @@
 //! Home's centred column: the scene, where you are, the prompt and the session list.
 
+use ez_protocol::SavedSession;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -9,7 +10,7 @@ use crate::prompt::wrap::cells;
 use crate::screens::home_scene::draw_scene;
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::store::glide::Glide;
-use crate::store::{AppState, SavedSession, Screen};
+use crate::store::{AppState, Screen};
 use crate::styles::bar;
 use crate::theme::{Hue, Palette};
 

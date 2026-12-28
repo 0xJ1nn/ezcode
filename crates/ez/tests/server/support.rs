@@ -13,8 +13,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use ez_core::Config;
-use ez_protocol::{Event, PermissionMode};
-use ez_tui::{SessionAction, UiAction, UiUpdate};
+use ez_protocol::{Event, PermissionMode, SessionAction, UiAction, UiUpdate};
 use serde_json::{Value, json};
 
 pub use model::Model;

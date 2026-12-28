@@ -2,12 +2,13 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::question;
-use ez_protocol::{Event, MemberState, ModelId, PermissionMode, ToolResult};
+use ez_protocol::{
+    Event, MemberState, ModelId, PendingApproval, PermissionMode, SavedSession, SessionAction, Standing, ToolResult,
+    UiAction,
+};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{
-    AppState, PendingApproval, SavedSession, Screen, SessionAction, Standing, TranscriptItem, UiAction,
-};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::{Value, json};
 
 mod frame;

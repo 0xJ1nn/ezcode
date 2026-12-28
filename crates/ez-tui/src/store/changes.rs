@@ -2,19 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use ez_protocol::ChangedFile;
-use serde::{Deserialize, Serialize};
-
-/// One changed file with its difference.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FileDiff {
-    /// Path, kind and counts.
-    pub file: ChangedFile,
-    /// Unified diff hunks, without file headers.
-    pub diff: String,
-    /// Whether something other than the session changed it since.
-    pub changed_outside: bool,
-}
+use ez_protocol::FileDiff;
 
 /// The diff viewer of one session.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -29,3 +29,14 @@ pub enum ApprovalReply {
     /// The mode changed while the question was open, so what the new one says counts.
     Recheck,
 }
+
+/// A pending permission confirmation shown inline in the session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingApproval {
+    /// Tells this question from the ones before it, so a late answer never reaches the next one.
+    pub number: u64,
+    /// What would run or change.
+    pub question: Question,
+    /// Whether everything it would do is shown, or only the start.
+    pub open: bool,
+}

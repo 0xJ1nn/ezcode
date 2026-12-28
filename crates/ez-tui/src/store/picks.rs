@@ -1,10 +1,10 @@
 //! What there is to pick from in the model list: the models of every connected provider, then every other provider.
 
-use ez_protocol::{ModelId, ModelList};
+use ez_protocol::{ModelId, ModelList, UiAction};
 
 use crate::store::connect::{ConnectField, provider_label};
 use crate::store::models::ANSWERING;
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen};
 
 /// The providers most people have a key for, and what each is known for.
 const POPULAR: [(&str, &str); 5] = [

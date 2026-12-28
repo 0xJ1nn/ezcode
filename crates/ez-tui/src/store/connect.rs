@@ -1,10 +1,10 @@
 //! Connecting a provider: its address, its key, and how it is listed.
 
 use ez_models::local_address;
-use ez_protocol::{KeyCheck, ProviderConfig};
+use ez_protocol::{KeyCheck, ProviderConfig, UiAction};
 
 use crate::input::connect::finish_key;
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen};
 
 /// One field of the connect form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

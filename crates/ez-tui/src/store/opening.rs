@@ -1,10 +1,10 @@
 //! Opening, reopening and closing sessions.
 
-use ez_protocol::{Event, MemberState};
+use ez_protocol::{Event, MemberState, SessionAction, Standing, UiAction};
 
 use crate::prompt::paste;
 use crate::store::events::Now;
-use crate::store::{AppState, Screen, SessionAction, SessionView, Standing, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, SessionView, TranscriptItem};
 
 impl AppState {
     /// Shows an empty session in a tab of its own.

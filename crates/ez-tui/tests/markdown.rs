@@ -1,7 +1,7 @@
 //! Replies on screen: nothing is lost, whatever the Markdown and however narrow the window.
 
-use ez_protocol::ModelId;
-use ez_tui::store::{AppState, Screen, TranscriptItem, UiAction};
+use ez_protocol::{ModelId, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 mod shots;

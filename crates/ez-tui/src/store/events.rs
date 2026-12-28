@@ -1,12 +1,12 @@
 //! Folds `ez-protocol` events into the session they belong to.
 
 use ez_models::switch_model;
-use ez_protocol::{Event, MemberState, ModelList, TokenUsage, ToolResult};
+use ez_protocol::{Event, MemberState, ModelList, PendingApproval, SessionAction, TokenUsage, ToolResult};
 
 use crate::kit::{tilde, time_of_day};
 use crate::store::todo_steps::read_todo;
 use crate::store::view::UNTITLED;
-use crate::store::{AppState, Mark, PendingApproval, Screen, SessionAction, SessionView, TranscriptItem, tool_text};
+use crate::store::{AppState, Mark, Screen, SessionView, TranscriptItem, tool_text};
 
 /// What a session needs to know of the rest of the app to take in an event.
 #[derive(Clone, Copy)]

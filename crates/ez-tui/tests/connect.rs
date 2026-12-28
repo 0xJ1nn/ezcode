@@ -2,9 +2,9 @@
 
 use crossterm::event::KeyCode;
 use ez_core::Config;
-use ez_protocol::Setting;
+use ez_protocol::{Setting, UiAction};
 use ez_tui::store::connect::ConnectField;
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 use providers::{fresh, open_form, press, takes_the_key, write};
 
 mod frame;

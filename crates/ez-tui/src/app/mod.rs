@@ -15,6 +15,7 @@ use crossterm::event::{EnableBracketedPaste, Event as TermEvent, KeyEventKind, M
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode};
 use crossterm::{execute, queue};
 use ez_core::images::mention;
+use ez_protocol::{UiAction, UiUpdate};
 use ratatui::Terminal;
 use tokio::sync::mpsc;
 
@@ -24,7 +25,7 @@ use crate::app::wake::{Wake, listen};
 use crate::input::{handle_key, handle_mouse, osc52_sequence};
 use crate::screens::recap::format_exit_recap;
 use crate::screens::render;
-use crate::store::{AppState, TranscriptItem, UiAction, UiUpdate};
+use crate::store::{AppState, TranscriptItem, WindowUpdate};
 pub use signals::TuiEnd;
 use terminal::{MouseCapture, TerminalGuard};
 
@@ -38,7 +39,7 @@ pub struct TuiBridge {
     /// Outbound user actions executed by the session runner.
     pub actions: mpsc::UnboundedSender<UiAction>,
     /// Inbound events, approvals, and state refreshes from the session runner.
-    pub updates: mpsc::UnboundedReceiver<UiUpdate>,
+    pub updates: mpsc::UnboundedReceiver<WindowUpdate>,
 }
 
 /// Runs the full-screen TUI connected to a live session worker via [`TuiBridge`].
@@ -212,7 +213,17 @@ impl ShownToast {
     }
 }
 
-fn apply_update(state: &mut AppState, update: UiUpdate) {
+fn apply_update(state: &mut AppState, update: WindowUpdate) {
+    match update {
+        WindowUpdate::Server(update) => apply_news(state, update),
+        WindowUpdate::Background(on) => state.background = on,
+        WindowUpdate::DoctorRows(rows) => state.checked(rows),
+        WindowUpdate::KeyChecked(number, said) => state.key_checked(number, said),
+        WindowUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
+    }
+}
+
+fn apply_news(state: &mut AppState, update: UiUpdate) {
     match update {
         UiUpdate::Event(event) => state.apply_event(event),
         UiUpdate::Ask(id, ask) => {
@@ -240,9 +251,6 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             }
         }
         UiUpdate::Left(ids) => state.open_left(&ids),
-        UiUpdate::Background(on) => state.background = on,
-        UiUpdate::DoctorRows(rows) => state.checked(rows),
-        UiUpdate::KeyChecked(number, said) => state.key_checked(number, said),
         UiUpdate::Sessions(sessions) => {
             state.sessions = sessions;
             state.sessions_read = true;
@@ -263,7 +271,6 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
             provider,
             message,
         } => state.needs_key(session_id, &provider, message),
-        UiUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
         UiUpdate::Forked(id) => state.open_session(&id),
         UiUpdate::Branch(id, branch) => {
             if let Some(view) = state.session_mut(&id) {

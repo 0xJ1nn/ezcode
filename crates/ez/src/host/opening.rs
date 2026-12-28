@@ -4,9 +4,7 @@ use std::path::PathBuf;
 use std::sync::PoisonError;
 
 use ez_core::{LogError, SessionStore};
-use ez_protocol::Event;
-use ez_tui::UiUpdate;
-use ez_tui::store::Standing;
+use ez_protocol::{Event, Standing, UiUpdate};
 
 use crate::host::sessions::Beginning;
 use crate::host::{Host, WindowId};
@@ -101,7 +99,7 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use ez_core::SessionStore;
-    use ez_tui::UiAction;
+    use ez_protocol::UiAction;
     use tokio::sync::mpsc;
 
     use crate::host::shelf::Kept;

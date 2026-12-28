@@ -2,10 +2,10 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::question;
-use ez_protocol::{ApprovalReply, MemberState, ModelId};
+use ez_protocol::{ApprovalReply, MemberState, ModelId, PendingApproval, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, UiAction};
+use ez_tui::store::{AppState, Screen};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use serde_json::{Value, json};

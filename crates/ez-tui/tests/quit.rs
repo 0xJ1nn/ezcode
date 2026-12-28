@@ -1,11 +1,11 @@
 //! Quitting asks what to do with sessions that are running, and does that.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{Look, MemberState, ModelId};
+use ez_protocol::{Look, MemberState, ModelId, SessionAction, UiAction};
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_mouse, handle_paste};
 use ez_tui::screens::recap::format_exit_recap;
-use ez_tui::store::{AppState, Leaving, Screen, SessionAction, SessionView, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Leaving, Screen, SessionView, TranscriptItem};
 
 mod frame;
 mod shots;
