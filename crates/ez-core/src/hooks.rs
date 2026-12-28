@@ -167,8 +167,10 @@ impl Session {
 
     /// Lets the hooks speak after a call that ran.
     pub(crate) async fn hear_after(&mut self, call: &ToolCall, result: &ToolResult, cancel: &CancellationToken) {
-        let ToolResult::Ok { output } = result else {
-            return;
+        let output = match result {
+            ToolResult::Ok { output } => output,
+            ToolResult::Pictures { text, .. } => &text.as_str().into(),
+            ToolResult::Error { .. } => return,
         };
         if let Some(word) = self.hear(Moment::AfterTool(heard(call), output), cancel).await {
             self.listening.notes.extend(word.add);

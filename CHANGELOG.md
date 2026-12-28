@@ -16,6 +16,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez -p "/name"` opens the skill or command of that name, as the prompt of the app does. (#387)
 - `ez skills add owner/repo` installs skills from a git repository, after showing their files and the commit. `ez skills update` shows the difference and asks, `ez skills remove` deletes one, and `ez skills` lists all. (#389)
 - `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. macOS and Linux. (#393)
+- The model sees the pictures an MCP server answers with, when it can read images. (#394)
 
 ## 0.1.0
 

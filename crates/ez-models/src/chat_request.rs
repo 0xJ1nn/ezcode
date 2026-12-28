@@ -285,6 +285,7 @@ fn tool_content(result: &ToolResult) -> String {
             output: Value::String(text),
         } => text.clone(),
         ToolResult::Ok { output } => output.to_string(),
+        ToolResult::Pictures { text, .. } => text.clone(),
         ToolResult::Error { message } => format!("error: {message}"),
     }
 }

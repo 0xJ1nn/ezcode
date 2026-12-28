@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+mod call_result;
 mod connection;
 mod ground;
 mod handler;
