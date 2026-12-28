@@ -1,9 +1,9 @@
 //! Editing the prompt: cursor, paste, history and characters wider than a byte.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_paste};
-use ez_tui::store::{AppState, Screen, SessionAction, UiAction};
+use ez_tui::store::{AppState, Screen};
 
 fn state() -> AppState {
     let model = ModelId {

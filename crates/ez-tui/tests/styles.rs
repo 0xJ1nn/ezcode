@@ -1,9 +1,9 @@
 //! Style assertions for framed items, diff tints, user cards and session bars.
 
 use ez_core::question;
-use ez_protocol::{Look, MemberState, ModelId, ToolsStyle};
+use ez_protocol::{Look, MemberState, ModelId, PendingApproval, ToolsStyle};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;

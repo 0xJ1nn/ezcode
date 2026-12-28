@@ -2,9 +2,9 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::question;
-use ez_protocol::{BarStyle, ModelId, PermissionMode};
+use ez_protocol::{BarStyle, ModelId, PendingApproval, PermissionMode, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::Value;
 
 mod frame;
@@ -149,7 +149,7 @@ fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
     state.run_command(ez_tui::commands::CommandId::Effort);
     assert_eq!(state.effort, ez_protocol::Effort::High);
     assert_eq!(state.toast, Some(("effort: high".to_owned(), None, false)));
-    let saved = ez_tui::store::UiAction::Save(vec![ez_protocol::Setting::Effort(ez_protocol::Effort::High)]);
+    let saved = ez_protocol::UiAction::Save(vec![ez_protocol::Setting::Effort(ez_protocol::Effort::High)]);
     assert!(state.pending_actions.contains(&saved));
     state.run_command(ez_tui::commands::CommandId::Effort);
     let sub = state.toast.as_ref().and_then(|toast| toast.1.clone());

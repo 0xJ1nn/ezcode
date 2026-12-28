@@ -2,9 +2,11 @@
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::question;
-use ez_protocol::{BarStyle, Effort, MemberState, ModelEntry, ModelId, Setting, Thinks};
+use ez_protocol::{
+    BarStyle, Effort, MemberState, ModelEntry, ModelId, PendingApproval, SavedSession, Setting, Thinks, UiAction,
+};
 use ez_tui::input::handle_mouse;
-use ez_tui::store::{AppState, PendingApproval, SavedSession, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::Value;
 
 mod frame;

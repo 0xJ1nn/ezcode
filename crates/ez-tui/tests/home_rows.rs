@@ -1,10 +1,10 @@
 //! The saved sessions on Home: which row is picked, and what a dialog over them picks.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, SavedSession};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, SavedSession, Screen};
+use ez_tui::store::{AppState, Screen};
 
 mod frame;
 

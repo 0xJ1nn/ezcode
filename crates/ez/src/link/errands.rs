@@ -3,10 +3,10 @@
 use std::process::{Command, Stdio};
 
 use ez_models::{Catalog, check_key, default_catalog_cache_path};
-use ez_protocol::{KeyCheck, ModelId};
-use ez_tui::UiUpdate;
+use ez_protocol::{KeyCheck, ModelId, UiUpdate};
+use ez_tui::WindowUpdate;
 
-use crate::host::Updates;
+use crate::link::Screen;
 use crate::provider_key::key_allowed;
 use crate::providers::{Configured, target};
 
@@ -33,7 +33,7 @@ pub(super) fn ask_about(provider: &str, key: &str, configured: &Configured) -> K
 }
 
 /// Opens a page in the user's browser, or says where it is when there is none here.
-pub(super) fn open_page(page: &str, updates: &Updates) {
+pub(super) fn open_page(page: &str, screen: &Screen) {
     let (tool, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
         ("open", vec![page])
     } else if cfg!(windows) {
@@ -51,11 +51,11 @@ pub(super) fn open_page(page: &str, updates: &Updates) {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut opener, 0);
     if !opener.status().is_ok_and(|status| status.success()) {
-        let _ = updates.send(UiUpdate::Toast {
+        let _ = screen.send(WindowUpdate::Server(UiUpdate::Toast {
             text: "no browser opened here".to_owned(),
             sub: Some(page.to_owned()),
             error: true,
-        });
+        }));
     }
 }
 

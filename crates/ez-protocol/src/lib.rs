@@ -1,30 +1,43 @@
-//! The contracts every ezCODE surface shares: the events a session publishes, and what a user can set.
+//! The contracts every ezCODE surface shares: the events a session publishes, what a
+//! window and the server tell each other, and what a user can set.
 
 #![forbid(unsafe_code)]
 
+pub mod action;
 pub mod api_format;
 pub mod effort;
 pub mod event;
+pub mod file_diff;
 pub mod image;
 pub mod key_check;
 pub mod model_list;
 pub mod parse;
 pub mod provider_config;
 pub mod question;
+pub mod rewind;
+pub mod saved_session;
 pub mod settings;
 pub mod styles;
+pub mod update;
+pub mod wire;
 
+pub use action::{SessionAction, UiAction, own_command};
 pub use api_format::ApiFormat;
 pub use effort::{Effort, Thinking, Thinks};
 pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+pub use file_diff::FileDiff;
 pub use image::{Image, ImageType};
 pub use key_check::KeyCheck;
 pub use model_list::{ModelEntry, ModelList, ProviderEntry};
 pub use parse::{ParseError, parse_event};
 pub use provider_config::{ProviderConfig, ProviderModelConfig};
-pub use question::{ApprovalReply, Question};
+pub use question::{ApprovalReply, PendingApproval, Question};
+pub use rewind::{FileEffect, RewindPoint};
+pub use saved_session::SavedSession;
 pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
+pub use update::{Standing, UiUpdate};
+pub use wire::{Hello, News, WIRE, Wants, Welcome, line};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.
 pub fn event_schema_json() -> Result<String, serde_json::Error> {

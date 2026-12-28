@@ -1,10 +1,10 @@
 //! Settings style-choice behaviour test.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{Look, MemberState, ModelId, StyleChoices};
+use ez_protocol::{Look, MemberState, ModelId, StyleChoices, UiAction};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 

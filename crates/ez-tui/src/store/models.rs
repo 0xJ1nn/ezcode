@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
 use ez_models::local_address;
-use ez_protocol::{Effort, Event, MemberState, ModelEntry, ModelId, Thinking, Thinks};
+use ez_protocol::{Effort, Event, MemberState, ModelEntry, ModelId, SessionAction, Thinking, Thinks, UiAction};
 
-use crate::store::{AppState, Screen, SessionAction, UiAction};
+use crate::store::{AppState, Screen};
 
 /// What stands where a model's name would, while none is picked.
 pub const NO_MODEL: &str = "no model yet";

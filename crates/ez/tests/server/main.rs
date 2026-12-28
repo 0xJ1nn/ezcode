@@ -12,9 +12,7 @@ mod support;
 
 use std::process::Stdio;
 
-use ez_protocol::{ApprovalReply, Event, ToolResult};
-use ez_tui::store::Standing;
-use ez_tui::{SessionAction, UiAction, UiUpdate};
+use ez_protocol::{ApprovalReply, Event, SessionAction, Standing, ToolResult, UiAction, UiUpdate};
 
 use support::{Fallible, Home, Window};
 

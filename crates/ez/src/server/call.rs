@@ -6,9 +6,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use ez_protocol::{Hello, Welcome, line};
+
 use crate::server::Place;
 use crate::server::transport::{self, Stream};
-use crate::server::wire::{Hello, Welcome, line};
 
 /// How long to try before going on without a server.
 const PATIENCE: Duration = Duration::from_secs(5);

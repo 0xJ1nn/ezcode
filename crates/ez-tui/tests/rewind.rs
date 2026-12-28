@@ -1,10 +1,10 @@
 //! The rewind dialog says what goes back, and the transcript follows.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{Event, FileEffect, ModelId, RewindPoint, SessionAction, UiAction};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, FileEffect, RewindPoint, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 mod shots;

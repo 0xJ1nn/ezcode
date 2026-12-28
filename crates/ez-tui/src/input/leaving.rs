@@ -1,12 +1,12 @@
 //! `^c` and escape: closing, stopping and leaving.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::MemberState;
+use ez_protocol::{MemberState, SessionAction};
 
 use crate::commands::CommandId;
 use crate::input::connect::go_back_field;
 use crate::input::prompt_screen;
-use crate::store::{AppState, Leaving, Screen, SessionAction};
+use crate::store::{AppState, Leaving, Screen};
 
 /// Presses of `^c`, or of escape, that belong together.
 const TWICE_MS: u64 = 2_000;

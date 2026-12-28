@@ -1,11 +1,11 @@
 //! One session as the screen knows it: its transcript, its numbers and the prompt being written for it.
 
 use ez_core::clock::new_session_id;
-use ez_protocol::{ChangedFile, MemberState, ModelId, PermissionMode, TokenUsage};
+use ez_protocol::{ChangedFile, MemberState, ModelId, PendingApproval, PermissionMode, RewindPoint, TokenUsage};
 
 use crate::prompt::paste::PasteTag;
 use crate::screens::DrawnItems;
-use crate::store::{Changes, PendingApproval, RewindPoint, Speed, TodoItem, TranscriptItem};
+use crate::store::{Changes, Speed, TodoItem, TranscriptItem};
 use crate::theme::Hue;
 
 /// What a session nobody has written in is called.

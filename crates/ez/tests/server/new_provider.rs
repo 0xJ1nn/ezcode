@@ -2,8 +2,7 @@
 
 use std::net::TcpListener;
 
-use ez_protocol::{ModelId, Setting};
-use ez_tui::{SessionAction, UiAction, UiUpdate};
+use ez_protocol::{ModelId, SessionAction, Setting, UiAction, UiUpdate};
 
 use crate::support::{Fallible, Home};
 use crate::{left, prompt};

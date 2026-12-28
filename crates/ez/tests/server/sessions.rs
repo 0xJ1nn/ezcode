@@ -1,8 +1,6 @@
 //! Opening sessions whose log cannot be read or was never written.
 
-use ez_protocol::{Event, ModelId, PermissionMode};
-use ez_tui::store::Standing;
-use ez_tui::{SessionAction, UiAction, UiUpdate};
+use ez_protocol::{Event, ModelId, PermissionMode, SessionAction, Standing, UiAction, UiUpdate};
 use serde_json::json;
 
 use crate::prompt;

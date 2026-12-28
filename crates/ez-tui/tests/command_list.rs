@@ -1,11 +1,11 @@
 //! Command list filtering, keys, mouse clicks, help coverage and snapshots.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, SessionAction, UiAction};
 use ez_tui::commands::{COMMANDS, slash_matches};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -277,11 +277,13 @@ fn skills_join_the_list_after_commands_and_are_sent_as_a_message() {
     type_text(&mut state, "1.2");
     press(&mut state, KeyCode::Enter);
     let sent = |text: &str| {
-        let prompt = ez_tui::SessionAction::Prompt(text.to_owned());
-        ez_tui::UiAction::Session(String::new(), prompt)
+        let prompt = ez_protocol::SessionAction::Prompt(text.to_owned());
+        ez_protocol::UiAction::Session(String::new(), prompt)
     };
     let last = |state: &ez_tui::AppState| match state.pending_actions.last() {
-        Some(ez_tui::UiAction::Session(_, action)) => Some(ez_tui::UiAction::Session(String::new(), action.clone())),
+        Some(ez_protocol::UiAction::Session(_, action)) => {
+            Some(ez_protocol::UiAction::Session(String::new(), action.clone()))
+        }
         _ => None,
     };
     assert_eq!(last(&state), Some(sent("/release 1.2")));

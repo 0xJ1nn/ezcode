@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use ez_core::{CheckpointStore, FileChange};
+use ez_protocol::{FileEffect, RewindPoint};
 use ez_tools::diff::line_changes;
-use ez_tui::store::{FileEffect, RewindPoint};
 
 /// Every turn the session can go back to, oldest first, starting with 0 for its start.
 pub(crate) fn rewind_points(checkpoints: &CheckpointStore, cwd: &Path) -> Vec<RewindPoint> {

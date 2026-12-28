@@ -2,10 +2,10 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::question;
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Event, ModelId, PendingApproval, SessionAction, ToolResult, UiAction};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, UiAction};
+use ez_tui::store::{AppState, Screen};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

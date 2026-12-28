@@ -5,8 +5,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use ez_protocol::Event;
-use ez_tui::{SessionAction, UiUpdate};
+use ez_protocol::{Event, SessionAction, UiUpdate};
 
 use crate::prompt;
 use crate::support::{Fallible, Home, Window};

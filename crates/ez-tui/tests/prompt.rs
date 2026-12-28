@@ -1,11 +1,11 @@
 //! Prompt growth, scrolling, longest-paste folding and tall prompt snapshots.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_mouse, handle_paste};
 use ez_tui::prompt;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

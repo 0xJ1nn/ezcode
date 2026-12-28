@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_protocol::{ApiFormat, KeyCheck, ModelEntry, ModelId, ModelList, ProviderEntry};
+use ez_protocol::{ApiFormat, KeyCheck, ModelEntry, ModelId, ModelList, ProviderEntry, UiAction};
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 
 /// Newest first: the name, what it holds, and what a million tokens cost in and out.
 const MODELS: [(&str, u64, f64, f64); 14] = [
