@@ -6,8 +6,6 @@ use std::time::Duration;
 use crate::error::ConnectError;
 use ez_core::{CompactEnd, Session};
 use ez_protocol::{Environment, UiUpdate};
-use ez_skills::Skill;
-use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::hooks::SessionHooks;
@@ -15,6 +13,7 @@ use crate::host::WindowId;
 use crate::host::catalog::{SharedCatalog, lock};
 use crate::host::live::Live;
 use crate::mcp::McpServers;
+use crate::prompt::run_prompt;
 use crate::provider_key::find_key_with;
 use crate::providers::{Configured, Connected, connect};
 use crate::tools_adapter::BuiltinTools;
@@ -120,17 +119,7 @@ async fn do_work(
 ) -> Option<String> {
     match work {
         Work::Prompt { text, .. } => {
-            match named_skill(&text, tools.skills()) {
-                Some(input) => {
-                    session
-                        .call_for_user(&text, "skill", input, tools, cancel.clone())
-                        .await;
-                    session.continue_turn(provider, tools, live, cancel).await;
-                }
-                None => {
-                    session.run_turn(&text, provider, tools, live, cancel).await;
-                }
-            }
+            run_prompt(session, &text, provider, tools, live, cancel).await;
             None
         }
         Work::Again { .. } => {
@@ -143,37 +132,5 @@ async fn do_work(
             CompactEnd::Stopped => Some("stopped; the conversation is as it was".to_owned()),
             CompactEnd::Failed(message) => Some(format!("could not sum up: {message}")),
         },
-    }
-}
-
-/// The call a message such as `/release 1.2` stands for, when there is a skill of that name.
-fn named_skill(text: &str, skills: &[Skill]) -> Option<Value> {
-    let rest = text.strip_prefix('/')?;
-    let (name, arguments) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-    let skill = skills.iter().find(|skill| skill.name == name)?;
-    Some(json!({ "name": skill.name, "arguments": arguments.trim() }))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::named_skill;
-    use ez_skills::Skill;
-    use serde_json::json;
-
-    #[test]
-    fn a_message_that_starts_with_a_skill_opens_it() {
-        let skills = [Skill {
-            name: "release".to_owned(),
-            description: "Ship.".to_owned(),
-            folder: "/s/release".into(),
-            user_only: false,
-        }];
-        let opened = Some(json!({ "name": "release", "arguments": "1.2 now" }));
-        assert_eq!(named_skill("/release 1.2 now", &skills), opened);
-        let bare = Some(json!({ "name": "release", "arguments": "" }));
-        assert_eq!(named_skill("/release", &skills), bare);
-        for text in ["release", "/releases", "/usr/bin/release", "see /release"] {
-            assert_eq!(named_skill(text, &skills), None, "{text}");
-        }
     }
 }

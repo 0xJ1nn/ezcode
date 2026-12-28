@@ -5,6 +5,7 @@ Layer 3, skills: folders with a `SKILL.md` that teach a model one job, in the op
 ## Belongs here
 
 - Finding skills in a project's folders and the user's, also those of other tools.
+- Finding the user's commands: Markdown files in `.ez/commands` and beside the config.
 - Reading the head of a `SKILL.md`.
 - The list a model starts with, and the `skill` tool that opens one.
 
