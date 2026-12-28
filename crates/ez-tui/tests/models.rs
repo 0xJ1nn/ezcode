@@ -1,8 +1,7 @@
 //! The model list: the models of every connected provider, then every other provider.
 
 use crossterm::event::{KeyCode, MouseEvent, MouseEventKind};
-use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId, Setting};
+use ez_protocol::{Event, ModelEntry, ModelId, Setting};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, Screen, UiAction};
@@ -220,7 +219,7 @@ fn a_new_list_does_not_move_the_pick_to_another_model() {
     press(&mut state, KeyCode::Down);
     let mut newer = state.catalog.clone();
     newer.merge(vec![entry("acme", "m1"), entry("acme", "m3")]);
-    state.take_catalog(newer);
+    state.take_models(newer);
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.view.model.id, "m4");
 }

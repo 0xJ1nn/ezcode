@@ -1,6 +1,6 @@
 //! The form under a provider of the model list: its fields, and what is known about the key that is typed.
 
-use ez_models::KeyCheck;
+use ez_protocol::KeyCheck;
 use ratatui::style::Modifier;
 
 use crate::kit::{Segs, spin_glyph, wrap_text};

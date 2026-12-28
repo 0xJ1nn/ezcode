@@ -207,6 +207,7 @@ async fn connect_model(
     let found = async {
         let catalog = catalog_for(cfg, model).await;
         let listed = catalog
+            .list
             .provider(&model.provider)
             .and_then(|entry| entry.key_env.as_deref());
         let key = find_key_with(&model.provider, configured, listed, env).await;

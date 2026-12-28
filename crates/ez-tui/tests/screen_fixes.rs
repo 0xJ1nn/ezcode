@@ -1,8 +1,7 @@
 //! Screens keep their information at narrow widths and after failed turns.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_models::ModelEntry;
-use ez_protocol::{ChangedFile, Event, FileKind, Look, MemberState, ModelId, PermissionMode, TokenUsage};
+use ez_protocol::{ChangedFile, Event, FileKind, Look, MemberState, ModelEntry, ModelId, PermissionMode, TokenUsage};
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, FileDiff, Screen, SessionView, TranscriptItem};

@@ -33,8 +33,7 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use ez_core::{Config, Loaded};
-use ez_models::ModelEntry;
-use ez_protocol::ModelId;
+use ez_protocol::{ModelEntry, ModelId};
 use ez_tui::app::TuiEnd;
 use ez_tui::store::HomeScene;
 use ez_tui::store::SetupRow;

@@ -2,8 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::question;
-use ez_models::ModelEntry;
-use ez_protocol::{Look, MemberState, ModelId, PermissionMode, TokenUsage};
+use ez_protocol::{Look, MemberState, ModelEntry, ModelId, PermissionMode, TokenUsage};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
 use ez_tui::screens::render;

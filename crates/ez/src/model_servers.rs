@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use ez_core::Config;
-use ez_models::{Catalog, ModelEntry, installed_models_with, is_here, local_address, wants_key_for};
-use ez_protocol::ApiFormat;
+use ez_models::{Catalog, installed_models_with, is_here, local_address, wants_key_for};
+use ez_protocol::{ApiFormat, ModelEntry};
 use ez_tools::Environment;
 
 use crate::provider_key::{find_key_with, key_allowed};
@@ -36,8 +36,8 @@ fn server_entries(cfg: &Config) -> Vec<(String, String)> {
     entries
 }
 
-fn catalog_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_models::ProviderEntry> {
-    catalog.provider(if provider == "openai-responses" {
+fn catalog_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_protocol::ProviderEntry> {
+    catalog.list.provider(if provider == "openai-responses" {
         "openai"
     } else {
         provider

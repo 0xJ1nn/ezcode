@@ -1,8 +1,8 @@
 //! Compact, rewind, effort, commit, rewind selection and model number behavior.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_models::{Catalog, ModelEntry};
-use ez_protocol::{ChangedFile, Effort, Event, FileKind, MemberState, ModelId, TokenUsage};
+use ez_models::Catalog;
+use ez_protocol::{ChangedFile, Effort, Event, FileKind, MemberState, ModelEntry, ModelId, TokenUsage};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::kit::fmt_short;
@@ -218,7 +218,7 @@ fn effort_is_not_cycled_or_saved_on_a_model_without_levels() -> std::io::Result<
     let mut state = session();
     let saved = std::env::temp_dir().join(format!("ez-effort-list-{}.json", std::process::id()));
     std::fs::write(&saved, r#"{"models":[],"providers":[]}"#)?;
-    state.catalog = Catalog::load(Some(&saved), None);
+    state.catalog = Catalog::load(Some(&saved), None).list;
     std::fs::remove_file(&saved)?;
     let before = state.effort;
     state.run_command(CommandId::Effort);

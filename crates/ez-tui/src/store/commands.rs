@@ -25,8 +25,12 @@ impl AppState {
     /// effort choices instead of saving an effort they ignore, once the list that says so is here.
     pub fn change_effort(&mut self) -> bool {
         let model = self.view.model.clone();
-        let thinks = self.catalog.limits(&model).thinks;
-        if self.catalog.is_listed() && thinks.levels.is_empty() && !thinks.budget && !thinks.can_stop {
+        let thinks = self
+            .catalog
+            .closest(&model)
+            .map(|entry| entry.thinks.clone())
+            .unwrap_or_default();
+        if self.catalog.is_listed && thinks.levels.is_empty() && !thinks.budget && !thinks.can_stop {
             let name = if model.id.is_empty() {
                 "this model".to_owned()
             } else {

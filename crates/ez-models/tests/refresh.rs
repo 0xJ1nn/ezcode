@@ -7,8 +7,8 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, SystemTime};
 
-use ez_models::{Catalog, ModelEntry, ProviderEntry};
-use ez_protocol::ApiFormat;
+use ez_models::Catalog;
+use ez_protocol::{ApiFormat, ModelEntry, ProviderEntry};
 
 /// How old a copy may be in these tests before upstream is asked.
 const HOUR: Duration = Duration::from_secs(60 * 60);
@@ -71,7 +71,7 @@ fn saved_json(models: &[(&str, &str)]) -> String {
 }
 
 fn ids(catalog: &Catalog, provider: &str) -> Vec<String> {
-    catalog.models_of(provider).map(|model| model.id.clone()).collect()
+    catalog.list.models_of(provider).map(|model| model.id.clone()).collect()
 }
 
 fn runtime() -> Fallible<tokio::runtime::Runtime> {
@@ -93,19 +93,19 @@ fn a_list_is_taken_whole_with_models_providers_and_cache() -> Fallible {
     let mut catalog = Catalog::builtin();
     let count = runtime()?.block_on(catalog.refresh_from_url(&url, Some(&cache)))?;
     assert_eq!(count, 2);
-    let custom = catalog.provider("custom");
+    let custom = catalog.list.provider("custom");
     assert_eq!(
         custom.and_then(|p| p.address.as_deref()),
         Some("https://api.custom.example/v1")
     );
     assert_eq!(custom.map(|p| p.format), Some(ApiFormat::Responses));
     assert_eq!(
-        catalog.provider("anthropic").and_then(|p| p.address.as_deref()),
+        catalog.list.provider("anthropic").and_then(|p| p.address.as_deref()),
         Some("https://api.anthropic.com/v1")
     );
     let saved = Catalog::load(Some(&cache), None);
-    assert_eq!(saved.entries, catalog.entries);
-    assert_eq!(saved.providers, catalog.providers);
+    assert_eq!(saved.list.entries, catalog.list.entries);
+    assert_eq!(saved.list.providers, catalog.list.providers);
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
 }
@@ -137,18 +137,18 @@ fn upstream_is_asked_only_for_changes_and_what_it_dropped_is_gone() -> Fallible 
 
     let mine = ModelEntry {
         provider: "mine".to_owned(),
-        ..catalog.entries["acme/kept"].clone()
+        ..catalog.list.entries["acme/kept"].clone()
     };
     catalog.set_local(vec![mine], None);
     assert_eq!(runtime.block_on(catalog.refresh_from_url(&url, Some(&cache)))?, 2);
     assert!(asked.recv()?.contains("if-none-match: \"one\""));
     assert_eq!(ids(&catalog, "acme"), ["kept", "new"]);
-    assert!(catalog.models_of("gone").next().is_none());
+    assert!(catalog.list.models_of("gone").next().is_none());
     assert_eq!(ids(&catalog, "mine"), ["kept"]);
-    assert!(catalog.provider("anthropic").is_some());
+    assert!(catalog.list.provider("anthropic").is_some());
     let saved = Catalog::load(Some(&cache), None);
     assert_eq!(ids(&saved, "acme"), ["kept", "new"]);
-    assert!(saved.models_of("gone").next().is_none());
+    assert!(saved.list.models_of("gone").next().is_none());
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
 }
@@ -166,8 +166,8 @@ fn a_broken_list_is_not_partly_merged_or_cached() -> Fallible {
             .block_on(catalog.refresh_from_url(&url, Some(&cache)))
             .is_err()
     );
-    assert!(catalog.entries.is_empty());
-    assert!(catalog.provider("custom").is_none());
+    assert!(catalog.list.entries.is_empty());
+    assert!(catalog.list.provider("custom").is_none());
     assert!(!cache.exists());
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
@@ -197,7 +197,7 @@ fn the_builtin_table_wins_over_a_list_entry_with_the_same_id() {
         key_env: None,
         docs: None,
     }]);
-    let openai = catalog.provider("openai");
+    let openai = catalog.list.provider("openai");
     assert_eq!(openai.map(|p| p.name.as_str()), Some("OpenAI"));
     assert_eq!(openai.map(|p| p.format), Some(ApiFormat::Responses));
     assert_eq!(
@@ -233,11 +233,11 @@ fn the_list_tells_where_keys_are_and_when_models_came_out() -> Fallible {
     }"#;
     let url = serve_once(response(body))?;
     let mut catalog = Catalog::builtin();
-    assert_eq!(catalog.checked_at, None);
+    assert_eq!(catalog.list.checked_at, None);
     runtime()?.block_on(catalog.refresh_from_url(&url, None))?;
-    assert!(catalog.checked_at.is_some());
+    assert!(catalog.list.checked_at.is_some());
     let facts = |id: &str| {
-        let entry = catalog.provider(id);
+        let entry = catalog.list.provider(id);
         entry.map(|entry| (entry.key_env.as_deref(), entry.docs.as_deref()))
     };
     let acme = (Some("ACME_API_KEY"), Some("https://acme.example/docs"));
@@ -252,11 +252,12 @@ fn the_list_tells_where_keys_are_and_when_models_came_out() -> Fallible {
         Some((Some("OPENAI_API_KEY"), Some("https://platform.openai.com/docs/models")))
     );
     let released: Vec<_> = catalog
+        .list
         .models_of("acme-go")
         .map(|entry| entry.released.as_deref())
         .collect();
     assert_eq!(released, [Some("2026-12-14")]);
-    assert_eq!(catalog.models_of("acme").count(), 0);
+    assert_eq!(catalog.list.models_of("acme").count(), 0);
     Ok(())
 }
 
@@ -313,8 +314,8 @@ fn an_invalid_cache_is_not_read_as_an_empty_list() -> Fallible {
     let cache = folder.join("catalog-7.json");
     std::fs::write(&cache, "{not json")?;
     let catalog = Catalog::load(Some(&cache), None);
-    assert!(catalog.entries.is_empty());
-    assert!(catalog.provider("custom").is_none());
+    assert!(catalog.list.entries.is_empty());
+    assert!(catalog.list.provider("custom").is_none());
     let _ = std::fs::remove_dir_all(folder);
     Ok(())
 }

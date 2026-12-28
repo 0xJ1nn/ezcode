@@ -259,7 +259,7 @@ impl Host {
         let skills = skill_rows(&skills_for(&start.cwd));
         let _ = updates.send(UiUpdate::Skills(None, skills));
         // Before any session: what one cost is worked out as its events are read.
-        let _ = updates.send(UiUpdate::Catalog(lock(&self.catalog).clone()));
+        let _ = updates.send(UiUpdate::Models(lock(&self.catalog).list.clone()));
         if start.opens_left {
             let left = self.shelf.left_in(&start.cwd);
             if !left.is_empty() {

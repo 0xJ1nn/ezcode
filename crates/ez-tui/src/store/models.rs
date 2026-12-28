@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
-use ez_models::{ModelEntry, local_address};
-use ez_protocol::{Effort, Event, MemberState, ModelId, Thinking, Thinks};
+use ez_models::local_address;
+use ez_protocol::{Effort, Event, MemberState, ModelEntry, ModelId, Thinking, Thinks};
 
 use crate::store::{AppState, Screen, SessionAction, UiAction};
 
@@ -43,7 +43,11 @@ impl AppState {
             self.choice = Some(Choice {
                 list: Arc::downgrade(&self.catalog.entries),
                 model: model.clone(),
-                thinks: self.catalog.limits(model).thinks,
+                thinks: self
+                    .catalog
+                    .closest(model)
+                    .map(|entry| entry.thinks.clone())
+                    .unwrap_or_default(),
             });
         }
         let thinks = &self.choice.as_ref()?.thinks;

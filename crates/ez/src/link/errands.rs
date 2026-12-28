@@ -2,8 +2,8 @@
 
 use std::process::{Command, Stdio};
 
-use ez_models::{Catalog, KeyCheck, check_key, default_catalog_cache_path};
-use ez_protocol::ModelId;
+use ez_models::{Catalog, check_key, default_catalog_cache_path};
+use ez_protocol::{KeyCheck, ModelId};
 use ez_tui::UiUpdate;
 
 use crate::host::Updates;
@@ -62,7 +62,7 @@ pub(super) fn open_page(page: &str, updates: &Updates) {
 #[cfg(test)]
 mod tests {
     use ez_core::Config;
-    use ez_models::KeyCheck;
+    use ez_protocol::KeyCheck;
 
     use super::ask_about;
     use crate::providers::Configured;
