@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use ez_core::{CheckpointStore, FileChange, summary};
+use ez_protocol::FileDiff;
 use ez_tools::diff::unified_diff;
-use ez_tui::store::FileDiff;
 
 /// Every file that differs from how the session found it.
 pub(crate) fn file_diffs(checkpoints: &CheckpointStore, cwd: &Path) -> Vec<FileDiff> {

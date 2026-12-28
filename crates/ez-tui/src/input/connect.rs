@@ -2,11 +2,11 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_models::check_address;
-use ez_protocol::KeyCheck;
+use ez_protocol::{KeyCheck, UiAction};
 
+use crate::store::AppState;
 use crate::store::connect::{ConnectField, ConnectForm, ConnectOutcome, KeyState};
 use crate::store::input_buf::delete_last_word;
-use crate::store::{AppState, UiAction};
 
 /// Handles one key while the connect form is open.
 pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {

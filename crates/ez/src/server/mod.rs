@@ -9,7 +9,6 @@ mod serve;
 #[cfg_attr(unix, path = "transport_unix.rs")]
 #[cfg_attr(windows, path = "transport_windows.rs")]
 mod transport;
-mod wire;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,7 +18,6 @@ pub(crate) use crate::server::call::call;
 pub(crate) use crate::server::command::{status, stop};
 pub(crate) use crate::server::serve::run;
 pub(crate) use crate::server::transport::Stream;
-pub(crate) use crate::server::wire::{Hello, News, WIRE, Wants, line};
 
 /// Where the server keeps its lock, its log and the way to reach it.
 #[derive(Debug, Clone)]

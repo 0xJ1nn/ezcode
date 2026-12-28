@@ -1,7 +1,7 @@
 //! Clicks and the wheel.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
-use ez_protocol::{MemberState, WhileWorking};
+use ez_protocol::{FileDiff, MemberState, SessionAction, UiAction, WhileWorking};
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_model_selection, activate_rewind, toggle_setting};
@@ -13,7 +13,7 @@ use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
 use crate::prompt::files;
 use crate::store::setup::LOOKS;
-use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, SetupRow, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, Send, SessionView, SetupRow, TranscriptItem};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {

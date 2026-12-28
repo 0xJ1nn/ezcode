@@ -8,14 +8,14 @@ use std::thread;
 use crossterm::event::{self, Event as TermEvent, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use crate::store::UiUpdate;
+use crate::store::WindowUpdate;
 
 /// Something to take in.
 pub(super) enum Wake {
     /// A key, a click, pasted text or a new size.
     Term(TermEvent),
     /// News from the session worker.
-    Host(Box<UiUpdate>),
+    Host(Box<WindowUpdate>),
     /// The terminal can no longer be read.
     Lost(io::Error),
     /// A signal that ends the screen, with its number.
@@ -23,7 +23,7 @@ pub(super) enum Wake {
 }
 
 /// Starts listening to the terminal, the session worker and the ending signals.
-pub(super) fn listen<F>(mut updates: UnboundedReceiver<UiUpdate>, signal: F) -> io::Result<Receiver<Wake>>
+pub(super) fn listen<F>(mut updates: UnboundedReceiver<WindowUpdate>, signal: F) -> io::Result<Receiver<Wake>>
 where
     F: Future<Output = i32> + Send + 'static,
 {

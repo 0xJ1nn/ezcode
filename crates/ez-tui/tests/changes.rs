@@ -1,9 +1,11 @@
 //! The to-do list, the files a session changed, and the diff viewer.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use ez_protocol::{
+    ChangedFile, Event, FileDiff, FileKind, MemberState, ModelId, SessionAction, TokenUsage, ToolResult, UiAction,
+};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, FileDiff, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::json;
 
 mod frame;

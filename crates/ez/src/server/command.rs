@@ -3,13 +3,13 @@
 use std::io::{BufReader, ErrorKind, Read};
 
 use anyhow::{Context, Result};
+use ez_protocol::{Hello, WIRE, Wants, Welcome};
 use ez_tui::kit::tilde;
 
 use crate::host::SessionStatus;
 use crate::output;
 use crate::server::call::{greet, read};
-use crate::server::wire::Welcome;
-use crate::server::{Hello, Place, Program, Stream, WIRE, Wants};
+use crate::server::{Place, Program, Stream};
 
 const NONE: &str = "the background server is not running; ez starts it automatically";
 const STOP_NONE: &str = "the background server is not running";

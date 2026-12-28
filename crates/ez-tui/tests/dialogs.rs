@@ -1,10 +1,10 @@
 //! What the keys of each dialog ask the host to do.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{Look, ModelId};
+use ez_protocol::{Look, ModelId, SessionAction, UiAction};
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_mouse, handle_paste};
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use providers::takes_the_key;
 
 mod providers;

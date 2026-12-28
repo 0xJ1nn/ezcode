@@ -33,11 +33,11 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use ez_core::{Config, Loaded};
-use ez_protocol::{ModelEntry, ModelId};
+use ez_protocol::{ModelEntry, ModelId, SessionAction, UiAction};
 use ez_tui::app::TuiEnd;
 use ez_tui::store::HomeScene;
 use ez_tui::store::SetupRow;
-use ez_tui::{AppState, Screen, SessionAction, UiAction, run_tui_with_bridge};
+use ez_tui::{AppState, Screen, run_tui_with_bridge};
 
 use crate::args::{CliAction, CliArgs, ServerAction, apply_overrides, parse_args};
 use crate::commands::DoctorOutcome;

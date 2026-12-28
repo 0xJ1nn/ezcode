@@ -6,8 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ez_core::clock::new_session_id;
 use ez_core::config::Config;
 use ez_core::{EventBus, LogError, Session};
-use ez_protocol::{Event, Setting};
-use ez_tui::{SessionAction, UiAction, UiUpdate};
+use ez_protocol::{Event, SessionAction, Setting, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
 use crate::host::live::Live;

@@ -1,11 +1,11 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
-use ez_protocol::{Effort, Setting, Thinking};
+use ez_protocol::{Effort, SessionAction, Setting, Thinking, UiAction};
 
 use crate::commands::CommandId;
 use crate::modes;
 use crate::preferences::PREFERENCES;
-use crate::store::{AppState, Find, Screen, Send, SessionAction, TranscriptItem, UiAction};
+use crate::store::{AppState, Find, Screen, Send, TranscriptItem};
 use crate::styles::ELEMENTS;
 
 impl AppState {

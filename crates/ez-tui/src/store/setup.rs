@@ -1,9 +1,9 @@
 //! Setup: everything there is to choose at the first start, on one page. Each choice counts as soon as it is made.
 
-use ez_protocol::{Look, PermissionMode, Setting};
+use ez_protocol::{Look, PermissionMode, Setting, UiAction};
 
 use crate::modes::{MODES, ModeSpec};
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen};
 
 /// The looks in the order they are offered.
 pub const LOOKS: [Look; 4] = [Look::Void, Look::Paper, Look::Mono, Look::Term16];

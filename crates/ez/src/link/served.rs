@@ -5,11 +5,12 @@ use std::net::Shutdown;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use ez_tui::{UiAction, UiUpdate};
+use ez_protocol::{Hello, News, UiAction, UiUpdate, WIRE, Wants, line};
 
-use crate::host::Updates;
-use crate::link::{Link, Way, server_dir};
-use crate::server::{Hello, News, Place, Program, Stream, WIRE, Wants, call, line};
+use ez_tui::WindowUpdate;
+
+use crate::link::{Link, Screen, Way, server_dir};
+use crate::server::{Place, Program, Stream, call};
 
 /// How a connection ended.
 enum Ending {
@@ -21,10 +22,10 @@ enum Ending {
 
 impl Link {
     /// Keeps this window connected to a server for as long as it is open.
-    pub(super) fn keep_connected(&self, updates: &Updates) {
+    pub(super) fn keep_connected(&self, screen: &Screen) {
         let place = server_dir().and_then(|dir| Place::open(&dir).ok());
         let (Some(place), Ok(me)) = (place, Program::this()) else {
-            return self.host_here(updates);
+            return self.host_here(screen);
         };
         let mut program = me.path.clone();
         let hello = Hello {
@@ -35,15 +36,15 @@ impl Link {
         };
         while !self.lock().closed {
             let Ok((welcome, reader)) = call(&place, &program, &hello) else {
-                return self.host_here(updates);
+                return self.host_here(screen);
             };
             if welcome.wire > WIRE {
                 let next = "quit and reopen ez to use the new version";
-                return toast(updates, "ez was updated", next, true);
+                return toast(screen, "ez was updated", next, true);
             }
             if welcome.wire < WIRE {
                 toast(
-                    updates,
+                    screen,
                     "ez was updated",
                     "waiting for the previous version to finish its current turns",
                     false,
@@ -52,11 +53,11 @@ impl Link {
                 continue;
             }
             let since = Instant::now();
-            match self.carry(reader, updates) {
+            match self.carry(reader, screen) {
                 Ending::Planned(Some(next)) => program = next,
                 Ending::Planned(None) => {
                     toast(
-                        updates,
+                        screen,
                         "the background server was stopped",
                         "it restarts with your next message",
                         false,
@@ -66,7 +67,7 @@ impl Link {
                 Ending::Broken if self.lock().closed => {}
                 Ending::Broken => {
                     toast(
-                        updates,
+                        screen,
                         "the background server stopped unexpectedly",
                         "restarting it",
                         true,
@@ -79,7 +80,7 @@ impl Link {
     }
 
     /// Sends what the user does and shows what comes back, until the server ends.
-    fn carry(&self, mut reader: BufReader<Stream>, updates: &Updates) -> Ending {
+    fn carry(&self, mut reader: BufReader<Stream>, screen: &Screen) -> Ending {
         let start = line(&self.lock().start);
         let opened = start.and_then(|start| {
             use std::io::Write;
@@ -89,14 +90,14 @@ impl Link {
         let Ok(stream) = opened else {
             return Ending::Broken;
         };
-        let _ = updates.send(UiUpdate::Background(true));
+        let _ = screen.send(WindowUpdate::Background(true));
         self.connect(Way::Server(stream));
         let mut ending = Ending::Broken;
         let mut late = Vec::new();
         let mut text = String::new();
         while reader.read_line(&mut text).is_ok_and(|read| read > 0) {
             match serde_json::from_str(&text) {
-                Ok(News::Update(update)) => drop(updates.send(update)),
+                Ok(News::Update(update)) => drop(screen.send(update.into())),
                 Ok(News::Late(action)) => late.push(action),
                 Ok(News::Bye { next }) => {
                     ending = Ending::Planned(next);
@@ -133,10 +134,10 @@ fn wait_for_end(mut reader: BufReader<Stream>) {
     }
 }
 
-fn toast(updates: &Updates, text: &str, sub: &str, error: bool) {
-    let _ = updates.send(UiUpdate::Toast {
+fn toast(screen: &Screen, text: &str, sub: &str, error: bool) {
+    let _ = screen.send(WindowUpdate::Server(UiUpdate::Toast {
         text: text.to_owned(),
         sub: Some(sub.to_owned()),
         error,
-    });
+    }));
 }

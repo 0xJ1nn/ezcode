@@ -658,7 +658,6 @@ dependencies = [
  "ez-motion",
  "ez-protocol",
  "ratatui",
- "serde",
  "serde_json",
  "tokio",
 ]

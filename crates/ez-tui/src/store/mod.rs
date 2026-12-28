@@ -1,6 +1,5 @@
 //! Application state, hit targets, transcript entries, and pure reducer for `ez-tui`.
 
-pub mod actions;
 mod changes;
 mod commands;
 pub mod connect;
@@ -25,30 +24,29 @@ mod tabs;
 mod todo_steps;
 mod tool_text;
 mod view;
+mod window_update;
 
-pub use actions::{SessionAction, Standing, UiAction, UiUpdate};
-pub use changes::{Changes, FileDiff};
+pub use changes::Changes;
 pub use find::Find;
 pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
 pub use leaving::Leaving;
-pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
 pub use setup::SetupRow;
 pub use speed::Speed;
 pub use tabs::Tabs;
 pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
+pub use window_update::WindowUpdate;
 
 use std::collections::BTreeMap;
 
 use ez_models::Catalog;
 use ez_protocol::{
-    Effort, Look, MemberState, ModelEntry, ModelId, ModelList, Motion, PermissionMode, ProviderConfig, Question,
-    StyleChoices, WhileWorking,
+    Effort, Look, MemberState, ModelEntry, ModelId, ModelList, Motion, PermissionMode, ProviderConfig, SavedSession,
+    SessionAction, StyleChoices, UiAction, WhileWorking,
 };
 use ratatui::layout::Rect;
-use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandId;
 
@@ -79,34 +77,6 @@ pub enum Screen {
     Quit,
     /// Plain-text exit recap printed after leaving the alternate screen.
     ExitRecap,
-}
-
-/// A session on disk, as a list shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SavedSession {
-    /// Session identifier.
-    pub id: String,
-    /// The start of its first message.
-    pub title: String,
-    /// The folder it works in.
-    pub folder: String,
-    /// The model it last talked to, as `provider/model`.
-    pub model: String,
-    /// How many messages the user sent.
-    pub turns: u64,
-    /// When it was last used, in seconds since 1970.
-    pub active_at: u64,
-}
-
-/// A pending permission confirmation shown inline in the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PendingApproval {
-    /// Tells this question from the ones before it, so a late answer never reaches the next one.
-    pub number: u64,
-    /// What would run or change.
-    pub question: Question,
-    /// Whether everything it would do is shown, or only the start.
-    pub open: bool,
 }
 
 /// A clickable screen rectangle bound to a command or target.

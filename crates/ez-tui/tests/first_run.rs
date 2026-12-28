@@ -1,10 +1,10 @@
 //! The first run chooses nothing for the user and loses nothing they wrote.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{Event, ModelEntry, ModelId, Setting};
+use ez_protocol::{Event, ModelEntry, ModelId, SavedSession, SessionAction, Setting, UiAction};
 use ez_tui::commands::filter_commands;
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, SetupRow, UiAction};
+use ez_tui::store::{AppState, Screen, SetupRow};
 use providers::{open_form, takes_the_key};
 
 mod frame;

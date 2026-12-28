@@ -1,12 +1,12 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_protocol::{ModelId, Setting};
+use ez_protocol::{ModelId, SavedSession, SessionAction, Setting, UiAction};
 
 use crate::commands::CommandId;
 use crate::preferences::PREFERENCES;
 use crate::store::picks::PickRow;
-use crate::store::{AppState, SavedSession, Screen, SessionAction, UiAction};
+use crate::store::{AppState, Screen};
 use crate::styles::ELEMENTS;
 
 /// Handles interactive screen keys before falling through to prompt typing.

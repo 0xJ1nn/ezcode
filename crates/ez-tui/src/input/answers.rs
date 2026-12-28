@@ -2,10 +2,10 @@
 //!
 //! A letter alone never acts: it may be the first of a sentence.
 
-use ez_protocol::ApprovalReply;
+use ez_protocol::{ApprovalReply, SessionAction};
 
 use crate::commands::CommandId;
-use crate::store::{AppState, SessionAction, TranscriptItem};
+use crate::store::{AppState, TranscriptItem};
 
 /// Takes `text` as an answer when the session is waiting for one, and says whether it did.
 pub(super) fn answer(state: &mut AppState, text: &str) -> bool {

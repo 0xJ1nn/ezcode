@@ -15,16 +15,19 @@ use std::time::Duration;
 
 use ez_core::secrets::{KeychainStore, SecretError, SecretStore};
 use ez_core::session_log::default_sessions_dir;
-use ez_protocol::{ModelId, PermissionMode};
-use ez_tui::{SessionAction, TuiBridge, UiAction, UiUpdate};
+use ez_protocol::{ModelId, PermissionMode, SessionAction, UiAction, UiUpdate};
+use ez_tui::{TuiBridge, WindowUpdate};
 use tokio::sync::mpsc;
 
 use crate::clipboard::{copy, save_image};
 use crate::commands::collect_doctor_rows;
-use crate::host::{Host, Msg, Start, Updates};
+use crate::host::{Host, Msg, Start};
 use crate::link::errands::{ask_about, open_page};
 use crate::providers::Configured;
 use crate::saved_keys::remember_key;
+
+/// Where the news for the screen goes.
+type Screen = mpsc::UnboundedSender<WindowUpdate>;
 
 /// How long a window that closes waits to hand over what it still has.
 const LAST_WORDS: Duration = Duration::from_secs(2);
@@ -65,7 +68,7 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
                     }
                     std::thread::spawn(move || {
                         let said = ask_about(&provider, &key, &configured);
-                        let _ = updates.send(UiUpdate::KeyChecked(number, said));
+                        let _ = updates.send(WindowUpdate::KeyChecked(number, said));
                     });
                     continue;
                 }
@@ -97,23 +100,23 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
     (bridge, thread)
 }
 
-fn paste_image(updates: &Updates) {
+fn paste_image(updates: &Screen) {
     let _ = updates.send(match save_image() {
-        Some(path) => UiUpdate::PastedImage(path.display().to_string()),
-        None => UiUpdate::Toast {
+        Some(path) => WindowUpdate::PastedImage(path.display().to_string()),
+        None => WindowUpdate::Server(UiUpdate::Toast {
             text: "no image on the clipboard".to_owned(),
             sub: None,
             error: true,
-        },
+        }),
     });
 }
 
-fn check_up(cwd: &Path, updates: &Updates) {
-    let _ = updates.send(UiUpdate::DoctorRows(collect_doctor_rows(cwd)));
+fn check_up(cwd: &Path, updates: &Screen) {
+    let _ = updates.send(WindowUpdate::DoctorRows(collect_doctor_rows(cwd)));
 }
 
 /// Puts a key into the keychain, which asks the user in front of this window.
-fn save_key(provider: &str, key: &str, updates: &Updates) -> bool {
+fn save_key(provider: &str, key: &str, updates: &Screen) -> bool {
     let (text, sub, error) = match KeychainStore.set(provider, key) {
         Ok(()) => {
             // Without the note the key still works. Only the list of providers may not show it.
@@ -124,7 +127,7 @@ fn save_key(provider: &str, key: &str, updates: &Updates) -> bool {
         Err(SecretError::Backend { message, .. }) => (format!("{provider} key not saved"), message, true),
     };
     let sub = Some(sub);
-    let _ = updates.send(UiUpdate::Toast { text, sub, error });
+    let _ = updates.send(UiUpdate::Toast { text, sub, error }.into());
     !error
 }
 
@@ -227,17 +230,26 @@ impl Link {
     }
 
     /// Runs the host in this process.
-    fn host_here(&self, updates: &Updates) {
+    fn host_here(&self, updates: &Screen) {
         let (msgs, inbox) = mpsc::unbounded_channel();
         let start = Box::new(self.lock().start.clone());
-        let _ = msgs.send(Msg::Join(ONLY, start, updates.clone()));
+        let (news, mut heard) = mpsc::unbounded_channel::<UiUpdate>();
+        let _ = msgs.send(Msg::Join(ONLY, start, news));
+        let screen = updates.clone();
+        std::thread::spawn(move || {
+            while let Some(update) = heard.blocking_recv() {
+                if screen.send(update.into()).is_err() {
+                    return;
+                }
+            }
+        });
         let own = msgs.clone();
         let thread = std::thread::spawn(move || {
             if let Ok(runtime) = tokio::runtime::Runtime::new() {
                 runtime.block_on(async { Host::new(own, shelf_path()).run(inbox).await });
             }
         });
-        let _ = updates.send(UiUpdate::Background(false));
+        let _ = updates.send(WindowUpdate::Background(false));
         self.connect(Way::Here(msgs, thread));
     }
 }
@@ -249,7 +261,7 @@ impl State {
             Way::Down => false,
             Way::Server(stream) => {
                 use std::io::Write;
-                crate::server::line(&action)
+                ez_protocol::line(&action)
                     .and_then(|line| stream.write_all(&line))
                     .is_ok()
             }
