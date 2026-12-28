@@ -9,7 +9,7 @@ use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
 use ez_protocol::{Config, Environment, UiUpdate};
 
 use crate::host::{Host, Updates, WindowId};
-use crate::model_servers::{configured_models, models_here, wanting_keys};
+use crate::model_servers::{configured_models, models_here, ollama_is_empty, wanting_keys};
 use crate::provider_key::key_variable_with;
 use crate::saved_keys::saved_keys;
 
@@ -18,18 +18,18 @@ pub(super) type SharedCatalog = Arc<RwLock<Catalog>>;
 
 /// The catalog after asking upstream for its newest list, when that or the time it was asked differs from what is
 /// known here. A copy younger than `keep` is new enough.
-async fn newer_list(shared: &SharedCatalog, keep: Duration) -> Option<Catalog> {
+async fn newer_list(shared: &SharedCatalog, keep: Duration) -> Result<Option<Catalog>, String> {
     let mut catalog = lock(shared).clone();
     let known = catalog.list.checked_at;
     let changed = catalog.refresh(default_catalog_cache_path().as_deref(), keep).await;
-    if !changed.is_ok_and(|changed| changed || catalog.list.checked_at != known) {
-        return None;
+    if !changed? && catalog.list.checked_at == known {
+        return Ok(None);
     }
     // Another window may have listed the local models again in the meantime.
     let local = lock(shared).local_models().cloned().collect();
     catalog.set_local(local, None);
     *write(shared) = catalog.clone();
-    Some(catalog)
+    Ok(Some(catalog))
 }
 
 /// Reads the catalog, also after a panic elsewhere: it is only ever replaced whole.
@@ -67,9 +67,11 @@ struct Without {
     updates: Updates,
 }
 
-fn tell_usable(windows: &[Without], catalog: &SharedCatalog) {
+/// `also` has no models yet and can be used all the same.
+fn tell_usable(windows: &[Without], catalog: &SharedCatalog, also: Option<&str>) {
     for window in windows {
-        let names = usable(&window.cfg, &window.env, &lock(catalog));
+        let mut names = usable(&window.cfg, &window.env, &lock(catalog));
+        names.extend(also.map(str::to_owned));
         let _ = window.updates.send(UiUpdate::Usable(names));
     }
 }
@@ -116,13 +118,23 @@ impl Host {
             let current = lock(&shared).clone();
             let installed = models_here(&cfg, &current).await;
             let wanting = wanting_keys(&cfg, &installed, &current).await;
+            let empty = !without.is_empty() && ollama_is_empty(&cfg, &installed).await;
+            let empty = empty.then_some("ollama");
             if write(&shared).set_local(installed, cache.as_deref()) {
                 tell(lock(&shared).clone());
             }
-            tell_usable(&without, &shared);
-            if let Some(catalog) = newer_list(&shared, CATALOG_CHECK).await {
-                tell(catalog);
-                tell_usable(&without, &shared);
+            tell_usable(&without, &shared, empty);
+            match newer_list(&shared, CATALOG_CHECK).await {
+                Ok(Some(catalog)) => {
+                    tell(catalog);
+                    tell_usable(&without, &shared, empty);
+                }
+                Err(why) if !lock(&shared).list.is_listed => {
+                    for window in &without {
+                        let _ = window.updates.send(UiUpdate::NoModelList(why.clone()));
+                    }
+                }
+                Ok(None) | Err(_) => {}
             }
             // Last, since their keys can be behind a keychain that waits for its password.
             if !wanting.is_empty() {
@@ -130,7 +142,7 @@ impl Host {
                 let installed = configured_models(&cfg, &env, &wanting, &current).await;
                 if write(&shared).set_local(installed, cache.as_deref()) {
                     tell(lock(&shared).clone());
-                    tell_usable(&without, &shared);
+                    tell_usable(&without, &shared, empty);
                 }
             }
         });
@@ -141,7 +153,7 @@ impl Host {
         let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
         tokio::spawn(async move {
             // The timer decides when. By the age of the copy, a check would find the one before it a moment too new.
-            if let Some(catalog) = newer_list(&shared, Duration::ZERO).await {
+            if let Ok(Some(catalog)) = newer_list(&shared, Duration::ZERO).await {
                 for window in windows {
                     let _ = window.send(UiUpdate::Models(catalog.list.clone()));
                 }

@@ -4,6 +4,7 @@
 //! is in this process or at the other end of a socket makes no difference here.
 
 mod catalog;
+mod keys;
 mod live;
 mod opening;
 mod runner;

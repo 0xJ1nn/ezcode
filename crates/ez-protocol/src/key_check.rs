@@ -1,7 +1,9 @@
 //! What a provider says about a key.
 
+use serde::{Deserialize, Serialize};
+
 /// What a provider says about a key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KeyCheck {
     /// It takes the key.
     Works,

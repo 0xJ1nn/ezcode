@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
+use crate::key_check::KeyCheck;
 use crate::model_list::ModelList;
 use crate::question::PendingApproval;
 use crate::rewind::RewindPoint;
@@ -87,9 +88,20 @@ pub enum UiUpdate {
     Settings(Box<Config>),
     /// The models and providers there are.
     Models(ModelList),
+    /// The list of models could not be loaded, for this reason, and there is no older one.
+    NoModelList(String),
     /// The providers that can be used, for a window that does not look for keys itself: those with a key, those
     /// with a server that answers, and the one in the settings.
     Usable(Vec<String>),
+    /// What the provider said about a key, with the number of the check.
+    KeyChecked(u64, KeyCheck),
+    /// A key was put into the keychain, or could not be.
+    KeySaved {
+        /// The provider the key is for.
+        provider: String,
+        /// Why it is not there, when it is not.
+        failed: Option<String>,
+    },
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

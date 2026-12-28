@@ -213,6 +213,16 @@ fn local_copy(cache_path: &Path) -> std::path::PathBuf {
     cache_path.with_file_name("local.json")
 }
 
+/// Whether Ollama runs at `address`, or in its usual place, also when it has no models.
+pub async fn ollama_runs(address: Option<&str>) -> bool {
+    let address = address.or_else(|| local_address(OLLAMA)).unwrap_or_default();
+    let root = address.trim_end_matches('/').trim_end_matches("/v1");
+    match client() {
+        Ok(client) => answer(client.get(format!("{root}/api/tags"))).await.is_some(),
+        Err(_) => false,
+    }
+}
+
 async fn ollama(client: Client, root: String) -> Vec<ModelEntry> {
     let Some(list) = answer(client.get(format!("{root}/api/tags"))).await else {
         return Vec::new();

@@ -151,6 +151,9 @@ impl Window {
             | UiUpdate::ProjectFiles(..)
             | UiUpdate::Skills(..)
             | UiUpdate::Forked(_)
+            | UiUpdate::NoModelList(_)
+            | UiUpdate::KeyChecked(..)
+            | UiUpdate::KeySaved { .. }
             | UiUpdate::RewindPoints(..) => {}
         }
     }
