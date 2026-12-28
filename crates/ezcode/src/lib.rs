@@ -22,6 +22,7 @@ mod prompt;
 mod server;
 pub mod session;
 mod sheet;
+mod shell;
 mod shine;
 mod sidebar;
 mod start;
