@@ -23,7 +23,7 @@ pub fn language_servers(
         if !rules.sandbox || !ez_sandbox::is_available() {
             return launch;
         }
-        let fenced = fence(&folder, &rules, Vec::new()).wrap(&launch.program, &launch.args);
+        let fenced = fence(&folder, &rules, Vec::new()).wrap_server(&launch.program, &launch.args);
         fenced.map_or(launch.clone(), |fenced| Launch {
             program: fenced.program,
             args: fenced.args,

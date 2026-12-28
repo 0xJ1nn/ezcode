@@ -29,7 +29,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-tui` | 4 | Full-screen adaptive terminal UI on ratatui and crossterm: sessions in tabs, dialogs, mouse and keys | built |
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | built |
 | `ez-bench` | 3 | The speed targets, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |
-| `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
+| `ez-sandbox` | 2 | Seatbelt on macOS, bubblewrap and a seccomp filter on Linux; Windows later | built for macOS and Linux |
 | `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
 | `ez-lsp` | 3 | Errors from language servers after each change | built |
 | `ez-ext` | 3 | MCP client, hooks; later Rune scripts and WebAssembly plugins | started |
@@ -103,7 +103,7 @@ Because surfaces only consume `ez-protocol` events, the terminal, the desktop ap
   - **Build** edits files in the project and runs commands in the sandbox. It asks before a command leaves the sandbox, before a file with secrets such as `.env` is read, and before a file other programs run or obey later is changed (`.git`, `.vscode`, shell startup files).
   - **Auto** never asks. What Build would ask about, the model checks in a request of its own that holds only the user's words and the step. Anything but a clear yes refuses it.
   - **Bypass** never asks, uses no sandbox and checks nothing.
-- **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS only for now; elsewhere Build asks before commands, and Auto has them checked.
+- **Sandbox:** `ez-sandbox` runs a command so that it writes only to the project and to temporary folders, and cannot read keys. It reaches the network only through a proxy that lives as long as the command and asks about each site: the user in Build, the model in Auto. macOS uses Seatbelt. Linux uses `bwrap` for the disk and the network and a seccomp filter against ways around them; `ez` starts itself inside to put the filter on and to lead the proxy in. Where neither works, Build asks before commands, and Auto has them checked.
 - **Hooks:** commands under `hooks` in the config, in the shape other coding tools use. They run outside the sandbox at `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop`, side by side, and get the event as JSON on their input, with `Bash`, `Edit`, `Write`, `Read`, `Grep`, `WebFetch` and `mcp__server__tool` for the names of tools.
   - Exit code 0 lets it go on. Exit code 2 refuses the tool, or keeps the turn going, and the model reads why from the error stream. JSON on the output can say the same with `decision` and `permissionDecision`, add `additionalContext`, or end the turn with `"continue": false`.
   - A hook makes a permission stricter, never looser: `ask` has the user asked in every mode, `allow` changes nothing. It cannot change a call or its result.
