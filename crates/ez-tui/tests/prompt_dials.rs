@@ -2,8 +2,7 @@
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_core::question;
-use ez_models::ModelEntry;
-use ez_protocol::{BarStyle, Effort, MemberState, ModelId, Setting, Thinks};
+use ez_protocol::{BarStyle, Effort, MemberState, ModelEntry, ModelId, Setting, Thinks};
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, PendingApproval, SavedSession, Screen, TranscriptItem, UiAction};
 use serde_json::Value;
@@ -21,9 +20,7 @@ fn state(screen: Screen) -> AppState {
     };
     let mut state = AppState::new(screen, "~/checkout", model);
     state.view.id = "s-1".to_owned();
-    state
-        .catalog
-        .merge_providers(vec![providers::provider("anthropic", "Anthropic")]);
+    providers::add_provider(&mut state.catalog, providers::provider("anthropic", "Anthropic"));
     thinks(&mut state, &[Effort::Low, Effort::High], false, false);
     state
 }

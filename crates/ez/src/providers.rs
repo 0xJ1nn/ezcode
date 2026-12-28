@@ -147,8 +147,8 @@ pub(crate) fn connect(
     Ok(Connected { adapter, limits })
 }
 
-fn listed_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_models::ProviderEntry> {
-    catalog.provider(if provider == "openai-responses" {
+fn listed_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_protocol::ProviderEntry> {
+    catalog.list.provider(if provider == "openai-responses" {
         "openai"
     } else {
         provider
@@ -173,7 +173,7 @@ pub(crate) fn target(
     } else {
         provider
     };
-    let model_listed = catalog.get(&ModelId {
+    let model_listed = catalog.list.get(&ModelId {
         provider: catalog_provider.to_owned(),
         id: model.id.clone(),
     });

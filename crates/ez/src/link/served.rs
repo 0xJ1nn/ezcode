@@ -5,7 +5,6 @@ use std::net::Shutdown;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use ez_models::{Catalog, default_catalog_cache_path};
 use ez_tui::{UiAction, UiUpdate};
 
 use crate::host::Updates;
@@ -98,10 +97,6 @@ impl Link {
         while reader.read_line(&mut text).is_ok_and(|read| read > 0) {
             match serde_json::from_str(&text) {
                 Ok(News::Update(update)) => drop(updates.send(update)),
-                Ok(News::Catalog) => {
-                    let catalog = Catalog::load(default_catalog_cache_path().as_deref(), None);
-                    let _ = updates.send(UiUpdate::Catalog(catalog));
-                }
                 Ok(News::Late(action)) => late.push(action),
                 Ok(News::Bye { next }) => {
                     ending = Ending::Planned(next);

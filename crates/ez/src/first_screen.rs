@@ -32,7 +32,7 @@ fn has_provider(cfg: &Config, env: &Environment) -> bool {
 /// Whether a server on this computer has models, or the environment a key.
 fn can_answer(catalog: &Catalog, env: &Environment) -> bool {
     catalog.local_models().next().is_some()
-        || catalog.providers.iter().any(|(name, entry)| {
+        || catalog.list.providers.iter().any(|(name, entry)| {
             let has_key = |variable| KeychainStore::key_in_env_with(name, variable, |name| env.get(name)).is_some();
             has_key(None) || has_key(entry.key_env.as_deref())
         })

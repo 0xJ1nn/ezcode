@@ -181,11 +181,7 @@ fn pack(first: UiUpdate, news: &mut mpsc::UnboundedReceiver<UiUpdate>) -> io::Re
     let mut out = Vec::new();
     let mut next = Some(first);
     while let Some(update) = next {
-        let update = match update {
-            UiUpdate::Catalog(_) => News::Catalog,
-            other => News::Update(other),
-        };
-        out.extend(line(&update)?);
+        out.extend(line(&News::Update(update))?);
         next = news.try_recv().ok();
     }
     Ok(out)

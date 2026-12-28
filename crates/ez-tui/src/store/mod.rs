@@ -42,9 +42,10 @@ pub use view::SessionView;
 
 use std::collections::BTreeMap;
 
-use ez_models::{Catalog, ModelEntry};
+use ez_models::Catalog;
 use ez_protocol::{
-    Effort, Look, MemberState, ModelId, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking,
+    Effort, Look, MemberState, ModelEntry, ModelId, ModelList, Motion, PermissionMode, ProviderConfig, Question,
+    StyleChoices, WhileWorking,
 };
 use ratatui::layout::Rect;
 use serde::{Deserialize, Serialize};
@@ -196,7 +197,7 @@ pub struct AppState {
     /// The skills of the folder new sessions start in, as `/name` and what each is for.
     pub skills: Vec<(String, String)>,
     /// Loaded model catalog for picker and cost calculations.
-    pub catalog: Catalog,
+    pub catalog: ModelList,
     /// What the model on screen lets the user choose, once it was looked up.
     choice: Option<models::Choice>,
     /// Saved sessions, the last used first.
@@ -285,7 +286,7 @@ impl AppState {
             dialog: None,
             glides: glide::Glides::default(),
             skills: Vec::new(),
-            catalog: Catalog::builtin(),
+            catalog: Catalog::builtin().list,
             choice: None,
             sessions: Vec::new(),
             sessions_read: false,

@@ -195,12 +195,12 @@ impl Home {
 
     /// Opens a window as this version of ez does.
     pub fn window(&self) -> Fallible<Window> {
-        self.window_of(8, 0)
+        self.window_of(9, 0)
     }
 
     /// Opens a window that was started with this config.
     pub fn window_with(&self, config: &Config) -> Fallible<Window> {
-        self.open(8, 0, config)
+        self.open(9, 0, config)
     }
 
     /// Opens a window of an ez that speaks `wire` and was written at `stamp`.
@@ -219,7 +219,7 @@ impl Home {
         writeln!(stream, "{hello}\n{start}")?;
         let mut lines = BufReader::new(stream.try_clone()?).lines();
         let welcome: Value = serde_json::from_str(&lines.next().ok_or("no welcome")??)?;
-        assert_eq!(welcome["wire"], 8);
+        assert_eq!(welcome["wire"], 9);
         let (sender, news) = channel();
         std::thread::spawn(move || {
             for line in lines.map_while(Result::ok) {

@@ -14,10 +14,10 @@ fn a_missing_copy_is_not_fresh_and_a_new_one_is() {
     save(&path, &saved);
     assert!(is_fresh(&path, CATALOG_CHECK));
     assert!(!is_fresh(&path, std::time::Duration::ZERO), "a timer always asks");
-    assert!(Catalog::load(Some(&path), None).is_listed);
+    assert!(Catalog::load(Some(&path), None).list.is_listed);
     assert!(std::fs::write(&path, "[]").is_ok());
     let broken = Catalog::load(Some(&path), None);
-    assert!(!broken.is_listed, "an old or broken copy is fetched again");
+    assert!(!broken.list.is_listed, "an old or broken copy is fetched again");
     let _ = std::fs::remove_file(&path);
 }
 
@@ -76,8 +76,8 @@ fn a_saved_list_reads_back_the_same_with_models_and_providers() {
     let path = folder.join("list.json");
     let mut catalog = Catalog::builtin();
     let sample = r#"{"anthropic":{"models":{"m":{"name":"M","limit":{"context":4096}}}}}"#;
-    catalog.merge(parse_models_dev_json(sample).unwrap_or_default());
-    catalog.merge_providers(vec![crate::providers::ProviderEntry {
+    catalog.list.merge(parse_models_dev_json(sample).unwrap_or_default());
+    catalog.merge_providers(vec![ez_protocol::ProviderEntry {
         id: "custom".to_owned(),
         name: "Custom".to_owned(),
         address: Some("https://api.custom.example/v1".to_owned()),
@@ -86,18 +86,18 @@ fn a_saved_list_reads_back_the_same_with_models_and_providers() {
         docs: None,
     }]);
     let saved = crate::catalog::SavedCatalog {
-        models: catalog.entries.values().cloned().collect(),
-        providers: catalog.providers.values().cloned().collect(),
+        models: catalog.list.entries.values().cloned().collect(),
+        providers: catalog.list.providers.values().cloned().collect(),
         etag: None,
     };
     save(&path, &saved);
     let read = Catalog::load(Some(&path), None);
-    assert_eq!(read.entries, catalog.entries);
-    assert_eq!(read.providers, catalog.providers);
+    assert_eq!(read.list.entries, catalog.list.entries);
+    assert_eq!(read.list.providers, catalog.list.providers);
     assert_eq!(std::fs::read_dir(&folder).map(Iterator::count).ok(), Some(1));
     let copy = catalog.clone();
-    catalog.merge(Vec::new());
-    assert_eq!(copy.entries, catalog.entries);
+    catalog.list.merge(Vec::new());
+    assert_eq!(copy.list.entries, catalog.list.entries);
     let _ = std::fs::remove_dir_all(folder);
 }
 
@@ -145,11 +145,11 @@ fn providers_from_the_list_get_formats_and_only_trusted_addresses() -> Result<()
     let mut catalog = Catalog::builtin();
     catalog.merge_providers(parsed.providers);
     assert_eq!(
-        catalog.provider("anthropic").and_then(|p| p.address.as_deref()),
+        catalog.list.provider("anthropic").and_then(|p| p.address.as_deref()),
         Some("https://api.anthropic.com/v1")
     );
     assert_eq!(
-        catalog.provider("custom").and_then(|p| p.address.as_deref()),
+        catalog.list.provider("custom").and_then(|p| p.address.as_deref()),
         Some("https://api.custom.example/v1")
     );
     Ok(())
@@ -284,18 +284,21 @@ fn providers_keep_official_key_variables_and_docs() -> Result<(), String> {
     catalog.merge_providers(parsed.providers);
     assert_eq!(
         catalog
+            .list
             .provider("togetherai")
             .and_then(|provider| provider.key_env.as_deref()),
         Some("TOGETHER_API_KEY")
     );
     assert_eq!(
         catalog
+            .list
             .provider("acme-go")
             .and_then(|provider| provider.key_env.as_deref()),
         Some("ACME_API_KEY")
     );
     assert_eq!(
         catalog
+            .list
             .provider("thief")
             .and_then(|provider| provider.key_env.as_deref()),
         None
@@ -322,7 +325,7 @@ fn an_invalid_saved_copy_is_not_taken_as_an_empty_list() {
     let path = std::env::temp_dir().join(format!("ez-catalog-invalid-{}", std::process::id()));
     assert!(std::fs::write(&path, "{not json").is_ok());
     let catalog = Catalog::load(Some(&path), None);
-    assert!(!catalog.is_listed);
-    assert!(catalog.entries.is_empty());
+    assert!(!catalog.list.is_listed);
+    assert!(catalog.list.entries.is_empty());
     let _ = std::fs::remove_file(&path);
 }

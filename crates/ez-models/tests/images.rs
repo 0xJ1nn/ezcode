@@ -74,7 +74,7 @@ fn the_catalog_knows_what_a_provider_does_with_images() {
         "blind":{"modalities":{"input":["text"]}}
     }}}"#;
     let mut catalog = Catalog::builtin();
-    catalog.merge(parse_models_dev_json(listed).unwrap_or_default());
+    catalog.list.merge(parse_models_dev_json(listed).unwrap_or_default());
     let limits = |provider: &str, id: &str| {
         catalog.limits(&ModelId {
             provider: provider.to_owned(),

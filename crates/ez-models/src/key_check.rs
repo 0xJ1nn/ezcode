@@ -2,26 +2,13 @@
 
 use std::time::Duration;
 
-use ez_protocol::ApiFormat;
+use ez_protocol::{ApiFormat, KeyCheck};
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 
 use crate::http::{client, describe};
 
 /// How long a provider has to answer.
 const WAIT: Duration = Duration::from_secs(10);
-
-/// What a provider says about a key.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeyCheck {
-    /// It takes the key.
-    Works,
-    /// It does not, with this HTTP status.
-    Refused(u16),
-    /// It shows the same to anyone, so only a message can tell.
-    Open,
-    /// It could not be asked, for this reason.
-    Unknown(String),
-}
 
 /// Asks the provider at `address` whether it takes this key.
 pub async fn check_key(provider: &str, format: ApiFormat, address: &str, key: &str) -> KeyCheck {

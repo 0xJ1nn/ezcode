@@ -302,7 +302,7 @@ fn a_longer_list_of_providers_leaves_the_picked_one_picked() {
     }
     let mut longer = state.catalog.clone();
     longer.merge(vec![providers::entry("acme", "m")]);
-    state.take_catalog(longer);
+    state.take_models(longer);
     press(&mut state, KeyCode::Enter);
     let opened = state.connect.as_ref().and_then(|form| form.provider.clone());
     assert_eq!(opened.as_deref(), Some("mistral"));

@@ -1,7 +1,7 @@
 //! Folds `ez-protocol` events into the session they belong to.
 
-use ez_models::{Catalog, switch_model};
-use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
+use ez_models::switch_model;
+use ez_protocol::{Event, MemberState, ModelList, TokenUsage, ToolResult};
 
 use crate::kit::{tilde, time_of_day};
 use crate::store::todo_steps::read_todo;
@@ -16,7 +16,7 @@ pub struct Now<'a> {
     /// The time of day, or nothing when it is not known.
     pub at: &'a str,
     /// Prices.
-    pub catalog: &'a Catalog,
+    pub catalog: &'a ModelList,
 }
 
 impl AppState {

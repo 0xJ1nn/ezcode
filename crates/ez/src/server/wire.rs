@@ -9,7 +9,7 @@ use ez_tui::{UiAction, UiUpdate};
 use serde::{Deserialize, Serialize};
 
 /// Goes up with every change to what is sent after the greeting.
-pub(crate) const WIRE: u32 = 8;
+pub(crate) const WIRE: u32 = 9;
 
 /// The first line of whoever connects.
 #[derive(Debug, Serialize, Deserialize)]
@@ -46,8 +46,6 @@ pub(crate) struct Welcome {
 pub(crate) enum News {
     /// Something to draw.
     Update(UiUpdate),
-    /// The list of models changed; it is in the file both sides know.
-    Catalog,
     /// The server ends. Nothing is lost: what it could not do any more comes back.
     Bye {
         /// The program that takes over, when a newer one is there.

@@ -38,6 +38,7 @@ pub(super) struct Means<'a> {
 /// Finds the provider's key, and tells the user what a longer wait is for.
 async fn key(provider: &str, means: &Means<'_>) -> Option<String> {
     let listed = lock(means.catalog)
+        .list
         .provider(provider)
         .and_then(|entry| entry.key_env.clone());
     let mut finding = Box::pin(find_key_with(provider, means.configured, listed.as_deref(), means.env));
