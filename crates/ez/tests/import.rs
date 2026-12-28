@@ -16,7 +16,7 @@ impl Place {
             "---\ndescription: \"Don't guess: ask\"\nmodel: haiku\n---\nMake the page $ARGUMENTS.",
         );
         place.file("project/.cursor/commands/commit.md", "Commit it all.");
-        place.file("project/.mcp.json", "{}");
+        place.file("project/.cursor/mcp.json", "{}");
         place.file("home/.codex/prompts/review.md", "# Review the diff\n\nBe strict.");
         place.file("home/.config/opencode/commands/review.md", "Another review.");
         place
@@ -88,7 +88,7 @@ fn the_list_says_what_stays_and_a_second_run_changes_nothing() {
         "/front-new-page  (Claude Code, .claude/commands/front/new page.md)\n      to .ez/skills/front-new-page\n",
         "/commit  ez has a command with this name",
         "/review  there is a skill with this name",
-        "MCP servers  .mcp.json",
+        "MCP servers  .cursor/mcp.json",
     ] {
         assert!(first.contains(line), "{line} is missing in {first}");
     }

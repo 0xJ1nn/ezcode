@@ -18,6 +18,7 @@ use crate::host::catalog::SharedCatalog;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
 use crate::host::{SharedConfigured, Told};
+use crate::mcp::McpServers;
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
@@ -27,6 +28,7 @@ pub(super) struct Runner {
     configured: SharedConfigured,
     catalog: SharedCatalog,
     tools: BuiltinTools,
+    mcp: McpServers,
     env: Environment,
     live: Arc<Live>,
     /// Whether the queue waits because the last message of it could not be sent.
@@ -41,10 +43,12 @@ impl Runner {
         configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
+        mcp: McpServers,
         env: Environment,
     ) -> Self {
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()),
+            mcp,
             session,
             configured,
             catalog,
@@ -149,6 +153,7 @@ impl Runner {
             configured: &configured,
             catalog: &self.catalog,
             tools: &self.tools,
+            mcp: &self.mcp,
             env: &self.env,
             live: &self.live,
         };

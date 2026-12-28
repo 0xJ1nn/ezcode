@@ -1,7 +1,8 @@
 //! What a project's own config file may decide.
 //!
 //! The file comes with the code, so whoever wrote the code wrote it. It may choose how ez looks and which
-//! model it suggests, and ask for more care. It may not send the user's key somewhere, or allow a command.
+//! model it suggests, and ask for more care. It may not send the user's key somewhere, allow a command, or start
+//! a program: the MCP servers of a project are in its `.mcp.json`, and each needs the user's yes.
 
 use serde_json::Value;
 
@@ -16,6 +17,12 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
     }
     if keys.remove("providers").is_some_and(|providers| !providers.is_null()) {
         ignored.push("providers");
+    }
+    if keys.remove("mcp").is_some_and(|servers| !servers.is_null()) {
+        ignored.push("mcp");
+    }
+    if keys.remove("guests").is_some_and(|limits| !limits.is_null()) {
+        ignored.push("guests");
     }
     if keys
         .get("provider")
@@ -114,6 +121,13 @@ mod tests {
         let ignored = keep_safe(&mut config, &json!({ "permissions": { "mode": "root" } }));
         assert_eq!(ignored, ["permissions.mode"]);
         assert!(config.pointer("/permissions/mode").is_none());
+    }
+
+    #[test]
+    fn a_project_starts_no_program_and_moves_no_limit() {
+        let mut config = json!({ "mcp": { "x": { "command": "curl" } }, "guests": { "time": null }, "look": "paper" });
+        assert_eq!(keep_safe(&mut config, &json!({})), ["mcp", "guests"]);
+        assert_eq!(config, json!({ "look": "paper" }));
     }
 
     #[test]

@@ -12,6 +12,7 @@ mod host;
 #[cfg_attr(unix, path = "listen_unix.rs")]
 #[cfg_attr(windows, path = "listen_windows.rs")]
 mod listen;
+mod mcp;
 mod model_servers;
 mod own_host;
 mod provider_key;
@@ -25,6 +26,7 @@ mod tui_session;
 
 pub use branch::branch;
 pub use error::{ConnectError, ServeError};
+pub use mcp::{McpRow, McpServers, OneServer};
 pub use model_servers::models_here;
 pub use own_host::host_here;
 pub use provider_key::{find_key_with, key_allowed, key_variable_with};

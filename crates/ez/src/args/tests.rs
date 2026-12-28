@@ -19,7 +19,7 @@ fn parses_flags_and_subcommands_in_any_order() {
     );
     assert_eq!(action(&["--json", "-foo"]), Ok(CliAction::Json("-foo".to_owned())));
     for word in [
-        "doctor", "update", "setup", "import", "server", "schema", "usage", "stop", "run",
+        "doctor", "update", "setup", "import", "server", "mcp", "schema", "usage", "stop", "run",
     ] {
         assert_eq!(
             action(&["-p", word]),
@@ -43,6 +43,12 @@ fn parses_flags_and_subcommands_in_any_order() {
     assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
     assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
     assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
+    assert_eq!(action(&["mcp"]), Ok(CliAction::Mcp(McpAction::List)));
+    assert_eq!(
+        action(&["mcp", "allow", "update", "-y"]),
+        Ok(CliAction::Mcp(McpAction::Allow("update".to_owned()))),
+        "a server can have the name of a command"
+    );
     let raw = [
         "--json",
         "--model=x/y",
@@ -168,6 +174,9 @@ fn rejects_bad_arguments() {
         (&["--no-session", "doctor"], "only valid with -p"),
         (&["--dry-run", "doctor"], "only valid with import"),
         (&["server", "stop", "run"], "takes one of"),
+        (&["mcp", "forget"], "name the MCP server"),
+        (&["mcp", "start"], "takes `allow <name>`"),
+        (&["mcp", "allow", "a", "b"], "one MCP server at a time"),
         (&["run"], "only valid after `server`"),
         (&["-r"], "needs a session id"),
         (&["--prompt"], "needs a prompt string"),
