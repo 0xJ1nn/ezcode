@@ -1,7 +1,8 @@
 //! The connect form: name, address and key, one field after the other.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_models::{KeyCheck, check_address};
+use ez_models::check_address;
+use ez_protocol::KeyCheck;
 
 use crate::store::connect::{ConnectField, ConnectForm, ConnectOutcome, KeyState};
 use crate::store::input_buf::delete_last_word;

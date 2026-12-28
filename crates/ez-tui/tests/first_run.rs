@@ -1,8 +1,7 @@
 //! The first run chooses nothing for the user and loses nothing they wrote.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId, Setting};
+use ez_protocol::{Event, ModelEntry, ModelId, Setting};
 use ez_tui::commands::filter_commands;
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, SetupRow, UiAction};
@@ -229,7 +228,7 @@ fn the_window_in_the_config_counts_for_a_local_model() {
         context_window: window,
         ..entry("qwen3")
     };
-    state.catalog.set_local(vec![local(40_960)], None);
+    state.catalog.merge(vec![local(40_960)]);
     state.own_model = Some(local(0));
     state.keep_own_model();
     let window = |state: &AppState| {

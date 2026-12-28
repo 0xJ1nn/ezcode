@@ -109,7 +109,7 @@ impl AppState {
 }
 
 impl SessionView {
-    fn replay(&mut self, events: Vec<Event>, standing: Standing, tick_ms: u64, catalog: &ez_models::Catalog) {
+    fn replay(&mut self, events: Vec<Event>, standing: Standing, tick_ms: u64, catalog: &ez_protocol::ModelList) {
         self.forget_session();
         // The log does not say when each thing happened, so nothing claims a time.
         let now = Now {

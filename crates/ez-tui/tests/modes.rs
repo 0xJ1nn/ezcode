@@ -159,7 +159,7 @@ fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
 #[test]
 fn effort_on_a_toggle_only_model_goes_between_off_and_the_default() {
     let mut state = session();
-    state.catalog.merge(vec![ez_models::ModelEntry {
+    state.catalog.merge(vec![ez_protocol::ModelEntry {
         provider: "fake".to_owned(),
         id: "scripted".to_owned(),
         label: "Scripted".to_owned(),

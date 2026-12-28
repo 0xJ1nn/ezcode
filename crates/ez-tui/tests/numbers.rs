@@ -1,7 +1,6 @@
 //! The numbers under the prompt are true or absent.
 
-use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId, TokenUsage};
+use ez_protocol::{Event, ModelEntry, ModelId, TokenUsage};
 use ez_tui::screens::recap::format_exit_recap;
 use ez_tui::store::{AppState, Screen};
 

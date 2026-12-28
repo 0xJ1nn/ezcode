@@ -1,8 +1,7 @@
 //! Wide text, long output lines and clipped text keep what says they were cut.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId, ThinkingStyle};
+use ez_protocol::{Event, ModelEntry, ModelId, ThinkingStyle};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::preferences::PREFERENCES;

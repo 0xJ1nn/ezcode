@@ -1,7 +1,6 @@
 //! What the screen asks the host to do, and what the host tells the screen.
 
-use ez_models::{Catalog, KeyCheck};
-use ez_protocol::{ApprovalReply, Effort, Event as CoreEvent, ModelId, PermissionMode, Setting};
+use ez_protocol::{ApprovalReply, Effort, Event as CoreEvent, KeyCheck, ModelId, ModelList, PermissionMode, Setting};
 use serde::{Deserialize, Serialize};
 
 use crate::store::{FileDiff, PendingApproval, RewindPoint, SavedSession};
@@ -191,9 +190,8 @@ pub enum UiUpdate {
     /// What a provider said about the key of the check with this number. Said by the window's own process.
     #[serde(skip)]
     KeyChecked(u64, KeyCheck),
-    /// Refreshed model catalog. Every process reads it from the same file.
-    #[serde(skip)]
-    Catalog(Catalog),
+    /// The models and providers there are.
+    Models(ModelList),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

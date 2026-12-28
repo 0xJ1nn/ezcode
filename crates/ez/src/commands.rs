@@ -7,7 +7,8 @@ use std::process::Command;
 use anyhow::Result;
 use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
-use ez_models::{Catalog, ModelEntry, default_catalog_cache_path};
+use ez_models::{Catalog, default_catalog_cache_path};
+use ez_protocol::ModelEntry;
 use ez_tools::Environment;
 use ez_tui::theme::Capabilities;
 
@@ -108,12 +109,13 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
     let cached = Catalog::load(default_catalog_cache_path().as_deref(), None);
     let key_env = |name: &str| {
         let own = cfg.providers.get(name).and_then(|provider| provider.key_env.as_deref());
-        let listed = cached.provider(name).and_then(|entry| entry.key_env.as_deref());
+        let listed = cached.list.provider(name).and_then(|entry| entry.key_env.as_deref());
         key_variable_with(name, own, listed, env)
     };
     let in_env =
         |name: &str| KeychainStore::key_in_env_with(name, key_env(name).as_deref(), |variable| env.get(variable));
     let mut names: BTreeSet<String> = cached
+        .list
         .providers
         .keys()
         .filter(|name| in_env(name).is_some())

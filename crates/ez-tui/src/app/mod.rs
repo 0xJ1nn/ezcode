@@ -281,7 +281,7 @@ fn apply_update(state: &mut AppState, update: UiUpdate) {
                 view.skills = Some(skills);
             }
         }
-        UiUpdate::Catalog(catalog) => state.take_catalog(catalog),
+        UiUpdate::Models(list) => state.take_models(list),
         UiUpdate::Replay {
             session_id,
             events,

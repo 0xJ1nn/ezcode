@@ -558,7 +558,6 @@ name = "ez-bench"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "ez-models",
  "ez-protocol",
  "portable-pty",
  "reqwest",
@@ -590,7 +589,6 @@ dependencies = [
  "ez-protocol",
  "futures-core",
  "reqwest",
- "schemars",
  "serde",
  "serde_json",
  "tokio",

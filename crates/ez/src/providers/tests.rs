@@ -1,8 +1,8 @@
 use super::{Configured, adapter, connect, target};
 use crate::provider_key::NoKey;
 use ez_core::Config;
-use ez_models::{Catalog, ModelEntry, ProviderEntry};
-use ez_protocol::{ApiFormat, ModelId};
+use ez_models::Catalog;
+use ez_protocol::{ApiFormat, ModelEntry, ModelId, ProviderEntry};
 use ez_tools::Environment;
 
 #[test]
@@ -79,7 +79,7 @@ fn a_server_that_keeps_its_window_to_itself_leaves_the_configured_one() {
     };
     let unlisted = compacts(&catalog);
     assert!(unlisted.is_some());
-    catalog.merge(vec![entry(&model)]);
+    catalog.list.merge(vec![entry(&model)]);
     assert_eq!(compacts(&catalog), unlisted);
 }
 
@@ -90,7 +90,7 @@ fn a_longer_reply_leaves_more_room_free() {
         provider: "anthropic".to_owned(),
         id: "large".to_owned(),
     };
-    catalog.merge(vec![ModelEntry {
+    catalog.list.merge(vec![ModelEntry {
         context_window: 1_000_000,
         max_output: Some(10_000),
         ..entry(&model)
@@ -183,7 +183,7 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
         };
         let mut catalog = Catalog::default();
         if listed > 0 {
-            catalog.merge(vec![listed_entry(provider, id, listed)]);
+            catalog.list.merge(vec![listed_entry(provider, id, listed)]);
         }
         let mut cfg = Config {
             provider: provider.to_owned(),
@@ -217,7 +217,7 @@ fn the_screen_and_compaction_use_the_same_configured_window() {
         let mut state = AppState::new(Screen::Session, "/work", model.clone());
         state.provider_configs = cfg.providers.clone();
         state.own_model = Some(listed_entry(provider, id, top.unwrap_or(0)));
-        state.catalog = catalog.clone();
+        state.catalog = catalog.list.clone();
         state.keep_own_model();
         assert_eq!(state.context_window(), expected, "screen {provider}/{id}");
         let connected = connect(
@@ -266,7 +266,7 @@ fn a_model_route_overrides_its_providers_route() {
             "https://provider.example/v1",
             ApiFormat::Chat,
         )]);
-        catalog.merge(vec![ModelEntry {
+        catalog.list.merge(vec![ModelEntry {
             address: Some(address.to_owned()),
             format: Some(format),
             ..entry(&model)
@@ -302,7 +302,7 @@ fn the_provider_route_is_the_fallback_and_unlisted_models_still_route() {
         target(&model, &configured, &catalog).ok(),
         Some((Some("https://provider.example/v1".to_owned()), ApiFormat::Mistral))
     );
-    catalog.merge(vec![entry(&model)]);
+    catalog.list.merge(vec![entry(&model)]);
     assert_eq!(
         target(&model, &configured, &catalog).ok(),
         Some((Some("https://provider.example/v1".to_owned()), ApiFormat::Mistral))
@@ -329,7 +329,7 @@ fn user_config_address_and_format_win_over_catalog_metadata() {
         "https://provider.example/v1",
         ApiFormat::Chat,
     )]);
-    catalog.merge(vec![ModelEntry {
+    catalog.list.merge(vec![ModelEntry {
         address: Some("https://model.example/v1".to_owned()),
         format: Some(ApiFormat::Gemini),
         ..entry(&model)

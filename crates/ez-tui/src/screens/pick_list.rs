@@ -1,6 +1,6 @@
 //! The lines of the model list. Only those on screen are written out, because the list can have hundreds.
 
-use ez_models::ModelEntry;
+use ez_protocol::ModelEntry;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;

@@ -18,9 +18,9 @@ pub(super) type SharedCatalog = Arc<RwLock<Catalog>>;
 /// known here. A copy younger than `keep` is new enough.
 async fn newer_list(shared: &SharedCatalog, keep: Duration) -> Option<Catalog> {
     let mut catalog = lock(shared).clone();
-    let known = catalog.checked_at;
+    let known = catalog.list.checked_at;
     let changed = catalog.refresh(default_catalog_cache_path().as_deref(), keep).await;
-    if !changed.is_ok_and(|changed| changed || catalog.checked_at != known) {
+    if !changed.is_ok_and(|changed| changed || catalog.list.checked_at != known) {
         return None;
     }
     // Another window may have listed the local models again in the meantime.
@@ -67,7 +67,7 @@ impl Host {
             let cache = default_catalog_cache_path();
             let tell = |catalog: Catalog| {
                 for window in &windows {
-                    let _ = window.send(UiUpdate::Catalog(catalog.clone()));
+                    let _ = window.send(UiUpdate::Models(catalog.list.clone()));
                 }
             };
             let current = lock(&shared).clone();
@@ -97,7 +97,7 @@ impl Host {
             // The timer decides when. By the age of the copy, a check would find the one before it a moment too new.
             if let Some(catalog) = newer_list(&shared, Duration::ZERO).await {
                 for window in windows {
-                    let _ = window.send(UiUpdate::Catalog(catalog.clone()));
+                    let _ = window.send(UiUpdate::Models(catalog.list.clone()));
                 }
             }
         });
