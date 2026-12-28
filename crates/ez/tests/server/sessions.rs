@@ -183,3 +183,24 @@ fn a_window_brings_its_address_to_a_session_that_is_open() -> Fallible {
     home.model.asked()?.begin("still the old")?.end("")?;
     first.hears("still the old")
 }
+
+#[test]
+fn a_window_that_joins_later_is_told_the_branch() -> Fallible {
+    let home = Home::new("branch")?;
+    std::fs::create_dir_all(home.work().join(".git"))?;
+    std::fs::write(home.work().join(".git/HEAD"), "ref: refs/heads/fix/cart\n")?;
+    let _server = home.server()?;
+    let mut first = home.window()?;
+    first.tell("s-1", prompt("go"))?;
+    let reply = home.model.asked()?.begin("one ")?;
+    first.hears("one")?;
+
+    let mut second = home.window()?;
+    second.act(&UiAction::Open("s-1".to_owned()))?;
+    let branch = second.until(|update| match update {
+        UiUpdate::Branch(_, branch) => Some(branch),
+        _ => None,
+    })?;
+    assert_eq!(branch.as_deref(), Some("fix/cart"));
+    reply.end("two")
+}

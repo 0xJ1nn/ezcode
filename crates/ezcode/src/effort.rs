@@ -2,6 +2,7 @@
 
 use std::sync::LazyLock;
 
+use ez_protocol::Effort;
 use rune::{Curve, El, ElementShader, FocusGroupAxis, Live, ShaderSpec, Tx, col, el, row, text};
 
 use crate::conversation::SPRING;
@@ -9,6 +10,21 @@ use crate::look::{BODY, Look, SMALL, below, head};
 use crate::shine::Shine;
 use crate::window::Window;
 use crate::words;
+
+impl Window {
+    /// Chooses how much the model thinks, and lights the window at the highest level.
+    pub(crate) fn set_effort(&mut self, level: Effort, tx: &mut Tx) {
+        if self.choices.level() == Some(level) {
+            return;
+        }
+        self.choices.effort = level;
+        self.tell_effort(level);
+        if self.choices.at_the_top() && !self.still.get() {
+            self.glow.ring(self.choices.place(), self.choices.levels.len());
+            self.ring_out(tx);
+        }
+    }
+}
 
 /// The width of the picture and of the slider under it.
 const WIDE: f32 = 324.0;
