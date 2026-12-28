@@ -17,7 +17,7 @@ use ez_server::find_key_with;
 use ez_server::models_here;
 use ez_server::{BuiltinTools, McpServers, SessionHooks};
 use ez_server::{Configured, Connected, connect};
-use ez_server::{Instructions, run_prompt, session_setup, session_setup_with, skills_for};
+use ez_server::{Instructions, language_servers, run_prompt, session_setup, session_setup_with, skills_for};
 
 /// What a headless turn writes to stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,12 +162,10 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
         lines = mcp.get_ready() => lines,
         () = cancel.cancelled() => Vec::new(),
     };
-    for line in lines {
-        output::error_line(&format!("ez: {}", ez_core::visible_text(&line)));
-    }
+    lines.into_iter().for_each(tell);
     let hooks = SessionHooks::new(request.cfg, request.cwd, env.clone());
-    let tell = |line: String| output::error_line(&format!("ez: {}", ez_core::visible_text(&line)));
     session.set_hooks(hooks.ready(tell).await);
+    session.set_code_checks(language_servers(request.cfg, &session, env.clone(), tell));
     let tools = BuiltinTools::new(skills_for(request.cwd), env)
         .with_search(request.cfg.web_search.clone())
         .with_outside(mcp.tools());
@@ -194,6 +192,11 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
         fatal: &fatal,
     };
     finish_headless(session, end, finish).await
+}
+
+/// Says a line of a guest, such as a hook or a server, beside the reply.
+fn tell(line: String) {
+    output::error_line(&format!("ez: {}", visible_text(&line)));
 }
 
 fn session_store(no_session: bool) -> Result<Option<SessionStore>> {

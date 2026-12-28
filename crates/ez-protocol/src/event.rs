@@ -81,6 +81,20 @@ pub struct ChangedFile {
     pub removed: u64,
 }
 
+/// A mistake in the code, as a language server sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CodeError {
+    /// The file, from the project's folder.
+    pub path: String,
+    /// The line, counted from 1.
+    pub line: u32,
+    /// The place in the line, counted from 1.
+    pub column: u32,
+    /// What is wrong.
+    pub message: String,
+}
+
 /// What a crew member is doing, as the crew list shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -200,6 +214,19 @@ pub enum Event {
         /// What the call produced.
         result: ToolResult,
     },
+    /// The code was looked at after a change, and has errors.
+    #[serde(rename = "code.errors")]
+    CodeErrors {
+        /// The session that changed it.
+        session_id: String,
+        /// The call that made the change. The model reads the errors with its result.
+        call_id: String,
+        /// What is wrong, the changed files first.
+        errors: Vec<CodeError>,
+        /// How many more there are.
+        #[serde(default)]
+        more: u64,
+    },
     /// The session failed, and says whether another attempt may work.
     #[serde(rename = "session.error")]
     SessionError {
@@ -293,6 +320,7 @@ impl Event {
             | Self::Status { session_id, .. }
             | Self::ToolCall { session_id, .. }
             | Self::ToolResultEvent { session_id, .. }
+            | Self::CodeErrors { session_id, .. }
             | Self::SessionError { session_id, .. }
             | Self::SessionRetrying { session_id, .. }
             | Self::TurnStopped { session_id, .. }

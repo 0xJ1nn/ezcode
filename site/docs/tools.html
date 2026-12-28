@@ -85,6 +85,29 @@
 </ul>
 <p>In Ask and Build, ez asks before each step. After the model has read a page, your allow rules stop counting until your next message, because a page can hold instructions of its own.</p>
 
+<h2 id="code-checks">Code checks</h2>
+<p>A language server is the program that marks errors in an editor. With <code>"lsp": true</code> in <a href="/docs/config">your config</a>, ez asks it after each change, and the model reads the errors together with the result of its edit. It can fix them before it goes on.</p>
+<p>ez uses the servers it finds on your computer and installs none. It knows these:</p>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Program</th><th>Files</th></tr></thead>
+<tbody>
+<tr><td><code>rust</code></td><td><code>rust-analyzer</code></td><td>Rust</td></tr>
+<tr><td><code>go</code></td><td><code>gopls</code></td><td>Go</td></tr>
+<tr><td><code>c</code></td><td><code>clangd</code></td><td>C and C++</td></tr>
+<tr><td><code>typescript</code></td><td><code>typescript-language-server</code></td><td>TypeScript and JavaScript</td></tr>
+<tr><td><code>python</code></td><td><code>pyright-langserver</code></td><td>Python</td></tr>
+<tr><td><code>swift</code></td><td><code>sourcekit-lsp</code></td><td>Swift</td></tr>
+<tr><td><code>zig</code></td><td><code>zls</code></td><td>Zig</td></tr>
+</tbody></table></div>
+<p>To change one, leave one out or add your own, name it instead of writing <code>true</code>. The others stay on:</p>
+<pre><code>"lsp": {
+  "rust": { "wait": 30 },
+  "python": { "disabled": true },
+  "ruby": { "command": "ruby-lsp", "extensions": { ".rb": "ruby" } }
+}</code></pre>
+<p>The model reads errors, not warnings, and at most 20 after one step. A change waits up to 10 seconds for them. In a large project the first answer can take longer: ez then says so, and the errors come with a later change.</p>
+<p>Some language servers run code of the project, such as build scripts. On macOS a server runs in the <a href="/docs/modes#sandbox">sandbox</a>, without the network, unless you turned the sandbox off. Swift's server needs a service of the system that the sandbox refuses, so on macOS it works only with the sandbox off. Without a sandbox it runs with your own rights, so turn checks on only for projects you trust.</p>
+
 <h2 id="hooks">Hooks</h2>
 <p>A hook is a command of yours that runs at a fixed moment. Name it under <code>hooks</code> in <a href="/docs/config">your config</a>, in the shape other coding tools use. This one runs the tests before a turn may end, and keeps the turn going while they fail:</p>
 <pre><code>"hooks": {
