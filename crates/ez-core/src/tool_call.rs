@@ -12,6 +12,7 @@ use crate::gate::ApprovalGate;
 use crate::history::STOPPED;
 use crate::meant_call::unwrap_call;
 use crate::permissions::{CallCheck, Decision, check_permission, check_site, is_built_in, real_path_of};
+use crate::plan_mode::PLAN;
 use crate::question::question;
 use crate::routes::Asked;
 use crate::session::Session;
@@ -54,8 +55,12 @@ impl Session {
             Verdict::Run { fenced } => fenced,
             Verdict::Refused(why) => return refused(why),
         };
+        let plan = (call.name == PLAN).then(|| call.clone());
         let heard = self.listening.runner.is_some().then(|| call.clone());
         let result = self.run_tool(call, fenced, asked, tools, gate, cancel).await;
+        if let (Some(call), ToolResult::Ok { .. }) = (plan, &result) {
+            self.write_plan(call);
+        }
         if let Some(call) = heard {
             self.hear_after(&call, &result, cancel).await;
         }

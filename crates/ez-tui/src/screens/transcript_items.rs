@@ -6,6 +6,7 @@ use ratatui::style::{Modifier, Style};
 use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain, wrap_segs};
 use crate::markdown::{self, inline};
 use crate::prompt::wrap::wrap;
+use crate::screens::transcript_plan::{render_building, render_plan, render_todo};
 use crate::store::{AppState, Mark, TranscriptItem};
 use crate::styles::DrawCtx;
 use crate::styles::{thinking, tokens};
@@ -57,6 +58,13 @@ pub(super) fn render_item(
             let mut segs = vec![sign, (" ".to_owned(), pal.text())];
             segs.extend(inline(text, pal.soft(), pal));
             blocks.extend(wrap_segs(&segs, ctx.w, 0, pal).into_iter().map(plain));
+        }
+        TranscriptItem::Plan { at, plan, state, .. } => render_plan(blocks, at, plan, state, ctx, pal),
+        TranscriptItem::Building { at, mode, .. } => render_building(blocks, at, *mode, ctx, pal),
+        TranscriptItem::Todo { at, steps } => {
+            // Nothing turns when nobody works.
+            let motion = if state.view.is_busy() { ctx.motion } else { Motion::Off };
+            render_todo(blocks, at, steps, motion, ctx, pal);
         }
         TranscriptItem::Error { message, retryable } => {
             super::transcript_approval::render_error(blocks, message, *retryable, ctx.w, pal);

@@ -1,0 +1,48 @@
+  ›ez   ~/checkout                                                                                                                                              
+    · add billing webhooks ×    +                                                                                                                               
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                                                                  
+                                                                                                                                                                
+    › add billing webhooks                                                                                                                                      
+                                                                                                                                                                
+                                                                                                                                                                
+  ╭─ ● plan  4 steps ────────────────────────────────────────────────────────────────────────────────────────────────────────────────── nothing changed yet ─╮  
+  │ The provider sends an event again when it gets no answer in time. So each event id is stored first, and a repeat returns early.                          │  
+  │                                                                                                                                                          │  
+  │ 1  Add a table for the ids of events                                                                                                 migrations/0012.sql │  
+  │ 2  Store the id before any work, and return early for a repeat                                                                       billing/webhooks.ts │  
+  │ 3  Mark an invoice paid once, inside one transaction                                                                                 billing/invoices.ts │  
+  │ 4  Test a resend, a wrong signature and a slow database                                                                             tests/replay.test.ts │  
+  │                                                                                                                                                          │  
+  │ checked by  npm test -- webhooks                                                                                                                         │  
+  │                                                                                                                                                          │  
+  │  y  build it    a  build on Auto   e  edit   esc  put away   or write what to change                                                                     │  
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  
+                                                                                                                                                                
+  ✓                                                                                                                                                             
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ez › ▌ask for anything                                                                                                                                       │
+│                                                                                                                                                              │
+╰─ Plan · scripted · fake ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+                                                                                                                                            / commands   ? help 

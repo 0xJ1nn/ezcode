@@ -17,6 +17,7 @@
                   │  /diff       review changes        review all changes                     alt+v  ┃                  
                   │  /commit     commit                commit with a good message             alt+k  ┃                  
                   │              cycle mode            go to the next mode                shift+tab  ┃                  
+                  │  /plan       plan mode             read and ask, change nothing                  │                  
                   │  /ask        ask mode              ask before every change                       │                  
                   │  /build      build mode            edit, ask to leave the sandbox                │                  
                   │  /auto       auto mode             never ask, in a sandbox                       │                  
@@ -32,7 +33,6 @@
                   │  /context    context               what fills the context                 alt+x  │                  
                   │                                                                                  │                  
                   │  ez                                                                              │                  
-                  │  /settings   settings              every setting                          alt+,  │                  
 ╭─────────────────│                                                                                  │─────────────────╮
 │ ez › ▌ask for an│  ⏎ run   ↑↓ move                                                                 │                 │
 │                 ╰──────────────────────────────────────────────────────────────────────────────────╯                 │

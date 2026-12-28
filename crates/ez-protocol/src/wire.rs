@@ -11,7 +11,7 @@ use crate::action::UiAction;
 use crate::update::UiUpdate;
 
 /// Goes up with every change to what is sent after the greeting.
-pub const WIRE: u32 = 18;
+pub const WIRE: u32 = 19;
 
 /// The first line of whoever connects.
 #[derive(Debug, Serialize, Deserialize)]

@@ -2,7 +2,7 @@
 //!
 //! A letter alone never acts: it may be the first of a sentence.
 
-use ez_protocol::{ApprovalReply, SessionAction};
+use ez_protocol::{ApprovalReply, PermissionMode, SessionAction};
 
 use crate::commands::CommandId;
 use crate::store::{AppState, TranscriptItem};
@@ -16,10 +16,30 @@ pub(super) fn answer(state: &mut AppState, text: &str) -> bool {
         }
         return true;
     }
+    if state.view.open_plan().is_some() && take_plan(state, text) {
+        return true;
+    }
     let failed = matches!(last_event(state), Some(TranscriptItem::Error { retryable: true, .. }));
     match text {
         "r" if failed => state.tell(SessionAction::Retry),
         "m" if failed => state.run_command(CommandId::Models),
+        _ => return false,
+    }
+    true
+}
+
+/// Does what a key under the open plan stands for, typed or clicked, and says whether it stands for something.
+pub(super) fn take_plan(state: &mut AppState, key: &str) -> bool {
+    match key {
+        "y" => state.build_plan(PermissionMode::Build),
+        "a" => state.build_plan(PermissionMode::Auto),
+        "e" => {
+            // The letter itself is what the prompt holds so far.
+            if state.view.input.trim() == key {
+                state.clear_input();
+            }
+            state.edit_plan();
+        }
         _ => return false,
     }
     true

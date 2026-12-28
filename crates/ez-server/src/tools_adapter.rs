@@ -13,8 +13,8 @@ use ez_tools::find_tools::{
     FIND_TOOLS, USE_TOOL, find_description, find_schema, find_tools, use_description, use_schema,
 };
 use ez_tools::{
-    ClosedFiles, Context, EditTool, GitTool, OutsideTool, OutsideTools, ReadTool, SearchTool, Sites, TodoTool, Tool,
-    WebTool, WriteTool,
+    ClosedFiles, Context, EditTool, GitTool, OutsideTool, OutsideTools, PlanTool, ReadTool, SearchTool, Sites,
+    TodoTool, Tool, WebTool, WriteTool,
 };
 use serde_json::Value;
 
@@ -85,6 +85,7 @@ impl BuiltinTools {
             spec_for(&GitTool),
             spec_for(&self.web),
             spec_for(&TodoTool),
+            spec_for(&PlanTool),
             spec_for(&ShellTool),
         ];
         // Also with skills only the user may open: the conversation then holds calls of this tool.
@@ -167,6 +168,7 @@ impl ToolExecutor for BuiltinTools {
             "git" => GitTool.run(input, &ctx).await,
             "web" => self.web.run(input, &ctx).await,
             "todo" => TodoTool.run(input, &ctx).await,
+            "plan" => PlanTool.run(input, &ctx).await,
             "skill" => {
                 if from_user {
                     self.user_skill.run(input, &ctx).await

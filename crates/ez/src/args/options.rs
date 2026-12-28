@@ -104,7 +104,7 @@ pub(super) fn long(
         }
         "mode" => {
             once(args.mode.is_some(), token)?;
-            args.mode = Some(parse_mode(&value(i, "ask, build, auto or bypass")?)?);
+            args.mode = Some(parse_mode(&value(i, "plan, ask, build, auto or bypass")?)?);
         }
         "effort" => {
             once(args.effort.is_some(), token)?;

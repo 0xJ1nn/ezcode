@@ -130,6 +130,9 @@ impl Runner {
             SessionAction::ListFiles => self.files().send_files(),
             SessionAction::Retry => self.work(Work::Again { from: window }, actions).await,
             SessionAction::Compact => self.work(Work::Compact { from: window }, actions).await,
+            SessionAction::BuildPlan(id) => self.work(Work::BuildPlan { id, from: window }, actions).await,
+            SessionAction::PutPlanAway(id) => self.session.put_plan_away(&id),
+            SessionAction::ShowPlan(id) => self.session.show_plan(&id),
             SessionAction::SetMode(mode) => self.session.controls().set_mode(mode),
             SessionAction::SetSandbox(on) => self.session.controls().set_sandbox(on),
             SessionAction::SetEffort(effort) => self.session.controls().set_effort(effort),
@@ -286,7 +289,7 @@ impl Runner {
     fn not_begun(&self, work: Work, why: Option<ConnectError>) {
         let (text, from) = match work {
             Work::Prompt { text, from } => (Some(text), from),
-            Work::Again { from } | Work::Compact { from } => (None, from),
+            Work::Again { from } | Work::Compact { from } | Work::BuildPlan { from, .. } => (None, from),
         };
         if let Some(text) = text {
             self.live.give_back(from, text);
@@ -327,6 +330,7 @@ const fn is_work(action: &SessionAction) -> bool {
             | SessionAction::Run(_)
             | SessionAction::Retry
             | SessionAction::Compact
+            | SessionAction::BuildPlan(_)
     )
 }
 

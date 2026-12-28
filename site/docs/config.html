@@ -35,7 +35,7 @@
 <tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
 <p>A project's <code>.ez/config.jsonc</code> is found from the folder where you start ez up to the top of the repository, marked by <code>.git</code> as a folder or a file. The nearest file wins. Outside a repository, only the folder you start in is checked. Both files are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments and any <code>$schema</code> line.</p>
-<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>web_search</code>, <code>mcp</code>, <code>lsp</code>, <code>models</code>, <code>guests</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. Its MCP servers stand in <code>.mcp.json</code>, and its hooks run after <code>ez hooks allow</code>. ez says so when it ignores something.</p>
+<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>web_search</code>, <code>mcp</code>, <code>lsp</code>, <code>models</code>, <code>guests</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>plan</code>, <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. Its MCP servers stand in <code>.mcp.json</code>, and its hooks run after <code>ez hooks allow</code>. ez says so when it ignores something.</p>
 
 <h2 id="example">An example</h2>
 <pre><code>{
@@ -69,7 +69,7 @@
 <tr><td><code>providers.&lt;name&gt;.models.&lt;id&gt;.context_window</code></td><td>Tokens that model can hold</td><td>From the model list</td></tr>
 <tr><td><code>providers.&lt;name&gt;.models.&lt;id&gt;.max_output</code></td><td>Most tokens that model may write in one reply</td><td>From the model list</td></tr>
 <tr><td><code>effort</code></td><td><code>off</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td><td><code>medium</code></td></tr>
-<tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code>, <code>bypass</code></td><td><code>build</code></td></tr>
+<tr><td><code>permissions.mode</code></td><td><code>plan</code>, <code>ask</code>, <code>build</code>, <code>auto</code>, <code>bypass</code></td><td><code>build</code></td></tr>
 <tr><td><code>permissions.sandbox</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
 <tr><td><code>permissions.allow</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
 <tr><td><code>permissions.deny</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>

@@ -53,7 +53,7 @@ fn the_menu_opens_from_the_bar_and_picks_with_a_click() {
     shots::snapshot_screen("mode_closed", &mut state, 100, 24);
     click(&mut state, "bar:mode");
     shots::snapshot_screen("mode_menu", &mut state, 100, 24);
-    click(&mut state, "mode:2");
+    click(&mut state, "mode:3");
     assert_eq!(state.pending_actions, [set(PermissionMode::Auto)]);
     assert!(state.mode_menu.is_none());
 }
@@ -77,15 +77,14 @@ fn home_shows_the_mode_and_opens_its_menu_just_above_it() {
                 .find(|hit| hit.target == target)
                 .map(|hit| hit.rect.y)
         };
-        assert_eq!(row("mode:3").map(|y| y + 2), row("bar:mode"));
+        assert_eq!(row("mode:4").map(|y| y + 2), row("bar:mode"));
     }
 }
 
 #[test]
 fn arrows_and_enter_pick_and_escape_changes_nothing() {
     let mut state = session();
-    state.mode_menu = Some(1);
-    press(&mut state, KeyCode::Up);
+    state.mode_menu = Some(2);
     press(&mut state, KeyCode::Up);
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.pending_actions, [set(PermissionMode::Ask)]);
@@ -101,12 +100,13 @@ fn arrows_and_enter_pick_and_escape_changes_nothing() {
 fn shift_tab_goes_through_every_mode_and_slash_names_one() {
     let mut state = session();
     let mut seen = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut state, KeyCode::BackTab);
         seen.push(state.view.mode);
     }
     let (auto, bypass) = (PermissionMode::Auto, PermissionMode::Bypass);
-    assert_eq!(seen, [auto, bypass, PermissionMode::Ask, PermissionMode::Build]);
+    let (plan, ask) = (PermissionMode::Plan, PermissionMode::Ask);
+    assert_eq!(seen, [auto, bypass, plan, ask, PermissionMode::Build]);
     for ch in "/auto".chars() {
         press(&mut state, KeyCode::Char(ch));
     }

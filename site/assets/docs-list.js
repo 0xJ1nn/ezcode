@@ -2,7 +2,7 @@
 export const DOCS = [
 	["/docs/", "Start", "first run, first model, first change"],
 	["/docs/sessions", "Sessions", "tabs, queue, steer, rewind, compact"],
-	["/docs/modes", "Modes and approvals", "Ask, Build, Auto, Bypass, sandbox and rules"],
+	["/docs/modes", "Modes and approvals", "Plan, Ask, Build, Auto, Bypass, sandbox and rules"],
 	["/docs/models", "Models", "searchable models, keys and local models"],
 	["/docs/tools", "Tools", "what the model can do, and skills"],
 	["/docs/commands", "Commands", "every slash command and flag"],

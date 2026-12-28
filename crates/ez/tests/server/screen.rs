@@ -96,8 +96,13 @@ impl Terminal {
         Ok(())
     }
 
+    pub(super) fn press(&mut self, key: &str) -> Fallible {
+        self.keys.write_all(key.as_bytes())?;
+        Ok(())
+    }
+
     /// Clicks on the first place that shows this.
-    fn click(&mut self, text: &str) -> Fallible {
+    pub(super) fn click(&mut self, text: &str) -> Fallible {
         self.shows(text)?;
         let (row, column) = self.grid.find(text).ok_or("it is gone again")?;
         write!(self.keys, "\u{1b}[<0;{column};{row}M\u{1b}[<0;{column};{row}m")?;

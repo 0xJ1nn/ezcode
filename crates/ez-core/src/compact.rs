@@ -6,6 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::context::estimate;
 use crate::images::readable;
+use crate::plan_mode::without_note;
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::routes::{Asked, Part};
 use crate::session::Session;
@@ -122,7 +123,7 @@ impl Session {
                         images.push(image.clone());
                     }
                 }
-                Some((text.clone(), images))
+                Some((without_note(text), images))
             }
             _ => None,
         });
@@ -149,6 +150,7 @@ impl Session {
             prompt_images,
         });
         self.messages.extend(kept);
+        self.repeat_mode();
         self.counted = None;
         CompactEnd::Done
     }
