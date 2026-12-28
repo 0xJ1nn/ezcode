@@ -2,7 +2,7 @@ use ez_protocol::{CodeError, Event, MemberState, ModelId, PendingApproval, Quest
 use serde_json::json;
 
 use super::{QUEUED, Tale};
-use crate::session::{Block, Outcome, Part, Run};
+use crate::session::{Block, Outcome, Part, Run, Sign};
 
 fn s() -> String {
     "s-1".to_owned()
@@ -95,7 +95,11 @@ fn a_turn_becomes_a_message_an_answer_its_steps_and_the_end() -> Result<(), Stri
     assert_eq!(runs[1], Run::Strong("look".to_owned()));
     assert_eq!(took, "40 s");
     assert_eq!((steps[0].more.as_str(), steps[0].took.as_str()), ("a.rs", "10 s"));
-    assert_eq!(steps[1].outcome, Outcome::Failed("Failed".to_owned()));
+    let failed = Outcome::Failed {
+        what: "Failed".to_owned(),
+        why: "no".to_owned(),
+    };
+    assert_eq!(steps[1].outcome, failed);
     assert!(tale.since.is_none());
     Ok(())
 }
@@ -183,9 +187,9 @@ fn errors_in_the_code_are_a_line_with_the_first_of_them() {
         tale.talk
     };
     let one = "1 error in the code · src/cart.rs:7 mismatched types".to_owned();
-    assert_eq!(told(vec![error(7)], 0), [Part::Note(one)]);
+    assert_eq!(told(vec![error(7)], 0), [Part::Note(None, one)]);
     let many = "5 errors in the code · src/cart.rs:7 mismatched types".to_owned();
-    assert_eq!(told(vec![error(7), error(9)], 3), [Part::Note(many)]);
+    assert_eq!(told(vec![error(7), error(9)], 3), [Part::Note(None, many)]);
     assert!(told(Vec::new(), 0).is_empty());
 }
 
@@ -207,6 +211,6 @@ fn a_model_that_steps_in_is_named_and_the_session_keeps_its_own() {
     };
     tale.apply(steps_in, None);
     let line = "Z.ai did not answer · zai/glm-5.4-air steps in".to_owned();
-    assert_eq!(tale.talk, [Part::Note(line)]);
+    assert_eq!(tale.talk, [Part::Note(Some(Sign::Model), line)]);
     assert_eq!(tale.model, Some(model("glm-5.4")));
 }

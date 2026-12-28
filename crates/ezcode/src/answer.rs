@@ -1,10 +1,12 @@
 //! What ez wrote, block by block.
 
-use rune::{El, TextStyle, col, el, row, text};
+use rune::{El, GridTrack, TextStyle, Tx, col, el, icon, row, text};
 
-use crate::look::{ANSWER, BODY, CODE, Look, MEDIUM, SMALL, TITLE};
-use crate::parts::runs;
+use crate::icons;
+use crate::look::{ANSWER, BODY, CODE, Look, SMALL, TITLE};
+use crate::parts::{icon_button, runs};
 use crate::session::{Block, Point, Run};
+use crate::window::Window;
 
 /// Sixty-eight figures of the text font: the longest line that reads well.
 const WIDTH: f32 = 523.6;
@@ -13,10 +15,17 @@ const WIDTH: f32 = 523.6;
 pub fn answer(blocks: &[Block], look: &Look) -> El {
     blocks
         .iter()
-        .fold(col().w_full().gap(8.0), |all, block| all.child(one(block, look)))
+        .enumerate()
+        .fold(col().w_full().gap(8.0), |all, (at, block)| {
+            let is_card = |block: &Block| matches!(block, Block::Code { .. } | Block::Table(_));
+            let apart = at > 0 && (is_card(block) || is_card(&blocks[at - 1]));
+            let one = one(at, block, look);
+            // A card has as much space around it as a part of the conversation.
+            all.child(if apart { one.mt(16.0) } else { one })
+        })
 }
 
-fn one(block: &Block, look: &Look) -> El {
+fn one(at: usize, block: &Block, look: &Look) -> El {
     match block {
         Block::Text(words) => runs(words, ANSWER, look).max_w(WIDTH),
         Block::Heading(words) => runs(words, TITLE, look).role("heading").max_w(WIDTH),
@@ -30,7 +39,7 @@ fn one(block: &Block, look: &Look) -> El {
             .gap(8.0)
             .child(el().w(2.0).h_full().radius(2.0).fill(look.hair))
             .child(runs(words, ANSWER, look).color(look.mut_).grow(1.0)),
-        Block::Code(lines) => code(lines, look),
+        Block::Code { title, lines } => code(title, lines, look).key(format!("code-{at}")),
         Block::Table(rows) => table(rows, look),
         Block::Rule => el().w_full().max_w(WIDTH).h(1.0).my(8.0).fill(look.hair),
     }
@@ -51,39 +60,93 @@ fn point(point: &Point, look: &Look) -> El {
     }
 }
 
-/// Lines of code. They do not wrap: a long one scrolls.
-fn code(lines: &str, look: &Look) -> El {
+/// The sheet that code and tables lie on.
+fn card(look: &Look) -> El {
+    col()
+        .w_full()
+        .radius(look.corner(12.0))
+        .clip_rounded(look.corner(12.0))
+        .fill(look.bg)
+        .border(1.0, look.hair)
+}
+
+/// Lines of code under the name of their file or language. They do not wrap: a long one scrolls.
+fn code(title: &str, lines: &str, look: &Look) -> El {
     let style = TextStyle {
         family: CODE,
         line_height: 20.0,
         ..SMALL
     };
     let words = text(lines.to_owned()).font(style).color(look.ink).selectable(true);
-    let sheet = row().w_full().radius(look.corner(12.0)).fill(look.fill);
-    sheet.child(row().grow(1.0).min_w(0.0).px(12.0).py(8.0).scroll_x().child(words))
+    let sign = if title.contains(['.', '/']) {
+        &icons::FILE
+    } else {
+        &icons::TERM
+    };
+    let copied = lines.to_owned();
+    let copy =
+        icon_button("copy", &icons::COPY, "Copy", look.mut_, look).on_press(move |window: &mut Window, tx: &mut Tx| {
+            tx.copy(copied.clone());
+            window.say("Copied".to_owned(), false, tx);
+        });
+    let head = row()
+        .w_full()
+        .h(36.0)
+        .pl(12.0)
+        .pr(4.0)
+        .gap(8.0)
+        .center_y()
+        .child(icon(sign, 14.0).color(look.mut_))
+        .child(text(title.to_owned()).font(SMALL).color(look.mut_).truncate().grow(1.0))
+        .child(copy);
+    let lines = row().w_full().min_w(0.0).px(12.0).pb(12.0).scroll_x().child(words);
+    card(look).child(head).child(lines)
 }
 
+/// Whether a column holds only numbers, with or without their unit.
+fn counts(rows: &[Vec<Vec<Run>>], place: usize) -> bool {
+    let number = |cells: &Vec<Vec<Run>>| match cells.get(place).and_then(|runs| runs.first()) {
+        Some(Run::Plain(words) | Run::Strong(words) | Run::Code(words)) => {
+            let words = words.trim_start_matches(['+', '-', '\u{2212}', '$', '\u{20ac}']);
+            words.starts_with(|first: char| first.is_ascii_digit())
+        }
+        None => false,
+    };
+    rows.len() > 1 && rows[1..].iter().all(number)
+}
+
+/// A table. Each column is as wide as its longest cell, the last one takes the rest, and a wide table scrolls.
 fn table(rows: &[Vec<Vec<Run>>], look: &Look) -> El {
     let wide = rows.iter().map(Vec::len).max().unwrap_or(0);
-    let line = |at: usize, cells: &Vec<Vec<Run>>| {
-        let style = if at == 0 { MEDIUM } else { BODY };
-        let all = row().role("row").w_full().py(6.0).gap(16.0);
-        let all = (0..wide).fold(all, |all, place| {
-            let words = cells.get(place).map_or(&[][..], Vec::as_slice);
-            all.child(
-                runs(words, style, look)
-                    .role("cell")
-                    .flex_basis(0.0)
-                    .grow(1.0)
-                    .min_w(0.0),
-            )
-        });
-        let under = el().w_full().h(1.0).fill(look.hair);
-        col().w_full().child(all).child(under)
-    };
-    rows.iter()
-        .enumerate()
-        .fold(col().role("table").w_full(), |all, (at, cells)| {
-            all.child(line(at, cells))
-        })
+    let mut tracks = vec![GridTrack::max_content(); wide];
+    if let Some(last) = tracks.last_mut() {
+        *last = GridTrack::new(160.0, 1.0);
+    }
+    let ends: Vec<bool> = (0..wide).map(|place| counts(rows, place)).collect();
+    let mut all = el()
+        .role("table")
+        .row_count(rows.len())
+        .column_count(wide)
+        .min_w_frac(1.0)
+        .grid_columns(&tracks);
+    for (at, cells) in rows.iter().enumerate() {
+        let (style, ink, role) = if at == 0 {
+            (SMALL, look.mut_, "columnheader")
+        } else {
+            (BODY, look.ink, "cell")
+        };
+        for (place, end) in ends.iter().enumerate() {
+            let words = runs(cells.get(place).map_or(&[][..], Vec::as_slice), style, look).color(ink);
+            let words = if place + 1 == wide { words } else { words.single_line() };
+            let cell = row().role(role).row_index(at + 1).column_index(place + 1);
+            let cell = cell.px(12.0).py(8.0).child(words);
+            let cell = if *end { cell.justify_end() } else { cell };
+            all = all.child(if at == 0 {
+                cell
+            } else {
+                cell.border_sides([1.0, 0.0, 0.0, 0.0], look.hair)
+            });
+        }
+    }
+    card(look).child(row().w_full().min_w(0.0).scroll_x().child(all))
 }

@@ -4,6 +4,8 @@
 //!   cargo run -p ezcode --example design -- --scene silver --size 1440x900 --scale 2 --snap window.png
 #![forbid(unsafe_code)]
 
+mod states;
+
 use std::path::PathBuf;
 
 use ez_client::reading::{TodoItem, TodoStatus};
@@ -75,7 +77,10 @@ fn steps() -> Part {
             "Ran the webhook tests",
             "12 of 14 passed",
             "2 min",
-            Outcome::Failed("2 failed".to_owned()),
+            Outcome::Failed {
+                what: "2 failed".to_owned(),
+                why: String::new(),
+            },
         ),
         step(
             Role::Builder,
@@ -344,6 +349,16 @@ const SCENES: &[Scene] = &[
     ("menu-project", |window| {
         window.shown = None;
         window.menu = Some(Menu::Project);
+    }),
+    ("answers", |window| window.tale.talk = states::answers()),
+    ("answers-black", |window| {
+        window.style.theme = Theme::Black;
+        window.tale.talk = states::answers();
+    }),
+    ("notes", |window| window.tale.talk = states::notes()),
+    ("notes-black", |window| {
+        window.style.theme = Theme::Black;
+        window.tale.talk = states::notes();
     }),
     ("long", |window| {
         window.tale.talk = (0..2000).flat_map(|_| talk()).collect()

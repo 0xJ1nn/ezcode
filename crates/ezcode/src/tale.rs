@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
-use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Step};
+use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Sign, Step};
 use crate::times::span;
 use crate::words::blocks;
 
@@ -69,7 +69,7 @@ impl Tale {
             Event::SessionStarted { model, .. } => self.model = Some(model),
             Event::ModelSwitched { model, .. } => {
                 if !self.is_new() {
-                    self.note(format!("Goes on with {}", model.id));
+                    self.mark(Sign::Model, format!("Goes on with {}", model.id));
                 }
                 self.model = Some(model);
             }
@@ -107,20 +107,22 @@ impl Tale {
             Event::SessionRetrying { message, wait_ms, .. } => {
                 self.note(format!("{message} It tries again in {} s.", wait_ms / 1000));
             }
-            Event::ModelSteppedIn { model, reason, .. } => self.note(format!("{reason} · {model} steps in")),
+            Event::ModelSteppedIn { model, reason, .. } => {
+                self.mark(Sign::Model, format!("{reason} · {model} steps in"));
+            }
             Event::TurnStopped { .. } => {
                 self.rest(now);
-                self.note("Stopped".to_owned());
+                self.mark(Sign::Stop, "Stopped".to_owned());
             }
             Event::SessionRewound { message_id, .. } => {
                 let gone = |part: &Part| matches!(part, Part::You { id, .. } if *id == message_id);
                 if let Some(at) = self.talk.iter().position(gone) {
                     self.talk.truncate(at);
                 }
-                self.note("Went back to here".to_owned());
+                self.mark(Sign::Back, "Went back to here".to_owned());
             }
             Event::SessionCompacted { .. } => {
-                self.note("What came before was summarized to make room".to_owned());
+                self.mark(Sign::Summary, "What came before was summarized to make room".to_owned());
             }
             Event::FilesChanged { files, .. } => {
                 let files = files.into_iter().map(|file| Changed {
@@ -201,7 +203,11 @@ impl Tale {
 
     /// Says something about the session itself.
     pub fn note(&mut self, words: String) {
-        self.put(Part::Note(words));
+        self.put(Part::Note(None, words));
+    }
+
+    fn mark(&mut self, sign: Sign, words: String) {
+        self.put(Part::Note(Some(sign), words));
     }
 
     /// Where the next part goes: under all that happened, above the messages that wait to be read.
@@ -280,8 +286,11 @@ impl Tale {
         let said = match result {
             ToolResult::Ok { output } => output,
             ToolResult::Pictures { text, .. } => text.into(),
-            ToolResult::Error { .. } => {
-                step.outcome = Outcome::Failed("Failed".to_owned());
+            ToolResult::Error { message } => {
+                step.outcome = Outcome::Failed {
+                    what: "Failed".to_owned(),
+                    why: message,
+                };
                 return;
             }
         };
@@ -355,8 +364,8 @@ fn ask(pending: PendingApproval) -> Ask {
 /// The sign of a tool and what it did, in a word or two.
 fn what(tool: &str) -> (Kind, &str) {
     match tool {
-        "read" => (Kind::Look, "Read"),
-        "search" => (Kind::Look, "Search"),
+        "read" => (Kind::Read, "Read"),
+        "search" => (Kind::Search, "Search"),
         "edit" => (Kind::Change, "Edit"),
         "write" => (Kind::Change, "Write"),
         "shell" => (Kind::Command, "Run"),
