@@ -4,8 +4,10 @@ use std::path::PathBuf;
 
 use super::options::{Long, long};
 use super::prompt::{OutputMode, PromptInput};
-use super::{CliAction, CliArgs, ServerAction, help_text};
-use crate::output::{HELP_DOCTOR, HELP_IMPORT, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE, HELP_USAGE};
+use super::{CliAction, CliArgs, McpAction, ServerAction, help_text};
+use crate::output::{
+    HELP_DOCTOR, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE, HELP_USAGE,
+};
 
 #[derive(Debug, Default)]
 struct Flags {
@@ -21,6 +23,7 @@ fn parse_command(token: &str) -> Option<CliAction> {
         "setup" => CliAction::Setup,
         "import" => CliAction::Import { dry_run: false },
         "server" => CliAction::Server(ServerAction::Status),
+        "mcp" => CliAction::Mcp(McpAction::List),
         "schema" => CliAction::Schema,
         "usage" => CliAction::Usage,
         _ => return None,
@@ -34,6 +37,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Import { .. } => ("import", HELP_IMPORT),
         CliAction::Update => ("update", HELP_UPDATE),
         CliAction::Server(_) => ("server", HELP_SERVER),
+        CliAction::Mcp(_) => ("mcp", HELP_MCP),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),
         CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
@@ -177,6 +181,11 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
             command_text(&args.action).0
         ));
     }
+    if let CliAction::Mcp(McpAction::Allow(name) | McpAction::Forget(name)) = &args.action
+        && name.is_empty()
+    {
+        return Err("name the MCP server; `ez mcp` lists them".to_owned());
+    }
     let Some(word) = words.first() else {
         return Ok(());
     };
@@ -260,6 +269,9 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
         words.push(token.to_owned());
         return Ok(());
     }
+    if let CliAction::Mcp(action) = &mut args.action {
+        return mcp_word(action, token);
+    }
     if let Some(command) = parse_command(token) {
         return match &args.action {
             CliAction::Tui => {
@@ -298,4 +310,20 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
             command_text(action).0
         )),
     }
+}
+
+/// `allow` or `forget`, then the name of a server, which can be any word.
+fn mcp_word(action: &mut McpAction, token: &str) -> Result<(), String> {
+    match action {
+        McpAction::List => match token {
+            "allow" => *action = McpAction::Allow(String::new()),
+            "forget" => *action = McpAction::Forget(String::new()),
+            _ => return Err("`mcp` takes `allow <name>` or `forget <name>`".to_owned()),
+        },
+        McpAction::Allow(name) | McpAction::Forget(name) if name.is_empty() => token.clone_into(name),
+        McpAction::Allow(_) | McpAction::Forget(_) => {
+            return Err(format!("unexpected argument `{token}`; name one MCP server at a time"));
+        }
+    }
+    Ok(())
 }
