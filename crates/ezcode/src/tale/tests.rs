@@ -1,7 +1,7 @@
 use ez_protocol::{Event, MemberState, PendingApproval, Question, Standing, ToolResult};
 use serde_json::json;
 
-use super::{Tale, WAITS};
+use super::{QUEUED, Tale};
 use crate::session::{Block, Outcome, Part, Run};
 
 fn s() -> String {
@@ -125,7 +125,7 @@ fn a_saved_session_opens_without_times_it_does_not_know() -> Result<(), String> 
 fn a_message_sent_while_it_works_moves_to_where_it_is_read() {
     let mut tale = Tale::default();
     tale.apply(user("One"), Some(0));
-    tale.send("Two".to_owned(), WAITS);
+    tale.send("Two".to_owned(), QUEUED);
     tale.apply(call("c-1", "read", json!({"path": "a.rs"})), Some(1));
     tale.apply(user("Two"), Some(2));
     assert!(matches!(
@@ -136,7 +136,7 @@ fn a_message_sent_while_it_works_moves_to_where_it_is_read() {
             Part::You { note: None, .. }
         ]
     ));
-    tale.send("Three".to_owned(), WAITS);
+    tale.send("Three".to_owned(), QUEUED);
     tale.give_back("Three");
     assert_eq!(tale.talk.len(), 3);
 }

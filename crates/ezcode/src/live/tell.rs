@@ -7,7 +7,7 @@ use ez_protocol::{
 use crate::live::{clock, typed};
 use crate::offers::Offer;
 use crate::session::Part;
-use crate::tale::{LATER, SENT, WAITS};
+use crate::tale::{LATER, QUEUED, SENT};
 use crate::window::Window;
 
 impl Window {
@@ -71,7 +71,7 @@ impl Window {
         let words = words.to_owned();
         let (note, action) = match (works, live.config.while_working) {
             (false, _) => (SENT, SessionAction::from_message(words.clone())),
-            (true, WhileWorking::Steer) => (WAITS, SessionAction::Steer(words.clone())),
+            (true, WhileWorking::Steer) => (QUEUED, SessionAction::Steer(words.clone())),
             (true, WhileWorking::Queue) => (LATER, SessionAction::Queue(words.clone())),
         };
         live.tell(&id, action);

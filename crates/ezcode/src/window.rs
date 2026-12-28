@@ -15,7 +15,7 @@ use crate::look::Theme;
 use crate::menu::Menu;
 use crate::offers::Offer;
 use crate::session::{Choices, Part, Row, Seconds, Standing};
-use crate::tale::{SENT, Tale, WAITS};
+use crate::tale::{QUEUED, SENT, Tale};
 
 /// How long a dot stays before the light goes on, in seconds.
 const TICK: f64 = 0.1;
@@ -183,7 +183,7 @@ impl Window {
             }
             self.pass_on(&words)
         } else {
-            let note = if self.works() { WAITS } else { SENT };
+            let note = if self.works() { QUEUED } else { SENT };
             self.tale.send(words, note)
         };
         self.fresh = Some((at, tx.clock()));

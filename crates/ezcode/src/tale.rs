@@ -299,7 +299,7 @@ impl Tale {
 /// What stands under a message that was sent.
 pub const SENT: &str = "Sent";
 /// Under a message that is read while the session works.
-pub const WAITS: &str = "Will be read after this step";
+pub const QUEUED: &str = "Will be read after this step";
 /// Under a message that goes once the session has finished.
 pub const LATER: &str = "Will be read when this is done";
 
