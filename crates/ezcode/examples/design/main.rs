@@ -10,7 +10,7 @@ mod talk;
 use std::path::PathBuf;
 
 use ez_client::reading::{TodoItem, TodoStatus};
-use ez_protocol::{ChangedFile, Effort, FileDiff, FileKind, KeyCheck, ModelId, PermissionMode};
+use ez_protocol::{ChangedFile, Commit, Commits, Effort, FileDiff, FileKind, KeyCheck, ModelId, PermissionMode};
 use ezcode::session::{Ask, Choices, Part, Row, Standing};
 use ezcode::{
     Behind, Diff, Facts, Menu, NoModels, Offer, Over, Said, Scene, Size, Style, Tale, Texture, Theme, View, Widget,
@@ -110,6 +110,27 @@ fn facts() -> Facts {
     facts
 }
 
+/// The commits of the design: 24 weeks, the last day is today.
+fn commits() -> Commits {
+    const DAYS: &str = "0102010201020102010200121000132010024311030131200025412013102001432100123041035210202431400135201002341301125310014302102541310023401003125200143110263102";
+    let recent = [2, 6, 3, 1, 0, 2, 0, 5, 3, 8, 0, 2, 3, 3];
+    let last = [
+        ("Fix the first retry delay", "14:13"),
+        ("Store webhook events", "14:09"),
+        ("Round cart totals once", "11:40"),
+        ("Pin sqlx to 0.8", "Sat"),
+    ];
+    let commit = |(subject, when): (&str, &str)| Commit {
+        subject: subject.to_owned(),
+        when: when.to_owned(),
+    };
+    let days = DAYS.chars().filter_map(|day| day.to_digit(10));
+    Commits {
+        per_day: days.chain(recent).collect(),
+        last: last.map(commit).into(),
+    }
+}
+
 /// The models of the design, and the highest level of each.
 fn offers() -> Vec<Offer> {
     let all = [
@@ -153,6 +174,7 @@ fn sample() -> Window {
     window.tale.talk = talk::talk();
     window.tale.since = Some(NOW - 1106);
     window.tale.facts = facts();
+    window.tale.commits = Some(commits());
     window.room = Some(200_000);
     window.tale.branch = Some("feat/webhooks".to_owned());
     window.tale.diffs = vec![webhooks()];
@@ -243,6 +265,11 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.view = View::Files;
         window.tale.fill_tree(FILES.map(str::to_owned).into());
+    }),
+    ("commits", |window| {
+        for widget in [Widget::Now, Widget::Changes, Widget::ToDo] {
+            window.board.remove(widget);
+        }
     }),
     ("widgets", |window| window.over = Some(Over::Widgets)),
     ("widgets-black", |window| {

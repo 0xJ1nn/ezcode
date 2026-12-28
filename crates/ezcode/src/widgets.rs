@@ -83,6 +83,7 @@ pub fn sheet(window: &Window, look: &Look) -> El {
 
 /// A card as it is now, what it is for, and a button that adds or removes it.
 fn choice(widget: Widget, window: &Window, look: &Look) -> El {
+    let wide = (WIDE - 2.0 * SIDE - (ACROSS - 1) as f32 * BETWEEN) / ACROSS as f32;
     let inside = match widget {
         Widget::Note if window.note.text.is_empty() => body(widget.about(), look.mut_).wrap(),
         // A long note ends where the card does.
@@ -92,14 +93,14 @@ fn choice(widget: Widget, window: &Window, look: &Look) -> El {
             .min_h(0.0)
             .clip_rounded(0.0)
             .child(body(window.note.text.clone(), look.ink).wrap()),
-        Widget::Now | Widget::Changes | Widget::ToDo | Widget::Context => cards::inside(
+        Widget::Now | Widget::Changes | Widget::ToDo | Widget::Context | Widget::Commits => cards::inside(
             widget,
             widget.sizes().first().copied().unwrap_or(Size::Half),
+            wide - 2.0 * panel::SPACE,
             window,
             look,
         ),
     };
-    let wide = (WIDE - 2.0 * SIDE - (ACROSS - 1) as f32 * BETWEEN) / ACROSS as f32;
     let face = panel::face(widget, None, inside, window, look)
         .key(format!("sample-{}", widget.name()))
         .w_full()

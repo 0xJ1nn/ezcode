@@ -275,12 +275,12 @@ fn a_card_changes_its_size_and_its_place_from_its_menu() {
         let is_card = |name: &String| Widget::ALL.iter().any(|widget| widget.name() == name);
         all.into_iter().filter(is_card).collect::<Vec<_>>()
     };
-    assert_eq!(cards(&window), ["Now", "Changes", "To do", "Context"]);
+    assert_eq!(cards(&window), ["Now", "Changes", "To do", "Context", "Commits"]);
     window.click("more-to-do");
     window.frame(FRAME);
     window.click("card-up");
     window.frame(FRAME);
-    assert_eq!(cards(&window), ["Now", "To do", "Changes", "Context"]);
+    assert_eq!(cards(&window), ["Now", "To do", "Changes", "Context", "Commits"]);
     window.click("more-to-do");
     window.frame(FRAME);
     window.click("size-Half");

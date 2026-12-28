@@ -5,7 +5,7 @@ use rune::Tx;
 use ez_protocol::{Event, UiUpdate};
 
 use crate::diff::Diff;
-use crate::live::{clock, typed};
+use crate::live::{Live, clock, typed};
 use crate::menu::Menu;
 use crate::offers::offers;
 use crate::over::Over;
@@ -105,6 +105,7 @@ impl Window {
             UiUpdate::Changes(id, files) => {
                 self.with_tale(&id, |tale| tale.diffs = files.into_iter().map(Diff::from).collect());
             }
+            UiUpdate::Commits(id, commits) => self.with_tale(&id, |tale| tale.commits = Some(commits)),
             UiUpdate::ProjectFiles(id, files) => self.with_tale(&id, |tale| tale.fill_tree(files)),
             UiUpdate::Branch(id, branch) => self.with_tale(&id, |tale| tale.branch = branch),
             UiUpdate::Mode(id, mode) => self.with_tale(&id, |tale| tale.mode = Some(mode)),
@@ -166,7 +167,13 @@ impl Window {
             live.begun.retain(|one| !saved.iter().any(|known| known.id == one.id));
             live.saved = saved;
         } else if let UiUpdate::Doing(now) = news {
+            let works = |live: &Live| shown.as_deref().is_some_and(|id| live.is_at_work(id));
+            let worked = works(live);
             live.follow(now, shown.as_deref());
+            if worked && !works(live) {
+                // The turn may have ended with a commit.
+                self.look_up_view();
+            }
         } else if let UiUpdate::Settings(config) = news {
             live.config = *config;
             live.connected = true;

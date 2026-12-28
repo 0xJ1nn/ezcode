@@ -4,6 +4,7 @@ mod command_run;
 #[cfg_attr(unix, path = "command_session_unix.rs")]
 #[cfg_attr(windows, path = "command_session_windows.rs")]
 mod command_session;
+pub mod commits;
 pub mod diff;
 pub mod edit;
 mod exit;

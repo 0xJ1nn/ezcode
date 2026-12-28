@@ -16,6 +16,8 @@ pub enum Widget {
     ToDo,
     /// How full the model's memory is.
     Context,
+    /// The commits of the branch.
+    Commits,
     /// Something you wrote down.
     Note,
 }
@@ -44,9 +46,16 @@ impl Size {
 
 impl Widget {
     /// Every card, in the order of the design.
-    pub const ALL: [Self; 5] = [Self::Now, Self::Changes, Self::ToDo, Self::Context, Self::Note];
+    pub const ALL: [Self; 6] = [
+        Self::Now,
+        Self::Changes,
+        Self::ToDo,
+        Self::Context,
+        Self::Commits,
+        Self::Note,
+    ];
     /// The cards that are there from the start.
-    const FIRST: [Self; 4] = [Self::Now, Self::Changes, Self::ToDo, Self::Context];
+    const FIRST: [Self; 5] = [Self::Now, Self::Changes, Self::ToDo, Self::Context, Self::Commits];
 
     /// Its name.
     pub const fn name(self) -> &'static str {
@@ -55,6 +64,7 @@ impl Widget {
             Self::Changes => "Changes",
             Self::ToDo => "To do",
             Self::Context => "Context",
+            Self::Commits => "Commits",
             Self::Note => "Note",
         }
     }
@@ -66,6 +76,7 @@ impl Widget {
             Self::Changes => "Read what changed, file by file.",
             Self::ToDo => "Check the plan and see what is done.",
             Self::Context => "See how full the model\u{2019}s memory is.",
+            Self::Commits => "Look back at the commits of this branch.",
             Self::Note => "Write down what you must not forget.",
         }
     }
@@ -76,6 +87,7 @@ impl Widget {
             Self::Now => &[Size::Wide],
             Self::Changes | Self::ToDo => &[Size::Half, Size::Full],
             Self::Context => &[Size::Half],
+            Self::Commits => &[Size::Half, Size::Wide, Size::Full],
             Self::Note => &[Size::Half, Size::Wide],
         }
     }
@@ -83,7 +95,7 @@ impl Widget {
     const fn first_size(self) -> Size {
         match self {
             Self::Now => Size::Wide,
-            Self::Changes | Self::ToDo => Size::Full,
+            Self::Changes | Self::ToDo | Self::Commits => Size::Full,
             Self::Context | Self::Note => Size::Half,
         }
     }
@@ -241,6 +253,7 @@ mod tests {
                 vec![(Widget::Now, Size::Wide)],
                 vec![(Widget::Changes, Size::Half), (Widget::Context, Size::Half)],
                 vec![(Widget::ToDo, Size::Full)],
+                vec![(Widget::Commits, Size::Full)],
             ]
         );
     }
@@ -249,7 +262,7 @@ mod tests {
     fn a_card_moves_one_place_and_stops_at_the_ends() {
         let mut board = Board::default();
         board.raise(Widget::Now);
-        board.lower(Widget::Context);
+        board.lower(Widget::Commits);
         assert_eq!(board, Board::default());
         board.raise(Widget::ToDo);
         assert_eq!(board.place(Widget::ToDo), Some(1));
@@ -276,7 +289,7 @@ mod tests {
             r#"[{"name":"Weather","size":"Half"},{"name":"Context","size":"Full"},{"name":"Context"}]"#,
         )?;
         let read = Board::read(&file);
-        assert_eq!((read.place(Widget::Context), read.cards.len()), (Some(0), 4));
+        assert_eq!((read.place(Widget::Context), read.cards.len()), (Some(0), 5));
         assert_eq!(read.size(Widget::Context), Size::Half);
         std::fs::remove_file(&file)
     }

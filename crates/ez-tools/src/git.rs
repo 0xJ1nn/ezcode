@@ -176,7 +176,7 @@ fn validate_rev(rev: &str) -> Result<(), String> {
 }
 
 /// Settings that keep a repository's own config from starting programs when it is only looked at.
-const LOOK_ONLY: [&str; 6] = [
+pub(crate) const LOOK_ONLY: [&str; 6] = [
     "-c",
     "core.fsmonitor=false",
     "-c",

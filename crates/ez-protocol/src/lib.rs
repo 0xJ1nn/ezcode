@@ -5,7 +5,8 @@
 
 pub mod action;
 pub mod api_format;
-pub mod config;
+pub mod commits;
+mod config;
 pub mod effort;
 pub mod environment;
 mod error_cause;
@@ -36,6 +37,7 @@ pub mod wire;
 
 pub use action::{SessionAction, UiAction, own_command};
 pub use api_format::ApiFormat;
+pub use commits::{Commit, Commits};
 pub use config::{Config, PermissionRules};
 pub use effort::{Effort, Thinking, Thinks};
 pub use environment::{Environment, is_secret_name};
