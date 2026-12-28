@@ -88,6 +88,7 @@
 <tr><td><code>guests.time</code></td><td>Seconds a tool of one may stay silent, or <code>null</code></td><td><code>60</code></td></tr>
 <tr><td><code>guests.tries</code></td><td>How often a server that failed is started again, or <code>null</code></td><td><code>5</code></td></tr>
 <tr><td><code>guests.size</code></td><td>Bytes of an answer the model gets. The rest goes into a file. <code>null</code> gives it everything</td><td><code>262144</code></td></tr>
+<tr><td><code>guests.share</code></td><td>How much of what the model can hold the definitions of MCP tools may take, in percent. Past it the model <a href="/docs/tools#mcp-many">looks them up</a>. <code>0</code> always does that, <code>null</code> never</td><td><code>5</code></td></tr>
 <tr><td><code>hooks</code></td><td><a href="/docs/tools#hooks">Commands that run</a> at <code>SessionStart</code>, <code>PreToolUse</code>, <code>PostToolUse</code> or <code>Stop</code></td><td>Empty</td></tr>
 <tr><td><code>web_search</code></td><td><code>exa</code>, <code>parallel</code>, or <code>{ "searxng": "&lt;address&gt;" }</code>. See <a href="/docs/tools#web">Web search</a></td><td><code>exa</code></td></tr>
 <tr><td><code>while_working</code></td><td><code>queue</code>, <code>steer</code></td><td><code>queue</code></td></tr>

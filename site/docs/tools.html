@@ -83,6 +83,9 @@
 }</code></pre>
 <p>The browser comes back to <code>http://localhost:8080/callback</code> then, which is the address to register. <code>client_secret</code> takes <code>${NAME}</code>, and <code>scopes</code> is a list of what to ask for if you want something other than what the server suggests.</p>
 <p>A key goes only to the server it was made for. If you set an <code>Authorization</code> header yourself, ez uses that and does not sign in. On Linux, signing in needs a keyring and <code>secret-tool</code>.</p>
+<h3 id="mcp-many">Many tools</h3>
+<p>The definitions of many tools fill what a model can hold before you have asked anything. When they would take more than 5 percent of it, ez sends only their names. The model looks a tool up when it needs one, by its name or by what it should do, and then calls it.</p>
+<p>Nothing else changes: your rules and hooks count for the tool that is called, and ez asks you about it by its name. <a href="/docs/config"><code>guests.share</code></a> sets another percentage. When ez does not know how much a model can hold, it sends everything.</p>
 <h3 id="mcp-failures">When a server fails</h3>
 <p>A server that fails does not stop your turn. One line says why, and <code>ez mcp</code> shows it again.</p>
 
