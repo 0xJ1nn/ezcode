@@ -15,7 +15,7 @@ version and date, and its text becomes the GitHub release notes.
 - A Markdown file in `.ez/commands` of a project, or in `commands` beside your config, is a command of your own: `review.md` is `/review`. (#387)
 - `ez -p "/name"` opens the skill or command of that name, as the prompt of the app does. (#387)
 - `ez skills add owner/repo` installs skills from a git repository, after showing their files and the commit. `ez skills update` shows the difference and asks, `ez skills remove` deletes one, and `ez skills` lists all. (#389)
-- `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. macOS and Linux. (#393)
+- `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. (#393, #417)
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
 - With `"lsp": true` in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. `ez` uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)
 - On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs say how to allow it on Ubuntu and what differs from macOS. It is new and has not been tested on a Linux computer yet. (#421)

@@ -164,6 +164,11 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             browser::browser(options)?;
             Ok(Outcome::Done)
         }
+        #[cfg(windows)]
+        CliAction::KeepBrowser(program, profile) => {
+            ez_browser::keep(&program, &profile)?;
+            Ok(Outcome::Done)
+        }
         CliAction::Skills(wanted) => {
             skills::skills(&current_folder()?, wanted, args.yes)?;
             Ok(Outcome::Done)
