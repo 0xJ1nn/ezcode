@@ -18,7 +18,7 @@ use crate::{Launch, Wrap};
 
 /// Outcome of attempting to locate and connect a language server.
 pub(crate) enum ConnectOutcome {
-    Ready(Server),
+    Ready(Arc<Server>),
     Missing,
     Failed(ServerError),
 }
@@ -99,7 +99,7 @@ pub(crate) fn spawn_real_server(spec: ServerSpec, env: Arc<SharedEnv>) -> Connec
             start_limit: env.guests.start.map(Duration::from_secs),
         };
         match Server::spawn(launch, config, &env.env, &spec.env).await {
-            Ok(server) => ConnectOutcome::Ready(server),
+            Ok(server) => ConnectOutcome::Ready(Arc::new(server)),
             Err(error) => ConnectOutcome::Failed(error),
         }
     })

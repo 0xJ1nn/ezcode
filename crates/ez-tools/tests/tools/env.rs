@@ -5,7 +5,6 @@ use ez_protocol::ToolResult;
 use ez_tools::{ShellTool, Tool};
 use serde_json::json;
 
-#[cfg(unix)]
 #[tokio::test]
 async fn keys_in_the_environment_never_reach_the_command() {
     let dir = TempDir::new("shell-secret-env");
