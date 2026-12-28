@@ -14,6 +14,7 @@ categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 anyhow = { workspace = true }
+ez-browser = { path = "../ez-browser" }
 ez-client = { path = "../ez-client" }
 ez-core = { path = "../ez-core" }
 ez-models = { path = "../ez-models" }
@@ -26,7 +27,7 @@ ez-tui = { path = "../ez-tui" }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { workspace = true }
 
 [target.'cfg(unix)'.dev-dependencies]

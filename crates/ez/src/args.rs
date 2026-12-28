@@ -41,6 +41,8 @@ pub enum CliAction {
     Mcp(McpAction),
     /// See to the hooks of this folder.
     Hooks(HooksAction),
+    /// Serve the browser of this computer to a model, as an MCP server.
+    Browser(ez_browser::Options),
     /// See to the skills of the user.
     Skills(SkillsAction),
 }
@@ -132,6 +134,7 @@ pub struct CliArgs {
     pub usage_days: Option<u32>,
 }
 
+mod browser;
 mod options;
 mod parse;
 mod prompt;
