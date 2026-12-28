@@ -49,17 +49,16 @@ pub fn build_system_prompt_with(cwd: &Path, instructions: Instructions) -> Strin
 
 /// Appends the usage of the turn that just finished to the local usage log.
 pub fn record_turn_usage(session: &mut Session) {
-    let Some(usage) = session.take_turn_usage() else {
-        return;
-    };
-    let record = UsageRecord::turn(
-        &session.id,
-        &session.model.provider,
-        &session.model.id,
-        usage,
-        ez_core::clock::rfc3339_now(),
-    );
-    usage_log::record(&record);
+    let at = ez_core::clock::rfc3339_now();
+    for (model, usage) in session.take_turn_usage() {
+        usage_log::record(&UsageRecord::turn(
+            &session.id,
+            &model.provider,
+            &model.id,
+            usage,
+            at.clone(),
+        ));
+    }
 }
 
 /// The skills and commands a session in `cwd` can open: the project's and the user's own.

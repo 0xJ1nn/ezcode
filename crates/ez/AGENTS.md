@@ -5,7 +5,7 @@ Layer 4, the binary a user runs: the argument surface, the TUI, print mode (`-p`
 ## Belongs here
 
 - Reading the arguments and choosing the surface: the TUI, print mode or JSON mode.
-- `link.rs` ties the terminal to its connection, and `errands.rs` holds what this process does for it by itself. `server.rs` prints what `ez server` says.
+- `link.rs` ties the terminal to its connection, and `errands.rs` holds what this process does for it by itself. `server.rs` prints what `ez server` says, `mcp.rs` and `mcp_sign_in.rs` what `ez mcp` does.
 - The exit codes a script sees.
 - `anyhow` for the errors a person reads on a terminal.
 

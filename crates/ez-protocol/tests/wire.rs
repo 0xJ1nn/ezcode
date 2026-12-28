@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 15);
+    assert_eq!(WIRE, 17);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;

@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use ez_protocol::repository::is_repository;
+
 /// The branch, or the start of the commit when none is checked out. `None` outside a repository.
 pub fn branch(folder: &Path) -> Option<String> {
     let head = std::fs::read_to_string(git_dir(folder)?.join("HEAD")).ok()?;
@@ -14,10 +16,7 @@ pub fn branch(folder: &Path) -> Option<String> {
 
 /// In a worktree or a submodule `.git` is a file that names the real place.
 fn git_dir(folder: &Path) -> Option<PathBuf> {
-    let git = folder
-        .ancestors()
-        .map(|dir| dir.join(".git"))
-        .find(|git| git.exists())?;
+    let git = folder.ancestors().find(|dir| is_repository(dir))?.join(".git");
     if git.is_dir() {
         return Some(git);
     }

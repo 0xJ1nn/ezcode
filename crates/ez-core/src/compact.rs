@@ -1,12 +1,13 @@
 //! Compacting: the model sums up the conversation, and goes on from the summary.
 
-use ez_models::{Limits, Message, Provider, Request, is_too_long};
+use ez_models::{AnyProvider, Limits, Message, Request, is_too_long};
 use ez_protocol::{Event, MemberState, ToolResult};
 use tokio_util::sync::CancellationToken;
 
 use crate::context::estimate;
 use crate::images::readable;
 use crate::reply::{Reply, StreamEnd, read_reply};
+use crate::routes::{Asked, Part};
 use crate::session::Session;
 use crate::turn::ToolExecutor;
 
@@ -39,27 +40,28 @@ pub enum CompactEnd {
 
 impl Session {
     /// Replaces the conversation with the model's own summary of it.
-    pub async fn compact<P: Provider, T: ToolExecutor>(
+    pub async fn compact<P: AnyProvider, T: ToolExecutor>(
         &mut self,
         provider: &P,
         tools: &T,
         cancel: CancellationToken,
     ) -> CompactEnd {
         self.emit_status(MemberState::Thinking);
-        let end = self.sum_up(provider, tools, &cancel, self.messages.len(), None).await;
+        let asked = self.chosen(provider);
+        let end = self.sum_up(&asked, tools, &cancel, self.messages.len(), None).await;
         self.emit_status(MemberState::Idle);
         end
     }
 
     /// Compacts the conversation in the middle of a turn. The last messages stay word for word.
-    pub(crate) async fn make_room<P: Provider, T: ToolExecutor>(
+    pub(crate) async fn make_room<T: ToolExecutor>(
         &mut self,
-        provider: &P,
+        asked: &Asked<'_>,
         tools: &T,
         cancel: &CancellationToken,
     ) -> CompactEnd {
         // The newest prompt always stays word for word, even when tool messages after it fill the budget.
-        let compact_at = provider.limits().compact_at;
+        let compact_at = asked.limits().compact_at;
         let keep = compact_at.map_or(0, |limit| KEEP.min(limit / 4));
         let latest = latest_prompt(&self.messages);
         let from = recent(&self.messages, keep);
@@ -87,13 +89,13 @@ impl Session {
         if summarized < keep || (tail_from == total && prompt.is_none()) {
             return CompactEnd::Nothing;
         }
-        self.sum_up(provider, tools, cancel, tail_from, prompt).await
+        self.sum_up(asked, tools, cancel, tail_from, prompt).await
     }
 
     /// Puts a summary in the place of the conversation outside the prompt and the trailing messages.
-    async fn sum_up<P: Provider, T: ToolExecutor>(
+    async fn sum_up<T: ToolExecutor>(
         &mut self,
-        provider: &P,
+        asked: &Asked<'_>,
         tools: &T,
         cancel: &CancellationToken,
         tail_from: usize,
@@ -125,23 +127,16 @@ impl Session {
             _ => None,
         });
         let tail_kept = self.messages.len().saturating_sub(tail_from);
-        let mut messages = self.messages.clone();
-        messages.push(Message::User { text: ASK.to_owned() });
-        let mut asked = self.ask_for_summary(provider, tools, cancel, messages.clone()).await;
-        if let (_, StreamEnd::Failed { message, .. }) = &asked
-            && is_too_long(message)
-        {
-            messages.iter_mut().for_each(shorten);
-            asked = self.ask_for_summary(provider, tools, cancel, messages).await;
+        let helper = self.helper(Part::Summary, asked, cancel).await;
+        let mut written = self.summary_of(helper.as_ref().unwrap_or(asked), tools, cancel).await;
+        if let (Some(helper), Err(CompactEnd::Failed(why))) = (&helper, &written) {
+            self.step_in(asked.model.clone(), helper.model.clone(), why.clone());
+            written = self.summary_of(asked, tools, cancel).await;
         }
-        let summary = match asked {
-            (_, StreamEnd::Stopped) => return CompactEnd::Stopped,
-            (_, StreamEnd::Failed { message, .. }) => return CompactEnd::Failed(message),
-            (reply, StreamEnd::Done) => reply.text.trim().to_owned(),
+        let summary = match written {
+            Ok(summary) => summary,
+            Err(end) => return end,
         };
-        if summary.is_empty() {
-            return CompactEnd::Failed("the model wrote no summary; nothing changed".to_owned());
-        }
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.push(summary_message(&summary));
@@ -158,9 +153,38 @@ impl Session {
         CompactEnd::Done
     }
 
-    async fn ask_for_summary<P: Provider, T: ToolExecutor>(
+    /// Has one model write the summary, of a shortened conversation when the whole one is too long for it.
+    async fn summary_of<T: ToolExecutor>(
         &mut self,
-        provider: &P,
+        asked: &Asked<'_>,
+        tools: &T,
+        cancel: &CancellationToken,
+    ) -> Result<String, CompactEnd> {
+        let mut messages = self.messages.clone();
+        messages.push(Message::User { text: ASK.to_owned() });
+        let mut answer = self.ask_for_summary(asked, tools, cancel, messages.clone()).await;
+        if let (_, StreamEnd::Failed { message, .. }) = &answer
+            && is_too_long(message)
+        {
+            messages.iter_mut().for_each(shorten);
+            answer = self.ask_for_summary(asked, tools, cancel, messages).await;
+        }
+        let summary = match answer {
+            (_, StreamEnd::Stopped) => return Err(CompactEnd::Stopped),
+            (_, StreamEnd::Failed { message, .. }) => return Err(CompactEnd::Failed(message)),
+            (reply, StreamEnd::Done) => reply.text.trim().to_owned(),
+        };
+        if summary.is_empty() {
+            return Err(CompactEnd::Failed(
+                "the model wrote no summary; nothing changed".to_owned(),
+            ));
+        }
+        Ok(summary)
+    }
+
+    async fn ask_for_summary<T: ToolExecutor>(
+        &mut self,
+        asked: &Asked<'_>,
         tools: &T,
         cancel: &CancellationToken,
         messages: Vec<Message>,
@@ -168,17 +192,17 @@ impl Session {
         let request = Request {
             session_id: self.id.clone(),
             message_id: self.next_message_id(),
-            model: self.model.clone(),
-            messages: readable(&messages, &provider.limits()),
+            model: asked.model.clone(),
+            messages: readable(&messages, &asked.limits()),
             // Some providers refuse a conversation with tool calls when the tools are left out.
-            tools: crate::turn::offered_tools(&provider.limits(), tools),
+            tools: crate::turn::offered_tools(&asked.limits(), tools),
             effort: self.controls.effort(),
             limits: Limits::default(),
         };
-        read_reply(provider.stream(request), cancel, |event| {
+        read_reply(asked.stream(request), cancel, |event| {
             // The summary is not a reply to the user, but it does cost.
             if matches!(event, Event::MessageDone { .. }) {
-                self.emit(event);
+                self.emit_from(&asked.model, event);
             }
         })
         .await

@@ -139,6 +139,17 @@
           "description": "The identifier the reply's chunks carried.",
           "type": "string"
         },
+        "model": {
+          "description": "The model that wrote it, when that is not the model of the session.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session_id": {
           "description": "The session the reply belongs to.",
           "type": "string"
@@ -287,6 +298,45 @@
         "session_id",
         "call_id",
         "result"
+      ]
+    },
+    {
+      "description": "The code was looked at after a change, and has errors.",
+      "type": "object",
+      "properties": {
+        "call_id": {
+          "description": "The call that made the change. The model reads the errors with its result.",
+          "type": "string"
+        },
+        "errors": {
+          "description": "What is wrong, the changed files first.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CodeError"
+          }
+        },
+        "more": {
+          "description": "How many more there are.",
+          "type": "integer",
+          "format": "uint64",
+          "default": 0,
+          "minimum": 0
+        },
+        "session_id": {
+          "description": "The session that changed it.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "code.errors"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "call_id",
+        "errors"
       ]
     },
     {
@@ -501,6 +551,40 @@
       ]
     },
     {
+      "description": "A model did not answer, and another one does its work. The model of the session stays the same.",
+      "type": "object",
+      "properties": {
+        "instead_of": {
+          "description": "The model that did not answer.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "model": {
+          "description": "The model that does the work now.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "reason": {
+          "description": "Why it did not, in words the user can act on.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session it works for.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "model.stepped_in"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "model",
+        "instead_of",
+        "reason"
+      ]
+    },
+    {
       "description": "The files the session changed, all of them, each time one changes.",
       "type": "object",
       "properties": {
@@ -560,6 +644,39 @@
         "kind",
         "added",
         "removed"
+      ]
+    },
+    "CodeError": {
+      "description": "A mistake in the code, as a language server sees it.",
+      "type": "object",
+      "properties": {
+        "column": {
+          "description": "The place in the line, counted from 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "line": {
+          "description": "The line, counted from 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "message": {
+          "description": "What is wrong.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The file, from the project's folder.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "line",
+        "column",
+        "message"
       ]
     },
     "FileKind": {

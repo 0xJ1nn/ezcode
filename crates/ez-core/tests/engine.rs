@@ -168,7 +168,7 @@ fn agents_md_loads_user_then_root_to_cwd() {
     let user = root.join("global-AGENTS.md");
     let repo = root.join("repo");
     let sub = repo.join("crates/app");
-    let _ = std::fs::create_dir_all(repo.join(".git"));
+    let _ = std::fs::create_dir_all(repo.join(".git/refs"));
     let _ = std::fs::create_dir_all(&sub);
     let _ = std::fs::write(&user, "global rule");
     let _ = std::fs::write(repo.join("AGENTS.md"), "repo rule");

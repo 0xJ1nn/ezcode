@@ -6,11 +6,17 @@ license.workspace = true
 repository.workspace = true
 description = "Runs a command so that it can change only the project and reach only what it was given"
 
+[[bin]]
+name = "ez-test-fence"
+path = "helper/main.rs"
+test = false
+doc = false
+
 [dependencies]
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "test-util"] }
 
 [lints.rust]
 unsafe_code = "allow"

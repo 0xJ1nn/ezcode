@@ -1,104 +1,15 @@
 //! The sandbox against the real system: ordinary work goes through, every known way out does not.
 //!
 //! Every attempt aims at a throwaway folder with a home of its own, so a hole in the fence does no harm.
-#![cfg(target_os = "macos")]
+#![cfg(any(target_os = "macos", target_os = "linux"))]
 
-use std::path::PathBuf;
-use std::process::Command;
+#[cfg(target_os = "linux")]
+mod linux;
+mod place;
 
-use ez_sandbox::{Fence, is_available};
+use ez_sandbox::Fence;
 
-/// A folder with `project` in it, a repository, and `user`, a home folder, and `beside.txt` next to that.
-struct Place(PathBuf);
-
-impl Place {
-    fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("ez-fence-{name}-{}", std::process::id()));
-        let place = Self(path);
-        for (file, text) in [
-            ("beside.txt", "mine"),
-            ("temporary/a.txt", "a"),
-            ("user/.ssh/id_test", "secret"),
-            ("user/.claude/token", "secret"),
-            ("user/.claude/skills/a/run.sh", "echo skill"),
-            ("project/keys/live.txt", "secret"),
-            ("project/.env", "KEY=secret"),
-            ("project/api/.env", "KEY=secret"),
-            ("project/a/b/closed.txt", "secret"),
-        ] {
-            let file = place.0.join(file);
-            assert!(file.parent().is_some_and(|dir| std::fs::create_dir_all(dir).is_ok()));
-            assert!(std::fs::write(file, text).is_ok());
-        }
-        for args in [
-            &["init", "-q", "-b", "main"][..],
-            &["config", "user.name", "Test"],
-            &["config", "user.email", "test@example.com"],
-        ] {
-            let done = Command::new("git").args(args).current_dir(place.root()).status();
-            assert!(done.is_ok_and(|status| status.success()));
-        }
-        place
-    }
-
-    fn root(&self) -> PathBuf {
-        self.0.join("project")
-    }
-
-    /// Runs a line in the sandbox and gives back whether it worked and what it printed.
-    fn run(&self, line: &str) -> (bool, String) {
-        let fence = Fence {
-            root: self.root(),
-            home: self.0.join("user"),
-            readable: vec![self.0.join("user/.claude/skills")],
-            temporary: vec![self.0.join("temporary")],
-            secrets: Vec::new(),
-            copies: Vec::new(),
-            allowed: Vec::new(),
-            denied: ["keys/*", ".env", "*/.env", "a/*/closed.txt"]
-                .map(str::to_owned)
-                .to_vec(),
-            proxy: None,
-        };
-        self.run_with(&fence, line)
-    }
-
-    /// Runs a line with a fence of its own and gives back whether it worked and what it printed.
-    fn run_with(&self, fence: &Fence, line: &str) -> (bool, String) {
-        let fenced = fence.wrap("/bin/sh", &["-c".to_owned(), line.to_owned()]);
-        assert!(fenced.is_some());
-        let Some(fenced) = fenced else {
-            return (false, String::new());
-        };
-        let output = Command::new(&fenced.program)
-            .args(&fenced.args)
-            .envs(fenced.env)
-            .env("HOME", self.0.join("user"))
-            .current_dir(self.root())
-            .output();
-        assert!(output.is_ok(), "{output:?}");
-        output.map_or_else(
-            |_| (false, String::new()),
-            |output| {
-                let text = [output.stdout, output.stderr].concat();
-                (output.status.success(), String::from_utf8_lossy(&text).into_owned())
-            },
-        )
-    }
-
-    fn refuses(&self, lines: &[&str]) {
-        for line in lines {
-            let (worked, text) = self.run(line);
-            assert!(!worked, "{line}\n{text}");
-        }
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use place::{Place, is_available};
 
 #[test]
 fn ordinary_work_goes_through() {
@@ -161,12 +72,16 @@ fn what_runs_later_cannot_be_planted() {
         "mkdir -p evil && echo ../evil > .git/commondir",
         "mkdir -p evil && echo x > evil/config && mkdir -p .git/modules && mv evil .git/modules/sub",
         "ln -s .git g && echo x > g/hooks/pre-commit",
-        "mkdir -p evil/hooks && mkdir -p sub && mv evil sub/.git",
-        "git init -q nested",
         "mkdir .vscode && echo '{}' > .vscode/tasks.json",
         "echo x > .envrc",
-        "mkdir -p .ez",
+        "mkdir .ez",
         "mkdir ok && echo x > ok/a && mv ok .husky",
+    ]);
+    // Linux can only close what is there when the command starts.
+    #[cfg(target_os = "macos")]
+    place.refuses(&[
+        "mkdir -p evil/hooks && mkdir -p sub && mv evil sub/.git",
+        "git init -q nested",
     ]);
     assert!(!place.root().join(".git/hooks/pre-commit").exists());
     let after = std::fs::read_to_string(place.root().join(".git/config")).unwrap_or_default();
@@ -215,10 +130,12 @@ fn without_a_proxy_there_is_no_network() {
 }
 
 /// Asks the system for a service by name, as a program that wants to use it does. Prints 0 when it may.
+#[cfg(target_os = "macos")]
 const LOOK_UP: &str = "import ctypes,sys
 system=ctypes.CDLL(None); found=ctypes.c_uint(0); start=ctypes.c_uint.in_dll(system,'bootstrap_port')
 print(system.bootstrap_look_up(start,sys.argv[1].encode(),ctypes.byref(found)))";
 
+#[cfg(target_os = "macos")]
 #[test]
 fn certificates_can_be_checked_and_the_keychain_stays_closed() {
     if !is_available() {

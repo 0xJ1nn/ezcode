@@ -13,6 +13,7 @@ mod latest_session;
 mod link;
 mod local_time;
 mod mcp;
+mod mcp_sign_in;
 mod output;
 mod program;
 mod server;
@@ -49,6 +50,10 @@ enum Outcome {
 
 /// Runs the command-line program and returns its exit code.
 pub fn run_main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(code) = ez_sandbox::run_fence(std::env::args_os()) {
+        return ExitCode::from(u8::try_from(code).unwrap_or(1));
+    }
     let program = program::name();
     let raw = match std::env::args_os()
         .skip(1)
@@ -158,6 +163,11 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
         }
         CliAction::Browser(options) => {
             browser::browser(options)?;
+            Ok(Outcome::Done)
+        }
+        #[cfg(windows)]
+        CliAction::KeepBrowser(program, profile) => {
+            ez_browser::keep(&program, &profile)?;
             Ok(Outcome::Done)
         }
         CliAction::Skills(wanted) => {

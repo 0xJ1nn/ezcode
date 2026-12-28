@@ -1,5 +1,6 @@
 //! The events a session publishes, one variant per state change on the wire.
 
+use std::fmt;
 use std::sync::Arc;
 
 use schemars::JsonSchema;
@@ -15,6 +16,12 @@ pub struct ModelId {
     pub provider: String,
     /// The model's identifier inside that provider.
     pub id: String,
+}
+
+impl fmt::Display for ModelId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.provider, self.id)
+    }
 }
 
 /// What one turn cost, in tokens.
@@ -79,6 +86,20 @@ pub struct ChangedFile {
     pub added: u64,
     /// How many lines were removed.
     pub removed: u64,
+}
+
+/// A mistake in the code, as a language server sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CodeError {
+    /// The file, from the project's folder.
+    pub path: String,
+    /// The line, counted from 1.
+    pub line: u32,
+    /// The place in the line, counted from 1.
+    pub column: u32,
+    /// What is wrong.
+    pub message: String,
 }
 
 /// What a crew member is doing, as the crew list shows it.
@@ -155,6 +176,9 @@ pub enum Event {
         usage: TokenUsage,
         /// Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.
         truncated: bool,
+        /// The model that wrote it, when that is not the model of the session.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<ModelId>,
     },
     /// The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.
     #[serde(rename = "reply.kept")]
@@ -199,6 +223,19 @@ pub enum Event {
         call_id: String,
         /// What the call produced.
         result: ToolResult,
+    },
+    /// The code was looked at after a change, and has errors.
+    #[serde(rename = "code.errors")]
+    CodeErrors {
+        /// The session that changed it.
+        session_id: String,
+        /// The call that made the change. The model reads the errors with its result.
+        call_id: String,
+        /// What is wrong, the changed files first.
+        errors: Vec<CodeError>,
+        /// How many more there are.
+        #[serde(default)]
+        more: u64,
     },
     /// The session failed, and says whether another attempt may work.
     #[serde(rename = "session.error")]
@@ -270,6 +307,18 @@ pub enum Event {
         /// The model it talks to now.
         model: ModelId,
     },
+    /// A model did not answer, and another one does its work. The model of the session stays the same.
+    #[serde(rename = "model.stepped_in")]
+    ModelSteppedIn {
+        /// The session it works for.
+        session_id: String,
+        /// The model that does the work now.
+        model: ModelId,
+        /// The model that did not answer.
+        instead_of: ModelId,
+        /// Why it did not, in words the user can act on.
+        reason: String,
+    },
     /// The files the session changed, all of them, each time one changes.
     #[serde(rename = "files.changed")]
     FilesChanged {
@@ -293,12 +342,14 @@ impl Event {
             | Self::Status { session_id, .. }
             | Self::ToolCall { session_id, .. }
             | Self::ToolResultEvent { session_id, .. }
+            | Self::CodeErrors { session_id, .. }
             | Self::SessionError { session_id, .. }
             | Self::SessionRetrying { session_id, .. }
             | Self::TurnStopped { session_id, .. }
             | Self::SessionRewound { session_id, .. }
             | Self::SessionCompacted { session_id, .. }
             | Self::ModelSwitched { session_id, .. }
+            | Self::ModelSteppedIn { session_id, .. }
             | Self::FilesChanged { session_id, .. } => session_id,
         }
     }

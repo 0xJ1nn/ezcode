@@ -7,7 +7,7 @@ Layer 4, the browser driver: an MCP server that lets a model use the Chrome or C
 - `serve.rs`: the conversation with the client. `tools.rs`: what a model can ask for.
 - `browser.rs`: opening, clicking, writing and keys. `reading.rs`: the page as text and as a picture. `tabs.rs`: what the browser tells by itself, such as new tabs, questions of a page and files it offers.
 - `outline.rs` and `numbers.rs`: a page as text, the number of each thing on it, and which fields hold passwords.
-- `pipe.rs` and `chrome.rs`: messages to the browser, and starting and ending it.
+- `pipe.rs` and `chrome.rs`: messages to the browser, and starting and ending it. `keeper_unix.rs` and `keeper_windows.rs` hold everything about that which differs between systems.
 
 ## Does not belong here
 

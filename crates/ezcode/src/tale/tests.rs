@@ -1,4 +1,4 @@
-use ez_protocol::{Event, MemberState, PendingApproval, Question, Standing, ToolResult};
+use ez_protocol::{CodeError, Event, MemberState, ModelId, PendingApproval, Question, Standing, ToolResult};
 use serde_json::json;
 
 use super::{QUEUED, Tale};
@@ -158,4 +158,55 @@ fn a_question_reads_as_one() {
     assert_eq!(ask, Some((4, "Run cargo update?")));
     tale.apply(idle(), Some(1));
     assert!(tale.ask.is_none());
+}
+
+#[test]
+fn errors_in_the_code_are_a_line_with_the_first_of_them() {
+    let error = |line| CodeError {
+        path: "src/cart.rs".to_owned(),
+        line,
+        column: 5,
+        message: "mismatched types\nexpected u32".to_owned(),
+    };
+    let told = |errors: Vec<CodeError>, more| {
+        let mut tale = Tale::default();
+        let (session_id, call_id) = (s(), "c-1".to_owned());
+        tale.apply(
+            Event::CodeErrors {
+                session_id,
+                call_id,
+                errors,
+                more,
+            },
+            None,
+        );
+        tale.talk
+    };
+    let one = "1 error in the code · src/cart.rs:7 mismatched types".to_owned();
+    assert_eq!(told(vec![error(7)], 0), [Part::Note(one)]);
+    let many = "5 errors in the code · src/cart.rs:7 mismatched types".to_owned();
+    assert_eq!(told(vec![error(7), error(9)], 3), [Part::Note(many)]);
+    assert!(told(Vec::new(), 0).is_empty());
+}
+
+#[test]
+fn a_model_that_steps_in_is_named_and_the_session_keeps_its_own() {
+    let model = |id: &str| ModelId {
+        provider: "zai".to_owned(),
+        id: id.to_owned(),
+    };
+    let mut tale = Tale {
+        model: Some(model("glm-5.4")),
+        ..Tale::default()
+    };
+    let steps_in = Event::ModelSteppedIn {
+        session_id: s(),
+        model: model("glm-5.4-air"),
+        instead_of: model("glm-5.4"),
+        reason: "Z.ai did not answer".to_owned(),
+    };
+    tale.apply(steps_in, None);
+    let line = "Z.ai did not answer · zai/glm-5.4-air steps in".to_owned();
+    assert_eq!(tale.talk, [Part::Note(line)]);
+    assert_eq!(tale.model, Some(model("glm-5.4")));
 }

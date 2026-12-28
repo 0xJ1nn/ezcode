@@ -37,6 +37,23 @@
 <h2 id="effort">Set how hard it thinks</h2>
 <p>Models think at medium effort. Change it with <kbd>alt+t</kbd> or <code>/effort</code>, from off to max. If the model lacks the level you pick, it gets the next one up, or else its highest, and ez tells you. A model with no effort levels leaves the setting unchanged and ez says so. The prompt box shows the level the model is asked for, next to its name; a click on it goes to the next one.</p>
 
+<h2 id="others">Other models for some of the work</h2>
+<p>One model does everything in a session until you name others in your <a href="/docs/config">config</a>. ez sets none of them, and never picks a model itself:</p>
+<pre><code>"models": {
+  "summary": "&lt;provider&gt;/&lt;model&gt;",
+  "check": "&lt;provider&gt;/&lt;model&gt;",
+  "fallback": ["&lt;provider&gt;/&lt;model&gt;", "&lt;provider&gt;/&lt;model&gt;"]
+}</code></pre>
+<div class="scroll"><table>
+<thead><tr><th>Key</th><th>What the model does</th><th>When it does not answer</th></tr></thead>
+<tbody>
+<tr><td><code>summary</code></td><td>Sums up a conversation that has become too long, or that you compact</td><td>The model of the session sums up</td></tr>
+<tr><td><code>check</code></td><td>Checks a risky step in <a href="/docs/modes">Auto</a></td><td>The model of the session checks it. Without a clear yes, the step does not run</td></tr>
+<tr><td><code>fallback</code></td><td>Goes on with a turn when the model of the session does not answer</td><td>The next one in the list goes on</td></tr>
+</tbody></table></div>
+<p>A provider gets three more tries before the first model in <code>fallback</code> steps in, unless it refuses for good or asks for a wait of more than 8 seconds. That model works until the turn ends, and your next message starts with the model you chose. ez says which model stepped in and why before it answers. When a reply breaks off in the middle, the turn stops as it does without a fallback.</p>
+<p>A model the conversation does not fit into is passed over, and so is one without a key. Your conversation goes to every model that steps in, so name only providers you want to have it. Another model reads it without the prompt cache of the first, which can cost more. The cost of each reply counts with the price of the model that wrote it.</p>
+
 <h2 id="keys">Add a key</h2>
 <p>Type <code>/login</code>. It opens the list of models at the providers without a key. Pick one and paste its key: ez asks the provider whether it works, and saves it when it does. A provider ez has no address for asks for the address first. Pick a provider under <code>change a key</code>, at the end of the list, to replace a key you saved.</p>
 <p>The row <code>Another server</code> asks for a name (letters, digits, <code>-</code> and <code>_</code>), an address (<code>http</code> or <code>https</code>; plain <code>http</code> only for this computer or a private network) and an optional key. ez saves the address as <code>providers.&lt;name&gt;.base_url</code> in your config and asks the server for its models, which then appear in <code>/models</code>.</p>

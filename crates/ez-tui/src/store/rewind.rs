@@ -5,7 +5,7 @@ use ez_protocol::{MemberState, TokenUsage};
 use crate::store::{SessionView, TranscriptItem};
 
 impl SessionView {
-    /// Rebuilds totals, context and running state from the turns that remain after a rewind.
+    /// Rebuilds totals, context, the to-do list and running state from the turns that remain after a rewind.
     pub(super) fn reconcile_after_rewind(&mut self) {
         let mut usage = TokenUsage {
             input_tokens: 0,
@@ -60,5 +60,12 @@ impl SessionView {
         self.member_state = MemberState::Idle;
         self.pending_approval = None;
         self.steering.clear();
+        let transcript = &self.transcript;
+        self.todo_lists.retain(|(set_by, _)| {
+            let is_call =
+                |item: &TranscriptItem| matches!(item, TranscriptItem::Tool { call_id, .. } if call_id == set_by);
+            transcript.iter().any(is_call)
+        });
+        self.todo = self.todo_lists.last().map(|(_, todo)| todo.clone()).unwrap_or_default();
     }
 }

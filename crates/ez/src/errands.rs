@@ -32,8 +32,8 @@ pub(crate) fn ask_about(provider: &str, key: &str, configured: &Configured) -> K
     }
 }
 
-/// Opens a page in the user's browser, or says where it is when there is none here.
-pub(crate) fn open_page(page: &str, screen: &Screen) {
+/// Opens a page in the user's browser. False when there is none here.
+pub(crate) fn opens(page: &str) -> bool {
     let (tool, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
         ("open", vec![page])
     } else if cfg!(windows) {
@@ -50,7 +50,12 @@ pub(crate) fn open_page(page: &str, screen: &Screen) {
     // The browser can stay a child of the tool. The end of a terminal ends the whole group of ez.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut opener, 0);
-    if !opener.status().is_ok_and(|status| status.success()) {
+    opener.status().is_ok_and(|status| status.success())
+}
+
+/// Opens a page in the user's browser, or says where it is when there is none here.
+pub(crate) fn open_page(page: &str, screen: &Screen) {
+    if !opens(page) {
         let _ = screen.send(WindowUpdate::Server(UiUpdate::Toast {
             text: "no browser opened here".to_owned(),
             sub: Some(page.to_owned()),

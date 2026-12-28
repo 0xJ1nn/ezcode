@@ -109,6 +109,19 @@ fn summary_aggregates_today_by_day_and_model() {
 }
 
 #[test]
+fn a_turn_two_models_answered_is_one_turn() {
+    let records = [
+        record("2026-12-27T10:00:00Z", "s-1", "lab", "a", 10, 5, 2),
+        record("2026-12-27T10:00:00Z", "s-1", "lab", "b", 1, 1, 0),
+        record("2026-12-27T10:00:00Z", "s-2", "lab", "b", 1, 1, 0),
+    ];
+    let summary = summarize_at(&records, 7, "2026-12-27");
+    assert_eq!(summary.today.prompts, 2);
+    assert_eq!(summary.by_day.iter().map(|day| day.prompts).sum::<u64>(), 2);
+    assert_eq!(summary.by_model.len(), 2);
+}
+
+#[test]
 fn summary_window_limits_the_days_and_models() {
     let records = [
         record("2026-12-27T10:00:00Z", "s-1", "lab", "a", 10, 5, 2),
