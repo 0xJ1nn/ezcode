@@ -11,7 +11,7 @@ How a maintainer builds the files of a release on a Mac. `scripts/release.sh` ma
 | `ez-windows-x86_64.tar.gz` | Windows on Intel or AMD |
 | `SHA256SUMS` | The SHA-256 digest of each archive |
 
-Each archive has the program at its top level, `ez` for macOS and Linux and `ez.exe` for Windows, with the license and the notices of third-party code. `ez update` looks for these names, so a change to them must also change `crates/ez/src/update.rs`.
+Each archive has the program at its top level, `ez` for macOS and Linux and `ez.exe` for Windows, with the license and the notices of third-party code: `docs/third-party.md`, then the libraries in the program, which `scripts/notices.mjs` reads from the lock file. `ez update` looks for these names, so a change to them must also change `crates/ez/src/update.rs`.
 
 ## Set up the Mac
 
