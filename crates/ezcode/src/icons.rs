@@ -145,3 +145,9 @@ pub static CLOSE: Icon = Icon::svg(
     "close",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>"#,
 );
+
+/// How things look.
+pub static LOOK: Icon = Icon::svg(
+    "look",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.200"/><path d="M12 3.800v16.400" /><path d="M12 6.500l5.500 3M12 10l7.800 1.700M12 14h7.500M12 17.500h4.700"/></svg>"#,
+);

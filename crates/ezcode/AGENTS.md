@@ -10,7 +10,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 - `tale.rs`: turns the events of a session into the parts of a conversation. `session.rs`: those parts, as plain data.
 - `sidebar.rs`, `sheet.rs`, `home.rs`, `conversation.rs`, `answer.rs`, `steps.rs`, `prompt.rs`, `menu.rs`, `effort.rs`: the parts of the window.
 - `offers.rs`: which models and levels can be chosen. `words.rs`, `times.rs`: how things are said.
-- `style.rs`: how you want the window to look, and the file that keeps it. `appearance.rs`: the sheet you choose it in. `over.rs`: what opens over the window.
+- `style.rs`: how you want the window to look, and the file that keeps it. `appearance.rs`: the sheet you choose it in. `find.rs`: the search. `over.rs`: how a sheet opens over the window.
 - `look.rs`: the colours and type of the design. `icons.rs`: its icons.
 - `background.rs`, `light.wgsl` and `background.wgsl`: the light behind the conversation. `effort.wgsl`: the picture of the effort. `dots.rs` and `shine.rs`: what else moves.
 - `examples/design.rs`: the design's sample session, in every theme, texture and menu.
