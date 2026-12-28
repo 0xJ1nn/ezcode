@@ -8,16 +8,17 @@ mod live;
 mod opening;
 mod runner;
 mod sessions;
+mod settings;
 mod shelf;
 mod work;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
 use ez_core::SessionStore;
 use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::{Config, SessionAction, SessionStatus, Start, UiAction, UiUpdate};
+use ez_protocol::{Doing, SessionAction, SessionStatus, Start, UiAction, UiUpdate};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -26,6 +27,7 @@ use crate::host::catalog::{SharedCatalog, lock};
 pub(crate) use crate::host::live::Updates;
 use crate::host::runner::skill_rows;
 use crate::host::sessions::Slot;
+use crate::host::settings::read_files;
 use crate::host::shelf::Shelf;
 use crate::providers::Configured;
 use crate::tui_session::skills_for;
@@ -65,7 +67,7 @@ pub(crate) enum Msg {
         /// Whether its windows can be served until then.
         understood: bool,
     },
-    /// Nothing, except to see whether it is time to end.
+    /// Nothing, except to see whether it is time to end, and what the sessions are doing.
     Look,
     /// End now.
     Stop,
@@ -104,6 +106,8 @@ struct Window {
     updates: Updates,
     /// What is written in it and not sent, by session.
     drafts: HashMap<String, String>,
+    /// Where sessions that have not begun yet will work, when that is not its own folder.
+    folders: HashMap<String, PathBuf>,
 }
 
 pub(crate) struct Host {
@@ -116,6 +120,8 @@ pub(crate) struct Host {
     catalog: SharedCatalog,
     /// Whether no window has come yet and the first-call timer has not rung.
     awaiting_first_window: bool,
+    /// What the windows were last told the sessions are doing.
+    doing: Vec<Doing>,
     own: mpsc::UnboundedSender<Msg>,
     tasks: JoinSet<()>,
 }
@@ -134,6 +140,7 @@ impl Host {
                 None,
             ))),
             awaiting_first_window: true,
+            doing: Vec::new(),
             own,
             tasks: JoinSet::new(),
         }
@@ -185,6 +192,24 @@ impl Host {
             Msg::Look => self.awaiting_first_window = false,
             Msg::Stop => self.phase = Phase::Stopped,
         }
+        self.tell_doing();
+    }
+
+    /// Tells every window what the sessions are doing, when that changed.
+    fn tell_doing(&mut self) {
+        let doing = |(id, slot): (&String, &Slot)| Doing {
+            id: id.clone(),
+            asks: slot.live.has_question(),
+            at_work: slot.at_work,
+        };
+        let mut now: Vec<Doing> = self.sessions.iter().map(doing).collect();
+        now.sort_by(|one, other| one.id.cmp(&other.id));
+        if now != self.doing {
+            for window in self.all_updates() {
+                let _ = window.send(UiUpdate::Doing(now.clone()));
+            }
+            self.doing = now;
+        }
     }
 
     fn is_over(&self) -> bool {
@@ -202,12 +227,16 @@ impl Host {
         self.sessions.values().any(at_work)
     }
 
-    fn join(&mut self, id: WindowId, start: Start, updates: Updates) {
+    fn join(&mut self, id: WindowId, mut start: Start, updates: Updates) {
         self.awaiting_first_window = false;
+        if start.reads_files {
+            read_files(&mut start, &updates);
+        }
         let skills = skill_rows(&skills_for(&start.cwd));
         let _ = updates.send(UiUpdate::Skills(None, skills));
         // Before any session: what one cost is worked out as its events are read.
         let _ = updates.send(UiUpdate::Models(lock(&self.catalog).list.clone()));
+        let _ = updates.send(UiUpdate::Doing(self.doing.clone()));
         if start.opens_left {
             let left = self.shelf.left_in(&start.cwd);
             if !left.is_empty() {
@@ -219,6 +248,7 @@ impl Host {
             start,
             updates,
             drafts: HashMap::new(),
+            folders: HashMap::new(),
         };
         let cfg = window.start.cfg.clone();
         let env = window.start.env.clone();
@@ -246,17 +276,6 @@ impl Host {
     }
 }
 
-/// Another project's own rules apply to a session that works there.
-fn config_for(start: &Start, folder: &Path) -> Config {
-    let mut cfg = start.cfg.clone();
-    if folder != start.cwd
-        && let Ok(theirs) = ez_core::load_config(ez_core::user_config_path().as_deref(), folder)
-    {
-        cfg.permissions = theirs.config.permissions;
-    }
-    cfg
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -276,10 +295,12 @@ mod tests {
                 env: Environment::current(),
                 opens_left: true,
                 no_agents_md: false,
+                reads_files: false,
             },
             configured: Arc::new(Mutex::new(Configured::new(&Config::default()))),
             updates: mpsc::unbounded_channel().0,
             drafts: HashMap::new(),
+            folders: HashMap::new(),
         }
     }
 

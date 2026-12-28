@@ -306,6 +306,7 @@ impl Drop for Asked<'_> {
         let mut state = self.0.lock();
         state.question = None;
         state.send(&UiUpdate::Answered(self.0.id.clone()));
+        let _ = self.0.host.send(Msg::Look);
     }
 }
 

@@ -358,6 +358,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         env: ez_protocol::Environment::current(),
         opens_left: start == Screen::Home,
         no_agents_md: args.no_agents_md,
+        reads_files: false,
     });
     let end = run_tui_with_bridge(&mut state, bridge);
     let printed = match &end {
