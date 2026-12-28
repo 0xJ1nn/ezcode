@@ -1,10 +1,10 @@
 //! What a person, a keyboard and a screen reader get from the window.
 
-use ez_protocol::{Effort, PermissionMode};
+use ez_protocol::{Effort, Event, PermissionMode};
 use ezcode::session::{Block, Choices, Kind, Outcome, Part, Role, Row, Run, Standing, Step};
-use ezcode::{Background, Behind, Size, Style, Texture, Widget, Window, app};
+use ezcode::{Background, Behind, Size, Style, Tale, Texture, Widget, Window, app};
 use rune::rune_json::Value;
-use rune::{ChromeInsets, Env, Key, KeyEvent, Runtime};
+use rune::{ChromeInsets, Env, Key, KeyEvent, Runtime, clipboard};
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -310,4 +310,39 @@ fn the_buttons_of_the_window_cover_none_of_ours() {
         end.is_some_and(|end| end <= 1200.0 - 138.0),
         "the last button ends at {end:?}"
     );
+}
+
+fn told() -> Window {
+    let mut window = at_rest();
+    let text = "```src/a.rs\nlet a = 1;\n```\n\n```sh\ncargo test\n```\n\n| Name | Time |\n|---|---|\n| one | 2 ms |\n";
+    let answer = Event::MessageDelta {
+        session_id: "a".to_owned(),
+        message_id: String::new(),
+        text: text.to_owned(),
+    };
+    window.tale = Tale::default();
+    window.tale.apply(answer, None);
+    window.tale.read_answer();
+    window
+}
+
+#[test]
+fn each_code_card_copies_its_own_lines() {
+    let board = clipboard::memory();
+    let mut window = opened(told);
+    window.use_clipboard(&board);
+    for (card, lines) in [("code-0", "let a = 1;"), ("code-1", "cargo test")] {
+        window.click(&format!("{card}/copy"));
+        window.frame(FRAME);
+        let copied = board.content().map(|content| content.text().to_owned());
+        assert_eq!(copied.as_deref(), Some(lines));
+    }
+    assert!(names(&window, "status").contains(&"Copied".to_owned()));
+}
+
+#[test]
+fn a_table_says_its_heads_and_its_cells() {
+    let window = opened(told);
+    assert_eq!(names(&window, "column-header").len(), 2);
+    assert_eq!(names(&window, "cell").len(), 2);
 }

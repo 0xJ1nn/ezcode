@@ -199,3 +199,21 @@ pub static PULL_REQUEST: Icon = Icon::svg(
     "pr",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.500" cy="6" r="2.200"/><circle cx="6.500" cy="18" r="2.200"/><circle cx="17.500" cy="18" r="2.200"/><path d="M6.500 8.200v7.600M17.500 15.800V9.500a3 3 0 00-3-3h-2.500M14 4l-2.500 2.500L14 9"/></svg>"#,
 );
+
+/// Copy something.
+pub static COPY: Icon = Icon::svg(
+    "copy",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="8.500" y="8.500" width="11.500" height="11.500" rx="2.500"/><path d="M15.500 5.500a2 2 0 00-2-2H6a2 2 0 00-2 2v7.500a2 2 0 002 2"/></svg>"#,
+);
+
+/// Going back.
+pub static BACK: Icon = Icon::svg(
+    "back",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6L3.500 10.500 8 15M4 10.500h10a6 6 0 010 12h-1" transform="translate(0 -2)"/></svg>"#,
+);
+
+/// Something written down.
+pub static NOTE: Icon = Icon::svg(
+    "note",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.500a1.500 1.500 0 011.500-1.500h11A1.500 1.500 0 0119 5.500V14l-5 5.500H6.500A1.500 1.500 0 015 18zM19 14h-3.500a1.500 1.500 0 00-1.500 1.500v4M8.500 8.500h7M8.500 12h4"/></svg>"#,
+);

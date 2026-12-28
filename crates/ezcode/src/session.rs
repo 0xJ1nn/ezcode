@@ -71,7 +71,12 @@ pub enum Block {
     /// Something quoted.
     Quote(Vec<Run>),
     /// Lines of code.
-    Code(String),
+    Code {
+        /// The file they are from, or their language.
+        title: String,
+        /// The lines.
+        lines: String,
+    },
     /// Rows of cells, the first of them the head.
     Table(Vec<Vec<Vec<Run>>>),
     /// A line across.
@@ -107,8 +112,10 @@ pub enum Role {
 pub enum Kind {
     /// Work of a crew member.
     Crew(Role),
-    /// It looked at something in the project.
-    Look,
+    /// It read a file.
+    Read,
+    /// It searched the project.
+    Search,
     /// It changed a file.
     Change,
     /// It ran a command.
@@ -128,10 +135,28 @@ pub enum Outcome {
     Plain,
     /// Lines added and removed.
     Lines(u32, u32),
-    /// What went wrong, in a word or two.
-    Failed(String),
+    /// It went wrong.
+    Failed {
+        /// In a word or two.
+        what: String,
+        /// The reason, when there is more to say.
+        why: String,
+    },
     /// It goes on, since this moment of the window's clock when that is known.
     Running(Option<Seconds>),
+}
+
+/// What a line about the session is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    /// Another model goes on.
+    Model,
+    /// The session went back.
+    Back,
+    /// Something was summarized.
+    Summary,
+    /// The work was stopped.
+    Stop,
 }
 
 /// A moment of the window's clock, in whole seconds.
@@ -193,7 +218,7 @@ pub enum Part {
     /// The files that changed.
     Files(Vec<Changed>),
     /// A line about the session itself.
-    Note(String),
+    Note(Option<Sign>, String),
     /// Something went wrong.
     Trouble {
         /// What.

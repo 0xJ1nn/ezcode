@@ -64,7 +64,8 @@ const fn sign(kind: Kind) -> (&'static Icon, Option<&'static str>) {
         Kind::Crew(Role::Builder) => (&icons::EDIT, Some("Builder")),
         Kind::Crew(Role::Tester) => (&icons::FLASK, Some("Tester")),
         Kind::Crew(Role::Reviewer) => (&icons::EYE, Some("Reviewer")),
-        Kind::Look => (&icons::FIND, None),
+        Kind::Read => (&icons::EYE, None),
+        Kind::Search => (&icons::FIND, None),
         Kind::Change => (&icons::EDIT, None),
         Kind::Command => (&icons::TERM, None),
         Kind::Web => (&icons::GLOBE, None),
@@ -84,7 +85,7 @@ fn step(step: &Step, window: &Window, look: &Look) -> El {
     let end = match &step.outcome {
         Outcome::Plain | Outcome::Running(_) => el(),
         Outcome::Lines(added, removed) => lines(*added, *removed, 8.0, look),
-        Outcome::Failed(why) => body(why.clone(), look.del),
+        Outcome::Failed { what, .. } => body(what.clone(), look.del),
     };
     let more = text(step.more.clone())
         .font(rune::TextStyle {
@@ -104,24 +105,32 @@ fn step(step: &Step, window: &Window, look: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(row().size(16.0, 16.0).center().child(first));
-    let line = match name {
-        Some(name) => line.child(body(name, look.mut_).w(64.0)),
-        None => line,
+    // A crew member is named with what it does. Without one, the tool is named with what it was used on.
+    let now = window.moment().filter(|_| runs);
+    let (first, words) = match name {
+        Some(name) => (name, row().gap(8.0).child(doing(&step.what, now, look)).child(more)),
+        None => (step.what.as_str(), row().child(doing(&step.more, now, look).truncate())),
     };
-    line.child(
-        row()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(8.0)
-            .child(doing(step, window.moment(), look))
-            .child(more),
-    )
-    .child(end)
-    .child(text(took).font(NUMBER).color(look.mut_).w(48.0).align(rune::Align::End))
+    let line = line
+        .child(body(first.to_owned(), look.mut_).min_w(64.0))
+        .child(words.grow(1.0).min_w(0.0))
+        .child(end);
+    let Outcome::Failed { why, .. } = &step.outcome else {
+        return line.child(text(took).font(NUMBER).color(look.mut_).w(48.0).align(rune::Align::End));
+    };
+    if why.is_empty() {
+        return line;
+    }
+    // It begins where the words above it do.
+    let why = body(why.clone(), look.mut_).wrap_anywhere().selectable(true);
+    col()
+        .w_full()
+        .child(line)
+        .child(col().w_full().pl(96.0).mt(4.0).pb(8.0).child(why))
 }
 
-/// What a step does. While it runs, a light passes over it.
-fn doing(step: &Step, now: Option<f64>, look: &Look) -> El {
+/// What a step does. With a moment, because it runs, a light passes over it.
+fn doing(words: &str, now: Option<f64>, look: &Look) -> El {
     let shine = Shine {
         ink: look.mut_,
         light: look.ink,
@@ -129,8 +138,8 @@ fn doing(step: &Step, now: Option<f64>, look: &Look) -> El {
         every: 2.6,
     };
     match now {
-        Some(now) if matches!(step.outcome, Outcome::Running(_)) => shine.over(&step.what, BODY, now),
-        _ => body(step.what.clone(), look.ink),
+        Some(now) => shine.over(words, BODY, now),
+        None => body(words.to_owned(), look.ink),
     }
 }
 
