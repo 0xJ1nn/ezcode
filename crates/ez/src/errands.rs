@@ -7,11 +7,11 @@ use ez_protocol::{KeyCheck, ModelId, UiUpdate};
 use ez_tui::WindowUpdate;
 
 use crate::link::Screen;
-use crate::provider_key::key_allowed;
-use crate::providers::{Configured, target};
+use ez_server::key_allowed;
+use ez_server::{Configured, target};
 
 /// Asks the provider whether it takes the key, which is saved nowhere yet.
-pub(super) fn ask_about(provider: &str, key: &str, configured: &Configured) -> KeyCheck {
+pub(crate) fn ask_about(provider: &str, key: &str, configured: &Configured) -> KeyCheck {
     let catalog = Catalog::load(default_catalog_cache_path().as_deref(), None);
     // The key belongs to the provider, so no model is named.
     let anything = ModelId {
@@ -33,7 +33,7 @@ pub(super) fn ask_about(provider: &str, key: &str, configured: &Configured) -> K
 }
 
 /// Opens a page in the user's browser, or says where it is when there is none here.
-pub(super) fn open_page(page: &str, screen: &Screen) {
+pub(crate) fn open_page(page: &str, screen: &Screen) {
     let (tool, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
         ("open", vec![page])
     } else if cfg!(windows) {
@@ -64,7 +64,7 @@ mod tests {
     use ez_protocol::{Config, KeyCheck};
 
     use super::ask_about;
-    use crate::providers::Configured;
+    use ez_server::Configured;
 
     #[test]
     fn a_key_is_not_sent_to_another_computer_in_the_clear() {

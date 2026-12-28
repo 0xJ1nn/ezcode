@@ -10,10 +10,10 @@ use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::{Config, Environment, ModelEntry};
 use ez_tui::theme::Capabilities;
 
-use crate::model_servers::models_here;
 use crate::output;
-use crate::provider_key::key_variable_with;
-use crate::saved_keys::saved_keys;
+use ez_server::key_variable_with;
+use ez_server::models_here;
+use ez_server::saved_keys;
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
 pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, String)> {

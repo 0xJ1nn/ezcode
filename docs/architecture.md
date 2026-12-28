@@ -9,7 +9,7 @@ The aim is the fastest and most pleasant AI coding tool there is, on any machine
 ## Layers
 
 ```
-4  surfaces    ez · ez-tui · ez-server · site
+4  surfaces    ez · ez-tui · ez-client · ez-server · site
 3  features    ez-crew · ez-memory · ez-skills · ez-ext · ez-motion · ez-lsp · ez-index · ez-bench
 2  engine      ez-core · ez-models · ez-tools · ez-sandbox
 1  contracts   ez-protocol
@@ -36,7 +36,8 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
 | `ez-skills` | 3 | `SKILL.md` discovery and loading; install later | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
-| `ez-server` | 4 | A local HTTP and WebSocket API over the background server (the server itself runs inside the `ez` binary today), for the desktop app, the phone and editors | v0.3 |
+| `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends | built |
+| `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
 | `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.2 (`ez-browser`), v0.5 (`ez-desktop`, `ez-phone`) |
 
 ## The terminal UI
@@ -65,15 +66,15 @@ The screens are designed first, cell by cell. A port copies the design's charact
 
 ## Data flow of one turn
 
-1. A surface (`ez-tui`, print mode or `ez-server`) sends a message to an `ez-core` session.
-2. `ez-core` loads config and `AGENTS.md` files into the system prompt; the `ez` binary assembles it. Roles and recalled notes are planned to reach it through traits `ez-core` defines, with `ez-crew` and `ez-memory` implementing them once those crates exist, so `ez-core` never depends on a crate above it.
+1. A surface (`ez-tui` through `ez-server`, or print mode) sends a message to an `ez-core` session.
+2. `ez-core` loads config and `AGENTS.md` files into the system prompt; `ez-server` assembles it. Roles and recalled notes are planned to reach it through traits `ez-core` defines, with `ez-crew` and `ez-memory` implementing them once those crates exist, so `ez-core` never depends on a crate above it.
 3. `ez-core` runs the turn loop, streaming from the model through `ez-models`.
 4. Tool calls go through the permission check, then to a tool from `ez-tools`, inside `ez-sandbox` where it applies. MCP servers and plugins (`ez-ext`) are planned to register behind the same trait.
 5. Before each request, `ez-core` compares the size of the conversation with the limits of the model from the catalog. A conversation that is almost full is compacted: a summary replaces the older messages. The same happens once when the provider rejects a request as too long.
 6. Every step is an `ez-protocol` event on the bus, appended to the session's JSONL log. Surfaces render events; they never reach into `ez-core`.
 7. When `ez-memory` exists, it will read those events and write what was learned to the vault at the end.
 
-The `ez` binary's host runs one task per open session, so sessions work side by side. The screen names the session in every action, and every event names the session it came from.
+The host in `ez-server` runs one task per open session, so sessions work side by side. The screen names the session in every action, and every event names the session it came from.
 
 ## The background server
 

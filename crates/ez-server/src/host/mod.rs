@@ -17,8 +17,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use ez_core::SessionStore;
 use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::{Config, Environment, SessionAction, UiAction, UiUpdate};
-use serde::{Deserialize, Serialize};
+use ez_protocol::{Config, SessionAction, SessionStatus, Start, UiAction, UiUpdate};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -38,44 +37,6 @@ pub(crate) type WindowId = u64;
 pub(super) struct Told {
     pub(super) window: Option<WindowId>,
     pub(super) action: SessionAction,
-}
-
-/// What a window starts from.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Start {
-    /// The config this run uses, flags included.
-    pub(crate) cfg: Config,
-    /// The config as the files have it.
-    pub(crate) saved: Config,
-    /// The folder new sessions work in.
-    pub(crate) cwd: PathBuf,
-    /// The variables its sessions' commands start with.
-    pub(crate) env: Environment,
-    /// Whether it opens what was left in its folder.
-    pub(crate) opens_left: bool,
-    /// Whether sessions started from this window skip `AGENTS.md` instructions.
-    #[serde(default)]
-    pub(crate) no_agents_md: bool,
-}
-
-impl Start {
-    /// Takes in what an action changes for the sessions started after it.
-    pub(crate) fn follow(&mut self, action: &UiAction) {
-        // The next session starts with the model picked last, but always in the mode of the config:
-        // working without questions is chosen for one session, not for all that follow.
-        if let UiAction::Session(_, SessionAction::SwitchModel(model)) = action {
-            if self.cfg.provider != model.provider {
-                self.cfg.base_url = None;
-                self.cfg.context_window = None;
-            }
-            self.cfg.provider = model.provider.clone();
-            self.cfg.model = model.id.clone();
-        } else if let UiAction::Save(settings) = action {
-            for setting in settings {
-                self.cfg.apply(setting.clone());
-            }
-        }
-    }
 }
 
 /// Something for the host to do.
@@ -108,17 +69,6 @@ pub(crate) enum Msg {
     Look,
     /// End now.
     Stop,
-}
-
-/// What one session is doing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct SessionStatus {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    pub(crate) cwd: PathBuf,
-    /// Whether it waits for an answer.
-    pub(crate) asks: bool,
-    pub(crate) at_work: bool,
 }
 
 /// How a host ended.

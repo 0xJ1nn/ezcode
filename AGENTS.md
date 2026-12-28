@@ -20,7 +20,8 @@ ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open li
 | Loading and thinking animations | `crates/ez-motion/AGENTS.md` | `crates/ez-motion/` |
 | The terminal UI | `crates/ez-tui/AGENTS.md` | `crates/ez-tui/` |
 | The `ez` command, flags, print and JSON modes | `crates/ez/AGENTS.md` | `crates/ez/` |
-| The local HTTP and WebSocket API | `crates/ez-server/AGENTS.md` | `crates/ez-server/` |
+| The background server that runs the sessions | `crates/ez-server/AGENTS.md` | `crates/ez-server/` |
+| A window's connection to it | `crates/ez-client/AGENTS.md` | `crates/ez-client/` |
 | The landing page | this file | `site/` |
 | CI, templates, repo checks | ask a maintainer first | `.github/`, `scripts/` |
 
@@ -33,7 +34,7 @@ Dependencies point down only. A repo check reads `cargo metadata` and fails the 
 1. **Contracts:** `ez-protocol`. Depends on serde and schemars only.
 2. **Engine:** `ez-models`, `ez-core`, `ez-tools`, `ez-sandbox`.
 3. **Features:** `ez-crew`, `ez-memory`, `ez-skills`, `ez-ext`, `ez-motion`, `ez-lsp`, `ez-index`, `ez-bench`.
-4. **Surfaces:** `ez`, `ez-tui`, `ez-server`, `ez-browser`, `ez-desktop`, `ez-phone`, `site`.
+4. **Surfaces:** `ez`, `ez-tui`, `ez-client`, `ez-server`, `ez-browser`, `ez-desktop`, `ez-phone`, `site`.
 
 A crate may use another crate of its own layer only through that crate's public API. Keep modules private (`pub(crate)`) unless another crate needs them.
 

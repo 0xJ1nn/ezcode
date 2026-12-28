@@ -1,28 +1,18 @@
 //! The ezCODE command: its arguments, the full-screen terminal UI, print mode, and JSON mode.
 
 mod args;
-mod branch;
-mod changes_view;
 mod clipboard;
 mod commands;
+mod errands;
 mod first_screen;
 mod headless;
-mod host;
 mod import;
 mod latest_session;
 mod link;
 mod local_time;
-mod model_servers;
 mod output;
 mod program;
-mod provider_key;
-mod providers;
-mod rewind_view;
-mod saved_keys;
-mod saved_sessions;
 mod server;
-mod tools_adapter;
-mod tui_session;
 mod update;
 mod usage_cmd;
 
@@ -32,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Context;
+use ez_client::Place;
 use ez_core::Loaded;
 use ez_protocol::{Config, ModelEntry, ModelId, SessionAction, UiAction};
 use ez_tui::app::TuiEnd;
@@ -240,14 +231,14 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
 }
 
 fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
-    let (Some(dir), Some(shelf)) = (link::server_dir(), link::shelf_path()) else {
+    let Some(dir) = Place::folder() else {
         anyhow::bail!("there is no home folder to keep the server's files in");
     };
-    let place = server::Place::open(&dir)?;
+    let place = Place::open(&dir)?;
     match wanted {
         ServerAction::Status => server::status(&place),
         ServerAction::Stop => server::stop(&place),
-        ServerAction::Run => server::run(&place, shelf),
+        ServerAction::Run => Ok(ez_server::run(&place)?),
     }
 }
 
@@ -349,7 +340,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             released: None,
         });
     }
-    state.view.branch = branch::branch(cwd);
+    state.view.branch = ez_server::branch(cwd);
     if let Some(id) = &resume_id {
         state.open_session(id);
         if let Some(model) = model_override {
@@ -360,7 +351,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
     }
     state.keep_own_model();
-    let (bridge, link) = link::open(host::Start {
+    let (bridge, link) = link::open(ez_protocol::Start {
         cfg,
         saved,
         cwd: cwd.to_path_buf(),

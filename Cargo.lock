@@ -536,17 +536,17 @@ name = "ez"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ez-client",
  "ez-core",
  "ez-models",
  "ez-protocol",
  "ez-sandbox",
+ "ez-server",
  "ez-skills",
  "ez-tools",
  "ez-tui",
- "futures-core",
  "portable-pty",
  "reqwest",
- "rustix",
  "serde",
  "serde_json",
  "tokio",
@@ -563,6 +563,16 @@ dependencies = [
  "reqwest",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "ez-client"
+version = "0.1.0"
+dependencies = [
+ "ez-protocol",
+ "ez-sandbox",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -612,6 +622,26 @@ name = "ez-sandbox"
 version = "0.1.0"
 dependencies = [
  "tokio",
+]
+
+[[package]]
+name = "ez-server"
+version = "0.1.0"
+dependencies = [
+ "ez-client",
+ "ez-core",
+ "ez-models",
+ "ez-protocol",
+ "ez-sandbox",
+ "ez-skills",
+ "ez-tools",
+ "futures-core",
+ "rustix",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

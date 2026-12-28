@@ -6,15 +6,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
 use ez_protocol::{Hello, News, UiUpdate, WIRE, Wants, Welcome, line};
 use serde::de::DeserializeOwned;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::error::ServeError;
 use crate::host::{End, Host, Msg, WindowId};
-use crate::server::transport::{self, Caller, Incoming, Listener, Outgoing};
-use crate::server::{Place, Program};
+use crate::listen::{self, Caller, Incoming, Listener, Outgoing};
+use crate::own_host::shelf_path;
+use ez_client::{Place, Program};
 
 /// A server nobody ever connects to ends after this.
 const FIRST_CALL: Duration = Duration::from_secs(10);
@@ -23,20 +24,20 @@ const FIRST_CALL: Duration = Duration::from_secs(10);
 const LAST_WORDS: Duration = Duration::from_secs(2);
 
 /// Serves until no window is open and nothing is at work. Returns at once when another server runs.
-pub(crate) fn run(place: &Place, shelf: std::path::PathBuf) -> Result<()> {
-    transport::leave_terminal();
-    let lock = File::create(place.lock()).context("cannot open the lock")?;
+pub fn run(place: &Place) -> Result<(), ServeError> {
+    listen::leave_terminal();
+    let lock = File::create(place.lock()).map_err(ServeError::at("cannot open the lock"))?;
     if lock.try_lock().is_err() {
         return Ok(());
     }
     if let Ok(log) = File::options().write(true).open(place.log()) {
         let _ = log.set_len(0);
     }
-    let me = Program::this()?;
-    let runtime = tokio::runtime::Runtime::new()?;
+    let me = Program::this().map_err(ServeError::at("cannot find the program itself"))?;
+    let runtime = tokio::runtime::Runtime::new().map_err(ServeError::at("cannot start the runtime"))?;
     runtime.block_on(async {
         // With the lock in hand, what an earlier server left there belongs to nobody.
-        transport::close(place);
+        listen::close(place);
         let listener = Listener::open(place)?;
         // Whoever started this waits for the word. A closed pipe only means that nobody does.
         let _ = writeln!(io::stdout(), "ready");
@@ -54,11 +55,11 @@ pub(crate) fn run(place: &Place, shelf: std::path::PathBuf) -> Result<()> {
             tokio::time::sleep(FIRST_CALL).await;
             let _ = first_call.send(Msg::Look);
         });
-        let end = Host::new(msgs, Some(shelf)).run(inbox).await;
+        let end = Host::new(msgs, shelf_path()).run(inbox).await;
         // From here on the next server may start: every session has ended and is on disk.
         accepting.abort();
         let _ = accepting.await;
-        transport::close(place);
+        listen::close(place);
         drop(lock);
         let _ = over.send(Some(end));
         let _ = tokio::time::timeout(LAST_WORDS, over.closed()).await;
