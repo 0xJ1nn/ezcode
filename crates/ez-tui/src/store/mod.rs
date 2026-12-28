@@ -16,6 +16,7 @@ mod numbers;
 mod opening;
 mod pick_search;
 pub(crate) mod picks;
+mod plan_mode;
 mod rewind;
 mod sending;
 pub mod setup;

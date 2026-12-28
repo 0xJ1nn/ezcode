@@ -50,6 +50,11 @@ fn every_event_refuses_an_invalid_value() {
             "unknown variant `busy`",
         ),
         (
+            r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[]},"state":{"type":"open"}}"#,
+            "plan.changed",
+            "missing field `check`",
+        ),
+        (
             r#"{"type":"tool.call","session_id":"s-1","call_id":"c-1","name":"read"}"#,
             "tool.call",
             "missing field `input`",

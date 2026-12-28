@@ -13,7 +13,6 @@ use tokio_util::sync::CancellationToken;
 use crate::compact::CompactEnd;
 use crate::context::Counted;
 use crate::gate::ApprovalGate;
-use crate::history::{STOPPED, answer_open_calls, open_calls};
 use crate::images::{attached, readable};
 use crate::reply::{Reply, StreamEnd, read_reply};
 use crate::routes::Asked;
@@ -138,6 +137,7 @@ impl Session {
             if cancel.is_cancelled() || self.hooks_end() {
                 return self.stop_turn().await;
             }
+            self.tell_mode();
             self.emit_status(MemberState::Thinking);
             let (reply, end) = self.ask(&mut asked, tools, &step).await;
             if let Some(cost) = reply.usage {
@@ -164,19 +164,10 @@ impl Session {
             }
             let calls = self.keep(reply);
             if calls.is_empty() {
-                if self.read_notes().await {
-                    continue;
+                match self.end_turn(&mut kept_going, &said, &cancel).await {
+                    Some(end) => return end,
+                    None => continue,
                 }
-                let last = said.last().cloned().unwrap_or_default();
-                if self.hear_stop(kept_going, &last, &cancel).await {
-                    kept_going = true;
-                    continue;
-                }
-                if cancel.is_cancelled() {
-                    return self.stop_turn().await;
-                }
-                self.emit_status(MemberState::Idle);
-                return TurnEnd::Done(said.join("\n\n"));
             }
             self.emit_status(MemberState::Tool);
             for call in calls {
@@ -187,12 +178,19 @@ impl Session {
                 let result = self.run_call(call, &asked, tools, gate, &step).await;
                 self.answer(call_id, result);
             }
+            let plan = self.plans.written.take();
             if cancel.is_cancelled() {
                 return self.stop_turn().await;
             }
             self.close_open_calls();
             self.check_code(&step).await;
             self.read_hook_notes();
+            if let Some(plan) = plan {
+                said.push(plan);
+                if let Some(end) = self.end_turn(&mut kept_going, &said, &cancel).await {
+                    return end;
+                }
+            }
         }
     }
 
@@ -310,56 +308,8 @@ impl Session {
         }
     }
 
-    /// Ends a turn a crash left open: every call without a result gets one, and the turn closes.
-    pub(crate) fn repair_cut_off(&mut self) {
-        if !std::mem::take(&mut self.cut_off) {
-            return;
-        }
-        for call_id in open_calls(&self.record) {
-            self.emit(Event::ToolResultEvent {
-                session_id: self.id.clone(),
-                call_id,
-                result: refused(STOPPED.to_owned()),
-            });
-        }
-        self.emit_status(MemberState::Idle);
-    }
-
-    /// Gives every call that did not run a result that says so.
-    fn close_open_calls(&mut self) {
-        for call_id in answer_open_calls(&mut self.messages) {
-            self.emit(Event::ToolResultEvent {
-                session_id: self.id.clone(),
-                call_id,
-                result: refused(STOPPED.to_owned()),
-            });
-        }
-    }
-
-    async fn stop_turn(&mut self) -> TurnEnd {
-        self.close_open_calls();
-        // A note nobody read yet is still part of what the user said.
-        self.read_notes().await;
-        self.emit(Event::TurnStopped {
-            session_id: self.id.clone(),
-        });
-        self.emit_status(MemberState::Idle);
-        TurnEnd::Stopped
-    }
-
-    fn fail_turn(&mut self, message: String, retryable: bool, retry_after_ms: Option<u64>) -> TurnEnd {
-        self.emit(Event::SessionError {
-            session_id: self.id.clone(),
-            message: message.clone(),
-            retryable,
-            retry_after_ms,
-        });
-        self.emit_status(MemberState::Idle);
-        TurnEnd::Failed(message)
-    }
-
     /// Moves notes left during the turn into the conversation, and says whether there were any.
-    async fn read_notes(&mut self) -> bool {
+    pub(crate) async fn read_notes(&mut self) -> bool {
         let notes = self.controls.take_notes();
         for note in &notes {
             let images = attached(note, &self.cwd).await;

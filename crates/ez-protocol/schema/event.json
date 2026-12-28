@@ -340,6 +340,40 @@
       ]
     },
     {
+      "description": "The model wrote a plan, or something became of one.",
+      "type": "object",
+      "properties": {
+        "plan": {
+          "description": "What it says, whole each time.",
+          "$ref": "#/$defs/Plan"
+        },
+        "plan_id": {
+          "description": "The plan's identifier: the call the model wrote it with.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session the plan is for.",
+          "type": "string"
+        },
+        "state": {
+          "description": "What became of it.",
+          "$ref": "#/$defs/PlanState"
+        },
+        "type": {
+          "type": "string",
+          "const": "plan.changed"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "plan_id",
+        "plan",
+        "state"
+      ]
+    },
+    {
       "description": "The session failed, and says whether another attempt may work.",
       "type": "object",
       "properties": {
@@ -785,6 +819,141 @@
       "required": [
         "provider",
         "id"
+      ]
+    },
+    "PermissionMode": {
+      "description": "What a session may do without asking.",
+      "oneOf": [
+        {
+          "description": "Reads, searches and asks, and writes a plan. Changes nothing until the user takes the plan.",
+          "type": "string",
+          "const": "plan"
+        },
+        {
+          "description": "Asks before every change and every command.",
+          "type": "string",
+          "const": "ask"
+        },
+        {
+          "description": "Edits files inside the project and runs commands in the sandbox. Asks before a command leaves it.",
+          "type": "string",
+          "const": "build"
+        },
+        {
+          "description": "Never asks the user. Works like Build, and the model checks what Build would ask about.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Never asks and checks nothing. Commands have all the rights of the user. Deny rules still refuse.",
+          "type": "string",
+          "const": "bypass"
+        }
+      ]
+    },
+    "Plan": {
+      "description": "What a session would do, written in Plan mode.",
+      "type": "object",
+      "properties": {
+        "check": {
+          "description": "How it is checked that the work is right, such as the command of the tests.",
+          "type": "string"
+        },
+        "say": {
+          "description": "What is wrong or wanted, and how the plan answers it, in a few sentences.",
+          "type": "string"
+        },
+        "steps": {
+          "description": "What is done, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanStep"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "say",
+        "steps",
+        "check"
+      ]
+    },
+    "PlanState": {
+      "description": "What became of a plan.",
+      "oneOf": [
+        {
+          "description": "It waits for the user.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "open"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "It is out of the way, and nothing of it was done.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "put_away"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "It is being done, or was.",
+          "type": "object",
+          "properties": {
+            "message_id": {
+              "description": "The message that told the model to build it.",
+              "type": "string"
+            },
+            "mode": {
+              "description": "The mode it is built in.",
+              "$ref": "#/$defs/PermissionMode"
+            },
+            "type": {
+              "type": "string",
+              "const": "accepted"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "mode",
+            "message_id"
+          ]
+        }
+      ]
+    },
+    "PlanStep": {
+      "description": "One step of a plan.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The file it changes, from the project's folder, when there is one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "What the step does, in one line.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
       ]
     },
     "TokenUsage": {

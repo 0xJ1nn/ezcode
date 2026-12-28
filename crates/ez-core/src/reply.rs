@@ -100,6 +100,7 @@ pub(crate) async fn read_reply(
             | Event::TurnStopped { .. }
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
+            | Event::PlanChanged { .. }
             | Event::FilesChanged { .. }
             | Event::ModelSwitched { .. }
             | Event::ModelSteppedIn { .. } => {}

@@ -10,6 +10,7 @@ use crate::kit::{Block, FrameCtx, FrameSpec, Line, RuleLine, draw_frame, plain, 
 use crate::screens::drawn::Frame;
 use crate::screens::find;
 use crate::screens::transcript_items::{RenderCtx, render_item};
+use crate::screens::transcript_plan::{self, Spot};
 use crate::store::glide::{Glide, Way};
 use crate::store::{AppState, Find, TranscriptItem};
 use crate::styles::DrawCtx;
@@ -34,6 +35,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     let mut sections: Vec<(Rc<Vec<Block>>, usize)> = Vec::new();
     let mut section_hits: Vec<(usize, usize, String)> = Vec::new();
     let mut whole_hits: Vec<(usize, String)> = Vec::new();
+    let mut spots: Vec<(usize, Spot)> = Vec::new();
     let mut acts = None;
     let mut drawn = std::mem::take(&mut state.view.drawn);
     {
@@ -90,6 +92,10 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                 } if matches!(name.as_str(), "edit" | "write") => {
                     whole_hits.push((section, format!("files:open:{arg}")));
                 }
+                TranscriptItem::Plan { .. } => {
+                    let found = transcript_plan::spots(item, ctx.w, pal);
+                    spots.extend(found.into_iter().map(|spot| (section, spot)));
+                }
                 TranscriptItem::Tool { output: Some(_), .. } => whole_hits.push((section, format!("tool:{idx}"))),
                 TranscriptItem::TurnEnd { .. } if last_end == Some(idx) => acts = Some(section),
                 _ => {}
@@ -138,6 +144,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             row += height;
             continue;
         }
+        let section_row = row;
         let first = row.max(start);
         let shown = (row + height).min(end) - first;
         let place = Rect::new(area.x, area.y + (first - start) as u16, area.width, shown as u16);
@@ -157,6 +164,13 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             }
             draw_block(buf, block, Place { area, row, start, end }, &ctx, pal);
             row += block.height();
+        }
+        for (_, (down, x, length, target)) in spots.iter().filter(|(section, _)| *section == index) {
+            let at = section_row + down;
+            if at >= start && at < end {
+                let y = area.y + (at - start) as u16;
+                state.add_hit(Rect::new(area.x + *x as u16, y, *length as u16, 1), target.clone());
+            }
         }
         if acts == Some(index) {
             for word in ["copy", "retry", "fork"] {

@@ -1,7 +1,7 @@
 //! What the user runs from the prompt: a command, or a skill. The model sees it and what it printed.
 
 use ez_models::{Message, ToolCall};
-use ez_protocol::{Event, MemberState, ToolResult};
+use ez_protocol::{Event, MemberState, PermissionMode, PermissionRules, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -64,7 +64,12 @@ impl Session {
             untrusted: false,
             sandbox: false,
         };
-        let result = match check_permission(&self.controls.rules(), check) {
+        // Plan mode is for the model. What the user writes runs in every mode.
+        let rules = PermissionRules {
+            mode: PermissionMode::Ask,
+            ..self.controls.rules()
+        };
+        let result = match check_permission(&rules, check) {
             Decision::Deny { reason } => ToolResult::Error { message: reason },
             Decision::Allow | Decision::Fenced | Decision::Ask(_) | Decision::Check(_) => {
                 let running = if name == "shell" {

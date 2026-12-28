@@ -102,6 +102,7 @@ fn said(events: &[Event]) -> Vec<Message> {
             | Event::TurnStopped { .. }
             | Event::ModelSwitched { .. }
             | Event::ModelSteppedIn { .. }
+            | Event::PlanChanged { .. }
             | Event::FilesChanged { .. } => {}
         }
     }
@@ -166,7 +167,7 @@ impl Reply {
     }
 }
 
-/// Whether the model reads something of this event in later requests.
+/// Whether the conversation, or its plans, are rebuilt from this event.
 pub(crate) fn shapes_conversation(event: &Event) -> bool {
     matches!(
         event,
@@ -179,6 +180,7 @@ pub(crate) fn shapes_conversation(event: &Event) -> bool {
             | Event::SessionError { .. }
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
+            | Event::PlanChanged { .. }
     )
 }
 

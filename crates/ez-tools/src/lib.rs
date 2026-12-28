@@ -12,6 +12,7 @@ pub mod git;
 mod html_md;
 pub mod outside;
 pub mod piped;
+pub mod plan_tool;
 #[cfg(unix)]
 mod process_group;
 mod project;
@@ -34,6 +35,7 @@ pub use edit::EditTool;
 pub use git::GitTool;
 pub use outside::{NameTaken, OutsideTool, OutsideTools};
 pub use piped::{Ended, Piped, PipedJob};
+pub use plan_tool::PlanTool;
 pub use read::ReadTool;
 pub use search::SearchTool;
 pub use shell::ShellTool;

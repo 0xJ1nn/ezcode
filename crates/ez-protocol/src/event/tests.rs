@@ -5,6 +5,8 @@ mod refused;
 use super::{ChangedFile, CodeError, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 use crate::image::{Image, ImageType};
 use crate::parse::parse_event;
+use crate::plan_mode::{Plan, PlanState, PlanStep};
+use crate::settings::PermissionMode;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -21,6 +23,7 @@ fn tag(event: &Event) -> &'static str {
         Event::ToolCall { .. } => "tool.call",
         Event::ToolResultEvent { .. } => "tool.result",
         Event::CodeErrors { .. } => "code.errors",
+        Event::PlanChanged { .. } => "plan.changed",
         Event::SessionError { .. } => "session.error",
         Event::SessionRetrying { .. } => "session.retrying",
         Event::TurnStopped { .. } => "turn.stopped",
@@ -96,6 +99,39 @@ fn session_events() -> Vec<Valid> {
             },
         },
     ]
+}
+
+/// A plan at each point of its life.
+fn plan_events() -> Vec<Valid> {
+    let event = |state| Event::PlanChanged {
+        session_id: "s-1".to_owned(),
+        plan_id: "c-1".to_owned(),
+        plan: Plan {
+            say: "Why.".to_owned(),
+            steps: vec![PlanStep {
+                text: "Do it".to_owned(),
+                file: Some("a.rs".to_owned()),
+            }],
+            check: "cargo test".to_owned(),
+        },
+        state,
+    };
+    let accepted = PlanState::Accepted {
+        mode: PermissionMode::Build,
+        message_id: "m-3".to_owned(),
+    };
+    let texts = [
+        r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[{"text":"Do it","file":"a.rs"}],"check":"cargo test"},"state":{"type":"open"}}"#,
+        r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[{"text":"Do it","file":"a.rs"}],"check":"cargo test"},"state":{"type":"put_away"}}"#,
+        r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[{"text":"Do it","file":"a.rs"}],"check":"cargo test"},"state":{"type":"accepted","mode":"build","message_id":"m-3"}}"#,
+    ];
+    let states = [PlanState::Open, PlanState::PutAway, accepted];
+    let valid = |(json, state)| Valid {
+        json,
+        tag: "plan.changed",
+        event: event(state),
+    };
+    texts.into_iter().zip(states).map(valid).collect()
 }
 
 /// The events that change what the conversation holds.
@@ -299,6 +335,7 @@ fn every_event_parses_and_writes_back() {
         .into_iter()
         .chain(message_events())
         .chain(history_events())
+        .chain(plan_events())
         .chain(crew_events());
     for case in cases {
         assert_eq!(parse_event(case.json), Ok(case.event.clone()), "{}", case.json);

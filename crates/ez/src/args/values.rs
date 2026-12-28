@@ -12,7 +12,8 @@ macro_rules! parser {
         }
     };
 }
-parser!(parse_mode, PermissionMode, "mode", "ask, build, auto or bypass",
+parser!(parse_mode, PermissionMode, "mode", "plan, ask, build, auto or bypass",
+    "plan" => PermissionMode::Plan,
     "ask" => PermissionMode::Ask, "build" => PermissionMode::Build,
     "auto" => PermissionMode::Auto, "bypass" => PermissionMode::Bypass);
 parser!(parse_look, Look, "look", "void, paper, mono, or term16",
