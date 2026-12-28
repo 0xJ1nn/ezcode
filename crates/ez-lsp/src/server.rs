@@ -277,7 +277,7 @@ impl Server {
                     return WaitOutcome::Dead(reason.clone());
                 }
                 let ready =
-                    targets.iter().all(|t| inner.findings.is_answered(t, start_seq)) && !inner.findings.has_progress();
+                    targets.iter().all(|t| inner.findings.is_answered(t, start_seq)) && !inner.findings.is_busy();
                 if ready {
                     let until = inner.findings.last_activity() + QUIET;
                     if Instant::now() >= until {
