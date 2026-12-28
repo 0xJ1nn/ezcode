@@ -65,6 +65,11 @@ impl OutsideTools {
         self.0.iter().map(|(name, tool)| (name.as_str(), tool.as_ref()))
     }
 
+    /// The tool of this name.
+    pub fn get(&self, name: &str) -> Option<&dyn OutsideTool> {
+        self.0.get(name).map(AsRef::as_ref)
+    }
+
     /// Runs a tool until it answers or the user stops it. `None` when there is no such tool.
     pub async fn run(&self, name: &str, input: Value, cancel: CancellationToken) -> Option<ToolResult> {
         let tool = self.0.get(name)?;

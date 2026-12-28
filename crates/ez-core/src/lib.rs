@@ -31,6 +31,7 @@ pub mod images;
 pub mod jsonc;
 mod jsonc_edit;
 mod keychain_answers;
+mod meant_call;
 mod neighbours;
 mod own_command;
 pub mod permissions;

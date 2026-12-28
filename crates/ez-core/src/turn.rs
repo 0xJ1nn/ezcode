@@ -46,6 +46,10 @@ pub struct CallPlace {
 pub trait ToolExecutor: Send + Sync {
     /// Specifications exposed to the model.
     fn specs(&self) -> Vec<ToolSpec>;
+    /// Those a request to a model with these limits carries, when they are not all of them.
+    fn offered(&self, _limits: &Limits) -> Vec<ToolSpec> {
+        self.specs()
+    }
     /// Runs a single named tool with its JSON arguments and cancellation token.
     fn execute(
         &self,
@@ -382,7 +386,7 @@ pub(crate) fn offered_tools<T: ToolExecutor>(limits: &Limits, tools: &T) -> Vec<
     if limits.supports_tools == Some(false) {
         return Vec::new();
     }
-    tools.specs()
+    tools.offered(limits)
 }
 
 pub(crate) fn refused(message: String) -> ToolResult {

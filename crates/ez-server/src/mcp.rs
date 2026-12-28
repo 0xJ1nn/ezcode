@@ -93,6 +93,11 @@ impl McpServers {
         }
     }
 
+    /// Percent of the model's context window their definitions may take in a request.
+    pub fn share(&self) -> Option<u32> {
+        self.guests.share
+    }
+
     /// What changed about each server since the user last heard of it. One that works says nothing.
     fn news(&self, servers: &Servers) -> Vec<String> {
         let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);

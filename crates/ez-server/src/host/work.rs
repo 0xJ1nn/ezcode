@@ -75,7 +75,7 @@ async fn all_tools(id: &str, means: &Means<'_>) -> BuiltinTools {
     for line in lines {
         means.live.send(&UiUpdate::Notice(id.to_owned(), line));
     }
-    means.tools.clone().with_outside(means.mcp.tools())
+    means.tools.clone().with_outside(means.mcp.tools(), means.mcp.share())
 }
 
 /// Connects the provider, then does the work. Hands the work back when it could not begin, with the reason
