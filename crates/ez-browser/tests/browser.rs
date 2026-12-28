@@ -289,8 +289,13 @@ async fn a_page_that_hangs_costs_one_answer() -> Outcome {
     let port = site(PAGES)?;
     let at = |path: &str| json!({ "url": format!("http://127.0.0.1:{port}{path}") });
     let mut client = Client::new(Some(Duration::from_secs(5)), None);
+    // On a busy computer the browser itself can need longer than that to start, which is another answer.
+    while let Err(why) = client.call("open", at("/next")).await? {
+        assert!(why.contains("after its start"), "{why}");
+    }
     let hung = client.call("open", at("/endless")).await?;
-    assert!(hung.is_err_and(|why| why.contains("no sign of life for 5 seconds")));
+    let late = |why: &String| why.contains("no sign of life for 5 seconds");
+    assert!(hung.as_ref().is_err_and(late), "{hung:?}");
     assert!(client.call("open", at("/next")).await??.contains("You are here"));
 
     // The user stops a call: nothing answers it, and the next one is answered.
