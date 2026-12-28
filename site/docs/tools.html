@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tools · ezCODE docs</title>
-<meta name="description" content="The tools a model can use in ezCODE: read, write, edit, search, git, web, todo and shell.">
+<meta name="description" content="The tools a model can use in ezCODE, and how to add your own: MCP servers, a browser, hooks, skills and commands.">
 <link rel="canonical" href="https://get-ezcode.pages.dev/docs/tools">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -47,6 +47,12 @@
 
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
+<p>Set <code>web_search</code> in <a href="/docs/config">your config</a> to have another service answer. The answer names the service, and when it fails, ez asks no other.</p>
+<div class="scroll"><table><thead><tr><th>Value</th><th>Who answers</th><th>Key</th></tr></thead><tbody>
+<tr><td><code>"exa"</code></td><td>Exa</td><td>None up to its free limit. <code>EXA_API_KEY</code> in your environment lifts it</td></tr>
+<tr><td><code>"parallel"</code></td><td>Parallel</td><td>None up to its free limit. <code>PARALLEL_API_KEY</code> lifts it</td></tr>
+<tr><td><code>{ "searxng": "http://localhost:8888" }</code></td><td>Your own <a href="https://docs.searxng.org">SearXNG</a> server. Its settings need <code>json</code> among <code>search.formats</code></td><td>None</td></tr>
+</tbody></table></div>
 
 <h2 id="mcp">MCP servers</h2>
 <p>An <a href="https://modelcontextprotocol.io">MCP</a> server gives the model more tools. Name it in <a href="/docs/config">your config</a>, as a program or an address:</p>
@@ -65,6 +71,45 @@
 <p>In Ask and Build, ez asks before each call of such a tool. A <a href="/docs/modes#rules">rule</a> for it starts with the name of the server: <code>issues__create</code>, or <code>issues__*</code> for all of its tools. A server runs outside the sandbox.</p>
 <p>A server that fails does not stop your turn. One line says why, and <code>ez mcp</code> shows it again.</p>
 
+<h2 id="browser">A browser</h2>
+<p>ez comes with an MCP server that lets the model use the Chrome or Chromium of your computer, on macOS and Linux. Add it to your config:</p>
+<pre><code>"mcp": {
+  "browser": { "command": "ez", "args": ["browser"] }
+}</code></pre>
+<p>The model reads a page as text, clicks, writes, presses keys, changes tabs and takes pictures. A model that cannot read images works with the text alone. The browser has no window and an empty profile, so it is not signed in anywhere, and the profile is deleted when it ends.</p>
+<ul>
+<li>What stands in a password field is never sent to the model.</li>
+<li>Files that a page offers are not saved.</li>
+<li>When a page asks something, such as "Delete all?", the answer is no unless the model's call says yes.</li>
+<li>Files from your disk open only with <code>--files</code>, which can show any file you can read.</li>
+</ul>
+<p>In Ask and Build, ez asks before each step. After the model has read a page, your allow rules stop counting until your next message, because a page can hold instructions of its own.</p>
+
+<h2 id="hooks">Hooks</h2>
+<p>A hook is a command of yours that runs at a fixed moment. Name it under <code>hooks</code> in <a href="/docs/config">your config</a>, in the shape other coding tools use. This one runs the tests before a turn may end, and keeps the turn going while they fail:</p>
+<pre><code>"hooks": {
+  "Stop": [
+    { "hooks": [
+      { "type": "command", "command": "npm test >&amp;2 || exit 2" }
+    ] }
+  ]
+}</code></pre>
+<div class="scroll"><table><thead><tr><th>Name</th><th>When it runs</th><th>What <code>matcher</code> compares</th></tr></thead><tbody>
+<tr><td><code>SessionStart</code></td><td>Before the first message of a session</td><td><code>startup</code> or <code>resume</code></td></tr>
+<tr><td><code>PreToolUse</code></td><td>Before a tool runs</td><td>The tool: <code>Bash</code>, <code>Edit</code>, <code>Write</code>, <code>Read</code>, <code>Grep</code>, <code>WebFetch</code> or <code>mcp__server__tool</code></td></tr>
+<tr><td><code>PostToolUse</code></td><td>After a tool has run</td><td>The tool, as above</td></tr>
+<tr><td><code>Stop</code></td><td>When the model is about to end its turn</td><td>Nothing</td></tr>
+</tbody></table></div>
+<p>A <code>matcher</code> is names with <code>|</code> between them, or a regular expression. Without one, the hook runs for every tool. The hook gets the event as JSON on its input.</p>
+<ul>
+<li>Exit code 0 lets the work go on.</li>
+<li>Exit code 2 refuses the tool, or keeps the turn going. The model reads why from the error output.</li>
+<li>Any other code means that the hook failed. Before a tool, the tool then does not run. At the other moments, one line says so and the turn goes on.</li>
+</ul>
+<p>A hook may take 600 seconds, or what its <code>timeout</code> says. It can make a permission stricter and never looser, and it runs outside the sandbox. When hooks keep a turn going eight times and the model does nothing in between, the turn ends.</p>
+<p>The hooks in a project's <code>.ez/config.jsonc</code> run only after your yes, and ez asks again when they change:</p>
+<pre><code>ez hooks allow</code></pre>
+
 <h2 id="skills">Skills</h2>
 <p>A skill is a folder with a <code>SKILL.md</code> that teaches the model one job, in the open <a href="https://agentskills.io/specification">Agent Skills</a> format. The model opens one when it fits the task, or you do by typing <code>/</code> and its name. ez looks for skills in these folders:</p>
 <div class="scroll"><table><thead><tr><th>Where</th><th>Folders</th></tr></thead><tbody>
@@ -73,7 +118,19 @@
 </tbody></table></div>
 <p><code>ez import</code> turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. ez does not list them for the model. You start them with <code>/</code> and their name.</p>
 <p>A skill gives itself no rights. What it asks for goes through the same questions and the same sandbox.</p>
-<h2 id="yours">Your own commands</h2>
+<p>Install skills from a git repository. <code>owner/repo</code> is one on GitHub, and any address that git takes works too:</p>
+<pre><code>ez skills add owner/repo</code></pre>
+<p>ez shows the files and the commit, and asks before it copies them. When a repository has several skills, name the ones you want. <code>ez skills update</code> shows what has changed before it replaces anything, and <code>ez skills remove</code> deletes a skill again.</p>
+
+<h2 id="commands">Your slash commands</h2>
+<p>A Markdown file is a command: <code>.ez/commands/review.md</code> in a project, or <code>~/.config/ezcode/commands/review.md</code> for every project, is <code>/review</code>. The model gets its text when you type the name. <code>$ARGUMENTS</code> in the file is where the words after the name go.</p>
+<pre><code>---
+description: Review the changes of this branch
+---
+Review the changes of this branch against main. Look hardest at: $ARGUMENTS</code></pre>
+<p>Only you start a command. When a skill has the same name, the skill is opened. In a script, <code>ez -p "/review the tests"</code> does the same.</p>
+
+<h2 id="yours">Run a command yourself</h2>
 <p>Start a prompt with <code>!</code> to run a command yourself. The model sees the command and what it printed.</p>
 <pre><code>! npm run build</code></pre>
 </article>
