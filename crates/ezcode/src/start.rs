@@ -13,6 +13,7 @@ use crate::live::{Live, clock};
 use crate::server::Server;
 use crate::session::Choices;
 use crate::style::{Style, any_texture};
+use crate::widgets;
 use crate::window::Window;
 
 type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -55,6 +56,12 @@ fn first() -> Window {
         .as_deref()
         .map(|look| Board::read(&Board::file(look)))
         .unwrap_or_default();
+    if let Some(note) = kept
+        .as_deref()
+        .and_then(|look| std::fs::read_to_string(widgets::note(look)).ok())
+    {
+        window.note.insert(&note);
+    }
     window.kept = kept;
     window.seconds = clock();
     window

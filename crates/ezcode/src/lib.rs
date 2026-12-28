@@ -44,6 +44,7 @@ mod style;
 mod tale;
 mod times;
 mod trouble;
+mod widgets;
 mod window;
 mod words;
 

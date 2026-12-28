@@ -5,6 +5,7 @@ use serde_json::json;
 use ez_protocol::{ChangedFile, Event, FileDiff, FileKind, SessionAction, TokenUsage, UiAction, UiUpdate};
 
 use super::{Test, opened};
+use crate::board::Widget;
 use crate::panel::View;
 
 #[test]
@@ -170,4 +171,23 @@ fn the_files_of_the_project_open_in_the_panel() {
     test.frames();
     assert_eq!(test.window.state.view, View::Changes);
     assert_eq!(test.window.state.file.as_deref(), Some("src/retry.rs"));
+}
+
+#[test]
+fn a_card_is_added_and_removed() {
+    let mut test = opened();
+    test.window.click("session-a");
+    let has = |test: &Test, card: &str| test.window.accessibility_json().to_string().contains(card);
+    test.window.click("add-widget");
+    test.frames();
+    test.window.click("add-Note");
+    test.window.click("remove-Context");
+    test.window.click("close-sheet");
+    test.frames();
+    assert!(has(&test, "\"Note\"") && !has(&test, "\"Context\""));
+    test.window.click("more-note");
+    test.frames();
+    test.window.click("card-remove");
+    test.frames();
+    assert!(!test.window.state.board.has(Widget::Note));
 }
