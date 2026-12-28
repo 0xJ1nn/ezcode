@@ -67,10 +67,10 @@ Then run `ez` in a project folder. The first run opens a short setup on one page
 
 ## What comes next
 
-- **v0.2:** Agentic Crew: a lead divides a large task among named members, each with their own model, tools and rules. Also the sandbox on Linux, Plan mode and MCP.
-- **v0.3:** optional memory, schedules and browser use.
-- **v0.4:** themes, plugins and editor support.
-- **After the terminal:** a desktop app for macOS, Windows and Linux that shares live sessions with it. Mobile comes later.
+- **v0.2:** MCP, hooks, Plan mode, code checks after edits, browser use and the sandbox on Linux.
+- **v0.3:** a native desktop app for macOS, Windows and Linux that shares live sessions with the terminal, together with Agentic Crew: members you make yourself, each with its own model, tools, rules and memory, who check each other's work.
+- **v0.4:** optional memory.
+- **v0.5:** themes, plugins and editor support. Mobile comes later.
 
 The [roadmap](docs/roadmap.md) has the details.
 
