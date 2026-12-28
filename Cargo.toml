@@ -17,6 +17,7 @@ ignore = "=0.4.35"
 portable-pty = "=0.9.0"
 ratatui = "=0.30.2"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "stream"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "51fd90cb4d27dcfc0317040b0ed0053e9c358b75", default-features = false }
 rustix = { version = "=1.1.7", features = ["process"] }
 schemars = { version = "=1.2.3", features = ["derive"] }
 serde = { version = "=1.0.230", features = ["derive", "rc"] }
