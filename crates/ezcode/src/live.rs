@@ -28,7 +28,7 @@ pub trait Way {
 pub struct Live {
     way: Box<dyn Way>,
     /// The sessions this window has opened, except the one that shows.
-    tales: HashMap<String, Tale>,
+    pub(crate) tales: HashMap<String, Tale>,
     /// The saved sessions, the last used first.
     saved: Vec<SavedSession>,
     /// Sessions begun here that are not saved yet.
@@ -37,10 +37,12 @@ pub struct Live {
     /// Sessions that finished something nobody has looked at.
     unseen: HashSet<String>,
     pub(crate) models: ModelList,
-    usable: Vec<String>,
-    config: Config,
+    /// Why there is no list of models, once that is known.
+    pub(crate) unlisted: Option<String>,
+    pub(crate) usable: Vec<String>,
+    pub(crate) config: Config,
     /// Whether the server has said anything about itself.
-    connected: bool,
+    pub(crate) connected: bool,
     /// What is typed for a new session, while another one shows.
     draft: String,
     /// The mode chosen for a new session.
@@ -66,6 +68,7 @@ impl Live {
             doing: Vec::new(),
             unseen: HashSet::new(),
             models: ModelList::default(),
+            unlisted: None,
             usable: Vec::new(),
             config: Config::default(),
             connected: false,

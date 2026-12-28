@@ -1,8 +1,8 @@
-//! Parts of a conversation that the main sample does not show.
+//! States that the main sample does not show.
 
-use ez_protocol::{ErrorCause, Event};
-use ezcode::Tale;
+use ez_protocol::{ErrorCause, Event, KeyCheck};
 use ezcode::session::{Kind, Outcome, Part, Sign, Step, Trouble};
+use ezcode::{Form, Known, NoModels, Over, Said, Tale, Window};
 
 /// An answer with code and a table, read from its Markdown as a session sends it.
 pub fn answers() -> Vec<Part> {
@@ -110,6 +110,7 @@ pub fn errors() -> Vec<Part> {
             words: words.to_owned(),
             cause,
             provider: Some(provider.to_owned()),
+            wants_key: cause == ErrorCause::Key,
             again: cause == ErrorCause::NoAnswer,
         })
     };
@@ -125,4 +126,63 @@ pub fn errors() -> Vec<Part> {
             "It answered 401. The key may have been deleted or replaced.",
         ),
     ]
+}
+
+fn known(name: &str, about: &str, models: usize, connected: bool) -> Known {
+    let id = name.to_lowercase();
+    Known {
+        address: Some(format!("https://api.{id}.com/v1")),
+        page: Some(format!("https://docs.{id}.com")),
+        id,
+        name: name.to_owned(),
+        about: about.to_owned(),
+        models,
+        connected,
+    }
+}
+
+/// The list of providers.
+pub fn providers(window: &mut Window) {
+    window.connect.providers = vec![
+        known("Ollama", "Runs on this Mac, no key needed", 3, true),
+        known("Anthropic", "Claude", 16, false),
+        known("OpenAI", "GPT", 29, false),
+        known("Google", "Gemini", 30, false),
+        known("OpenRouter", "Every maker, one key", 367, false),
+    ];
+    window.over = Some(Over::Providers);
+}
+
+/// The form of a provider with a key typed, and what is known about it.
+pub fn key(window: &mut Window, said: Said) {
+    let mut form = Form::new(Some(known("Anthropic", "Claude", 16, false)));
+    if said != Said::Nothing {
+        form.key.replace_str("sample-key-for-the-board");
+    }
+    form.learn(said);
+    window.connect.form = Some(form);
+    window.over = Some(Over::Providers);
+}
+
+/// The form for another server.
+pub fn server(window: &mut Window) {
+    let mut form = Form::new(None);
+    form.name.insert("Office");
+    if let Some(address) = &mut form.address {
+        address.insert("http://10.0.0.12:8000/v1");
+    }
+    window.connect.form = Some(form);
+    window.over = Some(Over::Providers);
+}
+
+/// The model menu while there is nothing to choose.
+pub fn no_models(window: &mut Window, why: NoModels) {
+    window.offers.clear();
+    window.connect.none = why;
+    window.menu = Some(ezcode::Menu::Model);
+}
+
+/// An answer to the form of a key.
+pub fn heard(window: &mut Window, said: KeyCheck) {
+    key(window, Said::Heard(said));
 }

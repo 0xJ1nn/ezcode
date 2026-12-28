@@ -7,7 +7,8 @@ use ez_protocol::{Event, UiUpdate};
 use crate::diff::Diff;
 use crate::live::{clock, typed};
 use crate::menu::Menu;
-use crate::offers::{offers, provider_name};
+use crate::offers::offers;
+use crate::over::Over;
 use crate::session::Standing;
 use crate::tale::Tale;
 use crate::window::Window;
@@ -59,8 +60,12 @@ impl Window {
         if self.project.is_none() {
             self.project = self.projects.first().cloned();
         }
+        self.connect.none = self.why_no_models();
         if self.menu == Some(Menu::Model) {
             self.look_up_models();
+        }
+        if self.over == Some(Over::Providers) {
+            self.connect.providers = self.known_providers();
         }
     }
 
@@ -69,10 +74,6 @@ impl Window {
             let in_use = live.model(self.shown.as_deref(), &self.tale);
             self.offers = offers(&live.models, &live.usable, &in_use);
         }
-    }
-
-    pub(crate) fn is_connected(&self) -> bool {
-        self.live.as_ref().is_none_or(|live| live.connected)
     }
 
     fn tale_of(&mut self, id: &str) -> Option<&mut Tale> {
@@ -111,12 +112,11 @@ impl Window {
             UiUpdate::NoKey {
                 session_id, provider, ..
             } => {
-                let list = self.live.as_ref().map(|live| provider_name(&live.models, &provider));
-                let words = format!(
-                    "{} has no key yet. Run ez in a terminal and add it with /login, then try again.",
-                    list.unwrap_or(provider)
-                );
-                self.with_tale(&session_id, |tale| tale.fail(words, true));
+                let words = format!("{} has no key yet.", self.name_of(&provider));
+                if let Some(live) = &mut self.live {
+                    live.usable.retain(|known| *known != provider);
+                }
+                self.with_tale(&session_id, |tale| tale.needs_key(provider, words));
             }
             UiUpdate::Replay {
                 session_id,
@@ -128,6 +128,8 @@ impl Window {
                     self.typed = typed(&self.tale.draft);
                 }
             }
+            UiUpdate::KeyChecked(number, said) => self.key_checked(number, said),
+            UiUpdate::KeySaved { provider, failed } => self.key_saved(&provider, failed, tx),
             UiUpdate::CloseTab(id) => {
                 if self.shown.as_deref() == Some(id.as_str()) {
                     self.turn_to(None);
@@ -144,6 +146,7 @@ impl Window {
             | UiUpdate::Doing(_)
             | UiUpdate::Settings(_)
             | UiUpdate::Models(_)
+            | UiUpdate::NoModelList(_)
             | UiUpdate::Usable(_) => self.learn(news),
             // Waiting messages stand in the conversation; the others belong to parts this window does not have.
             UiUpdate::Queue(..)
@@ -151,9 +154,6 @@ impl Window {
             | UiUpdate::ProjectFiles(..)
             | UiUpdate::Skills(..)
             | UiUpdate::Forked(_)
-            | UiUpdate::NoModelList(_)
-            | UiUpdate::KeyChecked(..)
-            | UiUpdate::KeySaved { .. }
             | UiUpdate::RewindPoints(..) => {}
         }
     }
@@ -171,7 +171,11 @@ impl Window {
             live.config = *config;
             live.connected = true;
         } else if let UiUpdate::Models(models) = news {
+            live.unlisted = None;
             live.models = models;
+        } else if let UiUpdate::NoModelList(why) = news {
+            let short = why.strip_prefix("catalog request failed: ").unwrap_or(&why);
+            live.unlisted = Some(short.to_owned());
         } else if let UiUpdate::Usable(names) = news {
             live.usable = names;
         }
