@@ -8,6 +8,7 @@
 mod branch;
 mod changes_view;
 mod error;
+pub mod hooks;
 mod host;
 #[cfg_attr(unix, path = "listen_unix.rs")]
 #[cfg_attr(windows, path = "listen_windows.rs")]
@@ -26,6 +27,7 @@ mod tui_session;
 
 pub use branch::branch;
 pub use error::{ConnectError, ServeError};
+pub use hooks::SessionHooks;
 pub use mcp::{McpRow, McpServers, OneServer};
 pub use model_servers::models_here;
 pub use own_host::host_here;

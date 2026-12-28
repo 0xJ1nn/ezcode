@@ -6,6 +6,7 @@ mod commands;
 mod errands;
 mod first_screen;
 mod headless;
+mod hooks;
 mod import;
 mod latest_session;
 mod link;
@@ -148,6 +149,10 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
         }
         CliAction::Mcp(wanted) => {
             mcp::mcp(&current_folder()?, &wanted, args.yes)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Hooks(wanted) => {
+            hooks::hooks(&current_folder()?, wanted, args.yes)?;
             Ok(Outcome::Done)
         }
         CliAction::Server(wanted) => {
