@@ -24,6 +24,9 @@ pub struct Start {
     /// Whether sessions started from this window skip `AGENTS.md` instructions.
     #[serde(default)]
     pub no_agents_md: bool,
+    /// Whether the server reads the config files of `cwd` for it, in place of `cfg` and `saved`.
+    #[serde(default)]
+    pub reads_files: bool,
 }
 
 impl Start {
@@ -44,6 +47,17 @@ impl Start {
             }
         }
     }
+}
+
+/// Whether a session the server holds works or waits, as every window hears it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Doing {
+    /// Its id.
+    pub id: String,
+    /// Whether it waits for an answer.
+    pub asks: bool,
+    /// Whether a turn or a command runs.
+    pub at_work: bool,
 }
 
 /// What one session is doing.

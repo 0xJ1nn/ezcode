@@ -3,12 +3,14 @@
 mod served;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use ez_protocol::{ModelId, PermissionMode, SessionAction, Start, UiAction, UiUpdate, line};
 
 use crate::connect::Stream;
+use crate::place::Program;
 
 /// How long a window that closes waits to hand over what it still has.
 const LAST_WORDS: Duration = Duration::from_secs(2);
@@ -43,6 +45,8 @@ type OpenHere = dyn Fn(Start, Arc<Tell>) -> Box<dyn HostHere> + Send + Sync;
 pub struct Link {
     tell: Arc<Tell>,
     open_here: Box<OpenHere>,
+    /// What it starts as the server. Without it there is none.
+    program: Option<Program>,
     state: Mutex<State>,
     /// Rings when there is something new to send, a host to send it to, or an end to it all.
     changed: Condvar,
@@ -70,14 +74,26 @@ enum Way {
 struct Tab {
     /// Whether it has a log to be opened from.
     begun: bool,
+    /// Where it works, when that is not the folder of the window.
+    folder: Option<PathBuf>,
     draft: String,
     mode: Option<PermissionMode>,
     model: Option<ModelId>,
 }
 
 impl Link {
-    /// Opens a window that starts from `start` and connects it on the side.
+    /// Opens a window of ez itself that starts from `start`, and connects it on the side.
     pub fn open(
+        start: Start,
+        tell: impl Fn(Heard) + Send + Sync + 'static,
+        open_here: impl Fn(Start, Arc<Tell>) -> Box<dyn HostHere> + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        Self::open_with(Program::this().ok(), start, tell, open_here)
+    }
+
+    /// The same for a window of another program, which starts the ez in `program` as the server.
+    pub fn open_with(
+        program: Option<Program>,
         start: Start,
         tell: impl Fn(Heard) + Send + Sync + 'static,
         open_here: impl Fn(Start, Arc<Tell>) -> Box<dyn HostHere> + Send + Sync + 'static,
@@ -92,6 +108,7 @@ impl Link {
         let link = Arc::new(Self {
             tell: Arc::new(tell),
             open_here: Box::new(open_here),
+            program,
             state: Mutex::new(state),
             changed: Condvar::new(),
         });
@@ -174,7 +191,9 @@ impl State {
     /// Remembers what a host that comes after this one has to know.
     fn note(&mut self, action: &UiAction) {
         self.start.follow(action);
-        if let UiAction::Open(id) = action {
+        if let UiAction::Begin(id, folder) = action {
+            self.tab(id).folder = Some(folder.clone());
+        } else if let UiAction::Open(id) = action {
             self.tab(id).begun = true;
         } else if let UiAction::Close(id) = action {
             self.tabs.remove(id);
@@ -208,7 +227,9 @@ impl Tab {
         let tell = |action| UiAction::Session(id.to_owned(), action);
         // A session that has begun has its model in its log.
         let model = self.model.clone().filter(|_| !self.begun);
+        let folder = self.folder.clone().filter(|_| !self.begun);
         let known = [
+            folder.map(|folder| UiAction::Begin(id.to_owned(), folder)),
             self.begun.then(|| UiAction::Open(id.to_owned())),
             model.map(|model| tell(SessionAction::SwitchModel(model))),
             self.mode.map(|mode| tell(SessionAction::SetMode(mode))),
