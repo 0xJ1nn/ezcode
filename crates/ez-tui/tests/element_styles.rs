@@ -263,7 +263,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
 
 #[test]
 fn every_config_style_has_one_row_and_can_be_chosen() {
-    let schema = ez_core::Config::json_schema();
+    let schema = ez_protocol::Config::json_schema();
     let names = ["TabsStyle", "BarStyle", "TokensStyle", "ToolsStyle", "ThinkingStyle"];
     for (element, name) in ELEMENTS.iter().zip(names) {
         let listed = schema["$defs"][name]["oneOf"].as_array().map_or(0, Vec::len);

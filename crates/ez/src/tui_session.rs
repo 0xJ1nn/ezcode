@@ -3,10 +3,9 @@
 use std::path::Path;
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md, user_instructions};
-use ez_core::config::Config;
 use ez_core::usage_log::{self, UsageRecord};
 use ez_core::{EventBus, Session, SessionSetup, SessionStore};
-use ez_protocol::ModelId;
+use ez_protocol::{Config, ModelId};
 use ez_skills::{Skill, find_skills, list_for_model, skill_folders};
 
 /// Whether discovered `AGENTS.md` instructions go into the system prompt.
@@ -66,7 +65,7 @@ pub fn record_turn_usage(session: &mut Session) {
 /// The skills a session in `cwd` can open: the project's and the user's own.
 pub fn skills_for(cwd: &Path) -> Vec<Skill> {
     let home = ez_models::home::home();
-    let config = Config::user_path().and_then(|path| path.parent().map(Path::to_path_buf));
+    let config = ez_core::user_config_path().and_then(|path| path.parent().map(Path::to_path_buf));
     find_skills(&skill_folders(cwd, home.as_deref(), config.as_deref()))
 }
 

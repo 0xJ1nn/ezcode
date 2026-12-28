@@ -1,9 +1,9 @@
 //! A command the user runs is part of the conversation, and a deny rule still holds.
 
 use ez_core::history::messages_from_events;
-use ez_core::{CallPlace, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor};
+use ez_core::{CallPlace, EventBus, Session, SessionSetup, ToolExecutor};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Event, ModelId, PermissionRules, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

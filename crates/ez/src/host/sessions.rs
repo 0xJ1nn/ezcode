@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::clock::new_session_id;
-use ez_core::config::Config;
 use ez_core::{EventBus, LogError, Session};
 use ez_protocol::{Event, SessionAction, Setting, UiAction, UiUpdate};
 use tokio::sync::mpsc;
@@ -352,10 +351,10 @@ impl Host {
             }
             next.apply(setting);
         }
-        let Some(path) = Config::user_path() else {
+        let Some(path) = ez_core::user_config_path() else {
             return;
         };
-        match from.start.saved.save_changes(&next, &path) {
+        match ez_core::save_config(&from.start.saved, &next, &path) {
             Ok(()) => from.start.saved = next,
             Err(error) => self.toast(window, "cannot save config", Some(error.to_string()), true),
         }

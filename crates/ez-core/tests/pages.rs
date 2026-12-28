@@ -2,10 +2,10 @@
 
 use std::sync::Mutex;
 
-use ez_core::{ApprovalGate, CallPlace, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor};
+use ez_core::{ApprovalGate, CallPlace, EventBus, Session, SessionSetup, ToolExecutor};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{ApprovalReply, ModelId, Question, ToolResult};
+use ez_protocol::{ApprovalReply, ModelId, PermissionRules, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

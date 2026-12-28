@@ -2,10 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use ez_core::Config;
 use ez_models::{Catalog, installed_models_with, is_here, local_address, wants_key_for};
-use ez_protocol::{ApiFormat, ModelEntry};
-use ez_tools::Environment;
+use ez_protocol::{ApiFormat, Config, Environment, ModelEntry};
 
 use crate::provider_key::{find_key_with, key_allowed};
 use crate::providers::Configured;
@@ -122,9 +120,8 @@ pub(crate) async fn configured_models(
 #[cfg(test)]
 mod tests {
     use super::format_for;
-    use ez_core::Config;
     use ez_models::Catalog;
-    use ez_protocol::ApiFormat;
+    use ez_protocol::{ApiFormat, Config};
 
     #[test]
     fn configured_servers_use_the_config_or_catalog_format() {

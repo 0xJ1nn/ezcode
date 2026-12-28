@@ -1,12 +1,13 @@
 //! Gates that decide without a person say so, while a person's refusal still reads as theirs.
 
 use ez_core::{
-    AllowTrustedGate, ApprovalGate, CallPlace, DenyAllGate, EventBus, PermissionRules, Session, SessionSetup,
-    ToolExecutor, TurnEnd,
+    AllowTrustedGate, ApprovalGate, CallPlace, DenyAllGate, EventBus, Session, SessionSetup, ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{ApprovalReply, Effort, Event, MemberState, ModelId, PermissionMode, Question, ToolResult};
+use ez_protocol::{
+    ApprovalReply, Effort, Event, MemberState, ModelId, PermissionMode, PermissionRules, Question, ToolResult,
+};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::CancellationToken;

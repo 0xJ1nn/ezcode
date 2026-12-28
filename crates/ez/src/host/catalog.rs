@@ -3,10 +3,8 @@
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
-use ez_core::config::Config;
 use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::UiUpdate;
-use ez_tools::Environment;
+use ez_protocol::{Config, Environment, UiUpdate};
 
 use crate::host::{Host, WindowId};
 use crate::model_servers::{configured_models, models_here, wanting_keys};

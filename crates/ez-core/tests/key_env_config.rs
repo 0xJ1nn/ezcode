@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ez_core::Config;
+use ez_protocol::Config;
 
 struct Place(PathBuf);
 
@@ -17,7 +17,7 @@ impl Place {
     fn load(&self, text: &str) -> Result<Config, String> {
         let user = self.0.join("config.jsonc");
         std::fs::write(&user, text).map_err(|error| error.to_string())?;
-        Config::load(Some(&user), &self.0.join("work"))
+        ez_core::load_config(Some(&user), &self.0.join("work"))
             .map(|loaded| loaded.config)
             .map_err(|error| error.to_string())
     }

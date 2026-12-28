@@ -6,13 +6,13 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use ez_core::{
-    AllowTrustedGate, CallPlace, CheckpointStore, Controls, EventBus, PermissionRules, Session, SessionSetup,
-    SessionStore, ToolExecutor, TurnEnd,
+    AllowTrustedGate, CallPlace, CheckpointStore, Controls, EventBus, Session, SessionSetup, SessionStore,
+    ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
 #[cfg(unix)]
-use ez_protocol::{Effort, Event};
+use ez_protocol::{Effort, Event, PermissionRules};
 use ez_protocol::{ModelId, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;

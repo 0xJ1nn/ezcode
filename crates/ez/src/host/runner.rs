@@ -5,9 +5,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
 use ez_core::{CheckpointStore, Session};
-use ez_protocol::{Event, SessionAction, UiUpdate};
+use ez_protocol::{Environment, Event, SessionAction, UiUpdate};
 use ez_skills::Skill;
-use ez_tools::Environment;
 use ez_tools::project_files::project_files;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;

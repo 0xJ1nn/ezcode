@@ -2,11 +2,11 @@
 //! and ends depends on the system and is in `command_session`.
 
 use crate::command_session::Session;
-use crate::environment::Environment;
 use crate::exit::Exit;
 use crate::shell_output;
 use crate::sites::Sites;
 use crate::terminal_text::TerminalText;
+use ez_protocol::Environment;
 use ez_sandbox::Fence;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};

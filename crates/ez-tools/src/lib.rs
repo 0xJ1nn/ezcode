@@ -6,7 +6,6 @@ mod command_run;
 mod command_session;
 pub mod diff;
 pub mod edit;
-pub mod environment;
 mod exit;
 pub mod git;
 mod html_md;
@@ -28,7 +27,6 @@ mod win_tree;
 pub mod write;
 
 pub use edit::EditTool;
-pub use environment::Environment;
 pub use git::GitTool;
 pub use read::ReadTool;
 pub use search::SearchTool;
