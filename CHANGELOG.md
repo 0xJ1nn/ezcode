@@ -18,6 +18,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. macOS and Linux. (#393)
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
 - A desktop app, `ezcode-desktop`: a native window onto your sessions, the same ones as in the terminal. Start a session in a project, follow its steps, answer its questions, and choose the mode, the model and the effort. (#378)
+- The desktop window has an Appearance sheet: five themes, seven backgrounds, three accents, spacing, corners and zoom. The window keeps your choice in `~/.local/state/ezcode/window.json`. (#397)
 
 ## 0.1.0
 

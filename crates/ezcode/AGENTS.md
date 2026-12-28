@@ -10,6 +10,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 - `tale.rs`: turns the events of a session into the parts of a conversation. `session.rs`: those parts, as plain data.
 - `sidebar.rs`, `sheet.rs`, `home.rs`, `conversation.rs`, `answer.rs`, `steps.rs`, `prompt.rs`, `menu.rs`, `effort.rs`: the parts of the window.
 - `offers.rs`: which models and levels can be chosen. `words.rs`, `times.rs`: how things are said.
+- `style.rs`: how you want the window to look, and the file that keeps it. `appearance.rs`: the sheet you choose it in. `over.rs`: what opens over the window.
 - `look.rs`: the colours and type of the design. `icons.rs`: its icons.
 - `background.rs`, `light.wgsl` and `background.wgsl`: the light behind the conversation. `effort.wgsl`: the picture of the effort. `dots.rs` and `shine.rs`: what else moves.
 - `examples/design.rs`: the design's sample session, in every theme, texture and menu.
@@ -23,7 +24,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 ## Rules
 
 - May use `ez-protocol` and `ez-client` of ours, and nothing of the engine.
-- The design is ported, not redrawn: sizes, colours, type, timing and curves are its own values. Icons are its own files.
+- The design is ported, not redrawn: sizes, colours, type, timing and curves are its own values. Corners go through `Look::corner`, since you can make them rounder. Icons are its own files.
 - A conversation is built row by row as it comes into view, so a long one costs the same as a short one.
 - Nothing moves by itself while the window is hidden, or while the system asks for less motion. A window at rest without a background asks for no frame.
 - Every control has a name and a role for screen readers.

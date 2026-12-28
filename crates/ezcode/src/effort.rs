@@ -97,8 +97,8 @@ pub fn panel(window: &Window, look: &Look) -> El {
     let picture = el()
         .w(WIDE)
         .h(HIGH)
-        .radius(8.0)
-        .clip_rounded(8.0)
+        .radius(look.corner(8.0))
+        .clip_rounded(look.corner(8.0))
         .fill(look.up)
         .shader(window.glow.shader(look));
     let said = row()
@@ -127,7 +127,7 @@ fn track(window: &Window, look: &Look) -> El {
         .key("thumb")
         .absolute(PAD, PAD)
         .size(each, 28.0)
-        .radius(6.0)
+        .radius(look.corner(6.0))
         .fill(if top { look.acc } else { look.thumb })
         .box_shadow(below(1.0, 3.0, rune::Color::BLACK.alpha(0.24)))
         .offset(each * place as f32, 0.0)
@@ -141,7 +141,7 @@ fn track(window: &Window, look: &Look) -> El {
         .focus_follows()
         .w(WIDE)
         .padding(PAD)
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .fill(look.fill)
         .child(thumb);
     choices.levels.iter().enumerate().fold(all, |all, (at, level)| {
@@ -162,7 +162,7 @@ fn track(window: &Window, look: &Look) -> El {
             .w(each)
             .h(28.0)
             .center()
-            .radius(6.0)
+            .radius(look.corner(6.0))
             .child(text(name).font(SMALL).color(ink))
             .on_press(move |window: &mut Window, tx: &mut Tx| window.set_effort(level, tx));
         all.child(if chosen { one.autofocus() } else { one })

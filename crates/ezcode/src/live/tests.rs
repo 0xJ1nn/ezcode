@@ -13,9 +13,10 @@ use ez_protocol::{
 
 use super::{Live, Way};
 use crate::app::app;
-use crate::look::Theme;
+use crate::background::Texture;
 use crate::menu::Menu;
 use crate::session::{Choices, Part, Standing};
+use crate::style::{Behind, Style};
 use crate::window::Window;
 
 /// A server that says what it is told to say, and remembers what it is asked for.
@@ -86,7 +87,11 @@ fn empty() -> Window {
         effort: Effort::Medium,
         levels: Vec::new(),
     };
-    Window::new(Theme::Silver, None, choices)
+    let style = Style {
+        behind: Behind::Nothing,
+        ..Style::default()
+    };
+    Window::new(style, Texture::Dots, choices)
 }
 
 fn saved(id: &str, folder: &str) -> SavedSession {

@@ -35,11 +35,16 @@ pub fn side(window: &Window, look: &Look) -> El {
     } else {
         "Ctrl N"
     };
-    let new = go(&(&icons::PLUS, "New session", keys), window.shown.is_none(), look)
-        .on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
+    let new = go(
+        &(&icons::PLUS, "New session", keys),
+        window.shown.is_none(),
+        window,
+        look,
+    )
+    .on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
     let places = col().px(8.0).role("navigation").label("Main").child(new);
     let places = PLACES.iter().filter(|_| window.whole).fold(places, |all, place| {
-        all.child(go(place, false, look).on_press(crate::parts::later))
+        all.child(go(place, false, window, look).on_press(crate::parts::later))
     });
     col()
         .key("side")
@@ -71,18 +76,23 @@ fn wordmark(look: &Look) -> El {
         .child(el().child(code).child(ez))
 }
 
-fn go((what, name, keys): &(&'static Icon, &'static str, &'static str), here: bool, look: &Look) -> El {
+fn go(
+    (what, name, keys): &(&'static Icon, &'static str, &'static str),
+    here: bool,
+    window: &Window,
+    look: &Look,
+) -> El {
     let words = body(*name, look.ink).grow(1.0);
     let line = row()
         .key(format!("go-{name}"))
         .role("button")
         .label(*name)
         .focusable(true)
-        .h(32.0)
+        .h(window.style.spacing.line())
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .hover_fill(look.fill)
         .child(icon(*what, ICON).color(if here { look.ink } else { look.mut_ }))
         .child(words);
@@ -111,7 +121,7 @@ fn heading(window: &Window, look: &Look) -> El {
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .hover_fill(look.fill)
         .child(body(shown, look.mut_))
         .child(icon(&icons::DOWN, 12.0).color(look.mut_))
@@ -174,8 +184,8 @@ fn session(line: &Row, window: &Window, look: &Look) -> El {
         .focusable(true)
         .w_full()
         .px(8.0)
-        .py(6.0)
-        .radius(8.0)
+        .py(window.style.spacing.session())
+        .radius(look.corner(8.0))
         .child(
             row()
                 .gap(8.0)
@@ -223,9 +233,6 @@ fn you(window: &Window, look: &Look) -> El {
         .center_y()
         .child(round)
         .child(name);
-    if !window.whole {
-        return line;
-    }
     let gear = icon_button("appearance", &icons::GEAR, "Appearance", look.mut_, look);
-    line.child(gear.on_press(crate::parts::later))
+    line.child(gear.on_press(|window: &mut Window| window.open_appearance()))
 }
