@@ -103,3 +103,39 @@ pub static FILE: Icon = Icon::svg(
     "file",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5.500a2 2 0 012-2h6l4.500 4.500v10.500a2 2 0 01-2 2H8a2 2 0 01-2-2z"/><path d="M13.500 3.800V8.500h4.700"/></svg>"#,
 );
+
+/// A command.
+pub static TERM: Icon = Icon::svg(
+    "term",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.500" y="4.500" width="17" height="15" rx="3"/><path d="M7.500 9.500l2.700 2.500-2.700 2.500M12.500 15h4"/></svg>"#,
+);
+
+/// The one that is chosen.
+pub static CHECK: Icon = Icon::svg(
+    "check",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>"#,
+);
+
+/// A project.
+pub static FOLDER: Icon = Icon::svg(
+    "folder",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.500 7.500a2 2 0 012-2h3.700l2.300 2.500h7a2 2 0 012 2v7.500a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/></svg>"#,
+);
+
+/// The web.
+pub static GLOBE: Icon = Icon::svg(
+    "globe",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.200"/><path d="M3.800 12h16.400M12 3.800c4.800 5 4.800 11.400 0 16.400M12 3.800c-4.800 5-4.800 11.400 0 16.400"/></svg>"#,
+);
+
+/// The to-do list.
+pub static LIST: Icon = Icon::svg(
+    "todo",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l1.600 1.600L8.500 5.500M4 16l1.600 1.600 2.900-3.100M12 7h8M12 16.500h8"/></svg>"#,
+);
+
+/// A tool from elsewhere.
+pub static PLUG: Icon = Icon::svg(
+    "plug",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.500V8M15 3.500V8M6.500 8h11v3.500a5.500 5.500 0 01-11 0zM12 17v3.500"/></svg>"#,
+);

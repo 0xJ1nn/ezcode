@@ -718,7 +718,10 @@ dependencies = [
 name = "ezcode"
 version = "0.1.0"
 dependencies = [
+ "ez-client",
+ "ez-protocol",
  "rune",
+ "serde_json",
 ]
 
 [[package]]

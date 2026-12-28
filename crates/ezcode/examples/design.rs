@@ -4,15 +4,19 @@
 //!   cargo run -p ezcode --example design -- --scene silver --size 1440x900 --scale 2 --snap window.png
 #![forbid(unsafe_code)]
 
-use ezcode::session::{Block, Changed, Choices, Outcome, Part, Role, Row, Run, Standing, Step};
-use ezcode::{Background, Scene, Texture, Theme, Window};
+use std::path::PathBuf;
 
-fn row(id: &str, title: &str, below: &str, ago: &str, standing: Standing) -> Row {
-    let [id, title, below, ago] = [id, title, below, ago].map(str::to_owned);
+use ez_protocol::{Effort, ModelId, PermissionMode};
+use ezcode::session::{Ask, Block, Changed, Choices, Kind, Outcome, Part, Point, Role, Row, Run, Standing, Step};
+use ezcode::{Background, Menu, Offer, Scene, Texture, Theme, Window};
+
+fn row(id: &str, title: &str, project: &str, ago: &str, standing: Standing) -> Row {
+    let [id, title, project, ago] = [id, title, project, ago].map(str::to_owned);
     Row {
         id,
         title,
-        below,
+        project,
+        waits: (standing == Standing::NeedsYou).then(|| "Wants to update a package".to_owned()),
         ago,
         standing,
     }
@@ -21,7 +25,8 @@ fn row(id: &str, title: &str, below: &str, ago: &str, standing: Standing) -> Row
 fn step(role: Role, what: &str, more: &str, took: &str, outcome: Outcome) -> Step {
     let [what, more, took] = [what, more, took].map(str::to_owned);
     Step {
-        role,
+        kind: Kind::Crew(role),
+        call: String::new(),
         what,
         more,
         took,
@@ -40,13 +45,7 @@ fn strong(words: &str) -> Run {
 fn sessions() -> Vec<Row> {
     vec![
         row("hooks", "Add billing webhooks", "checkout", "18m", Standing::Working),
-        row(
-            "cart",
-            "Fix the flaky cart test",
-            "Wants to update a package",
-            "6m",
-            Standing::NeedsYou,
-        ),
+        row("cart", "Fix the flaky cart test", "checkout", "6m", Standing::NeedsYou),
         row("toml", "Move settings to one file", "atlas", "9m", Standing::Working),
         row("orders", "Speed up the orders page", "checkout", "31m", Standing::Ready),
         row("install", "Rewrite the install page", "site", "1h", Standing::Ready),
@@ -88,12 +87,13 @@ fn steps() -> Part {
             Role::Tester,
             "Running all tests",
             "42 of 62 passed",
-            "2:28",
-            Outcome::Running,
+            "",
+            Outcome::Running(Some(NOW - 148)),
         ),
     ];
     Part::Steps {
-        head: "Working for 18 min".to_owned(),
+        took: None,
+        since: Some(NOW - 18 * 60),
         steps,
         open: true,
     }
@@ -124,24 +124,32 @@ fn talk() -> Vec<Part> {
         strong("store each event id first"),
         plain(", so a repeat is skipped, and then do the slow work from a queue."),
     ];
+    let point = |words| Point {
+        words,
+        ..Point::default()
+    };
     let points = vec![
-        vec![
+        point(vec![
             strong("Repeats are safe."),
             plain(" The same event is stored once, in "),
             Run::Code("webhook_events".to_owned()),
             plain("."),
-        ],
-        vec![
+        ]),
+        point(vec![
             strong("Answers are fast."),
             plain(" The receiver replies first and works later."),
-        ],
-        vec![strong("Retries wait."), plain(" One second, then two, then four.")],
+        ]),
+        point(vec![
+            strong("Retries wait."),
+            plain(" One second, then two, then four."),
+        ]),
     ];
     let last = "Webhooks work end to end. Three things to know while the last tests run:";
     vec![
         Part::You {
             words: "Add billing webhooks and make retries safe.".to_owned(),
             note: None,
+            id: String::new(),
         },
         Part::Answer(vec![Block::Text(first)]),
         steps(),
@@ -150,22 +158,49 @@ fn talk() -> Vec<Part> {
     ]
 }
 
+/// The models of the design, and the highest level of each.
+fn offers() -> Vec<Offer> {
+    let all = [
+        ("GLM-5.4", "Z.ai", Effort::Max),
+        ("Claude Opus 5.6", "Anthropic", Effort::Max),
+        ("GPT-5.6", "OpenAI", Effort::Max),
+        ("DeepSeek V4 Pro", "DeepSeek", Effort::Max),
+        ("Kimi K3.1 Pro", "Moonshot AI", Effort::Max),
+        ("Gemini 3.8 Flash", "Google", Effort::High),
+    ];
+    let offer = |(name, provider, most): (&str, &str, Effort)| Offer {
+        model: ModelId {
+            provider: provider.to_owned(),
+            id: name.to_owned(),
+        },
+        name: name.to_owned(),
+        provider: provider.to_owned(),
+        most: Some(most),
+        chosen: name == "GLM-5.4",
+    };
+    all.map(offer).into()
+}
+
 fn sample() -> Window {
     let choices = Choices {
-        mode: "Build".to_owned(),
-        crew: "Build & Check".to_owned(),
+        mode: PermissionMode::Build,
+        crew: Some("Build & Check".to_owned()),
         model: "GLM-5.4".to_owned(),
         provider: "Z.ai".to_owned(),
-        effort: "Max".to_owned(),
-        level: (3, 3),
+        effort: Effort::Max,
+        levels: vec![Effort::Low, Effort::High, Effort::Max],
     };
     let mut window = Window::new(Theme::Silver, Some(Texture::Pixels), choices);
     window.name = "Alex Morgan".to_owned();
     window.sessions = sessions();
     window.shown = Some("hooks".to_owned());
-    window.talk = talk();
-    window.working_for = "2:28".to_owned();
-    window.hint = "Add something, or change direction\u{2026}".to_owned();
+    window.tale.talk = talk();
+    window.tale.since = Some(NOW - 148);
+    window.seconds = NOW;
+    window.whole = true;
+    window.projects = ["checkout", "atlas", "site"].map(PathBuf::from).into();
+    window.project = Some(PathBuf::from("checkout"));
+    window.offers = offers();
     window
 }
 
@@ -192,8 +227,36 @@ const SCENES: &[Scene] = &[
     ("white", |window| window.theme = Theme::White),
     ("graphite", |window| window.theme = Theme::Graphite),
     ("black", |window| window.theme = Theme::Black),
-    ("long", |window| window.talk = (0..2000).flat_map(|_| talk()).collect()),
+    ("home", |window| window.shown = None),
+    ("ask", |window| {
+        window.shown = Some("cart".to_owned());
+        window.tale.talk = vec![Part::You {
+            words: "Fix the flaky cart test.".to_owned(),
+            note: None,
+            id: String::new(),
+        }];
+        window.tale.ask = Some(Ask {
+            number: 1,
+            title: "Update tokio to a newer version?".to_owned(),
+            detail: "Builder needs to download it from index.crates.io, a site this session has not used before."
+                .to_owned(),
+        });
+    }),
+    ("menu-mode", |window| window.menu = Some(Menu::Mode)),
+    ("menu-model", |window| window.menu = Some(Menu::Model)),
+    ("menu-effort", |window| window.menu = Some(Menu::Effort)),
+    ("menu-only", |window| window.menu = Some(Menu::Only)),
+    ("menu-project", |window| {
+        window.shown = None;
+        window.menu = Some(Menu::Project);
+    }),
+    ("long", |window| {
+        window.tale.talk = (0..2000).flat_map(|_| talk()).collect()
+    }),
 ];
+
+/// The time of the sample, in its own count of seconds.
+const NOW: i64 = 100_000;
 
 fn main() {
     ezcode::app(sample, SCENES).run();

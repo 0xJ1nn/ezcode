@@ -1,19 +1,28 @@
-//! The window: what it knows, and how the two sides lie on the desk.
+//! The window: what it knows, and what you do in it.
 
 use std::cell::Cell;
+use std::path::PathBuf;
 
-use rune::{App, AppSpec, Cx, El, FontSmoothing, TextEdit, Titlebar, Tx, row};
+use rune::{FileDialogOptions, FileDialogResult, KeyEvent, TextEdit, Tx};
+
+use ez_protocol::{ApprovalReply, Effort, PermissionMode};
 
 use crate::background::{Background, Texture};
 use crate::conversation::RISE;
-use crate::look::{FAMILIES, FONTS, Theme};
-use crate::session::{Choices, Part, Row, Standing};
-use crate::{sheet, sidebar};
+use crate::effort::Glow;
+use crate::live::Live;
+use crate::look::Theme;
+use crate::menu::Menu;
+use crate::offers::Offer;
+use crate::session::{Choices, Part, Row, Seconds, Standing};
+use crate::tale::{SENT, Tale, WAITS};
 
 /// How long a dot stays before the light goes on, in seconds.
 const TICK: f64 = 0.1;
 /// How long a picture of the shine and the bars stays, in seconds: as long as one of the background.
 const PICTURE: f64 = 0.030;
+/// How long a short message stays, in seconds.
+const TOAST: f64 = 2.2;
 
 /// Everything one window shows.
 #[derive(Debug)]
@@ -26,27 +35,43 @@ pub struct Window {
     pub name: String,
     /// Every session.
     pub sessions: Vec<Row>,
-    /// The session that shows.
+    /// The session that shows. Without one, the start of a new session does.
     pub shown: Option<String>,
     /// Its conversation.
-    pub talk: Vec<Part>,
-    /// How long it has worked on what it does.
-    pub working_for: String,
+    pub tale: Tale,
     /// What the next message is sent with.
     pub choices: Choices,
     /// What is typed and not sent.
     pub typed: TextEdit,
-    /// What the prompt box says while it is empty.
-    pub hint: String,
     /// The light behind the conversation.
     pub background: Background,
+    /// The time by which everything says how long it took.
+    pub seconds: Seconds,
+    /// Whether to draw the parts of the design that nothing stands behind yet.
+    pub whole: bool,
+    /// Where a new session works.
+    pub project: Option<PathBuf>,
+    /// The folders that sessions work in, the last used first.
+    pub projects: Vec<PathBuf>,
+    /// The models to choose from.
+    pub offers: Vec<Offer>,
+    /// The menu that is open.
+    pub menu: Option<Menu>,
+    /// The project whose sessions the list shows, when that is only one.
+    pub(crate) only: Option<String>,
+    /// A short message, whether it is bad news, and until when it stays.
+    pub(crate) toast: Option<(String, bool, f64)>,
+    /// The picture of the effort.
+    pub(crate) glow: Glow,
+    /// What is behind the window, unless it only shows a sample.
+    pub(crate) live: Option<Live>,
     /// The dots, counted in steps.
     pub(crate) tick: usize,
     now: f64,
     /// The message that was sent last and when, until it has risen.
     fresh: Option<(usize, f64)>,
     /// Whether the system asks for less motion, which only the drawing side is told.
-    still: Cell<bool>,
+    pub(crate) still: Cell<bool>,
 }
 
 impl Window {
@@ -59,12 +84,20 @@ impl Window {
             name: String::new(),
             sessions: Vec::new(),
             shown: None,
-            talk: Vec::new(),
-            working_for: String::new(),
+            tale: Tale::default(),
             choices,
             typed: TextEdit::default(),
-            hint: String::new(),
             background: Background::new(texture),
+            seconds: 0,
+            whole: false,
+            project: None,
+            projects: Vec::new(),
+            offers: Vec::new(),
+            menu: None,
+            only: None,
+            toast: None,
+            glow: Glow::default(),
+            live: None,
             tick: 0,
             now: 0.0,
             fresh: None,
@@ -79,14 +112,56 @@ impl Window {
         self.sessions.iter().find(|row| row.id == id)
     }
 
-    pub(crate) fn show(&mut self, id: &str) {
-        self.shown = Some(id.to_owned());
+    /// What the prompt box says while it is empty.
+    #[must_use]
+    pub fn hint(&self) -> &'static str {
+        match self.session().map(|row| row.standing) {
+            _ if self.shown.is_none() => "Describe what you want to build\u{2026}",
+            Some(Standing::Working) => "Add something, or change direction\u{2026}",
+            Some(Standing::NeedsYou) => "Answer above, or say what to do instead\u{2026}",
+            Some(Standing::Ready | Standing::Done) | None => "Ask for the next thing\u{2026}",
+        }
+    }
+
+    /// Shows a session. What is typed for the one before stays with it.
+    pub(crate) fn show(&mut self, id: &str, tx: &mut Tx) {
+        if self.shown.as_deref() == Some(id) {
+            return;
+        }
+        if self.live.is_some() {
+            self.turn_to(Some(id));
+        } else {
+            self.shown = Some(id.to_owned());
+        }
+        self.fresh = None;
+        tx.scroll_to_bottom("flow");
+        tx.focus("message", false);
+    }
+
+    /// Begins a new session: it starts with its first message.
+    pub fn new_session(&mut self, tx: &mut Tx) {
+        if self.shown.is_some() {
+            if self.live.is_some() {
+                self.turn_to(None);
+            } else {
+                self.shown = None;
+            }
+            self.fresh = None;
+        }
+        tx.focus("message", false);
     }
 
     pub(crate) fn open_or_close(&mut self, at: usize) {
-        if let Some(Part::Steps { open, .. }) = self.talk.get_mut(at) {
+        if let Some(Part::Steps { open, .. }) = self.tale.talk.get_mut(at) {
             *open = !*open;
         }
+    }
+
+    pub(crate) fn open_menu(&mut self, menu: Menu) {
+        if menu == Menu::Model {
+            self.look_up_models();
+        }
+        self.menu = Some(menu);
     }
 
     pub(crate) fn send(&mut self, tx: &mut Tx) {
@@ -94,21 +169,24 @@ impl Window {
         if words.is_empty() {
             return;
         }
-        let note = if self.works() {
-            "Will be read after this step"
+        let at = if self.live.is_some() {
+            if self.choices.model.is_empty() {
+                return self.open_menu(Menu::Model);
+            }
+            if self.shown.is_none() && self.project.is_none() {
+                return self.open_folder(tx);
+            }
+            self.pass_on(&words)
         } else {
-            "Sent"
+            let note = if self.works() { WAITS } else { SENT };
+            self.tale.send(words, note)
         };
-        self.fresh = Some((self.talk.len(), tx.clock()));
-        self.talk.push(Part::You {
-            words,
-            note: Some(note),
-        });
+        self.fresh = Some((at, tx.clock()));
         self.typed = TextEdit::default();
         tx.scroll_to_bottom("flow");
         tx.read_layout("sheet", |_: &mut Self, sheet, tx| {
             tx.read_layout("prompt-box", move |window: &mut Self, prompt, _| {
-                window.ring(sheet, prompt)
+                window.ring(sheet, prompt);
             });
         });
     }
@@ -123,12 +201,111 @@ impl Window {
         }
     }
 
+    pub(crate) fn answer(&mut self, number: u64, reply: ApprovalReply) {
+        self.tale.ask = None;
+        self.reply(number, reply);
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: PermissionMode) {
+        self.menu = None;
+        self.choices.mode = mode;
+        self.tell_mode(mode);
+    }
+
+    pub(crate) fn pick_model(&mut self, at: usize) {
+        self.menu = None;
+        if let Some(offer) = self.offers.get(at).cloned() {
+            self.choose_model(offer);
+        }
+    }
+
+    pub(crate) fn set_effort(&mut self, level: Effort, tx: &mut Tx) {
+        if self.choices.level() == Some(level) {
+            return;
+        }
+        self.choices.effort = level;
+        self.tell_effort(level);
+        if self.choices.at_the_top() && !self.still.get() {
+            self.glow.ring(self.choices.place(), self.choices.levels.len());
+            tx.read_layout("sheet", |_: &mut Self, sheet, tx| {
+                tx.read_layout("prompt-box", move |window: &mut Self, prompt, _| {
+                    window.ring(sheet, prompt);
+                });
+            });
+        }
+    }
+
+    pub(crate) fn pick_project(&mut self, at: usize) {
+        self.menu = None;
+        self.project = self.projects.get(at).cloned();
+    }
+
+    pub(crate) fn show_only(&mut self, name: Option<String>) {
+        self.menu = None;
+        self.only = name;
+    }
+
+    /// Asks for a folder and begins a new session in it.
+    pub fn open_folder(&mut self, tx: &mut Tx) {
+        self.menu = None;
+        let options = FileDialogOptions {
+            title: "Open a folder".to_owned(),
+            directory: self.project.clone(),
+            ..FileDialogOptions::default()
+        };
+        tx.open_folder(options, |window: &mut Self, folder: FileDialogResult, tx| {
+            let Ok(Some(folder)) = folder else { return };
+            window.projects.retain(|known| *known != folder);
+            window.projects.insert(0, folder.clone());
+            window.project = Some(folder);
+            window.new_session(tx);
+        });
+    }
+
+    /// Asks for files and names them in the message, as the session reads them.
+    pub(crate) fn attach(&mut self, tx: &mut Tx) {
+        let options = FileDialogOptions {
+            title: "Attach files".to_owned(),
+            directory: self.project.clone(),
+            ..FileDialogOptions::default()
+        };
+        tx.open_files(options, |window: &mut Self, files, tx| {
+            for file in files.ok().flatten().unwrap_or_default() {
+                window.typed.insert(&format!("@{} ", file.display()));
+            }
+            tx.focus("message", false);
+        });
+    }
+
+    /// Keys that work wherever you are.
+    pub(crate) fn key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
+        if key.is_command('n') {
+            self.new_session(tx);
+        } else if key.is_command('o') {
+            self.open_folder(tx);
+        } else if key.is_command('b') {
+            self.side = !self.side;
+        } else {
+            return self.stop_on(key);
+        }
+        true
+    }
+
+    /// Stops the work when the key is Escape. True when it did.
+    pub(crate) fn stop_on(&self, key: &KeyEvent) -> bool {
+        let stops = key.key == rune::Key::Escape && self.menu.is_none() && self.works();
+        if stops {
+            self.stop();
+        }
+        stops
+    }
+
     /// Whether the part at this place was sent just now.
     pub(crate) fn is_fresh(&self, at: usize) -> bool {
         self.fresh.is_some_and(|(fresh, _)| fresh == at)
     }
 
-    fn works(&self) -> bool {
+    pub(crate) fn works(&self) -> bool {
         self.session().is_some_and(|row| row.standing == Standing::Working)
     }
 
@@ -137,16 +314,42 @@ impl Window {
         (!self.still.get()).then_some(self.now)
     }
 
-    /// Moves what moves by itself. True when the window has to be drawn again.
+    /// Says something short that goes away by itself.
+    pub(crate) fn say(&mut self, words: String, bad: bool, tx: &mut Tx) {
+        let until = tx.clock() + TOAST;
+        self.toast = Some((words, bad, until));
+        tx.wake_at(until);
+    }
+
+    /// Takes in what happened, and moves what moves by itself. True when the window has to be drawn again.
     pub fn step(&mut self, now: f64, tx: &mut Tx) -> bool {
-        if self.still.get() || !tx.window_visible() {
+        let heard = self.hear(tx);
+        let counted = self.count_time(tx);
+        let gone = self.toast.take_if(|(_, _, until)| now >= *until).is_some();
+        if let Some((_, _, until)) = &self.toast {
+            tx.wake_at(*until);
+        }
+        self.move_on(now, tx) || heard || counted || gone
+    }
+
+    fn move_on(&mut self, now: f64, tx: &mut Tx) -> bool {
+        let lift = self.lift();
+        if self.still.get() {
+            self.glow.rest(lift);
+            return false;
+        }
+        if !tx.window_visible() {
             return false;
         }
         if self.fresh.is_some_and(|(_, since)| now - since > f64::from(RISE)) {
             self.fresh = None;
         }
         let works = self.works();
-        self.background.step(now, if works { 1.0 } else { 0.0 }, tx);
+        let busy = works || self.shown.is_none();
+        self.background.step(now, if busy { 0.2 + 0.8 * lift } else { 0.0 }, tx);
+        if self.menu == Some(Menu::Effort) {
+            self.glow.step(now, lift, tx);
+        }
         let every = if works || self.choices.at_the_top() {
             PICTURE
         } else if self.sessions.iter().any(|row| row.standing == Standing::Working) {
@@ -162,36 +365,16 @@ impl Window {
         tx.wake_at(self.now + every);
         due
     }
-}
 
-/// A named change to the first state, for a picture without a window.
-pub type Scene = (&'static str, fn(&mut Window));
-
-/// The app with its first state. It draws its own title bar, so the sheets reach the top of the window.
-pub fn app(first: fn() -> Window, scenes: &'static [Scene]) -> App<Window> {
-    let mut spec = AppSpec::new("ezCODE", (1440.0, 900.0), first, view);
-    spec.scenes = scenes;
-    spec.fonts = FONTS;
-    spec.families = FAMILIES;
-    spec.poll = Some(Window::step);
-    let app = App::new(spec).titlebar(Titlebar::new(64.0).traffic_lights(24.0, 26.0));
-    // The type of the design is drawn without the weight macOS adds to it.
-    if cfg!(target_os = "macos") {
-        app.font_smoothing(FontSmoothing::Off)
-    } else {
-        app
+    /// How much light the effort gives, from nothing to one.
+    fn lift(&self) -> f32 {
+        let count = self.choices.levels.len();
+        if count < 2 {
+            0.4
+        } else if self.choices.at_the_top() {
+            1.0
+        } else {
+            0.12 + 0.6 * self.choices.place() as f32 / (count - 1) as f32
+        }
     }
-}
-
-/// Draws the window.
-fn view(window: &Window, cx: &mut Cx<Window>) -> El {
-    window.still.set(cx.is_reduced_motion());
-    let look = window.theme.look();
-    let desk = row().w_full().h_full().padding(8.0).gap(8.0).fill(look.side);
-    let desk = if window.side {
-        desk.child(sidebar::side(window, &look))
-    } else {
-        desk
-    };
-    desk.child(sheet::sheet(window, cx, &look))
 }

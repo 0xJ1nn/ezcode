@@ -1,42 +1,70 @@
 //! The prompt box: the settings first, then the text. A flat sheet that floats over the light.
 
-use rune::{El, Icon, col, el, icon, row, text, text_input};
+use rune::{El, HasPopup, Icon, col, el, icon, row, text, text_input};
 
 use crate::conversation::COLUMN;
-use crate::icons;
 use crate::look::{BODY, Look, MEDIUM, TYPED, blend};
+use crate::menu::Menu;
 use crate::parts::{ICON, icon_button, later};
-use crate::session::Choices;
 use crate::shine::{Shine, hop};
 use crate::window::Window;
+use crate::{icons, words};
 
-/// The prompt box and the space around it.
+/// The prompt box and the space around it, under a conversation.
 pub fn dock(window: &Window, look: &Look) -> El {
+    col()
+        .w_full()
+        .pt(12.0)
+        .px(24.0)
+        .pb(24.0)
+        .items_center()
+        .child(composer(window, look))
+}
+
+/// The prompt box.
+pub fn composer(window: &Window, look: &Look) -> El {
     let on = blend(look.up, look.ink, 0.78);
     let faint = look.ink.alpha(0.09);
     let choices = &window.choices;
-    let settings = row()
-        .w_full()
-        .gap(4.0)
-        .center_y()
-        .pb(8.0)
-        .child(
-            chip("mode", &format!("What it may do: {}", choices.mode), look)
-                .child(sign(&icons::SHIELD, on))
-                .child(word(&choices.mode, on))
-                .child(down(on)),
-        )
-        .child(
-            chip("crew", &format!("Who works on it: {}", choices.crew), look)
+    let settings = row().w_full().gap(4.0).center_y().pb(8.0);
+    let settings = if window.shown.is_none() {
+        let name = window
+            .project
+            .as_deref()
+            .map_or_else(|| "Choose a folder".to_owned(), words::folder);
+        settings.child(setting(Menu::Project, &icons::FOLDER, "Project", &name, window, look))
+    } else {
+        settings
+    };
+    let mode = words::mode(choices.mode).0;
+    let settings = settings.child(setting(
+        Menu::Mode,
+        &icons::SHIELD,
+        "What it may do",
+        mode,
+        window,
+        look,
+    ));
+    let settings = match &choices.crew {
+        Some(crew) => settings.child(
+            chip("crew", &format!("Who works on it: {crew}"), false, look)
                 .child(sign(&icons::CREW, on))
-                .child(word(&choices.crew, on))
-                .child(down(on)),
-        )
-        .child(el().grow(1.0))
-        .child(model(choices, on, look))
-        .child(effort(choices, window.moment(), on, look));
-    let add = icon_button("attach", &icons::PLUS, "Attach files", on, look).on_press(later);
-    let speak = icon_button("speak", &icons::MIC, "Speak", on, look).on_press(later);
+                .child(word(crew, on))
+                .child(down(on))
+                .on_press(later),
+        ),
+        None => settings,
+    };
+    let settings = settings.child(el().grow(1.0));
+    let shade = |menu| if window.menu == Some(menu) { look.ink } else { on };
+    let settings = settings.child(model(window, shade(Menu::Model), look));
+    let settings = if choices.levels.is_empty() {
+        settings
+    } else {
+        settings.child(effort(window, shade(Menu::Effort), look))
+    };
+    let add = icon_button("attach", &icons::PLUS, "Attach files", on, look)
+        .on_press(|window: &mut Window, tx: &mut rune::Tx| window.attach(tx));
     let line = row()
         .w_full()
         .pt(11.0)
@@ -44,10 +72,14 @@ pub fn dock(window: &Window, look: &Look) -> El {
         .gap(8.0)
         .center_y()
         .child(add)
-        .child(field(window, on, look))
-        .child(speak);
+        .child(field(window, on, look));
+    let line = if window.whole {
+        line.child(icon_button("speak", &icons::MIC, "Speak", on, look).on_press(later))
+    } else {
+        line
+    };
     let [near, far] = look.floats();
-    let sheet = col()
+    col()
         .key("prompt-box")
         .w_full()
         .max_w(COLUMN)
@@ -62,8 +94,7 @@ pub fn dock(window: &Window, look: &Look) -> El {
         .shadow_outside()
         .child(settings)
         .child(el().w_full().h(1.0).fill(faint))
-        .child(line.child(send(window, look)));
-    col().w_full().pt(12.0).px(24.0).pb(24.0).items_center().child(sheet)
+        .child(line.child(send(window, look)))
 }
 
 fn field(window: &Window, on: rune::Color, look: &Look) -> El {
@@ -72,11 +103,13 @@ fn field(window: &Window, on: rune::Color, look: &Look) -> El {
         .label("Message")
         .color(look.ink)
         .caret(look.acc, look.acc.alpha(0.32))
-        .placeholder(window.hint.clone(), on)
+        .placeholder(window.hint(), on)
         .grow(1.0)
         .min_w(0.0)
         .max_h(180.0)
         .on_edit(|window: &mut Window| &mut window.typed)
+        // The field keeps Escape for itself, and here it stops the work.
+        .on_key_preview(|window: &mut Window, key, _: &mut rune::Tx| window.stop_on(key))
         .on_submit(|window: &mut Window, tx| window.send(tx))
 }
 
@@ -101,19 +134,43 @@ fn send(window: &Window, look: &Look) -> El {
         .on_press(|window: &mut Window, tx: &mut rune::Tx| window.send(tx))
 }
 
-fn chip(key: &'static str, name: &str, look: &Look) -> El {
-    row()
+fn chip(key: &'static str, name: &str, open: bool, look: &Look) -> El {
+    let faint = look.ink.alpha(0.09);
+    let all = row()
         .key(key)
         .role("button")
         .label(name.to_owned())
+        .expanded(open)
         .focusable(true)
+        .hover_group()
         .h(28.0)
         .px(8.0)
         .gap(4.0)
         .center_y()
         .radius(8.0)
-        .hover_fill(look.ink.alpha(0.09))
-        .on_press(later)
+        .hover_fill(faint);
+    if open { all.fill(faint) } else { all }
+}
+
+/// A chip that opens a menu.
+fn opens(menu: Menu, name: &str, window: &Window, look: &Look) -> El {
+    let kind = if menu == Menu::Effort {
+        HasPopup::Dialog
+    } else {
+        HasPopup::Menu
+    };
+    chip(menu.opener(), name, window.menu == Some(menu), look)
+        .has_popup(kind)
+        .on_press(move |window: &mut Window| window.open_menu(menu))
+}
+
+fn setting(menu: Menu, what: &'static Icon, name: &str, chosen: &str, window: &Window, look: &Look) -> El {
+    let open = window.menu == Some(menu);
+    let on = if open { look.ink } else { blend(look.up, look.ink, 0.78) };
+    opens(menu, &format!("{name}: {chosen}"), window, look)
+        .child(sign(what, on).group_color(look.ink))
+        .child(word(chosen, on).group_color(look.ink))
+        .child(down(on).group_color(look.ink))
 }
 
 fn sign(what: &'static Icon, ink: rune::Color) -> El {
@@ -128,47 +185,47 @@ fn word(words: &str, ink: rune::Color) -> El {
     text(words.to_owned()).font(BODY).color(ink)
 }
 
-fn model(choices: &Choices, on: rune::Color, look: &Look) -> El {
+fn model(window: &Window, on: rune::Color, look: &Look) -> El {
+    let choices = &window.choices;
+    if choices.model.is_empty() {
+        return opens(Menu::Model, "Model: none yet", window, look)
+            .child(word("Choose a model", look.ink))
+            .child(down(on));
+    }
     let both = format!("{} {}", choices.model, choices.provider);
     let name = rune::Span::new(0, choices.model.len()).weight(500.0).color(look.ink);
     let both = rune::rich(both, vec![name]).font(BODY).color(on).truncate();
-    chip(
-        "model",
-        &format!("Model: {}, {}", choices.model, choices.provider),
-        look,
-    )
-    .shrink()
-    .child(both)
-    .child(down(on))
+    let name = format!("Model: {}, {}", choices.model, choices.provider);
+    opens(Menu::Model, &name, window, look)
+        .shrink()
+        .min_w(0.0)
+        .child(both)
+        .child(down(on))
 }
 
 /// One bar for each level the model has. On its highest they take the accent and dance, and the name shines.
-fn effort(choices: &Choices, now: Option<f64>, on: rune::Color, look: &Look) -> El {
-    let (level, levels) = choices.level;
+fn effort(window: &Window, on: rune::Color, look: &Look) -> El {
+    let choices = &window.choices;
+    let (place, levels) = (choices.place(), choices.levels.len());
     let top = choices.at_the_top();
     let lit = if top { look.acc } else { look.ink };
-    let now = now.filter(|_| top);
-    let bars = (1..=levels).fold(row().h(12.0).gap(2.0).items_end(), |all, one| {
-        let high = 12.0 * f32::from(one) / f32::from(levels);
-        let high = now.map_or(high, |now| high * hop(one - 1, now));
+    let now = window.moment().filter(|_| top);
+    let bars = (0..levels).fold(row().h(12.0).gap(2.0).items_end(), |all, one| {
+        let high = 12.0 * (one + 1) as f32 / levels as f32;
+        let high = now.map_or(high, |now| high * hop(one, now));
         all.child(
             el().size(3.0, high)
                 .radius(2.0)
-                .fill(if one <= level { lit } else { look.off }),
+                .fill(if one <= place { lit } else { look.off }),
         )
     });
-    let shine = Shine {
-        ink: look.ink,
-        light: look.acc,
-        half: 0.16,
-        every: 3.0,
-    };
-    let name = now.map_or_else(
-        || text(choices.effort.clone()).font(MEDIUM).color(look.ink),
-        |now| shine.over(&choices.effort, MEDIUM, now),
+    let name = choices.level().map_or("", |level| words::effort(level).0);
+    let shown = now.map_or_else(
+        || text(name).font(MEDIUM).color(look.ink),
+        |now| Shine::top(look).over(name, MEDIUM, now),
     );
-    chip("effort", &format!("Effort: {}", choices.effort), look)
+    opens(Menu::Effort, &format!("Effort: {name}"), window, look)
         .child(bars)
-        .child(name)
+        .child(shown)
         .child(down(on))
 }

@@ -116,7 +116,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let store = session_store(request.no_session)?;
     let id = request
         .resume
-        .map_or_else(ez_core::clock::new_session_id, |resume| resume.id.clone());
+        .map_or_else(ez_protocol::new_session_id, |resume| resume.id.clone());
     let setup = if request.no_agents_md {
         session_setup_with(id, request.cwd, request.cfg, bus, store, Instructions::Exclude)
     } else {
