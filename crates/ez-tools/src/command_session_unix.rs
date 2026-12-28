@@ -156,7 +156,7 @@ fn clean_builder(program: impl AsRef<OsStr>, env: &Environment) -> CommandBuilde
 }
 
 /// The shell a command runs in: `SHELL` when it is one we know, `/bin/sh` otherwise.
-fn shell_path(env: &Environment) -> String {
+pub(crate) fn shell_path(env: &Environment) -> String {
     let shell = env.get("SHELL").unwrap_or_default();
     let name = Path::new(shell)
         .file_name()

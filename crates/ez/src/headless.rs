@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 use crate::output;
 use ez_server::find_key_with;
 use ez_server::models_here;
-use ez_server::{BuiltinTools, McpServers};
+use ez_server::{BuiltinTools, McpServers, SessionHooks};
 use ez_server::{Configured, Connected, connect};
 use ez_server::{Instructions, session_setup, session_setup_with, skills_for};
 
@@ -165,6 +165,9 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     for line in lines {
         output::error_line(&format!("ez: {}", ez_core::visible_text(&line)));
     }
+    let hooks = SessionHooks::new(request.cfg, request.cwd, env.clone());
+    let tell = |line: String| output::error_line(&format!("ez: {}", ez_core::visible_text(&line)));
+    session.set_hooks(hooks.ready(tell).await);
     let tools = BuiltinTools::new(skills_for(request.cwd), env).with_outside(mcp.tools());
     let end = if request.allow_trusted {
         session

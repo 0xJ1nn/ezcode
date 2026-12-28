@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
+use crate::hooks::Hooks;
 use crate::mcp::{Guests, McpServer};
 use crate::provider_config::ProviderConfig;
 use crate::settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
@@ -72,6 +73,8 @@ pub struct Config {
     pub mcp: BTreeMap<String, McpServer>,
     /// Limits applied to guest MCP servers.
     pub guests: Guests,
+    /// Your own commands that run at fixed moments of a session.
+    pub hooks: Hooks,
 }
 
 impl Default for Config {
@@ -94,6 +97,7 @@ impl Default for Config {
             styles: StyleChoices::default(),
             mcp: BTreeMap::new(),
             guests: Guests::default(),
+            hooks: Hooks::default(),
         }
     }
 }

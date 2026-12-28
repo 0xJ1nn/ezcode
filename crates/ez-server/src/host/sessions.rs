@@ -8,6 +8,7 @@ use ez_core::{EventBus, LogError, Session};
 use ez_protocol::{Event, SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
+use crate::hooks::SessionHooks;
 use crate::host::live::Live;
 use crate::host::opening::load;
 use crate::host::runner::Runner;
@@ -216,6 +217,7 @@ impl Host {
             Arc::clone(&self.catalog),
             Arc::clone(&live),
             McpServers::new(&cfg, folder, start.env.clone()),
+            SessionHooks::new(&cfg, folder, start.env.clone()),
             start.env.clone(),
         );
         let (sender, actions) = mpsc::unbounded_channel();
