@@ -87,6 +87,9 @@ pub enum UiUpdate {
     Settings(Box<Config>),
     /// The models and providers there are.
     Models(ModelList),
+    /// The providers that can be used, for a window that does not look for keys itself: those with a key, those
+    /// with a server that answers, and the one in the settings.
+    Usable(Vec<String>),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.
