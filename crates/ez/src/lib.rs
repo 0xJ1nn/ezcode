@@ -15,6 +15,7 @@ mod mcp;
 mod output;
 mod program;
 mod server;
+mod skills;
 mod update;
 mod usage_cmd;
 
@@ -153,6 +154,10 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
         }
         CliAction::Hooks(wanted) => {
             hooks::hooks(&current_folder()?, wanted, args.yes)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Skills(wanted) => {
+            skills::skills(&current_folder()?, wanted, args.yes)?;
             Ok(Outcome::Done)
         }
         CliAction::Server(wanted) => {

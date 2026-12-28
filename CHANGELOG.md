@@ -14,6 +14,7 @@ version and date, and its text becomes the GitHub release notes.
 - Choose who answers web searches with `web_search` in your config: Exa as before, Parallel, or your own SearXNG server. The answer names the service. (#386)
 - A Markdown file in `.ez/commands` of a project, or in `commands` beside your config, is a command of your own: `review.md` is `/review`. (#387)
 - `ez -p "/name"` opens the skill or command of that name, as the prompt of the app does. (#387)
+- `ez skills add owner/repo` installs skills from a git repository, after showing their files and the commit. `ez skills update` shows the difference and asks, `ez skills remove` deletes one, and `ez skills` lists all. (#389)
 
 ## 0.1.0
 

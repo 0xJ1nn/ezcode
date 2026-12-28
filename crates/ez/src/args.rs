@@ -41,6 +41,21 @@ pub enum CliAction {
     Mcp(McpAction),
     /// See to the hooks of this folder.
     Hooks(HooksAction),
+    /// See to the skills of the user.
+    Skills(SkillsAction),
+}
+
+/// What to do about skills.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkillsAction {
+    /// Print them all.
+    List,
+    /// Install some of a repository: its address, then their names.
+    Add(Vec<String>),
+    /// Bring those named up to date, or all when none is named.
+    Update(Vec<String>),
+    /// Delete those named.
+    Remove(Vec<String>),
 }
 
 /// What to do about hooks.

@@ -55,6 +55,16 @@ fn parses_flags_and_subcommands_in_any_order() {
         Ok(CliAction::Hooks(HooksAction::Allow))
     );
     assert!(action(&["hooks", "allow", "forget"]).is_err());
+    assert_eq!(action(&["skills"]), Ok(CliAction::Skills(SkillsAction::List)));
+    let add = SkillsAction::Add(vec!["a/b#v1".to_owned(), "update".to_owned()]);
+    assert_eq!(
+        action(&["skills", "add", "a/b#v1", "update", "-y"]),
+        Ok(CliAction::Skills(add))
+    );
+    assert_eq!(
+        action(&["skills", "update"]),
+        Ok(CliAction::Skills(SkillsAction::Update(Vec::new())))
+    );
     let raw = [
         "--json",
         "--model=x/y",
@@ -180,6 +190,9 @@ fn rejects_bad_arguments() {
         (&["--no-session", "doctor"], "only valid with -p"),
         (&["--dry-run", "doctor"], "only valid with import"),
         (&["server", "stop", "run"], "takes one of"),
+        (&["skills", "add"], "name a repository"),
+        (&["skills", "remove"], "name the skill"),
+        (&["skills", "find"], "takes `add <address>"),
         (&["mcp", "forget"], "name the MCP server"),
         (&["mcp", "start"], "takes `allow <name>`"),
         (&["mcp", "allow", "a", "b"], "one MCP server at a time"),
