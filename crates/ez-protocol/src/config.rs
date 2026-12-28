@@ -11,6 +11,7 @@ use crate::mcp::{Guests, McpServer};
 use crate::provider_config::ProviderConfig;
 use crate::settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
 use crate::styles::StyleChoices;
+use crate::web_search::WebSearch;
 
 /// Permission rule lists configured by the user or project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -75,6 +76,8 @@ pub struct Config {
     pub guests: Guests,
     /// Your own commands that run at fixed moments of a session.
     pub hooks: Hooks,
+    /// Who answers web searches: `exa`, `parallel`, or your own SearXNG server by its address.
+    pub web_search: WebSearch,
 }
 
 impl Default for Config {
@@ -98,6 +101,7 @@ impl Default for Config {
             mcp: BTreeMap::new(),
             guests: Guests::default(),
             hooks: Hooks::default(),
+            web_search: WebSearch::default(),
         }
     }
 }

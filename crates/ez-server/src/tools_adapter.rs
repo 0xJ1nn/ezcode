@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_built_in, is_closed};
 use ez_models::ToolSpec;
-use ez_protocol::{Environment, ToolResult};
+use ez_protocol::{Environment, ToolResult, WebSearch};
 use ez_sandbox::{Fence, temporary_folders};
 use ez_skills::{Skill, SkillTool};
 use ez_tools::ShellTool;
@@ -37,6 +37,12 @@ impl BuiltinTools {
             all_skills: skills,
             outside: OutsideTools::default(),
         }
+    }
+
+    /// Searches the web with this service.
+    pub fn with_search(mut self, search: WebSearch) -> Self {
+        self.web = WebTool::new(search, &self.env);
+        self
     }
 
     /// Adds what others bring.
