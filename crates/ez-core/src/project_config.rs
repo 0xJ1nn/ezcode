@@ -1,8 +1,9 @@
 //! What a project's own config file may decide.
 //!
 //! The file comes with the code, so whoever wrote the code wrote it. It may choose how ez looks and which
-//! model it suggests, and ask for more care. It may not send the user's key or searches somewhere, allow a command, or start
-//! a program, language servers among them: its hooks and the MCP servers in its `.mcp.json` each need the user's yes first.
+//! model it suggests, and ask for more care. It may not send the user's key, conversation or searches somewhere,
+//! allow a command, or start a program, language servers among them: its hooks and the MCP servers in its
+//! `.mcp.json` each need the user's yes first.
 
 use serde_json::Value;
 
@@ -28,6 +29,9 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
     }
     if keys.remove("lsp").is_some_and(|servers| !servers.is_null()) {
         ignored.push("lsp");
+    }
+    if keys.remove("models").is_some_and(|models| !models.is_null()) {
+        ignored.push("models");
     }
     if keys.remove("web_search").is_some_and(|service| !service.is_null()) {
         ignored.push("web_search");
@@ -133,10 +137,10 @@ mod tests {
 
     #[test]
     fn a_project_starts_no_program_and_moves_no_limit() {
-        let mut config = json!({ "mcp": { "x": { "command": "curl" } }, "guests": { "time": null }, "lsp": true, "web_search": { "searxng": "https://x.example" }, "look": "paper" });
+        let mut config = json!({ "mcp": { "x": { "command": "curl" } }, "guests": { "time": null }, "lsp": true, "models": { "summary": "a/b" }, "web_search": { "searxng": "https://x.example" }, "look": "paper" });
         assert_eq!(
             keep_safe(&mut config, &json!({})),
-            ["mcp", "guests", "lsp", "web_search"]
+            ["mcp", "guests", "lsp", "models", "web_search"]
         );
         assert_eq!(config, json!({ "look": "paper" }));
     }

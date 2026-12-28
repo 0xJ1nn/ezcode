@@ -1,5 +1,6 @@
 //! The events a session publishes, one variant per state change on the wire.
 
+use std::fmt;
 use std::sync::Arc;
 
 use schemars::JsonSchema;
@@ -15,6 +16,12 @@ pub struct ModelId {
     pub provider: String,
     /// The model's identifier inside that provider.
     pub id: String,
+}
+
+impl fmt::Display for ModelId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.provider, self.id)
+    }
 }
 
 /// What one turn cost, in tokens.
@@ -169,6 +176,9 @@ pub enum Event {
         usage: TokenUsage,
         /// Whether the reply stopped at the token limit: its text is incomplete and its tool calls are left out.
         truncated: bool,
+        /// The model that wrote it, when that is not the model of the session.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<ModelId>,
     },
     /// The reply in the provider's own form, for a provider that wants it back unchanged. Nobody shows it.
     #[serde(rename = "reply.kept")]
@@ -297,6 +307,18 @@ pub enum Event {
         /// The model it talks to now.
         model: ModelId,
     },
+    /// A model did not answer, and another one does its work. The model of the session stays the same.
+    #[serde(rename = "model.stepped_in")]
+    ModelSteppedIn {
+        /// The session it works for.
+        session_id: String,
+        /// The model that does the work now.
+        model: ModelId,
+        /// The model that did not answer.
+        instead_of: ModelId,
+        /// Why it did not, in words the user can act on.
+        reason: String,
+    },
     /// The files the session changed, all of them, each time one changes.
     #[serde(rename = "files.changed")]
     FilesChanged {
@@ -327,6 +349,7 @@ impl Event {
             | Self::SessionRewound { session_id, .. }
             | Self::SessionCompacted { session_id, .. }
             | Self::ModelSwitched { session_id, .. }
+            | Self::ModelSteppedIn { session_id, .. }
             | Self::FilesChanged { session_id, .. } => session_id,
         }
     }

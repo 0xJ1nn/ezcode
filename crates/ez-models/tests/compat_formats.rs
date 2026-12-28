@@ -71,6 +71,7 @@ fn done(usage: (u64, u64), truncated: bool) -> Event {
             cache_write_tokens: 0,
         },
         truncated,
+        model: None,
     }
 }
 

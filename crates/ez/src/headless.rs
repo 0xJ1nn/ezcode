@@ -3,20 +3,20 @@
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, LogError, Session, SessionStore, TurnEnd, visible_text};
 use ez_models::{Catalog, Provider, default_catalog_cache_path, local_address};
-use ez_protocol::{Config, Effort, Environment, Event, ModelId, Thinking, ToolResult};
+use ez_protocol::{Config, Effort, Environment, Event, ModelId, ModelName, Thinking};
 use tokio_util::sync::CancellationToken;
 
 use crate::output;
 use ez_server::find_key_with;
 use ez_server::models_here;
+use ez_server::{AnyModel, Configured, Connected, connect};
 use ez_server::{BuiltinTools, McpServers, SessionHooks};
-use ez_server::{Configured, Connected, connect};
 use ez_server::{Instructions, language_servers, run_prompt, session_setup, session_setup_with, skills_for};
 
 /// What a headless turn writes to stdout.
@@ -67,8 +67,10 @@ const CATALOG_WAIT: Duration = Duration::from_secs(5);
 /// A script needs the limits of one model, which seldom change, so it does not wait for upstream every time.
 const CATALOG_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
+mod printer;
 mod signals;
 
+use printer::spawn_printer;
 use signals::start_watcher;
 pub(crate) use signals::{Interrupted, interrupted_code};
 
@@ -129,8 +131,8 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let model = request.model_override.clone().unwrap_or_else(|| session.model.clone());
     let env = Environment::current();
     let configured = Configured::new(request.cfg);
-    let provider = match connect_model(request.cfg, &model, &configured, &env, &cancel).await {
-        Some(Ok(provider)) => provider,
+    let (provider, catalog) = match connect_model(request.cfg, &model, &configured, &env, &cancel).await {
+        Some(Ok(connected)) => connected,
         Some(Err(error)) => return Err(error),
         None => return Err(stopped(&signal)),
     };
@@ -166,6 +168,12 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let hooks = SessionHooks::new(request.cfg, request.cwd, env.clone());
     session.set_hooks(hooks.ready(tell).await);
     session.set_code_checks(language_servers(request.cfg, &session, env.clone(), tell));
+    let others = AnyModel {
+        configured: Arc::new(Mutex::new(configured)),
+        catalog: Arc::new(RwLock::new(catalog)),
+        env: env.clone(),
+    };
+    session.set_routes(request.cfg.models.clone(), Arc::new(others));
     let tools = BuiltinTools::new(skills_for(request.cwd), env)
         .with_search(request.cfg.web_search.clone())
         .with_outside(mcp.tools());
@@ -220,7 +228,7 @@ async fn connect_model(
     configured: &Configured,
     env: &Environment,
     cancel: &CancellationToken,
-) -> Option<Result<Connected>> {
+) -> Option<Result<(Connected, Catalog)>> {
     // The key can wait for the user to open the keychain.
     let found = async {
         let catalog = catalog_for(cfg, model).await;
@@ -234,7 +242,8 @@ async fn connect_model(
     tokio::select! {
         found = found => {
             let (catalog, key) = found;
-            Some(connect(model, configured, &catalog, env, key).map_err(anyhow::Error::from))
+            let connected = connect(model, configured, &catalog, env, key).map_err(anyhow::Error::from);
+            Some(connected.map(|provider| (provider, catalog)))
         }
         () = cancel.cancelled() => None,
     }
@@ -292,7 +301,14 @@ async fn catalog_for(cfg: &Config, model: &ModelId) -> Catalog {
     let cache = default_catalog_cache_path();
     let mut catalog = Catalog::load(cache.as_deref(), None);
     let _ = tokio::time::timeout(CATALOG_WAIT, catalog.refresh(cache.as_deref(), CATALOG_KEEP)).await;
-    if local_address(&model.provider).is_some() {
+    let named = cfg
+        .models
+        .summary
+        .iter()
+        .chain(&cfg.models.check)
+        .chain(&cfg.models.fallback);
+    let mut used = named.map(|ModelName(model)| model).chain([model]);
+    if used.any(|model| local_address(&model.provider).is_some()) {
         catalog.set_local(models_here(cfg, &catalog).await, cache.as_deref());
     }
     catalog
@@ -303,83 +319,9 @@ fn stopped(seen: &Mutex<Option<Interrupted>>) -> anyhow::Error {
     signal.map_or_else(|| anyhow!("stopped"), anyhow::Error::from)
 }
 
-fn spawn_printer(
-    bus: &EventBus,
-    output: Output,
-    cancel: CancellationToken,
-    broken: Arc<AtomicBool>,
-    fatal: Arc<Mutex<Option<String>>>,
-) -> tokio::task::JoinHandle<()> {
-    let mut events = bus.subscribe();
-    tokio::spawn(async move {
-        while let Some(event) = events.recv().await {
-            match output {
-                Output::Events => {
-                    let line = match serde_json::to_string(&event) {
-                        Ok(line) => line,
-                        Err(error) => {
-                            *fatal.lock().unwrap_or_else(PoisonError::into_inner) =
-                                Some(format!("cannot encode a JSON event: {error}"));
-                            cancel.cancel();
-                            break;
-                        }
-                    };
-                    if let Err(error) = output::line(&line) {
-                        if error.kind() == std::io::ErrorKind::BrokenPipe {
-                            broken.store(true, Ordering::SeqCst);
-                        } else {
-                            *fatal.lock().unwrap_or_else(PoisonError::into_inner) =
-                                Some(format!("cannot write a JSON event: {error}"));
-                        }
-                        cancel.cancel();
-                        break;
-                    }
-                }
-                Output::Text => {
-                    if let Some(line) = tool_error(&event) {
-                        output::error_line(&line);
-                    }
-                }
-            }
-        }
-    })
-}
-
-fn tool_error(event: &Event) -> Option<String> {
-    if let Event::ToolResultEvent {
-        result: ToolResult::Error { message },
-        ..
-    } = event
-    {
-        Some(format!("ez: {}", visible_text(message)))
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tool_errors_are_escaped_for_stderr() {
-        let event = Event::ToolResultEvent {
-            session_id: "s-1".to_owned(),
-            call_id: "c-1".to_owned(),
-            result: ToolResult::Error {
-                message: "denied\u{1b}[2J".to_owned(),
-            },
-        };
-        assert_eq!(tool_error(&event).as_deref(), Some("ez: denied\\u{1b}[2J"));
-        let event = Event::ToolResultEvent {
-            session_id: "s-1".to_owned(),
-            call_id: "c-1".to_owned(),
-            result: ToolResult::Ok {
-                output: serde_json::json!({"ok": true}),
-            },
-        };
-        assert_eq!(tool_error(&event), None);
-    }
 
     #[test]
     fn signal_codes_match_the_shell() {

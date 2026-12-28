@@ -101,6 +101,7 @@ fn said(events: &[Event]) -> Vec<Message> {
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::ModelSwitched { .. }
+            | Event::ModelSteppedIn { .. }
             | Event::FilesChanged { .. } => {}
         }
     }
@@ -255,6 +256,7 @@ mod tests {
                 cache_write_tokens: 0,
             },
             truncated: false,
+            model: None,
         }
     }
 

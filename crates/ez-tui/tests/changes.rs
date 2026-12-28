@@ -217,6 +217,7 @@ fn the_last_turn_can_be_copied_retried_and_forked() {
             cache_write_tokens: 0,
         },
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::Status {
         session_id: "s-1".to_owned(),

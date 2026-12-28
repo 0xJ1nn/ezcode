@@ -21,6 +21,7 @@ use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
 use crate::host::{SharedConfigured, Told};
 use crate::mcp::McpServers;
+use crate::model_routes::AnyModel;
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
@@ -52,6 +53,12 @@ impl Runner {
         let (id, windows) = (session.id.clone(), Arc::clone(&live));
         let tell = move |line| windows.send(&UiUpdate::Notice(id.clone(), line));
         session.set_code_checks(language_servers(cfg, &session, env.clone(), tell));
+        let others = AnyModel {
+            configured: Arc::clone(&configured),
+            catalog: Arc::clone(&catalog),
+            env: env.clone(),
+        };
+        session.set_routes(cfg.models.clone(), Arc::new(others));
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()).with_search(cfg.web_search.clone()),
             mcp: McpServers::new(cfg, &session.cwd, env.clone()),

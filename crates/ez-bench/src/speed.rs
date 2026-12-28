@@ -289,6 +289,7 @@ fn long_session(work: &Path) -> Result<String> {
                     cache_write_tokens: 0,
                 },
                 truncated: false,
+                model: None,
             },
         ]);
     }

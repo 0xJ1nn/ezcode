@@ -57,6 +57,7 @@ fn run_turn(state: &mut AppState, id: &str, text: &str, usage: TokenUsage) {
         message_id: "reply".to_owned(),
         usage,
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::Status {
         session_id: "s-1".to_owned(),
@@ -138,12 +139,14 @@ fn rewinding_keeps_last_step_context_summary_and_price_state() {
         message_id: "r-1".to_owned(),
         usage: usage(10_000, 2_000, 100),
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::MessageDone {
         session_id: "s-1".to_owned(),
         message_id: "r-2".to_owned(),
         usage: usage(500, 100, 50),
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::Status {
         session_id: "s-1".to_owned(),
