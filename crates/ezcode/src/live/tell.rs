@@ -35,6 +35,7 @@ impl Window {
         }
         self.shown = id.map(str::to_owned);
         self.tale.read_answer();
+        self.look_up_changes();
         self.refresh();
     }
 

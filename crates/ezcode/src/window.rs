@@ -16,6 +16,7 @@ use crate::live::Live;
 use crate::menu::Menu;
 use crate::offers::Offer;
 use crate::over::Over;
+use crate::panel::View;
 use crate::session::{Choices, Part, Row, Seconds, Standing};
 use crate::style::Style;
 use crate::tale::{QUEUED, SENT, Tale};
@@ -36,6 +37,10 @@ pub struct Window {
     pub side: bool,
     /// Whether the panel shows, once you have said so. Until then it does where there is room.
     pub panel: Option<bool>,
+    /// Which view of the panel shows.
+    pub view: View,
+    /// The path of the file that is open in it.
+    pub file: Option<String>,
     /// The cards in the panel.
     pub board: Board,
     /// How many tokens the model of the session can hold, when that is known.
@@ -101,6 +106,8 @@ impl Window {
             style,
             side: true,
             panel: None,
+            view: View::Widgets,
+            file: None,
             board: Board::default(),
             room: None,
             name: String::new(),

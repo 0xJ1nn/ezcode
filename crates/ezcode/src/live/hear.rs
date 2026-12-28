@@ -2,8 +2,9 @@
 
 use rune::Tx;
 
-use ez_protocol::UiUpdate;
+use ez_protocol::{Event, UiUpdate};
 
+use crate::diff::Diff;
 use crate::live::{clock, typed};
 use crate::menu::Menu;
 use crate::offers::{offers, provider_name};
@@ -92,10 +93,17 @@ impl Window {
         match news {
             UiUpdate::Event(event) => {
                 let id = event.session_id().to_owned();
+                let changed = matches!(event, Event::FilesChanged { .. }) && self.shown.as_ref() == Some(&id);
                 self.with_tale(&id, |tale| tale.apply(event, Some(now)));
+                if changed {
+                    self.look_up_changes();
+                }
             }
             UiUpdate::Ask(id, question) => self.with_tale(&id, |tale| tale.asks(question)),
             UiUpdate::Answered(id) => self.with_tale(&id, |tale| tale.ask = None),
+            UiUpdate::Changes(id, files) => {
+                self.with_tale(&id, |tale| tale.diffs = files.into_iter().map(Diff::from).collect());
+            }
             UiUpdate::Mode(id, mode) => self.with_tale(&id, |tale| tale.mode = Some(mode)),
             UiUpdate::Notice(id, words) => self.with_tale(&id, |tale| tale.note(words)),
             UiUpdate::GiveBack(id, words) => self.give_back(&id, &words),
@@ -139,7 +147,6 @@ impl Window {
             // Waiting messages stand in the conversation; the others belong to parts this window does not have.
             UiUpdate::Queue(..)
             | UiUpdate::Left(_)
-            | UiUpdate::Changes(..)
             | UiUpdate::ProjectFiles(..)
             | UiUpdate::Skills(..)
             | UiUpdate::Forked(_)

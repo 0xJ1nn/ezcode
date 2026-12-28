@@ -44,8 +44,9 @@ pub fn inside(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
 pub fn aside(widget: Widget, window: &Window, look: &Look) -> Option<El> {
     match widget {
         Widget::Changes => {
-            let (added, removed) = sum(changed(window)?);
-            Some(lines_in(SMALL_NUMBER, added, removed, 8.0, look))
+            let files = window.changed();
+            let (added, removed) = sum(files);
+            (!files.is_empty()).then(|| lines_in(SMALL_NUMBER, added, removed, 8.0, look))
         }
         Widget::ToDo => {
             let todo = &window.tale.facts.todo;
@@ -140,20 +141,13 @@ fn said(step: &Step) -> String {
     }
 }
 
-fn changed(window: &Window) -> Option<&[Changed]> {
-    window.tale.talk.iter().rev().find_map(|part| match part {
-        Part::Files(files) => Some(files.as_slice()),
-        _ => None,
-    })
-}
-
 fn sum(files: &[Changed]) -> (u32, u32) {
     let add = |(added, removed), file: &Changed| (added + file.added, removed + file.removed);
     files.iter().fold((0, 0), add)
 }
 
 fn files(window: &Window, look: &Look) -> El {
-    let files = changed(window).unwrap_or_default();
+    let files = window.changed();
     let unit = if files.len() == 1 { "file" } else { "files" };
     let all = col()
         .w_full()
@@ -171,9 +165,9 @@ fn files(window: &Window, look: &Look) -> El {
 }
 
 fn every_file(window: &Window, look: &Look) -> El {
-    match changed(window) {
-        Some(files) => col().mx(-8.0).child(file_lines(files, window.whole, look)),
-        None => nothing("Nothing has changed yet.", look),
+    match window.changed() {
+        [] => nothing("Nothing has changed yet.", look),
+        files => col().mx(-8.0).child(file_lines(files, look)),
     }
 }
 
