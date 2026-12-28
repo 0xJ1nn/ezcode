@@ -64,7 +64,7 @@ iconutil -c icns "$icon" -o "$app/Contents/Resources/icon.icns"
 # From the inside out: the app's own signature covers the program beside it.
 options=(--force --options runtime --sign "$identity")
 if ! $testing; then options+=(--timestamp); fi
-codesign "${options[@]}" --identifier io.github.0xj1nn.ezcode.ez "$app/Contents/MacOS/ez"
+codesign "${options[@]}" --identifier com.ezcode.app.ez "$app/Contents/MacOS/ez"
 codesign "${options[@]}" "$app"
 codesign --verify --deep --strict "$app"
 
