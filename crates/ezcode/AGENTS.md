@@ -6,7 +6,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 
 - `app.rs`: the window itself and how its sheets lie on the desk. `start.rs`: opening it on your sessions.
 - `window.rs`: what one window knows, what you do in it, and its clock.
-- `server.rs`: the way to the server. `live.rs`: what the server has said, with `live/hear.rs` for taking news in and `live/tell.rs` for passing on what you do.
+- `server.rs`: the way to the server. `shell.rs`: your shell's variables, for a window without a terminal. `live.rs`: what the server has said, with `live/hear.rs` for taking news in and `live/tell.rs` for passing on what you do.
 - `tale.rs`: turns the events of a session into the parts of a conversation. `session.rs`: those parts, as plain data.
 - `sidebar.rs`, `sheet.rs`, `home.rs`, `conversation.rs`, `answer.rs`, `steps.rs`, `prompt.rs`, `menu.rs`, `effort.rs`: the parts of the window.
 - `offers.rs`: which models and levels can be chosen. `words.rs`, `times.rs`: how things are said.

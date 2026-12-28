@@ -66,19 +66,6 @@ fn connect(window: &mut Window, wake: Waker) {
     window.project.clone_from(&here);
     let home = env.get("HOME").or_else(|| env.get("USERPROFILE")).map(PathBuf::from);
     let folder = here.or(home).unwrap_or_else(|| PathBuf::from("/"));
-    let server = Server::open(engine(&env), folder, env, move || wake());
+    let server = Server::open(folder, env, move || wake());
     window.live = Some(Live::new(Box::new(server)));
-}
-
-/// The `ez` that runs the sessions: the one that came with this app, else the one on the path.
-fn engine(env: &Environment) -> Option<PathBuf> {
-    let name = if cfg!(windows) { "ez.exe" } else { "ez" };
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|own| Some(own.parent()?.join(name)));
-    let paths = env.get("PATH").unwrap_or_default();
-    let mut all = beside
-        .into_iter()
-        .chain(std::env::split_paths(paths).map(|folder| folder.join(name)));
-    all.find(|file| file.is_file())
 }
