@@ -7,13 +7,27 @@ use ez_client::{Place, Program, Stream, greet, read};
 use ez_protocol::{Hello, SessionStatus, WIRE, Wants, Welcome};
 use ez_tui::kit::tilde;
 
+use crate::args::ServerAction;
 use crate::output;
 
 const NONE: &str = "the background server is not running; ez starts it automatically";
 const STOP_NONE: &str = "the background server is not running";
 
+/// Shows, stops or runs the background server.
+pub(crate) fn server(wanted: ServerAction) -> Result<()> {
+    let Some(dir) = Place::folder() else {
+        anyhow::bail!("there is no home folder to keep the server's files in");
+    };
+    let place = Place::open(&dir)?;
+    match wanted {
+        ServerAction::Status => status(&place),
+        ServerAction::Stop => stop(&place),
+        ServerAction::Run => Ok(ez_server::run(&place)?),
+    }
+}
+
 /// Prints what the server is doing.
-pub(crate) fn status(place: &Place) -> Result<()> {
+fn status(place: &Place) -> Result<()> {
     let Some((welcome, mut reader)) = reach(place, Wants::Status)? else {
         output::line(NONE)?;
         return Ok(());
@@ -46,7 +60,7 @@ pub(crate) fn status(place: &Place) -> Result<()> {
 }
 
 /// Ends the server and waits until it has. Turns that run are stopped; their sessions stay on disk.
-pub(crate) fn stop(place: &Place) -> Result<()> {
+fn stop(place: &Place) -> Result<()> {
     let Some((_, mut reader)) = reach(place, Wants::Stop)? else {
         output::line(STOP_NONE)?;
         return Ok(());

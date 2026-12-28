@@ -2,12 +2,13 @@
 
 use std::path::PathBuf;
 
+use super::browser::parse_browser;
 use super::options::{Long, long};
 use super::prompt::{OutputMode, PromptInput};
 use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction, help_text};
 use crate::output::{
-    HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_SKILLS, HELP_UPDATE,
-    HELP_USAGE,
+    HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_SKILLS,
+    HELP_UPDATE, HELP_USAGE,
 };
 
 #[derive(Debug, Default)]
@@ -42,6 +43,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Server(_) => ("server", HELP_SERVER),
         CliAction::Mcp(_) => ("mcp", HELP_MCP),
         CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
+        CliAction::Browser(_) => ("browser", HELP_BROWSER),
         CliAction::Skills(_) => ("skills", HELP_SKILLS),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),
@@ -61,6 +63,12 @@ fn parse_server_action(token: &str) -> Option<ServerAction> {
 
 /// Parses raw arguments (excluding `argv[0]`) and reads the prompt from stdin when needed.
 pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
+    if let Some(("browser", rest)) = raw.split_first().map(|(first, rest)| (first.as_str(), rest)) {
+        return Ok(CliArgs {
+            action: parse_browser(rest)?,
+            ..CliArgs::default()
+        });
+    }
     let mut args = CliArgs::default();
     let mut prompt = PromptInput::default();
     let mut words = Vec::new();

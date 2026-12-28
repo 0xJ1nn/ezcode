@@ -65,6 +65,19 @@ fn parses_flags_and_subcommands_in_any_order() {
         action(&["skills", "update"]),
         Ok(CliAction::Skills(SkillsAction::Update(Vec::new())))
     );
+    let browser = |arguments: &[&str]| match action(arguments) {
+        Ok(CliAction::Browser(options)) => {
+            Ok((options.program, options.time.map(|time| time.as_secs()), options.files))
+        }
+        Ok(other) => Err(format!("{other:?}")),
+        Err(why) => Err(why),
+    };
+    let closed = ez_browser::Files::Closed;
+    assert_eq!(browser(&["browser"]), Ok((None, Some(30), closed)));
+    let all = browser(&["browser", "--time=0", "--files", "--browser", "/x"]);
+    assert_eq!(all, Ok((Some("/x".into()), None, ez_browser::Files::Open)));
+    assert!(browser(&["browser", "--time", "soon"]).is_err_and(|why| why.contains("--time")));
+    assert!(browser(&["browser", "--model", "x/y"]).is_err());
     let raw = [
         "--json",
         "--model=x/y",
