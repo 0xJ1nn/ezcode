@@ -212,6 +212,8 @@ pub struct Ask {
     pub title: String,
     /// More about it.
     pub detail: String,
+    /// Whether the same may be allowed until the message is done. It may not after reading from the web.
+    pub always: bool,
 }
 
 /// The settings a message is sent with.

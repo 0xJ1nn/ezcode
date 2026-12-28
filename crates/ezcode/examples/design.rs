@@ -240,6 +240,7 @@ const SCENES: &[Scene] = &[
             title: "Update tokio to a newer version?".to_owned(),
             detail: "Builder needs to download it from index.crates.io, a site this session has not used before."
                 .to_owned(),
+            always: true,
         });
     }),
     ("menu-mode", |window| window.menu = Some(Menu::Mode)),

@@ -144,6 +144,21 @@ impl Tale {
         self.talk.len() - 1
     }
 
+    /// Something else was wanted instead of what the session asked for. Returns its place.
+    pub fn instead(&mut self, words: String) -> usize {
+        self.ask = None;
+        let at = self.end();
+        self.talk.insert(
+            at,
+            Part::You {
+                words,
+                note: None,
+                id: String::new(),
+            },
+        );
+        at
+    }
+
     /// Takes back a message that could not be sent.
     pub fn give_back(&mut self, words: &str) {
         if let Some(at) = self.waiting(words) {
@@ -307,6 +322,7 @@ fn ask(pending: PendingApproval) -> Ask {
         number: pending.number,
         title: title + "?",
         detail: question.detail.join("\n"),
+        always: !question.untrusted,
     }
 }
 

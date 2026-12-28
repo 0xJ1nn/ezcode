@@ -9,6 +9,8 @@ use ez_protocol::{Config, Environment, SessionAction, Start, UiAction, UiUpdate}
 
 use crate::live::Way;
 
+const UNREACHABLE: &str = "The ezCODE server cannot be reached. Run ez in a terminal to see why.";
+
 /// One window's connection. What the server says waits here until the window takes it.
 pub struct Server {
     link: Arc<Link>,
@@ -45,7 +47,14 @@ impl Server {
             }
         };
         let ez = ez.and_then(|path| Program::at(path).ok());
-        let link = Link::open_with(ez, start, tell, |_, tell| Box::new(Nobody(tell)));
+        let link = Link::open_with(ez, start, tell, |_, tell| {
+            tell(Heard::Update(Box::new(UiUpdate::Toast {
+                text: UNREACHABLE.to_owned(),
+                sub: None,
+                error: true,
+            })));
+            Box::new(Nobody(tell))
+        });
         Self { link, heard }
     }
 }
@@ -77,11 +86,7 @@ impl HostHere for Nobody {
         if let UiAction::Session(id, SessionAction::Prompt(words) | SessionAction::Run(words)) = action {
             let news = [
                 UiUpdate::GiveBack(id.clone(), words),
-                UiUpdate::Notice(
-                    id,
-                    "ezCODE cannot reach its background server. Open it again, or run `ez` in a terminal to see why."
-                        .to_owned(),
-                ),
+                UiUpdate::Notice(id, UNREACHABLE.to_owned()),
             ];
             for news in news {
                 (self.0)(Heard::Update(Box::new(news)));

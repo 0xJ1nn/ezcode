@@ -39,6 +39,8 @@ pub struct Live {
     models: ModelList,
     usable: Vec<String>,
     config: Config,
+    /// Whether the server has said anything about itself.
+    connected: bool,
     /// What is typed for a new session, while another one shows.
     draft: String,
     /// The mode chosen for a new session.
@@ -66,6 +68,7 @@ impl Live {
             models: ModelList::default(),
             usable: Vec::new(),
             config: Config::default(),
+            connected: false,
             draft: String::new(),
             mode: None,
         }
@@ -94,7 +97,7 @@ impl Live {
         self.doing = now;
     }
 
-    fn rows(&self, now: Seconds) -> Vec<Row> {
+    fn rows(&self, shown: Option<&str>, tale: &Tale, now: Seconds) -> Vec<Row> {
         let row = |one: &SavedSession| {
             let doing = self.doing.iter().find(|doing| doing.id == one.id);
             let standing = match doing {
@@ -103,7 +106,12 @@ impl Live {
                 _ if self.unseen.contains(&one.id) => Standing::Ready,
                 _ => Standing::Done,
             };
-            let asks = self.tales.get(&one.id).and_then(|tale| tale.ask.as_ref());
+            let its = if shown == Some(&one.id) {
+                Some(tale)
+            } else {
+                self.tales.get(&one.id)
+            };
+            let asks = its.and_then(|tale| tale.ask.as_ref());
             Row {
                 id: one.id.clone(),
                 title: one.title.clone(),

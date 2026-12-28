@@ -49,7 +49,7 @@ impl Window {
     /// Works out what the window shows from what the server has said.
     pub(super) fn refresh(&mut self) {
         let Some(live) = &self.live else { return };
-        self.sessions = live.rows(self.seconds);
+        self.sessions = live.rows(self.shown.as_deref(), &self.tale, self.seconds);
         self.choices = live.choices(self.shown.as_deref(), &self.tale);
         let known = live.projects();
         let new = self.projects.iter().filter(|folder| !known.contains(folder)).cloned();
@@ -67,6 +67,10 @@ impl Window {
             let in_use = live.model(self.shown.as_deref(), &self.tale);
             self.offers = offers(&live.models, &live.usable, &in_use);
         }
+    }
+
+    pub(crate) fn is_connected(&self) -> bool {
+        self.live.as_ref().is_none_or(|live| live.connected)
     }
 
     fn tale_of(&mut self, id: &str) -> Option<&mut Tale> {
@@ -154,6 +158,7 @@ impl Window {
             live.follow(now, shown.as_deref());
         } else if let UiUpdate::Settings(config) = news {
             live.config = *config;
+            live.connected = true;
         } else if let UiUpdate::Models(models) = news {
             live.models = models;
         } else if let UiUpdate::Usable(names) = news {

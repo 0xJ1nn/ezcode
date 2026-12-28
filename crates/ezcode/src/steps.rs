@@ -26,6 +26,7 @@ pub fn steps(at: usize, part: &Part, window: &Window, look: &Look) -> El {
     };
     let open = *open;
     let head = match (took, since) {
+        (Some(took), _) if took.is_empty() && steps.len() == 1 => "1 step".to_owned(),
         (Some(took), _) if took.is_empty() => format!("{} steps", steps.len()),
         (Some(took), _) => format!("Worked for {took}"),
         (None, Some(since)) if window.seconds - since >= 5 => format!("Working for {}", span(window.seconds - since)),

@@ -97,11 +97,15 @@ fn ask(question: &Ask, look: &Look) -> El {
         .flex_wrap()
         .gap(8.0)
         .mt(16.0)
-        .child(accent_button("allow-once", "Allow once", look).on_press(answer(ApprovalReply::AllowOnce)))
-        .child(
-            raised_button("allow-message", "Allow for this message", look).on_press(answer(ApprovalReply::AllowAlways)),
-        )
-        .child(quiet_button("refuse", "Don\u{2019}t allow", look).on_press(answer(ApprovalReply::Deny)));
+        .child(accent_button("allow-once", "Allow once", look).on_press(answer(ApprovalReply::AllowOnce)));
+    let buttons = if question.always {
+        let same = raised_button("allow-message", "Allow for this message", look);
+        buttons.child(same.on_press(answer(ApprovalReply::AllowAlways)))
+    } else {
+        buttons
+    };
+    let refuse = quiet_button("refuse", "Don\u{2019}t allow", look);
+    let buttons = buttons.child(refuse.on_press(answer(ApprovalReply::Deny)));
     let [near, far] = look.floats();
     let card = col()
         .key("ask")

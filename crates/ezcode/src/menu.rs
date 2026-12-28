@@ -157,9 +157,13 @@ fn modes(window: &Window, look: &Look) -> El {
 fn models(window: &Window, look: &Look) -> El {
     let all = list("Model", 264.0).max_h(420.0).child(heading("Model", look));
     if window.offers.is_empty() {
-        let none = "No provider has a key yet. Run ez in a terminal and add one with /login.";
-        let none = text(none).font(SMALL).color(look.mut_).wrap();
-        return all.max_w(264.0).child(row().px(8.0).pb(8.0).child(none));
+        let none = if window.is_connected() {
+            "No provider has a key yet. Run ez in a terminal and add one with /login."
+        } else {
+            "The ezCODE server has not answered yet. If this stays, run ez in a terminal to see why."
+        };
+        let none = text(none).font(SMALL).color(look.mut_).w_full().wrap();
+        return all.child(col().w(256.0).px(8.0).pb(8.0).child(none));
     }
     let lines = window
         .offers

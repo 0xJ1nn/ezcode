@@ -7,8 +7,8 @@ use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::json;
 
 use ez_protocol::{
-    ApprovalReply, Config, Doing, Effort, Event, ModelId, ModelList, PermissionMode, SavedSession, SessionAction,
-    Setting, UiAction, UiUpdate,
+    ApprovalReply, Config, Doing, Effort, Event, ModelId, ModelList, PendingApproval, PermissionMode, Question,
+    SavedSession, SessionAction, Setting, UiAction, UiUpdate,
 };
 
 use super::{Live, Way};
@@ -314,4 +314,46 @@ fn an_answer_appears_as_it_is_written() {
     };
     test.says([part("Retries "), part("wait now.")]);
     assert!(matches!(test.window.state.tale.talk.as_slice(), [Part::Answer(blocks)] if blocks.len() == 1));
+}
+
+#[test]
+fn a_question_shows_in_the_list_and_words_answer_it() {
+    let mut test = opened();
+    test.window.click("session-a");
+    let question = PendingApproval {
+        number: 1,
+        question: Question {
+            verb: "run".to_owned(),
+            target: "cargo test".to_owned(),
+            detail: Vec::new(),
+            untrusted: true,
+        },
+        open: false,
+    };
+    test.says([
+        UiUpdate::Ask("a".to_owned(), question),
+        UiUpdate::Doing(vec![doing("a", true, true)]),
+    ]);
+    let row = test.window.state.sessions.iter().find(|row| row.id == "a");
+    assert_eq!(row.and_then(|row| row.waits.as_deref()), Some("Run cargo test?"));
+    test.asked();
+
+    // After reading from the web, nothing is allowed for longer than once.
+    assert!(test.window.state.tale.ask.as_ref().is_some_and(|ask| !ask.always));
+    test.sends("Only the parser tests");
+    let reply = SessionAction::Approve(1, ApprovalReply::Reply("Only the parser tests".to_owned()));
+    assert_eq!(test.asked(), [UiAction::Session("a".to_owned(), reply)]);
+    assert!(test.window.state.tale.ask.is_none());
+    assert_eq!(test.window.state.tale.talk.len(), 1);
+}
+
+#[test]
+fn the_next_message_can_be_typed_right_after_the_first() {
+    let mut test = opened();
+    test.sends("One");
+    for letter in "Two".chars() {
+        test.window.key(KeyEvent::from(Key::Text(letter.to_string())));
+        test.window.frame(1.0 / 60.0);
+    }
+    assert_eq!(test.window.state.typed.text.to_string(), "Two");
 }

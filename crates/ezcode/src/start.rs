@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rune::{App, MenuItem, Shortcut, Tx};
+
 use ez_protocol::{Effort, Environment, PermissionMode};
 
 use crate::app;
@@ -17,7 +19,21 @@ type Waker = Arc<dyn Fn() + Send + Sync>;
 
 /// Runs the app until its window closes. The sessions go on without it.
 pub fn run() {
-    app::from(first, &[], |spec| spec.setup = Some(connect)).run();
+    let app = app::from(first, &[], |spec| spec.setup = Some(connect));
+    let menu = [
+        item("New Session", "mod+n", Window::new_session),
+        item("Open Folder\u{2026}", "mod+o", Window::open_folder),
+        item("Stop", "", |window, _| window.stop()),
+    ];
+    menu.into_iter().fold(app, App::menu_item).run();
+}
+
+fn item(name: &str, keys: &str, does: fn(&mut Window, &mut Tx)) -> MenuItem<Window> {
+    let item = MenuItem::new(name, does).menu("Session");
+    match keys.parse::<Shortcut>() {
+        Ok(keys) => item.key_equivalent(keys),
+        Err(_) => item,
+    }
 }
 
 fn first() -> Window {

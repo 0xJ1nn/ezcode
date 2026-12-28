@@ -169,7 +169,12 @@ impl Window {
         if words.is_empty() {
             return;
         }
-        let at = if self.live.is_some() {
+        let at = if let Some(ask) = &self.tale.ask {
+            // Words are an answer too: they say what to do instead.
+            let number = ask.number;
+            self.reply(number, ApprovalReply::Reply(words.clone()));
+            self.tale.instead(words)
+        } else if self.live.is_some() {
             if self.choices.model.is_empty() {
                 return self.open_menu(Menu::Model);
             }
@@ -184,6 +189,8 @@ impl Window {
         self.fresh = Some((at, tx.clock()));
         self.typed = TextEdit::default();
         tx.scroll_to_bottom("flow");
+        // The first message moves the prompt box from the middle to the bottom, and the keyboard goes with it.
+        tx.focus("message", false);
         tx.read_layout("sheet", |_: &mut Self, sheet, tx| {
             tx.read_layout("prompt-box", move |window: &mut Self, prompt, _| {
                 window.ring(sheet, prompt);
