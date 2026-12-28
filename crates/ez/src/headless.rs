@@ -17,7 +17,7 @@ use ez_server::find_key_with;
 use ez_server::models_here;
 use ez_server::{BuiltinTools, McpServers, SessionHooks};
 use ez_server::{Configured, Connected, connect};
-use ez_server::{Instructions, session_setup, session_setup_with, skills_for};
+use ez_server::{Instructions, run_prompt, session_setup, session_setup_with, skills_for};
 
 /// What a headless turn writes to stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,13 +172,17 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
         .with_search(request.cfg.web_search.clone())
         .with_outside(mcp.tools());
     let end = if request.allow_trusted {
-        session
-            .run_turn(request.prompt, &provider, &tools, &AllowTrustedGate, cancel)
-            .await
+        run_prompt(
+            &mut session,
+            request.prompt,
+            &provider,
+            &tools,
+            &AllowTrustedGate,
+            cancel,
+        )
+        .await
     } else {
-        session
-            .run_turn(request.prompt, &provider, &tools, &DenyAllGate, cancel)
-            .await
+        run_prompt(&mut session, request.prompt, &provider, &tools, &DenyAllGate, cancel).await
     };
     ez_server::record_turn_usage(&mut session);
     let finish = Finish {

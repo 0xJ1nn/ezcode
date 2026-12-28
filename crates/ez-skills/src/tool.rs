@@ -68,7 +68,8 @@ impl SkillTool {
     }
 
     async fn open_skill(&self, skill: &Skill, name: &str, arguments: String, ctx: &Context) -> Result<String, String> {
-        let bytes = read_file(&skill.folder.join("SKILL.md"), ctx)
+        let file = skill.command.clone().unwrap_or_else(|| skill.folder.join("SKILL.md"));
+        let bytes = read_file(&file, ctx)
             .await
             .map_err(|error| format!("cannot read the skill {name}: {error}"))?;
         let text = String::from_utf8_lossy(&bytes);
@@ -82,7 +83,10 @@ impl SkillTool {
         if !marked && !arguments.trim().is_empty() {
             text.push_str(&format!("\n\nThe user added: {arguments}"));
         }
-        let files = files(&skill.folder, ctx).await;
+        let files = match skill.command {
+            Some(_) => Vec::new(),
+            None => files(&skill.folder, ctx).await,
+        };
         let mut out = format!(
             "<skill name=\"{name}\" folder=\"{}\">\n{text}\n</skill>",
             skill.folder.display()
