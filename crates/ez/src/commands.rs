@@ -5,11 +5,9 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Result;
-use ez_core::config::Config;
 use ez_core::secrets::{KeychainStore, SecretStore};
 use ez_models::{Catalog, default_catalog_cache_path};
-use ez_protocol::ModelEntry;
-use ez_tools::Environment;
+use ez_protocol::{Config, Environment, ModelEntry};
 use ez_tui::theme::Capabilities;
 
 use crate::model_servers::models_here;
@@ -62,8 +60,8 @@ pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, Str
             String::new(),
         ),
     ];
-    let cfg_path = Config::user_path();
-    let loaded = Config::load(cfg_path.as_deref(), cwd);
+    let cfg_path = ez_core::user_config_path();
+    let loaded = ez_core::load_config(cfg_path.as_deref(), cwd);
     rows.push((
         "setup".to_owned(),
         "config".to_owned(),

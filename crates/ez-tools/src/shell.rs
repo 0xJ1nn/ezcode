@@ -148,9 +148,9 @@ fn hit_the_fence(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::environment::Environment;
     use crate::sites::Sites;
     use crate::tool::ClosedFiles;
+    use ez_protocol::Environment;
     use serde_json::json;
     use std::sync::Arc;
     use tokio_util::sync::CancellationToken;

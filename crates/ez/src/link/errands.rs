@@ -61,8 +61,7 @@ pub(super) fn open_page(page: &str, screen: &Screen) {
 
 #[cfg(test)]
 mod tests {
-    use ez_core::Config;
-    use ez_protocol::KeyCheck;
+    use ez_protocol::{Config, KeyCheck};
 
     use super::ask_about;
     use crate::providers::Configured;

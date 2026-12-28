@@ -1,9 +1,8 @@
 //! What ez opens with.
 
-use ez_core::Config;
 use ez_core::secrets::KeychainStore;
 use ez_models::{Catalog, default_catalog_cache_path};
-use ez_tools::Environment;
+use ez_protocol::{Config, Environment};
 use ez_tui::Screen;
 use ez_tui::store::SetupRow;
 
@@ -40,9 +39,8 @@ fn can_answer(catalog: &Catalog, env: &Environment) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use ez_core::Config;
     use ez_models::Catalog;
-    use ez_tools::Environment;
+    use ez_protocol::{Config, Environment};
     use ez_tui::Screen;
     use ez_tui::store::SetupRow;
 

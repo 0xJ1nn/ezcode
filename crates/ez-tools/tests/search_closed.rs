@@ -13,7 +13,7 @@ async fn a_closed_file_named_as_the_path_is_passed_over() {
     let ctx = Context {
         cwd: dir.clone(),
         cancel: CancellationToken::new(),
-        env: ez_tools::Environment::current(),
+        env: ez_protocol::Environment::current(),
         readable: Vec::new(),
         closed: ClosedFiles::new(|path| path == ".git/config"),
         fence: None,

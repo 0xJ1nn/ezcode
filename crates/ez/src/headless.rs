@@ -7,11 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
-use ez_core::config::Config;
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, LogError, Session, SessionStore, TurnEnd, visible_text};
 use ez_models::{Catalog, Provider, default_catalog_cache_path, local_address};
-use ez_protocol::{Effort, Event, ModelId, Thinking, ToolResult};
-use ez_tools::Environment;
+use ez_protocol::{Config, Effort, Environment, Event, ModelId, Thinking, ToolResult};
 use tokio_util::sync::CancellationToken;
 
 use crate::model_servers::models_here;

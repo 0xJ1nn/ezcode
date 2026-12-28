@@ -3,12 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use ez_core::{
-    AllowTrustedGate, CallPlace, CompactEnd, EventBus, PermissionRules, Session, SessionSetup, SessionStore,
-    ToolExecutor, TurnEnd,
+    AllowTrustedGate, CallPlace, CompactEnd, EventBus, Session, SessionSetup, SessionStore, ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use ez_protocol::{Event, FileKind, MemberState, ModelId, PermissionRules, TokenUsage, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

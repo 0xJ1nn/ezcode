@@ -32,8 +32,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Context;
-use ez_core::{Config, Loaded};
-use ez_protocol::{ModelEntry, ModelId, SessionAction, UiAction};
+use ez_core::Loaded;
+use ez_protocol::{Config, ModelEntry, ModelId, SessionAction, UiAction};
 use ez_tui::app::TuiEnd;
 use ez_tui::store::HomeScene;
 use ez_tui::store::SetupRow;
@@ -181,7 +181,7 @@ fn run_headless(args: CliArgs, prompt: String, mode: headless::Output) -> anyhow
     let Loaded {
         config: mut cfg,
         ignored,
-    } = Config::load(Config::user_path().as_deref(), &cwd)?;
+    } = ez_core::load_config(ez_core::user_config_path().as_deref(), &cwd)?;
     if !ignored.is_empty() {
         output::error_line(&format!("ez: {}", ignored_note(&ignored)));
     }
@@ -209,7 +209,7 @@ fn run_headless(args: CliArgs, prompt: String, mode: headless::Output) -> anyhow
 
 fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
     let cwd = current_folder()?;
-    let Loaded { config: cfg, ignored } = Config::load(Config::user_path().as_deref(), &cwd)?;
+    let Loaded { config: cfg, ignored } = ez_core::load_config(ez_core::user_config_path().as_deref(), &cwd)?;
     if !ignored.is_empty() {
         output::error_line(&format!("ez: {}", ignored_note(&ignored)));
     }
@@ -224,7 +224,7 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
     } else if resume_id.is_some() {
         (Screen::Session, SetupRow::Look)
     } else {
-        first_screen(&cfg, &ez_tools::Environment::current())
+        first_screen(&cfg, &ez_protocol::Environment::current())
     };
     launch_tui(Launch {
         start,
@@ -364,7 +364,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         cfg,
         saved,
         cwd: cwd.to_path_buf(),
-        env: ez_tools::Environment::current(),
+        env: ez_protocol::Environment::current(),
         opens_left: start == Screen::Home,
         no_agents_md: args.no_agents_md,
     });

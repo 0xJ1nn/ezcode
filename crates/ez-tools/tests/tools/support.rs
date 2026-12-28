@@ -61,7 +61,7 @@ pub fn context(cwd: &Path) -> Context {
     Context {
         cwd: cwd.to_path_buf(),
         cancel: CancellationToken::new(),
-        env: ez_tools::Environment::current(),
+        env: ez_protocol::Environment::current(),
         readable: Vec::new(),
         closed: ez_tools::ClosedFiles::default(),
         fence: None,

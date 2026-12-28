@@ -4,8 +4,8 @@ use std::path::PathBuf;
 
 #[cfg(unix)]
 use ez_core::CheckpointStore;
-use ez_core::{EventBus, PermissionRules, Session, SessionSetup, SessionStore};
-use ez_protocol::{Effort, Event, MemberState, ModelId};
+use ez_core::{EventBus, Session, SessionSetup, SessionStore};
+use ez_protocol::{Effort, Event, MemberState, ModelId, PermissionRules};
 
 struct Place(PathBuf);
 

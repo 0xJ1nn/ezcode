@@ -5,7 +5,9 @@
 
 pub mod action;
 pub mod api_format;
+pub mod config;
 pub mod effort;
+pub mod environment;
 pub mod event;
 pub mod file_diff;
 pub mod image;
@@ -23,7 +25,9 @@ pub mod wire;
 
 pub use action::{SessionAction, UiAction, own_command};
 pub use api_format::ApiFormat;
+pub use config::{Config, PermissionRules};
 pub use effort::{Effort, Thinking, Thinks};
+pub use environment::{Environment, is_secret_name};
 pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 pub use file_diff::FileDiff;
 pub use image::{Image, ImageType};
