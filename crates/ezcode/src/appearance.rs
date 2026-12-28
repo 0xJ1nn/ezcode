@@ -4,9 +4,9 @@ use rune::{Color, Drag, El, Phase, ScrollSpec, Tx, col, el, row, text};
 
 use crate::background::Texture;
 use crate::icons;
-use crate::look::{ICE, Look, MEDIUM, NUMBER, SMALL, Theme, below, blend, head, ring};
+use crate::look::{ICE, Look, MEDIUM, NUMBER, SMALL, Theme, blend, head, ring};
 use crate::over::Over;
-use crate::parts::{icon_button, quiet_button, raised_button};
+use crate::parts::{icon_button, quiet_button, raised_button, segment, segments};
 use crate::style::{Accent, Behind, Scale, Spacing, Style, any_texture};
 use crate::window::Window;
 
@@ -217,33 +217,12 @@ fn accents(style: Style, look: &Look) -> El {
 }
 
 fn spacings(style: Style, look: &Look) -> El {
-    let (back, up) = if look.dark {
-        (look.fill2, blend(look.bg, look.ink, 0.16))
-    } else {
-        (look.fill, look.up)
-    };
-    let all = row()
-        .padding(2.0)
-        .radius(look.corner(8.0))
-        .fill(back)
-        .role("radiogroup")
-        .label("Spacing")
-        .focus_group();
-    Spacing::ALL.into_iter().fold(all, |all, spacing| {
-        let chosen = style.spacing == spacing;
-        let ink = if chosen { look.ink } else { look.mut_ };
-        let one = row()
-            .key(format!("spacing-{}", spacing.name()))
-            .role("radio")
-            .label(spacing.name())
-            .checked(chosen)
-            .focusable(true)
-            .h(24.0)
-            .px(12.0)
-            .center_y()
-            .radius(look.corner(6.0))
-            .child(text(spacing.name()).font(MEDIUM).color(ink))
-            .on_press(move |window: &mut Window, tx: &mut Tx| {
+    Spacing::ALL
+        .into_iter()
+        .fold(segments("Spacing", look), |all, spacing| {
+            let one =
+                segment(spacing.name(), style.spacing == spacing, look).key(format!("spacing-{}", spacing.name()));
+            all.child(one.on_press(move |window: &mut Window, tx: &mut Tx| {
                 window.restyle(
                     Style {
                         spacing,
@@ -251,13 +230,8 @@ fn spacings(style: Style, look: &Look) -> El {
                     },
                     tx,
                 )
-            });
-        all.child(if chosen {
-            one.fill(up).box_shadow(below(1.0, 2.0, Color::BLACK.alpha(0.16)))
-        } else {
-            one
+            }))
         })
-    })
 }
 
 /// A slider, and its number after it.

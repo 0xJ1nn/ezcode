@@ -51,6 +51,7 @@ impl Window {
         let Some(live) = &self.live else { return };
         self.sessions = live.rows(self.shown.as_deref(), &self.tale, self.seconds);
         self.choices = live.choices(self.shown.as_deref(), &self.tale);
+        self.room = live.room(self.shown.as_deref(), &self.tale);
         let known = live.projects();
         let new = self.projects.iter().filter(|folder| !known.contains(folder)).cloned();
         self.projects = new.chain(known.iter().cloned()).collect();

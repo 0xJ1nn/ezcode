@@ -8,6 +8,7 @@ use rune::{App, MenuItem, Shortcut, Tx};
 use ez_protocol::{Effort, Environment, PermissionMode};
 
 use crate::app;
+use crate::board::Board;
 use crate::live::{Live, clock};
 use crate::server::Server;
 use crate::session::Choices;
@@ -23,6 +24,7 @@ pub fn run() {
         item("New Session", "mod+n", Window::new_session),
         item("Open Folder\u{2026}", "mod+o", Window::open_folder),
         item("Search\u{2026}", "mod+k", |window, _| window.open_find()),
+        item("Side Panel", "mod+.", |window, _| window.turn_panel()),
         item("Stop", "", |window, _| window.stop()),
         item("Appearance\u{2026}", "", |window, _| window.open_appearance()),
     ];
@@ -49,6 +51,10 @@ fn first() -> Window {
     let kept = Style::file();
     let style = kept.as_deref().map(Style::read).unwrap_or_default();
     let mut window = Window::new(style, any_texture(), choices);
+    window.board = kept
+        .as_deref()
+        .map(|look| Board::read(&Board::file(look)))
+        .unwrap_or_default();
     window.kept = kept;
     window.seconds = clock();
     window

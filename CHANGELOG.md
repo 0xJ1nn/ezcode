@@ -23,6 +23,7 @@ version and date, and its text becomes the GitHub release notes.
 - Search in the desktop window: Command K finds a session by its name or project, and the commands of the window, such as a theme. (#399)
 - A desktop window opened from the Dock or the Finder finds the same tools and keys as a terminal: it asks your login shell for them. (#400)
 - The desktop window as a macOS app: `scripts/desktop.sh` builds `ezCODE.app` with the `ez` that runs its sessions. (#401)
+- The desktop window has a side panel with four cards: what happens now, the files that changed, what is to be done, and how full the model's context is. Command full stop opens and closes it. Each card can be moved, and two of them can be made smaller. (#416)
 
 ## 0.1.0
 

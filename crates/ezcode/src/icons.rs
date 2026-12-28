@@ -151,3 +151,39 @@ pub static LOOK: Icon = Icon::svg(
     "look",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.200"/><path d="M12 3.800v16.400" /><path d="M12 6.500l5.500 3M12 10l7.800 1.700M12 14h7.500M12 17.500h4.700"/></svg>"#,
 );
+
+/// What changed.
+pub static DIFF: Icon = Icon::svg(
+    "diff",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.500h8l4 4v13H6z"/><path d="M12 8.500v5M9.500 11h5M9.500 17h5"/></svg>"#,
+);
+
+/// The board of cards.
+pub static GRID: Icon = Icon::svg(
+    "grid",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.800" height="6.800" rx="1.800"/><rect x="13.200" y="4" width="6.800" height="6.800" rx="1.800"/><rect x="4" y="13.200" width="6.800" height="6.800" rx="1.800"/><rect x="13.200" y="13.200" width="6.800" height="6.800" rx="1.800"/></svg>"#,
+);
+
+/// How much the model holds.
+pub static QUEUE: Icon = Icon::svg(
+    "queue",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.500h16M4 12h11M4 17.500h6"/></svg>"#,
+);
+
+/// More about something.
+pub static DOTS: Icon = Icon::svg(
+    "dots",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></svg>"#,
+);
+
+/// ez itself.
+pub static WAND: Icon = Icon::svg(
+    "wand",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L15.500 8.500M14 4.500v3M12.500 6h3M19 10v3M17.500 11.500h3M8.500 5v2M7.500 6h2"/></svg>"#,
+);
+
+/// Further down.
+pub static DOWN_ARROW: Icon = Icon::svg(
+    "down-arrow",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>"#,
+);
