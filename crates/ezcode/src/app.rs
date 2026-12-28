@@ -4,10 +4,13 @@ use rune::{Anim, App, AppSpec, Curve, Cx, Easing, El, FontSmoothing, Titlebar, T
 
 use crate::look::{BODY, FAMILIES, FONTS, Look};
 use crate::window::Window;
-use crate::{menu, over, sheet, sidebar};
+use crate::{menu, over, panel, sheet, sidebar};
 
 /// A named change to the first state, for a picture without a window.
 pub type Scene = (&'static str, fn(&mut Window));
+
+/// The width from which the panel has a place of its own.
+const ROOMY: f32 = 1180.0;
 
 /// The app with its first state. It draws its own title bar, so the sheets reach the top of the window.
 pub fn app(first: fn() -> Window, scenes: &'static [Scene]) -> App<Window> {
@@ -37,13 +40,27 @@ fn view(window: &Window, cx: &mut Cx<Window>) -> El {
     window.still.set(cx.is_reduced_motion());
     cx.zoom(f32::from(window.style.zoom) / 100.0);
     let (look, side) = (window.style.look(), window.style.side());
-    let desk = row().w_full().h_full().padding(8.0).gap(8.0).fill(side.side);
+    // The first picture is drawn before anything was laid out: it is as wide as the window opens.
+    let roomy = cx.layout("desk").is_none_or(|[_, _, wide, _]| wide > ROOMY);
+    window.roomy.set(roomy);
+    let desk = row()
+        .key("desk")
+        .w_full()
+        .h_full()
+        .padding(8.0)
+        .gap(8.0)
+        .fill(side.side);
     let desk = if window.side {
         desk.child(sidebar::side(window, &side))
     } else {
         desk
     };
     let desk = desk.child(sheet::sheet(window, cx, &look));
+    let desk = if window.shows_panel() {
+        desk.child(panel::panel(window, roomy, &side, &look))
+    } else {
+        desk
+    };
     let desk = match menu::open(
         window,
         if window.menu == Some(menu::Menu::Only) {

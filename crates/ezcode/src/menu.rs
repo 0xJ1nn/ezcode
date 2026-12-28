@@ -4,10 +4,11 @@ use rune::{Align, Anim, Curve, Easing, El, Icon, ScrollSpec, Side, Transition, T
 
 use ez_protocol::PermissionMode;
 
+use crate::board::Widget;
 use crate::look::{BODY, Look, SMALL};
 use crate::parts::ICON;
 use crate::window::Window;
-use crate::{effort, icons, words};
+use crate::{effort, icons, panel, words};
 
 /// A menu that can be open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +23,8 @@ pub enum Menu {
     Project,
     /// Whose sessions the list shows.
     Only,
+    /// What can be done with a card of the panel.
+    Card(Widget),
 }
 
 /// How a menu opens: fast at first, then slower.
@@ -38,7 +41,34 @@ impl Menu {
             Self::Effort => "effort",
             Self::Project => "project",
             Self::Only => "projects",
+            Self::Card(widget) => panel::opener(widget),
         }
+    }
+}
+
+/// What choosing in a menu does.
+impl Window {
+    pub(crate) fn set_mode(&mut self, mode: PermissionMode) {
+        self.menu = None;
+        self.choices.mode = mode;
+        self.tell_mode(mode);
+    }
+
+    pub(crate) fn pick_model(&mut self, at: usize) {
+        self.menu = None;
+        if let Some(offer) = self.offers.get(at).cloned() {
+            self.choose_model(offer);
+        }
+    }
+
+    fn pick_project(&mut self, at: usize) {
+        self.menu = None;
+        self.project = self.projects.get(at).cloned();
+    }
+
+    fn show_only(&mut self, name: Option<String>) {
+        self.menu = None;
+        self.only = name;
     }
 }
 
@@ -51,11 +81,12 @@ pub fn open(window: &Window, look: &Look) -> Option<El> {
         Menu::Effort => effort::panel(window, look),
         Menu::Project => projects(window, look),
         Menu::Only => only(window, look),
+        Menu::Card(widget) => panel::menu(widget, window, look),
     };
     let (side, align, corner) = match menu {
         Menu::Mode | Menu::Project => (Side::Top, Align::Start, Vec2::new(0.0, 1.0)),
         Menu::Model | Menu::Effort => (Side::Top, Align::End, Vec2::new(1.0, 1.0)),
-        Menu::Only => (Side::Bottom, Align::End, Vec2::new(1.0, 0.0)),
+        Menu::Only | Menu::Card(_) => (Side::Bottom, Align::End, Vec2::new(1.0, 0.0)),
     };
     let [near, far] = look.floats();
     let opens = Transition::scale_anchor(0.97, corner).combined(Transition::opacity());
@@ -74,7 +105,7 @@ pub fn open(window: &Window, look: &Look) -> Option<El> {
     Some(all)
 }
 
-fn list(name: &'static str, wide: f32) -> El {
+pub fn list(name: &'static str, wide: f32) -> El {
     col().role("menu").label(name).min_w(wide).padding(4.0).focus_group()
 }
 
@@ -83,12 +114,12 @@ fn heading(words: &'static str, look: &Look) -> El {
     row().pt(8.0).px(8.0).pb(4.0).child(name)
 }
 
-fn line(look: &Look) -> El {
+pub fn line(look: &Look) -> El {
     el().h(1.0).mx(8.0).my(4.0).fill(look.hair)
 }
 
 /// One line of a menu. `chosen` is known where only one of them can be.
-fn item(key: String, name: &str, below: Option<&str>, chosen: Option<bool>, look: &Look) -> El {
+pub fn item(key: String, name: &str, below: Option<&str>, chosen: Option<bool>, look: &Look) -> El {
     let words = col()
         .grow(1.0)
         .min_w(0.0)
@@ -117,7 +148,7 @@ fn item(key: String, name: &str, below: Option<&str>, chosen: Option<bool>, look
 }
 
 /// An item with a sign before its words.
-fn signed(sign: &'static Icon, item: El, look: &Look) -> El {
+pub fn signed(sign: &'static Icon, item: El, look: &Look) -> El {
     row().w_full().child(item.pl(32.0)).child(
         row()
             .absolute(8.0, 0.0)

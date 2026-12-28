@@ -4,6 +4,7 @@ use ez_client::reading::{output, subject};
 use ez_protocol::{Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult};
 use serde_json::Value;
 
+use crate::facts::Facts;
 use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Step};
 use crate::times::span;
 use crate::words::blocks;
@@ -23,6 +24,8 @@ pub struct Tale {
     pub mode: Option<PermissionMode>,
     /// What is written for it and not sent.
     pub draft: String,
+    /// What the cards beside the conversation show.
+    pub facts: Facts,
     /// The answer that is being written, as it comes.
     writes: Option<String>,
     /// Whether the answer has grown since it was last read.
@@ -56,6 +59,7 @@ impl Tale {
 
     /// Takes in what happened. Without the time it happened at, as in a saved session, no step says how long it took.
     pub fn apply(&mut self, event: Event, now: Option<Seconds>) {
+        self.facts.apply(&event);
         match event {
             Event::SessionStarted { model, .. } => self.model = Some(model),
             Event::ModelSwitched { model, .. } => {

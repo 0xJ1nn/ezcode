@@ -151,6 +151,15 @@ impl Live {
         })
     }
 
+    /// How many tokens the model of a session can hold: as you set it, or as the list of models says.
+    fn room(&self, shown: Option<&str>, tale: &Tale) -> Option<u64> {
+        let model = self.model(shown, tale);
+        let yours = self.config.providers.get(&model.provider);
+        let yours = yours.and_then(|provider| provider.models.get(&model.id)?.context_window);
+        let listed = || self.models.closest(&model).map(|entry| entry.context_window);
+        yours.or_else(listed).filter(|room| *room > 0)
+    }
+
     fn choices(&self, shown: Option<&str>, tale: &Tale) -> Choices {
         let model = self.model(shown, tale);
         let mode = if shown.is_some() { tale.mode } else { self.mode };

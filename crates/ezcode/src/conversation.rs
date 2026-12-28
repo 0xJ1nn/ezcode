@@ -73,7 +73,7 @@ fn part(at: usize, part: &Part, window: &Window, look: &Look) -> El {
         Part::You { words, note, .. } => yours(words, *note, window.is_fresh(at), look),
         Part::Answer(blocks) => answer(blocks, look),
         Part::Steps { .. } => steps(at, part, window, look),
-        Part::Files(files) => changed(files, window.whole, look),
+        Part::Files(files) => changed(files, window, look),
         Part::Note(words) => body(words.clone(), look.mut_).wrap(),
         Part::Trouble { words, again } => trouble(words, *again, look),
     }

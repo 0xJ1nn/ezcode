@@ -133,17 +133,11 @@ fn doing(step: &Step, now: Option<f64>, look: &Look) -> El {
     }
 }
 
-/// The files that changed, with how much of each. `whole` also draws what cannot be opened yet.
-pub fn changed(files: &[Changed], whole: bool, look: &Look) -> El {
+/// The files that changed. While the panel shows each of them, only their number stands here.
+pub fn changed(files: &[Changed], window: &Window, look: &Look) -> El {
     let (added, removed) = files
         .iter()
         .fold((0, 0), |(a, r), file| (a + file.added, r + file.removed));
-    let most = files
-        .iter()
-        .map(|file| file.added + file.removed)
-        .max()
-        .unwrap_or(1)
-        .max(1);
     let count = if files.len() == 1 {
         "1 file changed".to_owned()
     } else {
@@ -158,22 +152,31 @@ pub fn changed(files: &[Changed], whole: bool, look: &Look) -> El {
         .center_y()
         .child(name)
         .child(lines(added, removed, 8.0, look));
-    let head = if whole {
+    let head = if window.whole {
         head.child(el().grow(1.0))
             .child(button("review", "Review", look).on_press(crate::parts::later))
     } else {
         head
     };
-    let rows = files.iter().fold(col().w_full().px(4.0).pb(4.0), |all, file| {
-        all.child(file_line(file, most, whole, look))
-    });
-    col()
+    let card = col()
         .w_full()
         .radius(look.corner(12.0))
         .fill(look.bg)
         .border(1.0, look.hair)
-        .child(head)
-        .child(rows)
+        .child(head);
+    if window.shows_panel() {
+        return card;
+    }
+    card.child(file_lines(files, window.whole, look).px(4.0).pb(4.0))
+}
+
+/// Every file, with how much of the change it is. `whole` also draws what cannot be opened yet.
+pub fn file_lines(files: &[Changed], whole: bool, look: &Look) -> El {
+    let size = |file: &Changed| file.added + file.removed;
+    let most = files.iter().map(size).max().unwrap_or(1).max(1);
+    files.iter().fold(col().w_full(), |all, file| {
+        all.child(file_line(file, most, whole, look))
+    })
 }
 
 fn file_line(file: &Changed, most: u32, whole: bool, look: &Look) -> El {
