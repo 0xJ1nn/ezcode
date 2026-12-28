@@ -57,7 +57,7 @@ fn total(input: u64, output: u64, cache_read: u64) -> u64 {
 
 /// Where the usage log lives: `$XDG_DATA_HOME/ezcode/usage.jsonl`, or under `~/.local/share`.
 pub fn default_path() -> Option<PathBuf> {
-    Some(ez_models::home::data_dir()?.join("ezcode").join("usage.jsonl"))
+    Some(ez_protocol::home::data_dir()?.join("ezcode").join("usage.jsonl"))
 }
 
 /// Appends one record to a usage log as a single JSON line.

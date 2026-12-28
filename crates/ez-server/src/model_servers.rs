@@ -72,7 +72,7 @@ pub(crate) async fn wanting_keys(cfg: &Config, listed: &[ModelEntry], catalog: &
 }
 
 /// Asks Ollama, LM Studio and the user's own servers on this computer or the local network. No key is sent.
-pub(crate) async fn models_here(cfg: &Config, catalog: &Catalog) -> Vec<ModelEntry> {
+pub async fn models_here(cfg: &Config, catalog: &Catalog) -> Vec<ModelEntry> {
     let servers = server_entries(cfg);
     let refs: Vec<(&str, &str, ApiFormat, Option<&str>)> = servers
         .iter()

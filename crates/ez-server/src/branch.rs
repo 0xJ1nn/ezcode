@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 /// The branch, or the start of the commit when none is checked out. `None` outside a repository.
-pub(crate) fn branch(folder: &Path) -> Option<String> {
+pub fn branch(folder: &Path) -> Option<String> {
     let head = std::fs::read_to_string(git_dir(folder)?.join("HEAD")).ok()?;
     let head = head.trim();
     Some(match head.strip_prefix("ref: ") {

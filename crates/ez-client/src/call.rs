@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use ez_protocol::{Hello, Welcome, line};
 
-use crate::server::Place;
-use crate::server::transport::{self, Stream};
+use crate::connect::{self, Stream};
+use crate::place::Place;
 
 /// How long to try before going on without a server.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -18,7 +18,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const ANSWER: Duration = Duration::from_secs(2);
 
 /// Reaches the server, and starts `program` as one when there is none.
-pub(crate) fn call(place: &Place, program: &Path, hello: &Hello) -> io::Result<(Welcome, BufReader<Stream>)> {
+pub fn call(place: &Place, program: &Path, hello: &Hello) -> io::Result<(Welcome, BufReader<Stream>)> {
     let since = Instant::now();
     loop {
         // Between an ending server and the next there is a moment without one, so one try is not enough.
@@ -36,8 +36,8 @@ pub(crate) fn call(place: &Place, program: &Path, hello: &Hello) -> io::Result<(
 }
 
 /// Greets the server that runs, if one does.
-pub(super) fn greet(place: &Place, hello: &Hello) -> io::Result<(Welcome, BufReader<Stream>)> {
-    let mut stream = transport::connect(place)?;
+pub fn greet(place: &Place, hello: &Hello) -> io::Result<(Welcome, BufReader<Stream>)> {
+    let mut stream = connect::connect(place)?;
     stream.set_read_timeout(Some(ANSWER))?;
     stream.write_all(&line(hello)?)?;
     let mut reader = BufReader::new(stream);
@@ -48,7 +48,7 @@ pub(super) fn greet(place: &Place, hello: &Hello) -> io::Result<(Welcome, BufRea
 }
 
 /// Reads one value from the server.
-pub(super) fn read<T: serde::de::DeserializeOwned>(reader: &mut BufReader<Stream>) -> io::Result<T> {
+pub fn read<T: serde::de::DeserializeOwned>(reader: &mut BufReader<Stream>) -> io::Result<T> {
     let mut line = String::new();
     if reader.read_line(&mut line)? == 0 {
         return Err(io::ErrorKind::UnexpectedEof.into());
@@ -60,7 +60,7 @@ pub(super) fn read<T: serde::de::DeserializeOwned>(reader: &mut BufReader<Stream
 fn start(place: &Place, program: &Path) -> io::Result<bool> {
     let log = File::options().create(true).append(true).open(place.log())?;
     let mut server = Command::new(program);
-    transport::detach(&mut server);
+    connect::detach(&mut server);
     let mut server = server
         .args(["server", "run"])
         .stdin(Stdio::null())

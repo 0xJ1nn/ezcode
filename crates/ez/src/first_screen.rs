@@ -6,7 +6,7 @@ use ez_protocol::{Config, Environment};
 use ez_tui::Screen;
 use ez_tui::store::SetupRow;
 
-use crate::saved_keys::saved_keys;
+use ez_server::saved_keys;
 
 /// The screen to open, and the question in case that is setup. Whoever has seen setup but has nothing to talk to yet
 /// goes straight to the model.

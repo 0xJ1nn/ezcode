@@ -1,44 +1,17 @@
 //! The key of a provider: where it comes from, and where it may go.
 
-use std::fmt;
-
-use anyhow::{Result, anyhow, bail};
 use ez_core::secrets::KeychainStore;
-use ez_models::{is_here, is_local_url, local_address};
+use ez_models::{KeyRoad, is_here, key_road, local_address};
 use ez_protocol::{ApiFormat, Environment};
 use tokio::sync::oneshot;
 
+use crate::error::ConnectError;
 use crate::providers::Configured;
 use crate::saved_keys::saved_keys;
 
-/// There is no key for a provider that needs one.
-#[derive(Debug)]
-pub(crate) struct NoKey {
-    pub(crate) provider: String,
-    /// The variable its key is read from.
-    pub(crate) variable: Option<String>,
-}
-
-impl fmt::Display for NoKey {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(out, "No API key for `{}`. Add one with /login", self.provider)?;
-        match &self.variable {
-            Some(variable) => write!(out, ", or export {variable}."),
-            None => out.write_str("."),
-        }
-    }
-}
-
-impl std::error::Error for NoKey {}
-
 /// The variable to read a provider's key from: the user's own choice, else the list's when that is set and the
 /// provider's standard variables are not.
-pub(crate) fn key_variable_with(
-    provider: &str,
-    own: Option<&str>,
-    listed: Option<&str>,
-    env: &Environment,
-) -> Option<String> {
+pub fn key_variable_with(provider: &str, own: Option<&str>, listed: Option<&str>, env: &Environment) -> Option<String> {
     if let Some(name) = own {
         return Some(name.to_owned());
     }
@@ -50,7 +23,7 @@ pub(crate) fn key_variable_with(
 }
 
 /// The key of a provider, where `listed` is the variable its catalog entry names.
-pub(crate) async fn find_key_with(
+pub async fn find_key_with(
     provider: &str,
     configured: &Configured,
     listed: Option<&str>,
@@ -75,7 +48,12 @@ pub(crate) async fn find_key_with(
 }
 
 /// The key to send to this address, empty for a server that needs none.
-pub(crate) fn required_key(provider: &str, format: ApiFormat, address: &str, key: Option<String>) -> Result<String> {
+pub(crate) fn required_key(
+    provider: &str,
+    format: ApiFormat,
+    address: &str,
+    key: Option<String>,
+) -> Result<String, ConnectError> {
     let key = key.filter(|key| !key.trim().is_empty());
     let needs_key = if format == ApiFormat::Bedrock && address.is_empty() {
         if let Some(key) = key {
@@ -83,31 +61,32 @@ pub(crate) fn required_key(provider: &str, format: ApiFormat, address: &str, key
         }
         true
     } else {
-        let url = reqwest::Url::parse(address).map_err(|_| anyhow!("the address of {provider} is not a valid URL"))?;
-        let local = is_local_url(&url);
-        if let Some(key) = key {
-            if url.scheme() == "http" && !local {
-                // Only the host: an address can hold a password.
-                let host = url.host_str().unwrap_or_default();
-                bail!("refusing to send the {provider} key over plain http to {host}; use https or a local address");
+        let road = key_road(address).ok_or_else(|| ConnectError::BadAddress {
+            provider: provider.to_owned(),
+        })?;
+        match (key, road) {
+            (Some(_), KeyRoad::Open { host }) => {
+                return Err(ConnectError::PlainHttp {
+                    provider: provider.to_owned(),
+                    host,
+                });
             }
-            return Ok(key);
+            (Some(key), KeyRoad::Near | KeyRoad::Encrypted) => return Ok(key),
+            (None, road) => road != KeyRoad::Near,
         }
-        !local
     };
     if needs_key {
-        return Err(NoKey {
+        return Err(ConnectError::NoKey {
             provider: provider.to_owned(),
             variable: KeychainStore::env_var_for(provider),
-        }
-        .into());
+        });
     }
     Ok(String::new())
 }
 
 /// Whether a key may go to this address: never over plain http to another host.
-pub(crate) fn key_allowed(address: &str) -> bool {
-    reqwest::Url::parse(address).is_ok_and(|url| url.scheme() != "http" || is_local_url(&url))
+pub fn key_allowed(address: &str) -> bool {
+    matches!(key_road(address), Some(KeyRoad::Near | KeyRoad::Encrypted))
 }
 
 #[cfg(test)]

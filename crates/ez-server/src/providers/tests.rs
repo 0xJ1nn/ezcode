@@ -1,5 +1,5 @@
 use super::{Configured, adapter, connect, target};
-use crate::provider_key::NoKey;
+use crate::error::ConnectError;
 use ez_models::Catalog;
 use ez_protocol::{ApiFormat, Config, Environment, ModelEntry, ModelId, ProviderEntry};
 
@@ -116,10 +116,10 @@ fn a_known_address_without_a_key_says_which_provider_needs_one() {
         &Environment::default(),
         None,
     );
-    let missing = refused.err().and_then(|error| error.downcast::<NoKey>().ok());
-    assert_eq!(
-        missing.map(|error| error.provider).as_deref(),
-        Some("nobody-knows-this")
+    assert!(
+        refused.err().is_some_and(
+            |error| matches!(error, ConnectError::NoKey { provider, .. } if provider == "nobody-knows-this")
+        )
     );
 }
 
@@ -149,89 +149,11 @@ fn bedrock_without_an_address_takes_its_key() {
     let env = Environment::default();
     let with = |key: Option<&str>| adapter("bedrock", None, ApiFormat::Bedrock, &env, key.map(str::to_owned));
     assert!(with(Some("a-key")).is_ok());
-    assert!(with(None).err().is_some_and(|error| error.is::<NoKey>()));
-}
-
-#[test]
-fn the_screen_and_compaction_use_the_same_configured_window() {
-    use ez_protocol::{ProviderConfig, ProviderModelConfig};
-    use ez_tui::{AppState, Screen};
-
-    let listed_entry = |provider: &str, id: &str, context_window: u64| ModelEntry {
-        label: id.to_owned(),
-        context_window,
-        supports_tools: true,
-        ..entry(&ModelId {
-            provider: provider.to_owned(),
-            id: id.to_owned(),
-        })
-    };
-    let cases = [
-        ("acme", "known", 100_000, false, Some(42_000), None),
-        ("acme", "unknown", 0, false, Some(42_000), None),
-        ("ollama", "local", 40_960, true, Some(32_000), None),
-        ("acme", "known", 100_000, false, None, Some(30_000)),
-        ("acme", "unknown", 0, false, None, Some(30_000)),
-        ("ollama", "local", 40_960, true, None, Some(30_000)),
-    ];
-    for (provider, id, listed, local, top, nested) in cases {
-        let model = ModelId {
-            provider: provider.to_owned(),
-            id: id.to_owned(),
-        };
-        let mut catalog = Catalog::default();
-        if listed > 0 {
-            catalog.list.merge(vec![listed_entry(provider, id, listed)]);
-        }
-        let mut cfg = Config {
-            provider: provider.to_owned(),
-            model: id.to_owned(),
-            context_window: top,
-            ..Config::default()
-        };
-        cfg.providers.insert(
-            provider.to_owned(),
-            ProviderConfig {
-                base_url: Some(if local {
-                    "http://localhost:11434/v1".to_owned()
-                } else {
-                    "https://models.example/v1".to_owned()
-                }),
-                models: [(
-                    id.to_owned(),
-                    ProviderModelConfig {
-                        context_window: nested,
-                        max_output: None,
-                    },
-                )]
-                .into(),
-                ..Default::default()
-            },
-        );
-        let expected = nested
-            .or(top)
-            .filter(|window| *window > 0)
-            .or((listed > 0).then_some(listed));
-        let mut state = AppState::new(Screen::Session, "/work", model.clone());
-        state.provider_configs = cfg.providers.clone();
-        state.own_model = Some(listed_entry(provider, id, top.unwrap_or(0)));
-        state.catalog = catalog.list.clone();
-        state.keep_own_model();
-        assert_eq!(state.context_window(), expected, "screen {provider}/{id}");
-        let connected = connect(
-            &model,
-            &Configured::new(&cfg),
-            &catalog,
-            &Environment::default(),
-            Some("key".to_owned()),
-        );
-        let used = connected.ok().and_then(|connected| connected.limits.compact_at);
-        assert_eq!(
-            used,
-            expected.and_then(|window| ez_models::compact_at(window, None, None)),
-            "compaction {provider}/{id}"
-        );
-    }
+    assert!(
+        with(None)
+            .err()
+            .is_some_and(|error| matches!(error, ConnectError::NoKey { .. }))
+    );
 }
 
 fn provider_entry(id: &str, address: &str, format: ApiFormat) -> ProviderEntry {

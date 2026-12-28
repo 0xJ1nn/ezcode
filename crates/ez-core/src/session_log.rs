@@ -91,7 +91,7 @@ fn check_id(id: &str) -> Result<(), LogError> {
 
 /// Returns the default directory storing session JSONL logs.
 pub fn default_sessions_dir() -> Option<PathBuf> {
-    Some(ez_models::home::state_dir()?.join("ezcode").join("sessions"))
+    Some(ez_protocol::home::state_dir()?.join("ezcode").join("sessions"))
 }
 
 /// Manages append-only JSONL logs under one directory.

@@ -45,7 +45,7 @@ pub enum ConfigError {
 
 /// Returns the default user config path (`~/.config/ezcode/config.jsonc`).
 pub fn user_config_path() -> Option<PathBuf> {
-    Some(ez_models::home::config_dir()?.join("ezcode").join("config.jsonc"))
+    Some(ez_protocol::home::config_dir()?.join("ezcode").join("config.jsonc"))
 }
 
 /// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.

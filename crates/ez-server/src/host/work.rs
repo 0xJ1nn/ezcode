@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::error::ConnectError;
 use ez_core::{CompactEnd, Session};
 use ez_protocol::{Environment, UiUpdate};
 use ez_skills::Skill;
@@ -59,7 +60,7 @@ pub(super) async fn begin(
     work: Work,
     means: &Means<'_>,
     cancel: CancellationToken,
-) -> Result<Option<String>, (Work, Option<anyhow::Error>)> {
+) -> Result<Option<String>, (Work, Option<ConnectError>)> {
     let key = tokio::select! {
         key = key(&session.model.provider, means) => key,
         () = cancel.cancelled() => return Err((work, None)),

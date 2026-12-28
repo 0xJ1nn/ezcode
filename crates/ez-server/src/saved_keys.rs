@@ -13,13 +13,13 @@ fn path() -> Option<PathBuf> {
 }
 
 /// The providers with a saved key, as far as this computer knows.
-pub(crate) fn saved_keys() -> BTreeSet<String> {
+pub fn saved_keys() -> BTreeSet<String> {
     let text = path().and_then(|path| std::fs::read_to_string(path).ok());
     text.iter().flat_map(|text| text.lines()).map(str::to_owned).collect()
 }
 
 /// Notes that the key of this provider is in the keychain.
-pub(crate) fn remember_key(provider: &str) -> Result<()> {
+pub fn remember_key(provider: &str) -> Result<()> {
     let Some(path) = path().filter(|_| !saved_keys().contains(provider)) else {
         return Ok(());
     };

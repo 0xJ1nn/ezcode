@@ -12,12 +12,12 @@ use ez_models::{Catalog, Provider, default_catalog_cache_path, local_address};
 use ez_protocol::{Config, Effort, Environment, Event, ModelId, Thinking, ToolResult};
 use tokio_util::sync::CancellationToken;
 
-use crate::model_servers::models_here;
 use crate::output;
-use crate::provider_key::find_key_with;
-use crate::providers::{Configured, Connected, connect};
-use crate::tools_adapter::BuiltinTools;
-use crate::tui_session::{Instructions, session_setup, session_setup_with, skills_for};
+use ez_server::BuiltinTools;
+use ez_server::find_key_with;
+use ez_server::models_here;
+use ez_server::{Configured, Connected, connect};
+use ez_server::{Instructions, session_setup, session_setup_with, skills_for};
 
 /// What a headless turn writes to stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,7 +167,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
             .run_turn(request.prompt, &provider, &tools, &DenyAllGate, cancel)
             .await
     };
-    crate::tui_session::record_turn_usage(&mut session);
+    ez_server::record_turn_usage(&mut session);
     let finish = Finish {
         request,
         signal: &signal,
@@ -214,7 +214,7 @@ async fn connect_model(
     tokio::select! {
         found = found => {
             let (catalog, key) = found;
-            Some(connect(model, configured, &catalog, env, key))
+            Some(connect(model, configured, &catalog, env, key).map_err(anyhow::Error::from))
         }
         () = cancel.cancelled() => None,
     }

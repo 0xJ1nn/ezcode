@@ -38,13 +38,40 @@ pub fn check_address(address: &str) -> Result<(), AddressError> {
     Ok(())
 }
 
-/// Like [`is_local_url`], for an address as the user wrote it.
+/// Whether an address, as the user wrote it, is on this computer or in a private network.
 pub fn is_here(address: &str) -> bool {
     reqwest::Url::parse(address).is_ok_and(|url| is_local_url(&url))
 }
 
+/// How a key sent to an address would travel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyRoad {
+    /// It stays on this computer or in a private network.
+    Near,
+    /// It leaves encrypted.
+    Encrypted,
+    /// It leaves where others can read it.
+    Open {
+        /// Only the host: an address can hold a password.
+        host: String,
+    },
+}
+
+/// How a key would travel to this address. `None` when it is not one.
+pub fn key_road(address: &str) -> Option<KeyRoad> {
+    let url = reqwest::Url::parse(address).ok()?;
+    if is_local_url(&url) {
+        return Some(KeyRoad::Near);
+    }
+    if url.scheme() == "http" {
+        let host = url.host_str().unwrap_or_default().to_owned();
+        return Some(KeyRoad::Open { host });
+    }
+    Some(KeyRoad::Encrypted)
+}
+
 /// Whether a parsed URL points at the loopback, a private network, a link-local address or a `.local` name.
-pub fn is_local_url(url: &reqwest::Url) -> bool {
+fn is_local_url(url: &reqwest::Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };

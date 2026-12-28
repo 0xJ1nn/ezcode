@@ -15,7 +15,6 @@ mod chat_usage;
 pub mod compat;
 pub mod gemini;
 mod gemini_request;
-pub mod home;
 mod http;
 mod identity;
 mod image;
@@ -37,7 +36,7 @@ mod turns;
 #[cfg(feature = "fake")]
 pub mod fake;
 
-pub use address::{AddressError, check_address, is_here, is_local_url};
+pub use address::{AddressError, KeyRoad, check_address, is_here, key_road};
 pub use anthropic::AnthropicMessages;
 pub use bedrock::BedrockConverse;
 pub use call_input::UNREADABLE;

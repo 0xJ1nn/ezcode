@@ -1,0 +1,28 @@
+[package]
+name = "ez-server"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Runs the sessions of ez in the background, for every window onto them"
+
+[dependencies]
+ez-client = { path = "../ez-client" }
+ez-core = { path = "../ez-core" }
+ez-models = { path = "../ez-models" }
+ez-protocol = { path = "../ez-protocol" }
+ez-sandbox = { path = "../ez-sandbox" }
+ez-skills = { path = "../ez-skills" }
+ez-tools = { path = "../ez-tools" }
+futures-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio-util = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+[lints]
+workspace = true
