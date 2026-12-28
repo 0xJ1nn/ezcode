@@ -22,6 +22,7 @@ version and date, and its text becomes the GitHub release notes.
 - The desktop window has an Appearance sheet: five themes, seven backgrounds, three accents, spacing, corners and zoom. The window keeps your choice in `~/.local/state/ezcode/window.json`. (#397)
 - Search in the desktop window: Command K finds a session by its name or project, and the commands of the window, such as a theme. (#399)
 - A desktop window opened from the Dock or the Finder finds the same tools and keys as a terminal: it asks your login shell for them. (#400)
+- The desktop window as a macOS app: `scripts/desktop.sh` builds `ezCODE.app` with the `ez` that runs its sessions. (#401)
 
 ## 0.1.0
 
