@@ -8,6 +8,7 @@ mod appearance;
 mod background;
 mod board;
 mod cards;
+mod commit;
 mod conversation;
 mod diff;
 mod dots;

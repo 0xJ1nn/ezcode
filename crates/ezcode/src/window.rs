@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use rune::{FileDialogOptions, FileDialogResult, KeyEvent, TextEdit, Tx};
 
-use ez_protocol::{ApprovalReply, Effort};
+use ez_protocol::ApprovalReply;
 
 use crate::background::{Background, Texture};
 use crate::board::Board;
@@ -206,25 +206,40 @@ impl Window {
         if words.is_empty() {
             return;
         }
-        let at = if let Some(ask) = &self.tale.ask {
+        if let Some(ask) = &self.tale.ask {
             // Words are an answer too: they say what to do instead.
             let number = ask.number;
             self.reply(number, ApprovalReply::Reply(words.clone()));
-            self.tale.instead(words)
-        } else if self.live.is_some() {
+            let at = self.tale.instead(words);
+            self.typed = TextEdit::default();
+            return self.show_sent(at, tx);
+        }
+        if self.live.is_some() {
             if self.choices.model.is_empty() {
                 return self.open_menu(Menu::Model);
             }
             if self.shown.is_none() && self.project.is_none() {
                 return self.open_folder(tx);
             }
+        }
+        self.typed = TextEdit::default();
+        self.speak(words, tx);
+    }
+
+    /// Says something to the session.
+    pub(crate) fn speak(&mut self, words: String, tx: &mut Tx) {
+        let at = if self.live.is_some() {
             self.pass_on(&words)
         } else {
             let note = if self.works() { QUEUED } else { SENT };
             self.tale.send(words, note)
         };
+        self.show_sent(at, tx);
+    }
+
+    /// Goes to the message at `at`, which was just sent.
+    fn show_sent(&mut self, at: usize, tx: &mut Tx) {
         self.fresh = Some((at, tx.clock()));
-        self.typed = TextEdit::default();
         tx.scroll_to_bottom("flow");
         // The first message moves the prompt box from the middle to the bottom, and the keyboard goes with it.
         tx.focus("message", false);
@@ -234,18 +249,6 @@ impl Window {
     pub(crate) fn answer(&mut self, number: u64, reply: ApprovalReply) {
         self.tale.ask = None;
         self.reply(number, reply);
-    }
-
-    pub(crate) fn set_effort(&mut self, level: Effort, tx: &mut Tx) {
-        if self.choices.level() == Some(level) {
-            return;
-        }
-        self.choices.effort = level;
-        self.tell_effort(level);
-        if self.choices.at_the_top() && !self.still.get() {
-            self.glow.ring(self.choices.place(), self.choices.levels.len());
-            self.ring_out(tx);
-        }
     }
 
     /// Asks for a folder and begins a new session in it.

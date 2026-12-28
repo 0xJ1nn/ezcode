@@ -187,3 +187,15 @@ pub static DOWN_ARROW: Icon = Icon::svg(
     "down-arrow",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>"#,
 );
+
+/// A commit.
+pub static COMMIT: Icon = Icon::svg(
+    "commit",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.400"/><path d="M3.500 12h5M15.500 12h5"/></svg>"#,
+);
+
+/// A pull request.
+pub static PULL_REQUEST: Icon = Icon::svg(
+    "pr",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.500" cy="6" r="2.200"/><circle cx="6.500" cy="18" r="2.200"/><circle cx="17.500" cy="18" r="2.200"/><path d="M6.500 8.200v7.600M17.500 15.800V9.500a3 3 0 00-3-3h-2.500M14 4l-2.500 2.500L14 9"/></svg>"#,
+);

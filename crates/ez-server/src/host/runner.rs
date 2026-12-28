@@ -69,8 +69,7 @@ impl Runner {
         let mut worked = false;
         loop {
             // A turn can change the branch, and so can the user between turns.
-            let branch = branch(&self.session.cwd);
-            self.live.send(&UiUpdate::Branch(self.session.id.clone(), branch));
+            self.live.on_branch(branch(&self.session.cwd));
             if actions.is_closed() && actions.is_empty() {
                 // The host has what is left of the queue. Whatever else was put off is still done.
                 self.held = true;

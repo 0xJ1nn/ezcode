@@ -77,3 +77,44 @@ fn a_file_opens_with_what_changed_in_it_and_follows_the_session() {
     test.says([changed("src/retry.rs")]);
     assert_eq!(asks(&test), 1, "a change while it is open is looked up");
 }
+
+#[test]
+fn a_commit_is_asked_of_the_session_and_leaves_what_you_were_typing() {
+    let mut test = opened();
+    test.window.click("session-a");
+    let branch = |name: Option<&str>| UiUpdate::Branch("a".to_owned(), name.map(str::to_owned));
+    let has_button = |test: &Test| test.window.accessibility_json().to_string().contains("\"Commit\"");
+    test.says([branch(None)]);
+    assert!(!has_button(&test), "a project without git has nothing to commit to");
+    test.says([branch(Some("main"))]);
+    assert!(has_button(&test));
+    test.asked();
+
+    test.window.click("commit");
+    test.frames();
+    test.window.click("wish-Commit");
+    test.frames();
+    assert_eq!(test.asked(), [], "no file changed yet");
+    let file = ChangedFile {
+        path: "a.rs".to_owned(),
+        kind: FileKind::Added,
+        added: 1,
+        removed: 0,
+    };
+    test.says([UiUpdate::Event(Event::FilesChanged {
+        session_id: "a".to_owned(),
+        files: vec![file],
+    })]);
+    test.types("And then");
+    test.window.click("commit");
+    test.frames();
+    test.window.click("wish-Commit and push");
+    test.frames();
+    let asked = test.asked();
+    let words = asked.iter().find_map(|action| match action {
+        UiAction::Session(_, SessionAction::Prompt(words)) => Some(words.as_str()),
+        _ => None,
+    });
+    assert!(words.is_some_and(|words| words.contains("Then push the branch")));
+    assert_eq!(test.window.state.typed.text, "And then");
+}

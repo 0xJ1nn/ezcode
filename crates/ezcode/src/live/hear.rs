@@ -104,6 +104,7 @@ impl Window {
             UiUpdate::Changes(id, files) => {
                 self.with_tale(&id, |tale| tale.diffs = files.into_iter().map(Diff::from).collect());
             }
+            UiUpdate::Branch(id, branch) => self.with_tale(&id, |tale| tale.branch = branch),
             UiUpdate::Mode(id, mode) => self.with_tale(&id, |tale| tale.mode = Some(mode)),
             UiUpdate::Notice(id, words) => self.with_tale(&id, |tale| tale.note(words)),
             UiUpdate::GiveBack(id, words) => self.give_back(&id, &words),
@@ -150,7 +151,6 @@ impl Window {
             | UiUpdate::ProjectFiles(..)
             | UiUpdate::Skills(..)
             | UiUpdate::Forked(_)
-            | UiUpdate::Branch(..)
             | UiUpdate::RewindPoints(..) => {}
         }
     }

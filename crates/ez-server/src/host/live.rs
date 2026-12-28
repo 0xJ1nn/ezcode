@@ -36,6 +36,7 @@ struct State {
     question: Option<Open>,
     queue: VecDeque<Waiting>,
     mode: PermissionMode,
+    branch: Option<String>,
 }
 
 /// A message waiting to be sent, and the window that sent it.
@@ -68,6 +69,7 @@ impl Live {
             question: None,
             queue: queue.into_iter().map(|text| Waiting { text, from: None }).collect(),
             mode,
+            branch: None,
         };
         Self {
             id,
@@ -105,8 +107,16 @@ impl Live {
             events: events.into_iter().map(for_screen).collect(),
             standing,
         });
+        let _ = updates.send(UiUpdate::Branch(self.id.clone(), state.branch.clone()));
         state.add(window, updates);
         Ok(())
+    }
+
+    /// Says which branch the session works on, now and to a window that comes later.
+    pub(super) fn on_branch(&self, branch: Option<String>) {
+        let mut state = self.lock();
+        state.send(&UiUpdate::Branch(self.id.clone(), branch.clone()));
+        state.branch = branch;
     }
 
     /// Shows a session that has said nothing yet in the window that started it.
