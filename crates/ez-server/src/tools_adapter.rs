@@ -1,20 +1,21 @@
-//! Connects `ez-tools` implementations to `ez-core`'s `ToolExecutor` trait.
+//! The tools of a session, ours and those from outside, behind `ez-core`'s `ToolExecutor` trait.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_closed};
+use ez_core::{CallPlace, ToolExecutor, closed_patterns, is_built_in, is_closed};
 use ez_models::ToolSpec;
 use ez_protocol::{Environment, ToolResult};
 use ez_sandbox::{Fence, temporary_folders};
 use ez_skills::{Skill, SkillTool};
 use ez_tools::ShellTool;
 use ez_tools::{
-    ClosedFiles, Context, EditTool, GitTool, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool, WriteTool,
+    ClosedFiles, Context, EditTool, GitTool, OutsideTools, ReadTool, SearchTool, Sites, TodoTool, Tool, WebTool,
+    WriteTool,
 };
 use serde_json::Value;
 
-/// Built-in tool suite exposed to every model turn.
+/// Every tool a model can call in a session.
 #[derive(Debug, Default, Clone)]
 pub struct BuiltinTools {
     env: Environment,
@@ -22,6 +23,7 @@ pub struct BuiltinTools {
     all_skills: Vec<Skill>,
     skill: SkillTool,
     user_skill: SkillTool,
+    outside: OutsideTools,
 }
 
 impl BuiltinTools {
@@ -33,7 +35,14 @@ impl BuiltinTools {
             user_skill: SkillTool::for_user(skills.clone()),
             skill: SkillTool::new(skills.clone()),
             all_skills: skills,
+            outside: OutsideTools::default(),
         }
+    }
+
+    /// Adds what others bring.
+    pub fn with_outside(mut self, outside: OutsideTools) -> Self {
+        self.outside = outside;
+        self
     }
 
     /// The skills a session can open.
@@ -58,6 +67,11 @@ impl ToolExecutor for BuiltinTools {
         if !self.skills().is_empty() {
             specs.push(spec_for(&self.skill));
         }
+        specs.extend(self.outside.iter().map(|(name, tool)| ToolSpec {
+            name: name.to_owned(),
+            description: tool.description().to_owned(),
+            input_schema: tool.input_schema(),
+        }));
         specs
     }
 
@@ -70,6 +84,12 @@ impl ToolExecutor for BuiltinTools {
             sites,
             from_user,
         } = place;
+        if !is_built_in(name) {
+            let result = self.outside.run(name, input, cancel).await;
+            return result.unwrap_or_else(|| ToolResult::Error {
+                message: format!("unknown tool `{name}`"),
+            });
+        }
         let readable: Vec<PathBuf> = self.skills().iter().map(|skill| skill.folder.clone()).collect();
         let fence = fenced.then(|| {
             let closed = closed_patterns(&rules);
@@ -131,11 +151,16 @@ fn spec_for<T: Tool>(tool: &T) -> ToolSpec {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::Pin;
+    use std::sync::Arc;
+
     use super::BuiltinTools;
-    use ez_core::{CallPlace, SiteDesk, ToolExecutor};
+    use ez_core::{CallPlace, SiteDesk, ToolExecutor, is_built_in};
     use ez_protocol::{Environment, PermissionRules, ToolResult};
     use ez_skills::Skill;
-    use serde_json::json;
+    use ez_tools::{OutsideTool, OutsideTools};
+    use serde_json::{Value, json};
+    use tokio_util::sync::CancellationToken;
 
     fn place(from_user: bool) -> CallPlace {
         CallPlace {
@@ -186,5 +211,61 @@ mod tests {
             tools.execute("skill", json!({ "name": "b" }), place(true)).await,
             ToolResult::Error { message } if message.contains("cannot read the skill b")
         ));
+    }
+
+    struct Echo;
+
+    impl OutsideTool for Echo {
+        fn server(&self) -> &str {
+            "lab"
+        }
+
+        fn name(&self) -> &str {
+            "echo"
+        }
+
+        fn description(&self) -> &str {
+            "Says it again."
+        }
+
+        fn input_schema(&self) -> Value {
+            json!({ "type": "object" })
+        }
+
+        fn run(&self, input: Value, _: CancellationToken) -> Pin<Box<dyn Future<Output = ToolResult> + Send + '_>> {
+            Box::pin(std::future::ready(ToolResult::Ok { output: input }))
+        }
+    }
+
+    #[tokio::test]
+    async fn an_outside_tool_is_offered_and_runs_beside_ours() {
+        let mut outside = OutsideTools::default();
+        assert!(outside.add(Arc::new(Echo)).is_ok());
+        let tools = BuiltinTools::new(Vec::new(), Environment::default()).with_outside(outside);
+        let names: Vec<String> = tools.specs().into_iter().map(|spec| spec.name).collect();
+        assert!(names.contains(&"lab__echo".to_owned()) && names.contains(&"read".to_owned()));
+        let said = tools.execute("lab__echo", json!({ "a": 1 }), place(false)).await;
+        assert_eq!(
+            said,
+            ToolResult::Ok {
+                output: json!({ "a": 1 })
+            }
+        );
+        let gone = tools.execute("lab__gone", json!({}), place(false)).await;
+        assert!(matches!(gone, ToolResult::Error { message } if message == "unknown tool `lab__gone`"));
+    }
+
+    #[test]
+    fn the_rules_know_every_tool_of_ours() {
+        let skill = Skill {
+            name: "a".to_owned(),
+            description: "First.".to_owned(),
+            folder: std::env::temp_dir(),
+            user_only: false,
+        };
+        let tools = BuiltinTools::new(vec![skill], Environment::default());
+        for spec in tools.specs() {
+            assert!(is_built_in(&spec.name), "{}", spec.name);
+        }
     }
 }
