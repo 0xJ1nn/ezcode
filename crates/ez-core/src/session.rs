@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_models::Message;
-use ez_protocol::{Effort, Event, Image, MemberState, ModelId, PermissionRules, TokenUsage};
+use ez_protocol::{Effort, ErrorCause, Event, Image, MemberState, ModelId, PermissionRules, TokenUsage};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -201,6 +201,7 @@ impl Session {
                 message,
                 retryable: false,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             });
             self.emit_files().await;
             return false;

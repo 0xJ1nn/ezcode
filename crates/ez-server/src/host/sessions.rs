@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::clock::new_session_id;
 use ez_core::{EventBus, LogError, Session};
-use ez_protocol::{Event, SessionAction, UiAction, UiUpdate};
+use ez_protocol::{ErrorCause, Event, SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
 use crate::host::live::Live;
@@ -149,6 +149,7 @@ impl Host {
             message,
             retryable: false,
             retry_after_ms: None,
+            cause: ErrorCause::Other,
         };
         self.send(window, UiUpdate::Event(error));
         let written = match action {

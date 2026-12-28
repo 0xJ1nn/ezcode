@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
 use ez_core::{CheckpointStore, Session};
-use ez_protocol::{Config, Environment, Event, SessionAction, UiUpdate};
+use ez_protocol::{Config, Environment, ErrorCause, Event, SessionAction, UiUpdate};
 use ez_skills::Skill;
 use ez_tools::project_files::project_files;
 use tokio::sync::mpsc;
@@ -315,6 +315,7 @@ impl Runner {
                 message,
                 retryable: false,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             })),
         }
     }

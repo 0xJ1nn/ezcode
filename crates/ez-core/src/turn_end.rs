@@ -1,6 +1,6 @@
 //! How a turn ends: done, stopped or failed, with a result for every call.
 
-use ez_protocol::{Event, MemberState};
+use ez_protocol::{ErrorCause, Event, MemberState};
 use tokio_util::sync::CancellationToken;
 
 use crate::history::{STOPPED, answer_open_calls, open_calls};
@@ -67,12 +67,19 @@ impl Session {
         TurnEnd::Stopped
     }
 
-    pub(crate) fn fail_turn(&mut self, message: String, retryable: bool, retry_after_ms: Option<u64>) -> TurnEnd {
+    pub(crate) fn fail_turn(
+        &mut self,
+        message: String,
+        retryable: bool,
+        retry_after_ms: Option<u64>,
+        cause: ErrorCause,
+    ) -> TurnEnd {
         self.emit(Event::SessionError {
             session_id: self.id.clone(),
             message: message.clone(),
             retryable,
             retry_after_ms,
+            cause,
         });
         self.emit_status(MemberState::Idle);
         TurnEnd::Failed(message)

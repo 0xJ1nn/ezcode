@@ -157,7 +157,8 @@ impl Session {
                     message,
                     retryable,
                     retry_after_ms,
-                } => return self.fail_turn(message, retryable, retry_after_ms),
+                    cause,
+                } => return self.fail_turn(message, retryable, retry_after_ms, cause),
             }
             if !reply.text.trim().is_empty() {
                 said.push(reply.text.trim().to_owned());
@@ -238,6 +239,7 @@ impl Session {
                 message,
                 retryable,
                 retry_after_ms,
+                ..
             } = &end
             else {
                 return (reply, end);

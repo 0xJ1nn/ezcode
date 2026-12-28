@@ -24,6 +24,7 @@ version and date, and its text becomes the GitHub release notes.
 - Many MCP tools no longer fill what a model can hold. When their definitions would take more than 5 percent of it, `ez` sends their names, and the model looks a tool up when it needs one. `guests.share` in your config changes the percentage. (#444)
 - Plan mode: `ez` reads, searches and asks, changes nothing, and shows a plan with its steps, their files and the check. Build it in Build or Auto, edit it as text, answer it, or put it away. Go there with `shift+tab`, `/plan` or `--mode plan`. (#449)
 - `third-party.md` in a release lists every library in the program, with its license and notices. (#404)
+- `session.error` in `ez`'s JSON output says the `cause` when it is known: `key`, `plan` or `no_answer`. (#448)
 
 ## 0.1.0
 

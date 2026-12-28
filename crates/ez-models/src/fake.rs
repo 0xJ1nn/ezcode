@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::vec::IntoIter;
 
-use ez_protocol::{Event, TokenUsage};
+use ez_protocol::{ErrorCause, Event, TokenUsage};
 use futures_core::Stream;
 use serde_json::Value;
 
@@ -87,6 +87,7 @@ impl Provider for FakeProvider {
                 message: "fake provider script exhausted".to_owned(),
                 retryable: false,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             }],
         };
         Scripted {
@@ -161,6 +162,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
             message,
             retryable,
             retry_after_ms: None,
+            cause: ErrorCause::Other,
         }],
         FakeTurn::RetryAfter {
             message,
@@ -170,6 +172,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
             message,
             retryable: true,
             retry_after_ms: Some(retry_after_ms),
+            cause: ErrorCause::Other,
         }],
     }
 }
@@ -178,7 +181,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
 mod tests {
     use super::{FakeProvider, FakeTurn};
     use crate::provider::{Message, Provider, Request};
-    use ez_protocol::{Event, ModelId, TokenUsage};
+    use ez_protocol::{ErrorCause, Event, ModelId, TokenUsage};
     use futures_core::Stream;
     use serde_json::json;
     use std::pin::pin;
@@ -301,6 +304,7 @@ mod tests {
                 message: "the provider dropped the stream".to_owned(),
                 retryable: true,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             }]
         );
     }
@@ -319,6 +323,7 @@ mod tests {
                 message: "fake provider script exhausted".to_owned(),
                 retryable: false,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             }]
         );
     }
