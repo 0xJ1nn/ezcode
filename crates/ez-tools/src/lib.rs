@@ -7,6 +7,7 @@ mod command_session;
 pub mod diff;
 pub mod edit;
 mod exit;
+pub mod find_tools;
 pub mod git;
 mod html_md;
 pub mod outside;

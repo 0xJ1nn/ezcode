@@ -18,8 +18,18 @@ use crate::command_words::{could_match, is_open};
 use crate::question::question;
 
 /// The tools that are part of ez. Anything else comes from outside, and the rules treat it with more care.
-const BUILT_IN: [&str; 9] = [
-    "edit", "git", "read", "search", "shell", "skill", "todo", "web", "write",
+const BUILT_IN: [&str; 11] = [
+    "edit",
+    "find_tools",
+    "git",
+    "read",
+    "search",
+    "shell",
+    "skill",
+    "todo",
+    "use_tool",
+    "web",
+    "write",
 ];
 
 /// Whether this tool is part of ez.
@@ -84,7 +94,9 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     let works_alone = matches!(rules.mode, PermissionMode::Build | PermissionMode::Auto);
     match call.name {
         "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
-        "read" | "search" | "skill" | "todo" => Decision::Allow,
+        // A call that still has this name says too little to run anything. The tool answers what is missing.
+        "use_tool" => Decision::Allow,
+        "read" | "search" | "skill" | "todo" | "find_tools" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
         "edit" | "write"
             if targets
