@@ -2,13 +2,13 @@
 
 use serde_json::Value;
 
-use crate::store::todo_steps::{TodoItem, TodoStatus, read_todo};
+use crate::reading::todo_steps::{TodoItem, TodoStatus, read_todo};
 
 /// Input fields that say what a call is about, the most telling first.
 const SUBJECT: [&str; 6] = ["command", "path", "url", "query", "pattern", "action"];
 
 /// What a call works on, in a few words: the file, the command, the address or the search.
-pub(crate) fn subject(name: &str, input: &Value) -> String {
+pub fn subject(name: &str, input: &Value) -> String {
     let field = |key: &str| input.get(key).and_then(Value::as_str).filter(|text| !text.is_empty());
     if let Some(todo) = (name == "todo").then(|| read_todo(input)).flatten() {
         return todo_subject(&todo);
@@ -48,7 +48,7 @@ fn todo_subject(todo: &[TodoItem]) -> String {
 }
 
 /// A result as the tool printed it. Tabs become spaces, since a terminal cell cannot hold one.
-pub(crate) fn output(value: &Value) -> String {
+pub fn output(value: &Value) -> String {
     value
         .as_str()
         .map_or_else(|| value.to_string(), str::to_owned)

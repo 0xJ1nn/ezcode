@@ -21,12 +21,11 @@ mod sending;
 pub mod setup;
 mod speed;
 mod tabs;
-mod todo_steps;
-mod tool_text;
 mod view;
 mod window_update;
 
 pub use changes::Changes;
+pub use ez_client::reading::{TodoItem, TodoStatus};
 pub use find::Find;
 pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
@@ -35,7 +34,6 @@ pub use sending::Send;
 pub use setup::SetupRow;
 pub use speed::Speed;
 pub use tabs::Tabs;
-pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
 pub use window_update::WindowUpdate;
 
