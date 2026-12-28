@@ -1,0 +1,20 @@
+//! What others bring to ezCODE: the tools of MCP servers, offered as `ez_tools::OutsideTool`.
+
+#![forbid(unsafe_code)]
+
+mod connection;
+mod ground;
+mod handler;
+mod launch;
+mod marks;
+mod project_file;
+mod servers;
+mod tool;
+mod trust;
+
+pub use ground::{Found, Ground, ServerEntry};
+pub use launch::ConnectError;
+pub use marks::{ToolMark, TrustStatus};
+pub use project_file::{PROJECT_MCP_FILE, ProjectFile, ProjectFileError, SkippedServer, read_project_file};
+pub use servers::{ConnectionLimits, ServerState, ServerStatus, Servers};
+pub use trust::{Source, Trust, TrustError};

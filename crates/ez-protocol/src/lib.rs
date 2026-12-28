@@ -13,6 +13,7 @@ pub mod file_diff;
 pub mod home;
 pub mod image;
 pub mod key_check;
+pub mod mcp;
 pub mod model_list;
 pub mod parse;
 pub mod provider_config;
@@ -34,6 +35,7 @@ pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, 
 pub use file_diff::FileDiff;
 pub use image::{Image, ImageType};
 pub use key_check::KeyCheck;
+pub use mcp::{Guests, McpServer};
 pub use model_list::{ModelEntry, ModelList, ProviderEntry};
 pub use parse::{ParseError, parse_event};
 pub use provider_config::{ProviderConfig, ProviderModelConfig};

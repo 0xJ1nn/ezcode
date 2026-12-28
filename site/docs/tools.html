@@ -48,6 +48,23 @@
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
 
+<h2 id="mcp">MCP servers</h2>
+<p>An <a href="https://modelcontextprotocol.io">MCP</a> server gives the model more tools. Name it in <a href="/docs/config">your config</a>, as a program or an address:</p>
+<pre><code>"mcp": {
+  "issues": {
+    "command": "issue-server",
+    "args": ["--stdio"],
+    "env": { "ISSUES_KEY": "${ISSUES_KEY}" }
+  },
+  "docs": { "url": "https://docs.example.com/mcp" }
+}</code></pre>
+<p>ez fills in <code>${NAME}</code> from your environment, so a key does not have to be in the file. It also reads the <code>.mcp.json</code> of a project. Signing in to a server in the browser is not there yet.</p>
+<p>The servers of a project start only after your yes:</p>
+<pre><code>ez mcp allow issues</code></pre>
+<p>ez shows how the server is reached and what tools it has, and then asks. If either changes later, ez stops using the server and tells you to look again.</p>
+<p>In Ask and Build, ez asks before each call of such a tool. A <a href="/docs/modes#rules">rule</a> for it starts with the name of the server: <code>issues__create</code>, or <code>issues__*</code> for all of its tools. A server runs outside the sandbox.</p>
+<p>A server that fails does not stop your turn. One line says why, and <code>ez mcp</code> shows it again.</p>
+
 <h2 id="skills">Skills</h2>
 <p>A skill is a folder with a <code>SKILL.md</code> that teaches the model one job, in the open <a href="https://agentskills.io/specification">Agent Skills</a> format. The model opens one when it fits the task, or you do by typing <code>/</code> and its name. ez looks for skills in these folders:</p>
 <div class="scroll"><table><thead><tr><th>Where</th><th>Folders</th></tr></thead><tbody>

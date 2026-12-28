@@ -130,10 +130,14 @@ impl Answer {
             return Err(self.fail("could not create overflow folder", err));
         }
         let pid = std::process::id();
+        let mut own = OpenOptions::new();
+        own.write(true).create_new(true);
+        #[cfg(unix)]
+        own.mode(0o600);
         loop {
             let name = format!("guest-{pid}-{}.out", NEXT_FILE.fetch_add(1, Ordering::Relaxed));
             let path = self.overflow.join(name);
-            match OpenOptions::new().write(true).create_new(true).open(&path).await {
+            match own.open(&path).await {
                 Ok(file) => {
                     self.shared.lock().unwrap_or_else(PoisonError::into_inner).kept = Some(KeptFile(Some(path)));
                     return Ok(file);

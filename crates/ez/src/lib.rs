@@ -10,6 +10,7 @@ mod import;
 mod latest_session;
 mod link;
 mod local_time;
+mod mcp;
 mod output;
 mod program;
 mod server;
@@ -143,6 +144,10 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
                 (false, false) => Consent::Ask,
             };
             import::import(&import::Places::of(cwd), consent)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Mcp(wanted) => {
+            mcp::mcp(&current_folder()?, &wanted, args.yes)?;
             Ok(Outcome::Done)
         }
         CliAction::Server(wanted) => {

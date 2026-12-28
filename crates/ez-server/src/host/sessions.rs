@@ -14,6 +14,7 @@ use crate::host::runner::Runner;
 use crate::host::settings::{config_for, new_address};
 use crate::host::shelf::Kept;
 use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId};
+use crate::mcp::McpServers;
 use crate::tui_session::{Instructions, session_setup_with};
 
 /// One session that is held: its runner, and what its windows share.
@@ -214,6 +215,7 @@ impl Host {
             Arc::clone(&own),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
+            McpServers::new(&cfg, folder, start.env.clone()),
             start.env.clone(),
         );
         let (sender, actions) = mpsc::unbounded_channel();
