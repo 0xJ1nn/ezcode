@@ -9,6 +9,7 @@ mod background;
 mod conversation;
 mod dots;
 mod effort;
+mod find;
 mod home;
 mod icons;
 mod live;

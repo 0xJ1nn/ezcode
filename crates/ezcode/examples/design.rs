@@ -233,6 +233,7 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.over = Some(Over::Appearance);
     }),
+    ("find", |window| window.over = Some(Over::Find)),
     ("home", |window| window.shown = None),
     ("ask", |window| {
         window.shown = Some("cart".to_owned());

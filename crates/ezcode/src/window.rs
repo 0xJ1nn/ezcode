@@ -10,6 +10,7 @@ use ez_protocol::{ApprovalReply, Effort, PermissionMode};
 use crate::background::{Background, Texture};
 use crate::conversation::RISE;
 use crate::effort::Glow;
+use crate::find::Find;
 use crate::live::Live;
 use crate::menu::Menu;
 use crate::offers::Offer;
@@ -60,6 +61,8 @@ pub struct Window {
     pub menu: Option<Menu>,
     /// The sheet that is open over the window.
     pub over: Option<Over>,
+    /// What the search looks for.
+    pub(crate) find: Find,
     /// The file its look is kept in, unless it only shows a sample.
     pub(crate) kept: Option<PathBuf>,
     /// The texture that was drawn for a background that is to be random.
@@ -102,6 +105,7 @@ impl Window {
             offers: Vec::new(),
             menu: None,
             over: None,
+            find: Find::default(),
             kept: None,
             drawn,
             only: None,
@@ -286,6 +290,8 @@ impl Window {
             self.open_folder(tx);
         } else if key.is_command('b') {
             self.side = !self.side;
+        } else if key.is_command('k') {
+            self.open_find();
         } else {
             return self.stop_on(key);
         }

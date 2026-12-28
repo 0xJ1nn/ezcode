@@ -22,6 +22,7 @@ pub fn run() {
     let menu = [
         item("New Session", "mod+n", Window::new_session),
         item("Open Folder\u{2026}", "mod+o", Window::open_folder),
+        item("Search\u{2026}", "mod+k", |window, _| window.open_find()),
         item("Stop", "", |window, _| window.stop()),
         item("Appearance\u{2026}", "", |window, _| window.open_appearance()),
     ];
