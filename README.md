@@ -46,14 +46,14 @@ npm install -g ezcode-cli
 
 | Tool | Launch to first letter | Memory | Disk |
 |---|---|---|---|
-| **ezCODE** | **28 ms** | **35 MB** | **10 MB** |
-| Claude Code | 89 ms | 54 MB | 340 MB |
-| Codex | 118 ms | 83 MB | 389 MB |
-| omp | 127 ms | 332 MB | 363 MB |
-| opencode | 150 ms | 392 MB | 235 MB |
-| pi | 231 ms | 101 MB | 125 MB |
+| **ezCODE** | **21 ms** | **35 MB** | **11 MB** |
+| Claude Code | 92 ms | 55 MB | 340 MB |
+| Codex | 118 ms | 74 MB | 389 MB |
+| omp | 127 ms | 324 MB | 364 MB |
+| opencode | 156 ms | 407 MB | 235 MB |
+| pi | 242 ms | 101 MB | 125 MB |
 
-Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 24 December 2026. Start times are medians of 25. [Versions and method](https://get-ezcode.pages.dev/#rust), [every measurement](crates/ez-bench/results/2026-12-24.json)
+Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 27 December 2026. Start times are medians of 25. [Versions and method](https://get-ezcode.pages.dev/#rust), [every measurement](crates/ez-bench/results/2026-12-27.json)
 
 ## Install
 
