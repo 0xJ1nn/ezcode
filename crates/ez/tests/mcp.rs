@@ -5,6 +5,7 @@
 #[path = "server/support.rs"]
 mod support;
 
+use std::io::{Read, Write};
 use std::process::{Output, Stdio};
 
 use ez_protocol::{ApprovalReply, SessionAction, UiUpdate};
@@ -119,6 +120,47 @@ fn a_program_that_is_not_there_does_not_hold_the_turn() -> Fallible {
     let (_, warned) = turn(&home, &["-p", "hi"])?;
     assert!(warned.contains("MCP server gone"), "{warned}");
     Ok(())
+}
+
+#[test]
+fn a_server_that_wants_a_sign_in_says_how_and_does_not_hold_the_turn() -> Fallible {
+    let door = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("http://{}/mcp", door.local_addr()?);
+    std::thread::spawn(move || {
+        for stream in door.incoming().flatten() {
+            let _ = refuse(stream);
+        }
+    });
+    let home = Home::new("mcp-sign-in")?;
+    let mut config = home.config();
+    let server = ez_protocol::McpServer {
+        url: Some(address),
+        ..Default::default()
+    };
+    config.mcp.insert("docs".to_owned(), server);
+    std::fs::write(
+        home.root.join("config/ezcode/config.jsonc"),
+        serde_json::to_vec(&config)?,
+    )?;
+    let (_, warned) = turn(&home, &["-p", "hi"])?;
+    assert!(
+        warned.contains("MCP server docs: needs you to sign in: ez mcp login docs"),
+        "{warned}"
+    );
+    let (signed_out, why) = printed(&home, &["mcp", "logout", "docs"])?;
+    assert!(
+        !signed_out && why.contains("docs: you are not signed in to it"),
+        "{why}"
+    );
+    Ok(())
+}
+
+/// Lets nobody in, as a server does that wants a sign-in.
+fn refuse(mut stream: std::net::TcpStream) -> std::io::Result<()> {
+    let _ = stream.read(&mut [0; 4096])?;
+    stream.write_all(
+        b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Bearer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+    )
 }
 
 #[test]

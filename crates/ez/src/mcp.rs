@@ -1,4 +1,4 @@
-//! `ez mcp`: lists the MCP servers of this folder, and takes the user's yes to one of them.
+//! `ez mcp`: lists the MCP servers of this folder, takes the user's yes to one of them, and signs in to one.
 
 use std::io::IsTerminal;
 use std::path::Path;
@@ -9,6 +9,7 @@ use ez_protocol::Environment;
 use ez_server::McpServers;
 
 use crate::args::McpAction;
+use crate::mcp_sign_in::{login, logout};
 use crate::output::{agrees, say};
 
 /// Does what the user wants with the servers of `cwd`. With `yes`, nothing is asked.
@@ -20,6 +21,8 @@ pub(crate) fn mcp(cwd: &Path, wanted: &McpAction, yes: bool) -> anyhow::Result<(
         match wanted {
             McpAction::List => list(&servers).await,
             McpAction::Allow(name) => allow(&servers, name, yes).await,
+            McpAction::Login { name, browser } => login(&servers, name, *browser, yes).await,
+            McpAction::Logout(name) => logout(&servers, name).await,
             McpAction::Forget(name) => {
                 servers
                     .named(name)

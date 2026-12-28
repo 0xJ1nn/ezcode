@@ -42,7 +42,7 @@ pub use hooks::{Hook, HookGroup, HookKind, Hooks};
 pub use image::{Image, ImageType};
 pub use key_check::KeyCheck;
 pub use lsp::{LanguageServer, Lsp};
-pub use mcp::{Guests, McpServer};
+pub use mcp::{Guests, McpServer, McpSignIn};
 pub use model_list::{ModelEntry, ModelList, ProviderEntry};
 pub use model_routes::{ModelName, ModelRoutes};
 pub use parse::{ParseError, parse_event};

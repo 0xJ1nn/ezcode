@@ -31,6 +31,7 @@ mod tui_session;
 pub use branch::branch;
 pub use code_checks::language_servers;
 pub use error::{ConnectError, ServeError};
+pub use ez_ext::Ended;
 pub use hooks::SessionHooks;
 pub use mcp::{McpRow, McpServers, OneServer};
 pub use model_routes::AnyModel;
