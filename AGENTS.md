@@ -148,7 +148,7 @@ PRs are squash-merged: the PR title becomes the commit subject on `main` and mus
 | Tests | `cargo test --workspace --all-features` | Behaviour regressions |
 | Dependencies | `cargo deny check` | Licenses, advisories, duplicates |
 | Unused dependencies | `cargo machete` | Dependencies nothing uses |
-| Boundaries | `cargo xtask layers` | Upward dependencies between crates |
+| Boundaries | `cargo xtask layers` | Dependencies between crates that point upward or are not in the table of `crates/xtask/src/layers.rs` |
 | Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, agent settings, design exports, session links, artifact metadata, local paths, secrets and API keys, internal notes, bare TODOs, commented-out code, comments that narrate a session, emojis and AI notes, oversized files, missing crate `AGENTS.md`; every text file and binary metadata |
 | Public text | `public-text` workflow | PR titles that are not conventional commits, empty PR template headings, tool credits, session links, narration, secrets and API keys, internal notes and local paths in PR text and commit messages |
 | Commits | `cargo xtask commit-msg` | Messages that break the convention |

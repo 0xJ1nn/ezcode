@@ -15,7 +15,7 @@ The aim is the fastest and most pleasant AI coding tool there is, on any machine
 1  contracts   ez-protocol
 ```
 
-A crate depends only on crates in lower layers, or on crates in its own layer through their public API. A repo check reads `cargo metadata` and fails the build otherwise. The point is that any one crate can be understood, tested and changed by reading it and the layers below it, which keeps each task small enough for one person or one model.
+A crate depends only on crates in lower layers, or on crates in its own layer through their public API. The table in `crates/xtask/src/layers.rs` names the crates each one may use, and `cargo xtask layers` fails on any other. The point is that any one crate can be understood, tested and changed by reading it and the layers below it, which keeps each task small enough for one person or one model.
 
 ## Crates
 
