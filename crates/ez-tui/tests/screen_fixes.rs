@@ -264,6 +264,7 @@ fn a_failed_turn_shows_a_cross_and_keeps_its_time_and_tokens() {
             cache_write_tokens: 0,
         },
         truncated: false,
+        model: None,
     });
     state.tick_ms = 2_000;
     state.apply_event(Event::SessionError {

@@ -56,6 +56,7 @@ pub struct Session {
     pub(crate) controls: Controls,
     pub(crate) listening: crate::hooks::Listening,
     pub(crate) checked: crate::code_checks::Checked,
+    pub(crate) routes: crate::routes::Routes,
     /// The provider's count of the conversation, until it changes in another way than by growing.
     pub(crate) counted: Option<Counted>,
     bus: EventBus,
@@ -72,8 +73,8 @@ pub struct Session {
     pub(crate) cut_off: bool,
     /// True once this turn read a web page or used an outside tool, whose text may try to steer the model.
     pub(crate) heard_outside: bool,
-    /// What the last finished turn cost, until its surface records it.
-    pub(crate) turn_usage: Option<TokenUsage>,
+    /// What the last finished turn cost with each model, until its surface records it.
+    pub(crate) turn_usage: Vec<(ModelId, TokenUsage)>,
     /// The events the conversation can be rebuilt from.
     pub(crate) record: Vec<Event>,
 }
@@ -129,6 +130,7 @@ impl Session {
             controls: Controls::new(setup.rules, setup.effort),
             listening: crate::hooks::Listening::default(),
             checked: crate::code_checks::Checked::default(),
+            routes: crate::routes::Routes::default(),
             counted: None,
             bus: setup.bus,
             store: setup.log,
@@ -140,7 +142,7 @@ impl Session {
             announced: false,
             cut_off: false,
             heard_outside: false,
-            turn_usage: None,
+            turn_usage: Vec::new(),
             record: Vec::new(),
         }
     }

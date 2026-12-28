@@ -139,6 +139,17 @@
           "description": "The identifier the reply's chunks carried.",
           "type": "string"
         },
+        "model": {
+          "description": "The model that wrote it, when that is not the model of the session.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session_id": {
           "description": "The session the reply belongs to.",
           "type": "string"
@@ -537,6 +548,40 @@
         "type",
         "session_id",
         "model"
+      ]
+    },
+    {
+      "description": "A model did not answer, and another one does its work. The model of the session stays the same.",
+      "type": "object",
+      "properties": {
+        "instead_of": {
+          "description": "The model that did not answer.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "model": {
+          "description": "The model that does the work now.",
+          "$ref": "#/$defs/ModelId"
+        },
+        "reason": {
+          "description": "Why it did not, in words the user can act on.",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The session it works for.",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "model.stepped_in"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "session_id",
+        "model",
+        "instead_of",
+        "reason"
       ]
     },
     {

@@ -27,6 +27,7 @@ fn tag(event: &Event) -> &'static str {
         Event::SessionRewound { .. } => "session.rewound",
         Event::SessionCompacted { .. } => "session.compacted",
         Event::ModelSwitched { .. } => "model.switched",
+        Event::ModelSteppedIn { .. } => "model.stepped_in",
         Event::FilesChanged { .. } => "files.changed",
     }
 }
@@ -146,6 +147,22 @@ fn history_events() -> Vec<Valid> {
                 },
             },
         },
+        Valid {
+            json: r#"{"type":"model.stepped_in","session_id":"s-1","model":{"provider":"openai","id":"gpt-5"},"instead_of":{"provider":"local","id":"small"},"reason":"local does not answer"}"#,
+            tag: "model.stepped_in",
+            event: Event::ModelSteppedIn {
+                session_id: "s-1".to_owned(),
+                model: ModelId {
+                    provider: "openai".to_owned(),
+                    id: "gpt-5".to_owned(),
+                },
+                instead_of: ModelId {
+                    provider: "local".to_owned(),
+                    id: "small".to_owned(),
+                },
+                reason: "local does not answer".to_owned(),
+            },
+        },
     ]
 }
 
@@ -219,6 +236,7 @@ fn message_events() -> Vec<Valid> {
                     cache_write_tokens: 0,
                 },
                 truncated: false,
+                model: None,
             },
         },
     ]

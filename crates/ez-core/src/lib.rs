@@ -38,6 +38,7 @@ mod project_config;
 mod provider_config;
 mod question;
 mod reply;
+mod routes;
 pub mod secrets;
 pub mod session;
 pub mod session_log;
@@ -64,6 +65,7 @@ pub use permissions::{
     CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_built_in, is_closed,
 };
 pub use question::question;
+pub use routes::{Connecting, ModelSource};
 pub use secrets::{KeychainStore, MemoryStore, SecretError, SecretStore};
 pub use session::{Session, SessionSetup};
 pub use session_log::{LogError, SessionLog, SessionStore, SessionSummary};
