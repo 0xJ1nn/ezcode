@@ -68,8 +68,8 @@ pub struct Session {
     announced: bool,
     /// True when the log ends in the middle of a turn, until the next one begins.
     pub(crate) cut_off: bool,
-    /// True once this turn read a web page, whose text may try to steer the model.
-    pub(crate) read_a_page: bool,
+    /// True once this turn read a web page or used an outside tool, whose text may try to steer the model.
+    pub(crate) heard_outside: bool,
     /// What the last finished turn cost, until its surface records it.
     pub(crate) turn_usage: Option<TokenUsage>,
     /// The events the conversation can be rebuilt from.
@@ -134,7 +134,7 @@ impl Session {
             last_message: 0,
             announced: false,
             cut_off: false,
-            read_a_page: false,
+            heard_outside: false,
             turn_usage: None,
             record: Vec::new(),
         }
@@ -217,7 +217,7 @@ impl Session {
     pub(crate) async fn begin_turn(&mut self, text: &str, images: Vec<Arc<Image>>) {
         self.controls.forget_always();
         self.get_shadow_ready();
-        self.read_a_page = false;
+        self.heard_outside = false;
         if !self.announced {
             self.announced = true;
             self.emit(Event::SessionStarted {
