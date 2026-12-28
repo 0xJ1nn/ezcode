@@ -26,7 +26,7 @@ impl Window {
     pub(crate) fn turn_panel_to(&mut self, view: View) {
         self.view = view;
         self.panel = Some(true);
-        self.look_up_changes();
+        self.look_up_view();
     }
 
     /// Shows what changed in a file.
@@ -35,10 +35,15 @@ impl Window {
         self.turn_panel_to(View::Changes);
     }
 
-    /// Asks for what changed in the files, when that can be seen.
-    pub(crate) fn look_up_changes(&self) {
-        if let (View::Changes, Some(live), Some(id)) = (self.view, &self.live, &self.shown) {
-            live.tell(id, SessionAction::ListChanges);
+    /// Asks for what the view of the panel shows, unless it is there already.
+    pub(crate) fn look_up_view(&self) {
+        let wants: &[SessionAction] = match self.view {
+            View::Widgets => &[],
+            View::Changes => &[SessionAction::ListChanges],
+            View::Files => &[SessionAction::ListFiles, SessionAction::ListChanges],
+        };
+        if let (Some(live), Some(id)) = (&self.live, &self.shown) {
+            wants.iter().for_each(|what| live.tell(id, what.clone()));
         }
     }
 

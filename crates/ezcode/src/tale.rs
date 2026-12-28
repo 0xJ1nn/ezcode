@@ -1,11 +1,14 @@
 //! One session as the window knows it: its events, folded into the parts of a conversation.
 
-use ez_protocol::{CodeError, ErrorCause, Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing};
+use ez_protocol::{
+    CodeError, ErrorCause, Event, FileKind, MemberState, ModelId, PendingApproval, PermissionMode, Standing,
+};
 
 mod steps;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
+use crate::files::Tree;
 use crate::session::{Again, Ask, Changed, Part, Seconds, Sign, Trouble};
 use crate::words::blocks;
 
@@ -32,6 +35,8 @@ pub struct Tale {
     pub branch: Option<String>,
     /// What changed in each file, once that was asked for.
     pub diffs: Vec<Diff>,
+    /// The files of its project, once those were asked for.
+    pub tree: Tree,
     /// The answer that is being written, as it comes.
     writes: Option<String>,
     /// Whether the answer has grown since it was last read.
@@ -144,6 +149,7 @@ impl Tale {
                     path: file.path,
                     added: file.added as u32,
                     removed: file.removed as u32,
+                    is_new: file.kind == FileKind::Added,
                 });
                 self.changed(files.collect());
             }
@@ -192,6 +198,15 @@ impl Tale {
         if let Some(at) = self.waiting(words) {
             self.talk.remove(at);
         }
+    }
+
+    /// Takes in the files of the project.
+    pub fn fill_tree(&mut self, files: Vec<String>) {
+        let changed = self.talk.iter().find_map(|part| match part {
+            Part::Files(files) => Some(files.iter().map(|file| file.path.clone()).collect()),
+            _ => None,
+        });
+        self.tree.fill(files, &changed.unwrap_or_else(Vec::new));
     }
 
     /// Someone asks something.

@@ -97,7 +97,7 @@ impl Window {
                 let changed = matches!(event, Event::FilesChanged { .. }) && self.shown.as_ref() == Some(&id);
                 self.with_tale(&id, |tale| tale.apply(event, Some(now)));
                 if changed {
-                    self.look_up_changes();
+                    self.look_up_view();
                 }
             }
             UiUpdate::Ask(id, question) => self.with_tale(&id, |tale| tale.asks(question)),
@@ -105,6 +105,7 @@ impl Window {
             UiUpdate::Changes(id, files) => {
                 self.with_tale(&id, |tale| tale.diffs = files.into_iter().map(Diff::from).collect());
             }
+            UiUpdate::ProjectFiles(id, files) => self.with_tale(&id, |tale| tale.fill_tree(files)),
             UiUpdate::Branch(id, branch) => self.with_tale(&id, |tale| tale.branch = branch),
             UiUpdate::Mode(id, mode) => self.with_tale(&id, |tale| tale.mode = Some(mode)),
             UiUpdate::Notice(id, words) => self.with_tale(&id, |tale| tale.note(words)),
@@ -151,7 +152,6 @@ impl Window {
             // Waiting messages stand in the conversation; the others belong to parts this window does not have.
             UiUpdate::Queue(..)
             | UiUpdate::Left(_)
-            | UiUpdate::ProjectFiles(..)
             | UiUpdate::Skills(..)
             | UiUpdate::Forked(_)
             | UiUpdate::RewindPoints(..) => {}

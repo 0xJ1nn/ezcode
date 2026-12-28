@@ -81,7 +81,7 @@ impl Live {
         self.way.act(UiAction::Session(id.to_owned(), action));
     }
 
-    fn found(&self, id: &str) -> Option<&SavedSession> {
+    pub(crate) fn found(&self, id: &str) -> Option<&SavedSession> {
         self.begun.iter().chain(&self.saved).find(|one| one.id == id)
     }
 

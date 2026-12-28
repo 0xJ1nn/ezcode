@@ -87,6 +87,7 @@ fn files() -> Part {
                 path: path.to_owned(),
                 added,
                 removed,
+                is_new: removed == 0,
             })
             .into(),
     )
