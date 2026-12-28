@@ -34,7 +34,7 @@ pub fn sheet(window: &Window, cx: &mut Cx<Window>, look: &Look) -> El {
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .radius(16.0)
+        .radius(look.corner(16.0))
         .fill(look.bg)
         .box_shadow(lies())
         .box_shadow(look.ring())
@@ -42,7 +42,7 @@ pub fn sheet(window: &Window, cx: &mut Cx<Window>, look: &Look) -> El {
             el().absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
-                .clip_rounded(16.0)
+                .clip_rounded(look.corner(16.0))
                 .child(light),
         )
         .child(above)

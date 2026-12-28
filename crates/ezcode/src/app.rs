@@ -4,7 +4,7 @@ use rune::{Anim, App, AppSpec, Curve, Cx, Easing, El, FontSmoothing, Titlebar, T
 
 use crate::look::{BODY, FAMILIES, FONTS, Look};
 use crate::window::Window;
-use crate::{menu, sheet, sidebar};
+use crate::{menu, over, sheet, sidebar};
 
 /// A named change to the first state, for a picture without a window.
 pub type Scene = (&'static str, fn(&mut Window));
@@ -35,16 +35,28 @@ pub fn from(first: fn() -> Window, scenes: &'static [Scene], more: impl FnOnce(&
 /// Draws the window.
 fn view(window: &Window, cx: &mut Cx<Window>) -> El {
     window.still.set(cx.is_reduced_motion());
-    let look = window.theme.look();
-    let desk = row().w_full().h_full().padding(8.0).gap(8.0).fill(look.side);
+    cx.zoom(f32::from(window.style.zoom) / 100.0);
+    let (look, side) = (window.style.look(), window.style.side());
+    let desk = row().w_full().h_full().padding(8.0).gap(8.0).fill(side.side);
     let desk = if window.side {
-        desk.child(sidebar::side(window, &look))
+        desk.child(sidebar::side(window, &side))
     } else {
         desk
     };
     let desk = desk.child(sheet::sheet(window, cx, &look));
-    let desk = match menu::open(window, &look) {
+    let desk = match menu::open(
+        window,
+        if window.menu == Some(menu::Menu::Only) {
+            &side
+        } else {
+            &look
+        },
+    ) {
         Some(menu) => desk.child(menu),
+        None => desk,
+    };
+    let desk = match over::open(window, &look) {
+        Some(over) => desk.child(over),
         None => desk,
     };
     match &window.toast {
@@ -64,7 +76,7 @@ fn toast(words: &str, bad: bool, look: &Look) -> El {
         .px(16.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .fill(look.ink)
         .child(text(words.to_owned()).font(BODY).color(look.bg).truncate())
         .transition(rises)

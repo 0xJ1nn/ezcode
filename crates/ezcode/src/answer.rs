@@ -59,7 +59,7 @@ fn code(lines: &str, look: &Look) -> El {
         ..SMALL
     };
     let words = text(lines.to_owned()).font(style).color(look.ink).selectable(true);
-    let sheet = row().w_full().radius(12.0).fill(look.fill);
+    let sheet = row().w_full().radius(look.corner(12.0)).fill(look.fill);
     sheet.child(row().grow(1.0).min_w(0.0).px(12.0).py(8.0).scroll_x().child(words))
 }
 

@@ -169,7 +169,7 @@ pub fn changed(files: &[Changed], whole: bool, look: &Look) -> El {
     });
     col()
         .w_full()
-        .radius(12.0)
+        .radius(look.corner(12.0))
         .fill(look.bg)
         .border(1.0, look.hair)
         .child(head)
@@ -200,7 +200,7 @@ fn file_line(file: &Changed, most: u32, whole: bool, look: &Look) -> El {
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .child(icon(&icons::FILE, ICON).color(look.mut_))
         .child(body(name, look.ink).truncate())
         .child(

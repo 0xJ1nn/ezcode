@@ -2,7 +2,7 @@
 
 use ez_protocol::{Effort, PermissionMode};
 use ezcode::session::{Block, Choices, Kind, Outcome, Part, Role, Row, Run, Standing, Step};
-use ezcode::{Background, Texture, Theme, Window, app};
+use ezcode::{Background, Behind, Style, Texture, Window, app};
 use rune::rune_json::Value;
 use rune::{Env, Key, KeyEvent, Runtime};
 
@@ -17,7 +17,11 @@ fn small() -> Window {
         effort: Effort::High,
         levels: vec![Effort::Low, Effort::High, Effort::Max],
     };
-    let mut window = Window::new(Theme::Silver, Some(Texture::Dots), choices);
+    let style = Style {
+        behind: Behind::Light(Texture::Dots),
+        ..Style::default()
+    };
+    let mut window = Window::new(style, Texture::Dots, choices);
     window.name = "Alex Morgan".to_owned();
     window.sessions = vec![
         Row {

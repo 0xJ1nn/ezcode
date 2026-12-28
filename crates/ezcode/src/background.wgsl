@@ -2,6 +2,9 @@
 // text and under the prompt box. The light is a formula, so frosting it needs no blur and no second pass.
 // TEXTURE is set by the caller: 1 dots, 2 dither, 3 grain, 4 smoke, 5 glass, 6 pixels, 7 lines.
 
+// The sheet the light is made for. A small picture shows it from further away.
+fn area() -> vec2<f32> { return u_rune.size / u_rune.params[4].w; }
+
 fn fbm(at: vec2<f32>) -> f32 {
     var p = at;
     var a = 0.5;
@@ -29,7 +32,7 @@ fn ramp(i: f32) -> vec3<f32> {
 }
 
 fn band(q: vec2<f32>) -> f32 {
-    let size = u_rune.size;
+    let size = area();
     let t = clock();
     let e = energy();
     let u = q / size + pointer() * 0.014;
@@ -98,9 +101,24 @@ fn texture_at(z: vec2<f32>, px: f32) -> vec3<f32> {
     return mix(c0, ramp(0.3 + 0.7 * i), (1.0 - smoothstep(w - 0.09, w + 0.09, abs(fract(l) - 0.5))) * step(0.03, i));
 }
 
+// A small picture is a large one made smaller: each of its points is several of the large one.
+fn small(at: vec2<f32>, step: vec2<f32>) -> vec3<f32> {
+    var sum = vec3(0.0);
+    for (var i = 0; i < 9; i++) {
+        let part = vec2(f32(i % 3), f32(i / 3)) - 1.0;
+        let z = at + part * step / 3.0;
+        let far = mix(mix(u_rune.params[5].rgb, ramp(band(z) * 0.7), 0.13), texture_at(z, u_rune.params[4].y),
+            smoothstep(0.05, 0.7, calm(z)));
+        sum += far;
+    }
+    return mix(u_rune.params[5].rgb, sum / 9.0, strength());
+}
+
 @fragment
 fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let c0 = u_rune.params[5].rgb;
+    let step = fwidth(in.uv) * area();
+    if (u_rune.params[4].w < 1.0) { return rune_from_srgb(vec4(small(in.uv * area(), step), 1.0)); }
     let b2 = u_rune.params[3];
     let round = u_rune.params[4].x;
     let px = u_rune.params[4].y;

@@ -11,10 +11,11 @@ use crate::background::{Background, Texture};
 use crate::conversation::RISE;
 use crate::effort::Glow;
 use crate::live::Live;
-use crate::look::Theme;
 use crate::menu::Menu;
 use crate::offers::Offer;
+use crate::over::Over;
 use crate::session::{Choices, Part, Row, Seconds, Standing};
+use crate::style::Style;
 use crate::tale::{QUEUED, SENT, Tale};
 
 /// How long a dot stays before the light goes on, in seconds.
@@ -27,8 +28,8 @@ const TOAST: f64 = 2.2;
 /// Everything one window shows.
 #[derive(Debug)]
 pub struct Window {
-    /// Its colours.
-    pub theme: Theme,
+    /// How it looks.
+    pub style: Style,
     /// Whether the left side shows.
     pub side: bool,
     /// Your name.
@@ -57,6 +58,12 @@ pub struct Window {
     pub offers: Vec<Offer>,
     /// The menu that is open.
     pub menu: Option<Menu>,
+    /// The sheet that is open over the window.
+    pub over: Option<Over>,
+    /// The file its look is kept in, unless it only shows a sample.
+    pub(crate) kept: Option<PathBuf>,
+    /// The texture that was drawn for a background that is to be random.
+    pub(crate) drawn: Texture,
     /// The project whose sessions the list shows, when that is only one.
     pub(crate) only: Option<String>,
     /// A short message, whether it is bad news, and until when it stays.
@@ -75,11 +82,11 @@ pub struct Window {
 }
 
 impl Window {
-    /// An empty window in `theme`, with its light seen through `texture`.
+    /// An empty window in `style`. A random background is seen through `drawn`.
     #[must_use]
-    pub fn new(theme: Theme, texture: Option<Texture>, choices: Choices) -> Self {
-        Self {
-            theme,
+    pub fn new(style: Style, drawn: Texture, choices: Choices) -> Self {
+        let mut window = Self {
+            style,
             side: true,
             name: String::new(),
             sessions: Vec::new(),
@@ -87,13 +94,16 @@ impl Window {
             tale: Tale::default(),
             choices,
             typed: TextEdit::default(),
-            background: Background::new(texture),
+            background: Background::new(None),
             seconds: 0,
             whole: false,
             project: None,
             projects: Vec::new(),
             offers: Vec::new(),
             menu: None,
+            over: None,
+            kept: None,
+            drawn,
             only: None,
             toast: None,
             glow: Glow::default(),
@@ -102,7 +112,9 @@ impl Window {
             now: 0.0,
             fresh: None,
             still: Cell::new(false),
-        }
+        };
+        window.background.see_through(window.texture(style.behind));
+        window
     }
 
     /// The session that shows.
@@ -191,21 +203,7 @@ impl Window {
         tx.scroll_to_bottom("flow");
         // The first message moves the prompt box from the middle to the bottom, and the keyboard goes with it.
         tx.focus("message", false);
-        tx.read_layout("sheet", |_: &mut Self, sheet, tx| {
-            tx.read_layout("prompt-box", move |window: &mut Self, prompt, _| {
-                window.ring(sheet, prompt);
-            });
-        });
-    }
-
-    /// Sends a ring of light out from the middle of the prompt box.
-    fn ring(&mut self, sheet: Option<[f32; 4]>, prompt: Option<[f32; 4]>) {
-        let (Some([left, top, ..]), Some([x, y, wide, high])) = (sheet, prompt) else {
-            return;
-        };
-        if !self.still.get() {
-            self.background.ring([x + wide / 2.0 - left, y + high / 2.0 - top]);
-        }
+        self.ring_out(tx);
     }
 
     pub(crate) fn answer(&mut self, number: u64, reply: ApprovalReply) {
@@ -234,11 +232,7 @@ impl Window {
         self.tell_effort(level);
         if self.choices.at_the_top() && !self.still.get() {
             self.glow.ring(self.choices.place(), self.choices.levels.len());
-            tx.read_layout("sheet", |_: &mut Self, sheet, tx| {
-                tx.read_layout("prompt-box", move |window: &mut Self, prompt, _| {
-                    window.ring(sheet, prompt);
-                });
-            });
+            self.ring_out(tx);
         }
     }
 
@@ -353,7 +347,10 @@ impl Window {
         }
         let works = self.works();
         let busy = works || self.shown.is_none();
-        self.background.step(now, if busy { 0.2 + 0.8 * lift } else { 0.0 }, tx);
+        if self.background.is_lit() || self.over == Some(Over::Appearance) {
+            let wanted = if busy { 0.2 + 0.8 * lift } else { 0.0 };
+            self.background.step(now, wanted, tx);
+        }
         if self.menu == Some(Menu::Effort) {
             self.glow.step(now, lift, tx);
         }

@@ -61,7 +61,7 @@ pub fn open(window: &Window, look: &Look) -> Option<El> {
     let opens = Transition::scale_anchor(0.97, corner).combined(Transition::opacity());
     let all = all
         .key("menu")
-        .radius(12.0)
+        .radius(look.corner(12.0))
         .fill(look.up)
         .box_shadow(far)
         .box_shadow(near)
@@ -108,7 +108,7 @@ fn item(key: String, name: &str, below: Option<&str>, chosen: Option<bool>, look
         .px(8.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .hover_fill(look.fill);
     match chosen {
         Some(chosen) => all.role("menuitemradio").checked(chosen).child(words),
