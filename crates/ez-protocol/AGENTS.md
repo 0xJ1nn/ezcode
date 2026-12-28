@@ -5,6 +5,8 @@ Layer 1, the contracts every other crate shares: events, messages, config and wi
 ## Belongs here
 
 - The events a session publishes, one variant per state change on the wire.
+- What a window and the server send each other, the config a user writes, and the list of models.
+- Where the user's folders are, which every program of ez has to agree on.
 - Types that cross a trust boundary: a session log line, a model stream, a config file, an HTTP body.
 - The generated schema under `schema/`, kept in step with the types.
 

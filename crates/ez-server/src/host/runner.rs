@@ -13,12 +13,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
 use crate::changes_view::file_diffs;
+use crate::error::ConnectError;
 use crate::host::catalog::SharedCatalog;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
 use crate::host::{SharedConfigured, Told};
-use crate::provider_key::NoKey;
-use crate::providers::NoAddress;
 use crate::rewind_view::rewind_points;
 use crate::tools_adapter::BuiltinTools;
 use crate::tui_session::skills_for;
@@ -264,7 +263,7 @@ impl Runner {
     }
 
     /// Gives the message back that could not be sent, and says why unless the user stopped it.
-    fn not_begun(&self, work: Work, why: Option<anyhow::Error>) {
+    fn not_begun(&self, work: Work, why: Option<ConnectError>) {
         let (text, from) = match work {
             Work::Prompt { text, from } => (Some(text), from),
             Work::Again { from } | Work::Compact { from } => (None, from),
@@ -276,18 +275,19 @@ impl Runner {
             return;
         };
         let (session_id, message) = (self.session.id.clone(), why.to_string());
-        let no_address = why.downcast_ref::<NoAddress>().map(|error| &error.provider);
-        let no_key = why.downcast_ref::<NoKey>().map(|error| &error.provider);
-        match no_address.or(no_key) {
-            Some(provider) => self.live.send_one(
+        match why {
+            ConnectError::NoAddress { provider } | ConnectError::NoKey { provider, .. } => self.live.send_one(
                 from,
                 UiUpdate::NoKey {
                     session_id,
-                    provider: provider.clone(),
+                    provider,
                     message,
                 },
             ),
-            None => self.live.send(&UiUpdate::Event(Event::SessionError {
+            ConnectError::NoModel
+            | ConnectError::BadAddress { .. }
+            | ConnectError::PlainHttp { .. }
+            | ConnectError::NoClient => self.live.send(&UiUpdate::Event(Event::SessionError {
                 session_id,
                 message,
                 retryable: false,

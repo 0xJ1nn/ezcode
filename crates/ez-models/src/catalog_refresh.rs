@@ -82,7 +82,7 @@ pub use parse::parse_models_dev_json;
 
 /// Returns the default cache path (`~/.cache/ezcode/catalog-7.json`). The number goes up when an entry changes.
 pub fn default_catalog_cache_path() -> Option<PathBuf> {
-    Some(crate::home::cache_dir()?.join("ezcode").join("catalog-7.json"))
+    Some(ez_protocol::home::cache_dir()?.join("ezcode").join("catalog-7.json"))
 }
 
 impl Catalog {

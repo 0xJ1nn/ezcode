@@ -195,7 +195,7 @@ pub fn fmt_duration(ms: u64) -> String {
 
 /// A path with the user's home folder written as `~`.
 pub fn tilde(path: &str) -> String {
-    let home = ez_models::home::home()
+    let home = ez_protocol::home::home()
         .map(|home| home.display().to_string())
         .unwrap_or_default();
     match path.strip_prefix(&home) {

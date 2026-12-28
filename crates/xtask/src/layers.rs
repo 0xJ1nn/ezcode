@@ -20,6 +20,7 @@ const TABLE: &[(&str, u8)] = &[
     ("ez-bench", 3),
     ("ez", 4),
     ("ez-tui", 4),
+    ("ez-client", 4),
     ("ez-server", 4),
     ("ez-browser", 4),
     ("ez-desktop", 4),

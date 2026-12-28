@@ -1,23 +1,21 @@
 //! Connects the configured provider: its address, its key and the API format it speaks.
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::pin::Pin;
 
-use anyhow::{Result, anyhow, bail};
 use ez_core::secrets::KeychainStore;
 use ez_models::{
     AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
     Provider, Request, compact_at,
 };
 use ez_protocol::{ApiFormat, Config, Environment, Event, ModelId, ProviderConfig};
-use ez_tools::NO_CLIENT;
 use futures_core::Stream;
 
-use crate::provider_key::{NoKey, required_key};
+use crate::error::ConnectError;
+use crate::provider_key::required_key;
 
 /// A provider ready to answer, and what its model can do.
-pub(crate) struct Connected {
+pub struct Connected {
     adapter: Adapter,
     limits: Limits,
 }
@@ -53,7 +51,7 @@ impl Provider for Connected {
 
 /// What the config says about the model it names. It never applies to another provider.
 #[derive(Debug, Clone)]
-pub(crate) struct Configured {
+pub struct Configured {
     model: ModelId,
     base_url: Option<String>,
     context_window: Option<u64>,
@@ -61,7 +59,8 @@ pub(crate) struct Configured {
 }
 
 impl Configured {
-    pub(crate) fn new(cfg: &Config) -> Self {
+    /// What `cfg` says about its model and its providers.
+    pub fn new(cfg: &Config) -> Self {
         Self {
             model: ModelId {
                 provider: cfg.provider.clone(),
@@ -74,7 +73,7 @@ impl Configured {
     }
 
     /// Takes in the address the user just gave a provider.
-    pub(crate) fn set_address(&mut self, provider: &str, address: &str) {
+    pub fn set_address(&mut self, provider: &str, address: &str) {
         self.providers.entry(provider.to_owned()).or_default().base_url = Some(address.to_owned());
     }
 
@@ -92,32 +91,14 @@ impl Configured {
     }
 }
 
-/// There is no address for a provider whose catalog entry has none.
-#[derive(Debug)]
-pub(crate) struct NoAddress {
-    pub(crate) provider: String,
-}
-
-impl fmt::Display for NoAddress {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            out,
-            "ez does not know where {} is; set providers.{}.base_url in config.jsonc, or pass --base-url <url>",
-            self.provider, self.provider
-        )
-    }
-}
-
-impl std::error::Error for NoAddress {}
-
 /// Connects the provider of `model` with the key [`find_key_with`] found.
-pub(crate) fn connect(
+pub fn connect(
     model: &ModelId,
     configured: &Configured,
     catalog: &Catalog,
     env: &Environment,
     key: Option<String>,
-) -> Result<Connected> {
+) -> Result<Connected, ConnectError> {
     let (address, format) = target(model, configured, catalog)?;
     let mut limits = catalog.limits(model);
     let entry = configured.providers.get(&model.provider);
@@ -136,10 +117,10 @@ pub(crate) fn connect(
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
     let adapter = adapter(&model.provider, address.as_deref(), format, env, key).map_err(|mut error| {
-        if let Some(no_key) = error.downcast_mut::<NoKey>() {
+        if let ConnectError::NoKey { variable, .. } = &mut error {
             let listed = listed_provider(catalog, &model.provider).and_then(|entry| entry.key_env.as_deref());
             let key_env = configured.key_env(&model.provider).or(listed);
-            no_key.variable = KeychainStore::variable(&model.provider, key_env);
+            *variable = KeychainStore::variable(&model.provider, key_env);
         }
         error
     })?;
@@ -155,14 +136,14 @@ fn listed_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_pr
 }
 
 /// Resolves where a model answers and which format it speaks.
-pub(crate) fn target(
+pub fn target(
     model: &ModelId,
     configured: &Configured,
     catalog: &Catalog,
-) -> Result<(Option<String>, ApiFormat)> {
+) -> Result<(Option<String>, ApiFormat), ConnectError> {
     let provider = model.provider.as_str();
     if provider.is_empty() {
-        bail!("no model picked; use /models, or --model provider/model");
+        return Err(ConnectError::NoModel);
     }
     let entry = configured.providers.get(provider);
     let user_base = configured.address(provider);
@@ -193,10 +174,9 @@ pub(crate) fn target(
         listed.map(|entry| entry.format).unwrap_or(ApiFormat::Chat)
     };
     if address.is_none() && format != ApiFormat::Bedrock {
-        return Err(NoAddress {
+        return Err(ConnectError::NoAddress {
             provider: provider.to_owned(),
-        }
-        .into());
+        });
     }
     Ok((address, format))
 }
@@ -207,22 +187,21 @@ fn adapter(
     format: ApiFormat,
     env: &Environment,
     key: Option<String>,
-) -> Result<Adapter> {
+) -> Result<Adapter, ConnectError> {
     if provider.is_empty() {
-        bail!("no model picked; use /models, or --model provider/model");
+        return Err(ConnectError::NoModel);
     }
     let at = match (address, format) {
         (Some(address), _) => address.to_owned(),
         (None, ApiFormat::Bedrock) => String::new(),
         (None, _) => {
-            return Err(NoAddress {
+            return Err(ConnectError::NoAddress {
                 provider: provider.to_owned(),
-            }
-            .into());
+            });
         }
     };
     let key = required_key(provider, format, &at, key)?;
-    let refused = |_: reqwest::Error| anyhow!(NO_CLIENT);
+    let refused = |_| ConnectError::NoClient;
     Ok(match format {
         ApiFormat::Anthropic => Adapter::Anthropic(AnthropicMessages::new(provider, at, key).map_err(refused)?),
         ApiFormat::Gemini => Adapter::Gemini(GoogleGemini::new(provider, at, key).map_err(refused)?),
