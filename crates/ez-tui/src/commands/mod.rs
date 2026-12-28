@@ -1,6 +1,6 @@
 //! Single command registry: every action owns a key, a click target, a slash name, and a palette entry.
 
-use ez_core::PermissionMode;
+use ez_protocol::PermissionMode;
 
 mod filter;
 pub use filter::{filter_commands, find_slash, slash_matches};

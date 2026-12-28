@@ -15,7 +15,7 @@ const SPARK: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'
 impl TokenLook for Trace {
     fn run(&self, view: &TokenView, width: u16, ctx: &DrawCtx) -> Vec<Block> {
         let pal = ctx.pal;
-        let k = if ctx.motion == ez_core::Motion::Full {
+        let k = if ctx.motion == ez_protocol::Motion::Full {
             ctx.tick_ms / 160
         } else {
             3

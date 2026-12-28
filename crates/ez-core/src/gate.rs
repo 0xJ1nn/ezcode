@@ -1,23 +1,6 @@
 //! Who answers when a tool call needs the user's word.
 
-use serde::{Deserialize, Serialize};
-
-use crate::question::Question;
-
-/// User choice when prompted for permission on a tool call.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ApprovalReply {
-    /// Run this call once.
-    AllowOnce,
-    /// Run this call, and allow exactly the same one until the turn ends.
-    AllowAlways,
-    /// Refuse the call and tell the model why.
-    Deny,
-    /// Refuse the call and tell the model what the user wrote instead.
-    Reply(String),
-    /// The mode changed while the question was open, so what the new one says counts.
-    Recheck,
-}
+use ez_protocol::{ApprovalReply, Question};
 
 /// Callback invoked whenever policy returns `Decision::Ask`.
 pub trait ApprovalGate: Send + Sync {

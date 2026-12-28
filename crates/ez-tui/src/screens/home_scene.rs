@@ -2,9 +2,9 @@
 
 use std::f32::consts::TAU;
 
-use ez_core::Motion;
 use ez_motion::Tone;
 use ez_motion::scenes::FRAMES;
+use ez_protocol::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};

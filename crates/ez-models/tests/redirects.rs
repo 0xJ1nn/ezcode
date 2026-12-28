@@ -41,7 +41,7 @@ fn request() -> Request {
         },
         messages: vec![Message::User { text: "hi".to_owned() }],
         tools: Vec::new(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         limits: ez_models::Limits::default(),
     }
 }

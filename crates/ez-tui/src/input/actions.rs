@@ -1,8 +1,7 @@
 //! Screen-specific interactive key actions emitting `UiAction` commands.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::Setting;
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, Setting};
 
 use crate::commands::CommandId;
 use crate::preferences::PREFERENCES;

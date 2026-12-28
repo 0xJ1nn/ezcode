@@ -44,7 +44,7 @@ fn request(to: &str, kept: Value) -> Request {
             answer("b"),
         ],
         tools: Vec::new(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         limits: ez_models::Limits::default(),
     }
 }

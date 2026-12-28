@@ -3,15 +3,14 @@
 use std::path::{Path, PathBuf};
 
 use ez_models::{Provider, ToolCall, UNREADABLE};
-use ez_protocol::{MemberState, ToolResult};
+use ez_protocol::{ApprovalReply, MemberState, Question, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::checkpoint::normal_key;
-use crate::gate::{ApprovalGate, ApprovalReply};
+use crate::gate::ApprovalGate;
 use crate::history::STOPPED;
 use crate::permissions::{CallCheck, Decision, check_permission, check_site, real_path_of};
-use crate::question::Question;
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
 use crate::turn::{ToolExecutor, refused};

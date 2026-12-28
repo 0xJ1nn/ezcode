@@ -10,7 +10,7 @@ pub mod thinking;
 pub mod tokens;
 pub mod tools;
 
-use ez_core::StyleChoices;
+use ez_protocol::StyleChoices;
 use ratatui::buffer::Buffer;
 
 use crate::theme::Palette;
@@ -26,7 +26,7 @@ pub struct DrawCtx<'a> {
     /// Elapsed animation clock in milliseconds.
     pub tick_ms: u64,
     /// Motion intensity preference.
-    pub motion: ez_core::Motion,
+    pub motion: ez_protocol::Motion,
 }
 
 /// One way to draw an element: its config value, how Settings names it, and what draws it.

@@ -1,7 +1,6 @@
 //! Changes: every file the session changed under each other, in one scroll.
 
-use ez_core::Look;
-use ez_protocol::FileKind;
+use ez_protocol::{FileKind, Look};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;

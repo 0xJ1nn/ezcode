@@ -5,7 +5,7 @@ pub mod framed;
 pub mod full;
 pub mod ticker;
 
-use ez_core::ThinkingStyle;
+use ez_protocol::ThinkingStyle;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, Segs, fmt_duration, lr, shim, spin_glyph};

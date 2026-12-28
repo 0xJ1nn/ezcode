@@ -1,8 +1,7 @@
 //! Clicks and the wheel.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
-use ez_core::WhileWorking;
-use ez_protocol::MemberState;
+use ez_protocol::{MemberState, WhileWorking};
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_model_selection, activate_rewind, toggle_setting};

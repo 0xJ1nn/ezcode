@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ez_core::{Config, ConfigError, Look, Motion, PermissionMode, Setting};
+use ez_core::{Config, ConfigError};
+use ez_protocol::{Look, Motion, PermissionMode, Setting};
 
 struct Files {
     root: PathBuf,
@@ -49,7 +50,7 @@ impl Drop for Files {
 
 fn save(config: &Config, setting: Setting, path: &Path) {
     let mut next = config.clone();
-    setting.apply(&mut next);
+    next.apply(setting);
     let saved = config.save_changes(&next, path);
     assert!(saved.is_ok(), "{saved:?}");
 }
@@ -101,7 +102,7 @@ fn a_file_that_cannot_be_read_is_not_replaced() {
     let files = Files::new("broken", "{ \"look\": ", "");
     let before = Config::default();
     let mut next = before.clone();
-    Setting::Look(Look::Mono).apply(&mut next);
+    next.apply(Setting::Look(Look::Mono));
     assert!(before.save_changes(&next, &files.user()).is_err());
     assert_eq!(files.text(), "{ \"look\": ");
 }
@@ -154,7 +155,7 @@ fn providers_are_read_with_limits_and_unknown_fields_are_refused() {
     assert!(ignored.is_empty());
     let acme = &config.providers["acme"];
     assert_eq!(acme.base_url.as_deref(), Some("https://acme.test/v1"));
-    assert_eq!(acme.format, Some(ez_models::providers::ApiFormat::Responses));
+    assert_eq!(acme.format, Some(ez_protocol::ApiFormat::Responses));
     assert_eq!(acme.key_env.as_deref(), Some("ACME_KEY"));
     assert_eq!(acme.models["m"].context_window, Some(64000));
     assert_eq!(acme.models["m"].max_output, Some(4000));
@@ -203,23 +204,22 @@ fn changing_the_model_keeps_the_providers_and_clears_the_old_top_level_values() 
     };
     config.providers.insert(
         "acme".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             base_url: Some("https://acme.test/v1".to_owned()),
             ..Default::default()
         },
     );
     config.providers.insert(
         "other".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             base_url: Some("https://other.test/v1".to_owned()),
             ..Default::default()
         },
     );
-    Setting::Model(ez_protocol::ModelId {
+    config.apply(Setting::Model(ez_protocol::ModelId {
         provider: "other".to_owned(),
         id: "two".to_owned(),
-    })
-    .apply(&mut config);
+    }));
     assert_eq!((config.provider.as_str(), config.model.as_str()), ("other", "two"));
     assert_eq!(config.base_url, None);
     assert_eq!(config.context_window, None);

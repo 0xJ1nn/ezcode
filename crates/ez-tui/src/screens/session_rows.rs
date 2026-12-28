@@ -1,6 +1,6 @@
 //! How a saved session reads in a list: what it is doing, its title, where it works and how old it is.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;

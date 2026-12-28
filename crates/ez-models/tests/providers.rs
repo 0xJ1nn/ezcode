@@ -45,7 +45,7 @@ fn sample_request() -> Request {
             description: "Read a file".to_owned(),
             input_schema: json!({ "type": "object" }),
         }],
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         limits: ez_models::Limits::default(),
     }
 }

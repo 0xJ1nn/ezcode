@@ -1,8 +1,8 @@
 //! The object: the raised cube in the light of the look, as big as its place allows.
 
-use ez_core::Motion;
 use ez_motion::Tone;
 use ez_motion::loaders::raised;
+use ez_protocol::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};

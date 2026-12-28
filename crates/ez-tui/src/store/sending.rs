@@ -1,6 +1,6 @@
 //! Sending a message, now or to a turn that is running.
 
-use ez_core::{Setting, WhileWorking};
+use ez_protocol::{Setting, WhileWorking};
 
 use crate::store::actions::own_command;
 use crate::store::{AppState, Screen, SessionAction, UiAction};

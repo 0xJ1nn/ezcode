@@ -1,9 +1,8 @@
 //! The model list: the models of every connected provider, then every other provider.
 
 use crossterm::event::{KeyCode, MouseEvent, MouseEventKind};
-use ez_core::Setting;
 use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{Event, ModelId, Setting};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, Screen, UiAction};

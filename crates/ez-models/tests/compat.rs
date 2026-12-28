@@ -2,8 +2,8 @@
 
 use ez_models::compat::{Compat, MaxTokensField, ToolIdStyle, anthropic_requires_thinking, standard_tool_id};
 use ez_models::openai_chat::ChatDecoder;
-use ez_models::{Effort, KeptReply, Limits, Message, ReplyDecoder, Request, Thinks, ToolCall};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_models::{KeptReply, Limits, Message, ReplyDecoder, Request, ToolCall};
+use ez_protocol::{Effort, Event, ModelId, Thinks, ToolResult};
 use serde_json::{Value, json};
 
 fn request(provider: &str, id: &str, messages: Vec<Message>, effort: Effort) -> Request {

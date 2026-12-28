@@ -1,10 +1,9 @@
 //! Builds JSON request bodies for the Anthropic Messages API with cache breakpoints.
 
-use ez_protocol::ToolResult;
+use ez_protocol::{Thinking, ToolResult};
 use serde_json::{Value, json};
 
 use crate::compat::anthropic_requires_thinking;
-use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request};
 use crate::turns::add_turn;
 

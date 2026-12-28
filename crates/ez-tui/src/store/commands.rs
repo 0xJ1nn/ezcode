@@ -1,7 +1,6 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
-use ez_core::Setting;
-use ez_models::{Effort, Thinking};
+use ez_protocol::{Effort, Setting, Thinking};
 
 use crate::commands::CommandId;
 use crate::modes;

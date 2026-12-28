@@ -1,7 +1,7 @@
 //! Exact brand palettes and tint arithmetic matching `brand/tui/src/head.html`.
 
-use ez_core::Look;
 use ez_motion::Tone;
+use ez_protocol::Look;
 use ratatui::style::{Color, Modifier, Style};
 
 /// Semantic hue used for marks, frames, badges and tints.

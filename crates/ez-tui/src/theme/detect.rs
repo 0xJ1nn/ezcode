@@ -1,6 +1,6 @@
 //! Terminal capability detection (truecolor, 256-colour, 16-colour, and default look).
 
-use ez_core::Look;
+use ez_protocol::Look;
 
 /// Detected terminal display and input capabilities shown during setup and `ez doctor`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 //! Connecting a provider: its address, its key, and how it is listed.
 
-use ez_core::ProviderConfig;
 use ez_models::{KeyCheck, local_address};
+use ez_protocol::ProviderConfig;
 
 use crate::input::connect::finish_key;
 use crate::store::{AppState, Screen, UiAction};
@@ -208,7 +208,7 @@ impl AppState {
             base_url: Some(address.to_owned()),
             ..entry.clone()
         };
-        self.push_action(UiAction::Save(vec![ez_core::Setting::ProviderBaseUrl {
+        self.push_action(UiAction::Save(vec![ez_protocol::Setting::ProviderBaseUrl {
             provider: provider.to_owned(),
             base_url: address.to_owned(),
         }]));

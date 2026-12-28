@@ -1,7 +1,7 @@
 //! Setup: one page on which every choice counts as soon as it is made.
 
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Look, PermissionMode, Setting};
+use ez_protocol::{Look, PermissionMode, Setting};
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, Screen, SetupRow, UiAction};
 use ez_tui::theme::Palette;

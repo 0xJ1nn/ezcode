@@ -1,7 +1,7 @@
 //! The settings with a few fixed values, one row each. The Settings screen draws this list and its keys
 //! change it, so a new setting is one entry here.
 
-use ez_core::{Look, Motion, Setting, WhileWorking};
+use ez_protocol::{Look, Motion, Setting, WhileWorking};
 
 use crate::modes;
 use crate::store::AppState;

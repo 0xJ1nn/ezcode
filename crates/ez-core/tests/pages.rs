@@ -2,12 +2,10 @@
 
 use std::sync::Mutex;
 
-use ez_core::{
-    ApprovalGate, ApprovalReply, CallPlace, EventBus, PermissionRules, Question, Session, SessionSetup, ToolExecutor,
-};
+use ez_core::{ApprovalGate, CallPlace, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{ModelId, ToolResult};
+use ez_protocol::{ApprovalReply, ModelId, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -57,7 +55,7 @@ async fn a_page_ends_what_the_rules_allow_until_the_next_message() {
             allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus: EventBus::default(),
         log: None,
@@ -115,7 +113,7 @@ async fn a_failed_web_call_still_ends_what_the_rules_allow() {
             allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus: EventBus::default(),
         log: None,

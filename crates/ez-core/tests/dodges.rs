@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use ez_core::agents_md::load_agents_md;
-use ez_core::{CallCheck, Decision, PermissionMode, PermissionRules, check_permission};
+use ez_core::{CallCheck, Decision, PermissionRules, check_permission};
+use ez_protocol::PermissionMode;
 use serde_json::json;
 
 fn shell(allow: &[&str], deny: &[&str], mode: PermissionMode, command: &str) -> Decision {

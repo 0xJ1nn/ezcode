@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
-use ez_models::{Effort, ModelEntry, Thinking, Thinks, local_address};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_models::{ModelEntry, local_address};
+use ez_protocol::{Effort, Event, MemberState, ModelId, Thinking, Thinks};
 
 use crate::store::{AppState, Screen, SessionAction, UiAction};
 

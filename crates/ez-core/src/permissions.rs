@@ -4,6 +4,7 @@ mod paths;
 
 use std::path::{Path, PathBuf};
 
+use ez_protocol::{PermissionMode, Question};
 use paths::{file_name, plain_last_name, project_path, runs_later, slashes};
 use serde_json::{Value, json};
 
@@ -11,8 +12,8 @@ use crate::agents_md::NAMES;
 use crate::command_parts::command_parts;
 use crate::command_spellings::spellings;
 use crate::command_words::{could_match, is_open};
-use crate::config::{PermissionMode, PermissionRules};
-use crate::question::Question;
+use crate::config::PermissionRules;
+use crate::question::question;
 
 /// Outcome of evaluating a pending tool call against active policy rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,7 +58,7 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         return Decision::Allow;
     }
     let ask = || {
-        let question = Question::new(call.name, targets.join(" → "), call.input, call.untrusted);
+        let question = question(call.name, targets.join(" → "), call.input, call.untrusted);
         match rules.mode {
             PermissionMode::Auto => Decision::Check(question),
             PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
@@ -102,7 +103,7 @@ pub(crate) fn check_site(rules: &PermissionRules, site: &str, command: &str, unt
     if rules.mode == PermissionMode::Bypass || (!untrusted && covers(&rules.allow)) {
         return Decision::Allow;
     }
-    let question = Question::new("site", site, &json!({ "command": command }), untrusted);
+    let question = question("site", site, &json!({ "command": command }), untrusted);
     match rules.mode {
         PermissionMode::Auto => Decision::Check(question),
         PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),

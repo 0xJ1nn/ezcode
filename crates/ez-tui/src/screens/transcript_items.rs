@@ -1,6 +1,6 @@
 //! How each kind of transcript item looks.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain, wrap_segs};

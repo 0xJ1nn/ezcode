@@ -74,7 +74,7 @@ impl Start {
             self.cfg.model = model.id.clone();
         } else if let UiAction::Save(settings) = action {
             for setting in settings {
-                setting.clone().apply(&mut self.cfg);
+                self.cfg.apply(setting.clone());
             }
         }
     }

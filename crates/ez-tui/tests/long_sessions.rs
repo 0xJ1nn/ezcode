@@ -1,7 +1,6 @@
 //! Drawn items are remembered between frames, and never shown when they are out of date.
 
-use ez_core::{Look, ToolsStyle};
-use ez_protocol::{Event, MemberState, ModelId, ToolResult};
+use ez_protocol::{Event, Look, MemberState, ModelId, ToolResult, ToolsStyle};
 use ez_tui::store::{AppState, Screen};
 use serde_json::json;
 

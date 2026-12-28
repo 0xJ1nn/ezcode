@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
+use ez_protocol::ApiFormat;
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 
 use crate::http::{client, describe};
-use crate::providers::ApiFormat;
 
 /// How long a provider has to answer.
 const WAIT: Duration = Duration::from_secs(10);

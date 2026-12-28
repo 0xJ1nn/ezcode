@@ -1,8 +1,7 @@
 //! The scene on Home: the same one for a whole run, in the colours of the look, still when motion is off.
 
-use ez_core::{Look, Motion};
 use ez_motion::scenes::SCENES;
-use ez_protocol::ModelId;
+use ez_protocol::{Look, ModelId, Motion};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, HomeScene, SavedSession, Screen};
 use ez_tui::theme::Palette;

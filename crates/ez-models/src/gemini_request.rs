@@ -2,10 +2,9 @@
 
 use std::collections::HashMap;
 
-use ez_protocol::ToolResult;
+use ez_protocol::{Thinking, ToolResult};
 use serde_json::{Value, json};
 
-use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request, ToolCall};
 use crate::turns::add_turn;
 

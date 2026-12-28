@@ -1,14 +1,26 @@
-//! The contracts every ezCODE surface shares: the events a session publishes.
+//! The contracts every ezCODE surface shares: the events a session publishes, and what a user can set.
 
 #![forbid(unsafe_code)]
 
+pub mod api_format;
+pub mod effort;
 pub mod event;
 pub mod image;
 pub mod parse;
+pub mod provider_config;
+pub mod question;
+pub mod settings;
+pub mod styles;
 
+pub use api_format::ApiFormat;
+pub use effort::{Effort, Thinking, Thinks};
 pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
 pub use image::{Image, ImageType};
 pub use parse::{ParseError, parse_event};
+pub use provider_config::{ProviderConfig, ProviderModelConfig};
+pub use question::{ApprovalReply, Question};
+pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
+pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.
 pub fn event_schema_json() -> Result<String, serde_json::Error> {

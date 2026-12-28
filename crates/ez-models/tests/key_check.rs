@@ -4,7 +4,8 @@ use std::error::Error;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
-use ez_models::{ApiFormat, KeyCheck, check_key};
+use ez_models::{KeyCheck, check_key};
+use ez_protocol::ApiFormat;
 
 type Fallible<T = ()> = Result<T, Box<dyn Error>>;
 

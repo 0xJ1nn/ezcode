@@ -1,70 +1,33 @@
 //! One setting changed by the user.
 
-use ez_models::Effort;
-use ez_protocol::ModelId;
-use serde::{Deserialize, Serialize};
+use ez_protocol::Setting;
 
-use crate::config::{Config, Look, Motion, PermissionMode, WhileWorking};
-use crate::styles::StyleChoices;
+use crate::config::Config;
 
-/// A setting and its new value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Setting {
-    /// Colour theme.
-    Look(Look),
-    /// How much moves.
-    Motion(Motion),
-    /// Mouse reporting.
-    Mouse(bool),
-    /// Timestamps on transcript steps.
-    Timestamps(bool),
-    /// The permission mode sessions start in.
-    Mode(PermissionMode),
-    /// Whether commands run in the sandbox.
-    Sandbox(bool),
-    /// The model sessions start with.
-    Model(ModelId),
-    /// How hard the model thinks.
-    Effort(Effort),
-    /// How each element is drawn.
-    Styles(StyleChoices),
-    /// What Enter does with a message while a turn runs.
-    WhileWorking(WhileWorking),
-    /// Whether setup has been finished.
-    Onboarded(bool),
-    /// The address of one provider, saved under `providers.<name>.base_url`.
-    ProviderBaseUrl {
-        /// Provider identifier.
-        provider: String,
-        /// Address of the provider's endpoint.
-        base_url: String,
-    },
-}
-
-impl Setting {
-    /// Puts the value in a config.
-    pub fn apply(self, config: &mut Config) {
-        match self {
-            Self::Look(look) => config.look = look,
-            Self::Motion(motion) => config.motion = motion,
-            Self::Mouse(on) => config.mouse = on,
-            Self::Timestamps(on) => config.timestamps = on,
-            Self::Mode(mode) => config.permissions.mode = mode,
-            Self::Sandbox(on) => config.permissions.sandbox = on,
-            Self::Model(model) => {
-                if config.provider != model.provider {
-                    config.base_url = None;
-                    config.context_window = None;
+impl Config {
+    /// Puts the value of a setting in.
+    pub fn apply(&mut self, setting: Setting) {
+        match setting {
+            Setting::Look(look) => self.look = look,
+            Setting::Motion(motion) => self.motion = motion,
+            Setting::Mouse(on) => self.mouse = on,
+            Setting::Timestamps(on) => self.timestamps = on,
+            Setting::Mode(mode) => self.permissions.mode = mode,
+            Setting::Sandbox(on) => self.permissions.sandbox = on,
+            Setting::Model(model) => {
+                if self.provider != model.provider {
+                    self.base_url = None;
+                    self.context_window = None;
                 }
-                config.provider = model.provider;
-                config.model = model.id;
+                self.provider = model.provider;
+                self.model = model.id;
             }
-            Self::Effort(effort) => config.effort = effort,
-            Self::Styles(styles) => config.styles = styles,
-            Self::WhileWorking(choice) => config.while_working = choice,
-            Self::Onboarded(done) => config.onboarded = done,
-            Self::ProviderBaseUrl { provider, base_url } => {
-                config.providers.entry(provider).or_default().base_url = Some(base_url);
+            Setting::Effort(effort) => self.effort = effort,
+            Setting::Styles(styles) => self.styles = styles,
+            Setting::WhileWorking(choice) => self.while_working = choice,
+            Setting::Onboarded(done) => self.onboarded = done,
+            Setting::ProviderBaseUrl { provider, base_url } => {
+                self.providers.entry(provider).or_default().base_url = Some(base_url);
             }
         }
     }

@@ -7,7 +7,8 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, SystemTime};
 
-use ez_models::{ApiFormat, Catalog, ModelEntry, ProviderEntry};
+use ez_models::{Catalog, ModelEntry, ProviderEntry};
+use ez_protocol::ApiFormat;
 
 /// How old a copy may be in these tests before upstream is asked.
 const HOUR: Duration = Duration::from_secs(60 * 60);

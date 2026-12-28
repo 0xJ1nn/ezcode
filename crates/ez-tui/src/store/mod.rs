@@ -42,9 +42,10 @@ pub use view::SessionView;
 
 use std::collections::BTreeMap;
 
-use ez_core::{Look, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking};
-use ez_models::{Catalog, Effort, ModelEntry};
-use ez_protocol::{MemberState, ModelId};
+use ez_models::{Catalog, ModelEntry};
+use ez_protocol::{
+    Effort, Look, MemberState, ModelId, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking,
+};
 use ratatui::layout::Rect;
 use serde::{Deserialize, Serialize};
 

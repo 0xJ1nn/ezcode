@@ -34,8 +34,7 @@ pub(crate) fn read_usage(usage: &Value) -> TokenUsage {
 mod tests {
     use super::read_usage;
     use crate::catalog::ModelEntry;
-    use crate::effort::Thinks;
-    use ez_protocol::TokenUsage;
+    use ez_protocol::{Thinks, TokenUsage};
     use serde_json::json;
 
     #[test]

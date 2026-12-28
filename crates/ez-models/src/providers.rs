@@ -2,26 +2,9 @@
 
 use std::net::IpAddr;
 
+use ez_protocol::ApiFormat;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-
-/// The wire format a provider speaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ApiFormat {
-    /// OpenAI Chat Completions.
-    Chat,
-    /// OpenAI Responses.
-    Responses,
-    /// Anthropic Messages.
-    Anthropic,
-    /// Google Gemini.
-    Gemini,
-    /// Mistral Chat.
-    Mistral,
-    /// AWS Bedrock Converse.
-    Bedrock,
-}
 
 /// One provider: its name, where it answers, and which format it speaks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

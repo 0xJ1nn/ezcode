@@ -2,9 +2,8 @@
 
 use std::path::PathBuf;
 
-use ez_core::{Config, Look, Motion, PermissionMode};
-use ez_models::Effort;
-use ez_protocol::ModelId;
+use ez_core::Config;
+use ez_protocol::{Effort, Look, ModelId, Motion, PermissionMode};
 
 use crate::output::HELP_GENERAL;
 

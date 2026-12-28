@@ -12,8 +12,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use ez_core::{Config, PermissionMode};
-use ez_protocol::Event;
+use ez_core::Config;
+use ez_protocol::{Event, PermissionMode};
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use serde_json::{Value, json};
 

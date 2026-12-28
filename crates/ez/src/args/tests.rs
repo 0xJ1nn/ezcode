@@ -56,7 +56,7 @@ fn parses_flags_and_subcommands_in_any_order() {
     let parsed = parse(&raw);
     assert!(parsed.is_ok_and(|args| args.action == CliAction::Json("--x".to_owned())
         && args.model.as_deref() == Some("x/y")
-        && args.motion == Some(ez_core::Motion::Calm)
+        && args.motion == Some(ez_protocol::Motion::Calm)
         && args.resume.as_deref() == Some("id")
         && args.no_session));
 }

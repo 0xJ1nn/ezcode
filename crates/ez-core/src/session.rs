@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ez_models::{Effort, Message};
-use ez_protocol::{Event, Image, MemberState, ModelId, TokenUsage};
+use ez_models::Message;
+use ez_protocol::{Effort, Event, Image, MemberState, ModelId, TokenUsage};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 

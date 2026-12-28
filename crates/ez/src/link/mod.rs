@@ -13,10 +13,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use ez_core::PermissionMode;
 use ez_core::secrets::{KeychainStore, SecretError, SecretStore};
 use ez_core::session_log::default_sessions_dir;
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, PermissionMode};
 use ez_tui::{SessionAction, TuiBridge, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 

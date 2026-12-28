@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use ez_core::{
     AllowTrustedGate, CallPlace, EventBus, LogError, PermissionRules, Session, SessionSetup, SessionStore, ToolExecutor,
 };
+use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_models::{Effort, ToolSpec};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Effort, Event, ModelId, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 

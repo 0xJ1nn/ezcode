@@ -45,7 +45,7 @@ impl Place {
                 id: "scripted".to_owned(),
             },
             rules: PermissionRules::default(),
-            effort: ez_models::Effort::Medium,
+            effort: ez_protocol::Effort::Medium,
             system_prompt: "Be brief.".to_owned(),
             bus,
             log: self.store(),

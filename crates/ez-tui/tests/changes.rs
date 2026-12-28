@@ -197,7 +197,7 @@ fn reading_further_up_is_not_disturbed_by_new_lines() {
 #[test]
 fn the_last_turn_can_be_copied_retried_and_forked() {
     let mut state = session();
-    state.styles.tokens = ez_core::TokensStyle::Line;
+    state.styles.tokens = ez_protocol::TokensStyle::Line;
     for text in ["First.", " Second."] {
         state.apply_event(Event::MessageDelta {
             session_id: "s-1".to_owned(),

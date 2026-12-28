@@ -123,7 +123,7 @@ fn closing(text: &str, sign: &str) -> Option<usize> {
 mod tests {
     use super::inline;
     use crate::theme::Palette;
-    use ez_core::Look;
+    use ez_protocol::Look;
     use ratatui::style::Modifier;
 
     fn runs(text: &str) -> Vec<(String, char)> {

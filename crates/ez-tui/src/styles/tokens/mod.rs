@@ -6,8 +6,7 @@ pub mod ledger;
 pub mod line;
 pub mod trace;
 
-use ez_core::TokensStyle;
-use ez_protocol::{MemberState, TokenUsage};
+use ez_protocol::{MemberState, TokenUsage, TokensStyle};
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, Segs, fmt_duration, fmt_short, shim, spin_glyph};

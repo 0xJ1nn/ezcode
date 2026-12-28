@@ -5,15 +5,15 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ez_protocol::{ApiFormat, Thinks};
 use reqwest::{Client, RequestBuilder, Url};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
 use crate::catalog::{Catalog, ModelEntry};
 use crate::catalog_refresh::save;
-use crate::effort::Thinks;
 use crate::http::client;
-use crate::providers::{ApiFormat, builtin_providers};
+use crate::providers::builtin_providers;
 
 const OLLAMA: &str = "ollama";
 const LM_STUDIO: &str = "lmstudio";
