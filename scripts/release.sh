@@ -16,6 +16,13 @@ linux-x86_64 x86_64-unknown-linux-musl zigbuild
 
 fail() { echo "release: $*" >&2; exit 1; }
 
+# The notices of ported code, then those of every library in the program.
+third_party() {
+  cat docs/third-party.md
+  echo
+  node scripts/notices.mjs ez
+}
+
 case "${1:-}" in
   "") testing=false ;;
   --test) testing=true ;;
@@ -41,7 +48,8 @@ case "$(uname -s)" in
     cargo build --release --locked --package ez </dev/null
     folder="$work/windows-x86_64"
     mkdir "$folder"
-    cp "$target/release/ez.exe" LICENSE docs/third-party.md "$folder/"
+    cp "$target/release/ez.exe" LICENSE "$folder/"
+    third_party >"$folder/third-party.md"
     if LC_ALL=C grep -qaF "$win_home" "$folder/ez.exe"; then fail "windows-x86_64 holds the path of your home folder"; fi
     answer="$("$folder/ez.exe" --version </dev/null)"
     [ "$answer" = "ez $version" ] || fail "windows-x86_64 says \`$answer\` instead of \`ez $version\`"
@@ -92,6 +100,8 @@ said() {
   esac
 }
 
+third_party >"$work/third-party.md"
+
 not_started=""
 while read -r name triple build; do
   [ -n "$name" ] || continue
@@ -99,7 +109,7 @@ while read -r name triple build; do
   cargo "$build" --release --locked --package ez --target "$triple" </dev/null
   folder="$work/$name"
   mkdir "$folder"
-  cp "$target/$triple/release/ez" LICENSE docs/third-party.md "$folder/"
+  cp "$target/$triple/release/ez" LICENSE "$work/third-party.md" "$folder/"
 
   if LC_ALL=C grep -qaF "$HOME" "$folder/ez"; then fail "$name holds the path of your home folder"; fi
   case "$name" in
