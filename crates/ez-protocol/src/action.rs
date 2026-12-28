@@ -97,6 +97,12 @@ pub enum SessionAction {
     SetEffort(Effort),
     /// Replace the conversation with a summary of it.
     Compact,
+    /// Have the model do the plan with this id, in the mode the session is in.
+    BuildPlan(String),
+    /// Put the open plan with this id away. Nothing of it is done.
+    PutPlanAway(String),
+    /// Open the plan with this id again.
+    ShowPlan(String),
 }
 
 impl SessionAction {

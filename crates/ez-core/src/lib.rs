@@ -35,6 +35,7 @@ mod meant_call;
 mod neighbours;
 mod own_command;
 pub mod permissions;
+mod plan_mode;
 mod project_config;
 mod provider_config;
 mod question;
@@ -48,6 +49,7 @@ mod site_desk;
 mod snapshots;
 mod tool_call;
 pub mod turn;
+mod turn_end;
 pub mod usage_log;
 mod visible_text;
 

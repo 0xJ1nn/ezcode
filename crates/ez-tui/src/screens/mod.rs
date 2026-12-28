@@ -26,6 +26,7 @@ pub mod settings;
 mod sheet;
 pub mod transcript_approval;
 mod transcript_items;
+mod transcript_plan;
 pub mod transcript_view;
 pub mod usage;
 

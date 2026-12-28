@@ -61,6 +61,7 @@ pub(super) fn summarize_log(path: &Path) -> Option<SessionSummary> {
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
             | Event::ModelSteppedIn { .. }
+            | Event::PlanChanged { .. }
             | Event::FilesChanged { .. } => {}
         }
     }

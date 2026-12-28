@@ -29,6 +29,7 @@ pub(super) fn parts(state: &AppState) -> Vec<Part> {
     for item in state.view.transcript.iter().skip(state.view.context_from) {
         match item {
             TranscriptItem::User { text, .. } => add(&mut asked, tokens(text)),
+            TranscriptItem::Building { text, .. } => add(&mut asked, tokens(text)),
             TranscriptItem::Reply { text, .. } => add(&mut said, tokens(text)),
             TranscriptItem::Tool { arg, output, .. } => {
                 add(
@@ -37,6 +38,8 @@ pub(super) fn parts(state: &AppState) -> Vec<Part> {
                 );
             }
             TranscriptItem::Thinking { .. }
+            | TranscriptItem::Plan { .. }
+            | TranscriptItem::Todo { .. }
             | TranscriptItem::Notice { .. }
             | TranscriptItem::Error { .. }
             | TranscriptItem::TurnEnd { .. } => {}

@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::image::Image;
+use crate::plan_mode::{Plan, PlanState};
 
 /// The provider and model that produced a turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -237,6 +238,18 @@ pub enum Event {
         #[serde(default)]
         more: u64,
     },
+    /// The model wrote a plan, or something became of one.
+    #[serde(rename = "plan.changed")]
+    PlanChanged {
+        /// The session the plan is for.
+        session_id: String,
+        /// The plan's identifier: the call the model wrote it with.
+        plan_id: String,
+        /// What it says, whole each time.
+        plan: Plan,
+        /// What became of it.
+        state: PlanState,
+    },
     /// The session failed, and says whether another attempt may work.
     #[serde(rename = "session.error")]
     SessionError {
@@ -343,6 +356,7 @@ impl Event {
             | Self::ToolCall { session_id, .. }
             | Self::ToolResultEvent { session_id, .. }
             | Self::CodeErrors { session_id, .. }
+            | Self::PlanChanged { session_id, .. }
             | Self::SessionError { session_id, .. }
             | Self::SessionRetrying { session_id, .. }
             | Self::TurnStopped { session_id, .. }

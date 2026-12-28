@@ -1,4 +1,4 @@
-//! The work of a session: a turn, one more try, or summing up. It begins once the provider's key is there.
+//! The work of a session: a turn, a plan, one more try, or summing up. It begins once the provider's key is there.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,6 +26,7 @@ pub(super) enum Work {
     Prompt { text: String, from: Option<WindowId> },
     Again { from: Option<WindowId> },
     Compact { from: Option<WindowId> },
+    BuildPlan { id: String, from: Option<WindowId> },
 }
 
 /// What a session works with.
@@ -124,6 +125,10 @@ async fn do_work(
         }
         Work::Again { .. } => {
             session.continue_turn(provider, tools, live, cancel).await;
+            None
+        }
+        Work::BuildPlan { id, .. } => {
+            session.build_plan(&id, provider, tools, live, cancel).await;
             None
         }
         Work::Compact { .. } => match session.compact(provider, tools, cancel).await {
