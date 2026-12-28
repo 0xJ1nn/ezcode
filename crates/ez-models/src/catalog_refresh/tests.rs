@@ -81,7 +81,7 @@ fn a_saved_list_reads_back_the_same_with_models_and_providers() {
         id: "custom".to_owned(),
         name: "Custom".to_owned(),
         address: Some("https://api.custom.example/v1".to_owned()),
-        format: crate::providers::ApiFormat::Chat,
+        format: ez_protocol::ApiFormat::Chat,
         key_env: None,
         docs: None,
     }]);
@@ -129,20 +129,11 @@ fn providers_from_the_list_get_formats_and_only_trusted_addresses() -> Result<()
     );
     assert_eq!(
         find("custom").map(|p| p.format),
-        Some(crate::providers::ApiFormat::Responses)
+        Some(ez_protocol::ApiFormat::Responses)
     );
-    assert_eq!(
-        find("google").map(|p| p.format),
-        Some(crate::providers::ApiFormat::Gemini)
-    );
-    assert_eq!(
-        find("mistral").map(|p| p.format),
-        Some(crate::providers::ApiFormat::Mistral)
-    );
-    assert_eq!(
-        find("bedrock").map(|p| p.format),
-        Some(crate::providers::ApiFormat::Bedrock)
-    );
+    assert_eq!(find("google").map(|p| p.format), Some(ez_protocol::ApiFormat::Gemini));
+    assert_eq!(find("mistral").map(|p| p.format), Some(ez_protocol::ApiFormat::Mistral));
+    assert_eq!(find("bedrock").map(|p| p.format), Some(ez_protocol::ApiFormat::Bedrock));
     assert_eq!(find("chat").map(|p| p.name.as_str()), Some("chat"));
     assert_eq!(
         find("chat").and_then(|p| p.address.as_deref()),
@@ -227,7 +218,7 @@ fn model_provider_overrides_choose_a_route_and_trusted_address() {
     let find = |id: &str| parsed.iter().find(|entry| entry.id == id);
     assert_eq!(
         find("claude").and_then(|entry| entry.format),
-        Some(crate::providers::ApiFormat::Anthropic)
+        Some(ez_protocol::ApiFormat::Anthropic)
     );
     assert_eq!(
         find("claude").and_then(|entry| entry.address.as_deref()),
@@ -235,7 +226,7 @@ fn model_provider_overrides_choose_a_route_and_trusted_address() {
     );
     assert_eq!(
         find("gemini").and_then(|entry| entry.format),
-        Some(crate::providers::ApiFormat::Gemini)
+        Some(ez_protocol::ApiFormat::Gemini)
     );
     assert_eq!(
         find("gemini").and_then(|entry| entry.address.as_deref()),
@@ -243,12 +234,12 @@ fn model_provider_overrides_choose_a_route_and_trusted_address() {
     );
     assert_eq!(
         find("response").and_then(|entry| entry.format),
-        Some(crate::providers::ApiFormat::Responses)
+        Some(ez_protocol::ApiFormat::Responses)
     );
     assert_eq!(find("response").and_then(|entry| entry.address.as_deref()), None);
     assert_eq!(
         find("bad").and_then(|entry| entry.format),
-        Some(crate::providers::ApiFormat::Mistral)
+        Some(ez_protocol::ApiFormat::Mistral)
     );
     assert_eq!(find("bad").and_then(|entry| entry.address.as_deref()), None);
     assert_eq!(find("plain").and_then(|entry| entry.format), None);

@@ -77,8 +77,7 @@ fn gap(state: &AppState) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use ez_core::Motion;
-    use ez_protocol::{MemberState, ModelId};
+    use ez_protocol::{MemberState, ModelId, Motion};
 
     use super::Pace;
     use crate::store::{AppState, Screen, TranscriptItem};

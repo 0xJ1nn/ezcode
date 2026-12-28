@@ -1,7 +1,7 @@
 //! Tool steps drawn from the events the engine really sends.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::Question;
+use ez_core::question;
 use ez_protocol::{Event, ModelId, ToolResult};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
@@ -97,7 +97,7 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
     });
     state.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new("shell", "ls", &serde_json::Value::Null, false),
+        question: question("shell", "ls", &serde_json::Value::Null, false),
         open: false,
     });
     state.tick_ms += 30_000;

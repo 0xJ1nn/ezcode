@@ -1,7 +1,6 @@
 //! Wide glyphs take two cells and never eat the text after them.
 
-use ez_core::Look;
-use ez_protocol::ModelId;
+use ez_protocol::{Look, ModelId};
 use ez_tui::kit::{clip, pad, put_center, put_right, put_str};
 use ez_tui::prompt::wrap::{cells, char_width, wrap};
 use ez_tui::store::{AppState, Screen, TranscriptItem};

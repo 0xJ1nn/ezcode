@@ -33,7 +33,7 @@ fn open() -> (Session, UnboundedReceiver<Event>, NoTools) {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules::default(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: None,

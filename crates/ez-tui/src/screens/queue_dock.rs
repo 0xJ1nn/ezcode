@@ -1,6 +1,6 @@
 //! The messages written while a turn runs, in lines over the prompt.
 
-use ez_core::WhileWorking;
+use ez_protocol::WhileWorking;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};

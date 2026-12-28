@@ -1,8 +1,7 @@
 //! Messages written while a turn runs: queued, steered, pushed, edited.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Setting, WhileWorking};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, MemberState, ModelId, Setting, WhileWorking};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
 

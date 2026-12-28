@@ -36,7 +36,7 @@ async fn run(command: &str) -> (Session, Vec<Event>) {
             deny: vec!["rm *".to_owned()],
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: None,

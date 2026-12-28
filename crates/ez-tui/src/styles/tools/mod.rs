@@ -7,11 +7,12 @@ pub mod framed;
 mod paint;
 pub mod tree;
 
+use ez_protocol::ToolsStyle;
+
 use crate::kit::{Block, DiffLine, DiffRow, diff_rows, fmt_duration};
 use crate::store::{AppState, TranscriptItem};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
-use ez_core::ToolsStyle;
 
 /// Semantic text tone in a tool line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

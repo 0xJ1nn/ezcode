@@ -6,8 +6,8 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use ez_models::{Effort, Limits, Message, OpenAiChat, Provider, Request, Thinks, ToolSpec};
-use ez_protocol::{Event, ModelId};
+use ez_models::{Limits, Message, OpenAiChat, Provider, Request, ToolSpec};
+use ez_protocol::{Effort, Event, ModelId, Thinks};
 use futures_core::Stream;
 use serde_json::{Value, json};
 

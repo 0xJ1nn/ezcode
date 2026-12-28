@@ -1,6 +1,6 @@
 //! Underline tab style: a line under the open tab.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 

@@ -1,9 +1,8 @@
 //! Screens keep their information at narrow widths and after failed turns.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Look, PermissionMode};
 use ez_models::ModelEntry;
-use ez_protocol::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage};
+use ez_protocol::{ChangedFile, Event, FileKind, Look, MemberState, ModelId, PermissionMode, TokenUsage};
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, FileDiff, Screen, SessionView, TranscriptItem};
@@ -88,7 +87,7 @@ fn an_overflowing_tab_strip_always_draws_the_current_tab() {
         state.styles.tabs = entry.choice;
         let rows = frame::rows(&mut state, 80, 24);
         assert!(state.hits.iter().any(|hit| hit.target == "tab:7"), "{:?}", entry.choice);
-        if !matches!(entry.choice, ez_core::TabsStyle::Numbers) {
+        if !matches!(entry.choice, ez_protocol::TabsStyle::Numbers) {
             assert!(
                 state.hits.iter().any(|hit| hit.target == "tab:close"),
                 "{:?}",
@@ -295,7 +294,7 @@ fn window_entry(context_window: u64) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }

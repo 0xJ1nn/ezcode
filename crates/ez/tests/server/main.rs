@@ -12,8 +12,7 @@ mod support;
 
 use std::process::Stdio;
 
-use ez_core::ApprovalReply;
-use ez_protocol::{Event, ToolResult};
+use ez_protocol::{ApprovalReply, Event, ToolResult};
 use ez_tui::store::Standing;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 
@@ -130,7 +129,7 @@ fn a_question_waits_for_somebody_and_the_first_answer_counts() -> Fallible {
     let home = Home::new("asks")?;
     let _server = home.server()?;
     let mut window = home.window()?;
-    window.tell("s-1", SessionAction::SetMode(ez_core::PermissionMode::Ask))?;
+    window.tell("s-1", SessionAction::SetMode(ez_protocol::PermissionMode::Ask))?;
     window.tell("s-1", prompt("go"))?;
     home.model.asked()?.run("echo done > made")?;
     let number = window.until(question)?;
@@ -140,7 +139,7 @@ fn a_question_waits_for_somebody_and_the_first_answer_counts() -> Fallible {
     for window in [&mut one, &mut two] {
         let (_, standing) = open(window, "s-1")?;
         assert_eq!(standing.ask.map(|ask| ask.number), Some(number));
-        assert_eq!(standing.mode, ez_core::PermissionMode::Ask);
+        assert_eq!(standing.mode, ez_protocol::PermissionMode::Ask);
     }
     assert!(!home.work().join("made").exists());
     one.tell("s-1", SessionAction::Approve(number, ApprovalReply::AllowOnce))?;
@@ -228,7 +227,7 @@ fn a_version_it_cannot_talk_to_waits_for_the_turn_and_not_for_an_answer() -> Fal
     let home = Home::new("wire")?;
     let mut server = home.server()?;
     let mut window = home.window()?;
-    window.tell("s-1", SessionAction::SetMode(ez_core::PermissionMode::Ask))?;
+    window.tell("s-1", SessionAction::SetMode(ez_protocol::PermissionMode::Ask))?;
     window.tell("s-1", prompt("go"))?;
     let asked = home.model.asked()?;
     let new = home.window_of(9, u64::MAX)?;

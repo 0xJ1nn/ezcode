@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::clock::new_session_id;
 use ez_core::config::Config;
-use ez_core::{EventBus, LogError, Session, Setting};
-use ez_protocol::Event;
+use ez_core::{EventBus, LogError, Session};
+use ez_protocol::{Event, Setting};
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
@@ -351,7 +351,7 @@ impl Host {
                     slot.tell(window, action.clone());
                 }
             }
-            setting.apply(&mut next);
+            next.apply(setting);
         }
         let Some(path) = Config::user_path() else {
             return;

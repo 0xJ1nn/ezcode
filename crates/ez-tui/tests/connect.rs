@@ -1,7 +1,8 @@
 //! Connecting a provider: the list, the form, and its refusals.
 
 use crossterm::event::KeyCode;
-use ez_core::{Config, Setting};
+use ez_core::Config;
+use ez_protocol::Setting;
 use ez_tui::store::connect::ConnectField;
 use ez_tui::store::{AppState, Screen, UiAction};
 use providers::{fresh, open_form, press, takes_the_key, write};
@@ -101,7 +102,7 @@ fn another_server_asks_name_address_and_key_and_saves_both() {
         provider: "lab-1".to_owned(),
         base_url,
     };
-    setting.apply(&mut cfg);
+    cfg.apply(setting);
     assert_eq!(
         cfg.providers["lab-1"].base_url.as_deref(),
         Some("https://models.example/v1")

@@ -4,13 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use ez_protocol::{ImageType, ModelId, TokenUsage};
+use ez_protocol::{ApiFormat, ImageType, ModelId, Thinks, TokenUsage};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_refresh::{RefreshGate, read_saved, written_at};
-use crate::effort::Thinks;
 use crate::provider::{Limits, compact_at};
-use crate::providers::{ApiFormat, ProviderEntry, builtin_providers, key_variable, trusted_address};
+use crate::providers::{ProviderEntry, builtin_providers, key_variable, trusted_address};
 
 /// Metadata and per-million-token pricing for one model entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

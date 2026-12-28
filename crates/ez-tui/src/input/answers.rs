@@ -2,7 +2,7 @@
 //!
 //! A letter alone never acts: it may be the first of a sentence.
 
-use ez_core::ApprovalReply;
+use ez_protocol::ApprovalReply;
 
 use crate::commands::CommandId;
 use crate::store::{AppState, SessionAction, TranscriptItem};

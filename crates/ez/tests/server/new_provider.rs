@@ -2,8 +2,7 @@
 
 use std::net::TcpListener;
 
-use ez_core::Setting;
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, Setting};
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 
 use crate::support::{Fallible, Home};
@@ -44,9 +43,9 @@ fn a_provider_that_does_not_answer_does_not_hold_up_the_goodbye() -> Fallible {
     let mut config = home.config();
     config.providers.insert(
         "silent".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             base_url: Some(format!("http://{}/v1", silent.local_addr()?)),
-            ..ez_core::ProviderConfig::default()
+            ..ez_protocol::ProviderConfig::default()
         },
     );
     std::fs::write(

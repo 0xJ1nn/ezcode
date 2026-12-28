@@ -1,9 +1,8 @@
 //! Wide text, long output lines and clipped text keep what says they were cut.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::ThinkingStyle;
 use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{Event, ModelId, ThinkingStyle};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::preferences::PREFERENCES;
@@ -162,7 +161,7 @@ fn entry(n: usize) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }

@@ -2,11 +2,9 @@
 
 use std::sync::Arc;
 
-use ez_protocol::{Event, Image, ImageType, ModelId, ToolResult};
+use ez_protocol::{Effort, Event, Image, ImageType, ModelId, Thinking, Thinks, ToolResult};
 use futures_core::Stream;
 use serde_json::Value;
-
-use crate::effort::{Effort, Thinking, Thinks};
 
 /// One message the request continues from.
 #[derive(Debug, Clone, PartialEq)]

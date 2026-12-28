@@ -1,7 +1,6 @@
 //! Opening sessions whose log cannot be read or was never written.
 
-use ez_core::PermissionMode;
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{Event, ModelId, PermissionMode};
 use ez_tui::store::Standing;
 use ez_tui::{SessionAction, UiAction, UiUpdate};
 use serde_json::json;

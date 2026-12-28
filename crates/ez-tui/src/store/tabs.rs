@@ -111,8 +111,7 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use crate::store::{AppState, Screen, SessionView, TranscriptItem};
-    use ez_core::PermissionMode;
-    use ez_protocol::ModelId;
+    use ez_protocol::{ModelId, PermissionMode};
 
     fn model() -> ModelId {
         ModelId {

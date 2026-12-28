@@ -1,6 +1,6 @@
 //! The words an option accepts.
 
-use ez_core::{Look, Motion, PermissionMode};
+use ez_protocol::{Look, Motion, PermissionMode};
 
 macro_rules! parser {
     ($name:ident, $ty:ty, $label:literal, $names:literal, $($word:literal => $value:expr),+ $(,)?) => {

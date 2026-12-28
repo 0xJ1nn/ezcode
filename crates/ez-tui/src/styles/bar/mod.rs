@@ -9,7 +9,7 @@ pub mod prompt;
 pub mod status;
 pub mod words;
 
-use ez_core::BarStyle;
+use ez_protocol::BarStyle;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 

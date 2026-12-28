@@ -3,7 +3,7 @@
 //! Each frame covers a share of the way that is left, by the time that passed. A new target in the middle of the way
 //! needs nothing special, and a slow terminal gets fewer steps in the same time.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 
 use crate::store::Screen;
 
@@ -228,8 +228,7 @@ impl Glides {
 
 #[cfg(test)]
 mod tests {
-    use ez_core::Motion;
-    use ez_protocol::ModelId;
+    use ez_protocol::{ModelId, Motion};
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
 

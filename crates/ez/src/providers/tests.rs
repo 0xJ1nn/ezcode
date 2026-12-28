@@ -1,8 +1,8 @@
 use super::{Configured, adapter, connect, target};
 use crate::provider_key::NoKey;
 use ez_core::Config;
-use ez_models::{ApiFormat, Catalog, ModelEntry, ProviderEntry};
-use ez_protocol::ModelId;
+use ez_models::{Catalog, ModelEntry, ProviderEntry};
+use ez_protocol::{ApiFormat, ModelId};
 use ez_tools::Environment;
 
 #[test]
@@ -97,7 +97,7 @@ fn a_longer_reply_leaves_more_room_free() {
     }]);
     let compacts = |max_output: Option<u64>| {
         let mut cfg = Config::default();
-        let mut provider = ez_core::ProviderConfig::default();
+        let mut provider = ez_protocol::ProviderConfig::default();
         let spec = provider.models.entry(model.id.clone()).or_default();
         spec.max_output = max_output;
         cfg.providers.insert(model.provider.clone(), provider);
@@ -156,7 +156,7 @@ fn bedrock_without_an_address_takes_its_key() {
 
 #[test]
 fn the_screen_and_compaction_use_the_same_configured_window() {
-    use ez_core::{ProviderConfig, ProviderModelConfig};
+    use ez_protocol::{ProviderConfig, ProviderModelConfig};
     use ez_tui::{AppState, Screen};
 
     let listed_entry = |provider: &str, id: &str, context_window: u64| ModelEntry {
@@ -337,7 +337,7 @@ fn user_config_address_and_format_win_over_catalog_metadata() {
     let mut cfg = Config::default();
     cfg.providers.insert(
         "lab".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             base_url: Some("https://mine.example/v1".to_owned()),
             format: Some(ApiFormat::Anthropic),
             ..Default::default()
@@ -378,7 +378,7 @@ fn the_catalog_key_variable_names_a_missing_key_and_config_key_env_wins() {
     let mut cfg = Config::default();
     cfg.providers.insert(
         "acme".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             key_env: Some("MY_KEY".to_owned()),
             ..Default::default()
         },

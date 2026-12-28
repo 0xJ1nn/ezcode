@@ -1,7 +1,7 @@
 //! What each permission mode is called, what it means and its colour. Every place that shows or changes
 //! the mode reads this list; the first entry follows the last when cycling.
 
-use ez_core::PermissionMode;
+use ez_protocol::PermissionMode;
 
 use crate::theme::Hue;
 

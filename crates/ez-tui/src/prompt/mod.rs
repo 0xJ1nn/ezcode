@@ -8,9 +8,7 @@ pub mod slash;
 mod text;
 pub mod wrap;
 
-use ez_core::Look;
-use ez_core::WhileWorking;
-use ez_protocol::MemberState;
+use ez_protocol::{Look, MemberState, WhileWorking};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 

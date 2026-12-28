@@ -4,7 +4,8 @@ use std::fmt;
 
 use anyhow::{Result, anyhow, bail};
 use ez_core::secrets::KeychainStore;
-use ez_models::{ApiFormat, is_here, is_local_url, local_address};
+use ez_models::{is_here, is_local_url, local_address};
+use ez_protocol::ApiFormat;
 use ez_tools::Environment;
 use tokio::sync::oneshot;
 

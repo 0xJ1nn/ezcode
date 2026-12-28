@@ -1,6 +1,6 @@
 //! Token bar style: see what was cached, new and written.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 
 use crate::kit::{Block, Segs, plain};
 use crate::styles::DrawCtx;

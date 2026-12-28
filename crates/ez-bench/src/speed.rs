@@ -6,8 +6,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use ez_models::{ModelEntry, Thinks};
-use ez_protocol::{Event, ModelId, TokenUsage, ToolResult};
+use ez_models::ModelEntry;
+use ez_protocol::{Event, ModelId, Thinks, TokenUsage, ToolResult};
 use portable_pty::CommandBuilder;
 use serde_json::json;
 

@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use ez_core::{CallCheck, Controls, Decision, PermissionMode, PermissionRules, Question, check_permission};
+use ez_core::{CallCheck, Controls, Decision, PermissionRules, check_permission, question};
+use ez_protocol::PermissionMode;
 use serde_json::{Value, json};
 
 fn rules(allow: &[&str], deny: &[&str]) -> PermissionRules {
@@ -68,11 +69,11 @@ fn a_deny_rule_reaches_every_command_and_every_spelling_of_a_path() {
 #[test]
 fn always_allows_exactly_what_was_shown() {
     let controls = Controls::default();
-    let ask = |command: &str| Question::new("shell", command, &json!({}), false);
+    let ask = |command: &str| question("shell", command, &json!({}), false);
     controls.always_allow(&ask("rm *.log"));
     assert!(controls.always_allows(&ask("rm *.log")));
     assert!(!controls.always_allows(&ask("rm -rf / ; x.log")));
-    let untrusted = Question::new("shell", "rm *.log", &json!({}), true);
+    let untrusted = question("shell", "rm *.log", &json!({}), true);
     assert!(!controls.always_allows(&untrusted));
 }
 

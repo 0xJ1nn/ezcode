@@ -1,7 +1,7 @@
 //! Shared text measurement, wrapping, clipping and animation helpers.
 
-use ez_core::Motion;
 use ez_motion::loaders::braille;
+use ez_protocol::Motion;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::lines::Segs;

@@ -6,7 +6,8 @@ use std::net::TcpListener;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use ez_models::{ApiFormat, ModelEntry, installed_models, installed_models_with, wants_key_for};
+use ez_models::{ModelEntry, installed_models, installed_models_with, wants_key_for};
+use ez_protocol::ApiFormat;
 
 type Fallible<T = ()> = Result<T, Box<dyn Error>>;
 

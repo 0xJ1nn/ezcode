@@ -90,7 +90,7 @@ pub enum Thinking {
 
 impl Thinks {
     /// Reads the catalog's list of what can be chosen. `none` among the levels means it can stop.
-    pub(crate) fn from_options(options: Option<&Value>) -> Self {
+    pub fn from_options(options: Option<&Value>) -> Self {
         let mut thinks = Self::default();
         for option in options.and_then(Value::as_array).into_iter().flatten() {
             match option.get("type").and_then(Value::as_str) {

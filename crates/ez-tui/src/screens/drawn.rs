@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use ez_core::{Look, StyleChoices};
+use ez_protocol::{Look, StyleChoices};
 
 use crate::kit::Block;
 use crate::store::TranscriptItem;

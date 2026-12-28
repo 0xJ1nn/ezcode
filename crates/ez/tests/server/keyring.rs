@@ -100,9 +100,9 @@ fn a_server_nearby_that_needs_no_key_is_not_looked_up() -> Fallible {
     let home = Home::new("keyring-none")?;
     open_keyring(&home)?;
     let mut config = home.config();
-    let at = |address: &str| ez_core::ProviderConfig {
+    let at = |address: &str| ez_protocol::ProviderConfig {
         base_url: Some(address.to_owned()),
-        ..ez_core::ProviderConfig::default()
+        ..ez_protocol::ProviderConfig::default()
     };
     // Nothing answers here, so nothing asks for a key.
     config.providers.insert("quiet".to_owned(), at("http://127.0.0.1:9/v1"));

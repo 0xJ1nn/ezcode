@@ -5,8 +5,8 @@ use ez_models::bedrock::bedrock_body;
 use ez_models::catalog_refresh::parse_models_dev_json;
 use ez_models::gemini::gemini_body;
 use ez_models::openai_responses::responses_body;
-use ez_models::{Catalog, Effort, Message, Request};
-use ez_protocol::ModelId;
+use ez_models::{Catalog, Message, Request};
+use ez_protocol::{Effort, ModelId};
 use serde_json::{Value, json};
 
 /// A few models, listed the way models.dev lists them.

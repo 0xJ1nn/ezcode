@@ -1,6 +1,6 @@
 //! Shared helpers for element style snapshot tests.
 
-use ez_core::{Look, Motion};
+use ez_protocol::{Look, Motion};
 use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_str};
 use ez_tui::styles::bar::Dial;
 use ez_tui::styles::tabs::{Doing, Tab};

@@ -4,12 +4,12 @@ use std::sync::Mutex;
 
 use ez_core::history::{STOPPED, messages_from_events};
 use ez_core::{
-    AllowTrustedGate, ApprovalGate, ApprovalReply, CallPlace, Controls, EventBus, PermissionMode, PermissionRules,
-    Question, Session, SessionSetup, ToolExecutor, TurnEnd,
+    AllowTrustedGate, ApprovalGate, CallPlace, Controls, EventBus, PermissionRules, Session, SessionSetup,
+    ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec, UNREADABLE};
-use ez_protocol::{Event, MemberState, ModelId, ToolResult};
+use ez_protocol::{ApprovalReply, Event, MemberState, ModelId, PermissionMode, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_util::sync::CancellationToken;
@@ -81,7 +81,7 @@ fn setup(bus: EventBus, allow: &[&str]) -> SessionSetup {
             allow: allow.iter().map(|rule| (*rule).to_owned()).collect(),
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: None,

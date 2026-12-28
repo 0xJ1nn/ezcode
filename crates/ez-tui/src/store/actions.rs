@@ -1,8 +1,7 @@
 //! What the screen asks the host to do, and what the host tells the screen.
 
-use ez_core::{ApprovalReply, PermissionMode, Setting};
-use ez_models::{Catalog, Effort, KeyCheck};
-use ez_protocol::{Event as CoreEvent, ModelId};
+use ez_models::{Catalog, KeyCheck};
+use ez_protocol::{ApprovalReply, Effort, Event as CoreEvent, ModelId, PermissionMode, Setting};
 use serde::{Deserialize, Serialize};
 
 use crate::store::{FileDiff, PendingApproval, RewindPoint, SavedSession};

@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 
 use ez_core::Config;
-use ez_models::{ApiFormat, Catalog, ModelEntry, installed_models_with, is_here, local_address, wants_key_for};
+use ez_models::{Catalog, ModelEntry, installed_models_with, is_here, local_address, wants_key_for};
+use ez_protocol::ApiFormat;
 use ez_tools::Environment;
 
 use crate::provider_key::{find_key_with, key_allowed};
@@ -122,7 +123,8 @@ pub(crate) async fn configured_models(
 mod tests {
     use super::format_for;
     use ez_core::Config;
-    use ez_models::{ApiFormat, Catalog};
+    use ez_models::Catalog;
+    use ez_protocol::ApiFormat;
 
     #[test]
     fn configured_servers_use_the_config_or_catalog_format() {
@@ -147,7 +149,7 @@ mod tests {
         let mut cfg = Config::default();
         cfg.providers.insert(
             "anthropic".to_owned(),
-            ez_core::ProviderConfig {
+            ez_protocol::ProviderConfig {
                 format: Some(ApiFormat::Chat),
                 ..Default::default()
             },

@@ -1,10 +1,9 @@
 //! The check in Auto mode: the model looks at a risky step again, apart from the conversation that led to it.
 
-use ez_models::{Effort, Limits, Message, Provider, Request};
-use ez_protocol::Event;
+use ez_models::{Limits, Message, Provider, Request};
+use ez_protocol::{Effort, Event, Question};
 use tokio_util::sync::CancellationToken;
 
-use crate::question::Question;
 use crate::reply::{StreamEnd, read_reply};
 use crate::session::Session;
 

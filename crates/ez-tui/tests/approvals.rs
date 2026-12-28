@@ -1,8 +1,8 @@
 //! Typing never answers a question by accident, and nothing the call would do is hidden.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{ApprovalReply, Question};
-use ez_protocol::{MemberState, ModelId};
+use ez_core::question;
+use ez_protocol::{ApprovalReply, MemberState, ModelId};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, UiAction};
@@ -19,7 +19,7 @@ fn asking(name: &str, target: &str, input: &Value, untrusted: bool) -> AppState 
     state.view.member_state = MemberState::NeedsYou;
     state.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new(name, target, input, untrusted),
+        question: question(name, target, input, untrusted),
         open: false,
     });
     state

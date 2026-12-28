@@ -9,8 +9,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use ez_core::config::Config;
 use ez_core::{AllowTrustedGate, DenyAllGate, EventBus, LogError, Session, SessionStore, TurnEnd, visible_text};
-use ez_models::{Catalog, Effort, Provider, Thinking, default_catalog_cache_path, local_address};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_models::{Catalog, Provider, default_catalog_cache_path, local_address};
+use ez_protocol::{Effort, Event, ModelId, Thinking, ToolResult};
 use ez_tools::Environment;
 use tokio_util::sync::CancellationToken;
 

@@ -1,8 +1,8 @@
 //! Compact, rewind, effort, commit, rewind selection and model number behavior.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_models::{Catalog, Effort, ModelEntry};
-use ez_protocol::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage};
+use ez_models::{Catalog, ModelEntry};
+use ez_protocol::{ChangedFile, Effort, Event, FileKind, MemberState, ModelId, TokenUsage};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::kit::fmt_short;
@@ -313,7 +313,7 @@ fn own(context_window: u64) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }

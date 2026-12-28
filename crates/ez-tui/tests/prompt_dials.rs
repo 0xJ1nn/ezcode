@@ -1,9 +1,9 @@
 //! The effort level and the provider in the prompt, on every page with one.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{BarStyle, Question, Setting};
-use ez_models::{Effort, ModelEntry, Thinks};
-use ez_protocol::{MemberState, ModelId};
+use ez_core::question;
+use ez_models::ModelEntry;
+use ez_protocol::{BarStyle, Effort, MemberState, ModelId, Setting, Thinks};
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, PendingApproval, SavedSession, Screen, TranscriptItem, UiAction};
 use serde_json::Value;
@@ -70,7 +70,7 @@ fn every_page_with_a_prompt_names_the_effort_and_the_provider() {
     let mut asking = state(Screen::Session);
     asking.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new("shell", "npm test", &Value::Null, false),
+        question: question("shell", "npm test", &Value::Null, false),
         open: false,
     });
     let pages = [

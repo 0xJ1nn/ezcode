@@ -1,7 +1,6 @@
 //! Every screen draws at every size, however small the window is.
 
-use ez_core::Look;
-use ez_protocol::{MemberState, ModelId, TokenUsage};
+use ez_protocol::{Look, MemberState, ModelId, TokenUsage};
 use ez_tui::store::{AppState, SavedSession, Screen, TranscriptItem};
 
 mod frame;

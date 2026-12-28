@@ -1,10 +1,9 @@
 //! Builds JSON request bodies for the OpenAI Responses API (`/responses`).
 
-use ez_protocol::{Image, ToolResult};
+use ez_protocol::{Effort, Image, Thinking, ToolResult};
 use serde_json::{Value, json};
 
 use crate::compat::model_requires_thinking;
-use crate::effort::{Effort, Thinking};
 use crate::image::data_url;
 use crate::provider::{KeptReply, Message, Request};
 

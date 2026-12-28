@@ -303,7 +303,7 @@ fn session_in(place: &Place, bus: ez_core::EventBus) -> ez_core::Session {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules::default(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: SessionStore::open(place.files()).ok(),

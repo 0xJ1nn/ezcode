@@ -6,8 +6,8 @@ use ez_models::anthropic::anthropic_body;
 use ez_models::bedrock::bedrock_body;
 use ez_models::gemini::gemini_body;
 use ez_models::openai_responses::responses_body;
-use ez_models::{Catalog, Effort, Limits, Message, Request, parse_models_dev_json};
-use ez_protocol::{Image, ImageType, ModelId};
+use ez_models::{Catalog, Limits, Message, Request, parse_models_dev_json};
+use ez_protocol::{Effort, Image, ImageType, ModelId};
 use serde_json::json;
 
 #[test]

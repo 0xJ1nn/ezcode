@@ -1,9 +1,8 @@
 //! The first run chooses nothing for the user and loses nothing they wrote.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::Setting;
 use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{Event, ModelId, Setting};
 use ez_tui::commands::filter_commands;
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, SetupRow, UiAction};
@@ -68,7 +67,7 @@ fn entry(id: &str) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }
@@ -140,7 +139,7 @@ fn a_provider_from_the_config_can_get_its_key_here() {
     state.own_model = Some(entry("swift-9"));
     state.provider_configs.insert(
         "acme".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             base_url: Some("https://acme.test/v1".to_owned()),
             ..Default::default()
         },

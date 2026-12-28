@@ -1,6 +1,6 @@
 //! Exact palette token and tint arithmetic tests.
 
-use ez_core::Look;
+use ez_protocol::Look;
 use ez_tui::theme::{Hue, Palette, look_label};
 use ratatui::style::Color;
 

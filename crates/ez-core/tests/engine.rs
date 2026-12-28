@@ -5,15 +5,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md};
 use ez_core::bus::EventBus;
-use ez_core::config::{Config, Look, Motion, PermissionMode, PermissionRules};
+use ez_core::config::{Config, PermissionRules};
 use ez_core::jsonc::strip_jsonc;
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
 use ez_core::session_log::SessionStore;
-use ez_core::{AllowTrustedGate, CallPlace, Question, Session, SessionSetup, ToolExecutor, TurnEnd};
+use ez_core::{AllowTrustedGate, CallPlace, Session, SessionSetup, ToolExecutor, TurnEnd};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{ModelId, ToolResult};
+use ez_protocol::{Look, ModelId, Motion, PermissionMode, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -216,7 +216,7 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules::default(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: "Be concise.".to_owned(),
         bus,
         log: Some(store.clone()),
@@ -263,11 +263,11 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
 #[test]
 fn element_styles_config_defaults_partial_unknown_and_schema() {
     let defaults = Config::default().styles;
-    assert_eq!(defaults.tabs, ez_core::TabsStyle::Underline);
-    assert_eq!(defaults.bar, ez_core::BarStyle::Prompt);
-    assert_eq!(defaults.tokens, ez_core::TokensStyle::Bar);
-    assert_eq!(defaults.tools, ez_core::ToolsStyle::Tree);
-    assert_eq!(defaults.thinking, ez_core::ThinkingStyle::Fading);
+    assert_eq!(defaults.tabs, ez_protocol::TabsStyle::Underline);
+    assert_eq!(defaults.bar, ez_protocol::BarStyle::Prompt);
+    assert_eq!(defaults.tokens, ez_protocol::TokensStyle::Bar);
+    assert_eq!(defaults.tools, ez_protocol::ToolsStyle::Tree);
+    assert_eq!(defaults.thinking, ez_protocol::ThinkingStyle::Fading);
 
     let root = temp_dir("styles-config");
     let user_cfg = root.join("user.jsonc");
@@ -285,11 +285,11 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
     assert!(cfg.is_ok(), "{cfg:?}");
     if let Ok(cfg) = cfg {
         assert_eq!(cfg.look, Look::Paper);
-        assert_eq!(cfg.styles.tabs, ez_core::TabsStyle::Boxes);
-        assert_eq!(cfg.styles.bar, ez_core::BarStyle::Labels);
-        assert_eq!(cfg.styles.tokens, ez_core::TokensStyle::Bar);
-        assert_eq!(cfg.styles.tools, ez_core::ToolsStyle::Tree);
-        assert_eq!(cfg.styles.thinking, ez_core::ThinkingStyle::Fading);
+        assert_eq!(cfg.styles.tabs, ez_protocol::TabsStyle::Boxes);
+        assert_eq!(cfg.styles.bar, ez_protocol::BarStyle::Labels);
+        assert_eq!(cfg.styles.tokens, ez_protocol::TokensStyle::Bar);
+        assert_eq!(cfg.styles.tools, ez_protocol::ToolsStyle::Tree);
+        assert_eq!(cfg.styles.thinking, ez_protocol::ThinkingStyle::Fading);
         let saved = serde_json::to_value(&cfg);
         assert!(saved.is_ok(), "styles config serializes");
         if let Ok(saved) = saved {

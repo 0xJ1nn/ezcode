@@ -1,7 +1,7 @@
 //! Providers that are already known: their address, and a key that waits.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_core::ProviderConfig;
+use ez_protocol::ProviderConfig;
 use ez_tui::input::handle_key;
 use ez_tui::store::connect::ConnectField;
 use ez_tui::store::{AppState, Screen};

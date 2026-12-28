@@ -1,6 +1,6 @@
 //! Framed pane drawing matching `T.frame` and `T.draw` in the design.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};

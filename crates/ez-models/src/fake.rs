@@ -195,7 +195,7 @@ mod tests {
                 text: "read the file".to_owned(),
             }],
             tools: Vec::new(),
-            effort: crate::effort::Effort::Medium,
+            effort: ez_protocol::Effort::Medium,
             limits: crate::provider::Limits::default(),
         }
     }

@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use ez_core::{ApprovalGate, ApprovalReply, LogError, PermissionMode, Question};
-use ez_protocol::{Event, MemberState};
+use ez_core::{ApprovalGate, LogError};
+use ez_protocol::{ApprovalReply, Event, MemberState, PermissionMode, Question};
 use ez_tui::store::{PendingApproval, Standing};
 use ez_tui::{SessionAction, UiUpdate};
 use tokio::sync::{mpsc, oneshot};

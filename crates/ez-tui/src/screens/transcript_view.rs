@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use ez_core::Look;
+use ez_protocol::Look;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 

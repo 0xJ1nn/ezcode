@@ -6,7 +6,7 @@ pub mod folder;
 pub mod numbers;
 pub mod underline;
 
-use ez_core::TabsStyle;
+use ez_protocol::TabsStyle;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 

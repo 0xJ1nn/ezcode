@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use ez_core::valid_variable;
-use ez_models::Effort;
+use ez_protocol::Effort;
 
 use super::parse::{command_text, model_value, once, set_flag, take_value};
 use super::prompt::PromptInput;

@@ -3,8 +3,8 @@
 #![allow(dead_code)] // Each test file takes what it needs.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_models::{ApiFormat, KeyCheck, ModelEntry, ProviderEntry};
-use ez_protocol::ModelId;
+use ez_models::{KeyCheck, ModelEntry, ProviderEntry};
+use ez_protocol::{ApiFormat, ModelId};
 use ez_tui::input::handle_key;
 use ez_tui::store::{AppState, Screen, UiAction};
 
@@ -43,7 +43,7 @@ pub fn entry(provider: &str, id: &str) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }

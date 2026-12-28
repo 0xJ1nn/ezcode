@@ -1,7 +1,7 @@
 //! Style assertions for framed items, diff tints, user cards and session bars.
 
-use ez_core::{Look, Question, ToolsStyle};
-use ez_protocol::{MemberState, ModelId};
+use ez_core::question;
+use ez_protocol::{Look, MemberState, ModelId, ToolsStyle};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem};
 use ez_tui::theme::{Hue, Palette};
@@ -166,7 +166,7 @@ fn session_frames_never_draw_a_left_bar() {
             );
             state.view.pending_approval = Some(PendingApproval {
                 number: 1,
-                question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
+                question: question("shell", "cargo test", &serde_json::Value::Null, false),
                 open: false,
             });
             let buf = render_buf(&mut state, width, height);

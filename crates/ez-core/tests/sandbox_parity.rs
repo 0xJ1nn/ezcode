@@ -1,5 +1,6 @@
 use ez_core::permissions::wildcard_match;
-use ez_core::{ClosedPatterns, PermissionMode, PermissionRules, closed_patterns, is_closed};
+use ez_core::{ClosedPatterns, PermissionRules, closed_patterns, is_closed};
+use ez_protocol::PermissionMode;
 
 const PATHS: &str = concat!(
     ".env .env.local .env.staging2 .netrc id_rsa id_ecdsa id_ed25519 ",

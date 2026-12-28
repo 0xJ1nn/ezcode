@@ -1,8 +1,7 @@
 //! Header badges: separate click areas, plain error wording and where a click leads.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::PermissionMode;
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, MemberState, ModelId, PermissionMode};
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, Screen, SessionView, TranscriptItem};
 use ratatui::layout::Rect;

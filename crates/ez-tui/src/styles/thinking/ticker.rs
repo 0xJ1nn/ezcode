@@ -12,7 +12,7 @@ impl ThinkingLook for Ticker {
         let pal = ctx.pal;
         let chars: Vec<char> = view.text.chars().collect();
         let room = usize::from(width.saturating_sub(22));
-        let k = if view.run && ctx.motion == ez_core::Motion::Full {
+        let k = if view.run && ctx.motion == ez_protocol::Motion::Full {
             let len = chars.len();
             (room + ((ctx.tick_ms / 45) as usize) % (len + 20)).min(len)
         } else {
