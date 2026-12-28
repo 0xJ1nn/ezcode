@@ -8,14 +8,12 @@ use ez_core::{EventBus, LogError, Session};
 use ez_protocol::{Event, SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
-use crate::hooks::SessionHooks;
 use crate::host::live::Live;
 use crate::host::opening::load;
 use crate::host::runner::Runner;
 use crate::host::settings::{config_for, new_address};
 use crate::host::shelf::Kept;
 use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId};
-use crate::mcp::McpServers;
 use crate::tui_session::{Instructions, session_setup_with};
 
 /// One session that is held: its runner, and what its windows share.
@@ -213,11 +211,10 @@ impl Host {
         ));
         let runner = Runner::new(
             session,
+            &cfg,
             Arc::clone(&own),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
-            McpServers::new(&cfg, folder, start.env.clone()),
-            SessionHooks::new(&cfg, folder, start.env.clone()),
             start.env.clone(),
         );
         let (sender, actions) = mpsc::unbounded_channel();

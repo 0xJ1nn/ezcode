@@ -168,7 +168,9 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let hooks = SessionHooks::new(request.cfg, request.cwd, env.clone());
     let tell = |line: String| output::error_line(&format!("ez: {}", ez_core::visible_text(&line)));
     session.set_hooks(hooks.ready(tell).await);
-    let tools = BuiltinTools::new(skills_for(request.cwd), env).with_outside(mcp.tools());
+    let tools = BuiltinTools::new(skills_for(request.cwd), env)
+        .with_search(request.cfg.web_search.clone())
+        .with_outside(mcp.tools());
     let end = if request.allow_trusted {
         session
             .run_turn(request.prompt, &provider, &tools, &AllowTrustedGate, cancel)

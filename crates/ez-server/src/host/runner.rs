@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
 use ez_core::{CheckpointStore, Session};
-use ez_protocol::{Environment, Event, SessionAction, UiUpdate};
+use ez_protocol::{Config, Environment, Event, SessionAction, UiUpdate};
 use ez_skills::Skill;
 use ez_tools::project_files::project_files;
 use tokio::sync::mpsc;
@@ -42,17 +42,16 @@ pub(super) struct Runner {
 impl Runner {
     pub(super) fn new(
         session: Session,
+        cfg: &Config,
         configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
-        mcp: McpServers,
-        hooks: SessionHooks,
         env: Environment,
     ) -> Self {
         Self {
-            tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()),
-            mcp,
-            hooks,
+            tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()).with_search(cfg.web_search.clone()),
+            mcp: McpServers::new(cfg, &session.cwd, env.clone()),
+            hooks: SessionHooks::new(cfg, &session.cwd, env.clone()),
             session,
             configured,
             catalog,
