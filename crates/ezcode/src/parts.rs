@@ -19,17 +19,17 @@ pub fn icon_button(key: &'static str, what: &'static Icon, name: &'static str, i
         .focusable(true)
         .size(28.0, 28.0)
         .center()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .hover_fill(look.fill2)
         .child(icon(what, ICON).color(ink))
 }
 
 /// A control with a word on it, and what follows the word.
 pub fn button(key: &'static str, word: &str, look: &Look) -> El {
-    worded(key, word, look.ink).fill(look.fill).hover_fill(look.fill2)
+    worded(key, word, look.ink, look).fill(look.fill).hover_fill(look.fill2)
 }
 
-fn worded(key: &'static str, word: &str, ink: Color) -> El {
+fn worded(key: &'static str, word: &str, ink: Color, look: &Look) -> El {
     row()
         .key(key)
         .role("button")
@@ -39,7 +39,7 @@ fn worded(key: &'static str, word: &str, ink: Color) -> El {
         .px(12.0)
         .gap(8.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .press_scale(0.97)
         .child(text(word.to_owned()).font(MEDIUM).color(ink))
 }
@@ -47,21 +47,21 @@ fn worded(key: &'static str, word: &str, ink: Color) -> El {
 /// A button on something that floats, where the usual fill would be lost on a dark surface.
 pub fn raised_button(key: &'static str, word: &str, look: &Look) -> El {
     let fill = if look.dark { look.fill2 } else { look.fill };
-    worded(key, word, look.ink)
+    worded(key, word, look.ink, look)
         .fill(fill)
         .hover_fill(blend(look.up, look.ink, 0.18))
 }
 
 /// The button most people want.
 pub fn accent_button(key: &'static str, word: &str, look: &Look) -> El {
-    worded(key, word, look.on_acc)
+    worded(key, word, look.on_acc, look)
         .fill(look.acc)
         .hover_fill(blend(look.ink, look.acc, 0.88))
 }
 
 /// A button that stays in the background.
 pub fn quiet_button(key: &'static str, word: &str, look: &Look) -> El {
-    worded(key, word, look.mut_).hover_fill(look.fill)
+    worded(key, word, look.mut_, look).hover_fill(look.fill)
 }
 
 /// Lines added and lines removed.

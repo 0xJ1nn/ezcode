@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use ez_protocol::{Effort, ModelId, PermissionMode};
 use ezcode::session::{Ask, Block, Changed, Choices, Kind, Outcome, Part, Point, Role, Row, Run, Standing, Step};
-use ezcode::{Background, Menu, Offer, Scene, Texture, Theme, Window};
+use ezcode::{Behind, Menu, Offer, Over, Scene, Style, Texture, Theme, Window};
 
 fn row(id: &str, title: &str, project: &str, ago: &str, standing: Standing) -> Row {
     let [id, title, project, ago] = [id, title, project, ago].map(str::to_owned);
@@ -190,7 +190,11 @@ fn sample() -> Window {
         effort: Effort::Max,
         levels: vec![Effort::Low, Effort::High, Effort::Max],
     };
-    let mut window = Window::new(Theme::Silver, Some(Texture::Pixels), choices);
+    let style = Style {
+        behind: Behind::Light(Texture::Pixels),
+        ..Style::default()
+    };
+    let mut window = Window::new(style, Texture::Pixels, choices);
     window.name = "Alex Morgan".to_owned();
     window.sessions = sessions();
     window.shown = Some("hooks".to_owned());
@@ -204,29 +208,31 @@ fn sample() -> Window {
     window
 }
 
+fn behind(window: &mut Window, texture: Texture) {
+    window.style.behind = Behind::Light(texture);
+    window.background.see_through(Some(texture));
+}
+
 const SCENES: &[Scene] = &[
-    ("dots", |window| {
-        window.background = Background::new(Some(Texture::Dots))
+    ("dots", |window| behind(window, Texture::Dots)),
+    ("dither", |window| behind(window, Texture::Dither)),
+    ("grain", |window| behind(window, Texture::Grain)),
+    ("smoke", |window| behind(window, Texture::Smoke)),
+    ("glass", |window| behind(window, Texture::Glass)),
+    ("lines", |window| behind(window, Texture::Lines)),
+    ("silver", |window| window.style.theme = Theme::Silver),
+    ("white", |window| window.style.theme = Theme::White),
+    ("graphite", |window| window.style.theme = Theme::Graphite),
+    ("black", |window| window.style.theme = Theme::Black),
+    ("duo", |window| {
+        window.style.theme = Theme::Duo;
+        window.menu = Some(Menu::Only);
     }),
-    ("dither", |window| {
-        window.background = Background::new(Some(Texture::Dither))
+    ("appearance", |window| window.over = Some(Over::Appearance)),
+    ("appearance-black", |window| {
+        window.style.theme = Theme::Black;
+        window.over = Some(Over::Appearance);
     }),
-    ("grain", |window| {
-        window.background = Background::new(Some(Texture::Grain))
-    }),
-    ("smoke", |window| {
-        window.background = Background::new(Some(Texture::Smoke))
-    }),
-    ("glass", |window| {
-        window.background = Background::new(Some(Texture::Glass))
-    }),
-    ("lines", |window| {
-        window.background = Background::new(Some(Texture::Lines))
-    }),
-    ("silver", |window| window.theme = Theme::Silver),
-    ("white", |window| window.theme = Theme::White),
-    ("graphite", |window| window.theme = Theme::Graphite),
-    ("black", |window| window.theme = Theme::Black),
     ("home", |window| window.shown = None),
     ("ask", |window| {
         window.shown = Some("cart".to_owned());

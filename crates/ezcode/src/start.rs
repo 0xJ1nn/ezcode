@@ -8,11 +8,10 @@ use rune::{App, MenuItem, Shortcut, Tx};
 use ez_protocol::{Effort, Environment, PermissionMode};
 
 use crate::app;
-use crate::background::{Background, TEXTURES};
 use crate::live::{Live, clock};
-use crate::look::Theme;
 use crate::server::Server;
 use crate::session::Choices;
+use crate::style::{Style, any_texture};
 use crate::window::Window;
 
 type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -24,6 +23,7 @@ pub fn run() {
         item("New Session", "mod+n", Window::new_session),
         item("Open Folder\u{2026}", "mod+o", Window::open_folder),
         item("Stop", "", |window, _| window.stop()),
+        item("Appearance\u{2026}", "", |window, _| window.open_appearance()),
     ];
     menu.into_iter().fold(app, App::menu_item).run();
 }
@@ -45,12 +45,11 @@ fn first() -> Window {
         effort: Effort::default(),
         levels: Vec::new(),
     };
-    let now = clock();
-    // Another texture each time the app opens.
-    let texture = TEXTURES.get(now.unsigned_abs() as usize % TEXTURES.len()).copied();
-    let mut window = Window::new(Theme::Silver, texture, choices);
-    window.background = Background::new(texture);
-    window.seconds = now;
+    let kept = Style::file();
+    let style = kept.as_deref().map(Style::read).unwrap_or_default();
+    let mut window = Window::new(style, any_texture(), choices);
+    window.kept = kept;
+    window.seconds = clock();
     window
 }
 

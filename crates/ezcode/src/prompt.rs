@@ -147,7 +147,7 @@ fn chip(key: &'static str, name: &str, open: bool, look: &Look) -> El {
         .px(8.0)
         .gap(4.0)
         .center_y()
-        .radius(8.0)
+        .radius(look.corner(8.0))
         .hover_fill(faint);
     if open { all.fill(faint) } else { all }
 }

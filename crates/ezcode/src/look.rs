@@ -2,6 +2,8 @@
 
 use rune::{Color, Family, Shadow, TextStyle};
 
+use crate::style::Accent;
+
 /// The themes of the design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Theme {
@@ -13,6 +15,8 @@ pub enum Theme {
     White,
     /// Light, on silver.
     Silver,
+    /// White, with a black side.
+    Duo,
 }
 
 /// One theme's colours: three surfaces, two inks, one hairline and one accent.
@@ -52,10 +56,28 @@ pub struct Look {
     pub light: [u32; 3],
     /// What floats and the theme's three colours, as the picture of the effort is drawn.
     pub glow: [u32; 4],
+    /// How round the corners are: one, as the design has them.
+    round: f32,
+    ink_number: u32,
     shade: [Color; 2],
 }
 
 impl Theme {
+    /// Every theme, in the order they are offered.
+    pub const ALL: [Self; 5] = [Self::Black, Self::Graphite, Self::White, Self::Silver, Self::Duo];
+
+    /// Its name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Black => "Black",
+            Self::Graphite => "Graphite",
+            Self::White => "White",
+            Self::Silver => "Silver",
+            Self::Duo => "Black and white",
+        }
+    }
+
     /// Its colours.
     #[must_use]
     pub fn look(self) -> Look {
@@ -76,12 +98,16 @@ impl Theme {
                 [0x4a5570, 0xc4d8ff, 0xffffff],
                 [0x0000_0059, 0x0000_006b],
             ),
-            Self::White => Look::of(
+            Self::White | Self::Duo => Look::of(
                 [
                     0xffffff, 0xf7f7f8, 0xffffff, 0xefeff1, 0xe4e4e7, 0xe6e6e9, 0x111113, 0x62626a, 0xd9d9de,
                 ],
                 [0x1f4fe6, 0xffffff, 0x08713f, 0xbe2b2b],
-                [0xc4d8ff, 0x5b8cff, 0x1f4fe6],
+                if self == Self::Duo {
+                    [0xcfcfd4, 0x6a6a72, 0x050505]
+                } else {
+                    [0xc4d8ff, 0x5b8cff, 0x1f4fe6]
+                },
                 [0x0000_000f, 0x0000_001f],
             ),
             Self::Silver => Look::of(
@@ -100,7 +126,7 @@ impl Theme {
     pub fn is_dark(self) -> bool {
         match self {
             Self::Black | Self::Graphite => true,
-            Self::White | Self::Silver => false,
+            Self::White | Self::Silver | Self::Duo => false,
         }
     }
 }
@@ -129,8 +155,60 @@ impl Look {
             dark,
             light: [surfaces[0], light[0], light[1]],
             glow: [surfaces[2], light[0], light[1], light[2]],
+            round: 1.0,
+            ink_number: surfaces[6],
             shade: shade.map(Color::srgba),
         }
+    }
+
+    /// The black side of the theme that is white otherwise.
+    #[must_use]
+    pub fn black_side() -> Self {
+        Self::of(
+            [
+                0x26262b, 0x0e0e10, 0x19191c, 0x1f1f23, 0x2a2a2f, 0x26262a, 0xededef, 0x98989f, 0x2e2e33,
+            ],
+            [0x5b8cff, 0xffffff, 0x08713f, 0xbe2b2b],
+            [0xcfcfd4, 0x6a6a72, 0x050505],
+            [0x0000_000f, 0x0000_001f],
+        )
+    }
+
+    /// The same with another accent, from which the light takes its colours, and with rounder or straighter corners.
+    #[must_use]
+    pub fn with(mut self, accent: Accent, corners: u8) -> Self {
+        self.round = f32::from(corners) / 100.0;
+        let sheet = self.light[0];
+        let light = match accent {
+            Accent::Blue => return self,
+            Accent::Ice => {
+                self.acc = Color::srgb(ICE);
+                self.on_acc = Color::srgb(0x050505);
+                let far = if self.dark { 0.7 } else { 0.35 };
+                [mix(sheet, ICE, 0.5), ICE, mix(ICE, 0xffffff, far)]
+            }
+            Accent::Ink => {
+                self.acc = self.ink;
+                self.on_acc = self.bg;
+                let ink = self.ink_number;
+                [mix(sheet, ink, 0.22), mix(sheet, ink, 0.6), ink]
+            }
+        };
+        self.light = [sheet, light[0], light[1]];
+        self.glow = [self.glow[0], light[0], light[1], light[2]];
+        self
+    }
+
+    /// The blue that marks what is chosen, whatever the accent.
+    #[must_use]
+    pub fn mark(&self) -> Color {
+        Color::srgb(if self.dark { 0x5b8cff } else { 0x1f4fe6 })
+    }
+
+    /// A corner of the design, as round as you want it.
+    #[must_use]
+    pub fn corner(&self, points: f32) -> f32 {
+        points * self.round
     }
 
     /// The hairline around a sheet, drawn outside it.
@@ -144,6 +222,18 @@ impl Look {
     pub fn floats(&self) -> [Shadow; 2] {
         [below(1.0, 2.0, self.shade[0]), below(12.0, 32.0, self.shade[1])]
     }
+}
+
+/// The pale blue.
+pub const ICE: u32 = 0xc4d8ff;
+
+/// `amount` of `to` in `from`, for the colours the light is drawn with.
+fn mix(from: u32, to: u32, amount: f32) -> u32 {
+    [16, 8, 0].into_iter().fold(0, |all, shift| {
+        let part = |color: u32| ((color >> shift) & 0xff) as f32;
+        let mixed = part(from) + (part(to) - part(from)) * amount;
+        all | ((mixed.round() as u32) << shift)
+    })
 }
 
 /// A line one point wide around an element.

@@ -113,7 +113,7 @@ fn ask(question: &Ask, look: &Look) -> El {
         .label(question.title.clone())
         .w_full()
         .padding(16.0)
-        .radius(12.0)
+        .radius(look.corner(12.0))
         .fill(look.up)
         .box_shadow(far)
         .box_shadow(near)
@@ -143,7 +143,7 @@ fn yours(words: &str, note: Option<&'static str>, fresh: bool, look: &Look) -> E
         .max_w_frac(0.8)
         .px(12.0)
         .py(8.0)
-        .radius(12.0)
+        .radius(look.corner(12.0))
         .fill(look.fill)
         .child(said);
     let sheet = if fresh {

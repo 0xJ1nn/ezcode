@@ -139,3 +139,9 @@ pub static PLUG: Icon = Icon::svg(
     "plug",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.500V8M15 3.500V8M6.500 8h11v3.500a5.500 5.500 0 01-11 0zM12 17v3.500"/></svg>"#,
 );
+
+/// Close what is open.
+pub static CLOSE: Icon = Icon::svg(
+    "close",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>"#,
+);
