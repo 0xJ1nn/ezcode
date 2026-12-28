@@ -58,6 +58,7 @@ struct FileDiagnostics {
 pub(crate) struct Findings {
     files: BTreeMap<PathBuf, FileDiagnostics>,
     progress: HashSet<String>,
+    is_ready: bool,
     seq: u64,
     last_activity: Instant,
 }
@@ -68,6 +69,7 @@ impl Findings {
         Self {
             files: BTreeMap::new(),
             progress: HashSet::new(),
+            is_ready: true,
             seq: 0,
             last_activity: Instant::now(),
         }
@@ -83,9 +85,9 @@ impl Findings {
         self.seq
     }
 
-    /// True while at least one `$/progress` token has begun and not yet ended.
-    pub(crate) fn has_progress(&self) -> bool {
-        !self.progress.is_empty()
+    /// Whether the server says that it still works, on a step or on loading the project.
+    pub(crate) fn is_busy(&self) -> bool {
+        !self.is_ready || !self.progress.is_empty()
     }
 
     /// When the last message arrived from the server.
@@ -189,6 +191,14 @@ impl Findings {
                 self.progress.remove(&key);
             }
             Some(_) | None => {}
+        }
+    }
+
+    /// Applies the `experimental/serverStatus` of rust-analyzer. Until it is quiescent, it finds nothing and pauses
+    /// between its steps, which looks like code without errors.
+    pub(crate) fn record_status(&mut self, params: &Value) {
+        if let Some(is_ready) = params.get("quiescent").and_then(Value::as_bool) {
+            self.is_ready = is_ready;
         }
     }
 
