@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ez_protocol::{Environment, McpServer};
+use ez_protocol::{McpServer, McpSignIn};
 use serde::Deserialize;
+use serde_json::Value;
 use thiserror::Error;
 
 /// File name read from a project root for MCP server definitions.
@@ -29,23 +30,6 @@ pub enum ProjectFileError {
         /// Underlying JSON parse error.
         source: serde_json::Error,
     },
-}
-
-/// Errors raised when expanding environment variable references in a server definition.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum ExpandError {
-    /// A referenced variable is missing and has no default value.
-    #[error("environment variable `{name}` is not set and has no default")]
-    MissingVariable {
-        /// Name of the missing variable.
-        name: String,
-    },
-    /// A `${` marker had no closing `}`.
-    #[error("unclosed variable reference starting with `${{`")]
-    UnclosedReference,
-    /// A `${}` marker did not name a variable.
-    #[error("empty variable name in `${{}}`")]
-    EmptyVariableName,
 }
 
 /// One server entry from `.mcp.json` that could not be used.
@@ -86,16 +70,57 @@ struct RawServer {
     headers: BTreeMap<String, String>,
     #[serde(rename = "type")]
     kind: Option<String>,
+    /// Other programs keep settings of their own here, which are no reason to skip the server.
+    oauth: Option<Value>,
     #[serde(default)]
     disabled: bool,
+}
+
+/// What a project can say about signing in. A secret is not one of them.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct RawSignIn {
+    #[serde(alias = "clientId")]
+    client_id: Option<String>,
+    #[serde(alias = "callbackPort")]
+    callback_port: Option<u16>,
+    scopes: RawScopes,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum RawScopes {
+    Line(String),
+    List(Vec<String>),
+}
+
+impl Default for RawScopes {
+    fn default() -> Self {
+        Self::List(Vec::new())
+    }
+}
+
+impl From<RawSignIn> for McpSignIn {
+    fn from(raw: RawSignIn) -> Self {
+        Self {
+            client_id: raw.client_id,
+            client_secret: None,
+            callback_port: raw.callback_port,
+            scopes: match raw.scopes {
+                RawScopes::Line(line) => line.split_whitespace().map(str::to_owned).collect(),
+                RawScopes::List(list) => list,
+            },
+        }
+    }
 }
 
 /// Reads the nearest `.mcp.json` from `cwd` up to the repository's top, or only the one in `cwd` outside a
 /// repository. Without a file the result is empty.
 pub fn read_project_file(cwd: &Path) -> Result<ProjectFile, ProjectFileError> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let top = cwd.ancestors().position(ez_protocol::repository::is_repository);
     let mut folders = cwd.ancestors().take(top.map_or(1, |at| at + 1));
-    let Some(folder) = folders.find(|dir| dir.join(PROJECT_MCP_FILE).exists()) else {
+    // While a command runs in the sandbox on Linux, an empty folder can stand where a project has no such file.
+    let Some(folder) = folders.find(|dir| dir.join(PROJECT_MCP_FILE).is_file()) else {
         return Ok(ProjectFile::default());
     };
     let path = folder.join(PROJECT_MCP_FILE);
@@ -152,88 +177,21 @@ fn convert_server(raw: RawServer) -> Result<McpServer, String> {
             return Err(format!("transport `{other}` is not supported"));
         }
     }
+    let sign_in = raw.oauth.and_then(|oauth| RawSignIn::deserialize(oauth).ok());
     Ok(McpServer {
         command: raw.command,
         args: raw.args,
         env: raw.env,
         url: raw.url,
         headers: raw.headers,
+        oauth: sign_in.unwrap_or_default().into(),
         disabled: raw.disabled,
-    })
-}
-
-/// Expands `${VAR}` and `${VAR:-default}` references in `text` using `env`.
-pub fn expand_text(text: &str, env: &Environment) -> Result<String, ExpandError> {
-    let mut output = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find("${") {
-        output.push_str(&rest[..start]);
-        let after = &rest[start + 2..];
-        let Some(end) = after.find('}') else {
-            return Err(ExpandError::UnclosedReference);
-        };
-        let expression = &after[..end];
-        let (name, default) = match expression.split_once(":-") {
-            Some((name, fallback)) => (name, Some(fallback)),
-            None => (expression, None),
-        };
-        if name.is_empty() {
-            return Err(ExpandError::EmptyVariableName);
-        }
-        match env.get(name) {
-            Some(value) if !value.is_empty() => output.push_str(value),
-            Some("") => {
-                if let Some(fallback) = default {
-                    output.push_str(fallback);
-                }
-            }
-            Some(_) => {}
-            None => match default {
-                Some(fallback) => output.push_str(fallback),
-                None => return Err(ExpandError::MissingVariable { name: name.to_owned() }),
-            },
-        }
-        rest = &after[end + 1..];
-    }
-    output.push_str(rest);
-    Ok(output)
-}
-
-/// Expands all `${VAR}` and `${VAR:-default}` references in a server definition.
-pub fn expand_server(server: &McpServer, env: &Environment) -> Result<McpServer, ExpandError> {
-    let command = server
-        .command
-        .as_deref()
-        .map(|value| expand_text(value, env))
-        .transpose()?;
-    let url = server.url.as_deref().map(|value| expand_text(value, env)).transpose()?;
-    let mut args = Vec::with_capacity(server.args.len());
-    for arg in &server.args {
-        args.push(expand_text(arg, env)?);
-    }
-    let mut expanded_env = BTreeMap::new();
-    for (name, value) in &server.env {
-        expanded_env.insert(name.clone(), expand_text(value, env)?);
-    }
-    let mut headers = BTreeMap::new();
-    for (name, value) in &server.headers {
-        headers.insert(name.clone(), expand_text(value, env)?);
-    }
-    Ok(McpServer {
-        command,
-        args,
-        env: expanded_env,
-        url,
-        headers,
-        disabled: server.disabled,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use ez_protocol::Environment;
-
-    use super::{ExpandError, PROJECT_MCP_FILE, expand_server, expand_text, parse_project_file, read_project_file};
+    use super::{PROJECT_MCP_FILE, parse_project_file, read_project_file};
 
     #[test]
     fn parses_supported_entries_skips_sse_and_ignores_unknown_fields() -> Result<(), Box<dyn std::error::Error>> {
@@ -283,55 +241,35 @@ mod tests {
     }
 
     #[test]
-    fn expands_variables_and_defaults_without_leaking_values() -> Result<(), Box<dyn std::error::Error>> {
-        let env = Environment::from(vec![
-            ("HOST".to_owned(), "localhost".to_owned()),
-            ("EMPTY".to_owned(), String::new()),
-            ("SECRET_VALUE".to_owned(), "super-secret".to_owned()),
-        ]);
-        assert_eq!(
-            expand_text("http://${HOST}:${PORT:-8080}", &env)?,
-            "http://localhost:8080"
-        );
-        assert_eq!(expand_text("${EMPTY:-fallback}", &env)?, "fallback");
-        assert_eq!(expand_text("${EMPTY}", &env)?, "");
-        let err = expand_text("Bearer ${MISSING_KEY}", &env);
-        assert_eq!(
-            err,
-            Err(ExpandError::MissingVariable {
-                name: "MISSING_KEY".to_owned()
-            })
-        );
-        let text = err.err().map(|error| error.to_string()).unwrap_or_default();
-        assert!(text.contains("MISSING_KEY"));
-        assert!(!text.contains("super-secret"));
+    fn a_folder_with_its_name_does_not_hide_the_file_further_up() -> Result<(), Box<dyn std::error::Error>> {
+        let top = std::env::temp_dir().join(format!("ez-folder-mcp-{}", std::process::id()));
+        let inner = top.join("inner");
+        std::fs::create_dir_all(top.join(".git/refs"))?;
+        std::fs::create_dir_all(inner.join(PROJECT_MCP_FILE))?;
+        std::fs::write(
+            top.join(PROJECT_MCP_FILE),
+            r#"{"mcpServers": {"local": {"command": "demo"}}}"#,
+        )?;
+        let file = read_project_file(&inner);
+        std::fs::remove_dir_all(&top)?;
+        assert!(file?.servers.contains_key("local"));
         Ok(())
     }
 
     #[test]
-    fn expands_all_server_fields() -> Result<(), Box<dyn std::error::Error>> {
-        let env = Environment::from(vec![
-            ("BIN".to_owned(), "/usr/bin/tool".to_owned()),
-            ("ARG".to_owned(), "yes".to_owned()),
-            ("TOKEN".to_owned(), "abc".to_owned()),
-        ]);
-        let server = ez_protocol::McpServer {
-            command: Some("${BIN}".to_owned()),
-            args: vec!["--mode=${ARG}".to_owned()],
-            env: std::collections::BTreeMap::from([("AUTH".to_owned(), "${TOKEN}".to_owned())]),
-            url: Some("https://${HOST:-example.com}/mcp".to_owned()),
-            headers: std::collections::BTreeMap::from([("Authorization".to_owned(), "Bearer ${TOKEN}".to_owned())]),
-            disabled: false,
-        };
-        let expanded = expand_server(&server, &env)?;
-        assert_eq!(expanded.command.as_deref(), Some("/usr/bin/tool"));
-        assert_eq!(expanded.args, vec!["--mode=yes"]);
-        assert_eq!(expanded.env.get("AUTH").map(String::as_str), Some("abc"));
-        assert_eq!(expanded.url.as_deref(), Some("https://example.com/mcp"));
-        assert_eq!(
-            expanded.headers.get("Authorization").map(String::as_str),
-            Some("Bearer abc")
-        );
+    fn what_a_project_says_about_signing_in_is_read_and_a_secret_is_not() -> Result<(), Box<dyn std::error::Error>> {
+        let json = r#"{ "mcpServers": {
+            "a": { "url": "https://a.example/mcp",
+                   "oauth": { "clientId": "ours", "callbackPort": 8080, "scopes": "read write", "client_secret": "s" } },
+            "b": { "url": "https://b.example/mcp", "oauth": false }
+        } }"#;
+        let loaded = parse_project_file(json, "test.mcp.json")?;
+        let sign_in = &loaded.servers["a"].oauth;
+        assert_eq!(sign_in.client_id.as_deref(), Some("ours"));
+        assert_eq!(sign_in.callback_port, Some(8080));
+        assert_eq!(sign_in.scopes, ["read", "write"]);
+        assert_eq!(sign_in.client_secret, None);
+        assert!(loaded.servers["b"].oauth.is_empty() && loaded.skipped.is_empty());
         Ok(())
     }
 }

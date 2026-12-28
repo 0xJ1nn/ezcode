@@ -7,6 +7,7 @@
 
 mod branch;
 mod changes_view;
+mod code_checks;
 mod error;
 pub mod hooks;
 mod host;
@@ -14,6 +15,7 @@ mod host;
 #[cfg_attr(windows, path = "listen_windows.rs")]
 mod listen;
 mod mcp;
+mod model_routes;
 mod model_servers;
 mod own_host;
 mod prompt;
@@ -27,9 +29,12 @@ mod tools_adapter;
 mod tui_session;
 
 pub use branch::branch;
+pub use code_checks::language_servers;
 pub use error::{ConnectError, ServeError};
+pub use ez_ext::Ended;
 pub use hooks::SessionHooks;
 pub use mcp::{McpRow, McpServers, OneServer};
+pub use model_routes::AnyModel;
 pub use model_servers::models_here;
 pub use own_host::host_here;
 pub use prompt::run_prompt;

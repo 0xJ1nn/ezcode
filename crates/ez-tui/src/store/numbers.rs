@@ -1,5 +1,7 @@
 //! The numbers of a session. One that is not known is `None`, never a guess.
 
+use ez_protocol::TokenUsage;
+
 use crate::store::{AppState, SessionView};
 
 impl AppState {
@@ -40,6 +42,22 @@ impl AppState {
 }
 
 impl SessionView {
+    /// Adds what a reply cost. `price` is unknown for a model without a listed one.
+    pub(super) fn count(&mut self, usage: TokenUsage, price: Option<f64>) {
+        self.usage.input_tokens = self.usage.input_tokens.saturating_add(usage.input_tokens);
+        self.usage.output_tokens = self.usage.output_tokens.saturating_add(usage.output_tokens);
+        self.usage.cache_read_tokens = self.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens);
+        self.usage.cache_write_tokens = self.usage.cache_write_tokens.saturating_add(usage.cache_write_tokens);
+        self.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
+        match price {
+            Some(cost) => self.cost_usd += cost,
+            None => {
+                self.unpriced = true;
+                self.turn_unpriced = true;
+            }
+        }
+    }
+
     /// How much of what the model read came from the provider's cache, in percent.
     pub fn cache_percent(&self) -> Option<u64> {
         let read = self.usage.input_tokens + self.usage.cache_read_tokens;

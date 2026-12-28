@@ -3,6 +3,7 @@
 use ez_models::{KeptReply, Message, ToolCall};
 use ez_protocol::{Event, ToolResult};
 
+use crate::code_checks::add_errors;
 use crate::compact::summary_message;
 
 /// What a call that never ran, or never finished, reports to the model.
@@ -66,6 +67,9 @@ fn said(events: &[Event]) -> Vec<Message> {
                     result: result.clone(),
                 });
             }
+            Event::CodeErrors {
+                call_id, errors, more, ..
+            } => add_errors(&mut out, call_id, errors, *more),
             Event::MessageDone { .. } => reply.close(&mut out),
             // The part that arrived was not kept: the next try asks for the whole reply again.
             Event::SessionError { .. } => reply = Reply::default(),
@@ -97,6 +101,7 @@ fn said(events: &[Event]) -> Vec<Message> {
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::ModelSwitched { .. }
+            | Event::ModelSteppedIn { .. }
             | Event::FilesChanged { .. } => {}
         }
     }
@@ -159,6 +164,22 @@ impl Reply {
             out.push(Message::Model { text, calls, kept });
         }
     }
+}
+
+/// Whether the model reads something of this event in later requests.
+pub(crate) fn shapes_conversation(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::MessageUser { .. }
+            | Event::MessageDelta { .. }
+            | Event::ToolCall { .. }
+            | Event::ReplyKept { .. }
+            | Event::ToolResultEvent { .. }
+            | Event::CodeErrors { .. }
+            | Event::SessionError { .. }
+            | Event::SessionRewound { .. }
+            | Event::SessionCompacted { .. }
+    )
 }
 
 #[cfg(test)]
@@ -235,6 +256,7 @@ mod tests {
                 cache_write_tokens: 0,
             },
             truncated: false,
+            model: None,
         }
     }
 

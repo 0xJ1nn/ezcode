@@ -114,6 +114,7 @@ fn number(page: &str, thing: &str) -> Outcome<u64> {
         .parse()?)
 }
 
+/// On Windows the driver needs `ez` around the browser, so the test in `crates/ez/tests/browser.rs` covers it there.
 fn has_browser() -> bool {
     let apps = [
         "Google Chrome.app/Contents/MacOS/Google Chrome",

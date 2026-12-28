@@ -28,6 +28,7 @@ fn the_cards_know_what_is_to_be_done_and_how_much_the_model_holds() {
             message_id: "m-1".to_owned(),
             usage,
             truncated: false,
+            model: None,
         }),
     ]);
     let window = &test.window.state;

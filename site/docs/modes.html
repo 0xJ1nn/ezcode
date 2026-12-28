@@ -31,18 +31,42 @@
 <div class="scroll"><table><thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead><tbody>
 <tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web searches and pages, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
 <tr><td>Build</td><td>The same, plus edits and new files in the project, and commands in the sandbox</td><td>A command that has to leave the sandbox, each new site a command wants to reach, web searches and pages, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
-<tr><td>Auto</td><td>The same, plus web searches and pages</td><td>Nothing. The model checks what Build would ask you, except web searches and pages, which run without a check</td></tr>
+<tr><td>Auto</td><td>The same, plus web searches and pages</td><td>Nothing. The model, or <a href="/docs/models#others">one you name for it</a>, checks what Build would ask you, except web searches and pages, which run without a check</td></tr>
 <tr><td>Bypass</td><td>Everything, without the sandbox and without checks</td><td>Nothing</td></tr>
 </tbody></table></div>
 <p>New sessions start in Build, unless you choose another mode in setup or <code>/settings</code>. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
 <p><b>Bypass has no sandbox and asks no questions.</b> Commands run with your own rights, and only your <a href="#rules">deny rules</a> can stop them. Use it only where you would run any command yourself.</p>
 <h2 id="sandbox">The sandbox</h2>
-<p>On macOS, Build and Auto run commands in a sandbox. There, a command can change only the project, temporary folders and a cache that ez keeps for it. It cannot open your keychain, folders with keys such as <code>~/.ssh</code> and <code>~/.aws</code>, or files such as <code>.env</code>. It reaches the internet only through ez, which checks each new site.</p>
+<p>On macOS, and on Linux with <a href="#sandbox-linux">bubblewrap</a>, Build and Auto run commands in a sandbox. There, a command can change only the project, temporary folders and a cache that ez keeps for it. It cannot open your keychain, folders with keys such as <code>~/.ssh</code> and <code>~/.aws</code>, or files such as <code>.env</code>. It reaches the internet only through ez, which checks each new site.</p>
 <ul>
 <li>A command receives the environment variables of your terminal, including any provider keys you set there. Keys that you add in ez stay in the keychain.</li>
-<li>On Linux there is no sandbox yet. Build asks before each command. In Auto, the model checks each command, which then runs with your own rights.</li>
+<li>Where there is no sandbox, Build asks before each command. In Auto, the model checks each command, which then runs with your own rights.</li>
 <li>Files that other programs run later, such as <code>.git</code> hooks, stay closed to commands even inside the project.</li>
 <li>Turn it off with <code>permissions.sandbox</code> or in <code>/settings</code>. Build then asks before each command.</li>
+</ul>
+<h3 id="sandbox-linux">On Linux</h3>
+<p>The sandbox on Linux is new and has not been tested on a Linux computer yet. It needs <code>bubblewrap</code>, which most systems have as a package:</p>
+<pre><code>sudo apt install bubblewrap      # Debian, Ubuntu
+sudo dnf install bubblewrap      # Fedora
+sudo pacman -S bubblewrap        # Arch</code></pre>
+<p>ez tries it once when it starts and uses it when it works. It looks for it in <code>/usr/bin</code>, <code>/usr/local/bin</code> and <code>/run/current-system/sw/bin</code>. Ubuntu 24.04 and later stop it until you allow it with an AppArmor profile:</p>
+<pre><code>sudo tee /etc/apparmor.d/bwrap &gt; /dev/null &lt;&lt;'EOF'
+abi &lt;abi/4.0&gt;,
+include &lt;tunables/global&gt;
+
+profile bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+  include if exists &lt;local/bwrap&gt;
+}
+EOF
+sudo systemctl reload apparmor</code></pre>
+<p>Some things differ from macOS:</p>
+<ul>
+<li>A command has a network of its own. It does not reach a server that already runs on your computer, such as a database, and you do not reach a server it starts. Let such a command run outside the sandbox.</li>
+<li>Programs that talk through socket files, such as Docker, and programs with a sandbox of their own, such as Chrome, do not work in it.</li>
+<li>When the command ends, so does everything it started.</li>
+<li>Where a file or folder that other programs run later is missing, such as <code>.vscode</code>, an empty folder stands there while a command runs.</li>
+<li>A command can make a new git repository in a subfolder, with hooks of its own. A link with a name such as <code>.vscode</code> can be replaced, while the folder it leads to stays closed. Files with secrets are closed when they are there as the command starts.</li>
 </ul>
 <h2 id="answer">Answer a question</h2>
 <p>When ez needs you, it shows the command or edit. A long one is cut to six lines, and ez says how many more there are; <code>d</code> shows them all. Type a letter and press <kbd>enter</kbd>, or click.</p>

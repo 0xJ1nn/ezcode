@@ -53,7 +53,9 @@ impl Facts {
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::ModelSwitched { .. }
-            | Event::FilesChanged { .. } => {}
+            | Event::FilesChanged { .. }
+            | Event::CodeErrors { .. }
+            | Event::ModelSteppedIn { .. } => {}
         }
     }
 }
@@ -85,6 +87,7 @@ mod tests {
                 cache_write_tokens: 0,
             },
             truncated: false,
+            model: None,
         }
     }
 

@@ -132,6 +132,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
                     cache_write_tokens: 0,
                 },
                 truncated: false,
+                model: None,
             });
             events
         }
@@ -152,6 +153,7 @@ fn turn_events(turn: FakeTurn, request: &Request) -> Vec<Event> {
                     cache_write_tokens: 0,
                 },
                 truncated: false,
+                model: None,
             },
         ],
         FakeTurn::Error { message, retryable } => vec![Event::SessionError {
@@ -243,6 +245,7 @@ mod tests {
                         cache_write_tokens: 0,
                     },
                     truncated: false,
+                    model: None,
                 },
             ]
         );
@@ -276,6 +279,7 @@ mod tests {
                         cache_write_tokens: 0,
                     },
                     truncated: false,
+                    model: None,
                 },
             ]
         );
