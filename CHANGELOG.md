@@ -94,7 +94,7 @@ The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 - When the background server stops or a newer one takes over, every window hears of it at once, also while a provider does not answer. On Windows, its commands open no console windows.
 - `ez` compacts a long conversation before it fills the model's context, and the turn continues. `/compact` does it at any time. (#92, #195)
 - `ez` keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and `/context` count the summary, and `/context` lists its tokens as `summary`.
-- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost and context match the turns that remain.
+- Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost, context and the to-do list match the turns that remain. (#420)
 - Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.
 - On screens that hide the prompt, such as `/login` and `/settings`, keys no longer change what you were writing.
 - On Home, the arrow keys stop at the last session shown.
