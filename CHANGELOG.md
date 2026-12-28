@@ -19,6 +19,7 @@ version and date, and its text becomes the GitHub release notes.
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
 - A desktop app, `ezcode-desktop`: a native window onto your sessions, the same ones as in the terminal. Start a session in a project, follow its steps, answer its questions, and choose the mode, the model and the effort. (#378)
 - The desktop window has an Appearance sheet: five themes, seven backgrounds, three accents, spacing, corners and zoom. The window keeps your choice in `~/.local/state/ezcode/window.json`. (#397)
+- Search in the desktop window: Command K finds a session by its name or project, and the commands of the window, such as a theme. (#399)
 
 ## 0.1.0
 

@@ -104,6 +104,15 @@ pub fn runs(all: &[Run], style: rune::TextStyle, look: &Look) -> El {
         .selectable(true)
 }
 
+/// How the keys for a command are written on this system.
+pub fn keys(letter: char) -> String {
+    if cfg!(target_os = "macos") {
+        format!("\u{2318}{letter}")
+    } else {
+        format!("Ctrl {letter}")
+    }
+}
+
 /// Does nothing yet but keeps the place of what is built later.
 pub fn later(_: &mut Window, _: &mut Tx) {}
 

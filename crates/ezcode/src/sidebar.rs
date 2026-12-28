@@ -4,18 +4,17 @@ use rune::{Current, El, HasPopup, Icon, ScrollSpec, Tx, col, el, icon, row, text
 
 use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_MEDIUM, SMALL_NUMBER, head, lies};
 use crate::menu::Menu;
-use crate::parts::{ICON, body, icon_button};
+use crate::parts::{ICON, body, icon_button, keys};
 use crate::session::{Row, STANDINGS, Standing};
 use crate::window::Window;
 use crate::{dots, icons};
 
 /// The places nothing stands behind yet.
-const PLACES: [(&Icon, &str, &str); 5] = [
-    (&icons::FIND, "Search", "\u{2318}K"),
-    (&icons::CREW, "Crew", ""),
-    (&icons::BOLT, "Skills", ""),
-    (&icons::CLOCK, "Schedules", ""),
-    (&icons::BOOK, "Vault", ""),
+const PLACES: [(&Icon, &str); 4] = [
+    (&icons::CREW, "Crew"),
+    (&icons::BOLT, "Skills"),
+    (&icons::CLOCK, "Schedules"),
+    (&icons::BOOK, "Vault"),
 ];
 
 /// The whole side.
@@ -30,21 +29,19 @@ pub fn side(window: &Window, look: &Look) -> El {
         .center_y()
         .justify_end()
         .child(hide);
-    let keys = if cfg!(target_os = "macos") {
-        "\u{2318}N"
-    } else {
-        "Ctrl N"
-    };
     let new = go(
-        &(&icons::PLUS, "New session", keys),
+        (&icons::PLUS, "New session"),
+        Some('N'),
         window.shown.is_none(),
         window,
         look,
-    )
-    .on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
-    let places = col().px(8.0).role("navigation").label("Main").child(new);
+    );
+    let new = new.on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
+    let find = go((&icons::FIND, "Search"), Some('K'), false, window, look);
+    let find = find.on_press(|window: &mut Window| window.open_find());
+    let places = col().px(8.0).role("navigation").label("Main").child(new).child(find);
     let places = PLACES.iter().filter(|_| window.whole).fold(places, |all, place| {
-        all.child(go(place, false, window, look).on_press(crate::parts::later))
+        all.child(go(*place, None, false, window, look).on_press(crate::parts::later))
     });
     col()
         .key("side")
@@ -77,16 +74,17 @@ fn wordmark(look: &Look) -> El {
 }
 
 fn go(
-    (what, name, keys): &(&'static Icon, &'static str, &'static str),
+    (what, name): (&'static Icon, &'static str),
+    letter: Option<char>,
     here: bool,
     window: &Window,
     look: &Look,
 ) -> El {
-    let words = body(*name, look.ink).grow(1.0);
+    let words = body(name, look.ink).grow(1.0);
     let line = row()
         .key(format!("go-{name}"))
         .role("button")
-        .label(*name)
+        .label(name)
         .focusable(true)
         .h(window.style.spacing.line())
         .px(8.0)
@@ -94,17 +92,16 @@ fn go(
         .center_y()
         .radius(look.corner(8.0))
         .hover_fill(look.fill)
-        .child(icon(*what, ICON).color(if here { look.ink } else { look.mut_ }))
+        .child(icon(what, ICON).color(if here { look.ink } else { look.mut_ }))
         .child(words);
     let line = if here {
         line.fill(look.fill2).current(Current::Page)
     } else {
         line
     };
-    if keys.is_empty() {
-        line
-    } else {
-        line.child(text(*keys).font(SMALL).color(look.mut_))
+    match letter {
+        Some(letter) => line.child(text(keys(letter)).font(SMALL).color(look.mut_)),
+        None => line,
     }
 }
 
