@@ -14,6 +14,12 @@ const BROWSER_TIME: Duration = Duration::from_secs(30);
 
 /// Reads what stands after `browser`. Every other option of `ez` means nothing to it.
 pub(super) fn parse_browser(raw: &[String]) -> Result<CliAction, String> {
+    #[cfg(windows)]
+    if let [keep, program, profile] = raw
+        && keep == "keep"
+    {
+        return Ok(CliAction::KeepBrowser(program.into(), profile.into()));
+    }
     let mut options = Options {
         program: None,
         time: Some(BROWSER_TIME),

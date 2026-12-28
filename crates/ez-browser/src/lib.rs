@@ -6,6 +6,9 @@
 mod address;
 mod browser;
 mod chrome;
+#[cfg_attr(unix, path = "keeper_unix.rs")]
+#[cfg_attr(windows, path = "keeper_windows.rs")]
+mod keeper;
 mod keys;
 mod numbers;
 mod outline;
@@ -16,5 +19,7 @@ mod tabs;
 mod tools;
 
 pub use address::Files;
+#[cfg(windows)]
+pub use keeper::keep;
 pub use serve::serve;
 pub use tools::Options;
