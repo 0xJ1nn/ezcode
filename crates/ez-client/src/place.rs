@@ -63,7 +63,11 @@ pub struct Program {
 impl Program {
     /// The program of this process. Asked at its start: an update may replace the file later.
     pub fn this() -> io::Result<Self> {
-        let path = std::env::current_exe()?;
+        Self::at(std::env::current_exe()?)
+    }
+
+    /// The program in this file, for a window that is not ez itself.
+    pub fn at(path: PathBuf) -> io::Result<Self> {
         let written = path.metadata()?.modified()?;
         let stamp = written
             .duration_since(UNIX_EPOCH)

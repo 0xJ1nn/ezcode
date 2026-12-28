@@ -13,9 +13,9 @@ use ez_protocol::{Config, Effort, Environment, Event, ModelId, Thinking, ToolRes
 use tokio_util::sync::CancellationToken;
 
 use crate::output;
-use ez_server::BuiltinTools;
 use ez_server::find_key_with;
 use ez_server::models_here;
+use ez_server::{BuiltinTools, McpServers};
 use ez_server::{Configured, Connected, connect};
 use ez_server::{Instructions, session_setup, session_setup_with, skills_for};
 
@@ -116,7 +116,7 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
     let store = session_store(request.no_session)?;
     let id = request
         .resume
-        .map_or_else(ez_core::clock::new_session_id, |resume| resume.id.clone());
+        .map_or_else(ez_protocol::new_session_id, |resume| resume.id.clone());
     let setup = if request.no_agents_md {
         session_setup_with(id, request.cwd, request.cfg, bus, store, Instructions::Exclude)
     } else {
@@ -157,7 +157,15 @@ pub(crate) async fn run_headless(request: Request<'_>) -> Result<()> {
             Thinking::On { .. } | Thinking::Off => {}
         }
     }
-    let tools = BuiltinTools::new(skills_for(request.cwd), env);
+    let mcp = McpServers::new(request.cfg, request.cwd, env.clone());
+    let lines = tokio::select! {
+        lines = mcp.get_ready() => lines,
+        () = cancel.cancelled() => Vec::new(),
+    };
+    for line in lines {
+        output::error_line(&format!("ez: {}", ez_core::visible_text(&line)));
+    }
+    let tools = BuiltinTools::new(skills_for(request.cwd), env).with_outside(mcp.tools());
     let end = if request.allow_trusted {
         session
             .run_turn(request.prompt, &provider, &tools, &AllowTrustedGate, cancel)

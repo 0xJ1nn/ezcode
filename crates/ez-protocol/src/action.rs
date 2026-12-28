@@ -1,5 +1,7 @@
 //! What a window asks the server to do.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
@@ -12,6 +14,8 @@ use crate::settings::{PermissionMode, Setting};
 pub enum UiAction {
     /// Something for one session, by its id. The first one starts the session.
     Session(String, SessionAction),
+    /// Work in this folder in the session with this id, which has not begun yet.
+    Begin(String, PathBuf),
     /// Open a saved session.
     Open(String),
     /// Stop working on a session whose tab was closed.

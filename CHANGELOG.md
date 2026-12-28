@@ -4,6 +4,13 @@ User-facing changes in each ezCODE release, newest first. Each PR with a change
 users will notice adds its line under Unreleased; at release the section gets the
 version and date, and its text becomes the GitHub release notes.
 
+## Unreleased
+
+- Connect MCP servers. Name one under `mcp` in your config, or use the `.mcp.json` a project brings. `ez mcp` lists them with what each is doing. (#376)
+- The server of a project starts only after `ez mcp allow <name>`, which shows how it is reached and what tools it has. When the server or one of its tools changes, `ez` asks again before it is used. (#376)
+- A server that fails, hangs or sends too much stops alone: the turn goes on without it, and one line says why. The limits are under `guests` in your config, and `null` switches one off. (#376)
+- A desktop app, `ezcode-desktop`: a native window onto your sessions, the same ones as in the terminal. Start a session in a project, follow its steps, answer its questions, and choose the mode, the model and the effort. (#378)
+
 ## 0.1.0
 
 The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.

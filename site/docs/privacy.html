@@ -34,6 +34,7 @@
 <tr><td>Your provider</td><td>Every turn</td><td>The conversation, with the files and output the model has read</td></tr>
 <tr><td><code>models.dev</code></td><td>When ez starts, if its copy of the list is more than 24 hours old</td><td>A plain request for the public list of models and prices</td></tr>
 <tr><td><code>mcp.exa.ai</code></td><td>When the model searches the web</td><td>The search words</td></tr>
+<tr><td>The <a href="/docs/tools#mcp">MCP servers</a> you set up</td><td>With the first message of a session, and when the model uses one of their tools</td><td>What the model puts into the call, and the variables or headers you set for that server</td></tr>
 <tr><td><code>localhost:11434</code> and <code>localhost:1234</code></td><td>Each time ez opens its screen</td><td>A request to Ollama and LM Studio on your own computer for the models they have. If you set another address for one of them, ez asks there</td></tr>
 <tr><td><code>api.github.com</code></td><td>When you run <code>ez update</code></td><td>A request for the newest release, with the version of your ez</td></tr>
 <tr><td><code>github.com</code>, which sends the download on to GitHub's file servers</td><td>When <code>ez update</code> finds a newer release</td><td>A request for the file, with the version of your ez</td></tr>
@@ -55,6 +56,7 @@
 <tr><td><code>~/.local/share/ezcode/usage.jsonl</code></td><td>One line for each finished turn: the time, the session id, the provider, the model and the token counts, without prompts or replies. <code>--no-session</code> does not turn it off, and a line stays when you delete its session. <a href="/docs/scripting#usage"><code>ez usage --json</code></a> reads it</td></tr>
 <tr><td><code>~/.local/state/ezcode/saved-keys</code></td><td>The names of the providers whose key is in your keychain, without the keys</td></tr>
 <tr><td><code>~/.local/state/ezcode/server</code></td><td>Files of the <a href="/docs/sessions#server">background server</a>: its local socket, its lock file, its log, and messages you typed but did not send. Only your user account can open this folder. The server opens no network port of its own. While a command runs in the sandbox, ez opens a temporary port on 127.0.0.1 for it, which other computers cannot reach</td></tr>
+<tr><td><code>~/.local/state/ezcode/mcp</code></td><td>What you said yes to for each MCP server, what the servers print in <code>logs</code>, and answers that were too long for the model in <code>logs/overflow</code></td></tr>
 <tr><td><code>~/.config/ezcode</code></td><td>Your configuration</td></tr>
 <tr><td><code>~/.cache/ezcode</code></td><td>The list of models in <code>catalog-7.json</code>, and your local models in <code>local.json</code></td></tr>
 <tr><td>The temporary folder of your system</td><td>Images you attached with <kbd>ctrl+v</kbd>, as <code>ez-*.png</code>. Only your user account can read them. Also the full text of long command output, in <code>ezcode-shell-*</code>. ez does not delete these files</td></tr>

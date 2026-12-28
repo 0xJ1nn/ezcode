@@ -2,7 +2,7 @@
 
 use rune::{Color, El, Gradient, TextStyle, text};
 
-use crate::look::blend;
+use crate::look::{Look, blend};
 
 /// A light that passes over a word from left to right, again and again.
 #[derive(Debug, Clone, Copy)]
@@ -24,6 +24,17 @@ const FROM: f32 = 1.15;
 const TO: f32 = -0.35;
 
 impl Shine {
+    /// The light over the name of the highest effort.
+    #[must_use]
+    pub fn top(look: &Look) -> Self {
+        Self {
+            ink: look.ink,
+            light: look.acc,
+            half: 0.16,
+            every: 3.0,
+        }
+    }
+
     /// The word with the light where it is at `now`.
     #[must_use]
     pub fn over(self, words: &str, style: TextStyle, now: f64) -> El {
@@ -52,8 +63,8 @@ impl Shine {
 
 /// How high the bar at place `at` stands at `now`, as a part of its full height.
 #[must_use]
-pub fn hop(at: u8, now: f64) -> f32 {
-    let passed = ((now + f64::from(at) * 0.27) / 1.2).fract() as f32;
+pub fn hop(at: usize, now: f64) -> f32 {
+    let passed = ((now + at as f64 * 0.27) / 1.2).fract() as f32;
     let (half, way) = if passed < 0.5 {
         (passed * 2.0, (1.0, 0.42))
     } else {

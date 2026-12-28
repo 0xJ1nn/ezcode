@@ -1,6 +1,7 @@
 //! What a person, a keyboard and a screen reader get from the window.
 
-use ezcode::session::{Block, Choices, Outcome, Part, Role, Row, Run, Standing, Step};
+use ez_protocol::{Effort, PermissionMode};
+use ezcode::session::{Block, Choices, Kind, Outcome, Part, Role, Row, Run, Standing, Step};
 use ezcode::{Background, Texture, Theme, Window, app};
 use rune::rune_json::Value;
 use rune::{Env, Key, KeyEvent, Runtime};
@@ -9,12 +10,12 @@ const FRAME: f64 = 1.0 / 60.0;
 
 fn small() -> Window {
     let choices = Choices {
-        mode: "Build".to_owned(),
-        crew: "Solo".to_owned(),
+        mode: PermissionMode::Build,
+        crew: None,
         model: "GLM-5.4".to_owned(),
         provider: "Z.ai".to_owned(),
-        effort: "High".to_owned(),
-        level: (2, 3),
+        effort: Effort::High,
+        levels: vec![Effort::Low, Effort::High, Effort::Max],
     };
     let mut window = Window::new(Theme::Silver, Some(Texture::Dots), choices);
     window.name = "Alex Morgan".to_owned();
@@ -22,34 +23,38 @@ fn small() -> Window {
         Row {
             id: "a".to_owned(),
             title: "Add webhooks".to_owned(),
-            below: "checkout".to_owned(),
+            project: "checkout".to_owned(),
+            waits: None,
             ago: "2m".to_owned(),
             standing: Standing::Working,
         },
         Row {
             id: "b".to_owned(),
             title: "Fix the cart".to_owned(),
-            below: "checkout".to_owned(),
+            project: "checkout".to_owned(),
+            waits: None,
             ago: "1h".to_owned(),
             standing: Standing::Done,
         },
     ];
     window.shown = Some("a".to_owned());
-    window.hint = "Add something".to_owned();
     let step = Step {
-        role: Role::Scout,
+        kind: Kind::Crew(Role::Scout),
+        call: String::new(),
         what: "Read the project".to_owned(),
         more: String::new(),
         took: "4 s".to_owned(),
         outcome: Outcome::Plain,
     };
-    window.talk = vec![
+    window.tale.talk = vec![
         Part::You {
             words: "Make retries safe.".to_owned(),
             note: None,
+            id: String::new(),
         },
         Part::Steps {
-            head: "Worked for 1 min".to_owned(),
+            took: Some("1 min".to_owned()),
+            since: None,
             steps: vec![step],
             open: true,
         },
@@ -60,10 +65,11 @@ fn small() -> Window {
 
 fn long() -> Window {
     let mut window = small();
-    window.talk = (0..20_000)
+    window.tale.talk = (0..20_000)
         .map(|at| Part::You {
             words: format!("Message {at}"),
             note: None,
+            id: String::new(),
         })
         .collect();
     window
@@ -140,10 +146,11 @@ fn return_sends_what_was_typed() {
     window.frame(FRAME);
     let note = Some("Will be read after this step");
     assert_eq!(
-        window.state.talk.last(),
+        window.state.tale.talk.last(),
         Some(&Part::You {
             words: "Now the docs".to_owned(),
-            note
+            note,
+            id: String::new(),
         })
     );
     assert!(window.state.typed.text.is_empty());
@@ -153,7 +160,7 @@ fn return_sends_what_was_typed() {
 fn nothing_is_sent_when_nothing_is_typed() {
     let mut window = opened(small);
     window.click("send");
-    assert_eq!(window.state.talk.len(), 3);
+    assert_eq!(window.state.tale.talk.len(), 3);
 }
 
 #[test]
@@ -217,4 +224,20 @@ fn nothing_moves_when_the_system_asks_for_less_motion() {
 fn a_window_at_rest_asks_for_nothing() {
     let window = opened(at_rest);
     assert_eq!(window.next_wake(), None);
+}
+
+#[test]
+fn a_menu_stays_open_until_something_is_chosen_or_it_is_left() {
+    for key in ["mode", "model", "effort"] {
+        let mut window = opened(small);
+        window.click(key);
+        assert!(window.state.menu.is_some(), "{key} opens a menu");
+        for at in 0..300 {
+            window.frame(FRAME);
+            assert!(window.state.menu.is_some(), "{key} closed by itself in frame {at}");
+        }
+        window.key(KeyEvent::from(Key::Escape));
+        window.frame(FRAME);
+        assert!(window.state.menu.is_none(), "Escape closes {key}");
+    }
 }

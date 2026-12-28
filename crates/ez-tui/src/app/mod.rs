@@ -1,6 +1,7 @@
 //! Full-screen terminal event loop driving ratatui and crossterm.
 
 mod lean;
+mod news;
 mod pace;
 mod signals;
 mod terminal;
@@ -15,17 +16,18 @@ use crossterm::event::{EnableBracketedPaste, Event as TermEvent, KeyEventKind, M
 use crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate, EnterAlternateScreen, enable_raw_mode};
 use crossterm::{execute, queue};
 use ez_core::images::mention;
-use ez_protocol::{UiAction, UiUpdate};
+use ez_protocol::UiAction;
 use ratatui::Terminal;
 use tokio::sync::mpsc;
 
 use crate::app::lean::Lean;
+use crate::app::news::apply_news;
 use crate::app::pace::Pace;
 use crate::app::wake::{Wake, listen};
 use crate::input::{handle_key, handle_mouse, osc52_sequence};
 use crate::screens::recap::format_exit_recap;
 use crate::screens::render;
-use crate::store::{AppState, TranscriptItem, WindowUpdate};
+use crate::store::{AppState, WindowUpdate};
 pub use signals::TuiEnd;
 use terminal::{MouseCapture, TerminalGuard};
 
@@ -220,87 +222,6 @@ fn apply_update(state: &mut AppState, update: WindowUpdate) {
         WindowUpdate::DoctorRows(rows) => state.checked(rows),
         WindowUpdate::KeyChecked(number, said) => state.key_checked(number, said),
         WindowUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
-    }
-}
-
-fn apply_news(state: &mut AppState, update: UiUpdate) {
-    match update {
-        UiUpdate::Event(event) => state.apply_event(event),
-        UiUpdate::Ask(id, ask) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.pending_approval = Some(ask);
-            }
-        }
-        UiUpdate::Answered(id) => {
-            let now = state.tick_ms;
-            if let Some(view) = state.session_mut(&id) {
-                view.close_approval(now);
-            }
-        }
-        UiUpdate::Queue(id, queue) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.queued = queue;
-            }
-            if state.view.queued.is_empty() {
-                state.queue_focus = None;
-            }
-        }
-        UiUpdate::Mode(id, mode) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.mode = mode;
-            }
-        }
-        UiUpdate::Left(ids) => state.open_left(&ids),
-        UiUpdate::Sessions(sessions) => {
-            state.sessions = sessions;
-            state.sessions_read = true;
-        }
-        UiUpdate::Changes(id, files) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.changes.update(files);
-            }
-        }
-        UiUpdate::ProjectFiles(id, files) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.project_files = files;
-            }
-        }
-        UiUpdate::GiveBack(id, text) => state.give_back(&id, text),
-        UiUpdate::NoKey {
-            session_id,
-            provider,
-            message,
-        } => state.needs_key(session_id, &provider, message),
-        UiUpdate::Forked(id) => state.open_session(&id),
-        UiUpdate::Branch(id, branch) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.branch = branch;
-            }
-        }
-        UiUpdate::RewindPoints(id, points) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.rewind_points = points;
-            }
-        }
-        UiUpdate::Skills(None, skills) => state.skills = skills,
-        UiUpdate::Skills(Some(id), skills) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.skills = Some(skills);
-            }
-        }
-        UiUpdate::Models(list) => state.take_models(list),
-        UiUpdate::Replay {
-            session_id,
-            events,
-            standing,
-        } => state.replay(&session_id, events, standing),
-        UiUpdate::Notice(id, text) => {
-            if let Some(view) = state.session_mut(&id) {
-                view.transcript.push(TranscriptItem::note(text));
-            }
-        }
-        UiUpdate::CloseTab(id) => state.close_unopened(&id),
-        UiUpdate::Toast { text, sub, error } => state.toast = Some((text, sub, error)),
     }
 }
 

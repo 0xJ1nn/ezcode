@@ -10,6 +10,7 @@ mod import;
 mod latest_session;
 mod link;
 mod local_time;
+mod mcp;
 mod output;
 mod program;
 mod server;
@@ -143,6 +144,10 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
                 (false, false) => Consent::Ask,
             };
             import::import(&import::Places::of(cwd), consent)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Mcp(wanted) => {
+            mcp::mcp(&current_folder()?, &wanted, args.yes)?;
             Ok(Outcome::Done)
         }
         CliAction::Server(wanted) => {
@@ -358,6 +363,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         env: ez_protocol::Environment::current(),
         opens_left: start == Screen::Home,
         no_agents_md: args.no_agents_md,
+        reads_files: false,
     });
     let end = run_tui_with_bridge(&mut state, bridge);
     let printed = match &end {

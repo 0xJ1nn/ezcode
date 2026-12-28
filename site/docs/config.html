@@ -70,6 +70,14 @@
 <tr><td><code>permissions.sandbox</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
 <tr><td><code>permissions.allow</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
 <tr><td><code>permissions.deny</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
+<tr><td><code>mcp</code></td><td><a href="/docs/tools#mcp">MCP servers</a>, by name</td><td>Empty</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.command</code>, <code>args</code>, <code>env</code></td><td>The program that is the server, its arguments and its variables</td><td>None</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.url</code>, <code>headers</code></td><td>The address of a server that already runs, and what to send with each request</td><td>None</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.disabled</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code></td></tr>
+<tr><td><code>guests.start</code></td><td>Seconds an MCP server may take to start, or <code>null</code> for no limit</td><td><code>30</code></td></tr>
+<tr><td><code>guests.time</code></td><td>Seconds a tool of one may stay silent, or <code>null</code></td><td><code>60</code></td></tr>
+<tr><td><code>guests.tries</code></td><td>How often a server that failed is started again, or <code>null</code></td><td><code>5</code></td></tr>
+<tr><td><code>guests.size</code></td><td>Bytes of an answer the model gets. The rest goes into a file. <code>null</code> gives it everything</td><td><code>262144</code></td></tr>
 <tr><td><code>while_working</code></td><td><code>queue</code>, <code>steer</code></td><td><code>queue</code></td></tr>
 <tr><td><code>look</code></td><td><code>void</code> dark, <code>paper</code> light, <code>mono</code>, <code>term16</code></td><td><code>void</code></td></tr>
 <tr><td><code>motion</code></td><td><code>full</code>, <code>calm</code>, <code>off</code></td><td><code>full</code></td></tr>

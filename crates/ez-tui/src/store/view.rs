@@ -1,6 +1,6 @@
 //! One session as the screen knows it: its transcript, its numbers and the prompt being written for it.
 
-use ez_core::clock::new_session_id;
+use ez_protocol::new_session_id;
 use ez_protocol::{ChangedFile, MemberState, ModelId, PendingApproval, PermissionMode, RewindPoint, TokenUsage};
 
 use crate::prompt::paste::PasteTag;
