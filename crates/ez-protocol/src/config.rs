@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::hooks::Hooks;
+use crate::lsp::Lsp;
 use crate::mcp::{Guests, McpServer};
 use crate::provider_config::ProviderConfig;
 use crate::settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
@@ -76,6 +77,8 @@ pub struct Config {
     pub guests: Guests,
     /// Your own commands that run at fixed moments of a session.
     pub hooks: Hooks,
+    /// Language servers that say what is wrong with the code after the model changed it.
+    pub lsp: Lsp,
     /// Who answers web searches: `exa`, `parallel`, or your own SearXNG server by its address.
     pub web_search: WebSearch,
 }
@@ -101,6 +104,7 @@ impl Default for Config {
             mcp: BTreeMap::new(),
             guests: Guests::default(),
             hooks: Hooks::default(),
+            lsp: Lsp::default(),
             web_search: WebSearch::default(),
         }
     }

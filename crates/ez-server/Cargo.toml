@@ -10,6 +10,7 @@ description = "Runs the sessions of ez in the background, for every window onto 
 ez-client = { path = "../ez-client" }
 ez-core = { path = "../ez-core" }
 ez-ext = { path = "../ez-ext" }
+ez-lsp = { path = "../ez-lsp" }
 ez-models = { path = "../ez-models" }
 ez-protocol = { path = "../ez-protocol" }
 ez-sandbox = { path = "../ez-sandbox" }

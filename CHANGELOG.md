@@ -17,6 +17,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez skills add owner/repo` installs skills from a git repository, after showing their files and the commit. `ez skills update` shows the difference and asks, `ez skills remove` deletes one, and `ez skills` lists all. (#389)
 - `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. macOS and Linux. (#393)
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
+- With `"lsp": true` in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. `ez` uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)
 - `third-party.md` in a release lists every library in the program, with its license and notices. (#404)
 
 ## 0.1.0

@@ -35,7 +35,7 @@
 <tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
 <p>A project's <code>.ez/config.jsonc</code> is found from the folder where you start ez up to the top of the repository, marked by <code>.git</code> as a folder or a file. The nearest file wins. Outside a repository, only the folder you start in is checked. Both files are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments and any <code>$schema</code> line.</p>
-<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>web_search</code>, <code>mcp</code>, <code>guests</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. Its MCP servers stand in <code>.mcp.json</code>, and its hooks run after <code>ez hooks allow</code>. ez says so when it ignores something.</p>
+<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>web_search</code>, <code>mcp</code>, <code>lsp</code>, <code>guests</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. Its MCP servers stand in <code>.mcp.json</code>, and its hooks run after <code>ez hooks allow</code>. ez says so when it ignores something.</p>
 
 <h2 id="example">An example</h2>
 <pre><code>{
@@ -74,7 +74,13 @@
 <tr><td><code>mcp.&lt;name&gt;.command</code>, <code>args</code>, <code>env</code></td><td>The program that is the server, its arguments and its variables</td><td>None</td></tr>
 <tr><td><code>mcp.&lt;name&gt;.url</code>, <code>headers</code></td><td>The address of a server that already runs, and what to send with each request</td><td>None</td></tr>
 <tr><td><code>mcp.&lt;name&gt;.disabled</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code></td></tr>
-<tr><td><code>guests.start</code></td><td>Seconds an MCP server may take to start, or <code>null</code> for no limit</td><td><code>30</code></td></tr>
+<tr><td><code>lsp</code></td><td><code>true</code>, <code>false</code>, or <a href="/docs/tools#code-checks">language servers</a> by name</td><td><code>false</code></td></tr>
+<tr><td><code>lsp.&lt;name&gt;.command</code>, <code>args</code>, <code>env</code></td><td>The program that is the language server, its arguments and its variables</td><td>For a server ez knows, its usual ones</td></tr>
+<tr><td><code>lsp.&lt;name&gt;.extensions</code></td><td>File endings with the name of their language, such as <code>{ ".rb": "ruby" }</code></td><td>For a server ez knows, its usual ones</td></tr>
+<tr><td><code>lsp.&lt;name&gt;.options</code></td><td>Settings of the server itself, sent when it starts</td><td>None</td></tr>
+<tr><td><code>lsp.&lt;name&gt;.wait</code></td><td>Seconds a change waits for its answer, or <code>null</code> to wait until it is done</td><td><code>10</code></td></tr>
+<tr><td><code>lsp.&lt;name&gt;.disabled</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code></td></tr>
+<tr><td><code>guests.start</code></td><td>Seconds an MCP or language server may take to start, or <code>null</code> for no limit</td><td><code>30</code></td></tr>
 <tr><td><code>guests.time</code></td><td>Seconds a tool of one may stay silent, or <code>null</code></td><td><code>60</code></td></tr>
 <tr><td><code>guests.tries</code></td><td>How often a server that failed is started again, or <code>null</code></td><td><code>5</code></td></tr>
 <tr><td><code>guests.size</code></td><td>Bytes of an answer the model gets. The rest goes into a file. <code>null</code> gives it everything</td><td><code>262144</code></td></tr>
