@@ -142,6 +142,37 @@ async fn a_transient_failure_is_retried_only_three_times() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_wait_ends_when_a_try_is_wanted_now() {
+    let (mut session, mut events, tools) = open();
+    let provider = FakeProvider::new(vec![
+        FakeTurn::RetryAfter {
+            message: "busy".to_owned(),
+            retry_after_ms: 60_000,
+        },
+        text("made it"),
+    ]);
+    let controls = session.controls();
+    // Nobody waits yet, so this is not kept for later.
+    controls.try_now();
+    let watch = async {
+        while let Some(event) = events.recv().await {
+            if matches!(event, Event::SessionRetrying { .. }) {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                controls.try_now();
+                return;
+            }
+        }
+    };
+    let start = tokio::time::Instant::now();
+    let (end, ()) = tokio::join!(
+        session.run_turn("go", &provider, &tools, &AllowTrustedGate, CancellationToken::new()),
+        watch
+    );
+    assert_eq!(end, TurnEnd::Done("made it".to_owned()));
+    assert_eq!(start.elapsed(), Duration::from_secs(2));
+}
+
+#[tokio::test(start_paused = true)]
 async fn stopping_cancels_a_retry_wait() {
     let (mut session, mut events, tools) = open();
     let provider = FakeProvider::new(vec![

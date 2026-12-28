@@ -4,6 +4,8 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ez_protocol::{Effort, PermissionMode, PermissionRules, Question};
+use tokio::sync::Notify;
+use tokio::sync::futures::OwnedNotified;
 use tokio_util::sync::CancellationToken;
 
 /// A handle on a session that keeps working while the session is busy with a turn.
@@ -14,6 +16,7 @@ pub struct Controls {
     notes: Arc<Mutex<VecDeque<String>>>,
     step: Arc<Mutex<CancellationToken>>,
     effort: Arc<Mutex<Effort>>,
+    now: Arc<Notify>,
 }
 
 impl Controls {
@@ -25,6 +28,7 @@ impl Controls {
             notes: Arc::default(),
             step: Arc::default(),
             effort: Arc::new(Mutex::new(effort)),
+            now: Arc::default(),
         }
     }
 
@@ -79,6 +83,16 @@ impl Controls {
     pub fn steer_now(&self, text: impl Into<String>) {
         self.steer(text);
         lock(&self.step).cancel();
+    }
+
+    /// Ends the wait before another try. Does nothing while the session does not wait.
+    pub fn try_now(&self) {
+        self.now.notify_waiters();
+    }
+
+    /// Resolves when a try is wanted at once, from this moment on.
+    pub(crate) fn wanted_now(&self) -> OwnedNotified {
+        Arc::clone(&self.now).notified_owned()
     }
 
     /// Takes the notes no step has read. After a turn, these came too late for it.

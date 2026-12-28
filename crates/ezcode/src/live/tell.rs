@@ -111,6 +111,12 @@ impl Window {
         self.tell_shown(SessionAction::Retry);
     }
 
+    /// Ends the wait before the provider is asked again.
+    pub(crate) fn try_now(&mut self) {
+        self.tale.again = None;
+        self.tell_shown(SessionAction::TryNow);
+    }
+
     pub(crate) fn tell_mode(&mut self, mode: PermissionMode) {
         if self.shown.is_some() {
             self.tale.mode = Some(mode);

@@ -1,7 +1,7 @@
 //! States that the main sample does not show.
 
 use ez_protocol::{ErrorCause, Event, KeyCheck};
-use ezcode::session::{Kind, Outcome, Part, Sign, Step, Trouble};
+use ezcode::session::{Again, Kind, Outcome, Part, Sign, Step, Trouble};
 use ezcode::{Form, Known, NoModels, Over, Said, Tale, Window};
 
 /// An answer with code and a table, read from its Markdown as a session sends it.
@@ -126,6 +126,16 @@ pub fn errors() -> Vec<Part> {
             "It answered 401. The key may have been deleted or replaced.",
         ),
     ]
+}
+
+/// The wait before a busy provider is asked again.
+pub fn again(window: &mut Window) {
+    window.tale.again = Some(Again {
+        provider: Some("OpenRouter".to_owned()),
+        answered: true,
+        wait: 8,
+        until: window.seconds + 6,
+    });
 }
 
 fn known(name: &str, about: &str, models: usize, connected: bool) -> Known {

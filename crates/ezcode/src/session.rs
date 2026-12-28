@@ -223,6 +223,19 @@ pub enum Part {
     Trouble(Trouble),
 }
 
+/// The wait before a provider is asked again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Again {
+    /// The id of the provider.
+    pub provider: Option<String>,
+    /// Whether it did answer, and only said that it cannot now.
+    pub answered: bool,
+    /// How many seconds the whole wait takes.
+    pub wait: Seconds,
+    /// When it ends.
+    pub until: Seconds,
+}
+
 /// What went wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trouble {
