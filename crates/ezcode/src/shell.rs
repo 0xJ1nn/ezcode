@@ -62,8 +62,11 @@ fn parse(said: &str) -> Option<Environment> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EDGE, parse, to_ask};
+    use std::path::Path;
+
     use ez_protocol::Environment;
+
+    use super::{EDGE, parse, to_ask};
 
     fn env(all: &[(&str, &str)]) -> Environment {
         let all = all
@@ -73,11 +76,11 @@ mod tests {
     }
 
     #[test]
-    #[cfg(unix)]
     fn a_shell_is_asked_only_without_a_terminal() {
-        use std::path::Path;
         let shell = ("SHELL", "/bin/zsh");
-        assert_eq!(to_ask(&env(&[shell])), Some(Path::new("/bin/zsh")));
+        // Windows gives every program the same variables.
+        let asked = cfg!(unix).then(|| Path::new("/bin/zsh"));
+        assert_eq!(to_ask(&env(&[shell])), asked);
         assert_eq!(to_ask(&env(&[shell, ("TERM", "xterm")])), None);
         assert_eq!(to_ask(&env(&[])), None);
     }
@@ -101,7 +104,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_real_shell_answers() -> Result<(), &'static str> {
-        let env = super::variables(std::path::Path::new("/bin/sh")).ok_or("no answer")?;
+        let env = super::variables(Path::new("/bin/sh")).ok_or("no answer")?;
         env.get("PATH").map(|_| ()).ok_or("no path")
     }
 }
