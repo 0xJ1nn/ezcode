@@ -30,14 +30,14 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez` | 4 | The binary: arguments, the TUI, print mode (`-p`) and JSON mode | built |
 | `ez-bench` | 3 | The speed targets, and small coding tasks scored on pass rate, tokens, cost and time, side by side with other tools; later tasks in real repos | started |
 | `ez-sandbox` | 2 | Seatbelt on macOS; Linux and Windows later | built for macOS |
-| `ez-crew` | 3 | Roles, the crew channel, helpers, hand off, missions, plan mode, worktrees and merges | v0.2 |
+| `ez-crew` | 3 | Members people make, their messages, checks of each other's work, schedules, worktrees and merges; workflows | v0.3 |
 | `ez-lsp` | 3 | Language-server diagnostics after each edit | v0.2 |
 | `ez-ext` | 3 | MCP client, hooks, user commands; later Rune scripts and WebAssembly plugins | v0.2 |
-| `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.3 |
+| `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
 | `ez-skills` | 3 | `SKILL.md` discovery and loading; install later | built |
-| `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.3 |
-| `ez-server` | 4 | A local HTTP and WebSocket API over the background server (the server itself runs inside the `ez` binary today), for the desktop app, the phone and editors | with the desktop app |
-| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.3 (`ez-browser`), v0.4 (`ez-desktop`, `ez-phone`) |
+| `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
+| `ez-server` | 4 | A local HTTP and WebSocket API over the background server (the server itself runs inside the `ez` binary today), for the desktop app, the phone and editors | v0.3 |
+| `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | v0.2 (`ez-browser`), v0.5 (`ez-desktop`, `ez-phone`) |
 
 ## The terminal UI
 
