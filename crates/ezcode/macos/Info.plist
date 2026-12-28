@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>ezCODE</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.0xj1nn.ezcode</string>
+	<string>com.ezcode.app</string>
 	<key>CFBundleExecutable</key>
 	<string>ezcode-desktop</string>
 	<key>CFBundleIconFile</key>
