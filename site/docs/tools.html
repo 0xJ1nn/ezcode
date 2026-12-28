@@ -64,11 +64,26 @@
   },
   "docs": { "url": "https://docs.example.com/mcp" }
 }</code></pre>
-<p>ez fills in <code>${NAME}</code> from your environment, so a key does not have to be in the file. It also reads the <code>.mcp.json</code> of a project. Signing in to a server in the browser is not there yet.</p>
+<p>ez fills in <code>${NAME}</code> from your environment, so a key does not have to be in the file. It also reads the <code>.mcp.json</code> of a project.</p>
 <p>The servers of a project start only after your yes:</p>
 <pre><code>ez mcp allow issues</code></pre>
 <p>ez shows how the server is reached and what tools it has, and then asks. If either changes later, ez stops using the server and tells you to look again.</p>
 <p>In Ask and Build, ez asks before each call of such a tool. A <a href="/docs/modes#rules">rule</a> for it starts with the name of the server: <code>issues__create</code>, or <code>issues__*</code> for all of its tools. A server runs outside the sandbox.</p>
+<h3 id="mcp-login">Signing in to a server</h3>
+<p>Many servers on the internet want you to sign in. ez says so and names the command:</p>
+<pre><code>ez mcp login docs</code></pre>
+<p>Your browser opens the page of the server. When you are done there, ez keeps the key it gets in the keychain of your system and renews it when it runs out. A session that is already open uses the server from your next message on. <code>ez mcp logout docs</code> deletes the key and asks the server to end it.</p>
+<p>When ez runs on another computer, for example over SSH, open the page yourself. The browser ends at a page that does not load. Copy its address and paste it where <code>ez mcp login</code> waits. <code>--no-browser</code> only prints the page.</p>
+<p>ez introduces itself to most servers. Some, such as those that need an app you register with them, give you a client id instead. Put it into the settings of the server, with the port if you had to name one:</p>
+<pre><code>"mcp": {
+  "docs": {
+    "url": "https://docs.example.com/mcp",
+    "oauth": { "client_id": "abc123", "callback_port": 8080 }
+  }
+}</code></pre>
+<p>The browser comes back to <code>http://localhost:8080/callback</code> then, which is the address to register. <code>client_secret</code> takes <code>${NAME}</code>, and <code>scopes</code> is a list of what to ask for if you want something other than what the server suggests.</p>
+<p>A key goes only to the server it was made for. If you set an <code>Authorization</code> header yourself, ez uses that and does not sign in. On Linux, signing in needs a keyring and <code>secret-tool</code>.</p>
+<h3 id="mcp-failures">When a server fails</h3>
 <p>A server that fails does not stop your turn. One line says why, and <code>ez mcp</code> shows it again.</p>
 
 <h2 id="browser">A browser</h2>

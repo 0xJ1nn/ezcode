@@ -20,6 +20,7 @@ version and date, and its text becomes the GitHub release notes.
 - With `"lsp": true` in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. `ez` uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)
 - On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs say how to allow it on Ubuntu and what differs from macOS. It is new and has not been tested on a Linux computer yet. (#421)
 - Name other models for some of the work under `models` in your config: `summary` sums up long conversations, `check` checks risky steps in Auto, and `fallback` lists who goes on with a turn when the chosen model does not answer. A line says which one stepped in and why. (#427)
+- Sign in to MCP servers in the browser with `ez mcp login <name>`. The key is kept in your keychain, renewed when it runs out, and sent only to that server. `ez mcp logout <name>` deletes it and asks the server to end it. (#433)
 - `third-party.md` in a release lists every library in the program, with its license and notices. (#404)
 
 ## 0.1.0

@@ -8,7 +8,9 @@ use ez_tools::OutsideTools;
 use tokio::sync::watch;
 
 use crate::connection::Connection;
+use crate::expand::expand_text;
 use crate::ground::{Ground, ServerEntry};
+use crate::sign_in::kept::{SignIns, name};
 use crate::tool::McpTool;
 use crate::trust::{Source, Trust};
 
@@ -46,6 +48,8 @@ impl From<&Guests> for ConnectionLimits {
 pub enum ServerStatus {
     /// Project server has not been approved by the user yet.
     WaitingForYes,
+    /// The server lets nobody in who has not signed in.
+    NeedsSignIn,
     /// Connecting, waiting to retry, or listing tools.
     Starting,
     /// Connected and offering approved tools.
@@ -83,6 +87,8 @@ pub struct ServerState {
 struct ManagedServer {
     name: String,
     source: Source,
+    /// How the sign-in for its address is called.
+    sign_in: Option<String>,
     connection: Connection,
 }
 
@@ -90,6 +96,7 @@ struct ManagedServer {
 pub struct Servers {
     servers: Vec<ManagedServer>,
     trust: Trust,
+    sign_ins: SignIns,
     changed: watch::Receiver<u64>,
 }
 
@@ -100,23 +107,25 @@ impl Servers {
         let start = |entry: ServerEntry| ManagedServer {
             name: entry.name.clone(),
             source: entry.source,
+            sign_in: address(&entry, ground),
             connection: Connection::spawn(ground.spec(entry), tell.clone()),
         };
         Self {
             servers: list.into_iter().map(start).collect(),
             trust: ground.trust.clone(),
+            sign_ins: ground.sign_ins.clone(),
             changed,
         }
     }
 
-    /// Reads again what the user agreed to, and starts the servers that waited for it.
+    /// Reads again what the user agreed to and where they signed in, and starts the servers that is about.
     pub fn look_again(&self) {
-        if !self.trust.reload() {
-            return;
-        }
+        let (agreed, signed) = (self.trust.reload(), self.sign_ins.changed());
         for server in &self.servers {
             let status = server.connection.snapshot().status;
-            if matches!(status, ServerStatus::WaitingForYes | ServerStatus::Changed) {
+            let waited = matches!(status, ServerStatus::WaitingForYes | ServerStatus::Changed);
+            let other_key = server.sign_in.as_ref().is_some_and(|name| signed.contains(name));
+            if (agreed && waited) || other_key {
                 server.connection.expect();
             }
         }
@@ -163,4 +172,9 @@ impl Servers {
             })
             .collect()
     }
+}
+
+fn address(entry: &ServerEntry, ground: &Ground) -> Option<String> {
+    let url = expand_text(entry.config.url.as_deref()?, &ground.env).ok()?;
+    Some(name(&url))
 }

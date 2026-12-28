@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use ez_protocol::{Config, Effort, Look, ModelId, Motion, PermissionMode};
 
+use crate::mcp_sign_in::Browser;
 use crate::output::HELP_GENERAL;
 
 /// Top-level command chosen by the user on the command line.
@@ -83,6 +84,15 @@ pub enum McpAction {
     Allow(String),
     /// Take that yes back.
     Forget(String),
+    /// Sign in to one in the browser.
+    Login {
+        /// Its name.
+        name: String,
+        /// Who opens the browser.
+        browser: Browser,
+    },
+    /// Sign out of one.
+    Logout(String),
 }
 
 /// What to do about the background server.

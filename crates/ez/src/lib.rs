@@ -13,6 +13,7 @@ mod latest_session;
 mod link;
 mod local_time;
 mod mcp;
+mod mcp_sign_in;
 mod output;
 mod program;
 mod server;

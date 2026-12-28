@@ -4,6 +4,7 @@
 
 mod call_result;
 mod connection;
+mod expand;
 mod ground;
 mod handler;
 mod hooks;
@@ -11,6 +12,7 @@ mod launch;
 mod marks;
 mod project_file;
 mod servers;
+mod sign_in;
 mod tool;
 mod trust;
 
@@ -20,4 +22,6 @@ pub use launch::ConnectError;
 pub use marks::{ToolMark, TrustStatus};
 pub use project_file::{PROJECT_MCP_FILE, ProjectFile, ProjectFileError, SkippedServer, read_project_file};
 pub use servers::{ConnectionLimits, ServerState, ServerStatus, Servers};
+pub use sign_in::kept::SignIns;
+pub use sign_in::{Ended, SignIn, SignInError};
 pub use trust::{Source, Trust, TrustError};

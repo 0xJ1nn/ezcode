@@ -8,7 +8,8 @@ use ez_protocol::Effort;
 use super::parse::{command_text, model_value, once, set_flag, take_value};
 use super::prompt::PromptInput;
 use super::values::{parse_look, parse_mode, parse_motion};
-use super::{CliAction, CliArgs};
+use super::{CliAction, CliArgs, McpAction};
+use crate::mcp_sign_in::Browser;
 
 /// One long option as it was written.
 pub(super) struct Long<'a> {
@@ -66,6 +67,10 @@ pub(super) fn long(
         "no-agents-md" => set_flag(&mut args.no_agents_md, token, inline)?,
         "no-mouse" => set_flag(&mut args.no_mouse, token, inline)?,
         "no-session" => set_flag(&mut args.no_session, token, inline)?,
+        "no-browser" => match &mut args.action {
+            CliAction::Mcp(McpAction::Login { browser, .. }) if inline.is_none() => *browser = Browser::Print,
+            _ => return Err("`--no-browser` is only valid with mcp login, and takes no value".to_owned()),
+        },
         "dry-run" => set_flag(dry_run, token, inline)?,
         "days" => {
             once(args.usage_days.is_some(), token)?;
