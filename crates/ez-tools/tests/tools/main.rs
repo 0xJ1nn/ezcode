@@ -11,6 +11,7 @@ mod search;
 mod shell;
 mod support;
 mod web;
+mod web_search;
 mod write;
 
 #[test]
@@ -23,7 +24,7 @@ fn every_tool_schema_is_an_object() {
         ("edit", EditTool.input_schema()),
         ("search", SearchTool.input_schema()),
         ("git", GitTool.input_schema()),
-        ("web", WebTool::new().input_schema()),
+        ("web", WebTool::default().input_schema()),
         ("todo", TodoTool.input_schema()),
         ("shell", ez_tools::ShellTool.input_schema()),
     ];

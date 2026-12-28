@@ -91,6 +91,16 @@ async fn good_server_connects_and_runs_tool() -> Result<(), Box<dyn std::error::
     let folder = TempFolder::new("good")?;
     let servers = open_servers(&folder, vec![entry("good", "good", Source::User, GUEST)], fast_limits())?;
     servers.ready().await;
+    let shown = servers
+        .tools()
+        .run("good__work", json!({ "input": "picture" }), CancellationToken::new())
+        .await;
+    let Some(ToolResult::Pictures { text, images }) = shown else {
+        return Err(format!("no picture: {shown:?}").into());
+    };
+    assert_eq!(text, "Here it is.\n[image: image/png]");
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].data, "iVBORw0KGgo=");
     assert_good_works(&servers).await
 }
 

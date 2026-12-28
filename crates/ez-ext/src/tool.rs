@@ -5,17 +5,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::{Answer, Errand, Outcome, run_guest};
-use ez_protocol::ToolResult;
+use ez_protocol::{Image, ToolResult};
 use ez_tools::OutsideTool;
 use rmcp::model::{
-    CallToolRequest, CallToolRequestParams, CallToolResult, CancelledNotificationParam, ClientRequest, ContentBlock,
-    ProgressToken, RequestId, ResourceContents, ServerResult, Tool as RmcpTool,
+    CallToolRequest, CallToolRequestParams, CancelledNotificationParam, ClientRequest, ProgressToken, RequestId,
+    ServerResult, Tool as RmcpTool,
 };
 use rmcp::service::PeerRequestOptions;
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::call_result::{pictures, words};
 use crate::connection::LiveSession;
 use crate::handler::ProgressMap;
 
@@ -97,6 +98,7 @@ impl McpTool {
             is_error: Arc::new(AtomicBool::new(false)),
             transport_lost: Arc::new(AtomicBool::new(false)),
             active_id: Arc::new(Mutex::new(None)),
+            images: Arc::default(),
         };
         let live = Arc::clone(&self.live);
         let work_state = state.clone();
@@ -117,12 +119,13 @@ impl McpTool {
         let is_error = state.is_error.load(Ordering::Acquire);
         match outcome {
             Outcome::Ready(text) => {
-                if is_error {
-                    ToolResult::Error { message: text }
-                } else {
-                    ToolResult::Ok {
+                let images = std::mem::take(&mut *state.images.lock().unwrap_or_else(PoisonError::into_inner));
+                match (is_error, images.is_empty()) {
+                    (true, _) => ToolResult::Error { message: text },
+                    (false, true) => ToolResult::Ok {
                         output: Value::String(text),
-                    }
+                    },
+                    (false, false) => ToolResult::Pictures { text, images },
                 }
             }
             Outcome::Late { after } => {
@@ -169,6 +172,7 @@ struct CallState {
     is_error: Arc<AtomicBool>,
     transport_lost: Arc<AtomicBool>,
     active_id: Arc<Mutex<Option<RequestId>>>,
+    images: Arc<Mutex<Vec<Arc<Image>>>>,
 }
 
 struct ProgressGuard {
@@ -239,8 +243,11 @@ async fn call_server(
         ServerResult::CallToolResult(result) => {
             live.failures.store(0, Ordering::Release);
             state.is_error.store(result.is_error == Some(true), Ordering::Release);
-            let text = format_call_result(&result);
-            answer.write(text.as_bytes()).await.map_err(|error| error.to_string())
+            *state.images.lock().unwrap_or_else(PoisonError::into_inner) = pictures(&result);
+            answer
+                .write(words(&result).as_bytes())
+                .await
+                .map_err(|error| error.to_string())
         }
         ServerResult::EmptyResult(_) => {
             live.failures.store(0, Ordering::Release);
@@ -318,41 +325,6 @@ pub(crate) fn clean_description(text: &str) -> String {
     text.chars().filter(|ch| !ez_core::is_hidden(*ch)).collect()
 }
 
-fn format_call_result(result: &CallToolResult) -> String {
-    let mut parts = Vec::with_capacity(result.content.len());
-    for block in &result.content {
-        match block {
-            ContentBlock::Text(text) => parts.push(text.text.clone()),
-            ContentBlock::Image(image) => parts.push(format!("[image: {}]", image.mime_type)),
-            ContentBlock::Audio(audio) => parts.push(format!("[audio: {}]", audio.mime_type)),
-            ContentBlock::ResourceLink(link) => {
-                if link.name.is_empty() {
-                    parts.push(format!("[resource link: {}]", link.uri));
-                } else {
-                    parts.push(format!("[resource link: {} ({})]", link.name, link.uri));
-                }
-            }
-            ContentBlock::Resource(embedded) => match &embedded.resource {
-                ResourceContents::TextResourceContents { text, .. } => parts.push(text.clone()),
-                ResourceContents::BlobResourceContents { uri, mime_type, .. } => match mime_type {
-                    Some(mime) => parts.push(format!("[resource: {uri} ({mime})]")),
-                    None => parts.push(format!("[resource: {uri}]")),
-                },
-                _ => parts.push("[resource]".to_owned()),
-            },
-            _ => parts.push("[unsupported content]".to_owned()),
-        }
-    }
-    let joined = parts.join("\n");
-    if !joined.is_empty() {
-        return joined;
-    }
-    match &result.structured_content {
-        Some(value) => serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string()),
-        None => String::new(),
-    }
-}
-
 fn utf8_prefix(bytes: &[u8]) -> &str {
     match std::str::from_utf8(bytes) {
         Ok(text) => text,
@@ -362,28 +334,7 @@ fn utf8_prefix(bytes: &[u8]) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use rmcp::model::{CallToolResult, ContentBlock, Resource};
-    use serde_json::json;
-
-    use super::{clean_description, format_call_result, utf8_prefix};
-
-    #[test]
-    fn formats_content_blocks_and_structured_fallback() {
-        let result = CallToolResult::success(vec![
-            ContentBlock::text("first"),
-            ContentBlock::image("abc", "image/png"),
-            ContentBlock::audio("def", "audio/wav"),
-            ContentBlock::resource_link(Resource::new("file:///a.txt", "a.txt")),
-            ContentBlock::text("last"),
-        ]);
-        assert_eq!(
-            format_call_result(&result),
-            "first\n[image: image/png]\n[audio: audio/wav]\n[resource link: a.txt (file:///a.txt)]\nlast"
-        );
-        let mut structured = CallToolResult::default();
-        structured.structured_content = Some(json!({ "ok": true }));
-        assert!(format_call_result(&structured).contains("\"ok\": true"));
-    }
+    use super::{clean_description, utf8_prefix};
 
     #[test]
     fn strips_hidden_characters_and_keeps_valid_utf8_prefix() {

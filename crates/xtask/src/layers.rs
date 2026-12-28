@@ -25,6 +25,7 @@ const TABLE: &[(&str, u8, &[&str])] = &[
         "ez",
         4,
         &[
+            "ez-browser",
             "ez-client",
             "ez-core",
             "ez-models",

@@ -266,3 +266,17 @@ fn headless_effort_says_when_the_model_takes_another_level() -> Fallible {
     assert!(err.contains("scripted thinks at high"), "{err}");
     Ok(())
 }
+
+#[test]
+fn a_command_of_the_project_opens_by_its_name() -> Fallible {
+    let home = Home::new("headless-command")?;
+    let commands = home.work().join(".ez/commands");
+    std::fs::create_dir_all(&commands)?;
+    std::fs::write(commands.join("review.md"), "Look for $ARGUMENTS in the diff.\n")?;
+    let (printed, body) = answered(&home, &["-p", "/review slow loops"], "none")?;
+    assert!(printed.status.success(), "{}", String::from_utf8_lossy(&printed.stderr));
+    assert!(body.contains("Look for slow loops in the diff."), "{body}");
+    let (_, body) = answered(&home, &["-p", "/usr/bin is full"], "yes")?;
+    assert!(body.contains("/usr/bin is full"), "{body}");
+    Ok(())
+}

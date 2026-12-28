@@ -1,11 +1,13 @@
 //! The ezCODE command: its arguments, the full-screen terminal UI, print mode, and JSON mode.
 
 mod args;
+mod browser;
 mod clipboard;
 mod commands;
 mod errands;
 mod first_screen;
 mod headless;
+mod hooks;
 mod import;
 mod latest_session;
 mod link;
@@ -14,6 +16,7 @@ mod mcp;
 mod output;
 mod program;
 mod server;
+mod skills;
 mod update;
 mod usage_cmd;
 
@@ -23,7 +26,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Context;
-use ez_client::Place;
 use ez_core::Loaded;
 use ez_protocol::{Config, ModelEntry, ModelId, SessionAction, UiAction};
 use ez_tui::app::TuiEnd;
@@ -31,7 +33,7 @@ use ez_tui::store::HomeScene;
 use ez_tui::store::SetupRow;
 use ez_tui::{AppState, Screen, run_tui_with_bridge};
 
-use crate::args::{CliAction, CliArgs, ServerAction, apply_overrides, parse_args};
+use crate::args::{CliAction, CliArgs, apply_overrides, parse_args};
 use crate::commands::DoctorOutcome;
 use crate::first_screen::first_screen;
 use crate::import::Consent;
@@ -150,8 +152,20 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             mcp::mcp(&current_folder()?, &wanted, args.yes)?;
             Ok(Outcome::Done)
         }
+        CliAction::Hooks(wanted) => {
+            hooks::hooks(&current_folder()?, wanted, args.yes)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Browser(options) => {
+            browser::browser(options)?;
+            Ok(Outcome::Done)
+        }
+        CliAction::Skills(wanted) => {
+            skills::skills(&current_folder()?, wanted, args.yes)?;
+            Ok(Outcome::Done)
+        }
         CliAction::Server(wanted) => {
-            run_server(wanted)?;
+            server::server(wanted)?;
             Ok(Outcome::Done)
         }
         CliAction::Print(prompt) => run_headless(args, prompt, headless::Output::Text),
@@ -233,18 +247,6 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
         args: &args,
     })?;
     Ok(Outcome::Done)
-}
-
-fn run_server(wanted: ServerAction) -> anyhow::Result<()> {
-    let Some(dir) = Place::folder() else {
-        anyhow::bail!("there is no home folder to keep the server's files in");
-    };
-    let place = Place::open(&dir)?;
-    match wanted {
-        ServerAction::Status => server::status(&place),
-        ServerAction::Stop => server::stop(&place),
-        ServerAction::Run => Ok(ez_server::run(&place)?),
-    }
 }
 
 /// Tells the user what a project asked for and did not get.

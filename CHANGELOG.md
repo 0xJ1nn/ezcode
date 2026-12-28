@@ -9,6 +9,14 @@ version and date, and its text becomes the GitHub release notes.
 - Connect MCP servers. Name one under `mcp` in your config, or use the `.mcp.json` a project brings. `ez mcp` lists them with what each is doing. (#376)
 - The server of a project starts only after `ez mcp allow <name>`, which shows how it is reached and what tools it has. When the server or one of its tools changes, `ez` asks again before it is used. (#376)
 - A server that fails, hangs or sends too much stops alone: the turn goes on without it, and one line says why. The limits are under `guests` in your config, and `null` switches one off. (#376)
+- Run commands of your own at fixed moments: when a session starts, before and after a tool, and before a turn ends. Name them under `hooks` in your config, in the shape other coding tools use. A hook can refuse a call, have you asked first, tell the model something, or keep a turn going until the tests pass. It cannot allow what your permissions do not. (#384)
+- The hooks of a project run only after `ez hooks allow`, which shows what they run. `ez` asks again when they change. (#384)
+- Choose who answers web searches with `web_search` in your config: Exa as before, Parallel, or your own SearXNG server. The answer names the service. (#386)
+- A Markdown file in `.ez/commands` of a project, or in `commands` beside your config, is a command of your own: `review.md` is `/review`. (#387)
+- `ez -p "/name"` opens the skill or command of that name, as the prompt of the app does. (#387)
+- `ez skills add owner/repo` installs skills from a git repository, after showing their files and the commit. `ez skills update` shows the difference and asks, `ez skills remove` deletes one, and `ez skills` lists all. (#389)
+- `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. macOS and Linux. (#393)
+- The model sees the pictures an MCP server answers with, when it can read images. (#394)
 - A desktop app, `ezcode-desktop`: a native window onto your sessions, the same ones as in the terminal. Start a session in a project, follow its steps, answer its questions, and choose the mode, the model and the effort. (#378)
 
 ## 0.1.0

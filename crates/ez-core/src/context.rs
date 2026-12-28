@@ -49,6 +49,7 @@ fn size(message: &Message) -> usize {
         }
         Message::Tool { result, .. } => match result {
             ToolResult::Ok { output } => output.to_string().len(),
+            ToolResult::Pictures { text, images } => text.len() + images.len() * IMAGE_TOKENS * 4,
             ToolResult::Error { message } => message.len(),
         },
     }
