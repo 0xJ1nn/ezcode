@@ -35,7 +35,7 @@
 <tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
 <p>A project's <code>.ez/config.jsonc</code> is found from the folder where you start ez up to the top of the repository, marked by <code>.git</code> as a folder or a file. The nearest file wins. Outside a repository, only the folder you start in is checked. Both files are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments and any <code>$schema</code> line.</p>
-<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. ez says so when it ignores something.</p>
+<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>web_search</code>, <code>mcp</code>, <code>guests</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. Its MCP servers stand in <code>.mcp.json</code>, and its hooks run after <code>ez hooks allow</code>. ez says so when it ignores something.</p>
 
 <h2 id="example">An example</h2>
 <pre><code>{
@@ -78,6 +78,8 @@
 <tr><td><code>guests.time</code></td><td>Seconds a tool of one may stay silent, or <code>null</code></td><td><code>60</code></td></tr>
 <tr><td><code>guests.tries</code></td><td>How often a server that failed is started again, or <code>null</code></td><td><code>5</code></td></tr>
 <tr><td><code>guests.size</code></td><td>Bytes of an answer the model gets. The rest goes into a file. <code>null</code> gives it everything</td><td><code>262144</code></td></tr>
+<tr><td><code>hooks</code></td><td><a href="/docs/tools#hooks">Commands that run</a> at <code>SessionStart</code>, <code>PreToolUse</code>, <code>PostToolUse</code> or <code>Stop</code></td><td>Empty</td></tr>
+<tr><td><code>web_search</code></td><td><code>exa</code>, <code>parallel</code>, or <code>{ "searxng": "&lt;address&gt;" }</code>. See <a href="/docs/tools#web">Web search</a></td><td><code>exa</code></td></tr>
 <tr><td><code>while_working</code></td><td><code>queue</code>, <code>steer</code></td><td><code>queue</code></td></tr>
 <tr><td><code>look</code></td><td><code>void</code> dark, <code>paper</code> light, <code>mono</code>, <code>term16</code></td><td><code>void</code></td></tr>
 <tr><td><code>motion</code></td><td><code>full</code>, <code>calm</code>, <code>off</code></td><td><code>full</code></td></tr>
