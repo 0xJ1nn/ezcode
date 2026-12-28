@@ -10,6 +10,9 @@ use crate::times::running;
 use crate::window::Window;
 use crate::{commit, conversation, dots, home, icons, prompt, sidebar};
 
+/// From the edge of the window to the last button of the bar.
+const EDGE: f32 = 20.0;
+
 /// The whole sheet.
 pub fn sheet(window: &Window, cx: &mut Cx<Window>, look: &Look) -> El {
     let clear = keeps_clear(cx);
@@ -102,7 +105,13 @@ fn bar(window: &Window, cx: &Cx<Window>, look: &Look) -> El {
         Some(commit) => right.child(commit),
         None => right,
     };
-    bar.child(right.child(panel))
+    let right = right.child(panel);
+    // Windows and some Linux desktops lay their window buttons over this corner. With the side panel open they lie on it.
+    let taken = cx.chrome_insets().trailing;
+    if window.shows_panel() || taken <= EDGE {
+        return bar.child(right);
+    }
+    bar.child(right.child(el().w(taken - EDGE)))
 }
 
 /// Says which session this is, and that it is alive.

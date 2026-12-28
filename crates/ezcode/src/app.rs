@@ -26,7 +26,9 @@ pub fn from(first: fn() -> Window, scenes: &'static [Scene], more: impl FnOnce(&
     spec.poll = Some(Window::step);
     spec.on_key = Some(Window::key);
     more(&mut spec);
-    let app = App::new(spec).titlebar(Titlebar::new(64.0).traffic_lights(24.0, 26.0));
+    // Elsewhere the window buttons are as tall as the titlebar, and must not reach the cards of the side panel.
+    let tall = if cfg!(target_os = "macos") { 64.0 } else { 48.0 };
+    let app = App::new(spec).titlebar(Titlebar::new(tall).traffic_lights(24.0, 26.0));
     // The type of the design is drawn without the weight macOS adds to it.
     if cfg!(target_os = "macos") {
         app.font_smoothing(FontSmoothing::Off)
