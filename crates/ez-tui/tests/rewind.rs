@@ -4,7 +4,8 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ez_protocol::{Event, ModelId};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, FileEffect, RewindPoint, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, FileEffect, RewindPoint, Screen, SessionAction, TodoStatus, TranscriptItem, UiAction};
+use serde_json::json;
 
 mod frame;
 mod shots;
@@ -86,6 +87,39 @@ fn going_back_takes_the_transcript_with_it() {
         Some(TranscriptItem::Notice { text, .. })
             if text == "rewound to turn 1 · 1 file restored · kept b.rs, changed outside ez"
     ));
+}
+
+#[test]
+fn the_todo_list_goes_back_with_the_turns() {
+    let mut state = session();
+    let mut plan = |message_id: &str, call_id: &str, status: &str| {
+        state.apply_event(Event::MessageUser {
+            session_id: "s-1".to_owned(),
+            message_id: message_id.to_owned(),
+            text: "go on".to_owned(),
+            images: Vec::new(),
+        });
+        state.apply_event(Event::ToolCall {
+            session_id: "s-1".to_owned(),
+            call_id: call_id.to_owned(),
+            name: "todo".to_owned(),
+            input: json!({"items": [{"text": "add a test", "status": status}]}),
+        });
+    };
+    plan("m-10", "c-1", "pending");
+    plan("m-11", "c-2", "done");
+    let mut go_back = |turn: u64, message_id: &str| {
+        state.apply_event(Event::SessionRewound {
+            session_id: "s-1".to_owned(),
+            turn,
+            message_id: message_id.to_owned(),
+            restored: Vec::new(),
+            kept: Vec::new(),
+        });
+        state.view.todo.iter().map(|step| step.status).collect::<Vec<_>>()
+    };
+    assert_eq!(go_back(4, "m-11"), [TodoStatus::Pending]);
+    assert_eq!(go_back(3, "m-10"), []);
 }
 
 #[test]

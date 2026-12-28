@@ -153,6 +153,7 @@ impl SessionView {
                 if name == "todo"
                     && let Some(todo) = read_todo(&input)
                 {
+                    self.todo_lists.push((call_id.clone(), todo.clone()));
                     self.todo = todo;
                 }
                 self.transcript.push(TranscriptItem::Tool {
