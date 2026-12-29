@@ -44,6 +44,8 @@ pub struct Window {
     pub file: Option<String>,
     /// The cards in the panel.
     pub board: Board,
+    /// What you wrote on the card for it.
+    pub note: TextEdit,
     /// How many tokens the model of the session can hold, when that is known.
     pub room: Option<u64>,
     /// Your name.
@@ -112,6 +114,7 @@ impl Window {
             view: View::Widgets,
             file: None,
             board: Board::default(),
+            note: TextEdit::default(),
             room: None,
             name: String::new(),
             sessions: Vec::new(),
@@ -381,17 +384,5 @@ impl Window {
         }
         tx.wake_at(self.now + every);
         due
-    }
-
-    /// How much light the effort gives, from nothing to one.
-    fn lift(&self) -> f32 {
-        let count = self.choices.levels.len();
-        if count < 2 {
-            0.4
-        } else if self.choices.at_the_top() {
-            1.0
-        } else {
-            0.12 + 0.6 * self.choices.place() as f32 / (count - 1) as f32
-        }
     }
 }

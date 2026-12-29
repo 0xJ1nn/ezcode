@@ -7,6 +7,7 @@ use crate::conversation::SPRING;
 use crate::files::files;
 use crate::look::{Look, SMALL_MEDIUM, lies};
 use crate::menu::{Menu, item, line, list, signed};
+use crate::over::Over;
 use crate::parts::{ICON, body, icon_button, later, segment, segments};
 use crate::review::review;
 use crate::window::Window;
@@ -116,11 +117,12 @@ fn bar(window: &Window, look: &Look) -> El {
         .child(tab(View::Files, window.view == View::Files, look))
         .children(soon(&icons::TERM, "Terminal"));
     let all = row().h(40.0).px(4.0).gap(8.0).center_y();
-    if !window.whole || window.view != View::Widgets {
+    if window.view != View::Widgets {
         return all.child(tabs);
     }
     let add = icon_button("add-widget", &icons::PLUS, "Add a widget", look.mut_, look);
-    all.child(tabs).child(add.on_press(later))
+    all.child(tabs)
+        .child(add.on_press(|window: &mut Window| window.over = Some(Over::Widgets)))
 }
 
 fn tab(view: View, chosen: bool, look: &Look) -> El {
@@ -174,6 +176,7 @@ const fn sign(widget: Widget) -> &'static Icon {
         Widget::Changes => &icons::DIFF,
         Widget::ToDo => &icons::LIST,
         Widget::Context => &icons::QUEUE,
+        Widget::Note => &icons::NOTE,
     }
 }
 
@@ -184,10 +187,12 @@ pub const fn opener(widget: Widget) -> &'static str {
         Widget::Changes => "more-changes",
         Widget::ToDo => "more-to-do",
         Widget::Context => "more-context",
+        Widget::Note => "more-note",
     }
 }
 
-fn card(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
+/// A card with its name and what stands inside, without anything to do.
+pub fn face(widget: Widget, aside: Option<El>, inside: El, window: &Window, look: &Look) -> El {
     let name = text(widget.name()).font(SMALL_MEDIUM).color(look.mut_);
     let top = row()
         .w_full()
@@ -196,12 +201,31 @@ fn card(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
         .center_y()
         .child(icon(sign(widget), ICON).color(look.mut_))
         .child(name.role("heading").truncate().grow(1.0));
+    let words = col()
+        .w_full()
+        .grow(1.0)
+        .px(16.0)
+        .pb(16.0)
+        .child(top.children(aside))
+        .child(inside);
+    let all = col()
+        .role("region")
+        .label(widget.name())
+        .radius(look.corner(12.0))
+        .fill(look.bg)
+        .box_shadow(lies())
+        .box_shadow(look.ring());
+    if widget == Widget::Now && window.works() {
+        pictures::lit(all, [WIDE, NOW], look).child(words)
+    } else {
+        all.child(words)
+    }
+}
+
+fn card(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
     let open = window.menu == Some(Menu::Card(widget));
     let aside = cards::aside(widget, window, look).filter(|_| size != Size::Half);
-    let top = match aside {
-        Some(aside) => top.child(aside.group_opacity(if open { 0.0 } else { 1.0 }, 0.0)),
-        None => top,
-    };
+    let aside = aside.map(|aside| aside.group_opacity(if open { 0.0 } else { 1.0 }, 0.0));
     let more = icon_button(opener(widget), &icons::DOTS, "", look.mut_, look)
         .label(format!("{} options", widget.name()))
         .size(24.0, 24.0)
@@ -212,23 +236,11 @@ fn card(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
         .group_opacity(if open { 1.0 } else { 0.0 }, 1.0)
         .pin(None, Some(8.0), Some(8.0), None)
         .on_press(move |window: &mut Window| window.open_menu(Menu::Card(widget)));
-    let all = col()
-        .key(format!("card-{}", widget.name()))
-        .role("region")
-        .label(widget.name())
-        .hover_group()
-        .radius(look.corner(12.0))
-        .fill(look.bg)
-        .box_shadow(lies())
-        .box_shadow(look.ring());
-    let all = if widget == Widget::Now && window.works() {
-        pictures::lit(all, [WIDE, NOW], look)
-    } else {
-        all
-    };
     let inside = cards::inside(widget, size, window, look);
-    let words = col().w_full().grow(1.0).px(16.0).pb(16.0).child(top).child(inside);
-    let all = all.child(words).child(more);
+    let all = face(widget, aside, inside, window, look)
+        .key(format!("card-{}", widget.name()))
+        .hover_group()
+        .child(more);
     let glides = Curve::tween(GLIDE, SPRING);
     match size {
         Size::Half => all.w((WIDE - GAP) / 2.0).h(HALF),
@@ -268,9 +280,7 @@ pub fn menu(widget: Widget, window: &Window, look: &Look) -> El {
     let all = all
         .child(signed(&icons::UP, up, look))
         .child(signed(&icons::DOWN_ARROW, down, look));
-    if !window.whole {
-        return all;
-    }
-    let remove = item("card-remove".to_owned(), "Remove", None, None, look).on_press(later);
+    let remove = item("card-remove".to_owned(), "Remove", None, None, look)
+        .on_press(move |window: &mut Window, tx: &mut Tx| window.arrange(|board| board.remove(widget), tx));
     all.child(line(look)).child(signed(&icons::CLOSE, remove, look))
 }
