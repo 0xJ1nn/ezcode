@@ -1,8 +1,8 @@
 //! Parts of a conversation that the main sample does not show.
 
-use ez_protocol::Event;
+use ez_protocol::{ErrorCause, Event};
 use ezcode::Tale;
-use ezcode::session::{Kind, Outcome, Part, Sign, Step};
+use ezcode::session::{Kind, Outcome, Part, Sign, Step, Trouble};
 
 /// An answer with code and a table, read from its Markdown as a session sends it.
 pub fn answers() -> Vec<Part> {
@@ -100,5 +100,29 @@ pub fn notes() -> Vec<Part> {
             steps,
             open: true,
         },
+    ]
+}
+
+/// A provider that did not answer, and one that refused the key.
+pub fn errors() -> Vec<Part> {
+    let trouble = |provider: &str, cause, words: &str| {
+        Part::Trouble(Trouble {
+            words: words.to_owned(),
+            cause,
+            provider: Some(provider.to_owned()),
+            again: cause == ErrorCause::NoAnswer,
+        })
+    };
+    vec![
+        trouble(
+            "OpenRouter",
+            ErrorCause::NoAnswer,
+            "It was busy three times in a row (503). Your message and the changes so far are kept.",
+        ),
+        trouble(
+            "Anthropic",
+            ErrorCause::Key,
+            "It answered 401. The key may have been deleted or replaced.",
+        ),
     ]
 }

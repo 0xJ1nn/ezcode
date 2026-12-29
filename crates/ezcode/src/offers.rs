@@ -38,6 +38,15 @@ pub fn provider_name(list: &ModelList, id: &str) -> String {
         .map_or_else(|| id.to_owned(), |entry| entry.name.clone())
 }
 
+/// Two letters that stand for a provider.
+pub fn initials(name: &str) -> String {
+    match name {
+        "OpenAI" => "AI".to_owned(),
+        "OpenRouter" => "OR".to_owned(),
+        _ => name.chars().take(2).collect(),
+    }
+}
+
 /// The name of a model.
 pub fn model_name(list: &ModelList, model: &ModelId) -> String {
     let label = list.get(model).map(|entry| entry.label.trim());

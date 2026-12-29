@@ -59,6 +59,13 @@ pub fn accent_button(key: &'static str, word: &str, look: &Look) -> El {
         .hover_fill(blend(look.ink, look.acc, 0.88))
 }
 
+/// The button most people want, where the accent would say the wrong thing.
+pub fn ink_button(key: &'static str, word: &str, look: &Look) -> El {
+    worded(key, word, look.bg, look)
+        .fill(look.ink)
+        .hover_fill(blend(look.bg, look.ink, 0.88))
+}
+
 /// A button that stays in the background.
 pub fn quiet_button(key: &'static str, word: &str, look: &Look) -> El {
     worded(key, word, look.mut_, look).hover_fill(look.fill)

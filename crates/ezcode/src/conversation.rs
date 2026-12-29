@@ -10,6 +10,7 @@ use crate::look::{BODY, Look, SMALL, TITLE};
 use crate::parts::{accent_button, body, quiet_button, raised_button};
 use crate::session::{Ask, Part, Sign};
 use crate::steps::{changed, steps};
+use crate::trouble::trouble;
 use crate::window::Window;
 
 /// The width of the column.
@@ -76,7 +77,7 @@ fn part(at: usize, part: &Part, window: &Window, look: &Look) -> El {
         Part::Steps { .. } => steps(at, part, window, look),
         Part::Files(files) => changed(files, window, look),
         Part::Note(sign, words) => note(*sign, words, look),
-        Part::Trouble { words, again } => trouble(words, *again, look),
+        Part::Trouble(what) => trouble(what, window, look),
     }
 }
 
@@ -98,16 +99,6 @@ const fn picture(sign: Sign) -> &'static Icon {
         Sign::Summary => &icons::NOTE,
         Sign::Stop => &icons::CLOSE,
     }
-}
-
-/// What went wrong, and a way on when there is one.
-fn trouble(words: &str, again: bool, look: &Look) -> El {
-    let said = body(words.to_owned(), look.del).wrap().selectable(true);
-    let all = col().role("alert").w_full().gap(8.0).items_start().child(said);
-    if !again {
-        return all;
-    }
-    all.child(raised_button("again", "Try again", look).on_press(|window: &mut Window| window.try_again()))
 }
 
 /// A question the session waits on.

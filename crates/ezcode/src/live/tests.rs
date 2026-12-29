@@ -240,7 +240,7 @@ fn a_missing_key_can_be_tried_again() {
     }]);
     assert!(matches!(
         test.window.state.tale.talk.last(),
-        Some(Part::Trouble { again: true, .. })
+        Some(Part::Trouble(what)) if what.again
     ));
     test.asked();
     test.window.state.try_again();
