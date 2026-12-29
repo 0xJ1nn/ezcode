@@ -1,0 +1,63 @@
+# ezCODE
+
+> An open-source (MIT) AI coding CLI written in Rust with a full terminal app: a task in every tab, diff review, rewind and steering. Runs on macOS, Linux and Windows with your own API key or local models (Ollama, LM Studio). No account and no telemetry.
+
+Current release: v0.1.0 (published 29 December 2026).
+
+## Install
+
+- npm (Node.js 18+): `npm install -g ezcode-cli`
+- macOS and Linux: `curl -fsSL https://get-ezcode.pages.dev/install.sh | sh`
+- Windows (PowerShell): `irm https://get-ezcode.pages.dev/install.ps1 | iex`
+- From source: `git clone https://github.com/0xJ1nn/ezcode.git && cd ezcode && cargo install --locked --path crates/ez`
+
+Then run `ez` in a project directory.
+
+## Key capabilities in v0.1.0
+
+- Multiple sessions side by side in tabs, each with its own queue and status.
+- File-by-file diff review with `/diff`.
+- Rewind conversation and project files together, including shell command changes.
+- Queue, steer or interrupt a running task; quit and let work finish in a local background server.
+- Four permission modes (Ask, Build, Auto, Bypass) with user deny rules winning in all four. Command sandbox on macOS in Build and Auto; Linux and Windows ask before each command in Build.
+- Bring your own API key (Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock and other catalog providers) or local models (Ollama, LM Studio, OpenAI-compatible servers). Claude and ChatGPT subscriptions are not supported.
+- Reads `AGENTS.md`, `CLAUDE.md` and instruction files/skills from Gemini CLI, Codex, opencode, Cursor and GitHub Copilot.
+- Scriptable headless modes: `ez -p "<prompt>"` and `ez --json "<prompt>"`.
+
+## Measured performance (27 December 2026, Apple M3, 8 GB, macOS 27.4)
+
+- Launch to first typed letter (median of 25): 21 ms (background server included), vs 92 to 242 ms for five other coding CLIs measured in the same run.
+- Idle memory footprint (background server included): 35 MB, vs 55 to 407 MB.
+- Binary size on disk: 11 MB (macOS ARM and Linux ARM), 13 MB (macOS Intel), 14 MB (Linux x86_64).
+- Raw results: https://github.com/0xJ1nn/ezcode/blob/main/crates/ez-bench/results/2026-12-27.json
+
+## Planned (not yet released)
+
+- v0.2: MCP client, hooks, Plan mode, code checks after edits, browser use, Linux sandbox.
+- v0.3: Native Rust desktop app and Agentic Crew sharing live sessions with the terminal.
+- v0.4: Optional plain-Markdown memory.
+- v0.5: Themes, plugins and editor support.
+
+## Documentation
+
+- [Website](https://get-ezcode.pages.dev/): overview, recordings, benchmark details and FAQ
+- [Start](https://get-ezcode.pages.dev/docs/): installation and first run
+- [Sessions](https://get-ezcode.pages.dev/docs/sessions): tabs, background server, steering and rewind
+- [Modes and approvals](https://get-ezcode.pages.dev/docs/modes): Ask, Build, Auto, Bypass and sandbox rules
+- [Models](https://get-ezcode.pages.dev/docs/models): providers, API keys and local servers
+- [Tools](https://get-ezcode.pages.dev/docs/tools): read, write, edit, search, git, web, todo and shell
+- [Commands](https://get-ezcode.pages.dev/docs/commands): slash commands and CLI flags
+- [Keys](https://get-ezcode.pages.dev/docs/keys): keyboard shortcuts
+- [Configuration](https://get-ezcode.pages.dev/docs/config): `config.jsonc` keys and defaults
+- [Scripting](https://get-ezcode.pages.dev/docs/scripting): `ez -p` and `ez --json`
+- [Privacy](https://get-ezcode.pages.dev/docs/privacy): every address contacted and local storage paths
+- [Troubleshooting](https://get-ezcode.pages.dev/docs/troubleshooting): keys, providers, colours and sessions
+
+## Source and links
+
+- [GitHub repository](https://github.com/0xJ1nn/ezcode)
+- [Releases](https://github.com/0xJ1nn/ezcode/releases)
+- [Roadmap](https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md)
+- [Architecture](https://github.com/0xJ1nn/ezcode/blob/main/docs/architecture.md)
+- [Changelog](https://github.com/0xJ1nn/ezcode/blob/main/CHANGELOG.md)
+- [MIT License](https://github.com/0xJ1nn/ezcode/blob/main/LICENSE)

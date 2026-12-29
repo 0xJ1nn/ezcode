@@ -1,13 +1,31 @@
 # ezCODE
 
-The fast, lightweight coding CLI that's packed with features: a task in every tab, diff review, rewind and steering. One native Rust program, open source.
+The fast, lightweight coding CLI that's packed with features: a task in every tab, diff review, rewind and steering. One native Rust program, MIT licensed.
 
 ```sh
 npm install -g ezcode-cli
 ```
 
-Then open a project and run `ez`. It works with your own API key or a local model, without an account and without telemetry.
+Then open a project and run `ez`. It works with your own API key (Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock and more) or local models (Ollama, LM Studio), without an account and without telemetry.
 
-npm installs the program for your system: macOS and Linux on ARM or Intel and AMD, and Windows on Intel or AMD. To update it, run the same command again.
+## What it does
 
-[Website](https://get-ezcode.pages.dev) · [Docs](https://get-ezcode.pages.dev/docs/) · [Source and issues](https://github.com/0xJ1nn/ezcode)
+- **A task in every tab.** Run several sessions side by side, each with its own queue and status.
+- **Review every change.** `/diff` goes through changes file by file.
+- **Rewind files and chat together,** including what shell commands changed.
+- **Steer a running task,** or quit and let it finish in the background.
+- **Permission modes.** Ask, Build, Auto and Bypass, with deny rules enforced in all four. Command sandbox on macOS.
+- **Works with scripts.** `ez -p "<prompt>"` prints one reply; `ez --json "<prompt>"` streams JSON events.
+
+## Install
+
+npm installs the native program for macOS and Linux (ARM, Intel/AMD) and Windows (Intel/AMD). To update it, run `npm install -g ezcode-cli` again.
+
+To run without Node.js (and save about 50 ms on each start):
+
+- macOS and Linux: `curl -fsSL https://get-ezcode.pages.dev/install.sh | sh`
+- Windows (PowerShell): `irm https://get-ezcode.pages.dev/install.ps1 | iex`
+
+## Links
+
+[Website](https://get-ezcode.pages.dev) · [Docs](https://get-ezcode.pages.dev/docs/) · [Source and issues](https://github.com/0xJ1nn/ezcode) · [Roadmap](https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md)
