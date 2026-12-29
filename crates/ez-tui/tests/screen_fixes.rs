@@ -2,7 +2,8 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_protocol::{
-    ChangedFile, Event, FileDiff, FileKind, Look, MemberState, ModelEntry, ModelId, PermissionMode, TokenUsage,
+    ChangedFile, ErrorCause, Event, FileDiff, FileKind, Look, MemberState, ModelEntry, ModelId, PermissionMode,
+    TokenUsage,
 };
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_mouse};
@@ -272,6 +273,7 @@ fn a_failed_turn_shows_a_cross_and_keeps_its_time_and_tokens() {
         message: "boom".to_owned(),
         retryable: false,
         retry_after_ms: None,
+        cause: ErrorCause::Other,
     });
     let screen = frame::rows(&mut state, 120, 40).join("\n");
     let row = screen.lines().find(|line| line.contains("2.0s")).unwrap_or_default();

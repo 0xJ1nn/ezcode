@@ -150,6 +150,41 @@ async fn progress_holds_result_until_end() -> TestResult {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_early_answer_waits_until_the_server_is_ready() -> TestResult {
+    let dir = make_temp_dir("ready")?;
+    let file = dir.join("r.rs");
+    std::fs::write(&file, "fn r() {}")?;
+    let (checks, mut conns, _told) = build_harness(&dir, LanguageServer::default(), Guests::default())?;
+    let f = file.clone();
+
+    let server_task = tokio::spawn(async move {
+        let mut conn = conns.recv().await.ok_or("no conn")?;
+        let init = conn.handshake(json!({})).await?;
+        let asked = &init["params"]["capabilities"]["experimental"]["serverStatusNotification"];
+        assert_eq!(asked, &json!(true));
+        let status = |is_ready: bool| {
+            json!({ "jsonrpc": "2.0", "method": "experimental/serverStatus",
+                "params": { "health": "ok", "quiescent": is_ready } })
+        };
+        let _ = conn.next_method("textDocument/didSave").await?;
+        conn.write_msg(&status(false)).await?;
+        conn.write_msg(&publish_msg(&f, Some(1), Vec::new())).await?;
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        conn.write_msg(&status(true)).await?;
+        conn.write_msg(&publish_msg(&f, Some(1), vec![diag(0, 0, Some(1), "found when ready")]))
+            .await?;
+        Ok::<FakeConn, Box<dyn std::error::Error + Send + Sync>>(conn)
+    });
+
+    let errors = checks.check(std::slice::from_ref(&file)).await;
+    assert_eq!(errors.len(), 1);
+    assert_eq!(errors[0].message, "found when ready");
+    let _conn = server_task.await??;
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn wait_timeout_is_told_once_per_server() -> TestResult {
     let dir = make_temp_dir("timeout")?;
     let file = dir.join("t.rs");

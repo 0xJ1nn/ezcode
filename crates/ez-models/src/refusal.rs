@@ -2,9 +2,12 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use ez_protocol::ErrorCause;
 use reqwest::Response;
 use serde_json::Value;
 use tokio::time::timeout;
+
+use crate::http_date::parse_http_date;
 
 /// Enough for any reason; the rest of a long page is not one.
 const MOST_BYTES: usize = 64 * 1024;
@@ -21,6 +24,8 @@ pub(crate) struct Refusal {
     pub message: String,
     /// Whether the same request may work in a moment.
     pub retryable: bool,
+    /// What stands in the way.
+    pub cause: ErrorCause,
     /// How long the provider asked to wait before another try, when it said.
     pub retry_after: Option<Duration>,
 }
@@ -73,13 +78,17 @@ fn explain(provider: &str, key: &str, status: u16, body: &str, retry_after: Opti
         || words
             .split(|ch: char| !ch.is_ascii_alphanumeric())
             .any(|word| word == "plan");
-    let plan_or_quota = status == 402 || (permanent && matches!(status, 403 | 429));
-    let mut message = if status == 401 {
-        format!("the {provider} key was refused (HTTP 401); check the key")
-    } else if plan_or_quota {
+    let cause = match status {
+        402 => ErrorCause::Plan,
+        403 | 429 if permanent => ErrorCause::Plan,
+        401 | 403 => ErrorCause::Key,
+        408 | 429 | 500..=599 if !permanent => ErrorCause::NoAnswer,
+        _ => ErrorCause::Other,
+    };
+    let mut message = if cause == ErrorCause::Key {
+        format!("the {provider} key was refused (HTTP {status}); check the key")
+    } else if cause == ErrorCause::Plan {
         format!("{provider} reached a plan or quota limit (HTTP {status})")
-    } else if status == 403 {
-        format!("the {provider} key was refused (HTTP 403); check the key")
     } else if status == 429 {
         format!("{provider} is rate limiting requests (HTTP 429)")
     } else {
@@ -91,10 +100,11 @@ fn explain(provider: &str, key: &str, status: u16, body: &str, retry_after: Opti
         message.push_str(": ");
         message.push_str(&reason);
     }
-    let retryable = matches!(status, 408 | 429 | 500..=599) && !permanent;
+    let retryable = cause == ErrorCause::NoAnswer;
     Refusal {
         message,
         retryable,
+        cause,
         retry_after: retryable.then_some(retry_after).flatten(),
     }
 }
@@ -118,60 +128,6 @@ fn retry_after_at(value: &str, now: SystemTime) -> Option<Duration> {
     let now = i64::try_from(now.duration_since(UNIX_EPOCH).ok()?.as_secs()).unwrap_or(i64::MAX);
     let wait = u64::try_from(at.saturating_sub(now).max(0)).unwrap_or(0);
     Some(Duration::from_secs(wait).min(MOST_RETRY_AFTER))
-}
-
-/// Reads an IMF-fixdate such as `Sun, 06 Nov 1994 08:49:37 GMT` as seconds since 1970.
-fn parse_http_date(value: &str) -> Option<i64> {
-    let mut parts = value.split_whitespace();
-    if !parts.next()?.ends_with(',') {
-        return None;
-    }
-    let day: u32 = parts.next()?.parse().ok()?;
-    let month = match parts.next()? {
-        "Jan" => 1,
-        "Feb" => 2,
-        "Mar" => 3,
-        "Apr" => 4,
-        "May" => 5,
-        "Jun" => 6,
-        "Jul" => 7,
-        "Aug" => 8,
-        "Sep" => 9,
-        "Oct" => 10,
-        "Nov" => 11,
-        "Dec" => 12,
-        _ => return None,
-    };
-    let year: i64 = parts.next()?.parse().ok()?;
-    let mut clock = parts.next()?.split(':');
-    let hour: u32 = clock.next()?.parse().ok()?;
-    let minute: u32 = clock.next()?.parse().ok()?;
-    let second: u32 = clock.next()?.parse().ok()?;
-    if clock.next().is_some() || parts.next()? != "GMT" || parts.next().is_some() {
-        return None;
-    }
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let days_in_month = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        _ => 28,
-    };
-    if hour > 23 || minute > 59 || second > 60 || !(1..=days_in_month).contains(&day) {
-        return None;
-    }
-    let adjusted_year = if month <= 2 { year - 1 } else { year };
-    let era = if adjusted_year >= 0 {
-        adjusted_year
-    } else {
-        adjusted_year - 399
-    } / 400;
-    let year_of_era = adjusted_year - era * 400;
-    let adjusted_month = i64::from(month);
-    let day_of_year = (153 * (adjusted_month + if adjusted_month > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    let days = era * 146_097 + day_of_era - 719_468;
-    Some(days * 86_400 + i64::from(hour) * 3_600 + i64::from(minute) * 60 + i64::from(second))
 }
 
 /// Removes the key and the shortened forms some providers quote back (for example `sk-ab...12`).
@@ -223,7 +179,7 @@ fn reason(body: &str) -> Option<String> {
 mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::{MOST_RETRY_AFTER, Refusal, explain, parse_http_date, retry_after_at};
+    use super::{MOST_RETRY_AFTER, Refusal, explain, retry_after_at};
 
     fn said(status: u16, body: &str) -> Refusal {
         explain("openai", "sk-secret", status, body, None)
@@ -357,7 +313,6 @@ mod tests {
         assert_eq!(retry_after_at(" 7 ", UNIX_EPOCH), Some(Duration::from_secs(7)));
         assert_eq!(retry_after_at("0", UNIX_EPOCH), Some(Duration::ZERO));
         assert_eq!(retry_after_at("999999", UNIX_EPOCH), Some(MOST_RETRY_AFTER));
-        assert_eq!(parse_http_date("Sun, 06 Nov 1994 08:49:37 GMT"), Some(784_111_777));
         let before = UNIX_EPOCH + Duration::from_secs(784_111_777 - 5);
         assert_eq!(
             retry_after_at("Sun, 06 Nov 1994 08:49:37 GMT", before),

@@ -288,7 +288,10 @@ pub(super) fn handle_enter(state: &mut AppState, how: Send) {
         return;
     }
     if state.screen == Screen::Session && answers::answer(state, &trimmed) {
-        state.clear_input();
+        // An answer may have put something else there to go on with.
+        if state.view.input.trim() == trimmed {
+            state.clear_input();
+        }
         return;
     }
     let command = state.view.input.starts_with('/');

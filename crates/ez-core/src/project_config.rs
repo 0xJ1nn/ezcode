@@ -76,10 +76,11 @@ fn loosens(mode: Option<&Value>, user: &Value) -> bool {
         return false;
     };
     let rank = |mode: &str| match mode {
-        "ask" => Some(0u8),
-        "build" => Some(1),
-        "auto" => Some(2),
-        "bypass" => Some(3),
+        "plan" => Some(0u8),
+        "ask" => Some(1),
+        "build" => Some(2),
+        "auto" => Some(3),
+        "bypass" => Some(4),
         _ => None,
     };
     let user_rank = match user.pointer("/permissions/mode") {
@@ -99,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_project_mode_may_only_add_care() {
-        let modes = ["ask", "build", "auto", "bypass"];
+        let modes = ["plan", "ask", "build", "auto", "bypass"];
         for (user_at, user) in modes.iter().enumerate() {
             for (project_at, project) in modes.iter().enumerate() {
                 let mut config = json!({ "permissions": { "mode": project } });

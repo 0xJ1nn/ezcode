@@ -24,6 +24,11 @@ pub fn subject(name: &str, input: &Value) -> String {
             .flatten()
             .collect::<Vec<_>>()
             .join(" "),
+        "find_tools" => {
+            let names = input.get("names").and_then(Value::as_array).into_iter().flatten();
+            let names = names.filter_map(Value::as_str).chain(field("query"));
+            names.collect::<Vec<_>>().join(", ")
+        }
         "git" => [field("action"), field("path")]
             .into_iter()
             .flatten()
@@ -64,6 +69,11 @@ mod tests {
     #[test]
     fn names_what_each_tool_works_on() {
         assert_eq!(subject("read", &json!({"path": "src/a.rs", "limit": 20})), "src/a.rs");
+        assert_eq!(subject("find_tools", &json!({"names": ["a__b", "a__c"]})), "a__b, a__c");
+        assert_eq!(
+            subject("find_tools", &json!({"query": "open an issue"})),
+            "open an issue"
+        );
         assert_eq!(
             subject("edit", &json!({"edits": [{"old": "a", "new": "b"}], "path": "a.js"})),
             "a.js"

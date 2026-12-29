@@ -10,6 +10,7 @@ use crate::session::{Block, Point, Run};
 /// The name of a mode, and what a session may do in it.
 pub const fn mode(mode: PermissionMode) -> (&'static str, &'static str) {
     match mode {
+        PermissionMode::Plan => ("Plan", "Reads and asks, changes nothing"),
         PermissionMode::Ask => ("Ask", "Asks before every change"),
         PermissionMode::Build => ("Build", "Changes this project freely"),
         PermissionMode::Auto => ("Auto", "Never asks; risky steps are checked"),

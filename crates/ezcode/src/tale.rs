@@ -133,7 +133,7 @@ impl Tale {
                 self.changed(files.collect());
             }
             Event::CodeErrors { errors, more, .. } => self.errors_in_code(&errors, more),
-            Event::ThinkingDelta { .. } | Event::ReplyKept { .. } => {}
+            Event::PlanChanged { .. } | Event::ThinkingDelta { .. } | Event::ReplyKept { .. } => {}
         }
     }
 

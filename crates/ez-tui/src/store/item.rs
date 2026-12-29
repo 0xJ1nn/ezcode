@@ -1,6 +1,7 @@
 //! What the transcript holds: messages, thinking, steps, notices and errors.
 
-use ez_protocol::TokenUsage;
+use ez_client::reading::TodoItem;
+use ez_protocol::{PermissionMode, Plan, PlanState, TokenUsage};
 
 /// One rendered transcript item in the active session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +64,35 @@ pub enum TranscriptItem {
         text: String,
         /// Size of the summary this notice records, or 0 for other notices.
         summary_tokens: u64,
+    },
+    /// What the model would do, in Plan mode, and what became of it.
+    Plan {
+        /// The plan's identifier in the session.
+        id: String,
+        /// When it was written, accepted or put away.
+        at: String,
+        /// What it says.
+        plan: Plan,
+        /// Whether it waits, is out of the way or was accepted.
+        state: PlanState,
+    },
+    /// The message that has a plan built, shown as the change of mode it is.
+    Building {
+        /// The message's identifier in the session.
+        id: String,
+        /// Timestamp string.
+        at: String,
+        /// What the model reads.
+        text: String,
+        /// The mode the plan is built in.
+        mode: PermissionMode,
+    },
+    /// The steps of an accepted plan, and how far they are.
+    Todo {
+        /// Timestamp string.
+        at: String,
+        /// Every step, in order.
+        steps: Vec<TodoItem>,
     },
     /// Recoverable or fatal error row.
     Error {

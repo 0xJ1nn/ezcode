@@ -201,6 +201,16 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         return;
     }
+    if let Some(id) = target.strip_prefix("plan:show:") {
+        state.tell(SessionAction::ShowPlan(id.to_owned()));
+        return;
+    }
+    if let Some(key) = target.strip_prefix("plan:") {
+        if !answers::take_plan(state, key) {
+            state.put_plan_away();
+        }
+        return;
+    }
     if target == "bar:mode" {
         state.mode_menu = match state.mode_menu {
             Some(_) => None,
@@ -316,11 +326,12 @@ fn open_file(state: &mut AppState, path: &str) {
 
 /// `copy`, `retry` and `fork` on the line that closes the last turn.
 fn handle_turn(state: &mut AppState, action: &str) {
-    let start = state
-        .view
-        .transcript
-        .iter()
-        .rposition(|item| matches!(item, TranscriptItem::User { steer: false, .. }));
+    let start = state.view.transcript.iter().rposition(|item| {
+        matches!(
+            item,
+            TranscriptItem::User { steer: false, .. } | TranscriptItem::Building { .. }
+        )
+    });
     let turn = &state.view.transcript[start.unwrap_or(0)..];
     match action {
         "copy" => {
@@ -332,7 +343,7 @@ fn handle_turn(state: &mut AppState, action: &str) {
             state.copy(text);
         }
         "retry" => {
-            if let Some(TranscriptItem::User { text, .. }) = turn.first() {
+            if let Some(TranscriptItem::User { text, .. } | TranscriptItem::Building { text, .. }) = turn.first() {
                 let text = text.clone();
                 state.send(text, Send::Queue);
             }

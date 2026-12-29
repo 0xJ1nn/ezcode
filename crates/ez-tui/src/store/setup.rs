@@ -72,10 +72,12 @@ impl AppState {
         self.push_action(UiAction::RerunDoctor);
     }
 
-    /// The modes setup offers. The one without a sandbox is there only for whoever has already chosen it.
+    /// The modes setup offers. Plan, and the one without a sandbox, are there only for whoever has already chosen them.
     pub(crate) fn setup_modes(&self) -> Vec<ModeSpec> {
-        let offered =
-            |mode: &&ModeSpec| mode.mode != PermissionMode::Bypass || self.default_mode == PermissionMode::Bypass;
+        let offered = |mode: &&ModeSpec| match mode.mode {
+            PermissionMode::Ask | PermissionMode::Build | PermissionMode::Auto => true,
+            PermissionMode::Plan | PermissionMode::Bypass => self.default_mode == mode.mode,
+        };
         MODES.iter().filter(offered).copied().collect()
     }
 

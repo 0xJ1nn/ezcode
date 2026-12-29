@@ -128,7 +128,9 @@ fn turns(state: &AppState, pal: Palette) -> Vec<Item> {
     let mut rows = Vec::new();
     for item in &state.view.transcript {
         match item {
-            TranscriptItem::User { text, steer: false, .. } => asked = text.lines().next().unwrap_or_default(),
+            TranscriptItem::User { text, steer: false, .. } | TranscriptItem::Building { text, .. } => {
+                asked = text.lines().next().unwrap_or_default()
+            }
             TranscriptItem::TurnEnd {
                 duration_ms,
                 usage,
@@ -152,6 +154,8 @@ fn turns(state: &AppState, pal: Palette) -> Vec<Item> {
             | TranscriptItem::Reply { .. }
             | TranscriptItem::Tool { .. }
             | TranscriptItem::Thinking { .. }
+            | TranscriptItem::Plan { .. }
+            | TranscriptItem::Todo { .. }
             | TranscriptItem::Notice { .. }
             | TranscriptItem::Error { .. } => {}
         }

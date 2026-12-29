@@ -5,6 +5,8 @@ mod any_window;
 mod keyring;
 mod new_provider;
 #[cfg(unix)]
+mod plan_mode;
+#[cfg(unix)]
 mod resume_ui;
 #[cfg(unix)]
 mod screen;

@@ -1,7 +1,7 @@
 //! One session as the screen knows it: its transcript, its numbers and the prompt being written for it.
 
 use ez_protocol::new_session_id;
-use ez_protocol::{ChangedFile, MemberState, ModelId, PendingApproval, PermissionMode, RewindPoint, TokenUsage};
+use ez_protocol::{ChangedFile, MemberState, ModelId, PendingApproval, PermissionMode, Plan, RewindPoint, TokenUsage};
 
 use crate::prompt::paste::PasteTag;
 use crate::screens::DrawnItems;
@@ -70,6 +70,8 @@ pub struct SessionView {
     pub todo: Vec<TodoItem>,
     /// Every list of the session with the call that set it, so a rewind can show the one that remains.
     pub(super) todo_lists: Vec<(String, Vec<TodoItem>)>,
+    /// The message that has an accepted plan built, until it comes: its id, the mode and the plan.
+    pub(super) taken: Option<(String, PermissionMode, Plan)>,
     /// Files that differ from how the session found them.
     pub files: Vec<ChangedFile>,
     /// The diff viewer.
@@ -149,6 +151,7 @@ impl SessionView {
             queued: Vec::new(),
             todo: Vec::new(),
             todo_lists: Vec::new(),
+            taken: None,
             files: Vec::new(),
             changes: Changes::default(),
             project_files: Vec::new(),
@@ -197,7 +200,12 @@ impl SessionView {
 
     /// How many turns the user has started.
     pub fn turns(&self) -> usize {
-        let sent = |item: &&TranscriptItem| matches!(item, TranscriptItem::User { steer: false, .. });
+        let sent = |item: &&TranscriptItem| {
+            matches!(
+                item,
+                TranscriptItem::User { steer: false, .. } | TranscriptItem::Building { .. }
+            )
+        };
         self.transcript.iter().filter(sent).count()
     }
 }

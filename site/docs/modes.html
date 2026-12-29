@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Modes and approvals · ezCODE docs</title>
-<meta name="description" content="What ezCODE may do without asking: Ask, Build, Auto and Bypass modes, approvals, allow and deny rules.">
+<meta name="description" content="What ezCODE may do without asking: Plan, Ask, Build, Auto and Bypass modes, approvals, allow and deny rules.">
 <link rel="canonical" href="https://get-ezcode.pages.dev/docs/modes">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -27,15 +27,26 @@
 <p>You decide what ez may do without asking, and what it may never do.</p>
 </div><canvas id="scene" aria-hidden="true"></canvas></div>
 <article>
-<h2 id="modes">The four modes</h2>
+<h2 id="modes">The five modes</h2>
 <div class="scroll"><table><thead><tr><th>Mode</th><th>Runs on its own</th><th>Asks first</th></tr></thead><tbody>
+<tr><td>Plan</td><td>Reading, searching, looking at git</td><td>Web searches and pages, reading files with secrets, and tools of MCP servers. Edits, new files, shell commands and commits are refused</td></tr>
 <tr><td>Ask</td><td>Reading, searching, looking at git</td><td>Edits, new files, shell commands, commits, web searches and pages, and reading files with secrets, such as <code>.env</code> or a private key</td></tr>
 <tr><td>Build</td><td>The same, plus edits and new files in the project, and commands in the sandbox</td><td>A command that has to leave the sandbox, each new site a command wants to reach, web searches and pages, reading files with secrets, and changing files that other programs run or obey later, such as <code>.git</code>, <code>.vscode</code> and <code>.envrc</code></td></tr>
 <tr><td>Auto</td><td>The same, plus web searches and pages</td><td>Nothing. The model, or <a href="/docs/models#others">one you name for it</a>, checks what Build would ask you, except web searches and pages, which run without a check</td></tr>
 <tr><td>Bypass</td><td>Everything, without the sandbox and without checks</td><td>Nothing</td></tr>
 </tbody></table></div>
-<p>New sessions start in Build, unless you choose another mode in setup or <code>/settings</code>. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
+<p>New sessions start in Build, unless you choose another mode in setup or <code>/settings</code>. Press <kbd>shift+tab</kbd> to go to the next mode, or type <code>/plan</code>, <code>/ask</code>, <code>/build</code>, <code>/auto</code> or <code>/bypass</code>. To start in a mode, use <code>ez --mode ask</code>.</p>
 <p><b>Bypass has no sandbox and asks no questions.</b> Commands run with your own rights, and only your <a href="#rules">deny rules</a> can stop them. Use it only where you would run any command yourself.</p>
+<h2 id="plan">Plan first</h2>
+<p>In Plan, the model reads your project, searches and asks, and changes nothing. It ends in a plan: what it found, the steps with the file each one changes, and how the result is checked. Type a key and press <kbd>enter</kbd>, or click it:</p>
+<div class="scroll"><table><thead><tr><th>Key</th><th>What happens</th></tr></thead><tbody>
+<tr><td><kbd>y</kbd></td><td>The session goes to Build and builds the plan</td></tr>
+<tr><td><kbd>a</kbd></td><td>The same in Auto</td></tr>
+<tr><td><kbd>e</kbd></td><td>The plan goes into the prompt as text, for you to edit</td></tr>
+<tr><td><kbd>esc</kbd></td><td>Puts the plan away. Nothing is built and the session stays in Plan. <code>/plan</code>, or a click on <b>show</b>, brings it back</td></tr>
+<tr><td>Anything else you write</td><td>Goes to the model, which can answer with a new plan</td></tr>
+</tbody></table></div>
+<p>The steps of a plan you take become the list of steps the model works through. The commands you run yourself with <code>!</code> work in Plan too. In <a href="/docs/scripting">scripts</a>, <code>ez -p --mode plan "&lt;prompt&gt;"</code> prints the plan and changes nothing.</p>
 <h2 id="sandbox">The sandbox</h2>
 <p>On macOS, and on Linux with <a href="#sandbox-linux">bubblewrap</a>, Build and Auto run commands in a sandbox. There, a command can change only the project, temporary folders and a cache that ez keeps for it. It cannot open your keychain, folders with keys such as <code>~/.ssh</code> and <code>~/.aws</code>, or files such as <code>.env</code>. It reaches the internet only through ez, which checks each new site.</p>
 <ul>

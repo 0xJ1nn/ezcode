@@ -9,6 +9,7 @@ use ez_protocol::{Event, ModelId, ModelName, ModelRoutes};
 use futures_core::Stream;
 use tokio_util::sync::CancellationToken;
 
+use crate::meant_call::unwrap_call;
 use crate::reply::{Reply, StreamEnd};
 use crate::session::Session;
 
@@ -135,6 +136,7 @@ impl Session {
             message,
             retryable,
             retry_after_ms,
+            cause,
         } = end
         else {
             return Some((reply, end));
@@ -162,6 +164,7 @@ impl Session {
             message: in_a_row(&reasons),
             retryable,
             retry_after_ms,
+            cause,
         };
         Some((reply, end))
     }
@@ -180,6 +183,9 @@ impl Session {
     pub(crate) fn emit_from(&mut self, by: &ModelId, mut event: Event) {
         if let Event::MessageDone { model, .. } = &mut event {
             *model = (*by != self.model).then(|| by.clone());
+        }
+        if let Event::ToolCall { name, input, .. } = &mut event {
+            unwrap_call(name, input);
         }
         self.emit(event);
     }
