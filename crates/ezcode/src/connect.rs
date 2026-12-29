@@ -139,12 +139,19 @@ impl Form {
         self.key.expose_secret(|key| key.trim().to_owned())
     }
 
+    /// Whether the provider runs on this computer and asks for no key.
+    pub fn keyless(&self) -> bool {
+        self.provider
+            .as_ref()
+            .is_some_and(|provider| HERE.contains(&provider.id.as_str()))
+    }
+
     /// Whether there is enough to ask the provider.
     pub fn is_ready(&self) -> bool {
         if matches!(self.said(), Said::Asked | Said::Saving) {
             return false;
         }
-        self.address.is_some() || !self.key.is_empty()
+        self.address.is_some() || !self.key.is_empty() || self.keyless()
     }
 }
 
@@ -253,6 +260,9 @@ impl Window {
         let Some(form) = self.connect.form.as_ref().filter(|form| form.is_ready()) else {
             return;
         };
+        if form.keyless() && form.written_key().is_empty() {
+            return self.save_form(tx);
+        }
         match form.said() {
             Said::Heard(KeyCheck::Works | KeyCheck::Open | KeyCheck::Unknown(_)) => self.save_form(tx),
             Said::Nothing | Said::Wrong(_) | Said::Heard(KeyCheck::Refused(_)) => self.ask_about_form(),
@@ -298,6 +308,7 @@ impl Window {
         let Some(form) = &mut self.connect.form else { return };
         let (provider, address, key) = (form.id(), form.written_address(), form.written_key());
         form.learn(Said::Saving);
+        let saved_address = address.is_some();
         if let Some(base_url) = address {
             self.act(UiAction::Save(vec![Setting::ProviderBaseUrl {
                 provider: provider.clone(),
@@ -305,6 +316,9 @@ impl Window {
             }]));
         }
         if key.is_empty() {
+            if !saved_address {
+                self.act(UiAction::RerunDoctor);
+            }
             return self.connected(&provider, tx);
         }
         self.act(UiAction::SaveKey { provider, key });

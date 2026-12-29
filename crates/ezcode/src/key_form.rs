@@ -32,13 +32,6 @@ pub fn sheet(form: &Form, window: &Window, look: &Look) -> El {
         .on_press(|window: &mut Window| window.connect.form = None);
     col()
         .w_full()
-        .on_key_preview(|window: &mut Window, key, tx: &mut Tx| {
-            let sends = key.key == rune::Key::Enter;
-            if sends {
-                window.send_form(tx);
-            }
-            sends
-        })
         .child(top(Some(back), &title, look))
         .child(link(form, window, look))
         .child(fields(form, window, look))
@@ -108,7 +101,8 @@ fn fields(form: &Form, window: &Window, look: &Look) -> El {
         let name = text_input(&form.name, BODY)
             .key("server-name")
             .autofocus()
-            .on_edit_opt(|window: &mut Window| window.connect.form.as_mut().map(|form| &mut form.name));
+            .on_edit_opt(|window: &mut Window| window.connect.form.as_mut().map(|form| &mut form.name))
+            .on_submit(|window: &mut Window, tx: &mut Tx| window.send_form(tx));
         all = all.child(field("Name", name, false, look));
     }
     if let Some(address) = &form.address {
@@ -116,9 +110,12 @@ fn fields(form: &Form, window: &Window, look: &Look) -> El {
     }
     let key = secret_input(&form.key, BODY)
         .key("provider-key")
-        .on_secret_edit_opt(|window: &mut Window| window.connect.form.as_mut().map(|form| &mut form.key));
+        .on_secret_edit_opt(|window: &mut Window| window.connect.form.as_mut().map(|form| &mut form.key))
+        .on_submit(|window: &mut Window, tx: &mut Tx| window.send_form(tx));
     let (key, hint) = if form.address.is_some() {
         (key, "Leave it empty if the server needs none")
+    } else if form.keyless() {
+        (key.autofocus(), "Runs on this computer. No key is needed")
     } else {
         (key.autofocus(), "Paste your key")
     };
@@ -134,7 +131,9 @@ fn address_field(address: &TextEdit, form: &Form) -> El {
     } else {
         field
     };
-    field.on_edit_opt(|window: &mut Window| window.connect.form.as_mut().and_then(|form| form.address.as_mut()))
+    field
+        .on_edit_opt(|window: &mut Window| window.connect.form.as_mut().and_then(|form| form.address.as_mut()))
+        .on_submit(|window: &mut Window, tx: &mut Tx| window.send_form(tx))
 }
 
 fn field(name: &'static str, input: El, refused: bool, look: &Look) -> El {
@@ -192,6 +191,7 @@ fn words(form: &Form) -> String {
     };
     let with_key = !form.key.is_empty();
     match form.said() {
+        Said::Nothing if form.keyless() => "Runs on this computer. No key is needed.".to_owned(),
         Said::Nothing => match form.provider.as_ref().and_then(|provider| provider.address.as_ref()) {
             Some(address) => format!(
                 "Kept in your keychain, sent only to {}, never shown again.",
