@@ -11,7 +11,8 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5B8CFF?style=flat-square&labelColor=050505"></a>
-  <a href="docs/roadmap.md"><img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-5B8CFF?style=flat-square&labelColor=050505"></a>
+  <a href="https://github.com/0xJ1nn/ezcode/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/0xJ1nn/ezcode?style=flat-square&labelColor=050505&color=5B8CFF"></a>
+  <a href="https://www.npmjs.com/package/ezcode-cli"><img alt="Version on npm" src="https://img.shields.io/npm/v/ezcode-cli?style=flat-square&labelColor=050505&color=5B8CFF"></a>
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-F4F4F4?style=flat-square&labelColor=050505">
 </p>
 
@@ -20,8 +21,11 @@
   <sub>A recording of <code>ez</code>. The model’s replies are scripted.</sub>
 </p>
 
-> [!NOTE]
-> ezCODE is in development and has no release yet. You can [build it from source](#install) today. To hear about v0.1, choose Watch and then Releases.
+```sh
+npm install -g ezcode-cli
+```
+
+<p align="center">For macOS, Linux and Windows. <a href="#install">Other ways to install</a></p>
 
 ## What it does
 
@@ -38,22 +42,32 @@
 
 ## Fast and light
 
-`ez` is one native Rust program of about 10 MB. While idle, it uses 35 MB of memory, background server included.
+`ez` is one native Rust program. While idle, it uses 35 MB of memory, background server included.
 
 | Tool | Launch to first letter | Memory | Disk |
 |---|---|---|---|
-| **ezCODE** | **28 ms** | **35 MB** | **10 MB** |
-| Claude Code | 89 ms | 54 MB | 340 MB |
-| Codex | 118 ms | 83 MB | 389 MB |
-| omp | 127 ms | 332 MB | 363 MB |
-| opencode | 150 ms | 392 MB | 235 MB |
-| pi | 231 ms | 101 MB | 125 MB |
+| **ezCODE** | **21 ms** | **35 MB** | **11 MB** |
+| Claude Code | 92 ms | 55 MB | 340 MB |
+| Codex | 118 ms | 74 MB | 389 MB |
+| omp | 127 ms | 324 MB | 364 MB |
+| opencode | 156 ms | 407 MB | 235 MB |
+| pi | 242 ms | 101 MB | 125 MB |
 
-Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 24 December 2026. Start times are medians of 25. [Versions and method](https://get-ezcode.pages.dev/#rust), [every measurement](crates/ez-bench/results/2026-12-24.json)
+Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 27 December 2026. Start times are medians of 25. [Versions and method](https://get-ezcode.pages.dev/#rust), [every measurement](crates/ez-bench/results/2026-12-27.json)
 
 ## Install
 
-v0.1 will come with an install command. Until then, build `ez` from source on macOS or Linux with git and [rustup](https://rustup.rs):
+| System | Command |
+|---|---|
+| Any, with Node.js 18 or newer | `npm install -g ezcode-cli` |
+| macOS and Linux | `curl -fsSL https://get-ezcode.pages.dev/install.sh \| sh` |
+| Windows, in PowerShell | `irm https://get-ezcode.pages.dev/install.ps1 \| iex` |
+
+There are builds for macOS and Linux on ARM or Intel and AMD, and for Windows on Intel or AMD. The scripts check the SHA-256 digest of the download and put `ez` in `~/.local/bin`, or in the folder that `EZ_INSTALL_DIR` names. npm starts `ez` through Node.js, which adds about 50 ms to each start.
+
+On Linux, saving a provider key with `/login` needs `secret-tool`, from `libsecret-tools` on Debian and Ubuntu or `libsecret` on Fedora and Arch. Without a desktop keyring, export the API key variable of the provider instead.
+
+To build from source, you need git and [rustup](https://rustup.rs):
 
 ```sh
 git clone https://github.com/0xJ1nn/ezcode.git
@@ -61,7 +75,7 @@ cd ezcode
 cargo install --locked --path crates/ez
 ```
 
-The program is about 10 MB on macOS. On Linux it is 10 MB for ARM and 13 MB for Intel and AMD.
+On macOS the program is about 11 MB for Apple silicon and 13 MB for Intel. On Linux it is 11 MB for ARM and 14 MB for Intel and AMD.
 
 Then run `ez` in a project folder. The first run opens a short setup on one page: the look, the model with its provider and key, and what `ez` may do on its own. The [docs](https://get-ezcode.pages.dev/docs/) cover the rest.
 

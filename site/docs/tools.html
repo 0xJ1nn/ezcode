@@ -37,13 +37,13 @@
 <tr><td><code>write</code></td><td>Creates or replaces a text file</td><td>Files inside the project</td></tr>
 <tr><td><code>shell</code></td><td>Runs one command in a real terminal</td><td>2 minutes unless the model asks for more, 10 at most. The model gets up to 2,000 lines or 48 KB of the output: the start and the end</td></tr>
 <tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask, and in Build where there is no sandbox. The log shows 20 commits unless the model asks for more, 100 at most</td></tr>
-<tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Pages up to 2 MB; 30 seconds; 5 redirects, all on the same site; 5 search results unless the model asks for more, 20 at most</td></tr>
+<tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Public addresses only, not this computer or the local network; pages up to 2 MB; 30 seconds; 5 redirects, all on the same site; 5 search results unless the model asks for more, 20 at most</td></tr>
 <tr><td><code>todo</code></td><td>Keeps a list of steps for longer work</td><td></td></tr>
 </tbody></table></div>
 <p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
 
 <h2 id="shell">Commands</h2>
-<p>On macOS, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. On Linux, which has no sandbox yet, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh. When you stop a turn, ez ends the command and everything it started.</p>
+<p>On macOS, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. On Linux and Windows, which have no sandbox yet, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh, and in PowerShell on Windows. When you stop a turn, ez ends the command and everything it started.</p>
 
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
