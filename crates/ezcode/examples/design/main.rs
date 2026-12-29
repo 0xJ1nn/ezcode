@@ -244,6 +244,11 @@ const SCENES: &[Scene] = &[
         window.view = View::Files;
         window.tale.fill_tree(FILES.map(str::to_owned).into());
     }),
+    ("widgets", |window| window.over = Some(Over::Widgets)),
+    ("widgets-black", |window| {
+        window.style.theme = Theme::Black;
+        window.over = Some(Over::Widgets);
+    }),
     ("menu-commit", |window| window.menu = Some(Menu::Commit)),
     ("menu-card", |window| window.menu = Some(Menu::Card(Widget::Changes))),
     ("menu-project", |window| {

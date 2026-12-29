@@ -12,6 +12,18 @@ use crate::window::Window;
 use crate::words;
 
 impl Window {
+    /// How much light the effort gives, from nothing to one.
+    pub(crate) fn lift(&self) -> f32 {
+        let count = self.choices.levels.len();
+        if count < 2 {
+            0.4
+        } else if self.choices.at_the_top() {
+            1.0
+        } else {
+            0.12 + 0.6 * self.choices.place() as f32 / (count - 1) as f32
+        }
+    }
+
     /// Chooses how much the model thinks, and lights the window at the highest level.
     pub(crate) fn set_effort(&mut self, level: Effort, tx: &mut Tx) {
         if self.choices.level() == Some(level) {

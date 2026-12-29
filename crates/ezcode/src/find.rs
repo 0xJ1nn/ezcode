@@ -42,6 +42,7 @@ enum Command {
     New,
     Providers,
     Appearance,
+    Widgets,
     Side,
     Theme(Theme),
     Behind(Behind),
@@ -57,7 +58,7 @@ enum Hit {
 impl Command {
     fn all() -> impl Iterator<Item = Self> {
         let behind = std::iter::once(Behind::Nothing).chain(TEXTURES.map(Behind::Light));
-        [Self::New, Self::Providers, Self::Appearance, Self::Side]
+        [Self::New, Self::Providers, Self::Appearance, Self::Widgets, Self::Side]
             .into_iter()
             .chain(Theme::ALL.map(Self::Theme))
             .chain(behind.map(Self::Behind))
@@ -68,6 +69,7 @@ impl Command {
             Self::New => "New session".to_owned(),
             Self::Providers => "Providers".to_owned(),
             Self::Appearance => "Appearance".to_owned(),
+            Self::Widgets => "Add a widget".to_owned(),
             Self::Side => "Hide or show the sidebar".to_owned(),
             Self::Theme(theme) => format!("Theme: {}", theme.name()),
             Self::Behind(behind) => format!("Background: {}", behind.name()),
@@ -78,6 +80,7 @@ impl Command {
         match self {
             Self::New => &icons::PLUS,
             Self::Providers => &icons::PLUG,
+            Self::Widgets => &icons::GRID,
             Self::Side => &icons::SIDE_LEFT,
             Self::Appearance | Self::Theme(_) | Self::Behind(_) => &icons::LOOK,
         }
@@ -87,7 +90,7 @@ impl Command {
         match self {
             Self::New => Some(keys('N')),
             Self::Side => Some(keys('B')),
-            Self::Providers | Self::Appearance | Self::Theme(_) | Self::Behind(_) => None,
+            Self::Providers | Self::Appearance | Self::Widgets | Self::Theme(_) | Self::Behind(_) => None,
         }
     }
 }
@@ -264,6 +267,7 @@ impl Window {
             }
             Hit::Command(Command::Providers) => self.open_providers(),
             Hit::Command(Command::Appearance) => self.open_appearance(),
+            Hit::Command(Command::Widgets) => self.over = Some(Over::Widgets),
             Hit::Command(Command::Theme(theme)) => {
                 let theme = *theme;
                 self.restyle(Style { theme, ..self.style }, tx);

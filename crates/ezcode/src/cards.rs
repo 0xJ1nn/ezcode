@@ -1,12 +1,12 @@
 //! What the cards say. A half card holds one answer, a larger one adds detail to it.
 
-use rune::{El, TextStyle, col, el, icon, row, text};
+use rune::{El, TextStyle, Tx, col, el, icon, row, text, text_input};
 
 use ez_client::reading::{TodoItem, TodoStatus};
 
 use crate::board::{Size, Widget};
 use crate::icons;
-use crate::look::{Look, MEDIUM, SMALL, SMALL_NUMBER, blend, head};
+use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_NUMBER, blend, head};
 use crate::parts::{body, lines_in};
 use crate::pictures::{arc, at_work, mirror, open, pieces};
 use crate::session::{Changed, Kind, Outcome, Part, Role, Step};
@@ -37,6 +37,7 @@ pub fn inside(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
         (Widget::ToDo, Size::Full) => every_task(window, look),
         (Widget::ToDo, _) => tasks(window, look),
         (Widget::Context, _) => context(window, look),
+        (Widget::Note, _) => note(window, look),
     }
 }
 
@@ -53,7 +54,7 @@ pub fn aside(widget: Widget, window: &Window, look: &Look) -> Option<El> {
             let said = format!("{} of {}", done(todo), todo.len());
             (!todo.is_empty()).then(|| text(said).font(SMALL).color(look.mut_))
         }
-        Widget::Now | Widget::Context => None,
+        Widget::Now | Widget::Context | Widget::Note => None,
     }
 }
 
@@ -243,6 +244,20 @@ fn thousands(tokens: u64) -> String {
         return "0".to_owned();
     }
     format!("{}k", tokens.div_ceil(1000))
+}
+
+fn note(window: &Window, look: &Look) -> El {
+    text_input(&window.note, BODY)
+        .key("note")
+        .label("Note")
+        .color(look.ink)
+        .caret(look.acc, look.acc.alpha(0.32))
+        .placeholder(Widget::Note.about(), look.mut_)
+        .w_full()
+        .grow(1.0)
+        .min_h(64.0)
+        .on_edit(|window: &mut Window| &mut window.note)
+        .on_input_change(|window: &mut Window, tx: &mut Tx| window.keep_note(tx))
 }
 
 fn context(window: &Window, look: &Look) -> El {

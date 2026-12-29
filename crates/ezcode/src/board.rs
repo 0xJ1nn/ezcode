@@ -16,6 +16,8 @@ pub enum Widget {
     ToDo,
     /// How full the model's memory is.
     Context,
+    /// Something you wrote down.
+    Note,
 }
 
 /// How much room a card takes.
@@ -42,7 +44,9 @@ impl Size {
 
 impl Widget {
     /// Every card, in the order of the design.
-    pub const ALL: [Self; 4] = [Self::Now, Self::Changes, Self::ToDo, Self::Context];
+    pub const ALL: [Self; 5] = [Self::Now, Self::Changes, Self::ToDo, Self::Context, Self::Note];
+    /// The cards that are there from the start.
+    const FIRST: [Self; 4] = [Self::Now, Self::Changes, Self::ToDo, Self::Context];
 
     /// Its name.
     pub const fn name(self) -> &'static str {
@@ -51,6 +55,18 @@ impl Widget {
             Self::Changes => "Changes",
             Self::ToDo => "To do",
             Self::Context => "Context",
+            Self::Note => "Note",
+        }
+    }
+
+    /// What it is for.
+    pub const fn about(self) -> &'static str {
+        match self {
+            Self::Now => "See who is working, and on what.",
+            Self::Changes => "Read what changed, file by file.",
+            Self::ToDo => "Check the plan and see what is done.",
+            Self::Context => "See how full the model\u{2019}s memory is.",
+            Self::Note => "Write down what you must not forget.",
         }
     }
 
@@ -60,6 +76,7 @@ impl Widget {
             Self::Now => &[Size::Wide],
             Self::Changes | Self::ToDo => &[Size::Half, Size::Full],
             Self::Context => &[Size::Half],
+            Self::Note => &[Size::Half, Size::Wide],
         }
     }
 
@@ -67,7 +84,7 @@ impl Widget {
         match self {
             Self::Now => Size::Wide,
             Self::Changes | Self::ToDo => Size::Full,
-            Self::Context => Size::Half,
+            Self::Context | Self::Note => Size::Half,
         }
     }
 }
@@ -76,12 +93,15 @@ impl Widget {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Board {
     cards: Vec<(Widget, Size)>,
+    /// Those you took off, so that they do not come back by themselves.
+    removed: Vec<Widget>,
 }
 
 impl Default for Board {
     fn default() -> Self {
         Self {
-            cards: Widget::ALL.map(|widget| (widget, widget.first_size())).into(),
+            cards: Widget::FIRST.map(|widget| (widget, widget.first_size())).into(),
+            removed: Vec::new(),
         }
     }
 }
@@ -127,6 +147,27 @@ impl Board {
         }
     }
 
+    /// Whether a card is on it.
+    pub fn has(&self, widget: Widget) -> bool {
+        self.place(widget).is_some()
+    }
+
+    /// Puts a card at the end.
+    pub fn add(&mut self, widget: Widget) {
+        self.removed.retain(|one| *one != widget);
+        if !self.has(widget) {
+            self.cards.push((widget, widget.first_size()));
+        }
+    }
+
+    /// Takes a card off.
+    pub fn remove(&mut self, widget: Widget) {
+        if self.has(widget) {
+            self.cards.retain(|(one, _)| *one != widget);
+            self.removed.push(widget);
+        }
+    }
+
     fn place(&self, widget: Widget) -> Option<usize> {
         self.cards.iter().position(|(one, _)| *one == widget)
     }
@@ -136,7 +177,7 @@ impl Board {
         look.with_file_name("widgets.json")
     }
 
-    /// The board kept in `file`. A card that is missing there, or not known, is where the design has it.
+    /// The board kept in `file`. A card of the first ones that is not named there is where the design has it.
     pub fn read(file: &Path) -> Self {
         let kept = std::fs::read(file).ok();
         let kept: Value = kept
@@ -146,13 +187,26 @@ impl Board {
             let is = |key: &str, name: &str| one.get(key).and_then(Value::as_str) == Some(name);
             let widget = Widget::ALL.into_iter().find(|widget| is("name", widget.name()))?;
             let size = widget.sizes().iter().find(|size| is("size", size.name()));
-            Some((widget, size.copied().unwrap_or(widget.first_size())))
+            let is_removed = one.get("removed").and_then(Value::as_bool) == Some(true);
+            Some((widget, size.copied().unwrap_or(widget.first_size()), is_removed))
         };
-        let mut board = Self { cards: Vec::new() };
+        let mut board = Self {
+            cards: Vec::new(),
+            removed: Vec::new(),
+        };
         let known = kept.as_array().into_iter().flatten().filter_map(card);
-        for card in known.chain(Self::default().cards) {
-            if board.place(card.0).is_none() {
-                board.cards.push(card);
+        let first = Self::default()
+            .cards
+            .into_iter()
+            .map(|(widget, size)| (widget, size, false));
+        for (widget, size, is_removed) in known.chain(first) {
+            if board.has(widget) || board.removed.contains(&widget) {
+                continue;
+            }
+            if is_removed {
+                board.removed.push(widget);
+            } else {
+                board.cards.push((widget, size));
             }
         }
         board
@@ -161,7 +215,9 @@ impl Board {
     /// Keeps the board in `file`, which is whole at every moment.
     pub fn write(&self, file: &Path) -> io::Result<()> {
         let card = |(widget, size): &(Widget, Size)| json!({ "name": widget.name(), "size": size.name() });
-        let kept = Value::Array(self.cards.iter().map(card).collect());
+        let removed = |widget: &Widget| json!({ "name": widget.name(), "removed": true });
+        let kept = self.cards.iter().map(card).chain(self.removed.iter().map(removed));
+        let kept = Value::Array(kept.collect());
         if let Some(folder) = file.parent() {
             std::fs::create_dir_all(folder)?;
         }
@@ -208,8 +264,13 @@ mod tests {
         let mut board = Board::default();
         board.resize(Widget::ToDo, Size::Half);
         board.raise(Widget::Context);
+        board.add(Widget::Note);
+        board.remove(Widget::Now);
         board.write(&file)?;
         assert_eq!(Board::read(&file), board);
+        assert!(!board.has(Widget::Now) && board.has(Widget::Note));
+        board.add(Widget::Now);
+        assert_eq!(board.lines().last(), Some(&vec![(Widget::Now, Size::Wide)]));
         std::fs::write(
             &file,
             r#"[{"name":"Weather","size":"Half"},{"name":"Context","size":"Full"},{"name":"Context"}]"#,
