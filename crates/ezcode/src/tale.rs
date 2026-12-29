@@ -1,7 +1,8 @@
 //! One session as the window knows it: its events, folded into the parts of a conversation.
 
 use ez_protocol::{
-    CodeError, Commits, ErrorCause, Event, FileKind, MemberState, ModelId, PendingApproval, PermissionMode, Standing,
+    CodeError, Commits, ErrorCause, Event, FileKind, MemberState, ModelId, PendingApproval, PermissionMode, Spend,
+    Standing,
 };
 
 pub mod plan_mode;
@@ -38,6 +39,8 @@ pub struct Tale {
     pub diffs: Vec<Diff>,
     /// The commits its branch looks back on, once those were asked for.
     pub commits: Option<Commits>,
+    /// What it and the last days cost, once that was asked for.
+    pub spend: Option<Spend>,
     /// The files of its project, once those were asked for.
     pub tree: Tree,
     /// The changes to the open plan, while it is changed.

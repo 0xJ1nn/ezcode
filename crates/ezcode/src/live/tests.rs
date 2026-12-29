@@ -133,7 +133,7 @@ fn models() -> Result<ModelList, serde_json::Error> {
 
 /// A window whose server knows two sessions, two models and one provider that can be used.
 fn opened() -> Test {
-    let window = app(empty, &[]).headless_runtime((1200.0, 800.0), Env::new(true, 1.0));
+    let window = app(empty, &[]).headless_runtime((1200.0, 960.0), Env::new(true, 1.0));
     let server = Said::default();
     let mut test = Test { window, server };
     test.window.state.live = Some(Live::new(Box::new(test.server.clone())));
@@ -196,8 +196,9 @@ fn the_first_message_begins_the_session_with_the_chosen_mode() -> Result<(), Str
 fn a_session_opens_once_and_keeps_what_was_typed_for_it() {
     let mut test = opened();
     test.window.click("session-a");
-    let commits = |id: &str| UiAction::Session(id.to_owned(), SessionAction::ListCommits);
-    assert_eq!(test.asked(), [UiAction::Open("a".to_owned()), commits("a")]);
+    let ask = |what| UiAction::Session("a".to_owned(), what);
+    let (commits, spend) = (ask(SessionAction::ListCommits), ask(SessionAction::ReadSpend));
+    assert_eq!(test.asked(), [UiAction::Open("a".to_owned()), commits, spend]);
     test.types("half a thought");
     test.window.click("session-b");
     test.asked();

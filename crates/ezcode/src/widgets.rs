@@ -93,13 +93,15 @@ fn choice(widget: Widget, window: &Window, look: &Look) -> El {
             .min_h(0.0)
             .clip_rounded(0.0)
             .child(body(window.note.text.clone(), look.ink).wrap()),
-        Widget::Now | Widget::Changes | Widget::ToDo | Widget::Context | Widget::Commits => cards::inside(
-            widget,
-            widget.sizes().first().copied().unwrap_or(Size::Half),
-            wide - 2.0 * panel::SPACE,
-            window,
-            look,
-        ),
+        Widget::Now | Widget::Changes | Widget::ToDo | Widget::Context | Widget::Spend | Widget::Commits => {
+            cards::inside(
+                widget,
+                widget.sizes().first().copied().unwrap_or(Size::Half),
+                wide - 2.0 * panel::SPACE,
+                window,
+                look,
+            )
+        }
     };
     let face = panel::face(widget, None, inside, window, look)
         .key(format!("sample-{}", widget.name()))

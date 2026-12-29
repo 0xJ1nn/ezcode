@@ -104,6 +104,30 @@ pub fn mirror(files: &[Changed], look: &Look) -> El {
     .h(HIGH)
 }
 
+/// A column for each day, `high` points for the largest one. The last one is today.
+pub fn columns(days: &[u64], high: f32, look: &Look) -> El {
+    let most = days.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let (past, dim) = (blend(look.bg, look.ink, 0.58), blend(look.bg, look.ink, 0.16));
+    let column = |(place, day): (usize, &u64)| {
+        let bar = el()
+            .grow(1.0)
+            .h((*day as f32 / most * high).max(2.0))
+            .corners([4.0, 4.0, 1.0, 1.0]);
+        if place + 1 == days.len() {
+            bar.gradient(look.acc, low(look))
+                .box_shadow(below(0.0, 12.0, halo(look)))
+        } else {
+            bar.gradient(past, dim)
+        }
+    };
+    row()
+        .w_full()
+        .h(high)
+        .gap(2.0)
+        .items_end()
+        .children(days.iter().enumerate().map(column))
+}
+
 /// A bar with round corners that goes from one colour at its top to another at its foot.
 fn filled(shape: Shape, bar: [f32; 4], corners: [f32; 4], top: Color, foot: Color) -> Shape {
     let [x, y, _, h] = bar;

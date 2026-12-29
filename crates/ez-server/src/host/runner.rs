@@ -1,23 +1,20 @@
 //! One session at work: it takes one action after another, and hears the user while a turn runs.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
-use ez_core::{CheckpointStore, Session};
+use ez_core::Session;
 use ez_protocol::{Config, Environment, ErrorCause, Event, SessionAction, UiUpdate};
 use ez_skills::Skill;
-use ez_tools::commits::commits;
-use ez_tools::project_files::project_files;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::branch::branch;
-use crate::changes_view::file_diffs;
 use crate::code_checks::language_servers;
 use crate::error::ConnectError;
 use crate::hooks::SessionHooks;
 use crate::host::catalog::SharedCatalog;
+use crate::host::files::Files;
 use crate::host::live::Live;
 use crate::host::work::{Means, Work, begin};
 use crate::host::{SharedConfigured, Told};
@@ -129,6 +126,7 @@ impl Runner {
             SessionAction::Run(command) => self.run_own(&command, actions).await,
             SessionAction::ListFiles => self.files().send_files(),
             SessionAction::ListCommits => self.files().send_commits(),
+            SessionAction::ReadSpend => self.files().send_spend(),
             SessionAction::Retry => self.work(Work::Again { from: window }, actions).await,
             SessionAction::Compact => self.work(Work::Compact { from: window }, actions).await,
             SessionAction::BuildPlan(id) => self.work(Work::BuildPlan { id, from: window }, actions).await,
@@ -206,6 +204,7 @@ impl Runner {
                     Some(Told { action: SessionAction::ListChanges, .. }) => files.send_changes(),
                     Some(Told { action: SessionAction::ListFiles, .. }) => files.send_files(),
                     Some(Told { action: SessionAction::ListCommits, .. }) => files.send_commits(),
+                    Some(Told { action: SessionAction::ReadSpend, .. }) => files.send_spend(),
                     Some(Told { window, action: SessionAction::Steer(text) }) => {
                         steered = window;
                         controls.steer(text);
@@ -267,6 +266,7 @@ impl Runner {
                     Some(Told { action: SessionAction::ListChanges, .. }) => files.send_changes(),
                     Some(Told { action: SessionAction::ListFiles, .. }) => files.send_files(),
                     Some(Told { action: SessionAction::ListCommits, .. }) => files.send_commits(),
+                    Some(Told { action: SessionAction::ReadSpend, .. }) => files.send_spend(),
                     Some(Told { window, action: SessionAction::Prompt(text) | SessionAction::Queue(text) }) => {
                         self.live.enqueue(window, text);
                     }
@@ -286,6 +286,7 @@ impl Runner {
             id: self.session.id.clone(),
             cwd: self.session.cwd.clone(),
             checkpoints: self.session.checkpoints.clone(),
+            catalog: Arc::clone(&self.catalog),
             live: Arc::clone(&self.live),
         }
     }
@@ -344,44 +345,6 @@ const fn is_work(action: &SessionAction) -> bool {
 fn stop_waiting(later: &mut VecDeque<Told>, live: &Live) {
     later.retain(|told| !is_work(&told.action));
     live.clear_queue();
-}
-
-/// Tells the screen about the project's files, also while a turn holds the session.
-struct Files {
-    id: String,
-    cwd: PathBuf,
-    checkpoints: CheckpointStore,
-    live: Arc<Live>,
-}
-
-impl Files {
-    /// Lists the project's files, which can take a moment in a large one.
-    fn send_files(&self) {
-        let (id, cwd, live) = (self.id.clone(), self.cwd.clone(), Arc::clone(&self.live));
-        tokio::task::spawn_blocking(move || {
-            live.send(&UiUpdate::ProjectFiles(id, project_files(&cwd)));
-        });
-    }
-
-    fn send_commits(&self) {
-        let (id, cwd, live) = (self.id.clone(), self.cwd.clone(), Arc::clone(&self.live));
-        tokio::task::spawn_blocking(move || live.send(&UiUpdate::Commits(id, commits(&cwd))));
-    }
-
-    fn send_changes(&self) {
-        let (id, cwd, checkpoints, live) = (
-            self.id.clone(),
-            self.cwd.clone(),
-            self.checkpoints.clone(),
-            Arc::clone(&self.live),
-        );
-        tokio::task::spawn_blocking(move || {
-            // Read and sent in one go, so an older look at the files never replaces a newer one.
-            let _sending = live.sending_changes.lock().unwrap_or_else(PoisonError::into_inner);
-            let files = file_diffs(&checkpoints, &cwd);
-            live.send(&UiUpdate::Changes(id, files));
-        });
-    }
 }
 
 /// Skills as the list over the prompt shows them.

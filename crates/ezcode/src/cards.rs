@@ -11,6 +11,7 @@ use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_NUMBER, blend, head};
 use crate::parts::{body, lines_in};
 use crate::pictures::{arc, at_work, mirror, open, pieces};
 use crate::session::{Changed, Kind, Outcome, Part, Role, Step};
+use crate::spend::spend;
 use crate::steps::file_lines;
 use crate::times::running;
 use crate::window::Window;
@@ -38,6 +39,7 @@ pub fn inside(widget: Widget, size: Size, wide: f32, window: &Window, look: &Loo
         (Widget::ToDo, Size::Full) => every_task(window, look),
         (Widget::ToDo, _) => tasks(window, look),
         (Widget::Context, _) => context(window, look),
+        (Widget::Spend, _) => spend(window, look),
         (Widget::Commits, _) => commits(size, wide, window, look),
         (Widget::Note, _) => note(window, look),
     }
@@ -56,12 +58,12 @@ pub fn aside(widget: Widget, window: &Window, look: &Look) -> Option<El> {
             let said = format!("{} of {}", done(todo), todo.len());
             (!todo.is_empty()).then(|| text(said).font(SMALL).color(look.mut_))
         }
-        Widget::Now | Widget::Context | Widget::Commits | Widget::Note => None,
+        Widget::Now | Widget::Context | Widget::Spend | Widget::Commits | Widget::Note => None,
     }
 }
 
 /// An answer, and what it counts.
-fn answer(number: String, unit: &str, look: &Look) -> El {
+pub fn answer(number: String, unit: &str, look: &Look) -> El {
     row()
         .h(32.0)
         .gap(6.0)
@@ -71,11 +73,12 @@ fn answer(number: String, unit: &str, look: &Look) -> El {
 }
 
 /// One line at the foot of a card.
-fn foot(said: El) -> El {
+pub fn foot(said: El) -> El {
     col().w_full().grow(1.0).justify_end().pt(8.0).child(row().child(said))
 }
 
-fn small(words: impl Into<String>, look: &Look) -> El {
+/// A small line of text, cut where it runs out of room.
+pub fn small(words: impl Into<String>, look: &Look) -> El {
     text(words.into()).font(SMALL_NUMBER).color(look.mut_).truncate()
 }
 

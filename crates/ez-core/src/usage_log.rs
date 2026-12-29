@@ -237,7 +237,7 @@ fn timestamp_day(timestamp: &str) -> Option<i64> {
     parse_date(date)
 }
 
-fn parse_date(date: &str) -> Option<i64> {
+pub(crate) fn parse_date(date: &str) -> Option<i64> {
     let bytes = date.as_bytes();
     if date.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
