@@ -8,11 +8,13 @@ use crate::answer::answer;
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TITLE};
 use crate::parts::{accent_button, body, quiet_button, raised_button};
+use crate::plan_card::plan;
 use crate::session::{Ask, Part, Sign};
 use crate::steps::{changed, steps};
 use crate::tale::Tale;
 use crate::trouble::{again, trouble};
 use crate::window::Window;
+use crate::words;
 
 /// The width of the column.
 pub const COLUMN: f32 = 720.0;
@@ -84,12 +86,14 @@ fn part(at: usize, part: &Part, window: &Window, look: &Look) -> El {
         Part::Steps { .. } => steps(at, part, window, look),
         Part::Files(files) => changed(files, window, look),
         Part::Note(sign, words) => note(*sign, words, look),
+        Part::Plan(planned) => plan(planned, window, look),
+        Part::Building { mode, .. } => note(Some(Sign::Mode), &format!("Goes on in {}", words::mode(*mode).0), look),
         Part::Trouble(what) => trouble(what, window, look),
     }
 }
 
 /// A line at the place where something happened to the session.
-fn note(sign: Option<Sign>, words: &str, look: &Look) -> El {
+pub fn note(sign: Option<Sign>, words: &str, look: &Look) -> El {
     let line = row().w_full().min_h(28.0).gap(8.0).center_y();
     let line = match sign {
         Some(sign) => line.child(icon(picture(sign), 14.0).color(look.mut_)),
@@ -105,6 +109,7 @@ const fn picture(sign: Sign) -> &'static Icon {
         Sign::Back => &icons::BACK,
         Sign::Summary => &icons::NOTE,
         Sign::Stop => &icons::CLOSE,
+        Sign::Mode => &icons::SHIELD,
     }
 }
 

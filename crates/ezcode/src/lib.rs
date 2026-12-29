@@ -29,6 +29,7 @@ mod over;
 mod panel;
 mod parts;
 mod pictures;
+mod plan_card;
 mod prompt;
 mod providers;
 mod review;

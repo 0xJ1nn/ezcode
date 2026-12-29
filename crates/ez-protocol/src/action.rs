@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::plan_mode::Plan;
 use crate::question::ApprovalReply;
 use crate::settings::{PermissionMode, Setting};
 
@@ -103,6 +104,8 @@ pub enum SessionAction {
     Compact,
     /// Have the model do the plan with this id, in the mode the session is in.
     BuildPlan(String),
+    /// Change what the open plan with this id says.
+    EditPlan(String, Plan),
     /// Put the open plan with this id away. Nothing of it is done.
     PutPlanAway(String),
     /// Open the plan with this id again.

@@ -174,7 +174,8 @@ fn with_check(item: El, chosen: bool, look: &Look) -> El {
     if chosen { item.child(check(look)) } else { item }
 }
 
-const MODES: [PermissionMode; 4] = [
+const MODES: [PermissionMode; 5] = [
+    PermissionMode::Plan,
     PermissionMode::Ask,
     PermissionMode::Build,
     PermissionMode::Auto,

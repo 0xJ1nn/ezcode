@@ -1,6 +1,7 @@
 //! What the window shows of a session, as plain data: its line in the list, and its conversation.
 
-use ez_protocol::{Effort, ErrorCause, PermissionMode};
+use ez_client::reading::TodoItem;
+use ez_protocol::{Effort, ErrorCause, PermissionMode, Plan, PlanState};
 
 /// Where a session stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +158,8 @@ pub enum Sign {
     Summary,
     /// The work was stopped.
     Stop,
+    /// A plan is built in this mode.
+    Mode,
 }
 
 /// A moment of the window's clock, in whole seconds.
@@ -221,8 +224,32 @@ pub enum Part {
     Files(Vec<Changed>),
     /// A line about the session itself.
     Note(Option<Sign>, String),
+    /// A plan, and what became of it.
+    Plan(Planned),
+    /// A plan is built from here on.
+    Building {
+        /// The mode it is built in.
+        mode: PermissionMode,
+        /// The id of the message that told the model.
+        id: String,
+    },
     /// Something went wrong.
     Trouble(Trouble),
+}
+
+/// A plan as it stands in the conversation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Planned {
+    /// Its id.
+    pub id: String,
+    /// What it says.
+    pub plan: Plan,
+    /// What became of it.
+    pub state: PlanState,
+    /// Its steps as things to do, once it is accepted.
+    pub todo: Vec<TodoItem>,
+    /// Whether all of it shows after it was accepted.
+    pub whole: bool,
 }
 
 /// The wait before a provider is asked again.
