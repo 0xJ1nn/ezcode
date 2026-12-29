@@ -113,3 +113,24 @@ fn a_window_can_ask_whether_a_key_works_before_it_is_saved() -> Fallible {
     assert!(matches!(said, KeyCheck::Unknown(why) if !why.contains("sk-test")));
     Ok(())
 }
+
+#[test]
+fn a_new_address_is_kept_in_the_settings_the_window_hears() -> Fallible {
+    let home = Home::new("address-heard")?;
+    let _server = home.server()?;
+    let mut window = home.window_without_files()?;
+    window.act(&UiAction::Save(vec![Setting::ProviderBaseUrl {
+        provider: "mylab".to_owned(),
+        base_url: home.model.address.clone(),
+    }]))?;
+    window.until(|update| match update {
+        UiUpdate::Settings(cfg)
+            if cfg.providers.get("mylab").and_then(|entry| entry.base_url.as_deref())
+                == Some(home.model.address.as_str()) =>
+        {
+            Some(())
+        }
+        _ => None,
+    })?;
+    Ok(())
+}

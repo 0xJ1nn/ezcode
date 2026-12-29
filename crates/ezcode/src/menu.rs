@@ -5,8 +5,11 @@ use rune::{Align, Anim, Curve, Easing, El, Icon, ScrollSpec, Side, Transition, T
 use ez_protocol::PermissionMode;
 
 use crate::board::Widget;
+use crate::connect::NoModels;
 use crate::look::{BODY, Look, SMALL};
-use crate::parts::ICON;
+use crate::parts::{ICON, body, runs};
+use crate::session::Run;
+use crate::signal::{About, Signal, signal};
 use crate::window::Window;
 use crate::{commit, effort, icons, panel, words};
 
@@ -191,16 +194,10 @@ fn modes(window: &Window, look: &Look) -> El {
 }
 
 fn models(window: &Window, look: &Look) -> El {
-    let all = list("Model", 264.0).max_h(420.0).child(heading("Model", look));
     if window.offers.is_empty() {
-        let none = if window.is_connected() {
-            "No provider has a key yet. Run ez in a terminal and add one with /login."
-        } else {
-            "The ezCODE server has not answered yet. If this stays, run ez in a terminal to see why."
-        };
-        let none = text(none).font(SMALL).color(look.mut_).w_full().wrap();
-        return all.child(col().w(256.0).px(8.0).pb(8.0).child(none));
+        return no_models(window, look);
     }
+    let all = list("Model", 264.0).max_h(420.0).child(heading("Model", look));
     let lines = window
         .offers
         .iter()
@@ -229,6 +226,60 @@ fn models(window: &Window, look: &Look) -> El {
             .min_h(0.0)
             .scroll(ScrollSpec::default())
             .child(lines),
+    )
+    .child(line(look))
+    .child(connect(look))
+}
+
+/// The menu while there is nothing to choose, and what helps.
+fn no_models(window: &Window, look: &Look) -> El {
+    let all = list("Model", 280.0).w(280.0).child(heading("Model", look));
+    let says = |words: &str| {
+        let words = body(words, look.mut_).w_full().wrap();
+        row().w_full().pt(4.0).px(8.0).pb(8.0).child(words)
+    };
+    let again = |name: &str| {
+        let one = item("look-again".to_owned(), name, None, None, look);
+        let one = one.on_press(|window: &mut Window| window.look_again());
+        signed(&icons::RELOAD, one, look)
+    };
+    let all = match &window.connect.none {
+        NoModels::Loading => {
+            let sent = signal(Signal::Sent(window.moment()), About::Connection, 40, 32.0, look);
+            let sent = row().w_full().pt(8.0).px(8.0).pb(4.0).child(sent);
+            return all.child(sent).child(says("Loading the models\u{2026}"));
+        }
+        NoModels::NotLoaded(why) => all
+            .child(says(&format!("The list could not be loaded: {why}.")))
+            .child(line(look))
+            .child(again("Try again")),
+        NoModels::NoneHere(name) => {
+            let words = format!("{name} is running, but it has no models yet. Get one in a terminal:");
+            let get = [
+                Run::Code("ollama pull".to_owned()),
+                Run::Plain(" and the name of a model".to_owned()),
+            ];
+            let get = runs(&get, BODY, look).color(look.mut_).w_full();
+            all.child(says(&words))
+                .child(row().w_full().px(8.0).pb(8.0).child(get))
+                .child(line(look))
+                .child(again("Look again"))
+        }
+        NoModels::NoProvider => all
+            .child(says(
+                "Connect a provider to pick a model. Its key stays on this computer.",
+            ))
+            .child(line(look)),
+    };
+    all.child(connect(look))
+}
+
+fn connect(look: &Look) -> El {
+    let one = item("connect".to_owned(), "Connect a provider\u{2026}", None, None, look);
+    signed(
+        &icons::PLUG,
+        one.on_press(|window: &mut Window| window.open_providers()),
+        look,
     )
 }
 

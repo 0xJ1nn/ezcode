@@ -2,6 +2,7 @@
 
 use rune::{El, HasPopup, Icon, col, el, icon, row, text, text_input};
 
+use crate::connect::NoModels;
 use crate::conversation::COLUMN;
 use crate::look::{BODY, Look, MEDIUM, TYPED, blend};
 use crate::menu::Menu;
@@ -188,8 +189,13 @@ fn word(words: &str, ink: rune::Color) -> El {
 fn model(window: &Window, on: rune::Color, look: &Look) -> El {
     let choices = &window.choices;
     if choices.model.is_empty() {
+        let says = if window.connect.none == NoModels::Loading {
+            "Loading\u{2026}"
+        } else {
+            "Choose a model"
+        };
         return opens(Menu::Model, "Model: none yet", window, look)
-            .child(word("Choose a model", look.ink))
+            .child(word(says, look.ink))
             .child(down(on));
     }
     let both = format!("{} {}", choices.model, choices.provider);

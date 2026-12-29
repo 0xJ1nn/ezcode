@@ -4,7 +4,7 @@ use rune::{Anim, Color, Curve, Easing, El, Transition, col, el};
 
 use crate::look::Look;
 use crate::window::Window;
-use crate::{appearance, find};
+use crate::{appearance, find, providers};
 
 /// A sheet that can be open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +13,8 @@ pub enum Over {
     Appearance,
     /// A session or a command by its name.
     Find,
+    /// The providers, and the form of one.
+    Providers,
 }
 
 /// How a sheet opens: fast at first, then slower.
@@ -24,6 +26,7 @@ pub fn open(window: &Window, look: &Look) -> Option<El> {
     let (name, wide, all) = match over {
         Over::Appearance => ("Appearance", appearance::WIDE, appearance::sheet(window, look)),
         Over::Find => ("Search", find::WIDE, find::sheet(window, look)),
+        Over::Providers => ("Providers", providers::WIDE, providers::sheet(window, look)),
     };
     let [near, far] = look.floats();
     let sheet = all
@@ -50,7 +53,7 @@ pub fn open(window: &Window, look: &Look) -> Option<El> {
         .px(16.0)
         .items_center();
     let place = match over {
-        Over::Appearance => {
+        Over::Appearance | Over::Providers => {
             let opens = Transition::scale(0.98).combined(Transition::opacity());
             let sheet = sheet
                 .transition(opens)

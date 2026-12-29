@@ -19,7 +19,10 @@ use crate::session::{Choices, Part, Standing};
 use crate::style::{Behind, Style};
 use crate::window::Window;
 
+mod connect;
 mod panel;
+
+type Fallible = Result<(), Box<dyn std::error::Error>>;
 
 /// A server that says what it is told to say, and remembers what it is asked for.
 #[derive(Default, Clone)]
