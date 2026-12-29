@@ -40,6 +40,7 @@ mod shell;
 mod shine;
 mod sidebar;
 mod signal;
+mod spend;
 mod start;
 mod steps;
 mod style;

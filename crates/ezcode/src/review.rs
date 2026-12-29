@@ -38,7 +38,7 @@ impl Window {
     /// Asks for what the view of the panel shows, unless it is there already.
     pub(crate) fn look_up_view(&self) {
         let wants: &[SessionAction] = match self.view {
-            View::Widgets => &[SessionAction::ListCommits],
+            View::Widgets => &[SessionAction::ListCommits, SessionAction::ReadSpend],
             View::Changes => &[SessionAction::ListChanges],
             View::Files => &[SessionAction::ListFiles, SessionAction::ListChanges],
         };

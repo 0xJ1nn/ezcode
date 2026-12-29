@@ -11,7 +11,6 @@ mod hooks;
 mod import;
 mod latest_session;
 mod link;
-mod local_time;
 mod mcp;
 mod mcp_sign_in;
 mod output;
@@ -328,7 +327,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.styles = cfg.styles.clone();
     state.view.mode = cfg.permissions.mode;
     state.now_unix = ez_core::clock::unix_secs();
-    state.utc_offset = local_time::utc_offset();
+    state.utc_offset = ez_core::clock::utc_offset();
     state.default_mode = cfg.permissions.mode;
     state.while_working = cfg.while_working;
     state.effort = cfg.effort;

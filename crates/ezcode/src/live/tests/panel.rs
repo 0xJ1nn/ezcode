@@ -3,7 +3,8 @@
 use serde_json::json;
 
 use ez_protocol::{
-    ChangedFile, Commit, Commits, Doing, Event, FileDiff, FileKind, SessionAction, TokenUsage, UiAction, UiUpdate,
+    ChangedFile, Commit, Commits, Cost, Doing, Event, FileDiff, FileKind, SessionAction, Spend, TokenUsage, UiAction,
+    UiUpdate,
 };
 
 use super::{Test, opened};
@@ -222,5 +223,22 @@ fn the_commits_of_the_branch_stand_on_a_card() {
     test.says([UiUpdate::Doing(vec![doing])]);
     assert!(!test.asked().contains(&asks));
     test.says([UiUpdate::Doing(Vec::new())]);
-    assert_eq!(test.asked(), [asks], "the turn may have ended with a commit");
+    assert!(test.asked().contains(&asks), "the turn may have ended with a commit");
+}
+
+#[test]
+fn a_card_says_what_the_work_costs() {
+    let mut test = opened();
+    test.window.click("session-a");
+    let asks = UiAction::Session("a".to_owned(), SessionAction::ReadSpend);
+    assert!(test.asked().contains(&asks));
+    let cost = |micro_usd, partly| Cost { micro_usd, partly };
+    let mut says = |session, days: Vec<Cost>| {
+        test.says([UiUpdate::Spend("a".to_owned(), Spend { session, days })]);
+        test.window.accessibility_json().to_string()
+    };
+    let known = says(cost(420_000, false), vec![cost(0, false), cost(960_000, true)]);
+    assert!(known.contains("$0.42") && known.contains("$0.96+ today"), "{known}");
+    let unknown = says(cost(0, true), vec![cost(0, false), cost(0, true)]);
+    assert!(unknown.contains("The price of this model is not known."), "{unknown}");
 }
