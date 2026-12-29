@@ -2,6 +2,8 @@
 
 use ez_protocol::FileDiff;
 
+use crate::files::slashed;
+
 /// What happened to a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fate {
@@ -43,7 +45,7 @@ impl From<FileDiff> for Diff {
         let lines = is_text.then(|| read(&file.diff));
         let widths = lines.iter().flatten().map(|line| width(&line.words));
         Self {
-            path: file.file.path,
+            path: slashed(&file.file.path),
             wide: widths.fold(0.0, f32::max),
             lines,
         }
