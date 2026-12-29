@@ -1,7 +1,7 @@
 //! What went wrong in a session, and what helps.
 
 use ez_protocol::ErrorCause;
-use rune::{Color, El, col, el, row, text};
+use rune::{Color, El, Shape, canvas_with, col, row, text};
 
 use crate::dots;
 use crate::look::{Look, TITLE, blend, ring};
@@ -15,8 +15,6 @@ use crate::window::Window;
 /// The bars between ez and the provider, and how high they stand.
 const BARS: u32 = 56;
 const HIGH: f32 = 32.0;
-/// How many bars of a wait fit beside its words.
-const MOST_BARS: Seconds = 30;
 
 /// What went wrong, and a way on when there is one.
 pub fn trouble(trouble: &Trouble, window: &Window, look: &Look) -> El {
@@ -95,21 +93,25 @@ pub fn again(wait: &Again, window: &Window, look: &Look) -> El {
         .child(now)
 }
 
-/// The seconds that are left, out of all of them. In a long wait a bar stands for more than one.
+/// The seconds that are left, out of all of them: one bar for each second, which goes out as it passes.
 fn count(all: Seconds, left: Seconds, look: &Look) -> El {
-    let bars = all.min(MOST_BARS);
-    let lit = (left * bars + all - 1) / all;
-    let bar = |place| {
-        let (high, ink) = if place < lit { (12.0, look.ink) } else { (4.8, look.off) };
-        el().w(3.0).h(high).radius(2.0).fill(ink)
-    };
-    row()
-        .grow(1.0)
-        .min_w(0.0)
-        .h(12.0)
-        .gap(3.0)
-        .center_y()
-        .children((0..bars).map(bar))
+    let all = all.max(1);
+    let (on, off) = (look.ink, look.off);
+    canvas_with(move |[wide, _], _| {
+        let gap = if all <= 30 {
+            3.0
+        } else {
+            ((wide - all as f32) / (all - 1) as f32).clamp(0.0, 3.0)
+        };
+        let bar = ((wide - gap * (all - 1) as f32) / all as f32).clamp(0.5, 3.0);
+        (0..all).fold(Shape::new(), |shape, place| {
+            let (high, ink) = if place < left { (12.0, on) } else { (4.8, off) };
+            shape.rounded_rect([place as f32 * (bar + gap), (12.0 - high) / 2.0, bar, high], 2.0, ink)
+        })
+    })
+    .grow(1.0)
+    .min_w(0.0)
+    .h(12.0)
 }
 
 /// The button that helps most. A key that was refused is changed first, and then tried.
