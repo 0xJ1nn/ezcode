@@ -7,6 +7,7 @@ use std::sync::{Arc, PoisonError};
 use ez_core::{CheckpointStore, Session};
 use ez_protocol::{Config, Environment, ErrorCause, Event, SessionAction, UiUpdate};
 use ez_skills::Skill;
+use ez_tools::commits::commits;
 use ez_tools::project_files::project_files;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -127,6 +128,7 @@ impl Runner {
             SessionAction::Unqueue(text) => self.live.unqueue(&text),
             SessionAction::Run(command) => self.run_own(&command, actions).await,
             SessionAction::ListFiles => self.files().send_files(),
+            SessionAction::ListCommits => self.files().send_commits(),
             SessionAction::Retry => self.work(Work::Again { from: window }, actions).await,
             SessionAction::Compact => self.work(Work::Compact { from: window }, actions).await,
             SessionAction::BuildPlan(id) => self.work(Work::BuildPlan { id, from: window }, actions).await,
@@ -202,6 +204,7 @@ impl Runner {
                     // Asked while a turn runs, this shows the changes as they are made.
                     Some(Told { action: SessionAction::ListChanges, .. }) => files.send_changes(),
                     Some(Told { action: SessionAction::ListFiles, .. }) => files.send_files(),
+                    Some(Told { action: SessionAction::ListCommits, .. }) => files.send_commits(),
                     Some(Told { window, action: SessionAction::Steer(text) }) => {
                         steered = window;
                         controls.steer(text);
@@ -262,6 +265,7 @@ impl Runner {
                     }
                     Some(Told { action: SessionAction::ListChanges, .. }) => files.send_changes(),
                     Some(Told { action: SessionAction::ListFiles, .. }) => files.send_files(),
+                    Some(Told { action: SessionAction::ListCommits, .. }) => files.send_commits(),
                     Some(Told { window, action: SessionAction::Prompt(text) | SessionAction::Queue(text) }) => {
                         self.live.enqueue(window, text);
                     }
@@ -356,6 +360,11 @@ impl Files {
         tokio::task::spawn_blocking(move || {
             live.send(&UiUpdate::ProjectFiles(id, project_files(&cwd)));
         });
+    }
+
+    fn send_commits(&self) {
+        let (id, cwd, live) = (self.id.clone(), self.cwd.clone(), Arc::clone(&self.live));
+        tokio::task::spawn_blocking(move || live.send(&UiUpdate::Commits(id, commits(&cwd))));
     }
 
     fn send_changes(&self) {

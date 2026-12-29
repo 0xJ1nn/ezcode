@@ -2,7 +2,9 @@
 
 use serde_json::json;
 
-use ez_protocol::{ChangedFile, Event, FileDiff, FileKind, SessionAction, TokenUsage, UiAction, UiUpdate};
+use ez_protocol::{
+    ChangedFile, Commit, Commits, Doing, Event, FileDiff, FileKind, SessionAction, TokenUsage, UiAction, UiUpdate,
+};
 
 use super::{Test, opened};
 use crate::board::Widget;
@@ -190,4 +192,35 @@ fn a_card_is_added_and_removed() {
     test.window.click("card-remove");
     test.frames();
     assert!(!test.window.state.board.has(Widget::Note));
+}
+
+#[test]
+fn the_commits_of_the_branch_stand_on_a_card() {
+    let mut test = opened();
+    test.window.click("session-a");
+    let asks = UiAction::Session("a".to_owned(), SessionAction::ListCommits);
+    assert!(test.asked().contains(&asks));
+    let commit = Commit {
+        subject: "Keep the order".to_owned(),
+        when: "14:13".to_owned(),
+    };
+    test.says([UiUpdate::Commits(
+        "a".to_owned(),
+        Commits {
+            per_day: vec![0, 2],
+            last: vec![commit],
+        },
+    )]);
+    test.frames();
+    let said = test.window.accessibility_json().to_string();
+    assert!(said.contains("Keep the order") && said.contains("2 today"), "{said}");
+    let doing = Doing {
+        id: "a".to_owned(),
+        asks: false,
+        at_work: true,
+    };
+    test.says([UiUpdate::Doing(vec![doing])]);
+    assert!(!test.asked().contains(&asks));
+    test.says([UiUpdate::Doing(Vec::new())]);
+    assert_eq!(test.asked(), [asks], "the turn may have ended with a commit");
 }

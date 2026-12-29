@@ -73,6 +73,8 @@ pub enum SessionAction {
     Run(String),
     /// List the project's files.
     ListFiles,
+    /// Look back at the commits of the project's branch.
+    ListCommits,
     /// Answer the question with this number.
     Approve(u64, ApprovalReply),
     /// Try the failed turn again, without sending anything new.

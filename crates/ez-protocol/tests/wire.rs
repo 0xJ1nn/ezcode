@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 21);
+    assert_eq!(WIRE, 22);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
@@ -72,7 +72,7 @@ fn what_a_window_asks() -> Checked {
     Ok(())
 }
 
-const SESSION: [&str; 23] = [
+const SESSION: [&str; 24] = [
     r#"{"Prompt":"hi"}"#,
     r#"{"Steer":"hi"}"#,
     r#"{"SteerNow":"hi"}"#,
@@ -96,6 +96,7 @@ const SESSION: [&str; 23] = [
     r#"{"PutPlanAway":"c-1"}"#,
     r#"{"ShowPlan":"c-1"}"#,
     r#""TryNow""#,
+    r#""ListCommits""#,
 ];
 
 /// Its place in [`SESSION`]. A new action does not compile until it has one.
@@ -124,6 +125,7 @@ fn session_place(action: &SessionAction) -> usize {
         SessionAction::PutPlanAway(_) => 20,
         SessionAction::ShowPlan(_) => 21,
         SessionAction::TryNow => 22,
+        SessionAction::ListCommits => 23,
     }
 }
 
@@ -135,7 +137,7 @@ fn what_a_window_asks_of_a_session() -> Checked {
     Ok(())
 }
 
-const UPDATES: [&str; 26] = [
+const UPDATES: [&str; 27] = [
     r#"{"Event":{"type":"files.changed","session_id":"s-1","files":[]}}"#,
     r#"{"Ask":["s-1",{"number":1,"question":{"verb":"run","target":"ls","detail":[],"untrusted":false},"open":false}]}"#,
     r#"{"Answered":"s-1"}"#,
@@ -162,6 +164,7 @@ const UPDATES: [&str; 26] = [
     r#"{"KeyChecked":[1,{"Refused":401}]}"#,
     r#"{"KeySaved":{"provider":"acme","failed":null}}"#,
     r#"{"NoModelList":"no connection"}"#,
+    r#"{"Commits":["s-1",{"per_day":[0,2],"last":[{"subject":"go","when":"14:13"}]}]}"#,
 ];
 
 /// Its place in [`UPDATES`]. A new update does not compile until it has one.
@@ -193,8 +196,9 @@ fn update_place(update: &UiUpdate) -> usize {
         UiUpdate::KeyChecked(..) => 23,
         UiUpdate::KeySaved { .. } => 24,
         UiUpdate::NoModelList(_) => 25,
+        UiUpdate::Commits(..) => 26,
         // The whole config, which has its own tests.
-        UiUpdate::Settings(_) => 26,
+        UiUpdate::Settings(_) => 27,
     }
 }
 

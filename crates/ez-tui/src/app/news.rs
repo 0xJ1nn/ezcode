@@ -54,8 +54,9 @@ pub(super) fn apply_news(state: &mut AppState, update: UiUpdate) {
             message,
         } => state.needs_key(session_id, &provider, message),
         UiUpdate::Forked(id) => state.open_session(&id),
-        // The terminal looks after its keys and its list itself.
+        // The terminal looks after its keys and its list itself, and has no place for commits.
         UiUpdate::Settings(_)
+        | UiUpdate::Commits(..)
         | UiUpdate::Doing(_)
         | UiUpdate::Usable(_)
         | UiUpdate::NoModelList(_)

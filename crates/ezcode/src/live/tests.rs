@@ -195,7 +195,8 @@ fn the_first_message_begins_the_session_with_the_chosen_mode() -> Result<(), Str
 fn a_session_opens_once_and_keeps_what_was_typed_for_it() {
     let mut test = opened();
     test.window.click("session-a");
-    assert_eq!(test.asked(), [UiAction::Open("a".to_owned())]);
+    let commits = |id: &str| UiAction::Session(id.to_owned(), SessionAction::ListCommits);
+    assert_eq!(test.asked(), [UiAction::Open("a".to_owned()), commits("a")]);
     test.types("half a thought");
     test.window.click("session-b");
     test.asked();
