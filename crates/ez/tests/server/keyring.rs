@@ -5,7 +5,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use ez_protocol::{Event, SessionAction, UiUpdate};
+use ez_protocol::{Event, SessionAction, UiAction, UiUpdate};
 
 use crate::prompt;
 use crate::support::{Fallible, Home, Window};
@@ -147,5 +147,27 @@ fn a_turn_asks_the_keyring_for_a_server_nearby_only_when_it_has_a_key() -> Falli
 
     let home = Home::new("keyring-turn-saved")?;
     assert!(asked_for_a_turn(&home, "quiet")?.contains("quiet"));
+    Ok(())
+}
+
+#[test]
+fn a_key_from_a_window_is_kept_and_its_provider_can_be_used() -> Fallible {
+    let home = Home::new("keyring-save")?;
+    let (tool, kept) = (home.root.join("bin/secret-tool"), home.root.join("kept"));
+    std::fs::write(&tool, format!("#!/bin/sh\ncat > '{}'\n", kept.display()))?;
+    std::fs::set_permissions(&tool, Permissions::from_mode(0o755))?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    window.act(&UiAction::SaveKey {
+        provider: "acme".to_owned(),
+        key: "a-new-key".to_owned(),
+    })?;
+    window.until(|update| match update {
+        UiUpdate::KeySaved { provider, failed } => (provider == "acme" && failed.is_none()).then_some(()),
+        _ => None,
+    })?;
+    assert_eq!(std::fs::read_to_string(kept)?, "a-new-key");
+    let noted = std::fs::read_to_string(home.root.join("state/ezcode/saved-keys"))?;
+    assert!(noted.lines().any(|line| line == "acme"));
     Ok(())
 }
