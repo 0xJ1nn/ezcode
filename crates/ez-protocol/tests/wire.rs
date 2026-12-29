@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 20);
+    assert_eq!(WIRE, 21);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
@@ -72,7 +72,7 @@ fn what_a_window_asks() -> Checked {
     Ok(())
 }
 
-const SESSION: [&str; 22] = [
+const SESSION: [&str; 23] = [
     r#"{"Prompt":"hi"}"#,
     r#"{"Steer":"hi"}"#,
     r#"{"SteerNow":"hi"}"#,
@@ -95,6 +95,7 @@ const SESSION: [&str; 22] = [
     r#"{"BuildPlan":"c-1"}"#,
     r#"{"PutPlanAway":"c-1"}"#,
     r#"{"ShowPlan":"c-1"}"#,
+    r#""TryNow""#,
 ];
 
 /// Its place in [`SESSION`]. A new action does not compile until it has one.
@@ -122,6 +123,7 @@ fn session_place(action: &SessionAction) -> usize {
         SessionAction::BuildPlan(_) => 19,
         SessionAction::PutPlanAway(_) => 20,
         SessionAction::ShowPlan(_) => 21,
+        SessionAction::TryNow => 22,
     }
 }
 

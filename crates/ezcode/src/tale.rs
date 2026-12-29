@@ -6,7 +6,7 @@ mod steps;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
-use crate::session::{Ask, Changed, Part, Seconds, Sign, Trouble};
+use crate::session::{Again, Ask, Changed, Part, Seconds, Sign, Trouble};
 use crate::words::blocks;
 
 /// Everything the window keeps of a session that is open.
@@ -16,6 +16,8 @@ pub struct Tale {
     pub talk: Vec<Part>,
     /// The question it waits on.
     pub ask: Option<Ask>,
+    /// The wait before it asks the provider again, while it waits.
+    pub again: Option<Again>,
     /// Since when it works, while it does.
     pub since: Option<Seconds>,
     /// Its model, once it has said so.
@@ -64,6 +66,7 @@ impl Tale {
     /// Takes in what happened. Without the time it happened at, as in a saved session, no step says how long it took.
     pub fn apply(&mut self, event: Event, now: Option<Seconds>) {
         self.facts.apply(&event);
+        self.again = None;
         match event {
             Event::SessionStarted { model, .. } => self.model = Some(model),
             Event::ModelSwitched { model, .. } => {
@@ -116,7 +119,8 @@ impl Tale {
                 }));
             }
             Event::SessionRetrying { message, wait_ms, .. } => {
-                self.note(format!("{message} It tries again in {} s.", wait_ms / 1000));
+                // A wait from a saved session is long over.
+                self.again = now.map(|now| self.waits(&message, wait_ms, now));
             }
             Event::ModelSteppedIn { model, reason, .. } => {
                 self.mark(Sign::Model, format!("{reason} · {model} steps in"));
@@ -204,6 +208,17 @@ impl Tale {
             wants_key: true,
             again: true,
         }));
+    }
+
+    fn waits(&self, message: &str, wait_ms: u64, now: Seconds) -> Again {
+        let wait = Seconds::try_from(wait_ms.div_ceil(1000)).unwrap_or(Seconds::MAX);
+        Again {
+            provider: self.model.as_ref().map(|model| model.provider.clone()),
+            // A refusal gives its number. A provider that could not be reached has none.
+            answered: message.contains("(HTTP "),
+            wait,
+            until: now.saturating_add(wait),
+        }
     }
 
     /// Says how many errors a language server sees after a change, and the first of them.

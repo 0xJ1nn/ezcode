@@ -1,4 +1,4 @@
-use ez_protocol::{Config, KeyCheck, Setting, UiAction, UiUpdate};
+use ez_protocol::{Config, Event, KeyCheck, SessionAction, Setting, UiAction, UiUpdate};
 
 use super::{Fallible, Test, opened};
 use crate::connect::{NoModels, Said};
@@ -137,4 +137,21 @@ fn an_empty_model_menu_says_why() {
     assert_eq!(why(&test), NoModels::NotLoaded("no connection".to_owned()));
     test.says([UiUpdate::Usable(vec!["ollama".to_owned()])]);
     assert_eq!(why(&test), NoModels::NoneHere("ollama".to_owned()));
+}
+
+#[test]
+fn a_wait_for_the_provider_can_be_ended() {
+    let mut test = opened();
+    test.window.click("session-a");
+    test.asked();
+    let waits = Event::SessionRetrying {
+        session_id: "a".to_owned(),
+        message: "acme could not be reached".to_owned(),
+        attempt: 1,
+        wait_ms: 60_000,
+    };
+    test.says([UiUpdate::Event(waits)]);
+    test.window.click("try-now");
+    assert_eq!(test.asked(), [UiAction::Session("a".to_owned(), SessionAction::TryNow)]);
+    assert_eq!(test.window.state.tale.again, None);
 }

@@ -155,7 +155,7 @@ impl Runner {
             }
             SessionAction::StopAll => self.live.clear_queue(),
             // The turn they were meant for has ended.
-            SessionAction::Approve(..) | SessionAction::Cancel => {}
+            SessionAction::Approve(..) | SessionAction::Cancel | SessionAction::TryNow => {}
         }
     }
 
@@ -210,6 +210,7 @@ impl Runner {
                         steered = window;
                         controls.steer_now(text);
                     }
+                    Some(Told { action: SessionAction::TryNow, .. }) => controls.try_now(),
                     Some(Told { action: SessionAction::SetSandbox(on), .. }) => controls.set_sandbox(on),
                     Some(Told { action: SessionAction::SetEffort(effort), .. }) => controls.set_effort(effort),
                     Some(Told { action: SessionAction::SetMode(mode), .. }) => {

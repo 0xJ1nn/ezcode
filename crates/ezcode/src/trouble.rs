@@ -1,19 +1,22 @@
 //! What went wrong in a session, and what helps.
 
 use ez_protocol::ErrorCause;
-use rune::{Color, El, col, row, text};
+use rune::{Color, El, col, el, row, text};
 
+use crate::dots;
 use crate::look::{Look, TITLE, blend, ring};
 use crate::menu::Menu;
 use crate::offers::initials;
-use crate::parts::{body, ink_button, raised_button};
-use crate::session::Trouble;
+use crate::parts::{body, ink_button, quiet_button, raised_button};
+use crate::session::{Again, Seconds, Trouble};
 use crate::signal::{About, Signal, signal, tile};
 use crate::window::Window;
 
 /// The bars between ez and the provider, and how high they stand.
 const BARS: u32 = 56;
 const HIGH: f32 = 32.0;
+/// How many bars of a wait fit beside its words.
+const MOST_BARS: Seconds = 30;
 
 /// What went wrong, and a way on when there is one.
 pub fn trouble(trouble: &Trouble, window: &Window, look: &Look) -> El {
@@ -66,6 +69,47 @@ pub fn trouble(trouble: &Trouble, window: &Window, look: &Look) -> El {
                 .mt(4.0),
         )
         .child(buttons)
+}
+
+/// The wait before a provider is asked again: one bar for each second, and each goes out as it passes.
+pub fn again(wait: &Again, window: &Window, look: &Look) -> El {
+    let name = wait
+        .provider
+        .as_deref()
+        .map_or_else(|| "The provider".to_owned(), |id| window.name_of(id));
+    let what = if wait.answered { "is busy" } else { "did not answer" };
+    let left = (wait.until - window.seconds).clamp(0, wait.wait);
+    let line = row().role("status").w_full().min_h(28.0).gap(8.0).center_y();
+    let line = line.child(dots::working(window.tick, look.dots()));
+    if left == 0 {
+        return line.child(
+            body(format!("{name} {what}. Trying again"), look.mut_)
+                .wrap()
+                .max_w_frac(0.8),
+        );
+    }
+    let words = format!("{name} {what}. Trying again in {left} s");
+    let now = quiet_button("try-now", "Try now", look).on_press(|window: &mut Window| window.try_now());
+    line.child(body(words, look.mut_).wrap().max_w_frac(0.8))
+        .child(count(wait.wait, left, look))
+        .child(now)
+}
+
+/// The seconds that are left, out of all of them. In a long wait a bar stands for more than one.
+fn count(all: Seconds, left: Seconds, look: &Look) -> El {
+    let bars = all.min(MOST_BARS);
+    let lit = (left * bars + all - 1) / all;
+    let bar = |place| {
+        let (high, ink) = if place < lit { (12.0, look.ink) } else { (4.8, look.off) };
+        el().w(3.0).h(high).radius(2.0).fill(ink)
+    };
+    row()
+        .grow(1.0)
+        .min_w(0.0)
+        .h(12.0)
+        .gap(3.0)
+        .center_y()
+        .children((0..bars).map(bar))
 }
 
 /// The button that helps most. A key that was refused is changed first, and then tried.

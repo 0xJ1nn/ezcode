@@ -10,7 +10,8 @@ use crate::look::{BODY, Look, SMALL, TITLE};
 use crate::parts::{accent_button, body, quiet_button, raised_button};
 use crate::session::{Ask, Part, Sign};
 use crate::steps::{changed, steps};
-use crate::trouble::trouble;
+use crate::tale::Tale;
+use crate::trouble::{again, trouble};
 use crate::window::Window;
 
 /// The width of the column.
@@ -45,17 +46,18 @@ pub fn flow(window: &Window, look: &Look) -> El {
         .w_full()
         .max_w(COLUMN)
         .virtual_rows(
-            window.tale.talk.len() + usize::from(window.tale.ask.is_some()),
+            window.tale.talk.len() + usize::from(waits(&window.tale)),
             GUESS,
             |_: &Window, at| format!("part-{at}").into(),
             move |window: &Window, at| {
                 let tale = &window.tale;
-                let last = tale.talk.len() + usize::from(tale.ask.is_some()) - 1;
+                let last = tale.talk.len() + usize::from(waits(tale)) - 1;
                 let below = if at == last { 0.0 } else { BETWEEN };
-                let one = match (tale.talk.get(at), &tale.ask) {
-                    (Some(one), _) => part(at, one, window, &look),
-                    (None, Some(question)) => ask(question, &look),
-                    (None, None) => el(),
+                let one = match (tale.talk.get(at), &tale.ask, &tale.again) {
+                    (Some(one), ..) => part(at, one, window, &look),
+                    (None, Some(question), _) => ask(question, &look),
+                    (None, None, Some(wait)) => again(wait, window, &look),
+                    (None, None, None) => el(),
                 };
                 col().w_full().pb(below).transition(Transition::none()).child(one)
             },
@@ -68,6 +70,11 @@ pub fn flow(window: &Window, look: &Look) -> El {
         .min_h(0.0)
         .scroll(ScrollSpec::stick_bottom())
         .child(middle)
+}
+
+/// Whether the session waits for something, which stands under all that was said.
+const fn waits(tale: &Tale) -> bool {
+    tale.ask.is_some() || tale.again.is_some()
 }
 
 fn part(at: usize, part: &Part, window: &Window, look: &Look) -> El {

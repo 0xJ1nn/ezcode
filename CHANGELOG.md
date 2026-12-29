@@ -36,6 +36,7 @@ version and date, and its text becomes the GitHub release notes.
 - `session.error` in `ez`'s JSON output says the `cause` when it is known: `key`, `plan` or `no_answer`. (#448)
 - When a provider refuses the key, has no quota left or does not answer, the desktop conversation shows a card that says so, with its own words and a way on. (#451)
 - Connect a provider in the desktop window: pick it from the list, paste a key, and it is asked whether the key works before it goes into your keychain. Any server that speaks the OpenAI format can be added by its address. (#453)
+- While a provider is busy, the desktop window counts down to the next try, and Try now ends the wait. (#454)
 
 ## 0.1.0
 

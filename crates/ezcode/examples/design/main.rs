@@ -231,6 +231,7 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.tale.talk = states::answers();
     }),
+    ("again", states::again),
     ("errors", |window| window.tale.talk = states::errors()),
     ("errors-black", |window| {
         window.style.theme = Theme::Black;
