@@ -130,6 +130,47 @@ fn another_server_needs_a_name_and_an_address() -> Fallible {
 }
 
 #[test]
+fn a_local_provider_connects_without_a_key() -> Fallible {
+    let mut test = opened();
+    let mut config = Config::default();
+    config.providers.entry("ollama".to_owned()).or_default().base_url = Some("http://localhost:11434/v1".to_owned());
+    test.says([
+        UiUpdate::Settings(Box::new(config)),
+        UiUpdate::Usable(vec!["ollama".to_owned()]),
+    ]);
+    test.window.state.connect_to(Some("ollama"));
+    test.frames();
+    test.asked();
+    assert!(
+        test.window
+            .state
+            .connect
+            .form
+            .as_ref()
+            .is_some_and(|form| form.is_ready()),
+        "a local provider needs no key"
+    );
+    test.window.click("send-form");
+    assert_eq!(test.asked(), [UiAction::RerunDoctor]);
+    assert_eq!(test.window.state.over, None);
+    Ok(())
+}
+
+#[test]
+fn enter_in_the_key_field_asks_about_the_key() -> Fallible {
+    let mut test = opened();
+    refused(&mut test);
+    types_into(&mut test, "provider-key", "sk-test");
+    test.window.key(rune::KeyEvent::from(rune::Key::Enter));
+    test.frames();
+    assert!(
+        number(&test.asked()).is_some(),
+        "enter in the key field asks the provider"
+    );
+    Ok(())
+}
+
+#[test]
 fn an_empty_model_menu_says_why() {
     let mut test = opened();
     let why = |test: &Test| test.window.state.connect.none.clone();
