@@ -27,6 +27,11 @@ pub struct Tree {
     open: HashSet<String>,
 }
 
+/// A path the server sent, with the forward slashes the tree and the conversation use.
+pub(crate) fn slashed(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
 /// One line of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Entry {
@@ -229,6 +234,12 @@ mod tests {
     fn shown(tree: &Tree) -> Vec<(String, usize, Kind)> {
         let entries = tree.entries().into_iter();
         entries.map(|one| (one.path, one.depth, one.kind)).collect()
+    }
+
+    #[test]
+    fn a_path_from_windows_is_shown_with_forward_slashes() {
+        assert_eq!(super::slashed(r"src\live\main.rs"), "src/live/main.rs");
+        assert_eq!(super::slashed("src/main.rs"), "src/main.rs");
     }
 
     #[test]
