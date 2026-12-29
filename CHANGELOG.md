@@ -40,6 +40,7 @@ version and date, and its text becomes the GitHub release notes.
 - The side panel of the desktop window shows the files of the project. A file the session changed shows what changed, any other opens in your text editor. (#455)
 - Choose the cards of the desktop window's side panel: the plus shows all of them, to add or remove. A new one holds a note. (#456)
 - A card in the desktop window looks back at the commits of the branch: how many a day, and the last ones by name. (#459)
+- Plan mode in the desktop window: the plan stands in the conversation as a card. Build it in Build or Auto, change, add or remove its steps, or put it away with `esc` and show it again. Once accepted it folds to one line that shows how far it is. (#466)
 
 ## 0.1.0
 

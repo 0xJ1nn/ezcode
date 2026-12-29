@@ -4,6 +4,7 @@
 //!   cargo run -p ezcode --example design -- --scene silver --size 1440x900 --scale 2 --snap window.png
 #![forbid(unsafe_code)]
 
+mod plan_mode;
 mod states;
 mod talk;
 
@@ -293,6 +294,22 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.tale.talk = states::errors();
     }),
+    ("plan", plan_mode::open),
+    ("plan-black", |window| {
+        window.style.theme = Theme::Black;
+        plan_mode::open(window);
+    }),
+    ("plan-edit", plan_mode::edit),
+    ("plan-edit-black", |window| {
+        window.style.theme = Theme::Black;
+        plan_mode::edit(window);
+    }),
+    ("plan-accepted", plan_mode::accepted),
+    ("plan-accepted-black", |window| {
+        window.style.theme = Theme::Black;
+        plan_mode::accepted(window);
+    }),
+    ("plan-away", plan_mode::put_away),
     ("providers", states::providers),
     ("providers-black", |window| {
         window.style.theme = Theme::Black;

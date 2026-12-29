@@ -9,7 +9,7 @@ use ez_core::{
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Effort, Event, ModelId, PermissionMode, PermissionRules, PlanState, ToolResult};
+use ez_protocol::{Effort, Event, ModelId, PermissionMode, PermissionRules, Plan, PlanState, PlanStep, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -68,6 +68,13 @@ fn call(name: &str, input: Value) -> FakeTurn {
 fn plan(say: &str) -> FakeTurn {
     let steps = json!([{ "text": "One source of time", "file": "src/clock.rs" }, { "text": "Read it everywhere" }]);
     call("plan", json!({ "say": say, "steps": steps, "check": "cargo test" }))
+}
+
+fn last_plan(events: &[Event]) -> Option<Plan> {
+    events.iter().rev().find_map(|event| match event {
+        Event::PlanChanged { plan, .. } => Some(plan.clone()),
+        _ => None,
+    })
 }
 
 struct Room {
@@ -272,6 +279,54 @@ async fn a_plan_is_put_away_shown_again_and_replaced() {
 }
 
 #[tokio::test]
+async fn a_plan_the_user_changed_is_the_one_the_model_reads() {
+    let mut room = Room::new(PermissionMode::Plan);
+    room.say("fix the timer", vec![plan("Why.")]).await;
+    let (id, _) = room.last_plan();
+    let mut changed = Plan {
+        say: "Why.".to_owned(),
+        steps: vec![PlanStep {
+            text: "Only this".to_owned(),
+            file: None,
+        }],
+        check: "cargo test".to_owned(),
+    };
+    let count = room.plans().len();
+    room.session.edit_plan("c-unknown", changed.clone());
+    room.session.edit_plan(
+        &id,
+        Plan {
+            steps: Vec::new(),
+            ..changed.clone()
+        },
+    );
+    assert_eq!(room.plans().len(), count, "neither is taken");
+
+    room.session.edit_plan(&id, changed.clone());
+    room.session.edit_plan(&id, changed.clone());
+    assert_eq!(room.plans().len(), count + 1, "the second time nothing happens");
+    room.say("is that enough?", vec![text("Yes.")]).await;
+    room.say("sure?", vec![text("Yes.")]).await;
+    let read = |room: &Room| {
+        let texts = room.session.messages.iter().map(|message| format!("{message:?}"));
+        texts
+            .filter(|text| text.contains("the user changed the plan") && text.contains("1. Only this"))
+            .count()
+    };
+    assert_eq!(read(&room), 1, "the model hears of it once");
+
+    changed.check = "look at it".to_owned();
+    room.session.edit_plan(&id, changed);
+    room.mode(PermissionMode::Build);
+    room.build(&id).await;
+    let sent = room.events().into_iter().rev().find_map(|event| match event {
+        Event::MessageUser { text, .. } => Some(text),
+        _ => None,
+    });
+    assert!(sent.is_some_and(|text| text.contains("1. Only this") && text.contains("look at it")));
+}
+
+#[tokio::test]
 async fn going_back_before_the_work_opens_the_plan_again() {
     let mut room = Room::new(PermissionMode::Plan);
     room.say("fix the timer", vec![plan("Why.")]).await;
@@ -303,6 +358,24 @@ async fn going_back_before_the_work_opens_the_plan_again() {
     assert_eq!(room.last_plan().1, PlanState::Open, "the plan is gone with its turn");
 }
 
+#[tokio::test]
+async fn rewinding_past_an_edit_puts_the_plan_back_and_says_so() {
+    let mut room = Room::new(PermissionMode::Plan);
+    room.say("fix the timer", vec![plan("Why.")]).await;
+    let (id, _) = room.last_plan();
+    room.say("what else", vec![text("Nothing.")]).await;
+    let original = last_plan(&room.events());
+    assert!(original.is_some(), "a plan was written");
+    let Some(original) = original else {
+        return;
+    };
+    let mut changed = original.clone();
+    changed.say = "Why, changed.".to_owned();
+    room.session.edit_plan(&id, changed);
+    let before = room.events().len();
+    assert!(room.session.rewind(1).await);
+    assert_eq!(last_plan(&room.events()[before..]), Some(original));
+}
 #[tokio::test]
 async fn a_summary_does_not_make_the_model_forget_the_mode() {
     let mut room = Room::new(PermissionMode::Plan);
