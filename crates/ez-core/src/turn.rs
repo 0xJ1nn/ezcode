@@ -262,6 +262,7 @@ impl Session {
             if asked.has_next() && RETRY_WAITS.last().is_some_and(|longest| wait > *longest) {
                 return (reply, end);
             }
+            let now = self.controls.wanted_now();
             self.emit(Event::SessionRetrying {
                 session_id: self.id.clone(),
                 message: message.clone(),
@@ -271,6 +272,7 @@ impl Session {
             tokio::select! {
                 () = cancel.cancelled() => return (Reply::default(), StreamEnd::Stopped),
                 () = tokio::time::sleep(wait) => {}
+                () = now => {}
             }
         }
     }

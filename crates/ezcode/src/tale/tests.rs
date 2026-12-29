@@ -214,3 +214,32 @@ fn a_model_that_steps_in_is_named_and_the_session_keeps_its_own() {
     assert_eq!(tale.talk, [Part::Note(Some(Sign::Model), line)]);
     assert_eq!(tale.model, Some(model("glm-5.4")));
 }
+
+#[test]
+fn a_wait_for_the_provider_stands_until_something_comes() {
+    let mut tale = Tale::default();
+    let waits = || Event::SessionRetrying {
+        session_id: "s-1".to_owned(),
+        message: "acme is rate limiting requests (HTTP 429)".to_owned(),
+        attempt: 1,
+        wait_ms: 7500,
+    };
+    tale.apply(waits(), Some(100));
+    let wait = tale.again.take();
+    assert_eq!(
+        wait.map(|wait| (wait.answered, wait.wait, wait.until)),
+        Some((true, 8, 108))
+    );
+
+    tale.apply(waits(), Some(100));
+    let words = Event::MessageDelta {
+        session_id: "s-1".to_owned(),
+        message_id: "m-1".to_owned(),
+        text: "Here".to_owned(),
+    };
+    tale.apply(words, Some(109));
+    assert_eq!(tale.again, None);
+
+    tale.apply(waits(), None);
+    assert_eq!(tale.again, None, "a saved session waits for nothing");
+}

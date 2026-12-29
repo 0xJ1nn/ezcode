@@ -77,6 +77,8 @@ pub enum SessionAction {
     Approve(u64, ApprovalReply),
     /// Try the failed turn again, without sending anything new.
     Retry,
+    /// Ask the provider again at once, while the session waits to do so by itself.
+    TryNow,
     /// Stop the running turn.
     Cancel,
     /// Stop the running turn and forget everything that waits for its end.
