@@ -2,7 +2,7 @@
 
 use std::net::TcpListener;
 
-use ez_protocol::{ModelId, SessionAction, Setting, UiAction, UiUpdate};
+use ez_protocol::{KeyCheck, ModelId, SessionAction, Setting, UiAction, UiUpdate};
 
 use crate::support::{Fallible, Home};
 use crate::{left, prompt};
@@ -86,4 +86,30 @@ fn a_queued_message_that_cannot_be_sent_is_kept() -> Fallible {
         UiUpdate::Replay { standing, .. } => (standing.queue == ["second"]).then_some(()),
         _ => None,
     })
+}
+
+#[test]
+fn a_window_can_ask_whether_a_key_works_before_it_is_saved() -> Fallible {
+    let home = Home::new("key-asked")?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    let ask = |number, address: &str| UiAction::CheckKey {
+        number,
+        provider: "acme".to_owned(),
+        address: Some(address.to_owned()),
+        key: "sk-test".to_owned(),
+    };
+    window.act(&ask(1, "http://models.example/v1"))?;
+    let said = window.until(|update| match update {
+        UiUpdate::KeyChecked(1, said) => Some(said),
+        _ => None,
+    })?;
+    assert!(matches!(said, KeyCheck::Unknown(why) if why.contains("plain http")));
+    window.act(&ask(2, "http://127.0.0.1:9/v1"))?;
+    let said = window.until(|update| match update {
+        UiUpdate::KeyChecked(2, said) => Some(said),
+        _ => None,
+    })?;
+    assert!(matches!(said, KeyCheck::Unknown(why) if !why.contains("sk-test")));
+    Ok(())
 }

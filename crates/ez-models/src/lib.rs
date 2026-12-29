@@ -47,7 +47,7 @@ pub use compat::{Compat, MaxTokensField, ThinkingFormat, ToolIdStyle};
 pub use gemini::GoogleGemini;
 pub use image::image_from_bytes;
 pub use key_check::check_key;
-pub use local::{installed_models, installed_models_with, local_address, wants_key, wants_key_for};
+pub use local::{installed_models, installed_models_with, local_address, ollama_runs, wants_key, wants_key_for};
 pub use mistral::MistralChat;
 pub use openai_chat::OpenAiChat;
 pub use openai_responses::OpenAiResponses;

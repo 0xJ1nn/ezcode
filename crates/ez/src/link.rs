@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use ez_client::{Heard, Link};
-use ez_core::secrets::{KeychainStore, SecretError, SecretStore};
+use ez_core::secrets::SecretError;
 use ez_protocol::{Start, UiAction, UiUpdate};
-use ez_server::{Configured, remember_key};
+use ez_server::Configured;
 use ez_tui::{TuiBridge, WindowUpdate};
 use tokio::sync::mpsc;
 
@@ -105,13 +105,12 @@ fn check_up(cwd: &Path, updates: &Screen) {
 
 /// Puts a key into the keychain, which asks the user in front of this window.
 fn save_key(provider: &str, key: &str, updates: &Screen) -> bool {
-    let (text, sub, error) = match KeychainStore.set(provider, key) {
-        Ok(()) => {
-            // Without the note the key still works. Only the list of providers may not show it.
-            let _ = remember_key(provider);
-            let sub = "stored in OS keychain".to_owned();
-            (format!("saved {provider} key"), sub, false)
-        }
+    let (text, sub, error) = match ez_server::save_key(provider, key) {
+        Ok(()) => (
+            format!("saved {provider} key"),
+            "stored in OS keychain".to_owned(),
+            false,
+        ),
         Err(SecretError::Backend { message, .. }) => (format!("{provider} key not saved"), message, true),
     };
     let sub = Some(sub);

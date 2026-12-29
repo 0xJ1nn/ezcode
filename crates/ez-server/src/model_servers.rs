@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use ez_models::{Catalog, installed_models_with, is_here, local_address, wants_key_for};
+use ez_models::{Catalog, installed_models_with, is_here, local_address, ollama_runs, wants_key_for};
 use ez_protocol::{ApiFormat, Config, Environment, ModelEntry};
 
 use crate::provider_key::{find_key_with, key_allowed};
@@ -69,6 +69,16 @@ pub(crate) async fn wanting_keys(cfg: &Config, listed: &[ModelEntry], catalog: &
         }
     }
     wanting
+}
+
+/// Whether Ollama runs here and has no models yet.
+pub(crate) async fn ollama_is_empty(cfg: &Config, installed: &[ModelEntry]) -> bool {
+    const OLLAMA: &str = "ollama";
+    if installed.iter().any(|entry| entry.provider == OLLAMA) {
+        return false;
+    }
+    let own = cfg.providers.get(OLLAMA).and_then(|entry| entry.base_url.as_deref());
+    ollama_runs(own.filter(|address| !address.trim().is_empty())).await
 }
 
 /// Asks Ollama, LM Studio and the user's own servers on this computer or the local network. No key is sent.
