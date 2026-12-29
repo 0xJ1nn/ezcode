@@ -36,7 +36,7 @@ pub struct Live {
     doing: Vec<Doing>,
     /// Sessions that finished something nobody has looked at.
     unseen: HashSet<String>,
-    models: ModelList,
+    pub(crate) models: ModelList,
     usable: Vec<String>,
     config: Config,
     /// Whether the server has said anything about itself.
