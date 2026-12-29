@@ -37,6 +37,7 @@ version and date, and its text becomes the GitHub release notes.
 - When a provider refuses the key, has no quota left or does not answer, the desktop conversation shows a card that says so, with its own words and a way on. (#451)
 - Connect a provider in the desktop window: pick it from the list, paste a key, and it is asked whether the key works before it goes into your keychain. Any server that speaks the OpenAI format can be added by its address. (#453)
 - While a provider is busy, the desktop window counts down to the next try, and Try now ends the wait. (#454)
+- The side panel of the desktop window shows the files of the project. A file the session changed shows what changed, any other opens in your text editor. (#455)
 
 ## 0.1.0
 

@@ -5,6 +5,7 @@ use serde_json::json;
 use ez_protocol::{ChangedFile, Event, FileDiff, FileKind, SessionAction, TokenUsage, UiAction, UiUpdate};
 
 use super::{Test, opened};
+use crate::panel::View;
 
 #[test]
 fn the_cards_know_what_is_to_be_done_and_how_much_the_model_holds() {
@@ -118,4 +119,55 @@ fn a_commit_is_asked_of_the_session_and_leaves_what_you_were_typing() {
     });
     assert!(words.is_some_and(|words| words.contains("Then push the branch")));
     assert_eq!(test.window.state.typed.text, "And then");
+}
+
+#[test]
+fn the_files_of_the_project_open_in_the_panel() {
+    let mut test = opened();
+    test.window.click("session-a");
+    let file = ChangedFile {
+        path: "src/retry.rs".to_owned(),
+        kind: FileKind::Added,
+        added: 1,
+        removed: 0,
+    };
+    test.says([UiUpdate::Event(Event::FilesChanged {
+        session_id: "a".to_owned(),
+        files: vec![file.clone()],
+    })]);
+    test.asked();
+    test.window.click("tab-Files");
+    test.frames();
+    let asks = |action| UiAction::Session("a".to_owned(), action);
+    assert_eq!(
+        test.asked(),
+        [asks(SessionAction::ListFiles), asks(SessionAction::ListChanges)]
+    );
+
+    let files = ["docs/a.md", "src/main.rs", "src/retry.rs"].map(str::to_owned);
+    test.says([
+        UiUpdate::ProjectFiles("a".to_owned(), files.into()),
+        UiUpdate::Changes(
+            "a".to_owned(),
+            vec![FileDiff {
+                file,
+                diff: "@@ -0,0 +1 @@\n+one\n".to_owned(),
+                changed_outside: false,
+            }],
+        ),
+    ]);
+    let said = test.window.accessibility_json().to_string();
+    assert!(
+        said.contains("retry.rs") && said.contains("New"),
+        "the folder with the change is open"
+    );
+    assert!(!said.contains("a.md"), "the other one is not");
+    test.window.click("tree-docs");
+    test.frames();
+    assert!(test.window.accessibility_json().to_string().contains("a.md"));
+
+    test.window.click("tree-src/retry.rs");
+    test.frames();
+    assert_eq!(test.window.state.view, View::Changes);
+    assert_eq!(test.window.state.file.as_deref(), Some("src/retry.rs"));
 }
