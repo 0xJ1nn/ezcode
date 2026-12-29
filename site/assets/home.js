@@ -50,7 +50,7 @@ if (scene) {
 	else setTimeout(begin, 1400);
 	// A click on open sky changes the material from that point.
 	addEventListener("click", (event) => {
-		if (event.target.closest("a,button,summary,details[open] p,.shell,.rail,dialog,.top,.foot") || getSelection().toString()) return;
+		if (event.target.closest("a,button,summary,details[open] p,.shell,.get,.rail,dialog,.top,.foot") || getSelection().toString()) return;
 		own = MATERIALS[(MATERIALS.indexOf(own ?? LOOKS[Math.round(stop)]) + 1) % MATERIALS.length];
 		scene.material(own, event.clientX, event.clientY);
 	});
@@ -64,7 +64,7 @@ const RECORDINGS = {
 	rewind: "The rewind screen lists each message and shows what would be undone. After confirmation, two files and the conversation return to the start.",
 	steer: "A message sent while the model reviews a folder is read before its next step.",
 	modes: "In Ask mode, ez asks before two edits and a test run, and each is allowed once. Then the mode changes to Build, Auto, Bypass and back to Ask.",
-	models: "The model picker: one searchable list of models, with the current one marked in use.",
+	models: "The model picker lists the connected providers first. A search finds the Claude Sonnet models, the newest is picked, and the session goes on with it.",
 	script: "ez -p prints an answer in a shell, and ez --json pipes its events into jq.",
 };
 const picks = [...document.querySelectorAll("[data-pick]")];

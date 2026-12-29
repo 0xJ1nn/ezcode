@@ -16,7 +16,7 @@ ezCODE ships in phases. Each phase moves forward when it passes its exit criteri
 
 | Release | Name | Ships |
 |---|---|---|
-| v0.1 | The core | `ez` in any folder: native Rust binary, terminal UI for any window size (Ask, Build, Auto and Bypass modes, several sessions side by side, steering a running turn), setup on the first run. Direct API and local providers (Ollama, LM Studio), one list of models and providers, and switching the model mid-session with `/models`. Read, edit, write, shell, search, web and git tools. Permission prompts, a sandbox for commands (macOS first), diff viewer and per-turn rewind. `SKILL.md` skills. Sessions, usage with context, settings, help. A local background server that finishes running turns after the terminal closes. Print (`-p`) and `--json` modes, `ez doctor`, `ez update`, import from other tools. `ez-bench`, a tool in this repository, compares `ez` side by side with Codex, Claude Code and opencode. Signed macOS and Linux builds. |
+| v0.1 | The core | `ez` in any folder: native Rust binary, terminal UI for any window size (Ask, Build, Auto and Bypass modes, several sessions side by side, steering a running turn), setup on the first run. Direct API and local providers (Ollama, LM Studio), one list of models and providers, and switching the model mid-session with `/models`. Read, edit, write, shell, search, web and git tools. Permission prompts, a sandbox for commands (macOS first), diff viewer and per-turn rewind. `SKILL.md` skills. Sessions, usage with context, settings, help. A local background server that finishes running turns after the terminal closes. Print (`-p`) and `--json` modes, `ez doctor`, `ez update`, import from other tools. `ez-bench`, a tool in this repository, compares `ez` side by side with Codex, Claude Code and opencode. Builds for macOS (signed), Linux and Windows, installed with npm or a script. |
 | v0.2 | Connected | MCP client, hooks, custom commands, installing skills, a choice of web search, browser use (`ez-browser`). Plan mode, model routing, a verify loop with LSP diagnostics, the sandbox on Linux (Landlock/seccomp). |
 
 **Exit criteria:** outside users run `ez` daily and file real issues; the alpha group goes a week without a crash report; install takes under a minute.
@@ -50,7 +50,7 @@ ezCODE ships in phases. Each phase moves forward when it passes its exit criteri
 |---|---|---|
 | v0.4 | Remembers you | Optional memory, off until turned on: plain-Markdown vault that opens in Obsidian, editable taste learning, cited recall, memory providers. New skills learned from work. |
 | v0.5 | Make it yours | Themes, loader packs, scripts and WebAssembly plugins, keymap presets, and ezHub (a GitHub-based index of community skills, roles and plugins). Editors through ACP. The crew can work in desktop and phone apps (`ez-desktop`, `ez-phone`). |
-| v1.0 | Stable | Windows on par, tested terminal list (including tmux and ssh), accessible high-contrast look, frozen config schema with a semver promise, CI action, complete docs. |
+| v1.0 | Stable | Tested terminal list (including tmux and ssh), accessible high-contrast look, frozen config schema with a semver promise, CI action, complete docs. |
 
 ## Phase 4 · Mobile and remote (later, after desktop)
 
