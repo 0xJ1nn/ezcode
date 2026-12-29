@@ -4,6 +4,7 @@ use rune::{Anim, Curve, El, Icon, ScrollSpec, Tx, col, icon, row, text};
 
 use crate::board::{Board, Size, Widget};
 use crate::conversation::SPRING;
+use crate::files::files;
 use crate::look::{Look, SMALL_MEDIUM, lies};
 use crate::menu::{Menu, item, line, list, signed};
 use crate::parts::{ICON, body, icon_button, later, segment, segments};
@@ -24,13 +25,6 @@ const NOW: f32 = 96.0;
 /// How long a card takes to its new place, in seconds.
 const GLIDE: f32 = 0.4;
 
-/// The views that nothing stands behind yet.
-const LATER: [(&Icon, &str); 3] = [
-    (&icons::GLOBE, "Preview"),
-    (&icons::FOLDER, "Files"),
-    (&icons::TERM, "Terminal"),
-];
-
 /// What the panel shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -38,15 +32,16 @@ pub enum View {
     Widgets,
     /// What changed in each file.
     Changes,
+    /// The files of the project.
+    Files,
 }
 
 impl View {
-    const ALL: [Self; 2] = [Self::Widgets, Self::Changes];
-
     const fn face(self) -> (&'static Icon, &'static str) {
         match self {
             Self::Widgets => (&icons::GRID, "Widgets"),
             Self::Changes => (&icons::DIFF, "Changes"),
+            Self::Files => (&icons::FOLDER, "Files"),
         }
     }
 }
@@ -59,7 +54,7 @@ impl Window {
 
     pub(crate) fn turn_panel(&mut self) {
         self.panel = Some(!self.shows_panel());
-        self.look_up_changes();
+        self.look_up_view();
     }
 
     /// Changes the board, and keeps it for the next start.
@@ -83,12 +78,13 @@ pub fn panel(window: &Window, roomy: bool, side: &Look, look: &Look) -> El {
         .h_full()
         .child(bar(window, side));
     let wide = match window.view {
-        View::Changes if roomy => READING,
-        View::Widgets | View::Changes => WIDE,
+        View::Changes | View::Files if roomy => READING,
+        View::Widgets | View::Changes | View::Files => WIDE,
     };
     let all = all.child(match window.view {
         View::Widgets => board(window, look),
         View::Changes => review(window, wide, look),
+        View::Files => files(window, look),
     });
     if roomy {
         return all.w(wide);
@@ -109,22 +105,18 @@ fn bar(window: &Window, look: &Look) -> El {
         .focus_group()
         .gap(2.0)
         .grow(1.0);
-    let tabs = View::ALL
-        .into_iter()
-        .fold(tabs, |all, view| all.child(tab(view, window.view == view, look)));
+    // Nothing stands behind these two yet, so only the sample has them.
+    let soon = |sign, name| {
+        let one = icon_button(name, sign, name, look.mut_, look).w(32.0).role("tab");
+        window.whole.then(|| one.on_press(later))
+    };
+    let tabs = tabs
+        .children([View::Widgets, View::Changes].map(|view| tab(view, window.view == view, look)))
+        .children(soon(&icons::GLOBE, "Preview"))
+        .child(tab(View::Files, window.view == View::Files, look))
+        .children(soon(&icons::TERM, "Terminal"));
     let all = row().h(40.0).px(4.0).gap(8.0).center_y();
-    if !window.whole {
-        return all.child(tabs);
-    }
-    let tabs = LATER.into_iter().fold(tabs, |all, (sign, name)| {
-        all.child(
-            icon_button(name, sign, name, look.mut_, look)
-                .w(32.0)
-                .role("tab")
-                .on_press(later),
-        )
-    });
-    if window.view != View::Widgets {
+    if !window.whole || window.view != View::Widgets {
         return all.child(tabs);
     }
     let add = icon_button("add-widget", &icons::PLUS, "Add a widget", look.mut_, look);

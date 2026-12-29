@@ -40,6 +40,21 @@ fn sessions() -> Vec<Row> {
     ]
 }
 
+/// The files of the sample's project.
+const FILES: [&str; 11] = [
+    "Cargo.toml",
+    "README.md",
+    "RELEASE.md",
+    "migrations/0012_webhook_events.sql",
+    "src/main.rs",
+    "src/orders.rs",
+    "src/retry.rs",
+    "src/routes.rs",
+    "src/webhooks.rs",
+    "tests/cart.rs",
+    "tests/webhooks.rs",
+];
+
 /// What changed in the file of the sample that can be read.
 fn webhooks() -> Diff {
     const LINES: &str = r#"@@ -38,6 +38,18 @@
@@ -219,6 +234,15 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.view = View::Changes;
         window.file = Some("src/webhooks.rs".to_owned());
+    }),
+    ("files", |window| {
+        window.view = View::Files;
+        window.tale.fill_tree(FILES.map(str::to_owned).into());
+    }),
+    ("files-black", |window| {
+        window.style.theme = Theme::Black;
+        window.view = View::Files;
+        window.tale.fill_tree(FILES.map(str::to_owned).into());
     }),
     ("menu-commit", |window| window.menu = Some(Menu::Commit)),
     ("menu-card", |window| window.menu = Some(Menu::Card(Widget::Changes))),

@@ -188,6 +188,8 @@ pub struct Changed {
     pub added: u32,
     /// Lines removed.
     pub removed: u32,
+    /// Whether the session made it.
+    pub is_new: bool,
 }
 
 /// One part of a conversation.
