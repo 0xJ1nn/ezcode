@@ -40,7 +40,7 @@ mkdir -p "$files" "$work"
 export RUSTFLAGS="--remap-path-prefix=$PWD=/ez --remap-path-prefix=$HOME=/build"
 export CFLAGS="-ffile-prefix-map=$PWD=/ez -ffile-prefix-map=$HOME=/build"
 export MACOSX_DEPLOYMENT_TARGET=13.0
-cargo build --release --locked --package ez --package ezcode
+cargo build --release --locked --package ez --package ezcode --bin ez --bin ezcode-desktop
 
 app="$work/ezCODE.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/licenses"
