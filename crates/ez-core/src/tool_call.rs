@@ -10,7 +10,9 @@ use tokio_util::sync::CancellationToken;
 use crate::checkpoint::normal_key;
 use crate::gate::ApprovalGate;
 use crate::history::STOPPED;
+use crate::meant_call::unwrap_call;
 use crate::permissions::{CallCheck, Decision, check_permission, check_site, is_built_in, real_path_of};
+use crate::plan_mode::PLAN;
 use crate::question::question;
 use crate::routes::Asked;
 use crate::session::Session;
@@ -32,12 +34,13 @@ impl Session {
     /// Runs a call of the model's, with what the user's hooks have to say before and after it.
     pub(crate) async fn run_call<T: ToolExecutor, G: ApprovalGate>(
         &mut self,
-        call: ToolCall,
+        mut call: ToolCall,
         asked: &Asked<'_>,
         tools: &T,
         gate: &G,
         cancel: &CancellationToken,
     ) -> ToolResult {
+        unwrap_call(&mut call.name, &mut call.input);
         if call.input.get(UNREADABLE).is_some() {
             return refused(format!(
                 "the arguments for {} are not a JSON object; send the call again",
@@ -52,8 +55,12 @@ impl Session {
             Verdict::Run { fenced } => fenced,
             Verdict::Refused(why) => return refused(why),
         };
+        let plan = (call.name == PLAN).then(|| call.clone());
         let heard = self.listening.runner.is_some().then(|| call.clone());
         let result = self.run_tool(call, fenced, asked, tools, gate, cancel).await;
+        if let (Some(call), ToolResult::Ok { .. }) = (plan, &result) {
+            self.write_plan(call);
+        }
         if let Some(call) = heard {
             self.hear_after(&call, &result, cancel).await;
         }

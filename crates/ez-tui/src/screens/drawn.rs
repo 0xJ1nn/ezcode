@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use ez_protocol::{Look, StyleChoices};
+use ez_protocol::{Look, PlanState, StyleChoices};
 
 use crate::kit::Block;
 use crate::store::TranscriptItem;
@@ -111,6 +111,12 @@ fn settled(item: &TranscriptItem, last: bool) -> Option<ItemState> {
         TranscriptItem::Notice { text, .. } => state(5, text.len(), false, false),
         TranscriptItem::TurnEnd { .. } => state(7, 0, last, false),
         TranscriptItem::Error { message, retryable } => state(6, message.len(), *retryable, false),
+        TranscriptItem::Plan { plan, state: now, .. } => {
+            let accepted = matches!(now, PlanState::Accepted { .. });
+            state(8, plan.say.len(), accepted, *now == PlanState::PutAway)
+        }
+        TranscriptItem::Building { .. } => state(9, 0, false, false),
+        TranscriptItem::Todo { .. } => None,
         TranscriptItem::Thinking { ended_ms: None, .. } | TranscriptItem::Tool { output: None, .. } => None,
     }
 }

@@ -3,7 +3,7 @@
 use std::future::poll_fn;
 
 use ez_models::{KeptReply, ToolCall};
-use ez_protocol::{Event, TokenUsage};
+use ez_protocol::{ErrorCause, Event, TokenUsage};
 use futures_core::Stream;
 use tokio_util::sync::CancellationToken;
 
@@ -35,6 +35,7 @@ pub(crate) enum StreamEnd {
         message: String,
         retryable: bool,
         retry_after_ms: Option<u64>,
+        cause: ErrorCause,
     },
 }
 
@@ -81,12 +82,14 @@ pub(crate) async fn read_reply(
                 message,
                 retryable,
                 retry_after_ms,
+                cause,
                 ..
             } => {
                 let end = StreamEnd::Failed {
                     message: message.clone(),
                     retryable: *retryable,
                     retry_after_ms: *retry_after_ms,
+                    cause: *cause,
                 };
                 return (reply, end);
             }
@@ -100,6 +103,7 @@ pub(crate) async fn read_reply(
             | Event::TurnStopped { .. }
             | Event::SessionRewound { .. }
             | Event::SessionCompacted { .. }
+            | Event::PlanChanged { .. }
             | Event::FilesChanged { .. }
             | Event::ModelSwitched { .. }
             | Event::ModelSteppedIn { .. } => {}

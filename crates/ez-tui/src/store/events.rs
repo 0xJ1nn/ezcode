@@ -76,12 +76,7 @@ impl SessionView {
                 if self.title == UNTITLED {
                     self.title = text.lines().next().unwrap_or("session").chars().take(36).collect();
                 }
-                self.transcript.push(TranscriptItem::User {
-                    id: message_id,
-                    at: now.at.to_owned(),
-                    text,
-                    steer,
-                });
+                self.show_message(message_id, now.at, text, steer);
             }
             Event::ThinkingDelta { text, .. } => {
                 self.speed.add(&text, now.tick_ms);
@@ -148,8 +143,10 @@ impl SessionView {
                 if name == "todo"
                     && let Some(todo) = read_todo(&input)
                 {
-                    self.todo_lists.push((call_id.clone(), todo.clone()));
-                    self.todo = todo;
+                    self.set_todo(call_id.clone(), todo);
+                }
+                if name == "plan" {
+                    return;
                 }
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
@@ -198,6 +195,9 @@ impl SessionView {
                     )));
                 }
             }
+            Event::PlanChanged {
+                plan_id, plan, state, ..
+            } => self.change_plan(plan_id, plan, state, now.at),
             Event::SessionRetrying {
                 message,
                 attempt,
@@ -221,21 +221,7 @@ impl SessionView {
                 restored,
                 kept,
                 ..
-            } => {
-                let hidden =
-                    |item: &TranscriptItem| matches!(item, TranscriptItem::User { id, .. } if *id == message_id);
-                if let Some(at) = self.transcript.iter().position(hidden) {
-                    self.transcript.truncate(at);
-                    self.drawn.clear();
-                    self.context_from = self.context_from.min(at);
-                }
-                self.reconcile_after_rewind();
-                self.transcript.push(TranscriptItem::Notice {
-                    mark: Mark::Back,
-                    text: rewound(turn, restored.len(), &kept),
-                    summary_tokens: 0,
-                });
-            }
+            } => self.go_back(turn, &message_id, restored.len(), &kept),
             Event::FilesChanged { files, .. } => self.files = files,
             Event::ReplyKept { .. } => {}
             Event::ModelSwitched { model, .. } => {
@@ -376,22 +362,4 @@ impl SessionView {
         let here = tick_ms.saturating_sub(self.turn_started_ms.unwrap_or(tick_ms));
         self.turn_ran_ms + here
     }
-}
-
-fn rewound(turn: u64, restored: usize, kept: &[String]) -> String {
-    let place = if turn == 0 {
-        "the start".to_owned()
-    } else {
-        format!("turn {turn}")
-    };
-    let mut text = format!("rewound to {place}");
-    match restored {
-        0 => {}
-        1 => text.push_str(" · 1 file restored"),
-        many => text.push_str(&format!(" · {many} files restored")),
-    }
-    if !kept.is_empty() {
-        text.push_str(&format!(" · kept {}, changed outside ez", kept.join(", ")));
-    }
-    text
 }

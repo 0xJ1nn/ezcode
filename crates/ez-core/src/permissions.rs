@@ -15,11 +15,23 @@ use crate::agents_md::NAMES;
 use crate::command_parts::command_parts;
 use crate::command_spellings::spellings;
 use crate::command_words::{could_match, is_open};
+use crate::plan_mode::{CHANGES_NOTHING, NOT_PLANNING, PLAN};
 use crate::question::question;
 
 /// The tools that are part of ez. Anything else comes from outside, and the rules treat it with more care.
-const BUILT_IN: [&str; 9] = [
-    "edit", "git", "read", "search", "shell", "skill", "todo", "web", "write",
+const BUILT_IN: [&str; 12] = [
+    "edit",
+    "find_tools",
+    "git",
+    "plan",
+    "read",
+    "search",
+    "shell",
+    "skill",
+    "todo",
+    "use_tool",
+    "web",
+    "write",
 ];
 
 /// Whether this tool is part of ez.
@@ -66,6 +78,20 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     if let Some(reason) = targets.iter().find_map(|target| denial(rules, call.name, target)) {
         return Decision::Deny { reason };
     }
+    let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
+    let planning = rules.mode == PermissionMode::Plan;
+    let refused = match call.name {
+        PLAN if planning => return Decision::Allow,
+        PLAN => Some(NOT_PLANNING),
+        "edit" | "write" | "shell" if planning => Some(CHANGES_NOTHING),
+        "git" if planning && !targets.iter().all(git_reads) => Some(CHANGES_NOTHING),
+        _ => None,
+    };
+    if let Some(reason) = refused {
+        return Decision::Deny {
+            reason: reason.to_owned(),
+        };
+    }
     if rules.mode == PermissionMode::Bypass {
         return Decision::Allow;
     }
@@ -73,18 +99,23 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         let question = question(call.name, targets.join(" → "), call.input, call.untrusted);
         match rules.mode {
             PermissionMode::Auto => Decision::Check(question),
-            PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
+            PermissionMode::Plan | PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => {
+                Decision::Ask(question)
+            }
         }
     };
     // A web page may try to steer the model, so after reading one a standing rule covers nothing.
-    if !call.untrusted && targets.iter().all(|target| is_allowed(rules, call.name, target)) {
+    // Nor for a tool from outside in Plan mode: whether it changes something is not known.
+    let unsure = planning && !BUILT_IN.contains(&call.name);
+    if !call.untrusted && !unsure && targets.iter().all(|target| is_allowed(rules, call.name, target)) {
         return Decision::Allow;
     }
-    let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
     let works_alone = matches!(rules.mode, PermissionMode::Build | PermissionMode::Auto);
     match call.name {
         "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
-        "read" | "search" | "skill" | "todo" => Decision::Allow,
+        // A call that still has this name says too little to run anything. The tool answers what is missing.
+        "use_tool" => Decision::Allow,
+        "read" | "search" | "skill" | "todo" | "find_tools" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
         "edit" | "write"
             if targets
@@ -118,7 +149,9 @@ pub(crate) fn check_site(rules: &PermissionRules, site: &str, command: &str, unt
     let question = question("site", site, &json!({ "command": command }), untrusted);
     match rules.mode {
         PermissionMode::Auto => Decision::Check(question),
-        PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
+        PermissionMode::Plan | PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => {
+            Decision::Ask(question)
+        }
     }
 }
 
@@ -275,9 +308,11 @@ fn is_for_another_tool(rule: &str) -> bool {
     rule.split(' ')
         .next()
         .is_some_and(|first| first.contains("://") || first.contains("__"))
-        || ["edit ", "read ", "search ", "skill ", "todo ", "web ", "write "]
-            .iter()
-            .any(|tool| rule.starts_with(tool))
+        || [
+            "edit ", "plan ", "read ", "search ", "skill ", "todo ", "web ", "write ",
+        ]
+        .iter()
+        .any(|tool| rule.starts_with(tool))
 }
 
 /// A command is allowed when it is written out in a rule, or when every command inside it is allowed.

@@ -60,6 +60,43 @@ async fn real_process_that_exits_at_once_reports_once() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_server_that_cannot_start_says_why_in_its_own_words() -> TestResult {
+    let dir = std::env::temp_dir().join(format!("ez-lsp-int-words-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join("main.rs");
+    std::fs::write(&file, "fn main() {}")?;
+
+    let (mut setup, told) = make_setup(
+        &dir,
+        "sh",
+        Guests {
+            tries: Some(0),
+            ..Guests::default()
+        },
+    );
+    let Lsp::Named(servers) = &mut setup.lsp else {
+        return Err("expected named servers".into());
+    };
+    let server = servers.get_mut("rust").ok_or("expected server")?;
+    server.args = Some(vec![
+        "-c".to_owned(),
+        "echo 'error: not installed' >&2; exit 1".to_owned(),
+    ]);
+    let checks = LanguageServers::new(setup).ok_or("expected server")?;
+    assert!(checks.check(std::slice::from_ref(&file)).await.is_empty());
+    let lines = told.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    assert_eq!(lines.len(), 1);
+    assert!(
+        lines[0].ends_with(": error: not installed; code checks go on without it"),
+        "{lines:?}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[tokio::test]
 async fn real_process_that_hangs_hits_start_limit() -> TestResult {
     let dir = std::env::temp_dir().join(format!("ez-lsp-int-sleep-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

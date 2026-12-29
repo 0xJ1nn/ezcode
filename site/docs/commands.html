@@ -42,6 +42,7 @@
 <tr><td><code>/models</code></td><td>Pick a model of any connected provider, or connect another provider</td><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td></tr>
 <tr><td><code>/effort</code></td><td>How hard the model thinks. Models without effort levels leave it unchanged</td><td><kbd>alt+t</kbd></td></tr>
 <tr><td><code>/login</code></td><td>The same list, at the providers without a key. Add a key, or another server with its address and key</td><td><kbd>alt+l</kbd></td></tr>
+<tr><td><code>/plan</code></td><td>Read and ask, change nothing, and end in a <a href="/docs/modes#plan">plan</a>. Shows the plan you put away again</td><td></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td></td></tr>
 <tr><td><code>/build</code></td><td>Edit freely, ask to leave the sandbox</td><td></td></tr>
 <tr><td><code>/auto</code></td><td>ez never asks. The model checks what Build would ask you, except web searches and pages. Commands run in the <a href="/docs/modes#sandbox">sandbox</a> where there is one</td><td></td></tr>
@@ -103,7 +104,7 @@
 <tr><td><code>--base-url &lt;url&gt;</code></td><td>Address for this run's model provider</td></tr>
 <tr><td><code>--key-env &lt;NAME&gt;</code></td><td>Environment variable that holds this run's key</td></tr>
 <tr><td><code>--effort &lt;off|low|medium|high|xhigh|max&gt;</code></td><td>How hard the model thinks</td></tr>
-<tr><td><code>--mode &lt;ask|build|auto|bypass&gt;</code></td><td>Start in this mode</td></tr>
+<tr><td><code>--mode &lt;plan|ask|build|auto|bypass&gt;</code></td><td>Start in this mode</td></tr>
 <tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session, or with <code>-p</code> or <code>--json</code> continue it from its saved folder and history. <code>ez setup</code> ignores it; a missing session or a folder that is gone is an error</td></tr>
 <tr><td><code>--no-session</code></td><td>With <code>-p</code> or <code>--json</code>, do not save a session log</td></tr>
 <tr><td><code>--no-agents-md</code></td><td>Do not load <code>AGENTS.md</code> instructions into the system prompt for this run</td></tr>

@@ -1,6 +1,7 @@
 //! Each tool's behaviour through its public API, on temporary directories.
 
 mod edit;
+#[cfg(unix)]
 mod env;
 #[cfg(target_os = "macos")]
 mod fenced;
@@ -16,7 +17,7 @@ mod write;
 
 #[test]
 fn every_tool_schema_is_an_object() {
-    use ez_tools::{EditTool, GitTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
+    use ez_tools::{EditTool, GitTool, PlanTool, ReadTool, SearchTool, TodoTool, Tool, WebTool, WriteTool};
 
     let tools: Vec<(&str, serde_json::Value)> = vec![
         ("read", ReadTool.input_schema()),
@@ -26,6 +27,7 @@ fn every_tool_schema_is_an_object() {
         ("git", GitTool.input_schema()),
         ("web", WebTool::default().input_schema()),
         ("todo", TodoTool.input_schema()),
+        ("plan", PlanTool.input_schema()),
         ("shell", ez_tools::ShellTool.input_schema()),
     ];
 

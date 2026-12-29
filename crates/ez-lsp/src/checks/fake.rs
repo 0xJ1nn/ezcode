@@ -158,7 +158,7 @@ pub(super) fn build_harness(
                 start_limit: env.guests.start.map(std::time::Duration::from_secs),
             };
             match Server::connect(cr, cw, config, None).await {
-                Ok(server) => ConnectOutcome::Ready(server),
+                Ok(server) => ConnectOutcome::Ready(Arc::new(server)),
                 Err(error) => ConnectOutcome::Failed(error),
             }
         }) as ConnectFuture

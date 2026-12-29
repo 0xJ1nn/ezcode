@@ -1,7 +1,7 @@
 //! Header badges: separate click areas, plain error wording and where a click leads.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{Event, MemberState, ModelId, PermissionMode};
+use ez_protocol::{ErrorCause, Event, MemberState, ModelId, PermissionMode};
 use ez_tui::input::handle_mouse;
 use ez_tui::store::{AppState, Screen, SessionView, TranscriptItem};
 use ratatui::layout::Rect;
@@ -79,6 +79,7 @@ fn the_header_error_and_needs_you_have_their_own_areas_and_say_error() {
         message: "the server stopped mid-reply".to_owned(),
         retryable: true,
         retry_after_ms: None,
+        cause: ErrorCause::Other,
     });
     add_needs_you(&mut state);
     let rows = frame::rows(&mut state, 120, 40);
@@ -123,6 +124,7 @@ fn a_generic_error_with_a_key_message_does_not_guess_from_text() {
         message: "the anthropic key was refused (401); check your key with /login".to_owned(),
         retryable: false,
         retry_after_ms: None,
+        cause: ErrorCause::Other,
     });
     assert!(
         !state.view.key_error,

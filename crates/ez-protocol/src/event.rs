@@ -6,7 +6,9 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::error_cause::ErrorCause;
 use crate::image::Image;
+use crate::plan_mode::{Plan, PlanState};
 
 /// The provider and model that produced a turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -237,6 +239,18 @@ pub enum Event {
         #[serde(default)]
         more: u64,
     },
+    /// The model wrote a plan, or something became of one.
+    #[serde(rename = "plan.changed")]
+    PlanChanged {
+        /// The session the plan is for.
+        session_id: String,
+        /// The plan's identifier: the call the model wrote it with.
+        plan_id: String,
+        /// What it says, whole each time.
+        plan: Plan,
+        /// What became of it.
+        state: PlanState,
+    },
     /// The session failed, and says whether another attempt may work.
     #[serde(rename = "session.error")]
     SessionError {
@@ -249,6 +263,9 @@ pub enum Event {
         /// How long the provider asked to wait before another try, when it said.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         retry_after_ms: Option<u64>,
+        /// What stands in the way, so a surface can offer what helps.
+        #[serde(default, skip_serializing_if = "ErrorCause::is_other")]
+        cause: ErrorCause,
     },
     /// The provider dropped the request before replying, and it will be sent again.
     #[serde(rename = "session.retrying")]
@@ -343,6 +360,7 @@ impl Event {
             | Self::ToolCall { session_id, .. }
             | Self::ToolResultEvent { session_id, .. }
             | Self::CodeErrors { session_id, .. }
+            | Self::PlanChanged { session_id, .. }
             | Self::SessionError { session_id, .. }
             | Self::SessionRetrying { session_id, .. }
             | Self::TurnStopped { session_id, .. }

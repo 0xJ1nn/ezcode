@@ -39,6 +39,8 @@ pub enum Motion {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PermissionMode {
+    /// Reads, searches and asks, and writes a plan. Changes nothing until the user takes the plan.
+    Plan,
     /// Asks before every change and every command.
     Ask,
     /// Edits files inside the project and runs commands in the sandbox. Asks before a command leaves it.

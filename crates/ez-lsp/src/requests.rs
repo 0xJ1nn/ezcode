@@ -67,7 +67,8 @@ pub(crate) fn initialize_request(root_uri: &str, folder_name: &str, options: Opt
                 "workspace": {
                     "configuration": true,
                     "workspaceFolders": true
-                }
+                },
+                "experimental": { "serverStatusNotification": true }
             }
         }
     })

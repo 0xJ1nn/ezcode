@@ -16,8 +16,8 @@
                   .................      :+#**:+      ==-*%%*-                                      
                                            -=*#%%**+*#%%#*=:                                        
                                               .:=-===--:.                                           
-                                                                                                    
      ╭─ what it may do ─────────────────────────────────────────────╮                               
+     │ ○ Plan           reads and asks, changes nothing             │                               
      │ ○ Ask            asks before every change and command        │                               
      │ ○ Build          edits freely, asks to leave the sandbox     │                               
   ╭──│ ○ Auto           no questions, sandboxed and checked         │────────────────────────────╮  
