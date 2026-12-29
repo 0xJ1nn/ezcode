@@ -10,7 +10,7 @@ mod steps;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
-use crate::files::Tree;
+use crate::files::{Tree, slashed};
 use crate::session::{Again, Ask, Changed, Part, Seconds, Sign, Trouble};
 use crate::words::blocks;
 
@@ -160,7 +160,7 @@ impl Tale {
             }
             Event::FilesChanged { files, .. } => {
                 let files = files.into_iter().map(|file| Changed {
-                    path: file.path,
+                    path: slashed(&file.path),
                     added: file.added as u32,
                     removed: file.removed as u32,
                     is_new: file.kind == FileKind::Added,
