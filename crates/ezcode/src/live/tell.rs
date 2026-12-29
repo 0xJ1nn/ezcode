@@ -97,6 +97,13 @@ impl Window {
         self.tell_shown(SessionAction::Cancel);
     }
 
+    /// Asks something of the server that is not about a session.
+    pub(crate) fn act(&self, action: UiAction) {
+        if let Some(live) = &self.live {
+            live.way.act(action);
+        }
+    }
+
     pub(crate) fn try_again(&mut self) {
         self.tale
             .talk

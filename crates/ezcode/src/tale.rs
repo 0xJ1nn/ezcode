@@ -1,15 +1,12 @@
 //! One session as the window knows it: its events, folded into the parts of a conversation.
 
-use ez_client::reading::{output, subject};
-use ez_protocol::{
-    CodeError, ErrorCause, Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing, ToolResult,
-};
-use serde_json::Value;
+use ez_protocol::{CodeError, ErrorCause, Event, MemberState, ModelId, PendingApproval, PermissionMode, Standing};
+
+mod steps;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
-use crate::session::{Ask, Changed, Kind, Outcome, Part, Seconds, Sign, Step, Trouble};
-use crate::times::span;
+use crate::session::{Ask, Changed, Part, Seconds, Sign, Trouble};
 use crate::words::blocks;
 
 /// Everything the window keeps of a session that is open.
@@ -97,11 +94,11 @@ impl Tale {
                 self.begin_step(call_id, &name, &input, now);
             }
             Event::ToolResultEvent { call_id, result, .. } => self.end_step(&call_id, result, now),
-            Event::Status { state, .. } => {
-                if state == MemberState::Idle {
-                    self.rest(now);
-                }
-            }
+            Event::Status {
+                state: MemberState::Idle,
+                ..
+            } => self.rest(now),
+            Event::Status { .. } => {}
             Event::SessionError {
                 message,
                 retryable,
@@ -112,6 +109,7 @@ impl Tale {
                 let provider = self.model.as_ref().map(|model| model.provider.clone());
                 self.put(Part::Trouble(Trouble {
                     words: message,
+                    wants_key: cause == ErrorCause::Key,
                     cause,
                     provider,
                     again: retryable,
@@ -197,13 +195,14 @@ impl Tale {
         self.ask = Some(ask(question));
     }
 
-    /// Says what went wrong, and whether it can be tried again.
-    pub fn fail(&mut self, words: String, again: bool) {
+    /// Says that a provider has no key.
+    pub fn needs_key(&mut self, provider: String, words: String) {
         self.put(Part::Trouble(Trouble {
             words,
             cause: ErrorCause::Other,
-            provider: None,
-            again,
+            provider: Some(provider),
+            wants_key: true,
+            again: true,
         }));
     }
 
@@ -267,79 +266,6 @@ impl Tale {
         self.ask = None;
     }
 
-    fn begin_step(&mut self, call: String, name: &str, input: &Value, now: Option<Seconds>) {
-        let (kind, what) = what(name);
-        let step = Step {
-            kind,
-            call,
-            what: what.to_owned(),
-            more: subject(name, input),
-            took: String::new(),
-            outcome: Outcome::Running(now),
-        };
-        let end = self.end();
-        if let Some(Part::Steps { steps, took: None, .. }) = self.talk[..end].last_mut() {
-            steps.push(step);
-            return;
-        }
-        self.put(Part::Steps {
-            took: None,
-            since: now,
-            steps: vec![step],
-            open: true,
-        });
-    }
-
-    fn end_step(&mut self, id: &str, result: ToolResult, now: Option<Seconds>) {
-        let all = self.talk.iter_mut().rev().filter_map(|part| match part {
-            Part::Steps { steps, .. } => Some(steps),
-            _ => None,
-        });
-        let Some(step) = all.flatten().find(|step| step.call == id) else {
-            return;
-        };
-        if let (Outcome::Running(Some(since)), Some(now)) = (&step.outcome, now) {
-            step.took = span(now - since);
-        }
-        let said = match result {
-            ToolResult::Ok { output } => output,
-            ToolResult::Pictures { text, .. } => text.into(),
-            ToolResult::Error { message } => {
-                step.outcome = Outcome::Failed {
-                    what: "Failed".to_owned(),
-                    why: message,
-                };
-                return;
-            }
-        };
-        if step.more.is_empty() {
-            step.more = output(&said).lines().next().unwrap_or_default().to_owned();
-        }
-        step.outcome = Outcome::Plain;
-    }
-
-    /// Closes the steps that go on, and says how long they took.
-    fn end_steps(&mut self, now: Option<Seconds>) {
-        for part in self.talk.iter_mut().rev() {
-            let Part::Steps { took, since, steps, .. } = part else {
-                continue;
-            };
-            if took.is_some() {
-                break;
-            }
-            let began = since.take();
-            *took = Some(
-                now.zip(began)
-                    .map_or_else(String::new, |(now, began)| span(now - began)),
-            );
-            for step in steps {
-                if matches!(step.outcome, Outcome::Running(_)) {
-                    step.outcome = Outcome::Plain;
-                }
-            }
-        }
-    }
-
     /// Shows the files under all that was done, and only there.
     fn changed(&mut self, files: Vec<Changed>) {
         self.talk.retain(|part| !matches!(part, Part::Files(_)));
@@ -376,22 +302,6 @@ fn ask(pending: PendingApproval) -> Ask {
         title: title + "?",
         detail: question.detail.join("\n"),
         always: !question.untrusted,
-    }
-}
-
-/// The sign of a tool and what it did, in a word or two.
-fn what(tool: &str) -> (Kind, &str) {
-    match tool {
-        "read" => (Kind::Read, "Read"),
-        "search" => (Kind::Search, "Search"),
-        "edit" => (Kind::Change, "Edit"),
-        "write" => (Kind::Change, "Write"),
-        "shell" => (Kind::Command, "Run"),
-        "git" => (Kind::Command, "Git"),
-        "web" => (Kind::Web, "Web"),
-        "todo" => (Kind::Plan, "Plan"),
-        "skill" => (Kind::Other, "Skill"),
-        other => (Kind::Other, other),
     }
 }
 

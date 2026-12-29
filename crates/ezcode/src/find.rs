@@ -40,6 +40,7 @@ impl Find {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Command {
     New,
+    Providers,
     Appearance,
     Side,
     Theme(Theme),
@@ -56,7 +57,7 @@ enum Hit {
 impl Command {
     fn all() -> impl Iterator<Item = Self> {
         let behind = std::iter::once(Behind::Nothing).chain(TEXTURES.map(Behind::Light));
-        [Self::New, Self::Appearance, Self::Side]
+        [Self::New, Self::Providers, Self::Appearance, Self::Side]
             .into_iter()
             .chain(Theme::ALL.map(Self::Theme))
             .chain(behind.map(Self::Behind))
@@ -65,6 +66,7 @@ impl Command {
     fn name(self) -> String {
         match self {
             Self::New => "New session".to_owned(),
+            Self::Providers => "Providers".to_owned(),
             Self::Appearance => "Appearance".to_owned(),
             Self::Side => "Hide or show the sidebar".to_owned(),
             Self::Theme(theme) => format!("Theme: {}", theme.name()),
@@ -75,6 +77,7 @@ impl Command {
     fn sign(self) -> &'static Icon {
         match self {
             Self::New => &icons::PLUS,
+            Self::Providers => &icons::PLUG,
             Self::Side => &icons::SIDE_LEFT,
             Self::Appearance | Self::Theme(_) | Self::Behind(_) => &icons::LOOK,
         }
@@ -84,7 +87,7 @@ impl Command {
         match self {
             Self::New => Some(keys('N')),
             Self::Side => Some(keys('B')),
-            Self::Appearance | Self::Theme(_) | Self::Behind(_) => None,
+            Self::Providers | Self::Appearance | Self::Theme(_) | Self::Behind(_) => None,
         }
     }
 }
@@ -259,6 +262,7 @@ impl Window {
                 self.over = None;
                 self.side = !self.side;
             }
+            Hit::Command(Command::Providers) => self.open_providers(),
             Hit::Command(Command::Appearance) => self.open_appearance(),
             Hit::Command(Command::Theme(theme)) => {
                 let theme = *theme;

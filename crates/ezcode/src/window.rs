@@ -9,6 +9,7 @@ use ez_protocol::ApprovalReply;
 
 use crate::background::{Background, Texture};
 use crate::board::Board;
+use crate::connect::Connect;
 use crate::conversation::RISE;
 use crate::effort::Glow;
 use crate::find::Find;
@@ -75,6 +76,8 @@ pub struct Window {
     pub over: Option<Over>,
     /// What the search looks for.
     pub(crate) find: Find,
+    /// The provider you connect.
+    pub connect: Connect,
     /// The file its look is kept in, unless it only shows a sample.
     pub(crate) kept: Option<PathBuf>,
     /// The texture that was drawn for a background that is to be random.
@@ -125,6 +128,7 @@ impl Window {
             menu: None,
             over: None,
             find: Find::default(),
+            connect: Connect::default(),
             kept: None,
             drawn,
             only: None,
@@ -355,7 +359,7 @@ impl Window {
             self.fresh = None;
         }
         let works = self.works();
-        let busy = works || self.shown.is_none();
+        let busy = works || self.shown.is_none() || self.over == Some(Over::Providers);
         if self.background.is_lit() || self.over == Some(Over::Appearance) {
             let wanted = if busy { 0.2 + 0.8 * lift } else { 0.0 };
             self.background.step(now, wanted, tx);
@@ -363,7 +367,7 @@ impl Window {
         if self.menu == Some(Menu::Effort) {
             self.glow.step(now, lift, tx);
         }
-        let every = if works || self.choices.at_the_top() {
+        let every = if works || self.choices.at_the_top() || self.waits_for_a_provider() {
             PICTURE
         } else if self.sessions.iter().any(|row| row.standing == Standing::Working) {
             TICK

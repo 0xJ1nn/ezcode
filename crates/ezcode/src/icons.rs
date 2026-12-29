@@ -217,3 +217,33 @@ pub static NOTE: Icon = Icon::svg(
     "note",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.500a1.500 1.500 0 011.500-1.500h11A1.500 1.500 0 0119 5.500V14l-5 5.500H6.500A1.500 1.500 0 015 18zM19 14h-3.500a1.500 1.500 0 00-1.500 1.500v4M8.500 8.500h7M8.500 12h4"/></svg>"#,
 );
+
+/// Go back one page.
+pub static LEFT: Icon = Icon::svg(
+    "left",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>"#,
+);
+
+/// There is more behind it.
+pub static RIGHT: Icon = Icon::svg(
+    "right",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>"#,
+);
+
+/// Opens outside the window.
+pub static OUT: Icon = Icon::svg(
+    "out",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16L17 7M9 7h8v8"/></svg>"#,
+);
+
+/// Something is not certain.
+pub static WARN: Icon = Icon::svg(
+    "warn",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.500l8.500 14.500h-17z"/><path d="M12 10v4M12 16.500h.01"/></svg>"#,
+);
+
+/// Do it once more.
+pub static RELOAD: Icon = Icon::svg(
+    "reload",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 4v4.500H15"/></svg>"#,
+);

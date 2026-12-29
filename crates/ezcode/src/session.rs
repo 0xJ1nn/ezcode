@@ -232,6 +232,8 @@ pub struct Trouble {
     pub cause: ErrorCause,
     /// The id of the provider the session talked to.
     pub provider: Option<String>,
+    /// Whether a key helps, until one is given.
+    pub wants_key: bool,
     /// Whether it can be tried again.
     pub again: bool,
 }
