@@ -57,6 +57,7 @@ pub(super) fn apply_news(state: &mut AppState, update: UiUpdate) {
         // The terminal looks after its keys and its list itself, and has no place for commits.
         UiUpdate::Settings(_)
         | UiUpdate::Commits(..)
+        | UiUpdate::Spend(..)
         | UiUpdate::Doing(_)
         | UiUpdate::Usable(_)
         | UiUpdate::NoModelList(_)

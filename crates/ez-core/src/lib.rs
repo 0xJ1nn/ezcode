@@ -47,6 +47,7 @@ pub mod session_log;
 mod shadow;
 mod site_desk;
 mod snapshots;
+pub mod spend;
 mod tool_call;
 pub mod turn;
 mod turn_end;

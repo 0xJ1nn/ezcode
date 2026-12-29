@@ -178,6 +178,7 @@ const fn sign(widget: Widget) -> &'static Icon {
         Widget::Changes => &icons::DIFF,
         Widget::ToDo => &icons::LIST,
         Widget::Context => &icons::QUEUE,
+        Widget::Spend => &icons::COIN,
         Widget::Commits => &icons::COMMIT,
         Widget::Note => &icons::NOTE,
     }
@@ -190,6 +191,7 @@ pub const fn opener(widget: Widget) -> &'static str {
         Widget::Changes => "more-changes",
         Widget::ToDo => "more-to-do",
         Widget::Context => "more-context",
+        Widget::Spend => "more-spend",
         Widget::Commits => "more-commits",
         Widget::Note => "more-note",
     }

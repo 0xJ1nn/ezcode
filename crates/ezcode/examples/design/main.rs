@@ -11,7 +11,9 @@ mod talk;
 use std::path::PathBuf;
 
 use ez_client::reading::{TodoItem, TodoStatus};
-use ez_protocol::{ChangedFile, Commit, Commits, Effort, FileDiff, FileKind, KeyCheck, ModelId, PermissionMode};
+use ez_protocol::{
+    ChangedFile, Commit, Commits, Cost, Effort, FileDiff, FileKind, KeyCheck, ModelId, PermissionMode, Spend,
+};
 use ezcode::session::{Ask, Choices, Part, Row, Standing};
 use ezcode::{
     Behind, Diff, Facts, Menu, NoModels, Offer, Over, Said, Scene, Size, Style, Tale, Texture, Theme, View, Widget,
@@ -132,6 +134,18 @@ fn commits() -> Commits {
     }
 }
 
+/// What the session and the last seven days cost in the design.
+fn spend() -> Spend {
+    let cost = |cents: u64| Cost {
+        micro_usd: cents * 10_000,
+        partly: false,
+    };
+    Spend {
+        session: cost(42),
+        days: [110, 42, 0, 81, 132, 64, 96].map(cost).into(),
+    }
+}
+
 /// The models of the design, and the highest level of each.
 fn offers() -> Vec<Offer> {
     let all = [
@@ -176,6 +190,7 @@ fn sample() -> Window {
     window.tale.since = Some(NOW - 1106);
     window.tale.facts = facts();
     window.tale.commits = Some(commits());
+    window.tale.spend = Some(spend());
     window.room = Some(200_000);
     window.tale.branch = Some("feat/webhooks".to_owned());
     window.tale.diffs = vec![webhooks()];

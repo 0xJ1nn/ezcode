@@ -247,3 +247,9 @@ pub static RELOAD: Icon = Icon::svg(
     "reload",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 4v4.500H15"/></svg>"#,
 );
+
+/// What something costs.
+pub static COIN: Icon = Icon::svg(
+    "coin",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.200"/><path d="M14.700 9.300c-.5-1-1.500-1.500-2.700-1.500-1.600 0-2.700.8-2.700 2 0 3 5.600 1.300 5.600 4.400 0 1.300-1.200 2.100-2.900 2.100-1.400 0-2.500-.6-3-1.700M12 6v12"/></svg>"#,
+);

@@ -105,6 +105,7 @@ impl Window {
             UiUpdate::Changes(id, files) => {
                 self.with_tale(&id, |tale| tale.diffs = files.into_iter().map(Diff::from).collect());
             }
+            UiUpdate::Spend(id, spend) => self.with_tale(&id, |tale| tale.spend = Some(spend)),
             UiUpdate::Commits(id, commits) => self.with_tale(&id, |tale| tale.commits = Some(commits)),
             UiUpdate::ProjectFiles(id, files) => self.with_tale(&id, |tale| tale.fill_tree(files)),
             UiUpdate::Branch(id, branch) => self.with_tale(&id, |tale| tale.branch = branch),

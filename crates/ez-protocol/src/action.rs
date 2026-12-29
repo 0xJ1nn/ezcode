@@ -76,6 +76,8 @@ pub enum SessionAction {
     ListFiles,
     /// Look back at the commits of the project's branch.
     ListCommits,
+    /// Work out what the session and the last days cost.
+    ReadSpend,
     /// Answer the question with this number.
     Approve(u64, ApprovalReply),
     /// Try the failed turn again, without sending anything new.

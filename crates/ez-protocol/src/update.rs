@@ -12,6 +12,7 @@ use crate::question::PendingApproval;
 use crate::rewind::RewindPoint;
 use crate::saved_session::SavedSession;
 use crate::settings::PermissionMode;
+use crate::spend::Spend;
 use crate::start::Doing;
 
 /// Where a session stands, beyond what its events say.
@@ -54,6 +55,8 @@ pub enum UiUpdate {
     ProjectFiles(String, Vec<String>),
     /// The commits of the branch the session with this id works on.
     Commits(String, Commits),
+    /// What a session and the last days cost.
+    Spend(String, Spend),
     /// The skills the user can name, as `/name` and what each is for: those of the session with this id, or
     /// those of the folder new sessions start in.
     Skills(Option<String>, Vec<(String, String)>),
