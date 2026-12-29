@@ -19,6 +19,8 @@ const WIDE: f32 = 344.0;
 const READING: f32 = 440.0;
 /// The space between two cards.
 const GAP: f32 = 8.0;
+/// The space at the sides of a card and at its foot.
+pub const SPACE: f32 = 16.0;
 /// The height of a half card.
 const HALF: f32 = 144.0;
 /// The height of the card that says what happens now.
@@ -176,6 +178,7 @@ const fn sign(widget: Widget) -> &'static Icon {
         Widget::Changes => &icons::DIFF,
         Widget::ToDo => &icons::LIST,
         Widget::Context => &icons::QUEUE,
+        Widget::Commits => &icons::COMMIT,
         Widget::Note => &icons::NOTE,
     }
 }
@@ -187,6 +190,7 @@ pub const fn opener(widget: Widget) -> &'static str {
         Widget::Changes => "more-changes",
         Widget::ToDo => "more-to-do",
         Widget::Context => "more-context",
+        Widget::Commits => "more-commits",
         Widget::Note => "more-note",
     }
 }
@@ -204,8 +208,8 @@ pub fn face(widget: Widget, aside: Option<El>, inside: El, window: &Window, look
     let words = col()
         .w_full()
         .grow(1.0)
-        .px(16.0)
-        .pb(16.0)
+        .px(SPACE)
+        .pb(SPACE)
         .child(top.children(aside))
         .child(inside);
     let all = col()
@@ -236,14 +240,18 @@ fn card(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
         .group_opacity(if open { 1.0 } else { 0.0 }, 1.0)
         .pin(None, Some(8.0), Some(8.0), None)
         .on_press(move |window: &mut Window| window.open_menu(Menu::Card(widget)));
-    let inside = cards::inside(widget, size, window, look);
+    let wide = match size {
+        Size::Half => (WIDE - GAP) / 2.0,
+        Size::Wide | Size::Full => WIDE,
+    };
+    let inside = cards::inside(widget, size, wide - 2.0 * SPACE, window, look);
     let all = face(widget, aside, inside, window, look)
         .key(format!("card-{}", widget.name()))
         .hover_group()
         .child(more);
     let glides = Curve::tween(GLIDE, SPRING);
     match size {
-        Size::Half => all.w((WIDE - GAP) / 2.0).h(HALF),
+        Size::Half => all.w(wide).h(HALF),
         Size::Wide | Size::Full => all.w_full(),
     }
     .reflow_motion(Anim::from(glides))

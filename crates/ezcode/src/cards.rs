@@ -5,6 +5,7 @@ use rune::{El, TextStyle, Tx, col, el, icon, row, text, text_input};
 use ez_client::reading::{TodoItem, TodoStatus};
 
 use crate::board::{Size, Widget};
+use crate::commits::commits;
 use crate::icons;
 use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_NUMBER, blend, head};
 use crate::parts::{body, lines_in};
@@ -28,8 +29,8 @@ const fn number(size: f32, line: f32, tracking: f32) -> TextStyle {
     }
 }
 
-/// What stands inside a card.
-pub fn inside(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
+/// What stands inside a card that leaves it `wide` points.
+pub fn inside(widget: Widget, size: Size, wide: f32, window: &Window, look: &Look) -> El {
     match (widget, size) {
         (Widget::Now, _) => now(window, look),
         (Widget::Changes, Size::Full) => every_file(window, look),
@@ -37,6 +38,7 @@ pub fn inside(widget: Widget, size: Size, window: &Window, look: &Look) -> El {
         (Widget::ToDo, Size::Full) => every_task(window, look),
         (Widget::ToDo, _) => tasks(window, look),
         (Widget::Context, _) => context(window, look),
+        (Widget::Commits, _) => commits(size, wide, window, look),
         (Widget::Note, _) => note(window, look),
     }
 }
@@ -54,7 +56,7 @@ pub fn aside(widget: Widget, window: &Window, look: &Look) -> Option<El> {
             let said = format!("{} of {}", done(todo), todo.len());
             (!todo.is_empty()).then(|| text(said).font(SMALL).color(look.mut_))
         }
-        Widget::Now | Widget::Context | Widget::Note => None,
+        Widget::Now | Widget::Context | Widget::Commits | Widget::Note => None,
     }
 }
 
@@ -77,7 +79,8 @@ fn small(words: impl Into<String>, look: &Look) -> El {
     text(words.into()).font(SMALL_NUMBER).color(look.mut_).truncate()
 }
 
-fn nothing(words: &str, look: &Look) -> El {
+/// What a card says while there is nothing to show.
+pub fn nothing(words: &str, look: &Look) -> El {
     body(words.to_owned(), look.mut_).wrap()
 }
 

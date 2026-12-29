@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::commits::Commits;
 use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
@@ -51,6 +52,8 @@ pub enum UiUpdate {
     Changes(String, Vec<FileDiff>),
     /// The files of the project the session with this id works in.
     ProjectFiles(String, Vec<String>),
+    /// The commits of the branch the session with this id works on.
+    Commits(String, Commits),
     /// The skills the user can name, as `/name` and what each is for: those of the session with this id, or
     /// those of the folder new sessions start in.
     Skills(Option<String>, Vec<(String, String)>),
