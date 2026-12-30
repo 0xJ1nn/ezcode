@@ -8,6 +8,7 @@ use crate::commits::Commits;
 use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
+use crate::hooks_view::HooksHere;
 use crate::key_check::KeyCheck;
 use crate::mcp_view::McpNews;
 use crate::model_list::ModelList;
@@ -113,6 +114,8 @@ pub enum UiUpdate {
     },
     /// News of the MCP servers of this folder, for a window that asked.
     Mcp(PathBuf, McpNews),
+    /// The hooks of this folder, for a window that asked.
+    Hooks(PathBuf, Box<HooksHere>),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

@@ -18,6 +18,7 @@ impl Host {
         let new_servers = settings
             .iter()
             .any(|setting| matches!(setting, Setting::McpServer { .. }));
+        let new_hooks = settings.iter().any(|setting| matches!(setting, Setting::Hooks(_)));
         let mut next = from.start.saved.clone();
         for setting in settings {
             // These are about how to work from now on, so the window's open sessions follow.
@@ -51,6 +52,11 @@ impl Host {
                     }
                     for slot in self.sessions.values().filter(|slot| slot.live.is_shown_in(window)) {
                         slot.mcp.change(own.clone());
+                    }
+                }
+                if new_hooks {
+                    for slot in self.sessions.values().filter(|slot| slot.live.is_shown_in(window)) {
+                        slot.hooks.change(from.start.cfg.hooks.clone());
                     }
                 }
                 if from.start.reads_files {

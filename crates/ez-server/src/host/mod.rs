@@ -5,6 +5,7 @@
 
 mod catalog;
 mod files;
+mod hooks_view;
 mod keys;
 mod live;
 mod mcp_desk;

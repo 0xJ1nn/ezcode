@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::hooks_view::HooksAsk;
 use crate::mcp_view::McpAsk;
 use crate::plan_mode::Plan;
 use crate::question::ApprovalReply;
@@ -58,6 +59,8 @@ pub enum UiAction {
     RerunDoctor,
     /// Something about the MCP servers of this folder.
     Mcp(PathBuf, McpAsk),
+    /// Something about the hooks of this folder.
+    Hooks(PathBuf, HooksAsk),
 }
 
 /// Something the user wants one session to do.
