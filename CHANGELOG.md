@@ -4,6 +4,10 @@ User-facing changes in each ezCODE release, newest first. Each PR with a change
 users will notice adds its line under Unreleased; at release the section gets the
 version and date, and its text becomes the GitHub release notes.
 
+## Unreleased
+
+- The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
+
 ## 0.1.0
 
 The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.
@@ -12,7 +16,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and W
 npm install -g ezcode-cli
 ```
 
-The [installation guide](https://get-ezcode.pages.dev/docs/#install) has the other ways: a script for macOS and Linux, and one for PowerShell.
+The [installation guide](https://ezcodeoss.dev/docs/#install) has the other ways: a script for macOS and Linux, and one for PowerShell.
 
 - **A task in every tab.** Run several sessions side by side, each with its own queue.
 - **Review every change.** `/diff` goes through the changes file by file.
@@ -22,7 +26,7 @@ The [installation guide](https://get-ezcode.pages.dev/docs/#install) has the oth
 
 Good to know: commands run in a sandbox on macOS only. On Linux and Windows, Build mode asks before each command. The Windows program is not signed yet, so Windows may warn about it. Claude and ChatGPT subscriptions are not supported.
 
-The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
+The [docs](https://ezcodeoss.dev/docs/) explain everything below.
 
 ### Models
 
@@ -218,7 +222,7 @@ The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 - On Linux the program is 11 MB for ARM and 14 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
-- `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+- `ez` sends no telemetry. The [privacy page](https://ezcodeoss.dev/docs/privacy) lists every address it contacts. (#236)
 - Asking for the server's status before a window connects no longer ends the background server.
 - A `--model` override on a resumed headless session is saved only after its provider and key are ready, so a failed override leaves the saved model unchanged.
 - Provider request errors include the underlying cause, such as a refused connection, a certificate or a name that was not found, without printing a key or an address query.

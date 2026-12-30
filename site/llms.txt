@@ -7,8 +7,8 @@ Current release: v0.1.0 (published 29 December 2026).
 ## Install
 
 - npm (Node.js 18+): `npm install -g ezcode-cli`
-- macOS and Linux: `curl -fsSL https://get-ezcode.pages.dev/install.sh | sh`
-- Windows (PowerShell): `irm https://get-ezcode.pages.dev/install.ps1 | iex`
+- macOS and Linux: `curl -fsSL https://ezcodeoss.dev/install.sh | sh`
+- Windows (PowerShell): `irm https://ezcodeoss.dev/install.ps1 | iex`
 - From source: `git clone https://github.com/0xJ1nn/ezcode.git && cd ezcode && cargo install --locked --path crates/ez`
 
 Then run `ez` in a project directory.
@@ -40,18 +40,18 @@ Then run `ez` in a project directory.
 
 ## Documentation
 
-- [Website](https://get-ezcode.pages.dev/): overview, recordings, benchmark details and FAQ
-- [Start](https://get-ezcode.pages.dev/docs/): installation and first run
-- [Sessions](https://get-ezcode.pages.dev/docs/sessions): tabs, background server, steering and rewind
-- [Modes and approvals](https://get-ezcode.pages.dev/docs/modes): Ask, Build, Auto, Bypass and sandbox rules
-- [Models](https://get-ezcode.pages.dev/docs/models): providers, API keys and local servers
-- [Tools](https://get-ezcode.pages.dev/docs/tools): read, write, edit, search, git, web, todo and shell
-- [Commands](https://get-ezcode.pages.dev/docs/commands): slash commands and CLI flags
-- [Keys](https://get-ezcode.pages.dev/docs/keys): keyboard shortcuts
-- [Configuration](https://get-ezcode.pages.dev/docs/config): `config.jsonc` keys and defaults
-- [Scripting](https://get-ezcode.pages.dev/docs/scripting): `ez -p` and `ez --json`
-- [Privacy](https://get-ezcode.pages.dev/docs/privacy): every address contacted and local storage paths
-- [Troubleshooting](https://get-ezcode.pages.dev/docs/troubleshooting): keys, providers, colours and sessions
+- [Website](https://ezcodeoss.dev/): overview, recordings, benchmark details and FAQ
+- [Start](https://ezcodeoss.dev/docs/): installation and first run
+- [Sessions](https://ezcodeoss.dev/docs/sessions): tabs, background server, steering and rewind
+- [Modes and approvals](https://ezcodeoss.dev/docs/modes): Ask, Build, Auto, Bypass and sandbox rules
+- [Models](https://ezcodeoss.dev/docs/models): providers, API keys and local servers
+- [Tools](https://ezcodeoss.dev/docs/tools): read, write, edit, search, git, web, todo and shell
+- [Commands](https://ezcodeoss.dev/docs/commands): slash commands and CLI flags
+- [Keys](https://ezcodeoss.dev/docs/keys): keyboard shortcuts
+- [Configuration](https://ezcodeoss.dev/docs/config): `config.jsonc` keys and defaults
+- [Scripting](https://ezcodeoss.dev/docs/scripting): `ez -p` and `ez --json`
+- [Privacy](https://ezcodeoss.dev/docs/privacy): every address contacted and local storage paths
+- [Troubleshooting](https://ezcodeoss.dev/docs/troubleshooting): keys, providers, colours and sessions
 
 ## Source and links
 

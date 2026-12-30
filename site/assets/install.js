@@ -1,8 +1,8 @@
 // The install boxes: the buttons change the command, and Copy puts it on the clipboard.
 const WAYS = {
 	npm: ["$", "npm install -g ezcode-cli"],
-	curl: ["$", "curl -fsSL https://get-ezcode.pages.dev/install.sh | sh"],
-	windows: [">", "irm https://get-ezcode.pages.dev/install.ps1 | iex"],
+	curl: ["$", "curl -fsSL https://ezcodeoss.dev/install.sh | sh"],
+	windows: [">", "irm https://ezcodeoss.dev/install.ps1 | iex"],
 };
 
 for (const box of document.querySelectorAll(".get")) {
