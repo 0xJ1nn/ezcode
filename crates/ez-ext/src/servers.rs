@@ -139,11 +139,8 @@ impl Servers {
             if !matches!(snapshot.status, ServerStatus::Ready { .. }) {
                 continue;
             }
-            let Some(live) = snapshot.live else {
-                continue;
-            };
             for tool in snapshot.tools {
-                let wrapped = McpTool::new(server.name.clone(), tool, Arc::clone(&live));
+                let wrapped = McpTool::new(server.name.clone(), tool, server.connection.watch());
                 let _ = tools.add(Arc::new(wrapped));
             }
         }
