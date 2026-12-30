@@ -50,7 +50,7 @@ pub struct Row {
 }
 
 /// A stretch of text in one look.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Run {
     /// Text.
     Plain(String),
@@ -61,7 +61,7 @@ pub enum Run {
 }
 
 /// A block of an answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Block {
     /// A paragraph.
     Text(Vec<Run>),
@@ -85,7 +85,7 @@ pub enum Block {
 }
 
 /// One entry of a list.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Point {
     /// How deep it lies, from zero.
     pub depth: usize,
