@@ -61,6 +61,7 @@ impl Window {
             | UiUpdate::Usable(_)
             | UiUpdate::Mcp(..)
             | UiUpdate::Hooks(..)
+            | UiUpdate::SkillsOf(..)
             | UiUpdate::KeyChecked(..)
             | UiUpdate::KeySaved { .. }
             | UiUpdate::Toast { .. } => return true,
@@ -179,7 +180,7 @@ impl Window {
                 }
             }
             // No screen asks for these yet.
-            UiUpdate::Mcp(..) | UiUpdate::Hooks(..) => {}
+            UiUpdate::Mcp(..) | UiUpdate::Hooks(..) | UiUpdate::SkillsOf(..) => {}
             UiUpdate::KeyChecked(number, said) => self.key_checked(number, said),
             UiUpdate::KeySaved { provider, failed } => self.key_saved(&provider, failed, tx),
             UiUpdate::CloseTab(id) => {

@@ -9,6 +9,7 @@ Layer 4, the process that runs the sessions, and the windows onto them. `ez serv
 - `own_host.rs`: the same host inside a window's process, for when no server can be reached.
 - `hooks.rs`: which hooks a session has, and whether those of its project may run. `host/hooks_view.rs`: the same for a window that shows them.
 - `mcp.rs`: which MCP servers a session has, when they start, and what the user hears of them. `host/mcp_desk.rs`: the same servers for a window that shows them.
+- `host/skills_view.rs`: the skills of a folder for a window that shows them.
 - Connecting a provider, finding its key, and what a session opens with.
 
 ## Does not belong here
