@@ -23,9 +23,9 @@ npm installs the native program for macOS and Linux (ARM, Intel/AMD) and Windows
 
 To run without Node.js (and save about 50 ms on each start):
 
-- macOS and Linux: `curl -fsSL https://get-ezcode.pages.dev/install.sh | sh`
-- Windows (PowerShell): `irm https://get-ezcode.pages.dev/install.ps1 | iex`
+- macOS and Linux: `curl -fsSL https://ezcodeoss.dev/install.sh | sh`
+- Windows (PowerShell): `irm https://ezcodeoss.dev/install.ps1 | iex`
 
 ## Links
 
-[Website](https://get-ezcode.pages.dev) · [Docs](https://get-ezcode.pages.dev/docs/) · [Source and issues](https://github.com/0xJ1nn/ezcode) · [Roadmap](https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md)
+[Website](https://ezcodeoss.dev) · [Docs](https://ezcodeoss.dev/docs/) · [Source and issues](https://github.com/0xJ1nn/ezcode) · [Roadmap](https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md)

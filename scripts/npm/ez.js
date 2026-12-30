@@ -13,7 +13,7 @@ try {
 	console.error(
 		known.includes(name)
 			? `ez: npm did not install ${name}. Install again without --omit=optional: npm install -g ezcode-cli`
-			: `ez: there is no build for ${system}. To build from source, see https://get-ezcode.pages.dev/docs/#install`,
+			: `ez: there is no build for ${system}. To build from source, see https://ezcodeoss.dev/docs/#install`,
 	);
 	process.exit(1);
 }

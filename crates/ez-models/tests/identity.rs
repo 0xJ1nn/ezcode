@@ -123,10 +123,7 @@ fn every_style_of_provider_sends_the_user_agent_and_opencode_headers() {
         assert!(request.contains(&user_agent()), "{request}");
         assert!(request.contains("x-opencode-session: s-42"), "{request}");
         assert!(request.contains("x-opencode-client: ezcode"), "{request}");
-        assert!(
-            request.contains("http-referer: https://get-ezcode.pages.dev"),
-            "{request}"
-        );
+        assert!(request.contains("http-referer: https://ezcodeoss.dev"), "{request}");
         assert!(request.contains("x-title: ezcode"), "{request}");
     }
 }
@@ -138,10 +135,7 @@ fn attributed(provider: &str) -> String {
 #[test]
 fn documented_provider_attribution_headers_reach_each_provider() {
     let router = attributed("openrouter");
-    assert!(
-        router.contains("http-referer: https://get-ezcode.pages.dev"),
-        "{router}"
-    );
+    assert!(router.contains("http-referer: https://ezcodeoss.dev"), "{router}");
     assert!(router.contains("x-openrouter-title: ezcode"), "{router}");
     assert!(router.contains("x-openrouter-categories: cli-agent"), "{router}");
     assert!(router.contains("x-session-id: s-42"), "{router}");
@@ -156,7 +150,7 @@ fn documented_provider_attribution_headers_reach_each_provider() {
     ] {
         let request = attributed(provider);
         assert!(
-            request.contains("http-referer: https://get-ezcode.pages.dev"),
+            request.contains("http-referer: https://ezcodeoss.dev"),
             "{provider}: {request}"
         );
         assert!(request.contains("x-title: ezcode"), "{provider}: {request}");
