@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://get-ezcode.pages.dev/sitemap.xml
+Sitemap: https://ezcodeoss.dev/sitemap.xml

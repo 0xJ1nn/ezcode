@@ -13,7 +13,7 @@ pub(crate) const USER_AGENT_VALUE: &str = concat!(
 );
 const VERSION: &str = concat!("ezcode/", env!("CARGO_PKG_VERSION"));
 const TITLE: &str = "ezCODE";
-const HOME: &str = "https://get-ezcode.pages.dev";
+const HOME: &str = "https://ezcodeoss.dev";
 const CATEGORY: &str = "cli-agent";
 
 const HTTP_REFERER: HeaderName = HeaderName::from_static("http-referer");
