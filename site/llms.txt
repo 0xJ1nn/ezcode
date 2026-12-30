@@ -33,10 +33,10 @@ Then run `ez` in a project directory.
 
 ## Planned (not yet released)
 
-- v0.2: MCP client, hooks, Plan mode, code checks after edits, browser use, Linux sandbox.
+- v0.2: MCP client, hooks, Plan mode, code checks after edits, browser use, Linux sandbox, editor support through the Agent Client Protocol (ACP).
 - v0.3: Native Rust desktop app and Agentic Crew sharing live sessions with the terminal.
 - v0.4: Optional plain-Markdown memory.
-- v0.5: Themes, plugins and editor support.
+- v0.5: Themes and plugins.
 
 ## Documentation
 

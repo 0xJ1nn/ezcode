@@ -81,10 +81,10 @@ Then run `ez` in a project folder. The first run opens a short setup on one page
 
 ## What comes next
 
-- **v0.2:** MCP, hooks, Plan mode, code checks after edits, browser use and the sandbox on Linux.
+- **v0.2:** MCP, hooks, Plan mode, code checks after edits, browser use, the sandbox on Linux, and `ez` inside editors that support the [Agent Client Protocol](https://agentclientprotocol.com).
 - **v0.3:** a native desktop app for macOS, Windows and Linux that shares live sessions with the terminal, together with Agentic Crew: members you make yourself, each with its own model, tools, rules and memory, who check each other's work.
 - **v0.4:** optional memory.
-- **v0.5:** themes, plugins and editor support. Mobile comes later.
+- **v0.5:** themes and plugins. Mobile comes later.
 
 The [roadmap](docs/roadmap.md) has the details.
 
