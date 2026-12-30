@@ -93,7 +93,7 @@ fn plans(test: &Test) -> Vec<&Planned> {
 fn a_plan_stands_in_place_of_the_call_that_wrote_it() {
     let test = waiting();
     let talk = &test.window.state.tale.talk;
-    assert!(matches!(talk.as_slice(), [Part::You { .. }, Part::Plan(_)]), "{talk:?}");
+    assert!(matches!(talk[..], [Part::You { .. }, Part::Plan(_)]), "{talk:?}");
     assert_eq!(test.window.state.hint(), "Write what to change in the plan\u{2026}");
 }
 
@@ -140,7 +140,7 @@ fn a_plan_that_opens_again_stands_at_the_end() {
     test.says([became(PlanState::PutAway), said("m-3"), became(PlanState::Open)]);
     let talk = &test.window.state.tale.talk;
     assert!(
-        matches!(talk.as_slice(), [Part::You { .. }, Part::You { .. }, Part::Plan(_)]),
+        matches!(talk[..], [Part::You { .. }, Part::You { .. }, Part::Plan(_)]),
         "{talk:?}"
     );
 }

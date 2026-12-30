@@ -186,7 +186,7 @@ fn sample() -> Window {
     window.name = "Alex Morgan".to_owned();
     window.sessions = sessions();
     window.shown = Some("hooks".to_owned());
-    window.tale.talk = talk::talk();
+    window.tale.talk = talk::talk().into();
     window.tale.since = Some(NOW - 1106);
     window.tale.facts = facts();
     window.tale.commits = Some(commits());
@@ -235,7 +235,8 @@ const SCENES: &[Scene] = &[
             words: "Fix the flaky cart test.".to_owned(),
             note: None,
             id: String::new(),
-        }];
+        }]
+        .into();
         window.tale.ask = Some(Ask {
             number: 1,
             title: "Update tokio to a newer version?".to_owned(),
@@ -298,16 +299,16 @@ const SCENES: &[Scene] = &[
         window.shown = None;
         window.menu = Some(Menu::Project);
     }),
-    ("answers", |window| window.tale.talk = states::answers()),
+    ("answers", |window| window.tale.talk = states::answers().into()),
     ("answers-black", |window| {
         window.style.theme = Theme::Black;
-        window.tale.talk = states::answers();
+        window.tale.talk = states::answers().into();
     }),
     ("again", states::again),
-    ("errors", |window| window.tale.talk = states::errors()),
+    ("errors", |window| window.tale.talk = states::errors().into()),
     ("errors-black", |window| {
         window.style.theme = Theme::Black;
-        window.tale.talk = states::errors();
+        window.tale.talk = states::errors().into();
     }),
     ("plan", plan_mode::open),
     ("plan-black", |window| {
@@ -350,10 +351,10 @@ const SCENES: &[Scene] = &[
     ("models-empty", |window| {
         states::no_models(window, NoModels::NoneHere("Ollama".to_owned()));
     }),
-    ("notes", |window| window.tale.talk = states::notes()),
+    ("notes", |window| window.tale.talk = states::notes().into()),
     ("notes-black", |window| {
         window.style.theme = Theme::Black;
-        window.tale.talk = states::notes();
+        window.tale.talk = states::notes().into();
     }),
     ("long", |window| {
         window.tale.talk = (0..2000).flat_map(|_| talk::talk()).collect()

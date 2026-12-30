@@ -50,7 +50,10 @@ pub fn flow(window: &Window, look: &Look) -> El {
         .virtual_rows(
             window.tale.talk.len() + usize::from(waits(&window.tale)),
             GUESS,
-            |_: &Window, at| format!("part-{at}").into(),
+            |window: &Window, at| {
+                let name = window.tale.talk.name(at);
+                name.map_or("waits".into(), |name| format!("part-{name}").into())
+            },
             move |window: &Window, at| {
                 let tale = &window.tale;
                 let last = tale.talk.len() + usize::from(waits(tale)) - 1;
@@ -66,7 +69,7 @@ pub fn flow(window: &Window, look: &Look) -> El {
         );
     let middle = col().w_full().px(24.0).pt(24.0).pb(16.0).items_center().child(column);
     col()
-        .key("flow")
+        .key(window.flow())
         .w_full()
         .grow(1.0)
         .min_h(0.0)

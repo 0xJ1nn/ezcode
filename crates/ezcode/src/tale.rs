@@ -12,13 +12,14 @@ use crate::diff::Diff;
 use crate::facts::Facts;
 use crate::files::{Tree, slashed};
 use crate::session::{Again, Ask, Changed, Part, Seconds, Sign, Trouble};
+use crate::talk::Talk;
 use crate::words::blocks;
 
 /// Everything the window keeps of a session that is open.
 #[derive(Debug, Clone, Default)]
 pub struct Tale {
     /// The conversation.
-    pub talk: Vec<Part>,
+    pub talk: Talk,
     /// The question it waits on.
     pub ask: Option<Ask>,
     /// The wait before it asks the provider again, while it waits.
@@ -61,9 +62,17 @@ impl Tale {
         self.talk.is_empty()
     }
 
-    /// Opens a saved session from all its events so far.
+    /// Opens a saved session from all its events so far. What was asked for before stays until there is a new answer.
     pub fn replay(&mut self, events: Vec<Event>, standing: Standing, now: Seconds) {
-        *self = Self::default();
+        let before = std::mem::take(self);
+        *self = Self {
+            branch: before.branch,
+            diffs: before.diffs,
+            commits: before.commits,
+            spend: before.spend,
+            tree: before.tree,
+            ..Self::default()
+        };
         for event in events {
             self.apply(event, None);
         }
@@ -78,6 +87,9 @@ impl Tale {
         for words in standing.queue {
             self.talk.push(sent(words, LATER));
         }
+        self.talk.follow(&before.talk);
+        let open = self.open_plan().map(|plan| &plan.id);
+        self.edit = before.edit.filter(|edit| open == Some(&edit.id));
     }
 
     /// Takes in what happened. Without the time it happened at, as in a saved session, no step says how long it took.
@@ -284,6 +296,13 @@ impl Tale {
         self.talk.insert(self.end(), part);
     }
 
+    /// Puts what has become of the part at `at` where the next part goes. Without one it is new.
+    fn put_again(&mut self, at: Option<usize>, part: Part) {
+        let Some(at) = at else { return self.put(part) };
+        let end = self.talk.carry(at, self.end());
+        self.talk[end] = part;
+    }
+
     fn waiting(&self, sent: &str) -> Option<usize> {
         let same = |part: &Part| matches!(part, Part::You { words, note: Some(_), .. } if words == sent);
         self.talk.iter().position(same)
@@ -292,12 +311,10 @@ impl Tale {
     /// The session has read a message: one that waited moves to where it was read.
     fn heard(&mut self, id: String, words: String, now: Option<Seconds>) {
         self.close_answer();
-        if let Some(at) = self.waiting(&words) {
-            self.talk.remove(at);
-        }
+        let waited = self.waiting(&words);
         self.end_steps(now);
         let said = self.said(id, words);
-        self.put(said);
+        self.put_again(waited, said);
         self.busy = true;
         self.since = self.since.or(now);
     }
@@ -318,9 +335,11 @@ impl Tale {
 
     /// Shows the files under all that was done, and only there.
     fn changed(&mut self, files: Vec<Changed>) {
-        self.talk.retain(|part| !matches!(part, Part::Files(_)));
+        let before = self.talk.iter().position(|part| matches!(part, Part::Files(_)));
         if !files.is_empty() {
-            self.put(Part::Files(files));
+            self.put_again(before, Part::Files(files));
+        } else if let Some(at) = before {
+            self.talk.remove(at);
         }
     }
 }

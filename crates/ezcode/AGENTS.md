@@ -7,7 +7,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 - `app.rs`: the window itself and how its sheets lie on the desk. `start.rs`: opening it on your sessions.
 - `window.rs`: what one window knows, what you do in it, and its clock.
 - `server.rs`: the way to the server. `shell.rs`: your shell's variables, for a window without a terminal. `live.rs`: what the server has said, with `live/hear.rs` for taking news in and `live/tell.rs` for passing on what you do.
-- `tale.rs`: turns the events of a session into the parts of a conversation, with `tale/steps.rs` for what was done and `tale/plan_mode.rs` for what became of each plan. `plan_card.rs`: the plan in the conversation. `session.rs`: those parts, as plain data.
+- `tale.rs`: turns the events of a session into the parts of a conversation, with `tale/steps.rs` for what was done and `tale/plan_mode.rs` for what became of each plan. `plan_card.rs`: the plan in the conversation. `session.rs`: those parts, as plain data. `talk.rs`: their order, and the name each keeps for as long as it is there.
 - `sidebar.rs`, `sheet.rs`, `home.rs`, `conversation.rs`, `answer.rs`, `steps.rs`, `prompt.rs`, `menu.rs`, `effort.rs`: the parts of the window.
 - `panel.rs`: the side panel, its views and the frame of its cards. `review.rs`: the view in which you read what changed. `diff.rs`: a difference as numbered lines. `files.rs`: the view with the files of the project. `cards.rs`: what the cards say. `spend.rs`: the card that says what the work costs. `pictures.rs`: the pictures on them. `board.rs`: their order and sizes, and the file that keeps them. `widgets.rs`: the sheet in which you choose them, and the note. `facts.rs`: what the cards know that the conversation does not show.
 - `commit.rs`: the Commit button and what it asks the session for.
@@ -29,6 +29,7 @@ Layer 4, the desktop app: one native window onto the running sessions, drawn wit
 - May use `ez-protocol` and `ez-client` of ours, and nothing of the engine.
 - The design is ported, not redrawn: sizes, colours, type, timing and curves are its own values. Corners go through `Look::corner`, since you can make them rounder. Icons are its own files.
 - A conversation is built row by row as it comes into view, so a long one costs the same as a short one.
+- What you read stays where it is. `live/tests/steady.rs` notes where every row stands in every frame; a change to the conversation adds its scene there.
 - Nothing moves by itself while the window is hidden, or while the system asks for less motion. A window at rest without a background asks for no frame.
 - Every control has a name and a role for screen readers.
 - A part of the design that nothing stands behind yet is drawn only when `Window::whole` is set, as in the sample. Its buttons call `parts::later`.

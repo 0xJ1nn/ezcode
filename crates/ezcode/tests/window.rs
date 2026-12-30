@@ -63,7 +63,8 @@ fn small() -> Window {
             open: true,
         },
         Part::Answer(vec![Block::Text(vec![Run::Plain("Retries wait now.".to_owned())])]),
-    ];
+    ]
+    .into();
     window
 }
 

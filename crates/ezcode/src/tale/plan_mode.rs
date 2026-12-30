@@ -87,17 +87,13 @@ impl Tale {
         });
         match known {
             Some(at) if !opens => self.talk[at] = now,
-            Some(at) => {
-                self.talk.remove(at);
-                self.put(now);
-            }
-            None => self.put(now),
+            known => self.put_again(known, now),
         }
     }
 
     /// The card of a plan stands for the call that wrote it.
     fn drop_step(&mut self, call: &str) {
-        self.talk.retain_mut(|part| {
+        self.talk.retain(|part| {
             let Part::Steps { steps, .. } = part else { return true };
             let before = steps.len();
             steps.retain(|step| step.call != call);
