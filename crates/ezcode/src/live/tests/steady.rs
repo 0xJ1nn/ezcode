@@ -12,12 +12,12 @@ use crate::session::Part;
 use crate::tale::QUEUED;
 
 /// The words in the conversation and the top of each, as one frame shows them.
-type Frame = BTreeMap<String, f32>;
+pub(super) type Frame = BTreeMap<String, f32>;
 
 const HALF: f32 = 0.5;
 
 impl Test {
-    fn frame(&mut self) -> Frame {
+    pub(super) fn frame(&mut self) -> Frame {
         self.window.frame(1.0 / 60.0);
         let all = self.window.elements();
         let shown = all
@@ -53,7 +53,7 @@ impl Test {
     }
 
     /// What the server says, and the frames after it.
-    fn films(&mut self, news: impl IntoIterator<Item = UiUpdate>) -> Vec<Frame> {
+    pub(super) fn films(&mut self, news: impl IntoIterator<Item = UiUpdate>) -> Vec<Frame> {
         self.server.news.borrow_mut().extend(news);
         self.film()
     }
@@ -99,7 +99,7 @@ fn a_turn(id: &str, turn: usize, lines: usize) -> Vec<Event> {
     ]
 }
 
-fn said(id: &str, words: &str) -> Event {
+pub(super) fn said(id: &str, words: &str) -> Event {
     Event::MessageUser {
         session_id: id.to_owned(),
         message_id: words.to_owned(),
@@ -108,7 +108,7 @@ fn said(id: &str, words: &str) -> Event {
     }
 }
 
-fn answers(id: &str, text: &str) -> Event {
+pub(super) fn answers(id: &str, text: &str) -> Event {
     Event::MessageDelta {
         session_id: id.to_owned(),
         message_id: "answer".to_owned(),
@@ -124,7 +124,7 @@ fn rests(id: &str) -> Event {
     }
 }
 
-fn replay(id: &str, events: Vec<Event>) -> UiUpdate {
+pub(super) fn replay(id: &str, events: Vec<Event>) -> UiUpdate {
     UiUpdate::Replay {
         session_id: id.to_owned(),
         events,

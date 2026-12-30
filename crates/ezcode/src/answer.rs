@@ -11,21 +11,35 @@ use crate::window::Window;
 /// Sixty-eight figures of the text font: the longest line that reads well.
 const WIDTH: f32 = 523.6;
 
-/// The whole answer.
-pub fn answer(blocks: &[Block], look: &Look) -> El {
-    blocks
-        .iter()
-        .enumerate()
-        .fold(col().w_full().gap(8.0), |all, (at, block)| {
-            let is_card = |block: &Block| matches!(block, Block::Code { .. } | Block::Table(_));
-            let apart = at > 0 && (is_card(block) || is_card(&blocks[at - 1]));
-            let one = one(at, block, look);
-            // A card has as much space around it as a part of the conversation.
-            all.child(if apart { one.mt(16.0) } else { one })
-        })
+/// The space under a block that `next` follows. A card has as much around it as a part of the conversation.
+pub fn space(block: &Block, next: &Block) -> f32 {
+    let is_card = |block: &Block| matches!(block, Block::Code { .. } | Block::Table(_));
+    if is_card(block) || is_card(next) { 24.0 } else { 8.0 }
 }
 
-fn one(at: usize, block: &Block, look: &Look) -> El {
+/// About how high a block is before it is drawn, and rather less than more.
+pub fn guess(block: &Block) -> f32 {
+    let lines = |words: &[Run], wide: usize| {
+        let letters = |run: &Run| match run {
+            Run::Plain(words) | Run::Strong(words) | Run::Code(words) => words.len(),
+        };
+        (words.iter().map(letters).sum::<usize>() / wide + 1) as f32
+    };
+    match block {
+        Block::Text(words) | Block::Quote(words) => ANSWER.line_height * lines(words, 80),
+        Block::Heading(words) => TITLE.line_height * lines(words, 70),
+        Block::List(points) => {
+            let high = |point: &Point| 4.0 + ANSWER.line_height * lines(&point.words, 80);
+            points.iter().map(high).sum()
+        }
+        Block::Code { lines, .. } => 48.0 + 20.0 * lines.lines().count().max(1) as f32,
+        Block::Table(rows) => 36.0 * rows.len() as f32,
+        Block::Rule => 17.0,
+    }
+}
+
+/// One block of an answer.
+pub fn block(block: &Block, look: &Look) -> El {
     match block {
         Block::Text(words) => runs(words, ANSWER, look).max_w(WIDTH),
         Block::Heading(words) => runs(words, TITLE, look).role("heading").max_w(WIDTH),
@@ -39,7 +53,7 @@ fn one(at: usize, block: &Block, look: &Look) -> El {
             .gap(8.0)
             .child(el().w(2.0).h_full().radius(2.0).fill(look.hair))
             .child(runs(words, ANSWER, look).color(look.mut_).grow(1.0)),
-        Block::Code { title, lines } => code(title, lines, look).key(format!("code-{at}")),
+        Block::Code { title, lines } => code(title, lines, look),
         Block::Table(rows) => table(rows, look),
         Block::Rule => el().w_full().max_w(WIDTH).h(1.0).my(8.0).fill(look.hair),
     }

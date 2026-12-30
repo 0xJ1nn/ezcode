@@ -92,6 +92,32 @@ pub fn parse(text: &str) -> Vec<MdBlock> {
     blocks
 }
 
+/// How many bytes of a reply that still arrives [`parse`] reads the same whatever follows: all up to the last
+/// blank line outside of code.
+pub fn settled(text: &str) -> usize {
+    let (mut settled, mut at) = (0, 0);
+    let mut open: Option<&str> = None;
+    for line in text.split_inclusive('\n') {
+        at += line.len();
+        let trimmed = line.trim();
+        if let Some(mark) = open {
+            if closes(trimmed, mark) {
+                open = None;
+            }
+        } else if trimmed.is_empty() && line.ends_with('\n') {
+            settled = at;
+        } else {
+            open = fence(trimmed);
+        }
+    }
+    settled
+}
+
+/// Whether a line ends the code that `fence` began.
+fn closes(line: &str, fence: &str) -> bool {
+    line.starts_with(fence) && line.trim_start_matches(&fence[..1]).is_empty()
+}
+
 fn fence(line: &str) -> Option<&str> {
     let mark = ["```", "~~~"].into_iter().find(|mark| line.starts_with(mark))?;
     let sign = mark.chars().next()?;
@@ -101,12 +127,11 @@ fn fence(line: &str) -> Option<&str> {
 fn code(lines: &[&str], start: usize, fence: &str, blocks: &mut Vec<MdBlock>) -> usize {
     let indent = lines[start].len() - lines[start].trim_start().len();
     let title = lines[start].trim()[fence.len()..].trim();
-    let closes = |line: &str| {
-        let line = line.trim();
-        line.starts_with(fence) && line.trim_start_matches(&fence[..1]).is_empty()
-    };
     let inside = &lines[start + 1..];
-    let length = inside.iter().position(|line| closes(line)).unwrap_or(inside.len());
+    let length = inside
+        .iter()
+        .position(|line| closes(line.trim(), fence))
+        .unwrap_or(inside.len());
     let body = inside[..length].iter().map(|line| {
         let spaces = line.len() - line.trim_start_matches(' ').len();
         line[spaces.min(indent)..].to_owned()

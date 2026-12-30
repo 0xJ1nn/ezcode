@@ -45,6 +45,7 @@ version and date, and its text becomes the GitHub release notes.
 - In the desktop window, what you read stays where it is: a session opens at its end at once, a message that was waiting keeps its row, and after the server starts again the side panel and the steps you closed are as you left them. (#497)
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
 - After an update, the next background server starts even when the one before it has only just ended. (#467)
+- The desktop window stays smooth while a long answer is written: only the part in view is laid out, and what other sessions write no longer draws it again. (#511)
 
 ## 0.1.0
 
