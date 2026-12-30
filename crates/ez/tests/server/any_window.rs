@@ -93,6 +93,41 @@ fn it_hears_of_work_and_questions_in_sessions_it_does_not_show() -> Fallible {
 }
 
 #[test]
+fn looking_something_up_is_not_work() -> Fallible {
+    let home = Home::new("any-look-up")?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    let seen = std::cell::RefCell::new(Vec::new());
+    let works = |update: &UiUpdate| {
+        if let UiUpdate::Doing(all) = update {
+            seen.borrow_mut().push(all.iter().any(|one| one.at_work));
+        }
+    };
+    window.tell("s-1", prompt("hello"))?;
+    home.model.asked()?.begin("Hello")?.end(".")?;
+    window.until(|update| {
+        works(&update);
+        (seen.borrow().ends_with(&[true, false])).then_some(())
+    })?;
+    // Twice, so that the first of them is over for the server when the second is answered.
+    for _ in 0..2 {
+        window.tell("s-1", SessionAction::ReadSpend)?;
+        window.until(|update| {
+            works(&update);
+            matches!(update, UiUpdate::Spend(..)).then_some(())
+        })?;
+    }
+    window.tell("s-1", prompt("again"))?;
+    home.model.asked()?.begin("Hello")?.end(" again.")?;
+    window.until(|update| {
+        works(&update);
+        (seen.borrow().iter().filter(|works| **works).count() > 1 && seen.borrow().ends_with(&[false])).then_some(())
+    })?;
+    assert_eq!(*seen.borrow(), [false, true, false, true, false]);
+    Ok(())
+}
+
+#[test]
 fn it_is_told_which_providers_can_be_used_and_never_a_key() -> Fallible {
     let home = Home::new("any-usable")?;
     let _server = home.server()?;

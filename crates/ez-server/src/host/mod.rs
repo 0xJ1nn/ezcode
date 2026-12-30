@@ -202,7 +202,7 @@ impl Host {
         let doing = |(id, slot): (&String, &Slot)| Doing {
             id: id.clone(),
             asks: slot.live.has_question(),
-            at_work: slot.at_work,
+            at_work: slot.works,
         };
         let mut now: Vec<Doing> = self.sessions.iter().map(doing).collect();
         now.sort_by(|one, other| one.id.cmp(&other.id));

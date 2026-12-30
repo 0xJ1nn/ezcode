@@ -328,7 +328,7 @@ impl Runner {
 }
 
 /// Whether an action keeps a session busy, and is not just a change to how it works.
-const fn is_work(action: &SessionAction) -> bool {
+pub(super) const fn is_work(action: &SessionAction) -> bool {
     matches!(
         action,
         SessionAction::Prompt(_)
