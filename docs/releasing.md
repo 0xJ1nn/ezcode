@@ -56,7 +56,7 @@ node scripts/release-notes.mjs v0.1.0 > target/release-notes.md
 gh release create v0.1.0 --draft --title v0.1.0 --notes-file target/release-notes.md target/release-files/*
 ```
 
-Publishing the draft creates the tag. Do not push the tag yourself: the `release` workflow would answer it with a release that has no files.
+Publishing the draft creates the tag. The `release` workflow only runs manually (`workflow_dispatch`) and creates a draft, so pushing a tag will not create an empty release without archives.
 
 `ez update` and the install scripts find the release as soon as it is published. The packages below come after it, because the AUR recipe downloads its files.
 

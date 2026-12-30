@@ -38,7 +38,7 @@ for (const { archive } of SYSTEMS) {
 const shared = {
 	version,
 	license: "MIT",
-	homepage: "https://get-ezcode.pages.dev",
+	homepage: "https://ezcodeoss.dev",
 	repository: { type: "git", url: "git+https://github.com/0xJ1nn/ezcode.git" },
 	bugs: "https://github.com/0xJ1nn/ezcode/issues",
 };

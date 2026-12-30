@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the newest release of ez:
-#   curl -fsSL https://get-ezcode.pages.dev/install.sh | sh
+#   curl -fsSL https://ezcodeoss.dev/install.sh | sh
 # It goes to ~/.local/bin, or to the folder in EZ_INSTALL_DIR. To update it later, run: ez update
 set -eu
 
@@ -40,7 +40,7 @@ main() {
   archive="ez-$system-$processor.tar.gz"
   # GitHub answers 404 for the newest release while there is none.
   if [ "$(curl -sL -o /dev/null -w '%{http_code}' "$RELEASE/SHA256SUMS")" = 404 ]; then
-    fail "there is no release yet. To build it from source, see https://get-ezcode.pages.dev/docs/#install"
+    fail "there is no release yet. To build it from source, see https://ezcodeoss.dev/docs/#install"
   fi
 
   echo "Downloading $archive"

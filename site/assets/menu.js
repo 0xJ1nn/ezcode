@@ -15,7 +15,7 @@ const PLACES = [
 		["/crew", "members you make yourself, planned for v0.3", "/#crew"],
 		["/desktop", "a native app, planned for v0.3", "/#desktop"],
 		["/faq", "frequently asked questions", "/#faq"],
-		["/install", "build it from source", "/#install"],
+		["/install", "npm, curl, PowerShell or Arch", "/#install"],
 	]],
 	["Docs", DOCS.map(([href, , about]) => [href.replace(/\/$/, ""), about, href])],
 	["Project", [
