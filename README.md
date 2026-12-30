@@ -1,11 +1,8 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg">
-    <img src="assets/wordmark-light.svg" alt="ezCODE" height="64">
-  </picture>
+  <a href="https://ezcodeoss.dev"><img src="site/assets/og.jpg" alt="ezCODE. Speed to do more. The fast, lightweight coding CLI that’s packed with features." width="100%"></a>
 </p>
 
-<p align="center"><b>Speed to do more.</b><br>The fast, lightweight coding CLI that’s packed with features.</p>
+<p align="center">An open-source AI coding CLI for your terminal, written in Rust.</p>
 
 <p align="center"><a href="https://ezcodeoss.dev">Website</a> · <a href="https://ezcodeoss.dev/docs/">Docs</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
@@ -16,25 +13,48 @@
   <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-F4F4F4?style=flat-square&labelColor=050505">
 </p>
 
-<p align="center">
-  <img src="assets/demo.gif" alt="A recording of ez: asked to make orders of exactly 50.00 ship free, it changes one line, adds a test and runs all three tests, which pass. A second tab documents another module meanwhile. Then both changed files are approved in the diff." width="840"><br>
-  <sub>A recording of <code>ez</code>. The model’s replies are scripted.</sub>
-</p>
-
 ```sh
 npm install -g ezcode-cli
 ```
 
 <p align="center">For macOS, Linux and Windows. <a href="#install">Other ways to install</a></p>
 
-## What it does
+## See it in action
+
+<p align="center">
+  <img src="assets/demo.gif" alt="A recording of ez: asked to make orders of exactly 50.00 ship free, it changes one line, adds a test and runs all three tests, which pass. A second tab documents another module meanwhile. Then both changed files are approved in the diff." width="840"><br>
+  <sub>A recording of <code>ez</code>. The model’s replies are scripted.</sub>
+</p>
+
+## Stay in control of every change
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/shot-diff.webp" alt="The diff viewer of ez: two changed files with their added and removed lines, and keys to approve a file or send it back." width="100%"><br>
+      <b>Review every change.</b> <code>/diff</code> goes through the changes file by file. Mark files as reviewed, or tell the model what to change.
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/shot-rewind.webp" alt="The rewind list of ez over a conversation: each earlier message, and what going back to it hides and restores." width="100%"><br>
+      <b>Rewind files and chat together.</b> Pick an earlier message, and the conversation and your project’s files go back to it, including what a command changed. <a href="https://ezcodeoss.dev/docs/sessions#rewind">What rewind covers</a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="assets/shot-steer.webp" alt="A running task in ez: the note Look at checkout first was read before the next step, and the model starts with that file." width="100%"><br>
+      <b>Steer a running task.</b> Queue a message for later, have it read before the next step, or interrupt the current step.
+    </td>
+    <td width="50%" valign="top">
+      <img src="assets/shot-approval.webp" alt="ez asks before it edits a file: it shows the line it wants to change, with the answers allow once, always and no." width="100%"><br>
+      <b>Set the permissions.</b> Four modes range from Ask, which requests approval for each change and command, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox by default. <a href="https://ezcodeoss.dev/docs/modes">Modes and approvals</a>
+    </td>
+  </tr>
+</table>
+
+## Also included
 
 - **A task in every tab.** Run several sessions side by side, each on its own task and with its own queue. Every tab shows whether its session is working, needs your input or is done.
-- **Review every change.** `/diff` goes through the changes file by file. Mark files as reviewed, or tell the model what to change.
-- **Rewind files and chat together.** Pick an earlier message, and the conversation and your project's files go back to it, including what a command changed. [What rewind covers](https://ezcodeoss.dev/docs/sessions#rewind)
-- **Steer a running task.** Queue a message for later, have it read before the next step, or interrupt the current step.
 - **Quit, and the work continues.** If you quit during a task, `ez` asks whether to finish it in the background or stop it. The result is there the next time you open `ez` in that project.
-- **Set the permissions.** Four modes range from Ask, which requests approval for each change and command, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox by default. [Modes and approvals](https://ezcodeoss.dev/docs/modes)
 - **Use your own key and provider.** Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock and the other providers of the catalog, local models in Ollama and LM Studio, or a server of your own, set under `providers` in `config.jsonc`. `/models` searches one list of models, and you can switch mid-session.
 - **Direct connection to your provider.** Prompts and code go directly to the provider you chose, and with a local model they stay on your machine. There is no account and no telemetry. [Every address it contacts](https://ezcodeoss.dev/docs/privacy)
 - **Works with your setup.** It reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot, and the skills you have in Claude Code, opencode or Cursor.
