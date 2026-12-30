@@ -8,7 +8,7 @@ use crate::look::Look;
 use crate::window::Window;
 
 /// What the light is seen through.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Texture {
     /// Round dots.
     Dots,

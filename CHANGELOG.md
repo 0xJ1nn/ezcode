@@ -43,6 +43,7 @@ version and date, and its text becomes the GitHub release notes.
 - Plan mode in the desktop window: the plan stands in the conversation as a card. Build it in Build or Auto, change, add or remove its steps, or put it away with `esc` and show it again. Once accepted it folds to one line that shows how far it is. (#466)
 - A Spend card in the desktop side panel: what the session costs, the cost of each of the last seven days, and today's sum. A model without a known price is never counted as free. (#469)
 - In the desktop window, what you read stays where it is: a session opens at its end at once, a message that was waiting keeps its row, and after the server starts again the side panel and the steps you closed are as you left them. (#497)
+- The desktop window stays smooth while a long answer is written: only the part in view is laid out, and what other sessions write no longer draws it again. (#511)
 
 ## 0.1.0
 

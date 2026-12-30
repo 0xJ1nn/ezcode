@@ -5,7 +5,7 @@ use rune::{Color, Family, Shadow, TextStyle};
 use crate::style::Accent;
 
 /// The themes of the design.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Theme {
     /// Dark, on black.
     Black,

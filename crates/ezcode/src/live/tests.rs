@@ -20,8 +20,10 @@ use crate::style::{Behind, Style};
 use crate::window::Window;
 
 mod connect;
+mod drawing;
 mod panel;
 mod plan_mode;
+mod reading;
 mod steady;
 
 type Fallible = Result<(), Box<dyn std::error::Error>>;

@@ -10,7 +10,7 @@ use crate::background::{TEXTURES, Texture};
 use crate::look::{Look, Theme};
 
 /// What is behind the conversation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Behind {
     /// Another texture each time the app opens.
     Random,
@@ -21,7 +21,7 @@ pub enum Behind {
 }
 
 /// The one colour that stands out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Accent {
     /// The blue of the theme.
     Blue,
@@ -32,7 +32,7 @@ pub enum Accent {
 }
 
 /// How close the lines on the left side are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spacing {
     /// With room between them.
     Comfortable,
@@ -50,7 +50,7 @@ pub enum Scale {
 }
 
 /// How the window looks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Style {
     /// Its colours.
     pub theme: Theme,

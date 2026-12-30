@@ -7,13 +7,14 @@ use ez_protocol::{
 
 pub mod plan_mode;
 mod steps;
+mod writing;
 
 use crate::diff::Diff;
 use crate::facts::Facts;
 use crate::files::{Tree, slashed};
-use crate::session::{Again, Ask, Changed, Part, Seconds, Sign, Trouble};
+use crate::session::{Again, Ask, Block, Changed, Part, Seconds, Sign, Trouble};
+use crate::tale::writing::Writing;
 use crate::talk::Talk;
-use crate::words::blocks;
 
 /// Everything the window keeps of a session that is open.
 #[derive(Debug, Clone, Default)]
@@ -51,9 +52,7 @@ pub struct Tale {
     /// Whether a turn runs, also in a session that is opened again.
     busy: bool,
     /// The answer that is being written, as it comes.
-    writes: Option<String>,
-    /// Whether the answer has grown since it was last read.
-    grew: bool,
+    writes: Option<Writing>,
 }
 
 impl Tale {
@@ -111,8 +110,7 @@ impl Tale {
                     self.end_steps(now);
                     self.put(Part::Answer(Vec::new()));
                 }
-                self.writes.get_or_insert_default().push_str(&text);
-                self.grew = true;
+                self.writes.get_or_insert_default().push(&text);
             }
             Event::MessageDone { truncated, .. } => {
                 self.close_answer();
@@ -189,15 +187,8 @@ impl Tale {
 
     /// Reads the answer again when it has grown. Once for all that came at one time, however many pieces that was.
     pub fn read_answer(&mut self) {
-        if !std::mem::take(&mut self.grew) {
-            return;
-        }
-        let last = self.talk.iter_mut().rev().find_map(|part| match part {
-            Part::Answer(blocks) => Some(blocks),
-            _ => None,
-        });
-        if let (Some(answer), Some(text)) = (last, &self.writes) {
-            *answer = blocks(text);
+        if let (Some(answer), Some(writes)) = (last_answer(&mut self.talk), &mut self.writes) {
+            writes.read(answer);
         }
     }
 
@@ -320,8 +311,9 @@ impl Tale {
     }
 
     fn close_answer(&mut self) {
-        self.read_answer();
-        self.writes = None;
+        if let (Some(answer), Some(writes)) = (last_answer(&mut self.talk), self.writes.take()) {
+            writes.finish(answer);
+        }
     }
 
     /// The turn is over.
@@ -372,6 +364,13 @@ fn ask(pending: PendingApproval) -> Ask {
         detail: question.detail.join("\n"),
         always: !question.untrusted,
     }
+}
+
+fn last_answer(talk: &mut Talk) -> Option<&mut Vec<Block>> {
+    talk.iter_mut().rev().find_map(|part| match part {
+        Part::Answer(blocks) => Some(blocks),
+        _ => None,
+    })
 }
 
 #[cfg(test)]

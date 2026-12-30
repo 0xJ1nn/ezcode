@@ -338,7 +338,7 @@ fn each_code_card_copies_its_own_lines() {
     let board = clipboard::memory();
     let mut window = opened(told);
     window.use_clipboard(&board);
-    for (card, lines) in [("code-0", "let a = 1;"), ("code-1", "cargo test")] {
+    for (card, lines) in [("block-0-0", "let a = 1;"), ("block-0-1", "cargo test")] {
         window.click(&format!("{card}/copy"));
         window.frame(FRAME);
         let copied = board.content().map(|content| content.text().to_owned());

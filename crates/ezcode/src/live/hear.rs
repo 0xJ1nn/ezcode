@@ -14,18 +14,56 @@ use crate::tale::Tale;
 use crate::window::Window;
 
 impl Window {
-    /// Takes in everything the server has said since the last time.
+    /// Takes in everything the server has said since the last time. True when some of it can be seen.
     pub(crate) fn hear(&mut self, tx: &mut Tx) -> bool {
-        let mut any = false;
+        let (mut any, mut seen) = (false, false);
         while let Some(news) = self.live.as_ref().and_then(|live| live.way.next()) {
+            seen |= self.is_in_sight(&news);
             self.take(news, tx);
             any = true;
         }
-        if any {
-            self.tale.read_answer();
-            self.refresh();
+        if !any {
+            return false;
         }
-        any
+        self.tale.read_answer();
+        let before = std::mem::take(&mut self.sessions);
+        self.refresh();
+        seen || before != self.sessions
+    }
+
+    /// Whether a piece of news changes more than the list of sessions. What another session says does not.
+    fn is_in_sight(&self, news: &UiUpdate) -> bool {
+        let id = match news {
+            UiUpdate::Event(event) => event.session_id(),
+            UiUpdate::Ask(id, _)
+            | UiUpdate::Answered(id)
+            | UiUpdate::Queue(id, ..)
+            | UiUpdate::Mode(id, _)
+            | UiUpdate::Notice(id, _)
+            | UiUpdate::CloseTab(id)
+            | UiUpdate::Changes(id, _)
+            | UiUpdate::ProjectFiles(id, _)
+            | UiUpdate::Commits(id, _)
+            | UiUpdate::Spend(id, _)
+            | UiUpdate::GiveBack(id, _)
+            | UiUpdate::Branch(id, _)
+            | UiUpdate::RewindPoints(id, _)
+            | UiUpdate::Replay { session_id: id, .. } => id,
+            UiUpdate::Doing(_) => return false,
+            UiUpdate::Left(_)
+            | UiUpdate::Skills(..)
+            | UiUpdate::NoKey { .. }
+            | UiUpdate::Forked(_)
+            | UiUpdate::Sessions(_)
+            | UiUpdate::Settings(_)
+            | UiUpdate::Models(_)
+            | UiUpdate::NoModelList(_)
+            | UiUpdate::Usable(_)
+            | UiUpdate::KeyChecked(..)
+            | UiUpdate::KeySaved { .. }
+            | UiUpdate::Toast { .. } => return true,
+        };
+        self.shown.as_deref() == Some(id)
     }
 
     /// Counts the seconds while the server is there. True when a time on screen is another one now.

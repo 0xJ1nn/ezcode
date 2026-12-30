@@ -1,15 +1,17 @@
 //! The conversation: one column with one left edge. Only the parts in view are built, however long it is.
 
-use rune::{Curve, Easing, El, Icon, ScrollSpec, Transition, Vec2, col, el, icon, row, text};
+use std::rc::Rc;
+
+use rune::{Curve, Easing, El, Icon, ScrollSpec, Transition, Vec2, col, el, icon, memo, row, text};
 
 use ez_protocol::ApprovalReply;
 
-use crate::answer::answer;
+use crate::answer;
 use crate::icons;
 use crate::look::{BODY, Look, SMALL, TITLE};
 use crate::parts::{accent_button, body, quiet_button, raised_button};
 use crate::plan_card::plan;
-use crate::session::{Ask, Part, Sign};
+use crate::session::{Ask, Block, Part, Sign};
 use crate::steps::{changed, steps};
 use crate::tale::Tale;
 use crate::trouble::{again, trouble};
@@ -38,9 +40,11 @@ const BETWEEN: f32 = 24.0;
 /// A guess at the height of a part, until it is built.
 const GUESS: f32 = 120.0;
 
-/// The conversation in its scrolling frame.
+/// The conversation in its scrolling frame. Each block of an answer is a row of its own, however long the answer is.
 pub fn flow(window: &Window, look: &Look) -> El {
     let look = *look;
+    let rows: Rc<[Place]> = places(&window.tale).into();
+    let (named, built, guessed) = (Rc::clone(&rows), Rc::clone(&rows), Rc::clone(&rows));
     let column = col()
         .key("talk")
         .role("log")
@@ -48,25 +52,32 @@ pub fn flow(window: &Window, look: &Look) -> El {
         .w_full()
         .max_w(COLUMN)
         .virtual_rows(
-            window.tale.talk.len() + usize::from(waits(&window.tale)),
+            rows.len(),
             GUESS,
-            |window: &Window, at| {
-                let name = window.tale.talk.name(at);
-                name.map_or("waits".into(), |name| format!("part-{name}").into())
+            move |window: &Window, at| {
+                let place = named.get(at).copied().unwrap_or_default();
+                match window.tale.talk.name(place.part) {
+                    Some(name) if place.block == 0 => format!("part-{name}").into(),
+                    Some(name) => format!("part-{name}-{}", place.block).into(),
+                    None => "waits".into(),
+                }
             },
             move |window: &Window, at| {
-                let tale = &window.tale;
-                let last = tale.talk.len() + usize::from(waits(tale)) - 1;
-                let below = if at == last { 0.0 } else { BETWEEN };
-                let one = match (tale.talk.get(at), &tale.ask, &tale.again) {
-                    (Some(one), ..) => part(at, one, window, &look),
-                    (None, Some(question), _) => ask(question, &look),
-                    (None, None, Some(wait)) => again(wait, window, &look),
-                    (None, None, None) => el(),
+                let place = built.get(at).copied().unwrap_or_default();
+                let below = if at + 1 == built.len() {
+                    0.0
+                } else {
+                    below(place, &window.tale)
                 };
+                let one = one(place, window, &look);
                 col().w_full().pb(below).transition(Transition::none()).child(one)
             },
-        );
+        )
+        .virtual_row_estimates(move |window: &Window, at| {
+            let place = guessed.get(at).copied()?;
+            let block = block_at(place, &window.tale)?;
+            Some(answer::guess(block) + below(place, &window.tale))
+        });
     let middle = col().w_full().px(24.0).pt(24.0).pb(16.0).items_center().child(column);
     col()
         .key(window.flow())
@@ -77,6 +88,63 @@ pub fn flow(window: &Window, look: &Look) -> El {
         .child(middle)
 }
 
+/// What a row of the conversation shows: a part, or one block of an answer.
+#[derive(Debug, Clone, Copy, Default)]
+struct Place {
+    part: usize,
+    block: usize,
+}
+
+fn places(tale: &Tale) -> Vec<Place> {
+    let waits = waits(tale).then_some(Place {
+        part: tale.talk.len(),
+        block: 0,
+    });
+    let parts = tale.talk.iter().enumerate().flat_map(|(part, one)| {
+        let count = if let Part::Answer(blocks) = one {
+            blocks.len().max(1)
+        } else {
+            1
+        };
+        (0..count).map(move |block| Place { part, block })
+    });
+    parts.chain(waits).collect()
+}
+
+fn block_at(place: Place, tale: &Tale) -> Option<&Block> {
+    let Part::Answer(blocks) = tale.talk.get(place.part)? else {
+        return None;
+    };
+    blocks.get(place.block)
+}
+
+/// The space under a row that is not the last one.
+fn below(place: Place, tale: &Tale) -> f32 {
+    let next = Place {
+        block: place.block + 1,
+        ..place
+    };
+    match (block_at(place, tale), block_at(next, tale)) {
+        (Some(block), Some(next)) => answer::space(block, next),
+        _ => BETWEEN,
+    }
+}
+
+fn one(place: Place, window: &Window, look: &Look) -> El {
+    let tale = &window.tale;
+    match (tale.talk.get(place.part), &tale.ask, &tale.again) {
+        (Some(Part::Answer(blocks)), ..) => blocks.get(place.block).map_or_else(el, |block| {
+            let name = tale.talk.name(place.part).unwrap_or_default();
+            let name = format!("block-{name}-{}", place.block);
+            memo(name, (block, window.style), || answer::block(block, look))
+        }),
+        (Some(one), ..) => part(place.part, one, window, look),
+        (None, Some(question), _) => ask(question, look),
+        (None, None, Some(wait)) => again(wait, window, look),
+        (None, None, None) => el(),
+    }
+}
+
 /// Whether the session waits for something, which stands under all that was said.
 const fn waits(tale: &Tale) -> bool {
     tale.ask.is_some() || tale.again.is_some()
@@ -85,7 +153,7 @@ const fn waits(tale: &Tale) -> bool {
 fn part(at: usize, part: &Part, window: &Window, look: &Look) -> El {
     match part {
         Part::You { words, note, .. } => yours(words, *note, window.is_fresh(at), look),
-        Part::Answer(blocks) => answer(blocks, look),
+        Part::Answer(_) => el(),
         Part::Steps { .. } => steps(at, part, window, look),
         Part::Files(files) => changed(files, window, look),
         Part::Note(sign, words) => note(*sign, words, look),
