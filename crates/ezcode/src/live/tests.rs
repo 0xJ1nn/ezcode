@@ -22,6 +22,7 @@ use crate::window::Window;
 mod connect;
 mod panel;
 mod plan_mode;
+mod steady;
 
 type Fallible = Result<(), Box<dyn std::error::Error>>;
 
@@ -326,7 +327,7 @@ fn an_answer_appears_as_it_is_written() {
         })
     };
     test.says([part("Retries "), part("wait now.")]);
-    assert!(matches!(test.window.state.tale.talk.as_slice(), [Part::Answer(blocks)] if blocks.len() == 1));
+    assert!(matches!(&test.window.state.tale.talk[..], [Part::Answer(blocks)] if blocks.len() == 1));
 }
 
 #[test]

@@ -126,9 +126,16 @@ impl Window {
                 events,
                 standing,
             } => {
+                let known = self.tale_of(&session_id).is_some_and(|tale| !tale.is_new());
                 self.with_tale(&session_id, |tale| tale.replay(events, standing, now));
-                if self.shown.as_deref() == Some(session_id.as_str()) && self.typed.text.is_empty() {
-                    self.typed = typed(&self.tale.draft);
+                if self.shown.as_deref() == Some(session_id.as_str()) {
+                    if self.typed.text.is_empty() {
+                        self.typed = typed(&self.tale.draft);
+                    }
+                    if known {
+                        // The server is there again, and has not been asked for what the panel shows.
+                        self.look_up_view();
+                    }
                 }
             }
             UiUpdate::KeyChecked(number, said) => self.key_checked(number, said),

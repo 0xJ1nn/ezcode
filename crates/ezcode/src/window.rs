@@ -96,7 +96,7 @@ pub struct Window {
     pub(crate) tick: usize,
     now: f64,
     /// The message that was sent last and when, until it has risen.
-    fresh: Option<(usize, f64)>,
+    fresh: Option<(u64, f64)>,
     /// Whether the system asks for less motion, which only the drawing side is told.
     pub(crate) still: Cell<bool>,
     /// Whether there is room for the panel beside the conversation, which only the drawing side knows.
@@ -178,8 +178,12 @@ impl Window {
             self.shown = Some(id.to_owned());
         }
         self.fresh = None;
-        tx.scroll_to_bottom("flow");
         tx.focus("message", false);
+    }
+
+    /// The name of the conversation on screen. Each session has a frame of its own, which opens at its end.
+    pub(crate) fn flow(&self) -> String {
+        format!("flow-{}", self.shown.as_deref().unwrap_or_default())
     }
 
     /// Begins a new session: it starts with its first message.
@@ -247,8 +251,8 @@ impl Window {
 
     /// Goes to the message at `at`, which was just sent.
     fn show_sent(&mut self, at: usize, tx: &mut Tx) {
-        self.fresh = Some((at, tx.clock()));
-        tx.scroll_to_bottom("flow");
+        self.fresh = self.tale.talk.name(at).map(|name| (name, tx.clock()));
+        tx.scroll_to_bottom(self.flow());
         // The first message moves the prompt box from the middle to the bottom, and the keyboard goes with it.
         tx.focus("message", false);
         self.ring_out(tx);
@@ -323,7 +327,8 @@ impl Window {
 
     /// Whether the part at this place was sent just now.
     pub(crate) fn is_fresh(&self, at: usize) -> bool {
-        self.fresh.is_some_and(|(fresh, _)| fresh == at)
+        self.fresh
+            .is_some_and(|(fresh, _)| self.tale.talk.name(at) == Some(fresh))
     }
 
     pub(crate) fn works(&self) -> bool {

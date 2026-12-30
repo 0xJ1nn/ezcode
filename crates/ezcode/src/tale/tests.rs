@@ -84,7 +84,7 @@ fn a_turn_becomes_a_message_an_answer_its_steps_and_the_end() -> Result<(), Stri
             ..
         },
         Part::Answer(_),
-    ] = tale.talk.as_slice()
+    ] = &tale.talk[..]
     else {
         return Err(format!("{:?}", tale.talk));
     };
@@ -133,7 +133,7 @@ fn a_message_sent_while_it_works_moves_to_where_it_is_read() {
     tale.apply(call("c-1", "read", json!({"path": "a.rs"})), Some(1));
     tale.apply(user("Two"), Some(2));
     assert!(matches!(
-        tale.talk.as_slice(),
+        &tale.talk[..],
         [
             Part::You { .. },
             Part::Steps { took: Some(_), .. },
@@ -184,7 +184,7 @@ fn errors_in_the_code_are_a_line_with_the_first_of_them() {
             },
             None,
         );
-        tale.talk
+        tale.talk.to_vec()
     };
     let one = "1 error in the code · src/cart.rs:7 mismatched types".to_owned();
     assert_eq!(told(vec![error(7)], 0), [Part::Note(None, one)]);
@@ -211,7 +211,7 @@ fn a_model_that_steps_in_is_named_and_the_session_keeps_its_own() {
     };
     tale.apply(steps_in, None);
     let line = "Z.ai did not answer · zai/glm-5.4-air steps in".to_owned();
-    assert_eq!(tale.talk, [Part::Note(Some(Sign::Model), line)]);
+    assert_eq!(tale.talk[..], [Part::Note(Some(Sign::Model), line)]);
     assert_eq!(tale.model, Some(model("glm-5.4")));
 }
 

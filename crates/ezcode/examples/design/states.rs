@@ -42,7 +42,7 @@ I ran the page three times with each version:
     };
     tale.apply(answer, None);
     tale.read_answer();
-    tale.talk
+    tale.talk.to_vec()
 }
 
 /// Lines about the session itself, and steps that did not work.

@@ -35,7 +35,7 @@ pub fn steps(at: usize, part: &Part, window: &Window, look: &Look) -> El {
     };
     let turn = if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 };
     let line = row()
-        .key(format!("steps-{at}"))
+        .key(format!("steps-{}", window.tale.talk.name(at).unwrap_or_default()))
         .role("button")
         .label(head.clone())
         .expanded(open)
