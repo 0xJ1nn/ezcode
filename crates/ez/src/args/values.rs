@@ -20,3 +20,18 @@ parser!(parse_look, Look, "look", "void, paper, mono, or term16",
     "void" => Look::Void, "paper" => Look::Paper, "mono" => Look::Mono, "term16" => Look::Term16);
 parser!(parse_motion, Motion, "motion", "full, calm, or off",
     "full" => Motion::Full, "calm" => Motion::Calm, "off" => Motion::Off);
+
+pub(super) fn once(taken: bool, token: &str) -> Result<(), String> {
+    if taken {
+        Err(format!("`{token}` may only be given once"))
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) fn model_value(value: String) -> Result<String, String> {
+    if value.split('/').any(str::is_empty) {
+        return Err("`--model` needs provider/id with both parts, or a bare id".to_owned());
+    }
+    Ok(value)
+}

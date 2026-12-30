@@ -30,8 +30,7 @@ use anyhow::Context;
 use ez_core::Loaded;
 use ez_protocol::{Config, ModelEntry, ModelId, SessionAction, UiAction};
 use ez_tui::app::TuiEnd;
-use ez_tui::store::HomeScene;
-use ez_tui::store::SetupRow;
+use ez_tui::store::{HomeScene, SetupRow};
 use ez_tui::{AppState, Screen, run_tui_with_bridge};
 
 use crate::args::{CliAction, CliArgs, apply_overrides, parse_args};
@@ -364,6 +363,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             state.push_action(UiAction::Session(id.clone(), SessionAction::SwitchModel(model)));
         }
     }
+    args.message.iter().for_each(|text| state.send_first(text));
     if !ignored.is_empty() {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
     }
