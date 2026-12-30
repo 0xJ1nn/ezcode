@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use ez_core::valid_variable;
 use ez_protocol::Effort;
 
-use super::parse::{command_text, model_value, once, set_flag, take_value};
+use super::parse::{command_text, set_flag, take_value};
 use super::prompt::PromptInput;
-use super::values::{parse_look, parse_mode, parse_motion};
+use super::values::{model_value, once, parse_look, parse_mode, parse_motion};
 use super::{CliAction, CliArgs, McpAction};
 use crate::mcp_sign_in::Browser;
 

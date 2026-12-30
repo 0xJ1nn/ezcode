@@ -8,6 +8,7 @@ export const DOCS = [
 	["/docs/commands", "Commands", "every slash command and flag"],
 	["/docs/keys", "Keys", "every shortcut"],
 	["/docs/config", "Configuration", "settings files and their keys"],
+	["/docs/editors", "Editors", "ez in Zed, JetBrains IDEs and others"],
 	["/docs/scripting", "Scripting", "ez -p and ez --json"],
 	["/docs/privacy", "Privacy", "every address ez contacts"],
 	["/docs/troubleshooting", "Troubleshooting", "when something is wrong"],

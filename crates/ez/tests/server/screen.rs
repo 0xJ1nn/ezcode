@@ -129,7 +129,7 @@ impl Terminal {
     }
 
     /// Waits for ez to end and returns its status and what the terminal got.
-    fn finish(mut self) -> Fallible<(portable_pty::ExitStatus, Vec<u8>)> {
+    pub(super) fn finish(mut self) -> Fallible<(portable_pty::ExitStatus, Vec<u8>)> {
         let status = self.child.wait()?;
         let mut bytes = Vec::new();
         loop {

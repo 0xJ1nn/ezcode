@@ -27,6 +27,7 @@ version and date, and its text becomes the GitHub release notes.
 - `session.error` in `ez`'s JSON output says the `cause` when it is known: `key`, `plan` or `no_answer`. (#448)
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
 - After an update, the next background server starts even when the one before it has only just ended. (#467)
+- `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. (#504)
 
 ## 0.1.0
 

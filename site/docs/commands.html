@@ -76,6 +76,7 @@
 <tr><td><code>ez -p "&lt;prompt&gt;"</code></td><td>Runs one turn and prints the reply. The prompt can be one quoted argument, several words, <code>--prompt &lt;text&gt;</code>, or standard input when no words are given or with <code>-p -</code>; <code>--</code> ends options for a prompt that starts with a hyphen. <code>--print</code> and <code>--headless</code> name the same mode explicitly</td></tr>
 <tr><td><code>ez --json "&lt;prompt&gt;"</code></td><td>Runs one turn and prints every event as a JSON line. It takes a prompt the same way as <code>-p</code></td></tr>
 <tr><td><code>ez usage --json [--days &lt;N&gt;]</code></td><td>Prints local token usage for the last N days (default 7) as JSON</td></tr>
+<tr><td><code>ez acp</code></td><td>Works in an <a href="/docs/editors">editor</a>, which starts this itself</td></tr>
 <tr><td><code>ez doctor</code></td><td>Checks the terminal, configuration, keychain, git and providers. It exits 1 when any check fails; warnings still exit 0</td></tr>
 <tr><td><code>ez setup</code></td><td>Opens setup</td></tr>
 <tr><td><code>ez import</code></td><td>Turns the slash commands of Claude Code, Codex, opencode and Cursor into skills, after a question. <code>--yes</code> skips the question. <code>--dry-run</code> only lists the commands</td></tr>
