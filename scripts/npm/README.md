@@ -1,6 +1,6 @@
 # ezCODE
 
-The fast, lightweight coding CLI that's packed with features: a task in every tab, diff review, rewind and steering. One native Rust program, MIT licensed.
+The fast, lightweight coding CLI that's packed with features: a task in every tab, work that finishes in the background, steering and diff review. One native Rust program, MIT licensed.
 
 ```sh
 npm install -g ezcode-cli
@@ -11,11 +11,11 @@ Then open a project and run `ez`. It works with your own API key (Anthropic, Ope
 ## What it does
 
 - **A task in every tab.** Run several sessions side by side, each with its own queue and status.
-- **Review every change.** `/diff` goes through changes file by file.
-- **Rewind files and chat together,** including what shell commands changed.
 - **Steer a running task,** or quit and let it finish in the background.
+- **Review every change.** `/diff` goes through changes file by file.
 - **Permission modes.** Ask, Build, Auto and Bypass, with deny rules enforced in all four. Command sandbox on macOS.
 - **Works with scripts.** `ez -p "<prompt>"` prints one reply; `ez --json "<prompt>"` streams JSON events.
+- **Rewind files and chat together,** including what shell commands changed.
 
 ## Install
 

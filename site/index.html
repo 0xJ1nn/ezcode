@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ezCODE: open-source AI coding CLI in Rust</title>
-<meta name="description" content="ezCODE is an open-source AI coding CLI with a full terminal app: a task in every tab, diff review, rewind and steering. One native Rust program, built for speed.">
+<meta name="description" content="ezCODE is an open-source AI coding CLI built for speed. Run a task in every tab, let work finish in the background, and review every change. One native Rust program.">
 <meta property="og:title" content="Speed to do more.">
-<meta property="og:description" content="The fast, lightweight coding CLI that’s packed with features. Work on several tasks at once, review every change, rewind and steer. Open source.">
+<meta property="og:description" content="The fast, lightweight coding CLI that’s packed with features. Work on several tasks at once, let them finish in the background, and review every change. Open source.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ezCODE">
 <meta property="og:image" content="https://ezcodeoss.dev/assets/og.jpg">
@@ -14,7 +14,7 @@
 <link rel="canonical" href="https://ezcodeoss.dev/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Speed to do more.">
-<meta name="twitter:description" content="The fast, lightweight coding CLI that’s packed with features. Work on several tasks at once, review every change, rewind and steer. Open source.">
+<meta name="twitter:description" content="The fast, lightweight coding CLI that’s packed with features. Work on several tasks at once, let them finish in the background, and review every change. Open source.">
 <meta name="twitter:image" content="https://ezcodeoss.dev/assets/og.jpg">
 <meta name="theme-color" content="#050505">
 <meta name="google-site-verification" content="3KWKDL6snFc1xHMlKdoeCZjYrDtsh9-DanGAJQiuOhc">
@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/term.css">
 <link rel="stylesheet" href="/assets/home.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ezCODE","description":"An open-source AI coding CLI with a full terminal app: a task in every tab, diff review, rewind and steering.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.1.0","license":"https://opensource.org/license/mit","url":"https://ezcodeoss.dev/","downloadUrl":"https://github.com/0xJ1nn/ezcode/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ezCODE","description":"An open-source AI coding CLI built for speed: run a task in every tab, let work finish in the background, and steer and review as you go.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","softwareVersion":"0.1.0","license":"https://opensource.org/license/mit","url":"https://ezcodeoss.dev/","downloadUrl":"https://github.com/0xJ1nn/ezcode/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -39,7 +39,7 @@
 <section class="hero wrap" data-stop="0">
 <h1><span>Speed to</span> <span>do more.</span></h1>
 <p class="pitch">The fast, lightweight coding CLI that’s packed with features.</p>
-<p class="lead">Work on several tasks at once, each in its own tab. Review every change, rewind your files and chat, and steer the model while it works. Free and open source, for macOS, Linux and Windows.</p>
+<p class="lead">Work on several tasks at once, each in its own tab. Steer the model while it works, review every change, or quit and let it finish in the background. Free and open source, for macOS, Linux and Windows.</p>
 <div class="get">
 <div class="ways-in" role="group" aria-label="Way to install"><button type="button" data-way="npm" aria-pressed="true">npm</button><button type="button" data-way="curl" aria-pressed="false">curl</button><button type="button" data-way="windows" aria-pressed="false">PowerShell</button></div>
 <div class="line"><i aria-hidden="true">$</i><code>npm install -g ezcode-cli</code><button type="button" class="copy">Copy</button></div>
@@ -91,11 +91,11 @@
 <div class="stage">
 <div class="picks" role="tablist" aria-label="Features" aria-orientation="vertical">
 <button type="button" role="tab" data-pick="diff"><b>Review every change</b><span>Go through the diff file by file. Mark files as reviewed, or tell the model what to change.</span></button>
-<button type="button" role="tab" data-pick="rewind"><b>Rewind files and chat</b><span>Return your files and the conversation to an earlier point. ez shows what will be undone before you confirm.</span></button>
 <button type="button" role="tab" data-pick="steer"><b>Steer a running task</b><span>Queue a message for later, have it read before the next step, or interrupt the current step.</span></button>
 <button type="button" role="tab" data-pick="modes"><b>Set the permissions</b><span>Four modes, from Ask, which requests approval for each change and command, to Bypass, which never asks. Switch at any time.</span></button>
 <button type="button" role="tab" data-pick="models"><b>Switch models mid-session</b><span>Search every model you can use. The conversation continues with the one you choose.</span></button>
 <button type="button" role="tab" data-pick="script"><b>Automate with scripts</b><span>ez -p runs one task and prints the answer. ez --json streams every event, one JSON object per line.</span></button>
+<button type="button" role="tab" data-pick="rewind"><b>Rewind files and chat</b><span>Return your files and the conversation to an earlier point. ez shows what will be undone before you confirm.</span></button>
 </div>
 <div class="term" data-clip="diff" id="feature" role="tabpanel" aria-label="Recording of the selected feature"><div class="head"><i></i><i></i><i></i><span>~/shop</span><button type="button">pause</button></div><div class="run"></div><pre role="img" aria-label="Recording of the diff viewer" style="--cols:112;--rows:32;--lh:16"></pre></div>
 </div>
@@ -158,14 +158,14 @@
 <section class="wrap" id="why" data-stop="7">
 <div class="shell">
 <div class="intro"><h2>Why ezCODE?</h2>
-<p class="lead">Work on more at once, undo what went wrong, and keep your computer free for everything else.</p></div>
+<p class="lead">Work on more at once, and keep your computer free for everything else.</p></div>
 <dl class="facts three">
 <div><dt>Light enough to keep open</dt><dd>35&nbsp;MB of memory while idle. The five other tools we measured use 55 to 407&nbsp;MB.</dd></div>
-<div><dt>Undo that covers commands</dt><dd>Rewind reverts what ez edited and what its commands changed in your project, together with the conversation. <a href="/docs/sessions#rewind">What it covers</a></dd></div>
 <div><dt>Finishes in the background</dt><dd>Quit during a task, and ez can complete it without you. The result is there the next time you open ez in that project.</dd></div>
 <div><dt>Your key, your provider</dt><dd>Prompts go directly to Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock, Ollama, LM Studio or any OpenAI-compatible server. <a href="/docs/models">Models</a></dd></div>
 <div><dt>No account, no telemetry</dt><dd>Add a provider key and start. ez collects no usage data, and the docs list <a href="/docs/privacy">every address it contacts</a>.</dd></div>
 <div><dt>Fully open source</dt><dd>MIT licensed, with no paid version.</dd></div>
+<div><dt>Undo that covers commands</dt><dd>Rewind reverts what ez edited and what its commands changed in your project, together with the conversation. <a href="/docs/sessions#rewind">What it covers</a></dd></div>
 </dl>
 </div>
 </section>
