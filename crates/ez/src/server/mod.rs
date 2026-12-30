@@ -5,6 +5,7 @@
 
 mod call;
 mod command;
+mod lock;
 mod serve;
 #[cfg_attr(unix, path = "transport_unix.rs")]
 #[cfg_attr(windows, path = "transport_windows.rs")]

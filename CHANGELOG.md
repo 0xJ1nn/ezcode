@@ -7,6 +7,7 @@ version and date, and its text becomes the GitHub release notes.
 ## Unreleased
 
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
+- After an update, the next background server starts even when the one before it has only just ended. (#467)
 
 ## 0.1.0
 

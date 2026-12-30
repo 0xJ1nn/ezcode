@@ -13,6 +13,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::host::{End, Host, Msg, WindowId};
+use crate::server::lock::Lock;
 use crate::server::transport::{self, Caller, Incoming, Listener, Outgoing};
 use crate::server::wire::{Hello, News, WIRE, Wants, Welcome, line};
 use crate::server::{Place, Program};
@@ -26,10 +27,9 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
 /// Serves until no window is open and nothing is at work. Returns at once when another server runs.
 pub(crate) fn run(place: &Place, shelf: std::path::PathBuf) -> Result<()> {
     transport::leave_terminal();
-    let lock = File::create(place.lock()).context("cannot open the lock")?;
-    if lock.try_lock().is_err() {
+    let Some(lock) = Lock::take(&place.lock()).context("cannot open the lock")? else {
         return Ok(());
-    }
+    };
     if let Ok(log) = File::options().write(true).open(place.log()) {
         let _ = log.set_len(0);
     }
