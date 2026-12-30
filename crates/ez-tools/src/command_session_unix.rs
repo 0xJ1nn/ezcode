@@ -1,6 +1,6 @@
 //! Starts a command in a terminal of its own, in the user's shell. The Unix half of `command_run`.
 
-use crate::command_run::Job;
+use crate::command_run::{AI_AGENT, Job};
 use crate::exit::Exit;
 use crate::process_group::{Group, terminate};
 use crate::terminal_text::TerminalText;
@@ -73,6 +73,7 @@ impl Session {
             }
         };
         builder.cwd(job.cwd);
+        builder.env("AI_AGENT", AI_AGENT);
         builder.env("TERM", "dumb");
         builder.env("PAGER", "cat");
         builder.env("GIT_PAGER", "cat");

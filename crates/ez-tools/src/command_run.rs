@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+/// The value of `AI_AGENT`, the variable by which a program learns which coding harness runs it.
+pub(crate) const AI_AGENT: &str = "ezcode";
+
 /// How long the rest of the output is read once the command has ended.
 const DRAIN: Duration = Duration::from_millis(500);
 /// How often a command that is over its time is looked at while it waits for an answer.

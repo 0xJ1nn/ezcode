@@ -53,7 +53,7 @@
 <p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
 
 <h2 id="shell">Commands</h2>
-<p>On macOS, and on Linux with bubblewrap, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. Where there is none, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh, and in PowerShell on Windows. When you stop a turn, ez ends the command and everything it started.</p>
+<p>On macOS, and on Linux with bubblewrap, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. Where there is none, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh, and in PowerShell on Windows. It sees <code>AI_AGENT=ezcode</code>, by which a program can tell that ez runs it. When you stop a turn, ez ends the command and everything it started.</p>
 
 <h2 id="web">Web search</h2>
 <p>Searches go to <a href="https://exa.ai/mcp">Exa</a>, which needs no account or key and has a free limit per day. In Ask and Build, ez asks before each search or fetch.</p>
