@@ -26,6 +26,7 @@ version and date, and its text becomes the GitHub release notes.
 - `third-party.md` in a release lists every library in the program, with its license and notices. (#404)
 - `session.error` in `ez`'s JSON output says the `cause` when it is known: `key`, `plan` or `no_answer`. (#448)
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
+- After an update, the next background server starts even when the one before it has only just ended. (#467)
 
 ## 0.1.0
 
