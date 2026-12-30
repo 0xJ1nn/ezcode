@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ez_protocol::{Environment, McpServer};
+use ez_protocol::{Environment, McpServer, ServerStatus, Source};
 use rmcp::model::Tool as RmcpTool;
 use rmcp::service::{Peer, QuitReason, RoleClient, RunningService};
 use tokio::sync::{Notify, watch};
@@ -16,10 +16,10 @@ use tokio_util::sync::CancellationToken;
 use crate::handler::{McpHandler, ProgressMap, bump, tool_mark};
 use crate::launch::{ConnectError, start_and_list};
 use crate::marks::{ToolMark, TrustStatus};
-use crate::servers::{ConnectionLimits, ServerStatus};
+use crate::servers::ConnectionLimits;
 use crate::sign_in::kept::SignIns;
 use crate::tool::{format_duration, is_transport_error};
-use crate::trust::{Source, Trust};
+use crate::trust::Trust;
 
 /// How long a server gets to end by itself.
 pub(crate) const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);

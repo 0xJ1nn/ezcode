@@ -1,5 +1,7 @@
 //! What the server tells a window.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::commits::Commits;
@@ -7,6 +9,7 @@ use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
 use crate::key_check::KeyCheck;
+use crate::mcp_view::McpNews;
 use crate::model_list::ModelList;
 use crate::question::PendingApproval;
 use crate::rewind::RewindPoint;
@@ -108,6 +111,8 @@ pub enum UiUpdate {
         /// Why it is not there, when it is not.
         failed: Option<String>,
     },
+    /// News of the MCP servers of this folder, for a window that asked.
+    Mcp(PathBuf, McpNews),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

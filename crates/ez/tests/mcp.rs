@@ -8,9 +8,11 @@ mod support;
 use std::io::{Read, Write};
 use std::process::{Output, Stdio};
 
-use ez_protocol::{ApprovalReply, SessionAction, UiUpdate};
+use ez_protocol::{
+    ApprovalReply, McpAsk, McpNews, McpRow, McpServer, ServerStatus, SessionAction, Setting, Source, UiAction, UiUpdate,
+};
 use serde_json::json;
-use support::{Fallible, Home};
+use support::{Fallible, Home, Window};
 
 /// Answers what a client asks, and greets in its one tool.
 const GREETER: &str = r#"
@@ -191,4 +193,158 @@ fn an_open_session_gets_the_tools_after_a_yes_and_asks_before_it_uses_one() -> F
     assert!(asked.body.contains("hello from the guest"), "{}", asked.body);
     asked.begin("done")?.end("")?;
     window.hears("done")
+}
+
+/// Asks about the servers of the project.
+fn ask(home: &Home, window: &mut Window, ask: McpAsk) -> Fallible {
+    window.act(&UiAction::Mcp(home.work(), ask))
+}
+
+/// The list of servers, once its only one is as wanted.
+fn listed(window: &Window, wanted: impl Fn(&McpRow) -> bool) -> Fallible<McpRow> {
+    window.until(|news| match news {
+        UiUpdate::Mcp(_, McpNews::List { servers, .. }) => servers.into_iter().find(&wanted),
+        _ => None,
+    })
+}
+
+fn failed(window: &Window) -> Fallible<String> {
+    window.until(|news| match news {
+        UiUpdate::Mcp(_, McpNews::Failed { why, .. }) => Some(why),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_window_says_yes_to_the_server_of_a_project_after_a_look_and_takes_it_back() -> Fallible {
+    let home = with_greeter("mcp-desk")?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    ask(&home, &mut window, McpAsk::List)?;
+    let row = listed(&window, |row| row.status == ServerStatus::WaitingForYes)?;
+    assert_eq!((row.source, row.reached.as_str()), (Source::Project, "sh greeter.sh"));
+
+    let greeter = || "greeter".to_owned();
+    ask(&home, &mut window, McpAsk::Allow(greeter()))?;
+    assert_eq!(failed(&window)?, "look at its tools first");
+    ask(&home, &mut window, McpAsk::Look(greeter()))?;
+    let tools = window.until(|news| match news {
+        UiUpdate::Mcp(_, McpNews::Found { tools, .. }) => Some(tools),
+        _ => None,
+    })?;
+    assert_eq!(
+        (tools[0].name.as_str(), tools[0].description.as_str()),
+        ("greet", "Says hello.")
+    );
+    ask(&home, &mut window, McpAsk::Allow(greeter()))?;
+    listed(&window, |row| row.status == ServerStatus::Ready { tools: 1 })?;
+
+    window.tell("s-1", SessionAction::Prompt("hi".to_owned()))?;
+    let asked = home.model.asked()?;
+    assert!(asked.body.contains("greeter__greet"));
+    asked.begin("here")?.end("")?;
+    ask(&home, &mut window, McpAsk::Forget(greeter()))?;
+    listed(&window, |row| row.status == ServerStatus::WaitingForYes)?;
+    window.tell("s-1", SessionAction::Prompt("and now".to_owned()))?;
+    let asked = home.model.asked()?;
+    assert!(
+        !asked.body.contains("greeter__greet"),
+        "an open session goes on with a server the user took the yes back from"
+    );
+    asked.begin("gone")?.end("")?;
+    window.hears("gone")
+}
+
+#[test]
+fn a_window_adds_a_server_turns_it_off_and_removes_it_and_open_sessions_follow() -> Fallible {
+    let home = Home::new("mcp-own")?;
+    write_greeter(&home, "Says hello.")?;
+    let file = home.root.join("config/ezcode/config.jsonc");
+    let before = std::fs::read_to_string(&file)?.replacen('{', "{ // mine\n", 1);
+    std::fs::write(&file, &before)?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    ask(&home, &mut window, McpAsk::List)?;
+    let has_tool = |window: &mut Window| -> Fallible<bool> {
+        window.tell("s-1", SessionAction::Prompt("hi".to_owned()))?;
+        let asked = home.model.asked()?;
+        let has_tool = asked.body.contains("helper__greet");
+        asked.begin("ok")?.end("")?;
+        window
+            .until(|news| matches!(news, UiUpdate::Doing(all) if all.iter().all(|one| !one.at_work)).then_some(()))?;
+        Ok(has_tool)
+    };
+    assert!(!has_tool(&mut window)?);
+
+    let helper = McpServer {
+        command: Some("sh".to_owned()),
+        args: vec!["greeter.sh".to_owned()],
+        env: [("KEY".to_owned(), "hush".to_owned())].into(),
+        ..McpServer::default()
+    };
+    let save = |server| {
+        let name = "helper".to_owned();
+        UiAction::Save(vec![Setting::McpServer { name, server }])
+    };
+    window.act(&save(Some(helper.clone())))?;
+    let row = listed(&window, |row| row.status == ServerStatus::Ready { tools: 1 })?;
+    assert_eq!(
+        (row.source, row.given.as_slice()),
+        (Source::User, ["KEY".to_owned()].as_slice())
+    );
+    assert!(!format!("{row:?}").contains("hush"));
+    assert!(has_tool(&mut window)?);
+
+    let off = McpServer {
+        disabled: true,
+        ..helper.clone()
+    };
+    window.act(&save(Some(off)))?;
+    listed(&window, |row| row.status == ServerStatus::Disabled)?;
+    assert!(!has_tool(&mut window)?);
+    window.act(&save(Some(helper)))?;
+    listed(&window, |row| row.status == ServerStatus::Ready { tools: 1 })?;
+    assert!(!std::fs::read_to_string(&file)?.contains("disabled"));
+
+    window.act(&save(None))?;
+    window.until(|news| {
+        matches!(news, UiUpdate::Mcp(_, McpNews::List { servers, .. }) if servers.is_empty()).then_some(())
+    })?;
+    assert!(!has_tool(&mut window)?);
+    let after = std::fs::read_to_string(&file)?;
+    assert!(after.starts_with("{ // mine\n") && !after.contains("helper"), "{after}");
+    Ok(())
+}
+
+#[test]
+fn a_window_hears_why_nobody_can_sign_in() -> Fallible {
+    let door = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let url = Some(format!("http://{}/mcp", door.local_addr()?));
+    std::thread::spawn(move || {
+        for stream in door.incoming().flatten() {
+            let _ = refuse(stream);
+        }
+    });
+    let home = Home::new("mcp-desk-sign-in")?;
+    let _server = home.server()?;
+    let mut window = home.window()?;
+    ask(&home, &mut window, McpAsk::List)?;
+    let server = McpServer {
+        url,
+        ..McpServer::default()
+    };
+    let name = "docs".to_owned();
+    window.act(&UiAction::Save(vec![Setting::McpServer {
+        name,
+        server: Some(server),
+    }]))?;
+    listed(&window, |row| row.status == ServerStatus::NeedsSignIn)?;
+    ask(&home, &mut window, McpAsk::SignOut("docs".to_owned()))?;
+    assert_eq!(failed(&window)?, "you are not signed in to it");
+    ask(&home, &mut window, McpAsk::SignIn("docs".to_owned()))?;
+    let why = failed(&window)?;
+    assert!(!why.is_empty() && !why.contains("ez mcp"), "{why}");
+    ask(&home, &mut window, McpAsk::Look("other".to_owned()))?;
+    assert_eq!(failed(&window)?, "no MCP server is called other. There are: docs");
+    Ok(())
 }

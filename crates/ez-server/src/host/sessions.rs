@@ -14,6 +14,7 @@ use crate::host::runner::{Runner, is_work};
 use crate::host::settings::{config_for, new_address};
 use crate::host::shelf::Kept;
 use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId};
+use crate::mcp::McpServers;
 use crate::tui_session::{Instructions, session_setup_with};
 
 /// One session that is held: its runner, and what its windows share.
@@ -21,6 +22,8 @@ pub(super) struct Slot {
     pub(super) live: Arc<Live>,
     /// The provider settings its turns connect with.
     pub(super) configured: SharedConfigured,
+    /// The MCP servers its turns can use.
+    pub(super) mcp: Arc<McpServers>,
     runner: mpsc::UnboundedSender<Told>,
     cwd: PathBuf,
     /// Until the host has read that it rests. A turn that ends as its window closes was at work when
@@ -97,6 +100,7 @@ impl Host {
                 self.report(window, result, "session deleted", "cannot delete session");
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
+            UiAction::Mcp(folder, ask) => self.mcp(window, folder, ask),
             UiAction::SaveKey { provider, key } => self.save_key(window, provider, key),
             UiAction::CheckKey {
                 number,
@@ -218,9 +222,11 @@ impl Host {
         let own = Arc::new(Mutex::new(
             configured.lock().unwrap_or_else(PoisonError::into_inner).clone(),
         ));
+        let mcp = Arc::new(McpServers::new(&cfg, folder, start.env.clone()));
         let runner = Runner::new(
             session,
             &cfg,
+            Arc::clone(&mcp),
             Arc::clone(&own),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
@@ -231,6 +237,7 @@ impl Host {
         let slot = Slot {
             live,
             configured: own,
+            mcp,
             runner: sender,
             cwd: folder.to_path_buf(),
             at_work: true,

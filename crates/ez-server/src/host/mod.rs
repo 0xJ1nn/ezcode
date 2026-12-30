@@ -7,6 +7,7 @@ mod catalog;
 mod files;
 mod keys;
 mod live;
+mod mcp_desk;
 mod opening;
 mod runner;
 mod sessions;
@@ -27,6 +28,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::host::catalog::{SharedCatalog, lock};
 pub(crate) use crate::host::live::Updates;
+use crate::host::mcp_desk::DeskNote;
 use crate::host::runner::skill_rows;
 use crate::host::sessions::Slot;
 use crate::host::settings::read_files;
@@ -110,6 +112,8 @@ struct Window {
     drafts: HashMap<String, String>,
     /// Where sessions that have not begun yet will work, when that is not its own folder.
     folders: HashMap<String, PathBuf>,
+    /// The folders whose MCP servers it shows, each with who looks after them.
+    desks: HashMap<PathBuf, mpsc::UnboundedSender<DeskNote>>,
 }
 
 pub(crate) struct Host {
@@ -166,7 +170,8 @@ impl Host {
         }
         msgs.close();
         self.put_away();
-        // Without their channels the runners stop; waiting lets them end the commands they started.
+        self.windows.values_mut().for_each(|window| window.desks.clear());
+        // Without their channels the runners and the desks stop; waiting lets them end the commands they started.
         while self.tasks.join_next().await.is_some() {}
         let mut late = Vec::new();
         while let Some(msg) = msgs.recv().await {
@@ -251,6 +256,7 @@ impl Host {
             updates,
             drafts: HashMap::new(),
             folders: HashMap::new(),
+            desks: HashMap::new(),
         };
         let cfg = window.start.cfg.clone();
         let env = window.start.env.clone();
@@ -303,6 +309,7 @@ mod tests {
             updates: mpsc::unbounded_channel().0,
             drafts: HashMap::new(),
             folders: HashMap::new(),
+            desks: HashMap::new(),
         }
     }
 

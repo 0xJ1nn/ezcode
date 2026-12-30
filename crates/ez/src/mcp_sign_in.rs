@@ -34,7 +34,7 @@ pub(crate) async fn login(servers: &McpServers, name: &str, browser: Browser, ye
             return say("You are not signed in.");
         }
     }
-    let sign_in = server.sign_in().await.map_err(|why| anyhow!(why))?;
+    let sign_in = server.sign_in().await.map_err(|error| anyhow!("{name}: {error}"))?;
     let page = sign_in.page().to_owned();
     match browser {
         Browser::Open => say(&format!(
@@ -62,7 +62,7 @@ pub(crate) async fn login(servers: &McpServers, name: &str, browser: Browser, ye
 /// Deletes the sign-in, and says whether the server knows.
 pub(crate) async fn logout(servers: &McpServers, name: &str) -> anyhow::Result<()> {
     let server = servers.named(name).await.map_err(|why| anyhow!(why))?;
-    match server.sign_out().await.map_err(|why| anyhow!(why))? {
+    match server.sign_out().await.map_err(|error| anyhow!("{name}: {error}"))? {
         Ended::Told => say(&format!(
             "You are signed out of {name}, and the server has ended the key."
         )),

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use ez_protocol::{Config, SessionAction, Setting, Start, UiUpdate};
 
+use crate::host::mcp_desk::DeskNote;
 use crate::host::{Host, Updates, WindowId};
 
 impl Host {
@@ -14,6 +15,9 @@ impl Host {
             return;
         };
         let addresses: Vec<(String, String)> = settings.iter().filter_map(new_address).collect();
+        let new_servers = settings
+            .iter()
+            .any(|setting| matches!(setting, Setting::McpServer { .. }));
         let mut next = from.start.saved.clone();
         for setting in settings {
             // These are about how to work from now on, so the window's open sessions follow.
@@ -40,6 +44,15 @@ impl Host {
                     from.start.cfg.apply(Setting::ProviderBaseUrl { provider, base_url });
                 }
                 from.start.saved = next;
+                if new_servers {
+                    let own = &from.start.cfg.mcp;
+                    for desk in from.desks.values() {
+                        let _ = desk.send(DeskNote::Own(own.clone()));
+                    }
+                    for slot in self.sessions.values().filter(|slot| slot.live.is_shown_in(window)) {
+                        slot.mcp.change(own.clone());
+                    }
+                }
                 if from.start.reads_files {
                     let _ = from.updates.send(UiUpdate::Settings(Box::new(from.start.cfg.clone())));
                 }

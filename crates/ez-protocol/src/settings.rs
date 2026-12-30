@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::mcp::McpServer;
 use crate::styles::StyleChoices;
 
 /// Visual theme selection for the terminal UI.
@@ -94,5 +95,12 @@ pub enum Setting {
         provider: String,
         /// Address of the provider's endpoint.
         base_url: String,
+    },
+    /// One MCP server, saved under `mcp.<name>`.
+    McpServer {
+        /// Its name.
+        name: String,
+        /// How it is reached. `None` removes it.
+        server: Option<McpServer>,
     },
 }

@@ -3,16 +3,17 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ez_protocol::Guests;
+use ez_protocol::{Guests, ServerStatus, Source};
 use ez_tools::OutsideTools;
 use tokio::sync::watch;
 
 use crate::connection::Connection;
 use crate::expand::expand_text;
 use crate::ground::{Ground, ServerEntry};
+use crate::marks::TrustStatus;
 use crate::sign_in::kept::{SignIns, name};
 use crate::tool::McpTool;
-use crate::trust::{Source, Trust};
+use crate::trust::{Trust, place_key};
 
 const DEFAULT_BACKOFF_SECONDS: [u64; 5] = [1, 2, 4, 8, 16];
 
@@ -43,36 +44,6 @@ impl From<&Guests> for ConnectionLimits {
     }
 }
 
-/// Current lifecycle state of one MCP connection.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ServerStatus {
-    /// Project server has not been approved by the user yet.
-    WaitingForYes,
-    /// The server lets nobody in who has not signed in.
-    NeedsSignIn,
-    /// Connecting, waiting to retry, or listing tools.
-    Starting,
-    /// Connected and offering approved tools.
-    Ready {
-        /// Number of tools ready to call.
-        tools: usize,
-    },
-    /// The last try failed, and the next one comes by itself.
-    Retrying {
-        /// Reason the last try failed.
-        why: String,
-    },
-    /// Launch settings or tool definitions differ from what was approved.
-    Changed,
-    /// Not running, with the reason why.
-    Stopped {
-        /// Plain reason for stopping or failing to start.
-        why: String,
-    },
-    /// Disabled in configuration.
-    Disabled,
-}
-
 /// Snapshot of one server's name, source and current state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerState {
@@ -85,50 +56,86 @@ pub struct ServerState {
 }
 
 struct ManagedServer {
-    name: String,
-    source: Source,
+    entry: ServerEntry,
+    /// Where the user's yes to it is kept.
+    place: String,
     /// How the sign-in for its address is called.
     sign_in: Option<String>,
     connection: Connection,
 }
 
 /// Running pool of MCP server connections.
+#[derive(Clone)]
 pub struct Servers {
-    servers: Vec<ManagedServer>,
+    servers: Vec<Arc<ManagedServer>>,
     trust: Trust,
     sign_ins: SignIns,
-    changed: watch::Receiver<u64>,
+    changed: watch::Sender<u64>,
 }
 
 impl Servers {
     /// Starts all servers, each in a task of its own, and returns at once.
     pub fn open(list: Vec<ServerEntry>, ground: &Ground) -> Self {
-        let (tell, changed) = watch::channel(0_u64);
-        let start = |entry: ServerEntry| ManagedServer {
-            name: entry.name.clone(),
-            source: entry.source,
-            sign_in: address(&entry, ground),
-            connection: Connection::spawn(ground.spec(entry), tell.clone()),
+        let none = Self {
+            servers: Vec::new(),
+            trust: ground.trust.clone(),
+            sign_ins: ground.sign_ins.clone(),
+            changed: watch::channel(0).0,
+        };
+        none.changed_to(list, ground)
+    }
+
+    /// The servers of another list. One that is in both goes on as it is; one that is only in the old list ends
+    /// when nobody holds that any more.
+    pub fn changed_to(&self, list: Vec<ServerEntry>, ground: &Ground) -> Self {
+        let ground = Ground {
+            trust: self.trust.clone(),
+            sign_ins: self.sign_ins.clone(),
+            ..ground.clone()
+        };
+        let start = |entry: ServerEntry| {
+            let running = self.servers.iter().find(|server| server.entry == entry);
+            running.map_or_else(
+                || {
+                    Arc::new(ManagedServer {
+                        place: place_key(entry.source, &ground.folder),
+                        sign_in: address(&entry, &ground),
+                        connection: Connection::spawn(ground.spec(entry.clone()), self.changed.clone()),
+                        entry,
+                    })
+                },
+                Arc::clone,
+            )
         };
         Self {
             servers: list.into_iter().map(start).collect(),
-            trust: ground.trust.clone(),
-            sign_ins: ground.sign_ins.clone(),
-            changed,
+            ..self.clone()
         }
     }
 
-    /// Reads again what the user agreed to and where they signed in, and starts the servers that is about.
+    /// Hears each time a server changes what it is doing.
+    pub fn watch(&self) -> watch::Receiver<u64> {
+        self.changed.subscribe()
+    }
+
+    /// Reads again what the user agreed to and where they signed in. Starts the servers that is about, and ends those
+    /// the user took a yes back from.
     pub fn look_again(&self) {
         let (agreed, signed) = (self.trust.reload(), self.sign_ins.changed());
         for server in &self.servers {
             let status = server.connection.snapshot().status;
             let waited = matches!(status, ServerStatus::WaitingForYes | ServerStatus::Changed);
             let other_key = server.sign_in.as_ref().is_some_and(|name| signed.contains(name));
-            if (agreed && waited) || other_key {
+            if (agreed && (waited || self.is_taken_back(server))) || other_key {
                 server.connection.expect();
             }
         }
+    }
+
+    fn is_taken_back(&self, server: &ManagedServer) -> bool {
+        let entry = &server.entry;
+        entry.source == Source::Project
+            && self.trust.check_launch(&server.place, &entry.name, &entry.config) == TrustStatus::New
     }
 
     /// Returns all tools from servers that are ready and approved right now.
@@ -143,7 +150,7 @@ impl Servers {
                 continue;
             };
             for tool in snapshot.tools {
-                let wrapped = McpTool::new(server.name.clone(), tool, Arc::clone(&live));
+                let wrapped = McpTool::new(server.entry.name.clone(), tool, Arc::clone(&live));
                 let _ = tools.add(Arc::new(wrapped));
             }
         }
@@ -152,8 +159,9 @@ impl Servers {
 
     /// Waits until no server is starting any more, which `limits.start` bounds for each try.
     pub async fn ready(&self) {
-        let mut changed = self.changed.clone();
-        let starting = |server: &ManagedServer| matches!(server.connection.snapshot().status, ServerStatus::Starting);
+        let mut changed = self.watch();
+        let starting =
+            |server: &Arc<ManagedServer>| matches!(server.connection.snapshot().status, ServerStatus::Starting);
         while self.servers.iter().any(starting) {
             if changed.changed().await.is_err() {
                 return;
@@ -166,8 +174,8 @@ impl Servers {
         self.servers
             .iter()
             .map(|server| ServerState {
-                name: server.name.clone(),
-                source: server.source,
+                name: server.entry.name.clone(),
+                source: server.entry.source,
                 state: server.connection.snapshot().status,
             })
             .collect()

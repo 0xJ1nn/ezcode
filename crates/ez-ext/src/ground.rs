@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use ez_protocol::{Environment, McpServer};
+use ez_protocol::{Environment, McpServer, Source};
 use tokio::sync::watch;
 
 use crate::connection::{ConnectionSpec, SHUTDOWN_GRACE};
@@ -14,7 +14,7 @@ use crate::launch::{ConnectError, start_and_list};
 use crate::marks::{ToolMark, TrustStatus};
 use crate::servers::ConnectionLimits;
 use crate::sign_in::kept::SignIns;
-use crate::trust::{Source, Trust, TrustError, place_key};
+use crate::trust::{Trust, TrustError, place_key};
 
 /// One MCP server as the user or a project named it.
 #[derive(Debug, Clone, PartialEq, Eq)]
