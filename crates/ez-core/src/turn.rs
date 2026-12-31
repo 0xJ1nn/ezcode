@@ -49,6 +49,10 @@ pub trait ToolExecutor: Send + Sync {
     fn offered(&self, _limits: &Limits) -> Vec<ToolSpec> {
         self.specs()
     }
+    /// Whether this call only reads and may run alongside other such calls.
+    fn is_parallel_safe(&self, _name: &str, _input: &Value) -> bool {
+        false
+    }
     /// Runs a single named tool with its JSON arguments and cancellation token.
     fn execute(
         &self,
@@ -164,6 +168,7 @@ impl Session {
                 said.push(reply.text.trim().to_owned());
             }
             let calls = self.keep(reply);
+            self.maybe_precompact(&asked, tools);
             if calls.is_empty() {
                 match self.end_turn(&mut kept_going, &said, &cancel).await {
                     Some(end) => return end,
@@ -171,13 +176,8 @@ impl Session {
                 }
             }
             self.emit_status(MemberState::Tool);
-            for call in calls {
-                if step.is_cancelled() || self.hooks_end() {
-                    break;
-                }
-                let call_id = call.call_id.clone();
-                let result = self.run_call(call, &asked, tools, gate, &step).await;
-                self.answer(call_id, result);
+            if let Some(end) = self.run_calls(calls, &asked, tools, gate, &step).await {
+                return end;
             }
             let plan = self.plans.written.take();
             if cancel.is_cancelled() {
