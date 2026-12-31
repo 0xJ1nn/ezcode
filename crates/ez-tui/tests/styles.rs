@@ -1,7 +1,7 @@
 //! Style assertions for framed items, diff tints, user cards and session bars.
 
 use ez_core::question;
-use ez_protocol::{Look, MemberState, ModelId, PendingApproval, ToolsStyle};
+use ez_protocol::{Look, MemberState, ModelId, PendingApproval, ToolsStyle, TranscriptMode};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ez_tui::theme::{Hue, Palette};
@@ -70,6 +70,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
         Look::Void,
     );
     state.styles.tools = ToolsStyle::Framed;
+    state.transcript = TranscriptMode::Verbose;
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
     let y = find_row(&buf, "search").unwrap_or_default();
@@ -94,6 +95,7 @@ fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
         }],
         Look::Void,
     );
+    state.transcript = TranscriptMode::Detailed;
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
     let y = find_row(&buf, "new line").unwrap_or_default();

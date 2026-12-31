@@ -63,6 +63,19 @@ pub enum WhileWorking {
     Steer,
 }
 
+/// How tool calls and reasoning are shown in the active chat transcript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptMode {
+    /// Consecutive tool calls collapse into one summary row with a count until expanded.
+    #[default]
+    Compact,
+    /// Each tool call renders individually with concise output.
+    Detailed,
+    /// Tool calls, full outputs, and thinking stay expanded.
+    Verbose,
+}
+
 /// A setting and its new value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Setting {
@@ -74,6 +87,8 @@ pub enum Setting {
     Mouse(bool),
     /// Timestamps on transcript steps.
     Timestamps(bool),
+    /// How tool calls and details appear in the active chat.
+    Transcript(TranscriptMode),
     /// The permission mode sessions start in.
     Mode(PermissionMode),
     /// Whether commands run in the sandbox.

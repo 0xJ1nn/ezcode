@@ -29,17 +29,33 @@ impl AppState {
         if query.chars().count() < 2 {
             return;
         }
+        let mut group_first: Option<String> = None;
         for item in &mut self.view.transcript {
-            if let TranscriptItem::Tool {
-                output: Some(text),
-                open,
-                ..
-            }
-            | TranscriptItem::Thinking { text, open, .. } = item
-                && !*open
-                && text.to_lowercase().contains(&query)
-            {
-                *open = true;
+            match item {
+                TranscriptItem::Tool {
+                    call_id,
+                    arg,
+                    output,
+                    open,
+                    ..
+                } => {
+                    let first = group_first.get_or_insert_with(|| call_id.clone());
+                    let hit = arg.to_lowercase().contains(&query)
+                        || output
+                            .as_deref()
+                            .is_some_and(|text| text.to_lowercase().contains(&query));
+                    if hit {
+                        self.view.open_groups.insert(first.clone());
+                        *open = true;
+                    }
+                }
+                TranscriptItem::Thinking { text, open, .. } => {
+                    group_first = None;
+                    if !*open && text.to_lowercase().contains(&query) {
+                        *open = true;
+                    }
+                }
+                _ => group_first = None,
             }
         }
     }

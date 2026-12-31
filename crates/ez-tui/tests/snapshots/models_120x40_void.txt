@@ -5,21 +5,21 @@
     › Make webho│  ▌type to search models and providers                                   1 connected  │       14:02    
                 │                                                                                      │                
                 │  ✓ Anthropic                                                context   in/out per 1M  │                
-  ●  edit  billi│› ● Claude Sonnet 5.5                                             1M    $2.00 $10.00  │ull diff  1.0s  
-    └  38      c│                                                                                      │                
-       39  −  if│  not connected                                                                       │                
-       39  +  if│  ○ OpenAI                  GPT                                                       │                
-       40  +  aw│  ○ Google                  Gemini                                                    │                
-                │  ○ OpenRouter              every maker, one key                                      │                
-                │  ○ DeepSeek                                                                          │         14:02  
-  Each webhook n│  ○ Another server          any address that speaks the OpenAI format                 │                
+  ▸ 1 tool call │› ● Claude Sonnet 5.5                                             1M    $2.00 $10.00  │o expand  1.0s  
                 │                                                                                      │                
-  ╭─ ● needs you│  every other provider  13                                                            │─────────────╮  
-  │ wants to run│  ○ Amazon Bedrock                                                                    │             │  
-  │ in ~/checkou│  ○ Cerebras                                                                          │             │  
-  │             │  ○ Cohere                                                                            │             │  
-  │  y allow onc│  ○ DeepInfra                                                                         │             │  
-  ╰─────────────│  ○ Groq                                                                              │─────────────╯  
+                │  not connected                                                                       │         14:02  
+  Each webhook n│  ○ OpenAI                  GPT                                                       │                
+                │  ○ Google                  Gemini                                                    │                
+  ╭─ ● needs you│  ○ OpenRouter              every maker, one key                                      │─────────────╮  
+  │ wants to run│  ○ DeepSeek                                                                          │             │  
+  │ in ~/checkou│  ○ Another server          any address that speaks the OpenAI format                 │             │  
+  │             │                                                                                      │             │  
+  │  y allow onc│  every other provider  13                                                            │             │  
+  ╰─────────────│  ○ Amazon Bedrock                                                                    │─────────────╯  
+                │  ○ Cerebras                                                                          │                
+                │  ○ Cohere                                                                            │                
+                │  ○ DeepInfra                                                                         │                
+                │  ○ Groq                                                                              │                
                 │  ○ LM Studio               not running                                               │                
                 │  ○ Mistral                                                                           │                
                 │  ○ Ollama                  not running                                               │                

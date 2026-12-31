@@ -80,6 +80,12 @@ pub enum CommandId {
     SetMode(PermissionMode),
     /// Compact context transcript.
     Compact,
+    /// Expand or collapse all tool calls and thinking in this session (`^o`).
+    Verbose,
+    /// Cycle how thinking is drawn in the transcript.
+    ThinkingDisplay,
+    /// Cycle compact, detailed, or verbose tool-call display.
+    TranscriptMode,
     /// Quit ezCODE (`^c ^c`).
     Quit,
 }
@@ -302,6 +308,33 @@ pub const COMMANDS: &[CommandSpec] = &[
         click_target: "header:ctx",
         slash: "/context",
         description: "what fills the context",
+    },
+    CommandSpec {
+        id: CommandId::Verbose,
+        group: CommandGroup::View,
+        label: "expand tools",
+        key: "^o",
+        click_target: "key:verbose",
+        slash: "/verbose",
+        description: "toggle expanded tools and thinking",
+    },
+    CommandSpec {
+        id: CommandId::ThinkingDisplay,
+        group: CommandGroup::View,
+        label: "thinking view",
+        key: "alt+y",
+        click_target: "key:thinking",
+        slash: "/thinking",
+        description: "cycle thinking visibility",
+    },
+    CommandSpec {
+        id: CommandId::TranscriptMode,
+        group: CommandGroup::View,
+        label: "tool calls view",
+        key: "alt+g",
+        click_target: "key:tools",
+        slash: "/tools",
+        description: "cycle compact, detailed, verbose",
     },
     CommandSpec {
         id: CommandId::Settings,

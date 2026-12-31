@@ -11,7 +11,7 @@ use crate::lsp::Lsp;
 use crate::mcp::{Guests, McpServer};
 use crate::model_routes::ModelRoutes;
 use crate::provider_config::ProviderConfig;
-use crate::settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
+use crate::settings::{Look, Motion, PermissionMode, Setting, TranscriptMode, WhileWorking};
 use crate::styles::StyleChoices;
 use crate::web_search::WebSearch;
 
@@ -52,6 +52,8 @@ pub struct Config {
     pub mouse: bool,
     /// Show timestamps and durations on transcript steps.
     pub timestamps: bool,
+    /// How tool calls and details appear in the active chat transcript.
+    pub transcript: TranscriptMode,
     /// Active provider name (e.g. `anthropic`, `openai`, `ollama`). Empty until one is picked.
     pub provider: String,
     /// Active model identifier inside `provider`.
@@ -93,6 +95,7 @@ impl Default for Config {
             motion: Motion::Full,
             mouse: true,
             timestamps: true,
+            transcript: TranscriptMode::default(),
             // Paying for a model or running one locally is the user's choice, so none is made here.
             provider: String::new(),
             model: String::new(),
@@ -134,6 +137,7 @@ impl Config {
             Setting::Motion(motion) => self.motion = motion,
             Setting::Mouse(on) => self.mouse = on,
             Setting::Timestamps(on) => self.timestamps = on,
+            Setting::Transcript(mode) => self.transcript = mode,
             Setting::Mode(mode) => self.permissions.mode = mode,
             Setting::Sandbox(on) => self.permissions.sandbox = on,
             Setting::Model(model) => {

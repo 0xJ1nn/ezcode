@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ez_core::question;
-use ez_protocol::{ErrorCause, Event, ModelId, PendingApproval, SessionAction, ToolResult, UiAction};
+use ez_protocol::{ErrorCause, Event, ModelId, PendingApproval, SessionAction, ToolResult, TranscriptMode, UiAction};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, Screen};
@@ -55,6 +55,7 @@ fn steps_read_like_sentences_not_like_json() {
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
     state.view.id = "s-1".to_owned();
+    state.transcript = TranscriptMode::Detailed;
     run_tool(&mut state, "1", "read", r#"{"path":"math.js"}"#, "1\tfn\n2\tend");
     run_tool(
         &mut state,
@@ -89,6 +90,7 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
     state.view.id = "s-1".to_owned();
+    state.transcript = TranscriptMode::Detailed;
     state.apply_event(Event::ToolCall {
         session_id: "s-1".to_owned(),
         call_id: "1".to_owned(),

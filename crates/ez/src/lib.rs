@@ -305,6 +305,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.motion = cfg.motion;
     state.mouse_enabled = cfg.mouse;
     state.timestamps = cfg.timestamps;
+    state.transcript = cfg.transcript;
     state.onboarded = cfg.onboarded;
     state.is_for_setup = matches!(args.action, CliAction::SetupForEditor);
     state.provider_configs = cfg.providers.clone();

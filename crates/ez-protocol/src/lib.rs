@@ -54,7 +54,7 @@ pub use provider_config::{AuthMode, ProviderConfig, ProviderModelConfig};
 pub use question::{ApprovalReply, PendingApproval, Question};
 pub use rewind::{FileEffect, RewindPoint};
 pub use saved_session::SavedSession;
-pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
+pub use settings::{Look, Motion, PermissionMode, Setting, TranscriptMode, WhileWorking};
 pub use start::{Doing, SessionStatus, Start};
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use update::{Standing, UiUpdate};

@@ -1,11 +1,11 @@
   ›ez ▌ checkout main                                             ● 1 needs you 
     ● billing webhooks ×    +                                                   
   ━━━━━━━━━━━━━━━━━━━━━━━━                                                      
-  ●  edit  billing/webhooks.rs  +2 −1  ■■■■■                   full diff  1.0s  
-    └  38      const evt = parse(body)                                          
-       39  −  if (!evt) return                                                  
-       39  +  if (await seen(evt.id)) return ok()                               
-       40  +  await remember(evt.id)                                            
+                                                                                
+    › Make webhook retries safe.                                       14:02    
+                                                                                
+                                                                                
+  ▸ 1 tool call  edit billing/webhooks.rs  +2 −1               ^o expand  1.0s  
                                                                                 
                                                                          14:02  
   Each webhook now stores its event id before mutating state.                   
