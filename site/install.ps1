@@ -1,5 +1,5 @@
 # Installs the newest release of ez on Windows, into ~/.local/bin or EZ_INSTALL_DIR.
-#   irm https://get-ezcode.pages.dev/install.ps1 | iex
+#   irm https://ezcodeoss.dev/install.ps1 | iex
 # To update it later, run: ez update
 $ErrorActionPreference = 'Stop'
 $release = 'https://github.com/0xJ1nn/ezcode/releases/latest/download'
@@ -23,7 +23,7 @@ try {
     try {
         Invoke-WebRequest -UseBasicParsing -Uri "$release/SHA256SUMS" -OutFile (Join-Path $work 'SHA256SUMS')
     } catch {
-        Fail "there is no release yet, or it cannot be reached. To build it from source, see https://get-ezcode.pages.dev/docs/#install"
+        Fail "there is no release yet, or it cannot be reached. To build it from source, see https://ezcodeoss.dev/docs/#install"
     }
     Write-Host "Downloading $archive"
     try {

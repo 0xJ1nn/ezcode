@@ -43,6 +43,8 @@ version and date, and its text becomes the GitHub release notes.
 - Plan mode in the desktop window: the plan stands in the conversation as a card. Build it in Build or Auto, change, add or remove its steps, or put it away with `esc` and show it again. Once accepted it folds to one line that shows how far it is. (#466)
 - A Spend card in the desktop side panel: what the session costs, the cost of each of the last seven days, and today's sum. A model without a known price is never counted as free. (#469)
 - In the desktop window, what you read stays where it is: a session opens at its end at once, a message that was waiting keeps its row, and after the server starts again the side panel and the steps you closed are as you left them. (#497)
+- The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
+- After an update, the next background server starts even when the one before it has only just ended. (#467)
 - The desktop window stays smooth while a long answer is written: only the part in view is laid out, and what other sessions write no longer draws it again. (#511)
 
 ## 0.1.0
@@ -53,7 +55,7 @@ The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and W
 npm install -g ezcode-cli
 ```
 
-The [installation guide](https://get-ezcode.pages.dev/docs/#install) has the other ways: a script for macOS and Linux, and one for PowerShell.
+The [installation guide](https://ezcodeoss.dev/docs/#install) has the other ways: a script for macOS and Linux, and one for PowerShell.
 
 - **A task in every tab.** Run several sessions side by side, each with its own queue.
 - **Review every change.** `/diff` goes through the changes file by file.
@@ -63,7 +65,7 @@ The [installation guide](https://get-ezcode.pages.dev/docs/#install) has the oth
 
 Good to know: commands run in a sandbox on macOS only. On Linux and Windows, Build mode asks before each command. The Windows program is not signed yet, so Windows may warn about it. Claude and ChatGPT subscriptions are not supported.
 
-The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
+The [docs](https://ezcodeoss.dev/docs/) explain everything below.
 
 ### Models
 
@@ -259,7 +261,7 @@ The [docs](https://get-ezcode.pages.dev/docs/) explain everything below.
 - On Linux the program is 11 MB for ARM and 14 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)
 - `ez doctor` checks the setup, `ez update` installs the newest release, and `ez schema` prints a schema for the configuration file. (#128, #198)
 - On a Linux without a keyring, `ez doctor` says so, and `ez` uses the key in the environment variable without asking the keyring again. (#264)
-- `ez` sends no telemetry. The [privacy page](https://get-ezcode.pages.dev/docs/privacy) lists every address it contacts. (#236)
+- `ez` sends no telemetry. The [privacy page](https://ezcodeoss.dev/docs/privacy) lists every address it contacts. (#236)
 - Asking for the server's status before a window connects no longer ends the background server.
 - A `--model` override on a resumed headless session is saved only after its provider and key are ready, so a failed override leaves the saved model unchanged.
 - Provider request errors include the underlying cause, such as a refused connection, a certificate or a name that was not found, without printing a key or an address query.
