@@ -88,9 +88,11 @@ fn a_server_nearby_that_wants_its_saved_key_lists_its_models() -> Fallible {
     let window = home.window()?;
     // The window is only told that there is a new list, and reads it from this file.
     let list = home.root.join("cache/ezcode/local.json");
-    while !std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")) {
-        window.word()?;
-    }
+    window.until(|update| {
+        matches!(update, UiUpdate::Models(_))
+            .then(|| std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")))
+            .filter(|found| *found)
+    })?;
     Ok(())
 }
 
@@ -112,9 +114,11 @@ fn a_server_nearby_that_needs_no_key_is_not_looked_up() -> Fallible {
     let _server = home.server()?;
     let window = home.window_with(&config)?;
     let list = home.root.join("cache/ezcode/local.json");
-    while !std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")) {
-        window.word()?;
-    }
+    window.until(|update| {
+        matches!(update, UiUpdate::Models(_))
+            .then(|| std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")))
+            .filter(|found| *found)
+    })?;
     assert_eq!(std::fs::read_to_string(home.root.join("asked"))?, "lab\n");
     Ok(())
 }
