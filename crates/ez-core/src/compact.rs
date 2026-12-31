@@ -183,6 +183,7 @@ impl Session {
         });
         self.messages.extend(kept);
         self.repeat_mode();
+        self.loops.reset();
         self.counted = None;
         CompactEnd::Done
     }

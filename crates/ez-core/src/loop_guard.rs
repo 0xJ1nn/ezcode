@@ -98,8 +98,9 @@ impl Session {
     ) -> Option<TurnEnd> {
         let summary = format!("`{tool}` repeated {repeats} times with the same result");
         if !gate.asks_user() {
-            let reason = format!("stopped: {summary} without making progress");
-            return Some(self.fail_turn(reason, false, None, ez_protocol::ErrorCause::Other));
+            // Non-interactive gates have no user to ask; reset the window after nudging rather than halting a run.
+            self.loops.reset();
+            return None;
         }
         let question = Question {
             verb: "Continue repeating".to_owned(),
