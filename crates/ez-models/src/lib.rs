@@ -22,6 +22,8 @@ mod image;
 mod key_check;
 mod local;
 pub mod mistral;
+pub mod oauth;
+mod oauth_crypto;
 pub mod openai_chat;
 pub mod openai_responses;
 mod overflow;

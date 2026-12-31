@@ -33,6 +33,7 @@ mod jsonc_edit;
 mod keychain_answers;
 mod meant_call;
 mod neighbours;
+pub mod oauth_tokens;
 mod own_command;
 pub mod permissions;
 mod plan_mode;
@@ -64,6 +65,7 @@ pub use env_key::valid_variable;
 pub use gate::{AllowTrustedGate, ApprovalGate, DenyAllGate};
 pub use guest::{Answer, Errand, Outcome, run_guest};
 pub use hooks::{HeardCall, Hearing, HookRunner, Moment, Scene, Word};
+pub use oauth_tokens::OAuthTokens;
 pub use permissions::{
     CallCheck, ClosedPatterns, Decision, check_permission, closed_patterns, holds_secrets, is_built_in, is_closed,
 };

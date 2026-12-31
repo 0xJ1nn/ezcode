@@ -17,6 +17,7 @@ pub struct OpenAiResponses {
     provider: String,
     base_url: String,
     api_key: String,
+    account_id: Option<String>,
     client: reqwest::Client,
 }
 
@@ -32,8 +33,15 @@ impl OpenAiResponses {
             provider: provider.into(),
             base_url: base_url.into(),
             api_key: api_key.into(),
+            account_id: None,
             client,
         })
+    }
+
+    /// Attaches a `ChatGPT-Account-Id` header for ChatGPT subscription OAuth requests.
+    pub fn with_account_id(mut self, account_id: Option<String>) -> Self {
+        self.account_id = account_id.filter(|id| !id.trim().is_empty());
+        self
     }
 
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
@@ -45,6 +53,9 @@ impl OpenAiResponses {
             .body(responses_body(request).to_string());
         if !self.api_key.trim().is_empty() {
             builder = builder.bearer_auth(&self.api_key);
+        }
+        if let Some(account_id) = &self.account_id {
+            builder = builder.header("ChatGPT-Account-Id", account_id);
         }
         crate::identity::apply(builder, &self.provider, &self.base_url, &request.session_id)
     }
