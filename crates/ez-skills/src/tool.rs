@@ -198,6 +198,10 @@ impl Tool for SkillTool {
         schemars::schema_for!(SkillInput).to_value()
     }
 
+    fn parallel_safe(&self, _input: &Value) -> bool {
+        true
+    }
+
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
         let result = tokio::select! {
             biased;

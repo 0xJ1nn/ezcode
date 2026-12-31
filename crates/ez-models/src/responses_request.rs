@@ -59,6 +59,9 @@ pub fn responses_body(request: &Request) -> Value {
         "store": false,
         "input": input,
     });
+    if !request.session_id.is_empty() {
+        body["prompt_cache_key"] = Value::String(request.session_id.clone());
+    }
     let effort = match request.thinking() {
         Thinking::Unsaid => None,
         Thinking::Off if model_requires_thinking(&request.model.id) => None,

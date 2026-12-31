@@ -30,16 +30,19 @@ pub struct McpTool {
     name: String,
     description: String,
     input_schema: Value,
+    parallel_safe: bool,
     now: watch::Receiver<ConnectionSnapshot>,
 }
 
 impl McpTool {
     pub(crate) fn new(server: String, tool: RmcpTool, now: watch::Receiver<ConnectionSnapshot>) -> Self {
+        let parallel_safe = crate::handler::is_read_only(&tool);
         Self {
             server,
             description: clean_description(tool.description.as_deref().unwrap_or_default()),
             input_schema: tool.schema_as_json_value(),
             name: tool.name.into_owned(),
+            parallel_safe,
             now,
         }
     }
@@ -86,6 +89,10 @@ impl OutsideTool for McpTool {
 
     fn input_schema(&self) -> Value {
         self.input_schema.clone()
+    }
+
+    fn parallel_safe(&self) -> bool {
+        self.parallel_safe
     }
 
     fn run(&self, input: Value, cancel: CancellationToken) -> Pin<Box<dyn Future<Output = ToolResult> + Send + '_>> {
