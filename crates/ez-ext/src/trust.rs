@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use ez_protocol::McpServer;
+use ez_protocol::{McpServer, Source};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -37,16 +37,6 @@ pub enum TrustError {
         /// Underlying JSON error.
         source: serde_json::Error,
     },
-}
-
-/// Where a server definition came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Source {
-    /// Declared in the user's own config file.
-    User,
-    /// Declared in a project's `.mcp.json`.
-    Project,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

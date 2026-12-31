@@ -29,7 +29,7 @@ pub(super) struct Runner {
     configured: SharedConfigured,
     catalog: SharedCatalog,
     tools: BuiltinTools,
-    mcp: McpServers,
+    mcp: Arc<McpServers>,
     hooks: SessionHooks,
     env: Environment,
     live: Arc<Live>,
@@ -43,6 +43,7 @@ impl Runner {
     pub(super) fn new(
         mut session: Session,
         cfg: &Config,
+        mcp: Arc<McpServers>,
         configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
@@ -59,7 +60,7 @@ impl Runner {
         session.set_routes(cfg.models.clone(), Arc::new(others));
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()).with_search(cfg.web_search.clone()),
-            mcp: McpServers::new(cfg, &session.cwd, env.clone()),
+            mcp,
             hooks: SessionHooks::new(cfg, &session.cwd, env.clone()),
             session,
             configured,

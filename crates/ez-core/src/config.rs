@@ -6,7 +6,7 @@ use ez_protocol::{Config, Hooks};
 use thiserror::Error;
 
 use crate::jsonc::strip_jsonc;
-use crate::jsonc_edit::set;
+use crate::jsonc_edit::{remove, set};
 use crate::project_config::keep_safe;
 use crate::provider_config::{refuse_bad_key_env, refuse_key_literals};
 
@@ -126,7 +126,11 @@ pub fn save_config(before: &Config, next: &Config, path: &Path) -> Result<(), Co
     };
     let value = |config: &Config| serde_json::to_value(config).map_err(|error| parse(error.to_string()));
     for (keys, value) in changes(&value(before)?, &value(next)?) {
-        text = set(&text, &keys, &value).map_err(parse)?;
+        text = match value {
+            Some(value) => set(&text, &keys, &value),
+            None => remove(&text, &keys),
+        }
+        .map_err(parse)?;
     }
     write_whole(path, &text).map_err(io)
 }
@@ -183,11 +187,13 @@ fn merge_objects(base: &mut serde_json::Value, overlay: serde_json::Value) {
 }
 
 /// The keys whose values differ, as paths into the file.
-fn changes(before: &serde_json::Value, after: &serde_json::Value) -> Vec<(Vec<String>, serde_json::Value)> {
+/// What is different in `after`, by its keys. `None` is for what is not there any more.
+fn changes(before: &serde_json::Value, after: &serde_json::Value) -> Vec<(Vec<String>, Option<serde_json::Value>)> {
     let (Some(before), Some(after)) = (before.as_object(), after.as_object()) else {
         return Vec::new();
     };
-    let mut out = Vec::new();
+    let gone = before.keys().filter(|key| !after.contains_key(*key));
+    let mut out: Vec<_> = gone.map(|key| (vec![key.clone()], None)).collect();
     for (key, next) in after {
         let old = before.get(key).unwrap_or(&serde_json::Value::Null);
         if old.is_object() && next.is_object() {
@@ -196,7 +202,7 @@ fn changes(before: &serde_json::Value, after: &serde_json::Value) -> Vec<(Vec<St
                 out.push((path, value));
             }
         } else if old != next {
-            out.push((vec![key.clone()], next.clone()));
+            out.push((vec![key.clone()], Some(next.clone())));
         }
     }
     out

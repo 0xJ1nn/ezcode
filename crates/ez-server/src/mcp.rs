@@ -2,25 +2,25 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ez_core::KeychainStore;
 use ez_ext::{
-    ConnectError, Ended, Found, Ground, PROJECT_MCP_FILE, ServerEntry, ServerStatus, Servers, SignIn, SignIns,
-    SkippedServer, Source, Trust, TrustStatus, read_project_file,
+    ConnectError, Ended, Found, Ground, PROJECT_MCP_FILE, ServerEntry, ServerState, Servers, SignIn, SignInError,
+    SignIns, SkippedServer, Trust, TrustStatus, read_project_file,
 };
-use ez_protocol::{Config, Environment, Guests, McpServer};
+use ez_protocol::{Config, Environment, Guests, McpRow, McpServer, ServerStatus, Source};
 use ez_tools::OutsideTools;
-use tokio::sync::OnceCell;
+use tokio::sync::watch;
 
 /// The servers of one folder. None of them is started before the first message.
 #[derive(Default)]
 pub struct McpServers {
-    own: BTreeMap<String, McpServer>,
+    own: Mutex<BTreeMap<String, McpServer>>,
     guests: Guests,
     folder: PathBuf,
     env: Environment,
-    running: OnceCell<Option<Servers>>,
+    running: Mutex<Option<Opened>>,
     /// What the user was last told of each server.
     told: Mutex<BTreeMap<String, String>>,
 }
@@ -31,26 +31,20 @@ impl std::fmt::Debug for McpServers {
     }
 }
 
-/// A server as `ez mcp` lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct McpRow {
-    /// Its name.
-    pub name: String,
-    /// Where it is written down.
-    pub from: &'static str,
-    /// Its program and arguments, or its address.
-    pub reached: String,
-    /// What it is doing.
-    pub state: String,
-    /// Whether it can be used.
-    pub ready: bool,
+/// What `find` found, and the servers that were started from it.
+#[derive(Clone)]
+struct Opened {
+    own: BTreeMap<String, McpServer>,
+    list: Vec<ServerEntry>,
+    problems: Vec<String>,
+    servers: Option<Servers>,
 }
 
 impl McpServers {
     /// The servers `cfg` names, and those of the project in `folder`.
     pub fn new(cfg: &Config, folder: &Path, env: Environment) -> Self {
         Self {
-            own: cfg.mcp.clone(),
+            own: Mutex::new(cfg.mcp.clone()),
             guests: cfg.guests,
             folder: folder.to_path_buf(),
             env,
@@ -58,39 +52,58 @@ impl McpServers {
         }
     }
 
+    /// Goes on with these servers of the user's own, from the next time they are needed.
+    pub fn change(&self, own: BTreeMap<String, McpServer>) {
+        *lock(&self.own) = own;
+    }
+
     /// Starts the servers the first time, and waits until each is there or has failed. Gives the lines the user
     /// has not read yet.
     pub async fn get_ready(&self) -> Vec<String> {
-        let mut lines = Vec::new();
-        let begin = async {
-            let here = self.find().await;
-            lines.extend(here.problems);
-            if here.list.is_empty() {
-                return None;
-            }
-            match self.ground(here.folder) {
-                Ok(ground) => Some(Servers::open(here.list, &ground)),
-                Err(why) => {
-                    lines.push(why);
-                    None
-                }
-            }
-        };
-        let Some(servers) = self.running.get_or_init(|| begin).await else {
-            return lines;
-        };
-        servers.look_again();
-        servers.ready().await;
-        lines.extend(self.news(servers));
+        let (opened, is_new) = self.open().await;
+        let mut lines = if is_new { opened.problems } else { Vec::new() };
+        if let Some(servers) = opened.servers {
+            servers.ready().await;
+            lines.extend(self.news(&servers));
+        }
         lines
+    }
+
+    /// The servers as they are written down now, those the user has agreed to started. Says whether that is news.
+    async fn open(&self) -> (Opened, bool) {
+        let own = lock(&self.own).clone();
+        let before = lock(&self.running).clone();
+        if let Some(before) = before.as_ref().filter(|before| before.own == own) {
+            before.servers.iter().for_each(Servers::look_again);
+            return (before.clone(), false);
+        }
+        let mut here = self.find(&own).await;
+        let servers = match self.ground(here.folder) {
+            _ if here.list.is_empty() => None,
+            Ok(ground) => Some(match before.and_then(|before| before.servers) {
+                Some(running) => running.changed_to(here.list.clone(), &ground),
+                None => Servers::open(here.list.clone(), &ground),
+            }),
+            Err(why) => {
+                here.problems.push(why);
+                None
+            }
+        };
+        let opened = Opened {
+            own,
+            list: here.list,
+            problems: here.problems,
+            servers,
+        };
+        *lock(&self.running) = Some(opened.clone());
+        (opened, true)
     }
 
     /// The tools that can be used now.
     pub fn tools(&self) -> OutsideTools {
-        match self.running.get() {
-            Some(Some(servers)) => servers.tools(),
-            _ => OutsideTools::default(),
-        }
+        let running = lock(&self.running);
+        let servers = running.as_ref().and_then(|opened| opened.servers.as_ref());
+        servers.map(Servers::tools).unwrap_or_default()
     }
 
     /// Percent of the model's context window their definitions may take in a request.
@@ -100,7 +113,7 @@ impl McpServers {
 
     /// What changed about each server since the user last heard of it. One that works says nothing.
     fn news(&self, servers: &Servers) -> Vec<String> {
-        let mut told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut told = lock(&self.told);
         let mut lines = Vec::new();
         for server in servers.states() {
             let line = match &server.state {
@@ -117,28 +130,37 @@ impl McpServers {
         lines
     }
 
-    /// Every server and what it is doing. Starts those the user has agreed to.
-    pub async fn rows(&self) -> Result<(Vec<McpRow>, Vec<String>), String> {
-        let here = self.find().await;
-        let servers = Servers::open(here.list.clone(), &self.ground(here.folder)?);
-        servers.ready().await;
-        let row = |(entry, now): (ServerEntry, ez_ext::ServerState)| McpRow {
-            from: match entry.source {
-                Source::User => "your config",
-                Source::Project => PROJECT_MCP_FILE,
-            },
+    /// Every server and what it is doing, once each is there or has failed, and what is wrong with the others.
+    pub async fn rows(&self) -> (Vec<McpRow>, Vec<String>) {
+        if let Some(servers) = self.open().await.0.servers {
+            servers.ready().await;
+        }
+        self.rows_now().await
+    }
+
+    /// The same without waiting. Starts those the user has agreed to.
+    pub async fn rows_now(&self) -> (Vec<McpRow>, Vec<String>) {
+        let opened = self.open().await.0;
+        let states = opened.servers.iter().flat_map(Servers::states);
+        let row = |(entry, now): (ServerEntry, ServerState)| McpRow {
             reached: reached(&entry.config),
-            state: in_words(&now.state, &entry.name),
-            ready: matches!(now.state, ServerStatus::Ready { .. }),
+            given: given(&entry.config),
+            status: now.state,
+            source: entry.source,
             name: entry.name,
         };
-        let rows = here.list.into_iter().zip(servers.states()).map(row).collect();
-        Ok((rows, here.problems))
+        (opened.list.into_iter().zip(states).map(row).collect(), opened.problems)
+    }
+
+    /// Hears each time one of them changes what it is doing. `None` when there are none.
+    pub(crate) async fn watch(&self) -> Option<watch::Receiver<u64>> {
+        self.open().await.0.servers.as_ref().map(Servers::watch)
     }
 
     /// The server of this name.
     pub async fn named(&self, name: &str) -> Result<OneServer, String> {
-        let here = self.find().await;
+        let own = lock(&self.own).clone();
+        let here = self.find(&own).await;
         let known: Vec<&str> = here.list.iter().map(|entry| entry.name.as_str()).collect();
         let missing = if known.is_empty() {
             format!("no MCP server is set up here, in your config or in {PROJECT_MCP_FILE}")
@@ -151,10 +173,10 @@ impl McpServers {
     }
 
     /// All servers. A name in the user's config wins.
-    async fn find(&self) -> Here {
+    async fn find(&self, own: &BTreeMap<String, McpServer>) -> Here {
         let named = |source| move |(name, config)| ServerEntry { name, source, config };
         let mut here = Here {
-            list: self.own.clone().into_iter().map(named(Source::User)).collect(),
+            list: own.clone().into_iter().map(named(Source::User)).collect(),
             folder: self.folder.clone(),
             problems: Vec::new(),
         };
@@ -176,7 +198,7 @@ impl McpServers {
         let skipped = |server: SkippedServer| format!("MCP server {}: {}", server.name, server.reason);
         here.problems.extend(file.skipped.into_iter().map(skipped));
         for (name, config) in file.servers {
-            if self.own.contains_key(&name) {
+            if own.contains_key(&name) {
                 here.problems.push(format!(
                     "MCP server {name}: your config has one of the same name, so the project's is not used"
                 ));
@@ -220,12 +242,7 @@ impl OneServer {
     /// What starts it or where it is, then the variables or headers it is given, by name.
     pub fn reached(&self) -> String {
         let config = &self.entry.config;
-        let given: Vec<&str> = config
-            .env
-            .keys()
-            .chain(config.headers.keys())
-            .map(String::as_str)
-            .collect();
+        let given = given(config);
         if given.is_empty() {
             return reached(config);
         }
@@ -233,12 +250,8 @@ impl OneServer {
     }
 
     /// Starts it for a look at its tools, and ends it.
-    pub async fn look(&self) -> Result<Found, String> {
-        let name = &self.entry.name;
-        self.ground.look(&self.entry).await.map_err(|error| match error {
-            ConnectError::NeedsSignIn => format!("{name} {}", in_words(&ServerStatus::NeedsSignIn, name)),
-            error => format!("{name}: {error}"),
-        })
+    pub async fn look(&self) -> Result<Found, ConnectError> {
+        self.ground.look(&self.entry).await
     }
 
     /// Whether the user has agreed to it as it is now. What stands in their own config needs no yes.
@@ -247,15 +260,13 @@ impl OneServer {
     }
 
     /// Gets the page ready on which the user signs in to it.
-    pub async fn sign_in(&self) -> Result<SignIn, String> {
-        let ready = self.ground.sign_in(&self.entry).await;
-        ready.map_err(|error| format!("{}: {error}", self.entry.name))
+    pub async fn sign_in(&self) -> Result<SignIn, SignInError> {
+        self.ground.sign_in(&self.entry).await
     }
 
     /// Deletes the sign-in, and asks the server to end it.
-    pub async fn sign_out(&self) -> Result<Ended, String> {
-        let ended = self.ground.sign_out(&self.entry).await;
-        ended.map_err(|error| format!("{}: {error}", self.entry.name))
+    pub async fn sign_out(&self) -> Result<Ended, SignInError> {
+        self.ground.sign_out(&self.entry).await
     }
 
     /// Keeps the user's yes to it and to the tools they were shown.
@@ -269,7 +280,17 @@ impl OneServer {
     }
 }
 
-fn in_words(state: &ServerStatus, name: &str) -> String {
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The names of the variables and headers a server is given.
+fn given(config: &McpServer) -> Vec<String> {
+    config.env.keys().chain(config.headers.keys()).cloned().collect()
+}
+
+/// What a server is doing, for a terminal.
+pub fn in_words(state: &ServerStatus, name: &str) -> String {
     match state {
         ServerStatus::WaitingForYes => format!("waits for your yes: ez mcp allow {name}"),
         ServerStatus::NeedsSignIn => format!("needs you to sign in: ez mcp login {name}"),

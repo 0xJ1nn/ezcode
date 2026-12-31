@@ -5,8 +5,8 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail};
 use ez_core::visible_text;
-use ez_protocol::Environment;
-use ez_server::McpServers;
+use ez_protocol::{Environment, ServerStatus, Source};
+use ez_server::{McpError, McpServers, PROJECT_MCP_FILE, mcp_in_words};
 
 use crate::args::McpAction;
 use crate::mcp_sign_in::{login, logout};
@@ -40,15 +40,17 @@ pub(crate) fn mcp(cwd: &Path, wanted: &McpAction, yes: bool) -> anyhow::Result<(
 }
 
 async fn list(servers: &McpServers) -> anyhow::Result<()> {
-    let (rows, problems) = servers.rows().await.map_err(|why| anyhow!(why))?;
+    let (rows, problems) = servers.rows().await;
     if rows.is_empty() && problems.is_empty() {
         return say("No MCP servers. Name one under mcp in your config, or in the .mcp.json of a project.");
     }
     for row in rows {
-        say(&format!(
-            "{}  {}\n  {} ({})",
-            row.name, row.state, row.reached, row.from
-        ))?;
+        let from = match row.source {
+            Source::User => "your config",
+            Source::Project => PROJECT_MCP_FILE,
+        };
+        let state = mcp_in_words(&row.status, &row.name);
+        say(&format!("{}  {state}\n  {} ({from})", row.name, row.reached))?;
     }
     for problem in problems {
         say(&problem)?;
@@ -68,7 +70,10 @@ async fn allow(servers: &McpServers, name: &str, yes: bool) -> anyhow::Result<()
     if !yes && !agrees("Start it to see its tools?")? {
         return say("Nothing was allowed.");
     }
-    let found = server.look().await.map_err(|why| anyhow!(why))?;
+    let found = server.look().await.map_err(|error| match error {
+        McpError::NeedsSignIn => anyhow!("{name} {}", mcp_in_words(&ServerStatus::NeedsSignIn, name)),
+        error => anyhow!("{name}: {error}"),
+    })?;
     for change in &found.changed {
         say(&format!("Since your last yes: {change}"))?;
     }

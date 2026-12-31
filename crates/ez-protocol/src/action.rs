@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::mcp_view::McpAsk;
 use crate::plan_mode::Plan;
 use crate::question::ApprovalReply;
 use crate::settings::{PermissionMode, Setting};
@@ -55,6 +56,8 @@ pub enum UiAction {
     PasteImage,
     /// Refresh terminal, config, tool, and key diagnostics.
     RerunDoctor,
+    /// Something about the MCP servers of this folder.
+    Mcp(PathBuf, McpAsk),
 }
 
 /// Something the user wants one session to do.

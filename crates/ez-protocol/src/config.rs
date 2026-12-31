@@ -151,6 +151,10 @@ impl Config {
             Setting::ProviderBaseUrl { provider, base_url } => {
                 self.providers.entry(provider).or_default().base_url = Some(base_url);
             }
+            Setting::McpServer { name, server } => match server {
+                Some(server) => drop(self.mcp.insert(name, server)),
+                None => drop(self.mcp.remove(&name)),
+            },
         }
     }
 }
