@@ -164,7 +164,7 @@ fn refuse(mut stream: std::net::TcpStream) -> std::io::Result<()> {
 }
 
 #[test]
-fn an_open_session_gets_the_tools_after_a_yes_and_asks_before_it_uses_one() -> Fallible {
+fn an_open_session_has_the_tools_from_a_yes_until_it_is_taken_back() -> Fallible {
     let home = with_greeter("mcp-window")?;
     let _server = home.server()?;
     let mut window = home.window()?;
@@ -190,5 +190,17 @@ fn an_open_session_gets_the_tools_after_a_yes_and_asks_before_it_uses_one() -> F
     let asked = home.model.asked()?;
     assert!(asked.body.contains("hello from the guest"), "{}", asked.body);
     asked.begin("done")?.end("")?;
-    window.hears("done")
+    window.hears("done")?;
+
+    let (forgotten, _) = printed(&home, &["mcp", "forget", "greeter"])?;
+    assert!(forgotten);
+    window.tell("s-1", SessionAction::Prompt("once more".to_owned()))?;
+    let asked = home.model.asked()?;
+    let request: serde_json::Value = serde_json::from_str(&asked.body)?;
+    assert!(
+        !request["tools"].to_string().contains("greeter__greet"),
+        "the yes was taken back"
+    );
+    asked.begin("no tool any more")?.end("")?;
+    window.hears("no tool any more")
 }
