@@ -4,8 +4,9 @@ use std::path::PathBuf;
 
 pub(super) use super::login::command_text;
 use super::login::parse_standalone;
-use super::options::{Long, long};
+use super::options::{Long, first_message, long};
 use super::prompt::{OutputMode, PromptInput};
+use super::values::{model_value, once};
 use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction};
 use crate::mcp_sign_in::Browser;
 
@@ -109,6 +110,7 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
                     once(args.model.is_some(), token)?;
                     args.model = Some(model_value(take_value(token, None, raw, &mut i, "provider/model")?)?);
                 }
+                "-i" => first_message(&mut args, token, take_value(token, None, raw, &mut i, "a message")?)?,
                 "-r" => {
                     once(args.resume.is_some(), token)?;
                     args.resume = Some(take_value(token, None, raw, &mut i, "a session id")?);
@@ -152,6 +154,9 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
     let output = matches!(args.action, CliAction::Print(_) | CliAction::Json(_));
     let pending_prompt = matches!(args.action, CliAction::Tui) && (prompt.text.is_some() || prompt.stdin);
     let headless = output || pending_prompt;
+    if args.message.is_some() && (headless || !matches!(args.action, CliAction::Tui)) {
+        return Err("`-i` opens the app, so it cannot be combined with a command, -p or --json".to_owned());
+    }
     if args.no_session && !headless {
         return Err("`--no-session` is only valid with -p or --json".to_owned());
     }
@@ -225,21 +230,6 @@ pub(super) fn set_flag(value: &mut bool, token: &str, inline: Option<&str>) -> R
     }
     *value = true;
     Ok(())
-}
-
-pub(super) fn once(taken: bool, token: &str) -> Result<(), String> {
-    if taken {
-        Err(format!("`{token}` may only be given once"))
-    } else {
-        Ok(())
-    }
-}
-
-pub(super) fn model_value(value: String) -> Result<String, String> {
-    if value.split('/').any(str::is_empty) {
-        return Err("`--model` needs provider/id with both parts, or a bare id".to_owned());
-    }
-    Ok(value)
 }
 
 pub(super) fn take_value(
