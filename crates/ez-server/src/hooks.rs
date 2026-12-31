@@ -11,7 +11,7 @@ use ez_protocol::{Config, Environment, Guests, Hooks};
 /// The hooks one folder has.
 #[derive(Debug)]
 pub struct SessionHooks {
-    own: Hooks,
+    own: Mutex<Hooks>,
     guests: Guests,
     folder: PathBuf,
     env: Environment,
@@ -32,12 +32,17 @@ impl SessionHooks {
     /// The hooks `cfg` has, and those of the project `folder` is in.
     pub fn new(cfg: &Config, folder: &Path, env: Environment) -> Self {
         Self {
-            own: cfg.hooks.clone(),
+            own: Mutex::new(cfg.hooks.clone()),
             guests: cfg.guests,
             folder: folder.to_path_buf(),
             env,
             told: Mutex::default(),
         }
+    }
+
+    /// Goes on with these hooks of the user's own, from the next turn on.
+    pub fn change(&self, own: Hooks) {
+        *self.own.lock().unwrap_or_else(PoisonError::into_inner) = own;
     }
 
     /// What runs in the next turn. The project's are looked at each time, since the user may have agreed to them or
@@ -46,9 +51,10 @@ impl SessionHooks {
         let folder = self.folder.clone();
         let project = tokio::task::spawn_blocking(move || hooks_of_project(&folder)).await;
         let mut sets = Vec::new();
-        if !self.own.is_empty() {
+        let own = self.own.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if !own.is_empty() {
             sets.push(HookSet {
-                hooks: self.own.clone(),
+                hooks: own,
                 folder: self.folder.clone(),
             });
         }

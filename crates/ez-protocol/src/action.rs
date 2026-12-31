@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::hooks_view::HooksAsk;
 use crate::mcp_view::McpAsk;
 use crate::plan_mode::Plan;
 use crate::question::ApprovalReply;
 use crate::settings::{PermissionMode, Setting};
+use crate::skills_view::SkillsAsk;
 
 /// Something the user wants done outside the screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +60,10 @@ pub enum UiAction {
     RerunDoctor,
     /// Something about the MCP servers of this folder.
     Mcp(PathBuf, McpAsk),
+    /// Something about the hooks of this folder.
+    Hooks(PathBuf, HooksAsk),
+    /// Something about the skills of this folder.
+    Skills(PathBuf, SkillsAsk),
 }
 
 /// Something the user wants one session to do.

@@ -63,6 +63,8 @@ pub(super) fn apply_news(state: &mut AppState, update: UiUpdate) {
         | UiUpdate::NoModelList(_)
         | UiUpdate::KeyChecked(..)
         | UiUpdate::Mcp(..)
+        | UiUpdate::Hooks(..)
+        | UiUpdate::SkillsOf(..)
         | UiUpdate::KeySaved { .. } => {}
         UiUpdate::Branch(id, branch) => {
             if let Some(view) = state.session_mut(&id) {

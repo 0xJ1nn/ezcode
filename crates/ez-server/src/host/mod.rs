@@ -5,6 +5,7 @@
 
 mod catalog;
 mod files;
+mod hooks_view;
 mod keys;
 mod live;
 mod mcp_desk;
@@ -13,6 +14,7 @@ mod runner;
 mod sessions;
 mod settings;
 mod shelf;
+mod skills_view;
 mod work;
 
 use std::collections::HashMap;
@@ -33,6 +35,7 @@ use crate::host::runner::skill_rows;
 use crate::host::sessions::Slot;
 use crate::host::settings::read_files;
 use crate::host::shelf::Shelf;
+use crate::host::skills_view::LastCheckout;
 use crate::providers::Configured;
 use crate::tui_session::skills_for;
 
@@ -114,6 +117,8 @@ struct Window {
     folders: HashMap<String, PathBuf>,
     /// The folders whose MCP servers it shows, each with who looks after them.
     desks: HashMap<PathBuf, mpsc::UnboundedSender<DeskNote>>,
+    /// The repository with skills it looked into last.
+    checkout: LastCheckout,
 }
 
 pub(crate) struct Host {
@@ -257,6 +262,7 @@ impl Host {
             drafts: HashMap::new(),
             folders: HashMap::new(),
             desks: HashMap::new(),
+            checkout: LastCheckout::default(),
         };
         let cfg = window.start.cfg.clone();
         let env = window.start.env.clone();
@@ -292,7 +298,7 @@ mod tests {
     use ez_protocol::{Config, Environment, SessionAction, UiAction};
     use tokio::sync::mpsc;
 
-    use super::{Configured, Host, Msg, Start, Window};
+    use super::{Configured, Host, LastCheckout, Msg, Start, Window};
 
     pub(super) fn window(cwd: &std::path::Path) -> Window {
         Window {
@@ -310,6 +316,7 @@ mod tests {
             drafts: HashMap::new(),
             folders: HashMap::new(),
             desks: HashMap::new(),
+            checkout: LastCheckout::default(),
         }
     }
 

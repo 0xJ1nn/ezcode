@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::hooks::Hooks;
 use crate::mcp::McpServer;
 use crate::styles::StyleChoices;
 
@@ -103,4 +104,6 @@ pub enum Setting {
         /// How it is reached. `None` removes it.
         server: Option<McpServer>,
     },
+    /// All hooks of the user.
+    Hooks(Hooks),
 }

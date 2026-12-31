@@ -8,6 +8,7 @@ use crate::commits::Commits;
 use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
+use crate::hooks_view::HooksHere;
 use crate::key_check::KeyCheck;
 use crate::mcp_view::McpNews;
 use crate::model_list::ModelList;
@@ -15,6 +16,7 @@ use crate::question::PendingApproval;
 use crate::rewind::RewindPoint;
 use crate::saved_session::SavedSession;
 use crate::settings::PermissionMode;
+use crate::skills_view::SkillsNews;
 use crate::spend::Spend;
 use crate::start::Doing;
 
@@ -113,6 +115,10 @@ pub enum UiUpdate {
     },
     /// News of the MCP servers of this folder, for a window that asked.
     Mcp(PathBuf, McpNews),
+    /// The hooks of this folder, for a window that asked.
+    Hooks(PathBuf, Box<HooksHere>),
+    /// News of the skills of this folder, for a window that asked.
+    SkillsOf(PathBuf, SkillsNews),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

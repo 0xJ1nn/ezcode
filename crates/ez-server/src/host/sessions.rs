@@ -8,6 +8,7 @@ use ez_protocol::new_session_id;
 use ez_protocol::{ErrorCause, Event, SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
+use crate::hooks::SessionHooks;
 use crate::host::live::Live;
 use crate::host::opening::load;
 use crate::host::runner::{Runner, is_work};
@@ -24,6 +25,8 @@ pub(super) struct Slot {
     pub(super) configured: SharedConfigured,
     /// The MCP servers its turns can use.
     pub(super) mcp: Arc<McpServers>,
+    /// What runs at fixed moments of its turns.
+    pub(super) hooks: Arc<SessionHooks>,
     runner: mpsc::UnboundedSender<Told>,
     cwd: PathBuf,
     /// Until the host has read that it rests. A turn that ends as its window closes was at work when
@@ -101,6 +104,8 @@ impl Host {
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
             UiAction::Mcp(folder, ask) => self.mcp(window, folder, ask),
+            UiAction::Hooks(folder, ask) => self.hooks(window, folder, ask),
+            UiAction::Skills(folder, ask) => self.skills(window, folder, ask),
             UiAction::SaveKey { provider, key } => self.save_key(window, provider, key),
             UiAction::CheckKey {
                 number,
@@ -223,10 +228,11 @@ impl Host {
             configured.lock().unwrap_or_else(PoisonError::into_inner).clone(),
         ));
         let mcp = Arc::new(McpServers::new(&cfg, folder, start.env.clone()));
+        let hooks = Arc::new(SessionHooks::new(&cfg, folder, start.env.clone()));
         let runner = Runner::new(
             session,
             &cfg,
-            Arc::clone(&mcp),
+            (Arc::clone(&mcp), Arc::clone(&hooks)),
             Arc::clone(&own),
             Arc::clone(&self.catalog),
             Arc::clone(&live),
@@ -238,6 +244,7 @@ impl Host {
             live,
             configured: own,
             mcp,
+            hooks,
             runner: sender,
             cwd: folder.to_path_buf(),
             at_work: true,

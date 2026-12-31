@@ -30,7 +30,7 @@ pub(super) struct Runner {
     catalog: SharedCatalog,
     tools: BuiltinTools,
     mcp: Arc<McpServers>,
-    hooks: SessionHooks,
+    hooks: Arc<SessionHooks>,
     env: Environment,
     live: Arc<Live>,
     /// Whether the queue waits because the last message of it could not be sent.
@@ -43,7 +43,7 @@ impl Runner {
     pub(super) fn new(
         mut session: Session,
         cfg: &Config,
-        mcp: Arc<McpServers>,
+        (mcp, hooks): (Arc<McpServers>, Arc<SessionHooks>),
         configured: SharedConfigured,
         catalog: SharedCatalog,
         live: Arc<Live>,
@@ -61,7 +61,7 @@ impl Runner {
         Self {
             tools: BuiltinTools::new(skills_for(&session.cwd), env.clone()).with_search(cfg.web_search.clone()),
             mcp,
-            hooks: SessionHooks::new(cfg, &session.cwd, env.clone()),
+            hooks,
             session,
             configured,
             catalog,
