@@ -30,6 +30,7 @@ version and date, and its text becomes the GitHub release notes.
 - A command that `ez` runs sees `AI_AGENT=ezcode`, so that a program can tell who runs it. (#502)
 - `ez -i "<message>"` opens the app and sends the message, so that a launcher, an editor or a script can start a task in it. (#501)
 - `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. (#504)
+- Cleaner active chat transcript: consecutive tool calls now collapse into a single summary line showing the tool call count until clicked or expanded with `^o` (`/verbose`). Added `transcript` (`compact`, `detailed`, `verbose`) and thinking display modes (`hidden`, `collapsed`, `fading`, `ticker`, `framed`, `full`) in Settings, `config.jsonc`, `/tools`, and `/thinking`.
 
 ## 0.1.0
 

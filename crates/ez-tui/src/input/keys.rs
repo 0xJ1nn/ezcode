@@ -15,6 +15,7 @@ pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('s') => state.run_command(CommandId::Sessions),
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
         KeyCode::Char('f') => state.run_command(CommandId::Find),
+        KeyCode::Char('o') => state.run_command(CommandId::Verbose),
         KeyCode::Char('j' | 'a' | 'e' | 'w' | 'u') if !prompt_screen(state.screen) => {}
         KeyCode::Char('j') => state.insert_input("\n"),
         KeyCode::Char('a') => state.view.input_cursor = 0,
@@ -44,6 +45,8 @@ pub(super) fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('h') => CommandId::Home,
         KeyCode::Char('l') => CommandId::Login,
         KeyCode::Char('t') => CommandId::Effort,
+        KeyCode::Char('y') => CommandId::ThinkingDisplay,
+        KeyCode::Char('g') => CommandId::TranscriptMode,
         KeyCode::Left => CommandId::PreviousTab,
         KeyCode::Right => CommandId::NextTab,
         KeyCode::Char('[') => CommandId::PreviousTab,

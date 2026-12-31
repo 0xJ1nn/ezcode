@@ -43,7 +43,7 @@ use std::collections::BTreeMap;
 use ez_models::Catalog;
 use ez_protocol::{
     Effort, Look, MemberState, ModelEntry, ModelId, ModelList, Motion, PermissionMode, ProviderConfig, SavedSession,
-    SessionAction, StyleChoices, UiAction, WhileWorking,
+    SessionAction, StyleChoices, TranscriptMode, UiAction, WhileWorking,
 };
 use ratatui::layout::Rect;
 
@@ -107,6 +107,8 @@ pub struct AppState {
     pub mouse_enabled: bool,
     /// Whether step timestamps are shown.
     pub timestamps: bool,
+    /// How tool calls and details appear in the active chat.
+    pub transcript: TranscriptMode,
     /// When `^c` was last pressed with nothing left to stop; pressed again soon, it quits.
     pub quit_armed_ms: Option<u64>,
     /// The session a deletion was asked for, and when.
@@ -232,6 +234,7 @@ impl AppState {
             motion: Motion::Full,
             mouse_enabled: true,
             timestamps: true,
+            transcript: TranscriptMode::default(),
             quit_armed_ms: None,
             delete_asked: None,
             escaped_ms: None,

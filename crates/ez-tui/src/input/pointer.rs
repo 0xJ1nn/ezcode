@@ -111,10 +111,13 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         open_file(state, rest);
         return;
     }
-    if let Some(index) = target
-        .strip_prefix("tool:")
-        .and_then(|index| index.parse::<usize>().ok())
-    {
+    if let Some(key) = target.strip_prefix("group:") {
+        if !state.view.open_groups.remove(key) {
+            state.view.open_groups.insert(key.to_owned());
+        }
+        return;
+    }
+    if let Some(index) = target.strip_prefix("tool:").and_then(|i| i.parse::<usize>().ok()) {
         if let Some(TranscriptItem::Tool { open, .. }) = state.view.transcript.get_mut(index) {
             *open = !*open;
         }
@@ -173,10 +176,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         return;
     }
-    if let Some(index) = target
-        .strip_prefix("quit:")
-        .and_then(|index| index.parse::<usize>().ok())
-    {
+    if let Some(index) = target.strip_prefix("quit:").and_then(|i| i.parse::<usize>().ok()) {
         if let Some(choice) = state.leaving_choices().get(index) {
             state.leave(*choice);
         }

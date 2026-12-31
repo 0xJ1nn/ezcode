@@ -75,14 +75,18 @@ pub enum ToolsStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ThinkingStyle {
-    /// All of it, in grey italic.
+    /// Do not show thinking in the transcript.
+    Hidden,
+    /// One quiet folded line until expanded.
+    #[default]
+    Compact,
+    /// All of it, in grey italic, staying expanded.
     Full,
     /// One line that keeps moving.
     Ticker,
     /// In a frame of its own.
     Framed,
-    /// Only the last three lines, older ones fade.
-    #[default]
+    /// Only the last three lines while thinking, older ones fade.
     Fading,
 }
 

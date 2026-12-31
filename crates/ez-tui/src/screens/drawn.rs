@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use ez_protocol::{Look, PlanState, StyleChoices};
+use ez_protocol::{Look, PlanState, StyleChoices, TranscriptMode};
 
 use crate::kit::Block;
 use crate::store::TranscriptItem;
@@ -13,6 +13,8 @@ pub(super) struct Frame {
     pub width: usize,
     pub look: Look,
     pub timestamps: bool,
+    pub transcript: TranscriptMode,
+    pub expand_all: bool,
     pub styles: StyleChoices,
 }
 
