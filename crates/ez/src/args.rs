@@ -51,6 +51,10 @@ pub enum CliAction {
     Skills(SkillsAction),
     /// Sign in or out of a model provider subscription.
     Auth(AuthAction),
+    /// Serve an editor through the Agent Client Protocol.
+    Acp,
+    /// Open setup for an editor, and end with it.
+    SetupForEditor,
 }
 
 /// What to do about provider subscription sign-in.
@@ -165,6 +169,7 @@ pub struct CliArgs {
     pub usage_days: Option<u32>,
 }
 
+mod acp;
 mod browser;
 mod login;
 mod options;

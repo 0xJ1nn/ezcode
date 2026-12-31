@@ -79,6 +79,16 @@ fn the_first_run_can_be_left_at_once() {
 }
 
 #[test]
+fn setup_for_an_editor_ends_the_program_with_it() {
+    let mut state = fresh(Screen::Onboarding);
+    state.is_for_setup = true;
+    state.open_setup();
+    assert!(!state.should_quit);
+    press(&mut state, KeyCode::Esc);
+    assert!(state.should_quit && state.onboarded);
+}
+
+#[test]
 fn a_choice_counts_as_soon_as_it_is_made() {
     let mut state = connected(Screen::Home);
     state.open_setup();

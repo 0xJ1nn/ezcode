@@ -84,6 +84,9 @@ pub struct ToolMark {
     pub description: String,
     /// JSON Schema of the tool's arguments.
     pub schema: Value,
+    /// Whether the server marks the tool as read-only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
 }
 
 pub(crate) fn status_from_diff(what: Vec<String>) -> TrustStatus {
@@ -117,6 +120,9 @@ pub(crate) fn diff_one_tool(name: &str, previous: &ToolMark, current: &ToolMark)
     }
     if previous.schema != current.schema {
         what.push(format!("tool `{name}` changed its input schema"));
+    }
+    if previous.read_only != current.read_only {
+        what.push(format!("tool `{name}` changed its read-only annotation"));
     }
     what
 }

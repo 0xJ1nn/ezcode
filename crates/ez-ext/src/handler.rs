@@ -57,10 +57,18 @@ pub(crate) fn bump(changed: &watch::Sender<u64>) {
     changed.send_modify(|value| *value = value.wrapping_add(1));
 }
 
+/// Whether the server marks this tool as read-only and non-destructive.
+pub(crate) fn is_read_only(tool: &RmcpTool) -> bool {
+    tool.annotations
+        .as_ref()
+        .is_some_and(|notes| notes.read_only_hint == Some(true) && notes.destructive_hint != Some(true))
+}
+
 /// What the user agrees to about a tool.
 pub(crate) fn tool_mark(tool: &RmcpTool) -> ToolMark {
     ToolMark {
         description: tool.description.as_deref().unwrap_or_default().to_owned(),
         schema: tool.schema_as_json_value(),
+        read_only: is_read_only(tool),
     }
 }

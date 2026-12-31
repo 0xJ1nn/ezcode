@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) const AI_AGENT: &str = "ezcode";
 
 /// How long the rest of the output is read once the command has ended.
-const DRAIN: Duration = Duration::from_millis(500);
+pub(crate) const DRAIN: Duration = Duration::from_millis(500);
 /// How often a command that is over its time is looked at while it waits for an answer.
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
 /// What a call returns when the user stopped the turn.
@@ -105,7 +105,7 @@ fn take(output: &Mutex<TerminalText>) -> String {
 }
 
 /// The command's output with `note` as its last line.
-fn with_note(text: &str, note: &str) -> String {
+pub(crate) fn with_note(text: &str, note: &str) -> String {
     if text.is_empty() {
         return note.to_owned();
     }

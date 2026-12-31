@@ -1,6 +1,7 @@
 //! The shell tool: one command in a real terminal, inside the project directory.
 
 use crate::command_run::{Job, run};
+use crate::jobs::{DEFAULT_WAIT_MS, JobStore, MAX_WAIT_MS};
 use crate::project;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
@@ -30,11 +31,26 @@ struct ShellInput {
     /// reason here, in one short sentence the user can judge.
     #[expect(dead_code, reason = "the rules decide on it before the call gets here")]
     outside: Option<String>,
+    /// When true, starts the command in the background and returns a job id for `jobs` instead of blocking until exit.
+    #[serde(default)]
+    background: bool,
+    /// When `background` is true, how many milliseconds (0..=30000, default 1000) to wait for early output or quick exit.
+    wait_ms: Option<u64>,
+    /// When `background` is true, keep the command running after the session closes instead of stopping it on exit.
+    #[serde(default)]
+    persistent: bool,
 }
 
 /// Runs one command in the project, in a terminal, ending it and whatever it started.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ShellTool;
+
+impl ShellTool {
+    /// Runs a command with a shared [`JobStore`] so `background: true` jobs can be inspected via `jobs`.
+    pub async fn run_with_jobs(&self, input: Value, ctx: &Context, jobs: &JobStore) -> ToolResult {
+        text_result(shell(input, ctx, jobs).await)
+    }
+}
 
 impl Tool for ShellTool {
     fn name(&self) -> &'static str {
@@ -50,25 +66,30 @@ impl Tool for ShellTool {
     }
 
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
-        text_result(shell(input, ctx).await)
+        text_result(shell(input, ctx, &JobStore::default()).await)
     }
 }
 
-async fn shell(input: Value, ctx: &Context) -> Result<String, String> {
-    shell_with_proxy(input, ctx, Proxy::start).await
+async fn shell(input: Value, ctx: &Context, jobs: &JobStore) -> Result<String, String> {
+    shell_with_proxy(input, ctx, jobs, Proxy::start).await
 }
 
 async fn shell_with_proxy<F: Future<Output = io::Result<Proxy>> + Send>(
     input: Value,
     ctx: &Context,
+    jobs: &JobStore,
     start_proxy: impl FnOnce(AskSite) -> F,
 ) -> Result<String, String> {
     let ShellInput {
         command,
         timeout_seconds,
         outside: _,
-    } = serde_json::from_value(input)
-        .map_err(|error| format!("shell takes {{ command, timeout_seconds?, outside? }}: {error}"))?;
+        background,
+        wait_ms,
+        persistent,
+    } = serde_json::from_value(input).map_err(|error| {
+        format!("shell takes {{ command, timeout_seconds?, outside?, background?, wait_ms?, persistent? }}: {error}")
+    })?;
     if command.trim().is_empty() {
         return Err("shell needs a command to run".to_owned());
     }
@@ -77,6 +98,10 @@ async fn shell_with_proxy<F: Future<Output = io::Result<Proxy>> + Send>(
         return Err(format!(
             "timeout_seconds must be from 1 to {MAX_TIMEOUT_SECONDS}, not {seconds}"
         ));
+    }
+    let wait = wait_ms.unwrap_or(DEFAULT_WAIT_MS);
+    if wait > MAX_WAIT_MS {
+        return Err(format!("wait_ms must be from 0 to {MAX_WAIT_MS}, not {wait}"));
     }
     project::check_cancelled(ctx)?;
     // The pty library runs in the home directory when the one it is given is missing.
@@ -101,6 +126,11 @@ async fn shell_with_proxy<F: Future<Output = io::Result<Proxy>> + Send>(
         fence: fence.as_ref(),
         sites: ctx.sites.as_ref(),
     };
+    if background {
+        return jobs
+            .start(job, proxy, Duration::from_millis(wait), persistent, &ctx.cancel)
+            .await;
+    }
     let text = run(job, Duration::from_secs(seconds), &ctx.cancel).await?;
     let refused = proxy.as_ref().map(Proxy::refused).unwrap_or_default();
     if !refused.is_empty() {
@@ -181,7 +211,8 @@ mod tests {
             sites: Some(Sites::new(Arc::new(|_| Box::pin(async { true })))),
         };
         let command = format!("touch '{}'", marker.display());
-        let result = shell_with_proxy(json!({ "command": command }), &ctx, |_| async {
+        let jobs = JobStore::default();
+        let result = shell_with_proxy(json!({ "command": command }), &ctx, &jobs, |_| async {
             Err(io::Error::other("no port available"))
         })
         .await;

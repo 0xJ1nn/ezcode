@@ -20,7 +20,7 @@ use crate::site_desk::SiteDesk;
 use crate::turn::{ToolExecutor, refused};
 
 /// What became of a call before it ran.
-enum Verdict {
+pub(crate) enum Verdict {
     /// It runs, in the sandbox or outside it.
     Run {
         /// Whether it is inside.
@@ -132,7 +132,7 @@ impl Session {
 
     /// Goes through the rules, and through whoever the mode leaves the rest to. With `ask`, a hook wants the user
     /// asked, whatever the mode says.
-    async fn decide<G: ApprovalGate>(
+    pub(crate) async fn decide<G: ApprovalGate>(
         &mut self,
         call: &ToolCall,
         ask: Option<String>,

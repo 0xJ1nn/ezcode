@@ -29,6 +29,7 @@ version and date, and its text becomes the GitHub release notes.
 - After an update, the next background server starts even when the one before it has only just ended. (#467)
 - A command that `ez` runs sees `AI_AGENT=ezcode`, so that a program can tell who runs it. (#502)
 - `ez -i "<message>"` opens the app and sends the message, so that a launcher, an editor or a script can start a task in it. (#501)
+- `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. (#504)
 
 ## 0.1.0
 

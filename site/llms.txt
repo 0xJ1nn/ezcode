@@ -49,6 +49,7 @@ Then run `ez` in a project directory.
 - [Commands](https://ezcodeoss.dev/docs/commands): slash commands and CLI flags
 - [Keys](https://ezcodeoss.dev/docs/keys): keyboard shortcuts
 - [Configuration](https://ezcodeoss.dev/docs/config): `config.jsonc` keys and defaults
+- [Editors](https://ezcodeoss.dev/docs/editors): `ez acp`, for Zed, JetBrains IDEs and others
 - [Scripting](https://ezcodeoss.dev/docs/scripting): `ez -p` and `ez --json`
 - [Privacy](https://ezcodeoss.dev/docs/privacy): every address contacted and local storage paths
 - [Troubleshooting](https://ezcodeoss.dev/docs/troubleshooting): keys, providers, colours and sessions

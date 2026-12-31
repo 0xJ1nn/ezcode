@@ -3,8 +3,8 @@
 use super::{AuthAction, CliAction, help_text};
 use crate::mcp_sign_in::Browser;
 use crate::output::{
-    HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_SKILLS,
-    HELP_UPDATE, HELP_USAGE,
+    HELP_ACP, HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP,
+    HELP_SKILLS, HELP_UPDATE, HELP_USAGE,
 };
 
 /// Returns the subcommand label and help text for `action`.
@@ -24,6 +24,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Auth(_) => ("login", HELP_AUTH),
         CliAction::Schema => ("schema", HELP_SCHEMA),
         CliAction::Usage => ("usage", HELP_USAGE),
+        CliAction::Acp | CliAction::SetupForEditor => ("acp", HELP_ACP),
         CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
             ("", help_text())
         }
@@ -43,10 +44,11 @@ Providers:
   google    Save a Google OAuth bearer token (for example from gcloud) in your keychain
 ";
 
-/// Parses standalone subcommands (`browser`, `login`, `logout`) before general flag parsing.
+/// Parses standalone subcommands (`acp`, `browser`, `login`, `logout`) before general flag parsing.
 pub(super) fn parse_standalone(raw: &[String]) -> Option<Result<CliAction, String>> {
     let (first, rest) = raw.split_first()?;
     match first.as_str() {
+        "acp" => Some(super::acp::parse_acp(rest)),
         "browser" => Some(super::browser::parse_browser(rest)),
         "login" => Some(parse_login(rest)),
         "logout" => Some(parse_logout(rest)),
