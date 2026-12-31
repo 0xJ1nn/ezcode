@@ -6,6 +6,7 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- The home page shows the monthly sponsorship goal, and the bar moves while the page is open. (#527)
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
 - After an update, the next background server starts even when the one before it has only just ended. (#467)
 
