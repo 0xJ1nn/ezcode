@@ -4,7 +4,7 @@
 
 use std::fmt::Debug;
 
-use ez_protocol::{Hello, News, SessionAction, UiAction, UiUpdate, WIRE, Wants, Welcome, line};
+use ez_protocol::{Hello, KeyCheck, News, SessionAction, UiAction, UiUpdate, WIRE, Wants, Welcome, line};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 19);
+    assert_eq!(WIRE, 24);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
@@ -72,7 +72,7 @@ fn what_a_window_asks() -> Checked {
     Ok(())
 }
 
-const SESSION: [&str; 22] = [
+const SESSION: [&str; 26] = [
     r#"{"Prompt":"hi"}"#,
     r#"{"Steer":"hi"}"#,
     r#"{"SteerNow":"hi"}"#,
@@ -95,6 +95,10 @@ const SESSION: [&str; 22] = [
     r#"{"BuildPlan":"c-1"}"#,
     r#"{"PutPlanAway":"c-1"}"#,
     r#"{"ShowPlan":"c-1"}"#,
+    r#""TryNow""#,
+    r#""ListCommits""#,
+    r#"{"EditPlan":["c-1",{"say":"why","steps":[{"text":"go"}],"check":"go test"}]}"#,
+    r#""ReadSpend""#,
 ];
 
 /// Its place in [`SESSION`]. A new action does not compile until it has one.
@@ -122,6 +126,10 @@ fn session_place(action: &SessionAction) -> usize {
         SessionAction::BuildPlan(_) => 19,
         SessionAction::PutPlanAway(_) => 20,
         SessionAction::ShowPlan(_) => 21,
+        SessionAction::TryNow => 22,
+        SessionAction::ListCommits => 23,
+        SessionAction::EditPlan(..) => 24,
+        SessionAction::ReadSpend => 25,
     }
 }
 
@@ -133,7 +141,7 @@ fn what_a_window_asks_of_a_session() -> Checked {
     Ok(())
 }
 
-const UPDATES: [&str; 22] = [
+const UPDATES: [&str; 28] = [
     r#"{"Event":{"type":"files.changed","session_id":"s-1","files":[]}}"#,
     r#"{"Ask":["s-1",{"number":1,"question":{"verb":"run","target":"ls","detail":[],"untrusted":false},"open":false}]}"#,
     r#"{"Answered":"s-1"}"#,
@@ -156,6 +164,12 @@ const UPDATES: [&str; 22] = [
     r#"{"Toast":{"text":"saved","sub":null,"error":false}}"#,
     r#"{"Doing":[{"id":"s-1","asks":false,"at_work":true}]}"#,
     r#"{"Usable":["acme"]}"#,
+    r#"{"KeyChecked":[1,"Works"]}"#,
+    r#"{"KeyChecked":[1,{"Refused":401}]}"#,
+    r#"{"KeySaved":{"provider":"acme","failed":null}}"#,
+    r#"{"NoModelList":"no connection"}"#,
+    r#"{"Commits":["s-1",{"per_day":[0,2],"last":[{"subject":"go","when":"14:13"}]}]}"#,
+    r#"{"Spend":["s-1",{"session":{"micro_usd":420000,"partly":false},"days":[{"micro_usd":0,"partly":true}]}]}"#,
 ];
 
 /// Its place in [`UPDATES`]. A new update does not compile until it has one.
@@ -183,8 +197,14 @@ fn update_place(update: &UiUpdate) -> usize {
         UiUpdate::Toast { .. } => 19,
         UiUpdate::Doing(_) => 20,
         UiUpdate::Usable(_) => 21,
+        UiUpdate::KeyChecked(_, KeyCheck::Works) => 22,
+        UiUpdate::KeyChecked(..) => 23,
+        UiUpdate::KeySaved { .. } => 24,
+        UiUpdate::NoModelList(_) => 25,
+        UiUpdate::Commits(..) => 26,
+        UiUpdate::Spend(..) => 27,
         // The whole config, which has its own tests.
-        UiUpdate::Settings(_) => 22,
+        UiUpdate::Settings(_) => 28,
     }
 }
 

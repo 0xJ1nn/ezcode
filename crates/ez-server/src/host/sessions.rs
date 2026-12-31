@@ -3,14 +3,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ez_core::clock::new_session_id;
 use ez_core::{EventBus, LogError, Session};
+use ez_protocol::new_session_id;
 use ez_protocol::{ErrorCause, Event, SessionAction, UiAction, UiUpdate};
 use tokio::sync::mpsc;
 
 use crate::host::live::Live;
 use crate::host::opening::load;
-use crate::host::runner::Runner;
+use crate::host::runner::{Runner, is_work};
 use crate::host::settings::{config_for, new_address};
 use crate::host::shelf::Kept;
 use crate::host::{Host, SessionStatus, SharedConfigured, Told, Window, WindowId};
@@ -26,6 +26,9 @@ pub(super) struct Slot {
     /// Until the host has read that it rests. A turn that ends as its window closes was at work when
     /// the window closed, whichever thread is faster.
     pub(super) at_work: bool,
+    /// Whether a turn or a command runs, or is about to. This is what windows are told: a session that only looks
+    /// something up is held as well, but does not work.
+    pub(super) works: bool,
     /// Whether the last word was to stop everything. Such a session does not open by itself again.
     stopped: bool,
 }
@@ -33,6 +36,7 @@ pub(super) struct Slot {
 impl Slot {
     pub(super) fn tell(&mut self, window: WindowId, action: SessionAction) {
         self.at_work = true;
+        self.works |= is_work(&action) || matches!(action, SessionAction::Queue(_));
         self.stopped = matches!(action, SessionAction::StopAll);
         self.live.tell(&self.runner, window, action);
     }
@@ -93,12 +97,15 @@ impl Host {
                 self.report(window, result, "session deleted", "cannot delete session");
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
-            // Done in the window's own process, which has the terminal and the keychain at hand.
-            UiAction::Copy(_)
-            | UiAction::PasteImage
-            | UiAction::SaveKey { .. }
-            | UiAction::CheckKey { .. }
-            | UiAction::OpenPage(_) => {}
+            UiAction::SaveKey { provider, key } => self.save_key(window, provider, key),
+            UiAction::CheckKey {
+                number,
+                provider,
+                address,
+                key,
+            } => self.check_key(window, number, provider, address, key),
+            // Done in the window's own process, which has the clipboard and the screen at hand.
+            UiAction::Copy(_) | UiAction::PasteImage | UiAction::OpenPage(_) => {}
         }
     }
 
@@ -181,6 +188,7 @@ impl Host {
         } = beginning;
         let cfg = config_for(start, folder);
         let mode = cfg.permissions.mode;
+        let works = !queue.is_empty();
         let live = Arc::new(Live::new(id.to_owned(), self.own.clone(), events.len(), mode, queue));
         let bus = EventBus::default();
         let windows = Arc::clone(&live);
@@ -226,6 +234,7 @@ impl Host {
             runner: sender,
             cwd: folder.to_path_buf(),
             at_work: true,
+            works,
             stopped: false,
         };
         self.sessions.insert(id.to_owned(), slot);
@@ -288,6 +297,7 @@ impl Host {
         if let Some(slot) = self.sessions.get_mut(id) {
             // It may have been told something since.
             slot.at_work = slot.live.is_at_work();
+            slot.works &= slot.at_work;
         }
         let over = |slot: &Slot| !slot.live.is_shown() && !slot.at_work;
         if self.sessions.get(id).is_some_and(over)
@@ -332,7 +342,7 @@ impl Host {
             title: titled(id).unwrap_or_else(|| "new session".to_owned()),
             cwd: slot.cwd.clone(),
             asks: slot.live.has_question(),
-            at_work: slot.at_work,
+            at_work: slot.works,
         });
         status.collect()
     }

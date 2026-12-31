@@ -47,6 +47,12 @@ The files are in `target/release-files`. The script stops if the checkout has un
 
 To try the script without a certificate or a changelog section, run `scripts/release.sh --test`. Do not publish these files.
 
+## The desktop app
+
+`scripts/desktop.sh` makes `ezCODE.app` for the kind of Mac it runs on, in `target/desktop-files/ezcode-desktop-macos-aarch64.zip` or `ezcode-desktop-macos-x86_64.zip`. The app holds the `ez` that runs its sessions, and needs macOS 13 or later. Like the release, it is signed, checked by Apple and built from a clean checkout; `scripts/desktop.sh --test` makes one for testing without that.
+
+There is no app for Linux or Windows yet.
+
 ## Publish
 
 Upload the files with the release notes as a draft, check the draft on GitHub, then publish it there:

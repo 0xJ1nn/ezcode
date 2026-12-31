@@ -61,6 +61,7 @@ const TABLE: &[(&str, u8, &[&str])] = &[
             "ez-tools",
         ],
     ),
+    ("ezcode", 4, &["ez-client", "ez-protocol"]),
     ("ez-browser", 4, &[]),
     ("ez-desktop", 4, &[]),
     ("ez-phone", 4, &[]),

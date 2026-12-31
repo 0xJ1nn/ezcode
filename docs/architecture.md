@@ -36,6 +36,7 @@ A crate depends only on crates in lower layers, or on crates in its own layer th
 | `ez-memory` | 3 | The optional Markdown vault, taste learning, recall with citations, memory providers | v0.4 |
 | `ez-skills` | 3 | `SKILL.md` and command discovery and loading, installing skills from git repositories | built |
 | `ez-index` | 3 | A tree-sitter map of the repo, so the crew reads less to find more | v0.4 |
+| `ezcode` | 4 | The desktop app: a native window onto the running sessions, drawn with Rune | started, v0.3 |
 | `ez-client` | 4 | A window's connection to the running sessions: finds or starts the background server and connects again when it ends. Reads replies and tool calls for every window | built |
 | `ez-server` | 4 | The background server that runs the sessions; later also a local HTTP and WebSocket API, for the phone and editors | built, the API in v0.3 |
 | `ez-browser`, `ez-desktop`, `ez-phone` | 4 | Browser, desktop and phone use, as bundled MCP servers any tool can run | `ez-browser` built, the others v0.5 |

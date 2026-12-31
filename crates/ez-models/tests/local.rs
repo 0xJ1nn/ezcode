@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 
-use ez_models::{Catalog, installed_models};
+use ez_models::{Catalog, installed_models, ollama_runs};
 use ez_protocol::{ModelEntry, ModelId};
 
 type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -281,5 +281,15 @@ fn configured_models_survive_a_list_refresh_and_the_local_cache() -> Fallible {
     assert!(loaded.list.get(&qwen.model_id()).is_some());
     assert!(loaded.local_models().any(|entry| entry.id == "lab-model"));
     let _ = std::fs::remove_dir_all(folder);
+    Ok(())
+}
+
+#[tokio::test]
+async fn ollama_runs_also_without_a_model() -> Fallible {
+    let empty = serve(|path, _| (path == "/api/tags").then_some(r#"{"models":[]}"#))?;
+    assert!(installed_models(&[("ollama", &empty, None)]).await.is_empty());
+    assert!(ollama_runs(Some(&empty)).await);
+    let other = serve(|_, _| None)?;
+    assert!(!ollama_runs(Some(&other)).await);
     Ok(())
 }

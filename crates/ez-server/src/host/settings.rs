@@ -13,6 +13,7 @@ impl Host {
         let Some(from) = self.windows.get_mut(&window) else {
             return;
         };
+        let addresses: Vec<(String, String)> = settings.iter().filter_map(new_address).collect();
         let mut next = from.start.saved.clone();
         for setting in settings {
             // These are about how to work from now on, so the window's open sessions follow.
@@ -35,6 +36,9 @@ impl Host {
         };
         match ez_core::save_config(&from.start.saved, &next, &path) {
             Ok(()) => {
+                for (provider, base_url) in addresses {
+                    from.start.cfg.apply(Setting::ProviderBaseUrl { provider, base_url });
+                }
                 from.start.saved = next;
                 if from.start.reads_files {
                     let _ = from.updates.send(UiUpdate::Settings(Box::new(from.start.cfg.clone())));

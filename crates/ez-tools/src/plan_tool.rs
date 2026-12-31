@@ -29,8 +29,7 @@ impl Tool for PlanTool {
 fn taken(input: Value) -> Result<String, String> {
     let plan: Plan = serde_json::from_value(input)
         .map_err(|error| format!("plan takes {{ say, steps: [{{ text, file }}], check }}: {error}"))?;
-    let texts = plan.steps.iter().map(|step| &step.text);
-    if plan.steps.is_empty() || texts.chain([&plan.say, &plan.check]).any(|text| text.trim().is_empty()) {
+    if !plan.is_whole() {
         return Err("a plan needs say, check and at least one step, each with a text".to_owned());
     }
     Ok("the user has the plan, and decides what becomes of it".to_owned())

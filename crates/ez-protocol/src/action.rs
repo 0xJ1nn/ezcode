@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::effort::Effort;
 use crate::event::ModelId;
+use crate::plan_mode::Plan;
 use crate::question::ApprovalReply;
 use crate::settings::{PermissionMode, Setting};
 
@@ -73,10 +74,16 @@ pub enum SessionAction {
     Run(String),
     /// List the project's files.
     ListFiles,
+    /// Look back at the commits of the project's branch.
+    ListCommits,
+    /// Work out what the session and the last days cost.
+    ReadSpend,
     /// Answer the question with this number.
     Approve(u64, ApprovalReply),
     /// Try the failed turn again, without sending anything new.
     Retry,
+    /// Ask the provider again at once, while the session waits to do so by itself.
+    TryNow,
     /// Stop the running turn.
     Cancel,
     /// Stop the running turn and forget everything that waits for its end.
@@ -99,6 +106,8 @@ pub enum SessionAction {
     Compact,
     /// Have the model do the plan with this id, in the mode the session is in.
     BuildPlan(String),
+    /// Change what the open plan with this id says.
+    EditPlan(String, Plan),
     /// Put the open plan with this id away. Nothing of it is done.
     PutPlanAway(String),
     /// Open the plan with this id again.

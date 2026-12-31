@@ -5,7 +5,7 @@ mod inline;
 mod todo_steps;
 mod tool_text;
 
-pub use blocks::{MdBlock, parse};
+pub use blocks::{MdBlock, parse, settled};
 pub use inline::{Run, runs};
 pub use todo_steps::{TodoItem, TodoStatus, read_todo};
 pub use tool_text::{output, subject};

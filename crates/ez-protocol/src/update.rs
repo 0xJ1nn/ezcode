@@ -2,14 +2,17 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::commits::Commits;
 use crate::config::Config;
 use crate::event::Event;
 use crate::file_diff::FileDiff;
+use crate::key_check::KeyCheck;
 use crate::model_list::ModelList;
 use crate::question::PendingApproval;
 use crate::rewind::RewindPoint;
 use crate::saved_session::SavedSession;
 use crate::settings::PermissionMode;
+use crate::spend::Spend;
 use crate::start::Doing;
 
 /// Where a session stands, beyond what its events say.
@@ -50,6 +53,10 @@ pub enum UiUpdate {
     Changes(String, Vec<FileDiff>),
     /// The files of the project the session with this id works in.
     ProjectFiles(String, Vec<String>),
+    /// The commits of the branch the session with this id works on.
+    Commits(String, Commits),
+    /// What a session and the last days cost.
+    Spend(String, Spend),
     /// The skills the user can name, as `/name` and what each is for: those of the session with this id, or
     /// those of the folder new sessions start in.
     Skills(Option<String>, Vec<(String, String)>),
@@ -87,9 +94,20 @@ pub enum UiUpdate {
     Settings(Box<Config>),
     /// The models and providers there are.
     Models(ModelList),
+    /// The list of models could not be loaded, for this reason, and there is no older one.
+    NoModelList(String),
     /// The providers that can be used, for a window that does not look for keys itself: those with a key, those
     /// with a server that answers, and the one in the settings.
     Usable(Vec<String>),
+    /// What the provider said about a key, with the number of the check.
+    KeyChecked(u64, KeyCheck),
+    /// A key was put into the keychain, or could not be.
+    KeySaved {
+        /// The provider the key is for.
+        provider: String,
+        /// Why it is not there, when it is not.
+        failed: Option<String>,
+    },
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.

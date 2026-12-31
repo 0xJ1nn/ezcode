@@ -5,7 +5,8 @@
 
 pub mod action;
 pub mod api_format;
-pub mod config;
+pub mod commits;
+mod config;
 pub mod effort;
 pub mod environment;
 mod error_cause;
@@ -26,7 +27,9 @@ pub mod question;
 pub mod repository;
 pub mod rewind;
 pub mod saved_session;
+pub mod session_id;
 pub mod settings;
+pub mod spend;
 pub mod start;
 pub mod styles;
 pub mod update;
@@ -35,6 +38,7 @@ pub mod wire;
 
 pub use action::{SessionAction, UiAction, own_command};
 pub use api_format::ApiFormat;
+pub use commits::{Commit, Commits};
 pub use config::{Config, PermissionRules};
 pub use effort::{Effort, Thinking, Thinks};
 pub use environment::{Environment, is_secret_name};
@@ -54,7 +58,9 @@ pub use provider_config::{ProviderConfig, ProviderModelConfig};
 pub use question::{ApprovalReply, PendingApproval, Question};
 pub use rewind::{FileEffect, RewindPoint};
 pub use saved_session::SavedSession;
+pub use session_id::new_session_id;
 pub use settings::{Look, Motion, PermissionMode, Setting, WhileWorking};
+pub use spend::{Cost, Spend};
 pub use start::{Doing, SessionStatus, Start};
 pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
 pub use update::{Standing, UiUpdate};
