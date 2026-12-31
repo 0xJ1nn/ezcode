@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 26);
+    assert_eq!(WIRE, 27);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
@@ -27,7 +27,7 @@ fn the_greeting() -> Checked {
     Ok(())
 }
 
-const ACTIONS: [&str; 16] = [
+const ACTIONS: [&str; 17] = [
     r#"{"Session":["s-1","Cancel"]}"#,
     r#"{"Open":"s-1"}"#,
     r#"{"Close":"s-1"}"#,
@@ -44,6 +44,7 @@ const ACTIONS: [&str; 16] = [
     r#"{"Begin":["s-1","/work"]}"#,
     r#"{"Mcp":["/work",{"Look":"issues"}]}"#,
     r#"{"Hooks":["/work",{"Allow":{"Stop":[{"hooks":[{"type":"command","command":"make"}]}]}}]}"#,
+    r#"{"Skills":["/work",{"Read":{"of":"Repository","name":"tidy","file":null}}]}"#,
 ];
 
 /// Its place in [`ACTIONS`]. A new action does not compile until it has one.
@@ -65,6 +66,7 @@ fn action_place(action: &UiAction) -> usize {
         UiAction::Begin(..) => 13,
         UiAction::Mcp(..) => 14,
         UiAction::Hooks(..) => 15,
+        UiAction::Skills(..) => 16,
     }
 }
 
@@ -145,7 +147,7 @@ fn what_a_window_asks_of_a_session() -> Checked {
     Ok(())
 }
 
-const UPDATES: [&str; 30] = [
+const UPDATES: [&str; 31] = [
     r#"{"Event":{"type":"files.changed","session_id":"s-1","files":[]}}"#,
     r#"{"Ask":["s-1",{"number":1,"question":{"verb":"run","target":"ls","detail":[],"untrusted":false},"open":false}]}"#,
     r#"{"Answered":"s-1"}"#,
@@ -176,6 +178,7 @@ const UPDATES: [&str; 30] = [
     r#"{"Spend":["s-1",{"session":{"micro_usd":420000,"partly":false},"days":[{"micro_usd":0,"partly":true}]}]}"#,
     r#"{"Mcp":["/work",{"List":{"servers":[{"name":"issues","source":"user","reached":"npx issues","given":["KEY"],"status":{"Ready":{"tools":2}}}],"problems":[]}}]}"#,
     r#"{"Hooks":["/work",{"own":{},"project":{"hooks":{},"answer":"ToOthers"},"problem":null}]}"#,
+    r#"{"SkillsOf":["/work",{"List":[{"name":"tidy","description":"Tidies up","path":"/skills/tidy","origin":{"address":"acme/skills","commit":"4f1c9e2","is_changed":false}}]}]}"#,
 ];
 
 /// Its place in [`UPDATES`]. A new update does not compile until it has one.
@@ -211,6 +214,7 @@ fn update_place(update: &UiUpdate) -> usize {
         UiUpdate::Spend(..) => 27,
         UiUpdate::Mcp(..) => 28,
         UiUpdate::Hooks(..) => 29,
+        UiUpdate::SkillsOf(..) => 30,
         // The whole config, which has its own tests.
         UiUpdate::Settings(_) => 28,
     }

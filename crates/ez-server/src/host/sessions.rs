@@ -105,6 +105,7 @@ impl Host {
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
             UiAction::Mcp(folder, ask) => self.mcp(window, folder, ask),
             UiAction::Hooks(folder, ask) => self.hooks(window, folder, ask),
+            UiAction::Skills(folder, ask) => self.skills(window, folder, ask),
             UiAction::SaveKey { provider, key } => self.save_key(window, provider, key),
             UiAction::CheckKey {
                 number,
