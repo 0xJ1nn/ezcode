@@ -14,6 +14,7 @@ mod host;
 #[cfg_attr(unix, path = "listen_unix.rs")]
 #[cfg_attr(windows, path = "listen_windows.rs")]
 mod listen;
+mod lock;
 mod mcp;
 mod model_routes;
 mod model_servers;

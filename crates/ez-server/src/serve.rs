@@ -14,6 +14,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use crate::error::ServeError;
 use crate::host::{End, Host, Msg, WindowId};
 use crate::listen::{self, Caller, Incoming, Listener, Outgoing};
+use crate::lock::Lock;
 use crate::own_host::shelf_path;
 use ez_client::{Place, Program};
 
@@ -26,10 +27,9 @@ const LAST_WORDS: Duration = Duration::from_secs(2);
 /// Serves until no window is open and nothing is at work. Returns at once when another server runs.
 pub fn run(place: &Place) -> Result<(), ServeError> {
     listen::leave_terminal();
-    let lock = File::create(place.lock()).map_err(ServeError::at("cannot open the lock"))?;
-    if lock.try_lock().is_err() {
+    let Some(lock) = Lock::take(&place.lock()).map_err(ServeError::at("cannot open the lock"))? else {
         return Ok(());
-    }
+    };
     if let Ok(log) = File::options().write(true).open(place.log()) {
         let _ = log.set_len(0);
     }

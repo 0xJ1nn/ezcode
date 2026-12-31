@@ -4,7 +4,7 @@ pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Fast, lightweight AI coding CLI with a full terminal app'
 arch=('x86_64' 'aarch64')
-url='https://get-ezcode.pages.dev'
+url='https://ezcodeoss.dev'
 license=('MIT')
 optdepends=(
   'git: commits and rewind'

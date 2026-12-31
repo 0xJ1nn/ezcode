@@ -5,7 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Modes and approvals · ezCODE docs</title>
 <meta name="description" content="What ezCODE may do without asking: Plan, Ask, Build, Auto and Bypass modes, approvals, allow and deny rules.">
-<link rel="canonical" href="https://get-ezcode.pages.dev/docs/modes">
+<link rel="canonical" href="https://ezcodeoss.dev/docs/modes">
+<meta property="og:title" content="Modes and approvals · ezCODE docs">
+<meta property="og:description" content="What ezCODE may do without asking: Plan, Ask, Build, Auto and Bypass modes, approvals, allow and deny rules.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ezCODE">
+<meta property="og:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta property="og:url" content="https://ezcodeoss.dev/docs/modes">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Modes and approvals · ezCODE docs">
+<meta name="twitter:description" content="What ezCODE may do without asking: Plan, Ask, Build, Auto and Bypass modes, approvals, allow and deny rules.">
+<meta name="twitter:image" content="https://ezcodeoss.dev/assets/og.jpg">
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/fonts/fonts.css">
@@ -50,7 +60,7 @@
 <h2 id="sandbox">The sandbox</h2>
 <p>On macOS, and on Linux with <a href="#sandbox-linux">bubblewrap</a>, Build and Auto run commands in a sandbox. There, a command can change only the project, temporary folders and a cache that ez keeps for it. It cannot open your keychain, folders with keys such as <code>~/.ssh</code> and <code>~/.aws</code>, or files such as <code>.env</code>. It reaches the internet only through ez, which checks each new site.</p>
 <ul>
-<li>A command receives the environment variables of your terminal, including any provider keys you set there. Keys that you add in ez stay in the keychain.</li>
+<li>A command receives the environment variables of your terminal, except those whose name says they hold a key, token, password or other secret, such as <code>GH_TOKEN</code>. Keys that you add in ez stay in the keychain.</li>
 <li>Where there is no sandbox, Build asks before each command. In Auto, the model checks each command, which then runs with your own rights.</li>
 <li>Files that other programs run later, such as <code>.git</code> hooks, stay closed to commands even inside the project.</li>
 <li>Turn it off with <code>permissions.sandbox</code> or in <code>/settings</code>. Build then asks before each command.</li>
