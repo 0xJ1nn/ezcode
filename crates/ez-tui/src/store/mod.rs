@@ -201,6 +201,8 @@ pub struct AppState {
     pub effort: Effort,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
+    /// Whether it was opened for setup alone, so that it ends with it.
+    pub is_for_setup: bool,
     /// Chosen style for each terminal element.
     pub styles: StyleChoices,
     /// The API key that is being typed, shown masked.
@@ -273,6 +275,7 @@ impl AppState {
             sandbox: true,
             effort: Effort::Medium,
             onboarded: false,
+            is_for_setup: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
             keys_checked: 0,

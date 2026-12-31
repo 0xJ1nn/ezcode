@@ -46,6 +46,9 @@ fn parses_flags_and_subcommands_in_any_order() {
     assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
     assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
     assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
+    assert_eq!(action(&["acp"]), Ok(CliAction::Acp));
+    assert_eq!(action(&["acp", "--setup"]), Ok(CliAction::SetupForEditor));
+    assert!(action(&["acp", "--json"]).is_err());
     assert_eq!(action(&["mcp"]), Ok(CliAction::Mcp(McpAction::List)));
     assert_eq!(
         action(&["mcp", "allow", "update", "-y"]),

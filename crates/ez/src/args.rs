@@ -49,6 +49,10 @@ pub enum CliAction {
     KeepBrowser(std::path::PathBuf, std::path::PathBuf),
     /// See to the skills of the user.
     Skills(SkillsAction),
+    /// Serve an editor through the Agent Client Protocol.
+    Acp,
+    /// Open setup for an editor, and end with it.
+    SetupForEditor,
 }
 
 /// What to do about skills.
@@ -149,6 +153,7 @@ pub struct CliArgs {
     pub usage_days: Option<u32>,
 }
 
+mod acp;
 mod browser;
 mod options;
 mod parse;

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Editors · ezCODE docs</title>
+<meta name="description" content="Work with ez in Zed, a JetBrains IDE or another editor that speaks the Agent Client Protocol.">
+<link rel="canonical" href="https://ezcodeoss.dev/docs/editors">
+<meta property="og:title" content="Editors · ezCODE docs">
+<meta property="og:description" content="Work with ez in Zed, a JetBrains IDE or another editor that speaks the Agent Client Protocol.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ezCODE">
+<meta property="og:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta property="og:url" content="https://ezcodeoss.dev/docs/editors">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Editors · ezCODE docs">
+<meta name="twitter:description" content="Work with ez in Zed, a JetBrains IDE or another editor that speaks the Agent Client Protocol.">
+<meta name="twitter:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a class="keep" href="/docs/" aria-current="true">Docs</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Docs"><a href="/docs/">All docs</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>Editors</h1>
+<p>Work with ez inside your editor. The session goes on when you close it.</p>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
+<article>
+<p>Editors that speak the <a href="https://agentclientprotocol.com">Agent Client Protocol</a> can run ez in their own panel. Choose a model with <code>ez setup</code> first, then add ez to the settings of the editor. It starts <code>ez acp</code> by itself.</p>
+
+<h2 id="zed">Zed</h2>
+<p>Open the settings file of Zed and add ez:</p>
+<pre><code>{
+  "agent_servers": {
+    "ezCODE": {
+      "type": "custom",
+      "command": "ez",
+      "args": ["acp"]
+    }
+  }
+}</code></pre>
+<p>Then start a new thread with ezCODE in the Agent Panel.</p>
+
+<h2 id="jetbrains">JetBrains IDEs</h2>
+<p>In the menu of the AI Chat window, choose <b>Add Custom Agent</b>. It opens <code>~/.jetbrains/acp.json</code>. Give the full path of ez, which <code>which ez</code> prints:</p>
+<pre><code>{
+  "agent_servers": {
+    "ezCODE": {
+      "command": "/full/path/to/ez",
+      "args": ["acp"]
+    }
+  }
+}</code></pre>
+
+<h2 id="others">Other editors</h2>
+<p>Any program that speaks the protocol can run ez. The command is <code>ez</code> and its argument <code>acp</code>.</p>
+
+<h2 id="works">How it works there</h2>
+<ul>
+<li>Replies, tool calls, edits and the list of steps show in the editor while they come. You can have several sessions at once.</li>
+<li>Choose the <a href="/docs/modes">mode</a> and the model in the editor. What the mode asks about, the editor asks you.</li>
+<li>In Plan, ez writes a plan and then asks whether to build it.</li>
+<li>Your <a href="/docs/tools">skills</a> are the slash commands of the editor.</li>
+<li>MCP servers that the editor gives a session run beside your own. ez speaks to them by standard input and by HTTP.</li>
+<li>A turn goes on when you close the editor. Open the session again there, or in the terminal with <code>ez -c</code>.</li>
+<li>A session can be open in the editor and in the terminal at the same time. An answer in one takes the question away in the other.</li>
+</ul>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/docs.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "965454aa48654539b16e8aee5f4bd918"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

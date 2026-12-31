@@ -139,6 +139,7 @@ impl AppState {
             self.onboarded = true;
             self.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
         }
+        self.should_quit |= self.is_for_setup;
         let target = self.setup_return.take().unwrap_or(Screen::Home);
         self.query.clear();
         self.selected = 0;
