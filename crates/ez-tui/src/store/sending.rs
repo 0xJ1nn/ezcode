@@ -59,6 +59,15 @@ impl AppState {
         }
     }
 
+    /// Sends the message the app was opened with. While ez is being set up it waits in the prompt.
+    pub fn send_first(&mut self, text: &str) {
+        if self.screen == Screen::Onboarding {
+            self.insert_paste(text);
+        } else {
+            self.send(text.to_owned(), Send::Queue);
+        }
+    }
+
     /// Sends a queued message without waiting for the turn to end.
     pub fn push_queued(&mut self, index: usize, how: Send) {
         if let Some(text) = self.unqueue(index) {

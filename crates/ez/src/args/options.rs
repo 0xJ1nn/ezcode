@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use ez_core::valid_variable;
 use ez_protocol::Effort;
 
-use super::parse::{command_text, model_value, once, set_flag, take_value};
+use super::parse::{command_text, set_flag, take_value};
 use super::prompt::PromptInput;
-use super::values::{parse_look, parse_mode, parse_motion};
+use super::values::{model_value, once, parse_look, parse_mode, parse_motion};
 use super::{CliAction, CliArgs, McpAction};
 use crate::mcp_sign_in::Browser;
 
@@ -122,6 +122,7 @@ pub(super) fn long(
             once(args.motion.is_some(), token)?;
             args.motion = Some(parse_motion(&value(i, "full, calm, or off")?)?);
         }
+        "interactive" => first_message(args, token, value(i, "a message")?)?,
         "resume" => {
             once(args.resume.is_some(), token)?;
             args.resume = Some(value(i, "a session id")?);
@@ -181,5 +182,15 @@ fn set_prompt_text(args: &CliArgs, prompt: &mut PromptInput, token: &str, text: 
     } else {
         prompt.text = Some(text);
     }
+    Ok(())
+}
+
+/// Takes the message the app opens with.
+pub(super) fn first_message(args: &mut CliArgs, token: &str, text: String) -> Result<(), String> {
+    once(args.message.is_some(), token)?;
+    if text.trim().is_empty() {
+        return Err(format!("`{token}` needs a message"));
+    }
+    args.message = Some(text);
     Ok(())
 }
