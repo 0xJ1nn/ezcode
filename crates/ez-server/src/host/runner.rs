@@ -93,7 +93,10 @@ impl Runner {
                     self.live.rest(&actions, std::mem::take(&mut worked));
                     match actions.recv().await {
                         Some(told) => told,
-                        None => return,
+                        None => {
+                            self.tools.stop_ephemeral_jobs();
+                            return;
+                        }
                     }
                 }
             };

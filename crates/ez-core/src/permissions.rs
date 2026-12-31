@@ -19,10 +19,11 @@ use crate::plan_mode::{CHANGES_NOTHING, NOT_PLANNING, PLAN};
 use crate::question::question;
 
 /// The tools that are part of ez. Anything else comes from outside, and the rules treat it with more care.
-const BUILT_IN: [&str; 12] = [
+const BUILT_IN: [&str; 13] = [
     "edit",
     "find_tools",
     "git",
+    "jobs",
     "plan",
     "read",
     "search",
@@ -79,12 +80,14 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         return Decision::Deny { reason };
     }
     let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
+    let jobs_reads = |target: &String| matches!(target.as_str(), "list" | "output");
     let planning = rules.mode == PermissionMode::Plan;
     let refused = match call.name {
         PLAN if planning => return Decision::Allow,
         PLAN => Some(NOT_PLANNING),
         "edit" | "write" | "shell" if planning => Some(CHANGES_NOTHING),
         "git" if planning && !targets.iter().all(git_reads) => Some(CHANGES_NOTHING),
+        "jobs" if planning && !targets.iter().all(jobs_reads) => Some(CHANGES_NOTHING),
         _ => None,
     };
     if let Some(reason) = refused {
@@ -117,6 +120,7 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
         "use_tool" => Decision::Allow,
         "read" | "search" | "skill" | "todo" | "find_tools" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
+        "jobs" if targets.iter().all(jobs_reads) || works_alone => Decision::Allow,
         "edit" | "write"
             if targets
                 .iter()
@@ -359,7 +363,7 @@ fn targets(call: CallCheck<'_>) -> Vec<String> {
     match call.name {
         "shell" => vec![text("command").unwrap_or_default().trim().to_owned()],
         "web" => vec![text("url").or_else(|| text("query")).unwrap_or_default().to_owned()],
-        "git" => vec![text("action").unwrap_or_default().to_owned()],
+        "git" | "jobs" => vec![text("action").unwrap_or_default().to_owned()],
         _ => {
             let Some(path) = text("path") else {
                 return vec![String::new()];

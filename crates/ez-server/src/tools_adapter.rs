@@ -13,8 +13,8 @@ use ez_tools::find_tools::{
     FIND_TOOLS, USE_TOOL, find_description, find_schema, find_tools, use_description, use_schema,
 };
 use ez_tools::{
-    ClosedFiles, Context, EditTool, GitTool, OutsideTool, OutsideTools, PlanTool, ReadTool, SearchTool, Sites,
-    TodoTool, Tool, WebTool, WriteTool,
+    ClosedFiles, Context, EditTool, GitTool, JobStore, JobsTool, OutsideTool, OutsideTools, PlanTool, ReadTool,
+    SearchTool, Sites, TodoTool, Tool, WebTool, WriteTool,
 };
 use serde_json::Value;
 
@@ -23,6 +23,7 @@ use serde_json::Value;
 pub struct BuiltinTools {
     env: Environment,
     web: WebTool,
+    jobs: JobStore,
     all_skills: Vec<Skill>,
     skill: SkillTool,
     user_skill: SkillTool,
@@ -36,6 +37,7 @@ impl BuiltinTools {
         Self {
             env,
             web: WebTool::default(),
+            jobs: JobStore::default(),
             user_skill: SkillTool::for_user(skills.clone()),
             skill: SkillTool::new(skills.clone()),
             all_skills: skills,
@@ -87,6 +89,7 @@ impl BuiltinTools {
             spec_for(&TodoTool),
             spec_for(&PlanTool),
             spec_for(&ShellTool),
+            spec_for(&JobsTool::new(self.jobs.clone())),
         ];
         // Also with skills only the user may open: the conversation then holds calls of this tool.
         if !self.skills().is_empty() {
@@ -98,6 +101,11 @@ impl BuiltinTools {
     /// The skills a session can open.
     pub fn skills(&self) -> &[Skill] {
         &self.all_skills
+    }
+
+    /// Stops all non-persistent background shell jobs started in this session.
+    pub fn stop_ephemeral_jobs(&self) {
+        self.jobs.stop_ephemeral();
     }
 }
 
@@ -128,6 +136,21 @@ impl ToolExecutor for BuiltinTools {
             input_schema: use_schema(),
         });
         specs
+    }
+
+    fn is_parallel_safe(&self, name: &str, input: &Value) -> bool {
+        if !is_built_in(name) {
+            return self.outside.is_parallel_safe(name);
+        }
+        match name {
+            "read" => ReadTool.parallel_safe(input),
+            "search" => SearchTool.parallel_safe(input),
+            "git" => GitTool.parallel_safe(input),
+            "jobs" => JobsTool::parallel_safe_input(input),
+            "skill" => self.skill.parallel_safe(input),
+            FIND_TOOLS => true,
+            _ => false,
+        }
     }
 
     async fn execute(&self, name: &str, input: Value, place: CallPlace) -> ToolResult {
@@ -176,7 +199,8 @@ impl ToolExecutor for BuiltinTools {
                     self.skill.run(input, &ctx).await
                 }
             }
-            "shell" => ShellTool.run(input, &ctx).await,
+            "shell" => ShellTool.run_with_jobs(input, &ctx, &self.jobs).await,
+            "jobs" => JobsTool::new(self.jobs.clone()).run(input, &ctx).await,
             FIND_TOOLS => find_tools(&self.outside, &input),
             USE_TOOL => ToolResult::Error {
                 message: "give the `name` of a tool and its `arguments` as a JSON object".to_owned(),

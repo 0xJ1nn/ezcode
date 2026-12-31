@@ -29,6 +29,11 @@ pub trait OutsideTool: Send + Sync {
     /// The JSON Schema of its arguments.
     fn input_schema(&self) -> Value;
 
+    /// Whether this tool only reads and may run alongside other such calls.
+    fn parallel_safe(&self) -> bool {
+        false
+    }
+
     /// Runs one call.
     fn run(&self, input: Value, cancel: CancellationToken) -> Pin<Box<dyn Future<Output = ToolResult> + Send + '_>>;
 }
@@ -68,6 +73,11 @@ impl OutsideTools {
     /// The tool of this name.
     pub fn get(&self, name: &str) -> Option<&dyn OutsideTool> {
         self.0.get(name).map(AsRef::as_ref)
+    }
+
+    /// Whether the named tool only reads and may run alongside other such calls.
+    pub fn is_parallel_safe(&self, name: &str) -> bool {
+        self.0.get(name).is_some_and(|tool| tool.parallel_safe())
     }
 
     /// Runs a tool until it answers or the user stops it. `None` when there is no such tool.

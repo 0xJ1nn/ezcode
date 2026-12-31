@@ -40,6 +40,10 @@ impl Tool for ReadTool {
         crate::tool::input_schema::<ReadInput>()
     }
 
+    fn parallel_safe(&self, _input: &Value) -> bool {
+        true
+    }
+
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
         text_result(read(input, ctx).await)
     }
