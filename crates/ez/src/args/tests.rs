@@ -40,6 +40,9 @@ fn parses_flags_and_subcommands_in_any_order() {
         action(&["doctor", "--help"]),
         Ok(CliAction::Help(crate::output::HELP_DOCTOR))
     );
+    let opened = parse(&["--mode", "ask", "-i", "fix the cart", "-c"]);
+    let opened = opened.map(|args| (args.action, args.message, args.resume_latest));
+    assert_eq!(opened, Ok((CliAction::Tui, Some("fix the cart".to_owned()), true)));
     assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
     assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
     assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
@@ -238,6 +241,11 @@ fn rejects_bad_arguments() {
         (&["-r", "a", "--resume=b"], "may only be given once"),
         (&["-p", ""], "needs a prompt string"),
         (&["-p", "  "], "needs a prompt string"),
+        (&["-i"], "needs a message"),
+        (&["-i", "  "], "needs a message"),
+        (&["-i", "a", "--interactive=b"], "may only be given once"),
+        (&["-i", "a", "-p", "b"], "opens the app"),
+        (&["-i", "a", "doctor"], "opens the app"),
         (&["--yes=1"], "does not take a value"),
         (&["--auto-approve=1"], "does not take a value"),
         (&["--no-agents-md=1"], "does not take a value"),

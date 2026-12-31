@@ -92,7 +92,8 @@ fn tool_description(mode: &str, turned: bool) -> &'static str {
 
 fn handle_call(mode: &str, id: &Value, message: &Value, turned: &mut bool, out: &mut impl Write) -> io::Result<()> {
     match mode {
-        "crash" => std::process::exit(2),
+        // Without an input it ends.
+        "crash" if message.pointer("/params/arguments/input").is_none() => std::process::exit(2),
         "hang" => Ok(()),
         "half" => {
             let id_json = serde_json::to_string(id).unwrap_or_else(|_| "0".to_owned());

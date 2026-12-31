@@ -76,3 +76,33 @@ fn resuming_with_an_address_applies_it_to_the_sessions_provider() -> Fallible {
     terminal.shows("two")?;
     terminal.close()
 }
+
+#[test]
+fn the_app_opens_with_a_message_and_goes_on() -> Fallible {
+    let home = Home::new("first-message")?;
+    let mut terminal = Terminal::open_with(&home, this(), &["-i", "fix the cart"], &[], "fix the cart")?;
+    let asked = home.model.asked()?;
+    assert!(asked.body.contains("fix the cart"), "{}", asked.body);
+    asked.begin("one")?.end("")?;
+    terminal.shows("one")?;
+    terminal.send("again")?;
+    home.model.asked()?.begin("two")?.end("")?;
+    terminal.shows("two")?;
+    terminal.close()
+}
+
+#[test]
+fn a_resumed_session_gets_the_message() -> Fallible {
+    let home = Home::new("resume-message-ui")?;
+    let id = saved_session(&home, "first")?;
+    let mut terminal = Terminal::open_with(&home, this(), &["-r", &id, "-i", "and the docs"], &[], "and the docs")?;
+    let asked = home.model.asked()?;
+    assert!(
+        asked.body.contains("first") && asked.body.contains("and the docs"),
+        "{}",
+        asked.body
+    );
+    asked.begin("two")?.end("")?;
+    terminal.shows("two")?;
+    terminal.close()
+}

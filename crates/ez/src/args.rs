@@ -137,6 +137,8 @@ pub struct CliArgs {
     pub yes: bool,
     /// Approve trusted tool actions without asking in headless runs.
     pub auto_approve: bool,
+    /// A message the app sends as soon as it is open.
+    pub message: Option<String>,
     /// Optional session id to resume.
     pub resume: Option<String>,
     /// Continue the most recent session for the working folder.
