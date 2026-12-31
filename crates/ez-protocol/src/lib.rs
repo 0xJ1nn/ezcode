@@ -50,7 +50,7 @@ pub use model_list::{ModelEntry, ModelList, ProviderEntry};
 pub use model_routes::{ModelName, ModelRoutes};
 pub use parse::{ParseError, parse_event};
 pub use plan_mode::{Plan, PlanState, PlanStep};
-pub use provider_config::{ProviderConfig, ProviderModelConfig};
+pub use provider_config::{AuthMode, ProviderConfig, ProviderModelConfig};
 pub use question::{ApprovalReply, PendingApproval, Question};
 pub use rewind::{FileEffect, RewindPoint};
 pub use saved_session::SavedSession;

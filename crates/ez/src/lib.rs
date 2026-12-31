@@ -13,6 +13,7 @@ mod import;
 mod latest_session;
 mod link;
 mod local_time;
+mod login;
 mod mcp;
 mod mcp_sign_in;
 mod output;
@@ -153,31 +154,17 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             import::import(&import::Places::of(cwd), consent)?;
             Ok(Outcome::Done)
         }
-        CliAction::Mcp(wanted) => {
-            mcp::mcp(&current_folder()?, &wanted, args.yes)?;
-            Ok(Outcome::Done)
-        }
-        CliAction::Hooks(wanted) => {
-            hooks::hooks(&current_folder()?, wanted, args.yes)?;
-            Ok(Outcome::Done)
-        }
+        CliAction::Mcp(wanted) => mcp::mcp(&current_folder()?, &wanted, args.yes).map(|()| Outcome::Done),
+        CliAction::Hooks(wanted) => hooks::hooks(&current_folder()?, wanted, args.yes).map(|()| Outcome::Done),
         CliAction::Browser(options) => {
             browser::browser(options)?;
             Ok(Outcome::Done)
         }
         #[cfg(windows)]
-        CliAction::KeepBrowser(program, profile) => {
-            ez_browser::keep(&program, &profile)?;
-            Ok(Outcome::Done)
-        }
-        CliAction::Skills(wanted) => {
-            skills::skills(&current_folder()?, wanted, args.yes)?;
-            Ok(Outcome::Done)
-        }
-        CliAction::Server(wanted) => {
-            server::server(wanted)?;
-            Ok(Outcome::Done)
-        }
+        CliAction::KeepBrowser(program, profile) => ez_browser::keep(&program, &profile).map(|()| Outcome::Done),
+        CliAction::Skills(wanted) => skills::skills(&current_folder()?, wanted, args.yes).map(|()| Outcome::Done),
+        CliAction::Auth(wanted) => login::auth(wanted).map(|()| Outcome::Done),
+        CliAction::Server(wanted) => server::server(wanted).map(|()| Outcome::Done),
         CliAction::Print(prompt) => run_headless(args, prompt, headless::Output::Text),
         CliAction::Json(prompt) => run_headless(args, prompt, headless::Output::Events),
         CliAction::Acp => acp::run().map(|()| Outcome::Done),

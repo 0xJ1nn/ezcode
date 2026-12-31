@@ -49,10 +49,26 @@ pub enum CliAction {
     KeepBrowser(std::path::PathBuf, std::path::PathBuf),
     /// See to the skills of the user.
     Skills(SkillsAction),
+    /// Sign in or out of a model provider subscription.
+    Auth(AuthAction),
     /// Serve an editor through the Agent Client Protocol.
     Acp,
     /// Open setup for an editor, and end with it.
     SetupForEditor,
+}
+
+/// What to do about provider subscription sign-in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthAction {
+    /// Sign in to a provider.
+    Login {
+        /// Provider name (for example `openai` or `google`).
+        provider: String,
+        /// Whether to open the browser or only print the URL.
+        browser: Browser,
+    },
+    /// Clear saved OAuth tokens for a provider.
+    Logout(String),
 }
 
 /// What to do about skills.
@@ -155,6 +171,7 @@ pub struct CliArgs {
 
 mod acp;
 mod browser;
+mod login;
 mod options;
 mod parse;
 mod prompt;

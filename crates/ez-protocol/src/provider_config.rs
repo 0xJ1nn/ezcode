@@ -17,6 +17,17 @@ pub struct ProviderModelConfig {
     pub max_output: Option<u64>,
 }
 
+/// How ezCODE authenticates requests to a provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthMode {
+    /// Static API key from the keychain or environment variable.
+    #[default]
+    ApiKey,
+    /// OAuth bearer token from a subscription sign-in (such as ChatGPT Plus/Pro or Google).
+    Oauth,
+}
+
 /// One provider in the user's config: where it answers, how it speaks and how to find its key.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -30,6 +41,12 @@ pub struct ProviderConfig {
     /// Environment variable that holds this provider's key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_env: Option<String>,
+    /// Authentication mode (`api_key` by default, or `oauth` for subscription sign-in).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth: Option<AuthMode>,
+    /// Optional OAuth client identifier override for `auth: "oauth"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oauth_client_id: Option<String>,
     /// Limits by model id.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub models: BTreeMap<String, ProviderModelConfig>,

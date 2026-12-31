@@ -2,17 +2,13 @@
 
 use std::path::PathBuf;
 
-use super::acp::parse_acp;
-use super::browser::parse_browser;
+pub(super) use super::login::command_text;
+use super::login::parse_standalone;
 use super::options::{Long, first_message, long};
 use super::prompt::{OutputMode, PromptInput};
 use super::values::{model_value, once};
-use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction, help_text};
+use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction};
 use crate::mcp_sign_in::Browser;
-use crate::output::{
-    HELP_ACP, HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP,
-    HELP_SKILLS, HELP_UPDATE, HELP_USAGE,
-};
 
 #[derive(Debug, Default)]
 struct Flags {
@@ -37,28 +33,6 @@ fn parse_command(token: &str) -> Option<CliAction> {
     })
 }
 
-pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
-    match action {
-        CliAction::Doctor => ("doctor", HELP_DOCTOR),
-        CliAction::Setup => ("setup", HELP_SETUP),
-        CliAction::Import { .. } => ("import", HELP_IMPORT),
-        CliAction::Update => ("update", HELP_UPDATE),
-        CliAction::Server(_) => ("server", HELP_SERVER),
-        CliAction::Mcp(_) => ("mcp", HELP_MCP),
-        CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
-        CliAction::Browser(_) => ("browser", HELP_BROWSER),
-        #[cfg(windows)]
-        CliAction::KeepBrowser(..) => ("browser", HELP_BROWSER),
-        CliAction::Skills(_) => ("skills", HELP_SKILLS),
-        CliAction::Schema => ("schema", HELP_SCHEMA),
-        CliAction::Usage => ("usage", HELP_USAGE),
-        CliAction::Acp | CliAction::SetupForEditor => ("acp", HELP_ACP),
-        CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
-            ("", help_text())
-        }
-    }
-}
-
 fn parse_server_action(token: &str) -> Option<ServerAction> {
     match token {
         "stop" => Some(ServerAction::Stop),
@@ -69,14 +43,9 @@ fn parse_server_action(token: &str) -> Option<ServerAction> {
 
 /// Parses raw arguments (excluding `argv[0]`) and reads the prompt from stdin when needed.
 pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
-    let own_words = match raw.split_first().map(|(first, rest)| (first.as_str(), rest)) {
-        Some(("browser", rest)) => Some(parse_browser(rest)?),
-        Some(("acp", rest)) => Some(parse_acp(rest)?),
-        _ => None,
-    };
-    if let Some(action) = own_words {
+    if let Some(action) = parse_standalone(raw) {
         return Ok(CliArgs {
-            action,
+            action: action?,
             ..CliArgs::default()
         });
     }
