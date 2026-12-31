@@ -92,6 +92,15 @@ main section[id]{padding-block:13vh;scroll-margin-top:calc(84px - 13vh)}
 .facts.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .facts dt{font:500 24px/1.2 var(--font-display);letter-spacing:-.02em;margin-bottom:10px}
 .facts dd{color:#DADADD}
+.goal{padding-top:clamp(24px,3vw,40px);border-top:1px solid var(--line);display:grid;gap:16px}
+.goal .of{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 32px;color:#DADADD}
+.goal h3{font-size:24px;line-height:1.2;letter-spacing:-.02em;color:var(--ink)}
+.goal :is([data-amount],[data-note]){font:16px/1.5 var(--font-mono)}
+.goal [data-amount]{color:var(--ink)}
+.blocks{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:clamp(3px,.4vw,6px)}
+.blocks i{--hue:color-mix(in oklab,color-mix(in oklab,var(--acc),#A98BFF min(100%,calc(var(--at)*10%))),#FF8FC7 max(0%,calc((var(--at) - 10)*11%)));position:relative;height:clamp(22px,2.2vw,32px);border-radius:2px;background:color-mix(in oklab,var(--hue) 20%,var(--bg));overflow:hidden}
+.blocks i::before{content:"";position:absolute;inset:0;background:var(--hue);transform:scaleX(var(--fill,0));transform-origin:left;transition:transform .32s var(--ease-out) calc(var(--at)*45ms)}
+.blocks .next::after{content:"";position:absolute;inset:0;background:var(--ink);animation:blink 1.06s steps(2,jump-none) infinite}
 .faq .shell{grid-template-columns:.45fr 1fr}
 .qa details:last-child{border:0}
 .end{min-height:104svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px;text-align:center}
