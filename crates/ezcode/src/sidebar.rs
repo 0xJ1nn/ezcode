@@ -39,8 +39,31 @@ pub fn side(window: &Window, look: &Look) -> El {
     let new = new.on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
     let find = go((&icons::FIND, "Search"), Some('K'), false, window, look);
     let find = find.on_press(|window: &mut Window| window.open_find());
-    let places = col().px(8.0).role("navigation").label("Main").child(new).child(find);
-    let places = PLACES.iter().filter(|_| window.whole).fold(places, |all, place| {
+    let crew = go(
+        (&icons::CREW, "Crew"),
+        None,
+        window.over == Some(crate::over::Over::Crew),
+        window,
+        look,
+    )
+    .on_press(|window: &mut Window| window.over = Some(crate::over::Over::Crew));
+    let ext = go(
+        (&icons::BOLT, "Extensions"),
+        None,
+        window.over == Some(crate::over::Over::Extensions),
+        window,
+        look,
+    )
+    .on_press(|window: &mut Window| window.open_extensions(crate::extensions::ExtTab::Servers));
+    let places = col()
+        .px(8.0)
+        .role("navigation")
+        .label("Main")
+        .child(new)
+        .child(find)
+        .child(crew)
+        .child(ext);
+    let places = PLACES[2..].iter().filter(|_| window.whole).fold(places, |all, place| {
         all.child(go(*place, None, false, window, look).on_press(crate::parts::later))
     });
     col()

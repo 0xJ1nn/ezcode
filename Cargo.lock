@@ -636,6 +636,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ez-crew"
+version = "0.1.0"
+dependencies = [
+ "ez-core",
+ "ez-protocol",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "ez-ext"
 version = "0.1.0"
 dependencies = [
@@ -651,6 +662,15 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "ez-looks"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -766,6 +786,15 @@ dependencies = [
  "ratatui",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "ez-widgets"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

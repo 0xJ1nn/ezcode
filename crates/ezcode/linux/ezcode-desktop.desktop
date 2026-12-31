@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ezCODE
+GenericName=AI Coding Harness
+Comment=Native Rust desktop app for ezCODE coding sessions and crew
+Exec=ezcode-desktop %F
+Icon=ezcode
+Terminal=false
+Categories=Development;IDE;Utility;
+StartupNotify=true
+StartupWMClass=ezcode-desktop
