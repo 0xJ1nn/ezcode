@@ -10,9 +10,10 @@ use tokio::sync::watch;
 use crate::connection::Connection;
 use crate::expand::expand_text;
 use crate::ground::{Ground, ServerEntry};
+use crate::marks::TrustStatus;
 use crate::sign_in::kept::{SignIns, name};
 use crate::tool::McpTool;
-use crate::trust::{Source, Trust};
+use crate::trust::{Source, Trust, place_key};
 
 const DEFAULT_BACKOFF_SECONDS: [u64; 5] = [1, 2, 4, 8, 16];
 
@@ -85,8 +86,9 @@ pub struct ServerState {
 }
 
 struct ManagedServer {
-    name: String,
-    source: Source,
+    entry: ServerEntry,
+    /// Where the user's yes to it is kept.
+    place: String,
     /// How the sign-in for its address is called.
     sign_in: Option<String>,
     connection: Connection,
@@ -105,10 +107,10 @@ impl Servers {
     pub fn open(list: Vec<ServerEntry>, ground: &Ground) -> Self {
         let (tell, changed) = watch::channel(0_u64);
         let start = |entry: ServerEntry| ManagedServer {
-            name: entry.name.clone(),
-            source: entry.source,
+            place: place_key(entry.source, &ground.folder),
             sign_in: address(&entry, ground),
-            connection: Connection::spawn(ground.spec(entry), tell.clone()),
+            connection: Connection::spawn(ground.spec(entry.clone()), tell.clone()),
+            entry,
         };
         Self {
             servers: list.into_iter().map(start).collect(),
@@ -118,17 +120,24 @@ impl Servers {
         }
     }
 
-    /// Reads again what the user agreed to and where they signed in, and starts the servers that is about.
+    /// Reads again what the user agreed to and where they signed in. Starts the servers that is about, and ends those
+    /// the user took a yes back from.
     pub fn look_again(&self) {
         let (agreed, signed) = (self.trust.reload(), self.sign_ins.changed());
         for server in &self.servers {
             let status = server.connection.snapshot().status;
             let waited = matches!(status, ServerStatus::WaitingForYes | ServerStatus::Changed);
             let other_key = server.sign_in.as_ref().is_some_and(|name| signed.contains(name));
-            if (agreed && waited) || other_key {
+            if (agreed && (waited || self.is_taken_back(server))) || other_key {
                 server.connection.expect();
             }
         }
+    }
+
+    fn is_taken_back(&self, server: &ManagedServer) -> bool {
+        let entry = &server.entry;
+        entry.source == Source::Project
+            && self.trust.check_launch(&server.place, &entry.name, &entry.config) == TrustStatus::New
     }
 
     /// Returns all tools from servers that are ready and approved right now.
@@ -140,7 +149,7 @@ impl Servers {
                 continue;
             }
             for tool in snapshot.tools {
-                let wrapped = McpTool::new(server.name.clone(), tool, server.connection.watch());
+                let wrapped = McpTool::new(server.entry.name.clone(), tool, server.connection.watch());
                 let _ = tools.add(Arc::new(wrapped));
             }
         }
@@ -163,8 +172,8 @@ impl Servers {
         self.servers
             .iter()
             .map(|server| ServerState {
-                name: server.name.clone(),
-                source: server.source,
+                name: server.entry.name.clone(),
+                source: server.entry.source,
                 state: server.connection.snapshot().status,
             })
             .collect()
