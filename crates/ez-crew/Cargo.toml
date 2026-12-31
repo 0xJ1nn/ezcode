@@ -1,0 +1,17 @@
+[package]
+name = "ez-crew"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Crew members, roles, tags, cross-member messaging, meetings, peer review, and schedules"
+
+[dependencies]
+ez-core = { path = "../ez-core" }
+ez-protocol = { path = "../ez-protocol" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

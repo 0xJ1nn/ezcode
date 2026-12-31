@@ -7,20 +7,22 @@ use rune::{FileDialogOptions, FileDialogResult, KeyEvent, TextEdit, Tx};
 
 use ez_protocol::ApprovalReply;
 
-use crate::background::{Background, Texture};
-use crate::board::Board;
-use crate::connect::Connect;
-use crate::conversation::RISE;
-use crate::effort::Glow;
-use crate::find::Find;
-use crate::live::Live;
-use crate::menu::Menu;
-use crate::offers::Offer;
-use crate::over::Over;
-use crate::panel::View;
-use crate::session::{Choices, Part, Row, Seconds, Standing};
-use crate::style::Style;
-use crate::tale::{QUEUED, SENT, Tale};
+use crate::{
+    background::{Background, Texture},
+    board::Board,
+    connect::Connect,
+    conversation::RISE,
+    effort::Glow,
+    find::Find,
+    live::Live,
+    menu::Menu,
+    offers::Offer,
+    over::Over,
+    panel::View,
+    session::{Choices, Part, Row, Seconds, Standing},
+    style::Style,
+    tale::{QUEUED, SENT, Tale},
+};
 
 /// How long a dot stays before the light goes on, in seconds.
 const TICK: f64 = 0.1;
@@ -80,6 +82,8 @@ pub struct Window {
     pub(crate) find: Find,
     /// The provider you connect.
     pub connect: Connect,
+    /// Live MCP servers, skills, and hooks reported by `ez-server`.
+    pub(crate) ext: crate::extensions::ExtensionsState,
     /// The file its look is kept in, unless it only shows a sample.
     pub(crate) kept: Option<PathBuf>,
     /// The texture that was drawn for a background that is to be random.
@@ -132,6 +136,7 @@ impl Window {
             over: None,
             find: Find::default(),
             connect: Connect::default(),
+            ext: crate::extensions::ExtensionsState::default(),
             kept: None,
             drawn,
             only: None,
@@ -155,19 +160,7 @@ impl Window {
         self.sessions.iter().find(|row| row.id == id)
     }
 
-    /// What the prompt box says while it is empty.
-    #[must_use]
-    pub fn hint(&self) -> &'static str {
-        match self.session().map(|row| row.standing) {
-            _ if self.shown.is_none() => "Describe what you want to build\u{2026}",
-            Some(Standing::Working) => "Add something, or change direction\u{2026}",
-            Some(Standing::NeedsYou) => "Answer above, or say what to do instead\u{2026}",
-            _ if self.tale.open_plan().is_some() => "Write what to change in the plan\u{2026}",
-            Some(Standing::Ready | Standing::Done) | None => "Ask for the next thing\u{2026}",
-        }
-    }
-
-    /// Shows a session. What is typed for the one before stays with it.
+    /// Opens a session's folder or switches the active session.
     pub(crate) fn show(&mut self, id: &str, tx: &mut Tx) {
         if self.shown.as_deref() == Some(id) {
             return;

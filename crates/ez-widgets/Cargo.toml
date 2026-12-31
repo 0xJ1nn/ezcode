@@ -1,0 +1,15 @@
+[package]
+name = "ez-widgets"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Declarative form widgets, session widget selection, and native picture IR for custom widgets"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true
