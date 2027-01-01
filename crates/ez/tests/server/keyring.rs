@@ -5,8 +5,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
-use ez_protocol::Event;
-use ez_tui::{SessionAction, UiUpdate};
+use ez_protocol::{Event, SessionAction, UiUpdate};
 
 use crate::prompt;
 use crate::support::{Fallible, Home, Window};
@@ -89,9 +88,11 @@ fn a_server_nearby_that_wants_its_saved_key_lists_its_models() -> Fallible {
     let window = home.window()?;
     // The window is only told that there is a new list, and reads it from this file.
     let list = home.root.join("cache/ezcode/local.json");
-    while !std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")) {
-        window.word()?;
-    }
+    window.until(|update| {
+        matches!(update, UiUpdate::Models(_))
+            .then(|| std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")))
+            .filter(|found| *found)
+    })?;
     Ok(())
 }
 
@@ -100,9 +101,9 @@ fn a_server_nearby_that_needs_no_key_is_not_looked_up() -> Fallible {
     let home = Home::new("keyring-none")?;
     open_keyring(&home)?;
     let mut config = home.config();
-    let at = |address: &str| ez_core::ProviderConfig {
+    let at = |address: &str| ez_protocol::ProviderConfig {
         base_url: Some(address.to_owned()),
-        ..ez_core::ProviderConfig::default()
+        ..ez_protocol::ProviderConfig::default()
     };
     // Nothing answers here, so nothing asks for a key.
     config.providers.insert("quiet".to_owned(), at("http://127.0.0.1:9/v1"));
@@ -113,9 +114,11 @@ fn a_server_nearby_that_needs_no_key_is_not_looked_up() -> Fallible {
     let _server = home.server()?;
     let window = home.window_with(&config)?;
     let list = home.root.join("cache/ezcode/local.json");
-    while !std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")) {
-        window.word()?;
-    }
+    window.until(|update| {
+        matches!(update, UiUpdate::Models(_))
+            .then(|| std::fs::read_to_string(&list).is_ok_and(|text| text.contains("behind-a-key")))
+            .filter(|found| *found)
+    })?;
     assert_eq!(std::fs::read_to_string(home.root.join("asked"))?, "lab\n");
     Ok(())
 }

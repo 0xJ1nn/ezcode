@@ -1,0 +1,309 @@
+use super::{Configured, adapter, connect, target};
+use crate::error::ConnectError;
+use ez_models::Catalog;
+use ez_protocol::{ApiFormat, Config, Environment, ModelEntry, ModelId, ProviderEntry};
+
+#[test]
+fn a_refused_address_is_not_repeated_with_its_password() {
+    for address in ["http://me:hunter2@models.example/v1", "http://me:hunter2@:bad"] {
+        let key = Some("key".to_owned());
+        let refused = adapter("lab", Some(address), ApiFormat::Chat, &Environment::default(), key);
+        let message = refused.err().map(|error| error.to_string());
+        assert!(message.is_some_and(|text| text.contains("lab") && !text.contains("hunter2")));
+    }
+}
+
+#[test]
+fn an_unknown_provider_never_gets_another_ones_address() {
+    let env = Environment::default();
+    let missing = adapter("nobody-knows-this", None, ApiFormat::Chat, &env, None)
+        .err()
+        .map(|error| error.to_string());
+    assert!(missing.is_some_and(|text| text.contains("does not know where nobody-knows-this is")));
+    assert!(
+        adapter(
+            "nobody-knows-this",
+            Some("http://127.0.0.1:9/v1"),
+            ApiFormat::Chat,
+            &env,
+            None
+        )
+        .is_ok()
+    );
+    assert!(adapter("ollama", Some("http://localhost:11434/v1"), ApiFormat::Chat, &env, None).is_ok());
+}
+
+/// A listed model nothing is known about.
+fn entry(model: &ModelId) -> ModelEntry {
+    ModelEntry {
+        provider: model.provider.clone(),
+        id: model.id.clone(),
+        label: String::new(),
+        address: None,
+        format: None,
+        context_window: 0,
+        input_per_million: None,
+        output_per_million: None,
+        cache_read_per_million: None,
+        cache_write_per_million: None,
+        local: false,
+        supports_tools: false,
+        max_input: None,
+        reads_images: None,
+        max_output: None,
+        thinks: Default::default(),
+        released: None,
+    }
+}
+
+#[test]
+fn a_server_that_keeps_its_window_to_itself_leaves_the_configured_one() {
+    let cfg = Config {
+        provider: "lab".to_owned(),
+        model: "m".to_owned(),
+        base_url: Some("http://127.0.0.1:9/v1".to_owned()),
+        context_window: Some(32_768),
+        ..Config::default()
+    };
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    let mut catalog = Catalog::default();
+    let compacts = |catalog: &Catalog| {
+        connect(&model, &Configured::new(&cfg), catalog, &Environment::default(), None)
+            .ok()
+            .and_then(|connected| connected.limits.compact_at)
+    };
+    let unlisted = compacts(&catalog);
+    assert!(unlisted.is_some());
+    catalog.list.merge(vec![entry(&model)]);
+    assert_eq!(compacts(&catalog), unlisted);
+}
+
+#[test]
+fn a_longer_reply_leaves_more_room_free() {
+    let mut catalog = Catalog::builtin();
+    let model = ModelId {
+        provider: "anthropic".to_owned(),
+        id: "large".to_owned(),
+    };
+    catalog.list.merge(vec![ModelEntry {
+        context_window: 1_000_000,
+        max_output: Some(10_000),
+        ..entry(&model)
+    }]);
+    let compacts = |max_output: Option<u64>| {
+        let mut cfg = Config::default();
+        let mut provider = ez_protocol::ProviderConfig::default();
+        let spec = provider.models.entry(model.id.clone()).or_default();
+        spec.max_output = max_output;
+        cfg.providers.insert(model.provider.clone(), provider);
+        let key = Some("key".to_owned());
+        connect(&model, &Configured::new(&cfg), &catalog, &Environment::default(), key)
+            .ok()
+            .and_then(|connected| connected.limits.compact_at)
+    };
+    assert!(compacts(Some(200_000)) < compacts(None));
+}
+
+#[test]
+fn a_known_address_without_a_key_says_which_provider_needs_one() {
+    let refused = adapter(
+        "nobody-knows-this",
+        Some("https://models.invalid/v1"),
+        ApiFormat::Chat,
+        &Environment::default(),
+        None,
+    );
+    assert!(
+        refused.err().is_some_and(
+            |error| matches!(error, ConnectError::NoKey { provider, .. } if provider == "nobody-knows-this")
+        )
+    );
+}
+
+#[test]
+fn a_missing_key_names_the_variable_the_user_chose() {
+    let mut cfg = Config::default();
+    let own = r#"{"base_url":"https://models.invalid/v1","key_env":"MY_KEY"}"#;
+    cfg.providers
+        .extend(serde_json::from_str(own).ok().map(|entry| ("acme".to_owned(), entry)));
+    let model = ModelId {
+        provider: "acme".to_owned(),
+        id: "small".to_owned(),
+    };
+    let refused = connect(
+        &model,
+        &Configured::new(&cfg),
+        &Catalog::default(),
+        &Environment::default(),
+        None,
+    );
+    let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
+    assert!(said.ends_with("or export MY_KEY."), "{said}");
+}
+
+#[test]
+fn bedrock_without_an_address_takes_its_key() {
+    let env = Environment::default();
+    let with = |key: Option<&str>| adapter("bedrock", None, ApiFormat::Bedrock, &env, key.map(str::to_owned));
+    assert!(with(Some("a-key")).is_ok());
+    assert!(
+        with(None)
+            .err()
+            .is_some_and(|error| matches!(error, ConnectError::NoKey { .. }))
+    );
+}
+
+fn provider_entry(id: &str, address: &str, format: ApiFormat) -> ProviderEntry {
+    ProviderEntry {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        address: Some(address.to_owned()),
+        format,
+        key_env: None,
+        docs: None,
+    }
+}
+
+#[test]
+fn a_model_route_overrides_its_providers_route() {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    for (format, address) in [
+        (ApiFormat::Anthropic, "https://anthropic.example/v1"),
+        (ApiFormat::Gemini, "https://gemini.example/v1beta"),
+        (ApiFormat::Responses, "https://responses.example/v1"),
+        (ApiFormat::Chat, "https://chat.example/v1"),
+        (ApiFormat::Mistral, "https://mistral.example/v1"),
+    ] {
+        let mut catalog = Catalog::builtin();
+        catalog.merge_providers(vec![provider_entry(
+            "lab",
+            "https://provider.example/v1",
+            ApiFormat::Chat,
+        )]);
+        catalog.list.merge(vec![ModelEntry {
+            address: Some(address.to_owned()),
+            format: Some(format),
+            ..entry(&model)
+        }]);
+        let configured = Configured::new(&Config::default());
+        let resolved = target(&model, &configured, &catalog);
+        assert_eq!(resolved.ok(), Some((Some(address.to_owned()), format)), "{format:?}");
+        let connected = connect(
+            &model,
+            &configured,
+            &catalog,
+            &Environment::default(),
+            Some("key".to_owned()),
+        );
+        assert!(connected.is_ok(), "{format:?}");
+    }
+}
+
+#[test]
+fn the_provider_route_is_the_fallback_and_unlisted_models_still_route() {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    let mut catalog = Catalog::builtin();
+    catalog.merge_providers(vec![provider_entry(
+        "lab",
+        "https://provider.example/v1",
+        ApiFormat::Mistral,
+    )]);
+    let configured = Configured::new(&Config::default());
+    assert_eq!(
+        target(&model, &configured, &catalog).ok(),
+        Some((Some("https://provider.example/v1".to_owned()), ApiFormat::Mistral))
+    );
+    catalog.list.merge(vec![entry(&model)]);
+    assert_eq!(
+        target(&model, &configured, &catalog).ok(),
+        Some((Some("https://provider.example/v1".to_owned()), ApiFormat::Mistral))
+    );
+    let listed = ModelId {
+        provider: "anthropic".to_owned(),
+        id: "not-in-the-list".to_owned(),
+    };
+    assert_eq!(
+        target(&listed, &configured, &catalog).ok(),
+        Some((Some("https://api.anthropic.com/v1".to_owned()), ApiFormat::Anthropic))
+    );
+}
+
+#[test]
+fn user_config_address_and_format_win_over_catalog_metadata() {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: "m".to_owned(),
+    };
+    let mut catalog = Catalog::builtin();
+    catalog.merge_providers(vec![provider_entry(
+        "lab",
+        "https://provider.example/v1",
+        ApiFormat::Chat,
+    )]);
+    catalog.list.merge(vec![ModelEntry {
+        address: Some("https://model.example/v1".to_owned()),
+        format: Some(ApiFormat::Gemini),
+        ..entry(&model)
+    }]);
+    let mut cfg = Config::default();
+    cfg.providers.insert(
+        "lab".to_owned(),
+        ez_protocol::ProviderConfig {
+            base_url: Some("https://mine.example/v1".to_owned()),
+            format: Some(ApiFormat::Anthropic),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        target(&model, &Configured::new(&cfg), &catalog).ok(),
+        Some((Some("https://mine.example/v1".to_owned()), ApiFormat::Anthropic))
+    );
+    if let Some(entry) = cfg.providers.get_mut("lab") {
+        entry.format = None;
+    }
+    assert_eq!(
+        target(&model, &Configured::new(&cfg), &catalog).ok(),
+        Some((Some("https://mine.example/v1".to_owned()), ApiFormat::Gemini))
+    );
+}
+
+#[test]
+fn the_catalog_key_variable_names_a_missing_key_and_config_key_env_wins() {
+    let mut catalog = Catalog::builtin();
+    let mut provider = provider_entry("acme", "https://acme.example/v1", ApiFormat::Chat);
+    provider.key_env = Some("ACME_LISTED_API_KEY".to_owned());
+    catalog.merge_providers(vec![provider]);
+    let model = ModelId {
+        provider: "acme".to_owned(),
+        id: "m".to_owned(),
+    };
+    let refused = connect(
+        &model,
+        &Configured::new(&Config::default()),
+        &catalog,
+        &Environment::default(),
+        None,
+    );
+    let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
+    assert!(said.ends_with("or export ACME_LISTED_API_KEY."), "{said}");
+    let mut cfg = Config::default();
+    cfg.providers.insert(
+        "acme".to_owned(),
+        ez_protocol::ProviderConfig {
+            key_env: Some("MY_KEY".to_owned()),
+            ..Default::default()
+        },
+    );
+    let refused = connect(&model, &Configured::new(&cfg), &catalog, &Environment::default(), None);
+    let said = refused.err().map(|error| error.to_string()).unwrap_or_default();
+    assert!(said.ends_with("or export MY_KEY."), "{said}");
+}

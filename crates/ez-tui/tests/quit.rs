@@ -1,12 +1,11 @@
 //! Quitting asks what to do with sessions that are running, and does that.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::Look;
-use ez_protocol::{MemberState, ModelId};
+use ez_protocol::{Look, MemberState, ModelId, SessionAction, UiAction};
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_mouse, handle_paste};
 use ez_tui::screens::recap::format_exit_recap;
-use ez_tui::store::{AppState, Leaving, Screen, SessionAction, SessionView, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Leaving, Screen, SessionView, TranscriptItem};
 
 mod frame;
 mod shots;
@@ -16,7 +15,7 @@ fn view(id: &str, title: &str, state: MemberState) -> SessionView {
         provider: "fake".to_owned(),
         id: "scripted".to_owned(),
     };
-    let mut view = SessionView::with_id(id.to_owned(), "~/checkout", model, ez_core::PermissionMode::Build);
+    let mut view = SessionView::with_id(id.to_owned(), "~/checkout", model, ez_protocol::PermissionMode::Build);
     view.title = title.to_owned();
     view.member_state = state;
     view.transcript.push(TranscriptItem::User {

@@ -1,4 +1,4 @@
-//! What the session is at, in the free part of the bar: its steps, the files it changed and how fast it writes.
+//! Left side of the bottom bar: folder, changed files, and todo step progress.
 
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -7,13 +7,12 @@ use crate::kit::{clip, gauge_with, put_str};
 use crate::prompt::wrap::cells;
 use crate::store::{AppState, TodoStatus};
 use crate::styles::DrawCtx;
-use crate::theme::{Hue, ramp};
+use crate::theme::Hue;
 
 const CHANGES: &str = "files:diff";
+const FOLDER: &str = "header:folder";
 /// Cells of the gauge of the steps.
-const GAUGE: usize = 8;
-/// Cells of the graph of the speed.
-const GRAPH: usize = 10;
+const GAUGE: usize = 6;
 /// A step in fewer cells than this says nothing.
 const LEAST_STEP: usize = 10;
 
@@ -22,14 +21,20 @@ type Part = (String, Style, Option<&'static str>);
 /// Draws as much of it as fits in `area`, which is one row.
 pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
     let room = usize::from(area.width);
-    // What does not fit gives way in order: the speed, the gauge, the word "files", the files.
-    let fitting = (0..5)
+    if room == 0 {
+        return;
+    }
+    // What does not fit gives way in order: full folder path, gauge, "files" word, folder, files.
+    let fitting = (0..6)
         .map(|level| groups(ctx, state, level))
         .find(|groups| width(groups) <= room);
     let mut groups = fitting.unwrap_or_default();
     name_step(ctx, state, &mut groups, room);
     let mut x = area.x;
-    for group in groups {
+    for (idx, group) in groups.into_iter().enumerate() {
+        if idx > 0 {
+            x = put_str(ctx.buf, x, area.y, 3, " · ", ctx.pal.line());
+        }
         for (text, style, target) in group {
             let len = cells(&text) as u16;
             put_str(ctx.buf, x, area.y, len, &text, style);
@@ -38,7 +43,6 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) {
             }
             x += len;
         }
-        x += 3;
     }
 }
 
@@ -48,15 +52,38 @@ fn width(groups: &[Vec<Part>]) -> usize {
 }
 
 fn groups(ctx: &DrawCtx, state: &AppState, level: u8) -> Vec<Vec<Part>> {
-    let files = if level < 4 {
+    let dir = if level < 4 {
+        folder(ctx, state, level == 0)
+    } else {
+        Vec::new()
+    };
+    let files = if level < 5 {
         files(ctx, state, level < 3)
     } else {
         Vec::new()
     };
-    let speed = if level < 1 { speed(ctx, state) } else { Vec::new() };
-    let mut groups = vec![steps(ctx, state, level < 2), files, speed];
+    let mut groups = vec![dir, files, steps(ctx, state, level < 2)];
     groups.retain(|group| !group.is_empty());
     groups
+}
+
+fn folder(ctx: &DrawCtx, state: &AppState, full: bool) -> Vec<Part> {
+    if state.view.cwd.is_empty() {
+        return Vec::new();
+    }
+    let label = if full {
+        state.view.cwd.clone()
+    } else {
+        state
+            .view
+            .cwd
+            .rsplit('/')
+            .next()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&state.view.cwd)
+            .to_owned()
+    };
+    vec![(label, ctx.pal.dim(), Some(FOLDER))]
 }
 
 fn steps(ctx: &DrawCtx, state: &AppState, gauged: bool) -> Vec<Part> {
@@ -78,7 +105,7 @@ fn steps(ctx: &DrawCtx, state: &AppState, gauged: bool) -> Vec<Part> {
     } else {
         pal.vio().add_modifier(Modifier::BOLD)
     };
-    out.push((format!("{done} of {all}"), style, None));
+    out.push((format!("{done}/{all}"), style, None));
     out
 }
 
@@ -91,11 +118,12 @@ fn steps_done(state: &AppState) -> usize {
 fn name_step(ctx: &DrawCtx, state: &AppState, groups: &mut [Vec<Part>], room: usize) {
     let left = room.saturating_sub(width(groups) + 2);
     let step = state.view.todo.iter().find(|step| step.status != TodoStatus::Done);
-    if let (Some(step), Some(first)) = (step, groups.first_mut())
+    if let (Some(step), Some(last)) = (step, groups.last_mut())
+        && !state.view.todo.is_empty()
         && left >= LEAST_STEP
     {
         let name = format!("  {}", clip(&step.text, left));
-        first.push((name, ctx.pal.dim(), None));
+        last.push((name, ctx.pal.dim(), None));
     }
 }
 
@@ -110,7 +138,7 @@ fn files(ctx: &DrawCtx, state: &AppState, worded: bool) -> Vec<Part> {
     let mut words: Vec<(String, Style)> = Vec::new();
     if worded {
         let word = if files.len() == 1 { "file" } else { "files" };
-        words.push((format!("{} {word}", files.len()), pal.text()));
+        words.push((format!("{} {word}", files.len()), pal.dim()));
     }
     if added > 0 || !worded {
         words.push((format!("+{added}"), pal.ok()));
@@ -125,26 +153,5 @@ fn files(ctx: &DrawCtx, state: &AppState, worded: bool) -> Vec<Part> {
         }
         out.push((text, style, Some(CHANGES)));
     }
-    out
-}
-
-/// How fast text comes in, as a small graph of the last seconds and a number.
-fn speed(ctx: &DrawCtx, state: &AppState) -> Vec<Part> {
-    const HEIGHTS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-    let pal = ctx.pal;
-    let speed = state.view.speed.tokens_per_second(state.tick_ms);
-    let Some(speed) = speed.filter(|_| state.view.is_busy() && !state.view.needs_you()) else {
-        return Vec::new();
-    };
-    let hues = [Hue::Acc, Hue::Vio, Hue::Rose].map(|hue| pal.hue_color(hue));
-    let column = |value: f32| {
-        let sign = HEIGHTS[((value * 7.0).round() as usize).min(7)];
-        let color = if pal.is_lit() { ramp(&hues, value) } else { pal.acc };
-        (sign.to_string(), pal.fg(color), None)
-    };
-    let graph = state.view.speed.graph(state.tick_ms, GRAPH);
-    let mut out: Vec<Part> = graph.into_iter().map(column).collect();
-    out.push((format!(" ~{speed}"), pal.ink(), None));
-    out.push((" tok/s".to_owned(), pal.dim(), None));
     out
 }

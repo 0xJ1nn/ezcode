@@ -1,9 +1,9 @@
 //! The key of a provider: asked about before it is saved, and never mixed up with another.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_models::KeyCheck;
+use ez_protocol::{KeyCheck, UiAction};
 use ez_tui::input::{handle_key, handle_paste};
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 use providers::{connected, entry, fresh, open_form, press, write};
 
 mod frame;
@@ -39,7 +39,7 @@ fn at_the_key() -> AppState {
     state.catalog.merge(vec![entry("anthropic", "claude-haiku-5-5")]);
     let mut anthropic = providers::provider("anthropic", "Anthropic");
     anthropic.docs = Some("https://docs.anthropic.com/keys".to_owned());
-    state.catalog.merge_providers(vec![anthropic]);
+    providers::add_provider(&mut state.catalog, anthropic);
     open_form(&mut state, "anthropic");
     state
 }
@@ -136,10 +136,10 @@ fn an_answer_about_the_key_of_one_provider_is_not_taken_for_another() {
 fn keys_are_looked_for_again_when_the_first_list_of_providers_arrives() {
     let mut state = fresh(Screen::Models);
     let mut longer = state.catalog.clone();
-    longer.merge_providers(vec![providers::provider("opencode-go", "OpenCode Go")]);
-    state.take_catalog(longer.clone());
+    providers::add_provider(&mut longer, providers::provider("opencode-go", "OpenCode Go"));
+    state.take_models(longer.clone());
     assert_eq!(state.pending_actions, [UiAction::RerunDoctor]);
-    state.take_catalog(longer);
+    state.take_models(longer);
     assert_eq!(state.pending_actions.len(), 1, "the same list asks for nothing");
 }
 

@@ -5,8 +5,8 @@ use ez_models::bedrock::bedrock_body;
 use ez_models::catalog_refresh::parse_models_dev_json;
 use ez_models::gemini::gemini_body;
 use ez_models::openai_responses::responses_body;
-use ez_models::{Catalog, Effort, Message, Request};
-use ez_protocol::ModelId;
+use ez_models::{Catalog, Message, Request};
+use ez_protocol::{Effort, ModelId};
 use serde_json::{Value, json};
 
 /// A few models, listed the way models.dev lists them.
@@ -32,7 +32,9 @@ fn catalog() -> Catalog {
         } },
     });
     let mut catalog = Catalog::default();
-    catalog.merge(parse_models_dev_json(&listed.to_string()).unwrap_or_default());
+    catalog
+        .list
+        .merge(parse_models_dev_json(&listed.to_string()).unwrap_or_default());
     catalog
 }
 
@@ -131,7 +133,7 @@ fn the_later_of_two_models_with_one_name_stays() {
     };
     let mut catalog = Catalog::builtin();
     let windows = |catalog: &Catalog| {
-        let models = catalog.models_of("lab");
+        let models = catalog.list.models_of("lab");
         models
             .map(|entry| (entry.id.clone(), entry.context_window))
             .collect::<Vec<_>>()

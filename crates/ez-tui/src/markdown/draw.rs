@@ -1,11 +1,12 @@
 //! Draws a parsed reply as lines and frames.
 
+use ez_client::reading::{MdBlock, parse};
 use ratatui::style::Modifier;
 
 use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, plain, wrap_segs};
-use crate::markdown::{MdBlock, code_line, inline, parse, table};
+use crate::markdown::{code_line, inline, table};
 use crate::prompt::wrap::graphemes;
-use crate::theme::{Hue, Palette};
+use crate::theme::Palette;
 
 /// Cells a line number takes.
 const NUMBER: usize = 5;
@@ -33,13 +34,8 @@ fn stays_close(above: &MdBlock, below: &MdBlock) -> bool {
 fn draw_block(out: &mut Vec<Block>, block: &MdBlock, width: usize, pal: Palette) {
     let wrap = |line: &String, base, width: usize| wrap_segs(&inline(line, base, pal), width, 0, pal);
     match block {
-        MdBlock::Heading(level, text) => {
+        MdBlock::Heading(_level, text) => {
             let base = pal.ink().add_modifier(Modifier::BOLD);
-            let base = if *level == 1 {
-                base.add_modifier(Modifier::UNDERLINED)
-            } else {
-                base
-            };
             out.extend(wrap(text, base, width).into_iter().map(plain));
         }
         MdBlock::Paragraph(lines) => {
@@ -90,19 +86,16 @@ fn draw_block(out: &mut Vec<Block>, block: &MdBlock, width: usize, pal: Palette)
                     FrameRow { segs, bg: None }
                 })
             });
-            let name = if pal.is_lit() && !title.is_empty() {
-                (
-                    format!(" {title} "),
-                    pal.cyan().bg(pal.tint(Hue::Cyan)).add_modifier(Modifier::BOLD),
-                )
+            let name = if title.is_empty() {
+                ("code".to_owned(), pal.dim())
             } else {
-                (title.clone(), pal.cyan())
+                (title.clone(), pal.cyan().add_modifier(Modifier::BOLD))
             };
-            out.push(Block::Frame(FrameBlock {
-                edge: if pal.is_lit() { pal.edge(Hue::Cyan) } else { pal.rule },
-                fill: Some(Wash::or((Hue::Cyan, 0.1), (Hue::Vio, 0.03), pal.s1, pal)),
+            out.push(Block::Card(FrameBlock {
+                edge: pal.rule,
+                fill: Some(Wash::from(pal.s1)),
                 title: vec![name],
-                right: vec![("copy".to_owned(), pal.dim().add_modifier(Modifier::UNDERLINED))],
+                right: vec![("copy".to_owned(), pal.dim())],
                 rows: rows.collect(),
                 sweep: None,
             }));

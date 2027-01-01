@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 /// Files and folders in the home folder that hold keys, tokens, or what other programs know about the user.
-const KEYS: [&str; 24] = [
+const KEYS: [&str; 30] = [
     ".ssh",
     ".aws",
     ".azure",
@@ -28,6 +28,12 @@ const KEYS: [&str; 24] = [
     "Library/Application Support/Google/Chrome",
     "Library/Application Support/Firefox",
     "Library/Application Support/BraveSoftware",
+    ".local/share/keyrings",
+    ".local/share/kwalletd",
+    ".config/google-chrome",
+    ".config/chromium",
+    ".config/BraveSoftware",
+    ".mozilla",
 ];
 
 /// The places with keys that exist below the user's home folder, with the files behind links and no repeats.
@@ -85,7 +91,7 @@ pub(crate) fn git_folders(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Variables that lead tools to the sandbox's own caches, and to the network when there is a way to it.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn environment(home: &Path, proxy: Option<u16>) -> Vec<(String, String)> {
     let mut env = vec![("EZ_SANDBOX".to_owned(), "1".to_owned())];
     let cache = cache(home);
@@ -117,11 +123,13 @@ pub(crate) fn environment(home: &Path, proxy: Option<u16>) -> Vec<(String, Strin
     env
 }
 
+#[cfg(any(target_os = "macos", test))]
 /// A pattern of a rule as a regular expression for the rest of a path below the project.
 pub(crate) fn pattern(rule: &str) -> String {
     rule.split('*').map(escaped).collect::<Vec<_>>().join(".*")
 }
 
+#[cfg(any(target_os = "macos", test))]
 /// A pattern as a regular expression that matches each letter in either case; `*` stays in one path part.
 pub(crate) fn pattern_any_case(rule: &str) -> String {
     rule.split('*')
@@ -146,6 +154,7 @@ pub(crate) fn pattern_any_case(rule: &str) -> String {
         .join("[^/]*")
 }
 
+#[cfg(any(target_os = "macos", test))]
 /// Text that a regular expression matches as it is.
 pub(crate) fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());

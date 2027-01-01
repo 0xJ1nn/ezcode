@@ -1,11 +1,10 @@
 //! Settings style-choice behaviour test.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Look, StyleChoices};
-use ez_protocol::{MemberState, ModelId};
+use ez_protocol::{Look, MemberState, ModelId, StyleChoices, UiAction};
 use ez_tui::input::{handle_key, handle_mouse};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 
@@ -33,9 +32,9 @@ fn settings_style_choice_changes_state_and_queues_save() {
     assert_ne!(state.styles.tabs, before);
     assert!(state.pending_actions.iter().any(|action| matches!(
         action,
-        UiAction::Save(settings) if settings == &[ez_core::Setting::Styles(StyleChoices { tabs: state.styles.tabs, ..state.styles.clone() })]
+        UiAction::Save(settings) if settings == &[ez_protocol::Setting::Styles(StyleChoices { tabs: state.styles.tabs, ..state.styles.clone() })]
     )));
-    state.styles.tabs = ez_core::TabsStyle::Numbers;
+    state.styles.tabs = ez_protocol::TabsStyle::Numbers;
     let mut buf = TestBackend::new(120, 40).buffer().clone();
     render(&mut buf, Rect::new(0, 0, 120, 40), &mut state);
     let target = state
@@ -55,9 +54,9 @@ fn settings_style_choice_changes_state_and_queues_save() {
             },
         );
     }
-    assert_eq!(state.styles.tabs, ez_core::TabsStyle::Boxes);
+    assert_eq!(state.styles.tabs, ez_protocol::TabsStyle::Boxes);
     assert!(state.pending_actions.iter().any(|action| matches!(
         action,
-        UiAction::Save(settings) if settings == &[ez_core::Setting::Styles(StyleChoices { tabs: ez_core::TabsStyle::Boxes, ..state.styles.clone() })]
+        UiAction::Save(settings) if settings == &[ez_protocol::Setting::Styles(StyleChoices { tabs: ez_protocol::TabsStyle::Boxes, ..state.styles.clone() })]
     )));
 }

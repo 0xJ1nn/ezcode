@@ -78,7 +78,7 @@ ez</code></pre>
 <h2 id="ask">Ask for a change</h2>
 <p>Say what you want in plain words and press <kbd>enter</kbd>.</p>
 <pre><code>Orders of exactly 50.00 should ship free. Fix it and run the tests.</code></pre>
-<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a sandbox on macOS, and asks before it runs a command outside the sandbox. On Linux and Windows, which have no sandbox yet, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
+<p>By default, a new session starts in <a href="/docs/modes">Build mode</a>. ez edits files in the project on its own, runs commands in a <a href="/docs/modes#sandbox">sandbox</a> on macOS and on Linux with bubblewrap, and asks before it runs a command outside the sandbox. Where there is no sandbox, it asks before each command. To answer, type the letter and press <kbd>enter</kbd>: <code>y</code> allows it once, <code>n</code> refuses, <code>d</code> shows the details.</p>
 <ul>
 <li>Type <code>@</code> and a few letters to name a file.</li>
 <li>Start a prompt with <code>!</code> to run a shell command yourself. The model sees its output.</li>
@@ -95,12 +95,13 @@ ez</code></pre>
 <h2 id="pages">All pages</h2>
 <ul class="pages">
 <li><a href="/docs/sessions"><b>Sessions</b><span>Tabs, queue, steer, rewind, compact</span></a></li>
-<li><a href="/docs/modes"><b>Modes and approvals</b><span>Ask, Build, Auto, Bypass and the sandbox</span></a></li>
+<li><a href="/docs/modes"><b>Modes and approvals</b><span>Plan, Ask, Build, Auto, Bypass and the sandbox</span></a></li>
 <li><a href="/docs/models"><b>Models</b><span>Searchable models, keys and local models</span></a></li>
 <li><a href="/docs/tools"><b>Tools</b><span>What the model can do</span></a></li>
 <li><a href="/docs/commands"><b>Commands</b><span>Every slash command and flag</span></a></li>
 <li><a href="/docs/keys"><b>Keys</b><span>Every shortcut</span></a></li>
 <li><a href="/docs/config"><b>Configuration</b><span>Settings files and their keys</span></a></li>
+<li><a href="/docs/editors"><b>Editors</b><span>ez in Zed, JetBrains IDEs and others</span></a></li>
 <li><a href="/docs/scripting"><b>Scripting</b><span>ez -p and ez --json</span></a></li>
 <li><a href="/docs/privacy"><b>Privacy</b><span>Every address ez contacts</span></a></li>
 <li><a href="/docs/troubleshooting"><b>Troubleshooting</b><span>When something is wrong</span></a></li>

@@ -1,30 +1,30 @@
   ›ez   ~/checkout                                                                                                      
-    · new session ×    +                                                                                                
-  ━━━━━━━━━━━━━━━━━━━                                                                                                   
-  find ▕ markpaid▌ ▏  3 of 3  ⏎ next  ⇧⏎ back  esc                                                                      
-  · note 27                                                                                                             
+      · new session ×     + new                                                                                         
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
+    find ▕ markpaid▌ ▏  3 of 3  ⏎ next  ⇧⏎ back  esc                                                                    
+    · note 27                                                                                                           
                                                                                                                         
-  · note 28                                                                                                             
+    · note 28                                                                                                           
                                                                                                                         
-  · note 29                                                                                                             
+    · note 29                                                                                                           
                                                                                                                         
-  · note 30 calls markPaid here                                                                                         
+    · note 30 calls markPaid here                                                                                       
                                                                                                                         
-  · note 31                                                                                                             
+    · note 31                                                                                                           
                                                                                                                         
-  · note 32                                                                                                             
+    · note 32                                                                                                           
                                                                                                                         
-  · note 33                                                                                                             
+    · note 33                                                                                                           
                                                                                                                         
-  · note 34                                                                                                             
+    · note 34                                                                                                           
                                                                                                                        ┃
-  · note 35                                                                                                            ┃
+    · note 35                                                                                                          ┃
                                                                                                                        ┃
-  · note 36                                                                                                             
+    · note 36                                                                                                           
                                                                                                                         
                                                     ↓ jump to latest                                                    
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                                                               │
-│                                                                                                                      │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Build · scripted · fake                                                               tab mode  alt+p model      
+    ~/checkout                                                                                        / cmds  ? help    

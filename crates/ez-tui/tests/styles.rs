@@ -1,9 +1,9 @@
 //! Style assertions for framed items, diff tints, user cards and session bars.
 
-use ez_core::{Look, Question, ToolsStyle};
-use ez_protocol::{MemberState, ModelId};
+use ez_core::question;
+use ez_protocol::{Look, MemberState, ModelId, PendingApproval, ToolsStyle, TranscriptMode};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, TranscriptItem};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -70,6 +70,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
         Look::Void,
     );
     state.styles.tools = ToolsStyle::Framed;
+    state.transcript = TranscriptMode::Verbose;
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
     let y = find_row(&buf, "search").unwrap_or_default();
@@ -94,6 +95,7 @@ fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
         }],
         Look::Void,
     );
+    state.transcript = TranscriptMode::Detailed;
     let buf = render_buf(&mut state, 100, 24);
     let pal = Palette::for_look(Look::Void);
     let y = find_row(&buf, "new line").unwrap_or_default();
@@ -121,7 +123,7 @@ fn a_message_stands_on_one_surface_with_a_row_above_and_below() {
     let y = find_row(&buf, "hello world").unwrap_or_default();
     let x = find_x(&buf, y, "›").unwrap_or_default();
     let ground = |x, y| style(&buf, x, y).bg;
-    assert_eq!(ground(2, y), Some(pal.glow(Hue::Acc, 0.34)));
+    assert_eq!(ground(2, y), Some(pal.glow(Hue::Acc, 0.22)));
     for x in [x, x + 5, x + 40] {
         assert!(ground(x, y) != Some(pal.bg));
         assert_eq!((ground(x, y - 1), ground(x, y + 1)), (ground(x, y), ground(x, y)));
@@ -166,7 +168,7 @@ fn session_frames_never_draw_a_left_bar() {
             );
             state.view.pending_approval = Some(PendingApproval {
                 number: 1,
-                question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
+                question: question("shell", "cargo test", &serde_json::Value::Null, false),
                 open: false,
             });
             let buf = render_buf(&mut state, width, height);

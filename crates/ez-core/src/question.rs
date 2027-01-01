@@ -1,45 +1,30 @@
 //! What the user is asked before a tool call runs.
 
-use serde::{Deserialize, Serialize};
+use ez_protocol::Question;
 use serde_json::Value;
 
-use crate::permissions::leaves_sandbox;
+use crate::permissions::{is_built_in, leaves_sandbox};
 use crate::visible_text::visible_text;
 
-/// One tool call waiting for the user's word, in the words the screen shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Question {
-    /// What it does, as in "wants to run".
-    pub verb: String,
-    /// The command, file or address it does it to. "Always" allows exactly this.
-    pub target: String,
-    /// The rest of what it would do, line by line: the message of a commit, the text of an edit.
-    pub detail: Vec<String>,
-    /// True when the model read a web page earlier in this turn, so "always" is not offered.
-    pub untrusted: bool,
-}
-
-impl Question {
-    /// Describes a call to `name` on `target`.
-    pub fn new(name: &str, target: impl Into<String>, input: &Value, untrusted: bool) -> Self {
-        let target = target.into();
-        let (verb, target) = match name {
-            "shell" if leaves_sandbox(input) => ("run outside the sandbox", target),
-            "shell" => ("run", target),
-            "edit" | "write" => (if name == "edit" { "edit" } else { "write" }, target),
-            "read" => ("read", target),
-            "web" if input["action"] == "search" => ("search the web for", target),
-            "web" => ("open", target),
-            "site" => ("reach", target),
-            "git" => ("run", format!("git {target}")),
-            _ => ("use", format!("{name} {target}").trim().to_owned()),
-        };
-        Self {
-            verb: verb.to_owned(),
-            target: visible_text(&target),
-            detail: detail(name, input).iter().map(|line| visible_text(line)).collect(),
-            untrusted,
-        }
+/// Describes a call to `name` on `target`.
+pub fn question(name: &str, target: impl Into<String>, input: &Value, untrusted: bool) -> Question {
+    let target = target.into();
+    let (verb, target) = match name {
+        "shell" if leaves_sandbox(input) => ("run outside the sandbox", target),
+        "shell" => ("run", target),
+        "edit" | "write" => (if name == "edit" { "edit" } else { "write" }, target),
+        "read" => ("read", target),
+        "web" if input["action"] == "search" => ("search the web for", target),
+        "web" => ("open", target),
+        "site" => ("reach", target),
+        "git" => ("run", format!("git {target}")),
+        _ => ("use", format!("{name} {target}").trim().to_owned()),
+    };
+    Question {
+        verb: verb.to_owned(),
+        target: visible_text(&target),
+        detail: detail(name, input).iter().map(|line| visible_text(line)).collect(),
+        untrusted,
     }
 }
 
@@ -68,30 +53,32 @@ fn detail(name: &str, input: &Value) -> Vec<String> {
             let paths = paths.filter_map(Value::as_str).map(str::to_owned);
             text("message").lines().map(str::to_owned).chain(paths).collect()
         }
+        name if !is_built_in(name) => serde_json::to_string_pretty(input)
+            .map_or_else(|_| Vec::new(), |text| text.lines().map(str::to_owned).collect()),
         _ => Vec::new(),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Question;
+    use super::question;
     use serde_json::json;
 
     #[test]
     fn a_question_shows_everything_the_call_would_do() {
-        let commit = Question::new("git", "commit", &json!({ "message": "one\ntwo" }), false);
+        let commit = question("git", "commit", &json!({ "message": "one\ntwo" }), false);
         assert_eq!((commit.verb.as_str(), commit.target.as_str()), ("run", "git commit"));
         assert_eq!(commit.detail, ["one", "two"]);
-        let edit = Question::new(
+        let edit = question(
             "edit",
             "a.rs",
             &json!({ "edits": [{ "old": "x", "new": "y\nz" }] }),
             false,
         );
         assert_eq!(edit.detail, ["- x", "+ y", "+ z"]);
-        let web = |action: &str| Question::new("web", "x", &json!({ "action": action }), false).verb;
+        let web = |action: &str| question("web", "x", &json!({ "action": action }), false).verb;
         assert_eq!([web("fetch"), web("search")], ["open", "search the web for"]);
-        let hidden = Question::new("shell", "ls \u{202e}x", &json!({}), false);
+        let hidden = question("shell", "ls \u{202e}x", &json!({}), false);
         assert_eq!(hidden.target, "ls \\u{202e}x");
     }
 }

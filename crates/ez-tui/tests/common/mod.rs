@@ -1,6 +1,6 @@
 //! Shared helpers for element style snapshot tests.
 
-use ez_core::{Look, Motion};
+use ez_protocol::{Look, Motion};
 use ez_tui::kit::{Block, FrameCtx, FrameSpec, RuleLine, draw_frame, fill, put_segs, put_str};
 use ez_tui::styles::bar::Dial;
 use ez_tui::styles::tabs::{Doing, Tab};
@@ -62,7 +62,7 @@ pub fn render_blocks(buf: &mut Buffer, area: Rect, blocks: &[Block], pal: Palett
                 put_segs(buf, area.x + pad, y, width, &line.segs);
             }
             Block::Rule(rule) => draw_rule(buf, area, y, rule, pal),
-            Block::Frame(frame) => {
+            Block::Frame(frame) | Block::Card(frame) => {
                 let spec = FrameSpec {
                     edge: frame.edge,
                     fill: frame.fill,
@@ -78,7 +78,11 @@ pub fn render_blocks(buf: &mut Buffer, area: Rect, blocks: &[Block], pal: Palett
                     motion: Motion::Full,
                     clip: area,
                 };
-                draw_frame(&mut ctx, area.x, y as i32, area.width, &spec);
+                if matches!(block, Block::Card(_)) {
+                    ez_tui::kit::draw_card(&mut ctx, area.x, y as i32, area.width, &spec);
+                } else {
+                    draw_frame(&mut ctx, area.x, y as i32, area.width, &spec);
+                }
             }
         }
         y += height;
@@ -152,6 +156,8 @@ pub fn sample_token_view() -> TokenView {
         acts: true,
         word: "thinking".to_owned(),
         hue: Hue::Vio,
+        mode: Some(("Build".to_owned(), Hue::Acc)),
+        model: Some("glm-4.6".to_owned()),
         d: Some("4.2s".to_owned()),
         tok: Some("1.9k".to_owned()),
         tps: Some("64".to_owned()),

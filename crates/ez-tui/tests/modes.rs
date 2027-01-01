@@ -1,10 +1,10 @@
 //! The mode control: its menu, its keys, and what Auto does to an open question.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{BarStyle, PermissionMode, Question};
-use ez_protocol::ModelId;
+use ez_core::question;
+use ez_protocol::{BarStyle, ModelId, PendingApproval, PermissionMode, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::Value;
 
 mod frame;
@@ -53,7 +53,7 @@ fn the_menu_opens_from_the_bar_and_picks_with_a_click() {
     shots::snapshot_screen("mode_closed", &mut state, 100, 24);
     click(&mut state, "bar:mode");
     shots::snapshot_screen("mode_menu", &mut state, 100, 24);
-    click(&mut state, "mode:2");
+    click(&mut state, "mode:3");
     assert_eq!(state.pending_actions, [set(PermissionMode::Auto)]);
     assert!(state.mode_menu.is_none());
 }
@@ -77,15 +77,14 @@ fn home_shows_the_mode_and_opens_its_menu_just_above_it() {
                 .find(|hit| hit.target == target)
                 .map(|hit| hit.rect.y)
         };
-        assert_eq!(row("mode:3").map(|y| y + 2), row("bar:mode"));
+        assert_eq!(row("mode:4").map(|y| y + 2), row("bar:mode"));
     }
 }
 
 #[test]
 fn arrows_and_enter_pick_and_escape_changes_nothing() {
     let mut state = session();
-    state.mode_menu = Some(1);
-    press(&mut state, KeyCode::Up);
+    state.mode_menu = Some(2);
     press(&mut state, KeyCode::Up);
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.pending_actions, [set(PermissionMode::Ask)]);
@@ -101,12 +100,13 @@ fn arrows_and_enter_pick_and_escape_changes_nothing() {
 fn shift_tab_goes_through_every_mode_and_slash_names_one() {
     let mut state = session();
     let mut seen = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         press(&mut state, KeyCode::BackTab);
         seen.push(state.view.mode);
     }
     let (auto, bypass) = (PermissionMode::Auto, PermissionMode::Bypass);
-    assert_eq!(seen, [auto, bypass, PermissionMode::Ask, PermissionMode::Build]);
+    let (plan, ask) = (PermissionMode::Plan, PermissionMode::Ask);
+    assert_eq!(seen, [auto, bypass, plan, ask, PermissionMode::Build]);
     for ch in "/auto".chars() {
         press(&mut state, KeyCode::Char(ch));
     }
@@ -119,7 +119,7 @@ fn a_change_of_mode_takes_an_open_question_away() {
     let mut state = session();
     state.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new("shell", "npm test", &Value::Null, false),
+        question: question("shell", "npm test", &Value::Null, false),
         open: false,
     });
     state.set_mode(PermissionMode::Auto);
@@ -141,15 +141,15 @@ fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
         id: "deepseek-v4-pro".to_owned(),
     };
     let mut state = AppState::new(Screen::Session, "~/checkout", model);
-    assert_eq!(state.effort, ez_models::Effort::Medium);
+    assert_eq!(state.effort, ez_protocol::Effort::Medium);
     let listed = r#"{"deepseek":{"models":{"deepseek-v4-pro":{"reasoning_options":[{"type":"effort","values":["low","high","max"]}]}}}}"#;
     state
         .catalog
         .merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
     state.run_command(ez_tui::commands::CommandId::Effort);
-    assert_eq!(state.effort, ez_models::Effort::High);
+    assert_eq!(state.effort, ez_protocol::Effort::High);
     assert_eq!(state.toast, Some(("effort: high".to_owned(), None, false)));
-    let saved = ez_tui::store::UiAction::Save(vec![ez_core::Setting::Effort(ez_models::Effort::High)]);
+    let saved = ez_protocol::UiAction::Save(vec![ez_protocol::Setting::Effort(ez_protocol::Effort::High)]);
     assert!(state.pending_actions.contains(&saved));
     state.run_command(ez_tui::commands::CommandId::Effort);
     let sub = state.toast.as_ref().and_then(|toast| toast.1.clone());
@@ -159,7 +159,7 @@ fn effort_starts_at_medium_and_says_what_the_model_makes_of_it() {
 #[test]
 fn effort_on_a_toggle_only_model_goes_between_off_and_the_default() {
     let mut state = session();
-    state.catalog.merge(vec![ez_models::ModelEntry {
+    state.catalog.merge(vec![ez_protocol::ModelEntry {
         provider: "fake".to_owned(),
         id: "scripted".to_owned(),
         label: "Scripted".to_owned(),
@@ -175,30 +175,32 @@ fn effort_on_a_toggle_only_model_goes_between_off_and_the_default() {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks {
+        thinks: ez_protocol::Thinks {
             levels: Vec::new(),
             can_stop: true,
             budget: false,
         },
         released: None,
     }]);
-    state.effort = ez_models::Effort::Off;
+    state.effort = ez_protocol::Effort::Off;
     state.run_command(ez_tui::commands::CommandId::Effort);
-    assert_eq!(state.effort, ez_models::Effort::Medium);
+    assert_eq!(state.effort, ez_protocol::Effort::Medium);
     assert_eq!(
         state.pending_actions,
-        [UiAction::Save(vec![ez_core::Setting::Effort(
-            ez_models::Effort::Medium
+        [UiAction::Save(vec![ez_protocol::Setting::Effort(
+            ez_protocol::Effort::Medium
         )])]
     );
     state.pending_actions.clear();
     state.run_command(ez_tui::commands::CommandId::Effort);
-    assert_eq!(state.effort, ez_models::Effort::Off);
+    assert_eq!(state.effort, ez_protocol::Effort::Off);
     assert_eq!(
         state.pending_actions,
-        [UiAction::Save(vec![ez_core::Setting::Effort(ez_models::Effort::Off)])]
+        [UiAction::Save(vec![ez_protocol::Setting::Effort(
+            ez_protocol::Effort::Off
+        )])]
     );
-    state.effort = ez_models::Effort::Low;
+    state.effort = ez_protocol::Effort::Low;
     state.run_command(ez_tui::commands::CommandId::Effort);
-    assert_eq!(state.effort, ez_models::Effort::Off);
+    assert_eq!(state.effort, ez_protocol::Effort::Off);
 }

@@ -1,38 +1,26 @@
 //! The turns a session can go back to, as the rewind dialog lists them.
 
 use ez_protocol::{MemberState, TokenUsage};
-use serde::{Deserialize, Serialize};
 
-use crate::store::{SessionView, TranscriptItem};
-
-/// A turn the session can go back to, and what going back would do.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RewindPoint {
-    /// The turn that stays; 0 is the start of the session.
-    pub turn: u64,
-    /// The start of the message that began it.
-    pub label: String,
-    /// Each file that would change, and how.
-    pub files: Vec<(String, FileEffect)>,
-}
-
-/// What going back does to a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FileEffect {
-    /// Its last change is undone; this many lines were added and removed.
-    Undone {
-        /// Lines the session added.
-        added: usize,
-        /// Lines the session removed.
-        removed: usize,
-    },
-    /// The session made it, so it goes.
-    Removed,
-    /// It changed outside the session and stays as it is.
-    Kept,
-}
+use crate::store::{Mark, SessionView, TranscriptItem};
 
 impl SessionView {
+    /// Takes everything from a message on out of the conversation, and says where it went back to.
+    pub(super) fn go_back(&mut self, turn: u64, message: &str, restored: usize, kept: &[String]) {
+        let began = |item: &TranscriptItem| matches!(item, TranscriptItem::User { id, .. } | TranscriptItem::Building { id, .. } if id == message);
+        if let Some(at) = self.transcript.iter().position(began) {
+            self.transcript.truncate(at);
+            self.drawn.clear();
+            self.context_from = self.context_from.min(at);
+        }
+        self.reconcile_after_rewind();
+        self.transcript.push(TranscriptItem::Notice {
+            mark: Mark::Back,
+            text: rewound(turn, restored, kept),
+            summary_tokens: 0,
+        });
+    }
+
     /// Rebuilds totals, context, the to-do list and running state from the turns that remain after a rewind.
     pub(super) fn reconcile_after_rewind(&mut self) {
         let mut usage = TokenUsage {
@@ -90,10 +78,28 @@ impl SessionView {
         self.steering.clear();
         let transcript = &self.transcript;
         self.todo_lists.retain(|(set_by, _)| {
-            let is_call =
-                |item: &TranscriptItem| matches!(item, TranscriptItem::Tool { call_id, .. } if call_id == set_by);
-            transcript.iter().any(is_call)
+            let sets = |item: &TranscriptItem| matches!(item, TranscriptItem::Tool { call_id: id, .. } | TranscriptItem::Building { id, .. } if id == set_by);
+            transcript.iter().any(sets)
         });
         self.todo = self.todo_lists.last().map(|(_, todo)| todo.clone()).unwrap_or_default();
+        self.follow_todo();
     }
+}
+
+fn rewound(turn: u64, restored: usize, kept: &[String]) -> String {
+    let place = if turn == 0 {
+        "the start".to_owned()
+    } else {
+        format!("turn {turn}")
+    };
+    let mut text = format!("rewound to {place}");
+    match restored {
+        0 => {}
+        1 => text.push_str(" · 1 file restored"),
+        many => text.push_str(&format!(" · {many} files restored")),
+    }
+    if !kept.is_empty() {
+        text.push_str(&format!(" · kept {}, changed outside ez", kept.join(", ")));
+    }
+    text
 }

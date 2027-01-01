@@ -1,0 +1,31 @@
+[package]
+name = "ez-ext"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "What others bring to ezCODE: the tools of MCP servers, and hooks"
+
+# Plays the good and the broken servers in the tests. Never shipped: a release holds the files of `ez` only.
+[[bin]]
+name = "ez-test-guest"
+path = "guest/main.rs"
+test = false
+doc = false
+
+[dependencies]
+ez-core = { path = "../ez-core" }
+ez-protocol = { path = "../ez-protocol" }
+ez-tools = { path = "../ez-tools" }
+grep-regex.workspace = true
+grep-searcher.workspace = true
+reqwest.workspace = true
+rmcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "time"] }
+tokio-util.workspace = true
+
+[lints]
+workspace = true

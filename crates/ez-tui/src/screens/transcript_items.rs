@@ -1,11 +1,12 @@
 //! How each kind of transcript item looks.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain, wrap_segs};
 use crate::markdown::{self, inline};
 use crate::prompt::wrap::wrap;
+use crate::screens::transcript_plan::{render_building, render_plan, render_todo};
 use crate::store::{AppState, Mark, TranscriptItem};
 use crate::styles::DrawCtx;
 use crate::styles::{thinking, tokens};
@@ -58,6 +59,13 @@ pub(super) fn render_item(
             segs.extend(inline(text, pal.soft(), pal));
             blocks.extend(wrap_segs(&segs, ctx.w, 0, pal).into_iter().map(plain));
         }
+        TranscriptItem::Plan { at, plan, state, .. } => render_plan(blocks, at, plan, state, ctx, pal),
+        TranscriptItem::Building { at, mode, .. } => render_building(blocks, at, *mode, ctx, pal),
+        TranscriptItem::Todo { at, steps } => {
+            // Nothing turns when nobody works.
+            let motion = if state.view.is_busy() { ctx.motion } else { Motion::Off };
+            render_todo(blocks, at, steps, motion, ctx, pal);
+        }
         TranscriptItem::Error { message, retryable } => {
             super::transcript_approval::render_error(blocks, message, *retryable, ctx.w, pal);
         }
@@ -86,8 +94,12 @@ fn lr(mut left: Segs, right: &str, right_style: Style, width: usize, pal: Palett
 
 fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
     let iw = ctx.w.saturating_sub(4).max(1);
-    // Wrapped as the prompt wraps it, so a message looks the way it was written.
-    let wrapped = wrap(&text.replace('\t', "  "), 0, iw.saturating_sub(12).max(1));
+    let time_w = if ctx.timestamps && !at.is_empty() {
+        at.chars().count() + 2
+    } else {
+        0
+    };
+    let wrapped = wrap(&text.replace('\t', "  "), 0, iw.saturating_sub(2 + time_w).max(1));
     let mut rows: Vec<Segs> = Vec::new();
     for (idx, line) in wrapped.lines.iter().enumerate() {
         let body = (line.trim_end().to_owned(), pal.ink());
@@ -98,7 +110,7 @@ fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, p
             vec![("  ".to_owned(), pal.text()), body]
         });
     }
-    let card = Wash::or((Hue::Acc, 0.34), (Hue::Vio, 0.16), pal.s2, pal);
+    let card = Wash::or((Hue::Acc, 0.22), (Hue::Vio, 0.1), pal.s2, pal);
     let card = |segs: Segs| {
         Block::Line(Line {
             segs,
@@ -134,10 +146,7 @@ fn render_steer(blocks: &mut Vec<Block>, text: &str, ctx: &RenderCtx, pal: Palet
     }));
 }
 
-/// With one member there is nobody to tell apart, so a reply has no name over it, only its time.
-fn render_reply(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
-    if ctx.timestamps {
-        blocks.push(plain(lr(Vec::new(), at, pal.line(), ctx.w, pal)));
-    }
+/// Renders a markdown reply directly on the open canvas without an orphan timestamp row.
+fn render_reply(blocks: &mut Vec<Block>, _at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
     blocks.extend(markdown::draw(text, ctx.w, pal));
 }

@@ -2,11 +2,11 @@
 //! and ends depends on the system and is in `command_session`.
 
 use crate::command_session::Session;
-use crate::environment::Environment;
 use crate::exit::Exit;
 use crate::shell_output;
 use crate::sites::Sites;
 use crate::terminal_text::TerminalText;
+use ez_protocol::Environment;
 use ez_sandbox::Fence;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -14,8 +14,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+/// The value of `AI_AGENT`, the variable by which a program learns which coding harness runs it.
+pub(crate) const AI_AGENT: &str = "ezcode";
+
 /// How long the rest of the output is read once the command has ended.
-const DRAIN: Duration = Duration::from_millis(500);
+pub(crate) const DRAIN: Duration = Duration::from_millis(500);
 /// How often a command that is over its time is looked at while it waits for an answer.
 const LOOK_AGAIN: Duration = Duration::from_secs(1);
 /// What a call returns when the user stopped the turn.
@@ -102,7 +105,7 @@ fn take(output: &Mutex<TerminalText>) -> String {
 }
 
 /// The command's output with `note` as its last line.
-fn with_note(text: &str, note: &str) -> String {
+pub(crate) fn with_note(text: &str, note: &str) -> String {
     if text.is_empty() {
         return note.to_owned();
     }

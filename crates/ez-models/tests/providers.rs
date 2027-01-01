@@ -45,7 +45,7 @@ fn sample_request() -> Request {
             description: "Read a file".to_owned(),
             input_schema: json!({ "type": "object" }),
         }],
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         limits: ez_models::Limits::default(),
     }
 }
@@ -231,7 +231,7 @@ fn mistral_normalizes_matching_model_and_tool_ids() {
 fn catalog_model_sets_switch_notice_and_cost_match_rules() {
     let mut catalog = Catalog::builtin();
     assert!(
-        catalog.entries.is_empty(),
+        catalog.list.entries.is_empty(),
         "the built-in catalog has providers, no models"
     );
     let listed = r#"{
@@ -249,12 +249,14 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
             "deepseek-flash": { "name": "DeepSeek Flash", "limit": { "context": 1000000 } }
         } }
     }"#;
-    catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
+    catalog
+        .list
+        .merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
     let sonnet = ModelId {
         provider: "anthropic".to_owned(),
         id: "claude-sonnet-5-5".to_owned(),
     };
-    let entry = catalog.get(&sonnet);
+    let entry = catalog.list.get(&sonnet);
     assert_eq!(entry.and_then(|e| e.input_per_million), Some(2.0));
     assert_eq!(entry.and_then(|e| e.output_per_million), Some(10.0));
     assert_eq!(entry.map(|e| e.context_window), Some(1_000_000));
@@ -263,7 +265,7 @@ fn catalog_model_sets_switch_notice_and_cost_match_rules() {
         provider: "openrouter".to_owned(),
         id: "qwen/qwen3-coder".to_owned(),
     };
-    assert_eq!(catalog.get(&qwen).and_then(|e| e.input_per_million), None);
+    assert_eq!(catalog.list.get(&qwen).and_then(|e| e.input_per_million), None);
 
     let notice = switch_model(&sonnet, &qwen, 50_000);
     assert!(notice.cache_reset);

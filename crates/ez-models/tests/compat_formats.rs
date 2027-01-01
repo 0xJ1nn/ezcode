@@ -10,8 +10,8 @@ use ez_models::compat::Compat;
 use ez_models::gemini::{GeminiDecoder, gemini_body};
 use ez_models::openai_chat::ChatDecoder;
 use ez_models::openai_responses::{ResponsesDecoder, responses_body};
-use ez_models::{Effort, Limits, Message, ReplyDecoder, Request, Thinks, ToolSpec};
-use ez_protocol::{Event, Image, ImageType, ModelId};
+use ez_models::{Limits, Message, ReplyDecoder, Request, ToolSpec};
+use ez_protocol::{Effort, Event, Image, ImageType, ModelId, Thinks};
 use serde_json::{Value, json};
 
 fn request(provider: &str, id: &str, messages: Vec<Message>, effort: Effort) -> Request {
@@ -71,6 +71,7 @@ fn done(usage: (u64, u64), truncated: bool) -> Event {
             cache_write_tokens: 0,
         },
         truncated,
+        model: None,
     }
 }
 

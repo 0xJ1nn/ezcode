@@ -6,10 +6,16 @@ mod command_run;
 mod command_session;
 pub mod diff;
 pub mod edit;
-pub mod environment;
+mod edit_match;
 mod exit;
+pub mod find_tools;
 pub mod git;
 mod html_md;
+pub mod jobs;
+pub mod jobs_tool;
+pub mod outside;
+pub mod piped;
+pub mod plan_tool;
 #[cfg(unix)]
 mod process_group;
 mod project;
@@ -23,13 +29,18 @@ mod terminal_text;
 pub mod todo_tool;
 pub mod tool;
 pub mod web;
+mod web_search;
 #[cfg(windows)]
 mod win_tree;
 pub mod write;
 
 pub use edit::EditTool;
-pub use environment::Environment;
 pub use git::GitTool;
+pub use jobs::JobStore;
+pub use jobs_tool::JobsTool;
+pub use outside::{NameTaken, OutsideTool, OutsideTools};
+pub use piped::{Ended, Piped, PipedJob};
+pub use plan_tool::PlanTool;
 pub use read::ReadTool;
 pub use search::SearchTool;
 pub use shell::ShellTool;

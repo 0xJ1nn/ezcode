@@ -4,12 +4,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use ez_core::{
-    ApprovalGate, ApprovalReply, CallCheck, CallPlace, Decision, EventBus, PermissionMode, PermissionRules, Question,
-    Session, SessionSetup, ToolExecutor, check_permission,
+    ApprovalGate, CallCheck, CallPlace, Decision, EventBus, Session, SessionSetup, ToolExecutor, check_permission,
+    question,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_models::{Effort, Message, ToolSpec};
-use ez_protocol::{ModelId, ToolResult};
+use ez_models::{Message, ToolSpec};
+use ez_protocol::{ApprovalReply, Effort, ModelId, PermissionMode, PermissionRules, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -76,7 +76,7 @@ fn each_mode_does_what_its_name_says() {
 #[test]
 fn a_question_to_leave_the_sandbox_says_why() {
     let input = json!({ "command": "npm install", "outside": "needs the network" });
-    let question = Question::new("shell", "npm install", &input, false);
+    let question = question("shell", "npm install", &input, false);
     assert_eq!(question.verb, "run outside the sandbox");
     assert_eq!(question.detail, ["because: needs the network"]);
 }

@@ -1,8 +1,9 @@
 //! The conversation sent to a provider, rebuilt from events and kept valid.
 
 use ez_models::{KeptReply, Message, ToolCall};
-use ez_protocol::{Event, ToolResult};
+use ez_protocol::{Event, MemberState, ModelId, ToolResult};
 
+use crate::code_checks::add_errors;
 use crate::compact::summary_message;
 
 /// What a call that never ran, or never finished, reports to the model.
@@ -66,6 +67,9 @@ fn said(events: &[Event]) -> Vec<Message> {
                     result: result.clone(),
                 });
             }
+            Event::CodeErrors {
+                call_id, errors, more, ..
+            } => add_errors(&mut out, call_id, errors, *more),
             Event::MessageDone { .. } => reply.close(&mut out),
             // The part that arrived was not kept: the next try asks for the whole reply again.
             Event::SessionError { .. } => reply = Reply::default(),
@@ -97,6 +101,8 @@ fn said(events: &[Event]) -> Vec<Message> {
             | Event::SessionRetrying { .. }
             | Event::TurnStopped { .. }
             | Event::ModelSwitched { .. }
+            | Event::ModelSteppedIn { .. }
+            | Event::PlanChanged { .. }
             | Event::FilesChanged { .. } => {}
         }
     }
@@ -159,6 +165,52 @@ impl Reply {
             out.push(Message::Model { text, calls, kept });
         }
     }
+}
+
+/// Whether the conversation, or its plans, are rebuilt from this event.
+pub(crate) fn shapes_conversation(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::MessageUser { .. }
+            | Event::MessageDelta { .. }
+            | Event::ToolCall { .. }
+            | Event::ReplyKept { .. }
+            | Event::ToolResultEvent { .. }
+            | Event::CodeErrors { .. }
+            | Event::SessionError { .. }
+            | Event::SessionRewound { .. }
+            | Event::SessionCompacted { .. }
+            | Event::PlanChanged { .. }
+    )
+}
+
+/// Model announced or switched to by `event`, if any.
+pub(crate) fn model_of(event: &Event) -> Option<ModelId> {
+    match event {
+        Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
+        _ => None,
+    }
+}
+
+/// Whether a turn runs after this event. `None` when the event does not tell.
+pub(crate) fn under_way(event: &Event) -> Option<bool> {
+    match event {
+        Event::MessageUser { .. } => Some(true),
+        Event::Status { state, .. } => Some(*state != MemberState::Idle),
+        _ => None,
+    }
+}
+
+/// Sequence number carried by a `m-<n>` message event.
+pub(crate) fn message_number(event: &Event) -> Option<u64> {
+    let (Event::MessageUser { message_id, .. }
+    | Event::MessageDelta { message_id, .. }
+    | Event::ThinkingDelta { message_id, .. }
+    | Event::MessageDone { message_id, .. }) = event
+    else {
+        return None;
+    };
+    message_id.strip_prefix("m-")?.parse().ok()
 }
 
 #[cfg(test)]
@@ -235,6 +287,7 @@ mod tests {
                 cache_write_tokens: 0,
             },
             truncated: false,
+            model: None,
         }
     }
 

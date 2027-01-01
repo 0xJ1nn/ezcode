@@ -1,10 +1,9 @@
 //! The scene on Home: the same one for a whole run, in the colours of the look, still when motion is off.
 
-use ez_core::{Look, Motion};
 use ez_motion::scenes::SCENES;
-use ez_protocol::ModelId;
+use ez_protocol::{Look, ModelId, Motion, SavedSession};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, HomeScene, SavedSession, Screen};
+use ez_tui::store::{AppState, HomeScene, Screen};
 use ez_tui::theme::Palette;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -103,7 +102,7 @@ fn a_window_too_low_for_a_scene_still_shows_the_prompt() {
     let rows = scene_rows(&buf);
     assert!(rows.iter().all(|row| row.trim().is_empty()), "{rows:#?}");
     let text: String = buf.content.iter().map(|cell| cell.symbol()).collect();
-    assert!(text.contains("ez ›"), "{text}");
+    assert!(text.contains("› ▌"), "{text}");
 }
 
 #[test]

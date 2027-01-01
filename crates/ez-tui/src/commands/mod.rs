@@ -1,6 +1,6 @@
 //! Single command registry: every action owns a key, a click target, a slash name, and a palette entry.
 
-use ez_core::PermissionMode;
+use ez_protocol::PermissionMode;
 
 mod filter;
 pub use filter::{filter_commands, find_slash, slash_matches};
@@ -80,6 +80,12 @@ pub enum CommandId {
     SetMode(PermissionMode),
     /// Compact context transcript.
     Compact,
+    /// Expand or collapse all tool calls and thinking in this session (`^o`).
+    Verbose,
+    /// Cycle how thinking is drawn in the transcript.
+    ThinkingDisplay,
+    /// Cycle compact, detailed, or verbose tool-call display.
+    TranscriptMode,
     /// Quit ezCODE (`^c ^c`).
     Quit,
 }
@@ -214,11 +220,20 @@ pub const COMMANDS: &[CommandSpec] = &[
         description: "go to the next mode",
     },
     CommandSpec {
+        id: CommandId::SetMode(PermissionMode::Plan),
+        group: CommandGroup::Session,
+        label: "plan mode",
+        key: "shift+tab",
+        click_target: "mode:0",
+        slash: "/plan",
+        description: "read and ask, change nothing",
+    },
+    CommandSpec {
         id: CommandId::SetMode(PermissionMode::Ask),
         group: CommandGroup::Session,
         label: "ask mode",
         key: "shift+tab",
-        click_target: "mode:0",
+        click_target: "mode:1",
         slash: "/ask",
         description: "ask before every change",
     },
@@ -227,7 +242,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         group: CommandGroup::Session,
         label: "build mode",
         key: "shift+tab",
-        click_target: "mode:1",
+        click_target: "mode:2",
         slash: "/build",
         description: "edit, ask to leave the sandbox",
     },
@@ -236,7 +251,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         group: CommandGroup::Session,
         label: "auto mode",
         key: "shift+tab",
-        click_target: "mode:2",
+        click_target: "mode:3",
         slash: "/auto",
         description: "never ask, in a sandbox",
     },
@@ -245,7 +260,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         group: CommandGroup::Session,
         label: "bypass mode",
         key: "shift+tab",
-        click_target: "mode:3",
+        click_target: "mode:4",
         slash: "/bypass",
         description: "never ask, no sandbox",
     },
@@ -293,6 +308,33 @@ pub const COMMANDS: &[CommandSpec] = &[
         click_target: "header:ctx",
         slash: "/context",
         description: "what fills the context",
+    },
+    CommandSpec {
+        id: CommandId::Verbose,
+        group: CommandGroup::View,
+        label: "expand tools",
+        key: "^o",
+        click_target: "key:verbose",
+        slash: "/verbose",
+        description: "toggle expanded tools and thinking",
+    },
+    CommandSpec {
+        id: CommandId::ThinkingDisplay,
+        group: CommandGroup::View,
+        label: "thinking view",
+        key: "alt+y",
+        click_target: "key:thinking",
+        slash: "/thinking",
+        description: "cycle thinking visibility",
+    },
+    CommandSpec {
+        id: CommandId::TranscriptMode,
+        group: CommandGroup::View,
+        label: "tool calls view",
+        key: "alt+g",
+        click_target: "key:tools",
+        slash: "/tools",
+        description: "cycle compact, detailed, verbose",
     },
     CommandSpec {
         id: CommandId::Settings,

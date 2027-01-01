@@ -82,7 +82,7 @@ pub use parse::parse_models_dev_json;
 
 /// Returns the default cache path (`~/.cache/ezcode/catalog-7.json`). The number goes up when an entry changes.
 pub fn default_catalog_cache_path() -> Option<PathBuf> {
-    Some(crate::home::cache_dir()?.join("ezcode").join("catalog-7.json"))
+    Some(ez_protocol::home::cache_dir()?.join("ezcode").join("catalog-7.json"))
 }
 
 impl Catalog {
@@ -134,22 +134,22 @@ impl Catalog {
 
     async fn read_fresh_copy(&mut self, cache_path: Option<&Path>, keep: Duration) -> Option<bool> {
         let path = cache_path.map(Path::to_path_buf)?;
-        let (known, listed) = (self.checked_at, self.is_listed);
+        let (known, listed) = (self.list.checked_at, self.list.is_listed);
         let copy = tokio::task::spawn_blocking(move || fresh_copy(&path, keep, known, listed))
             .await
             .unwrap_or(None);
         let (at, saved) = copy?;
         if let Some(saved) = saved {
             self.replace_list(saved);
-            self.checked_at = Some(at);
+            self.list.checked_at = Some(at);
             return Some(true);
         }
-        self.checked_at = Some(at);
+        self.list.checked_at = Some(at);
         Some(false)
     }
 
     async fn load_stale_fallback(&mut self, cache_path: Option<&Path>) {
-        if self.is_listed {
+        if self.list.is_listed {
             return;
         }
         let Some(path) = cache_path.map(Path::to_path_buf) else {
@@ -165,7 +165,7 @@ impl Catalog {
             return;
         };
         self.replace_list(saved);
-        self.checked_at = Some(at);
+        self.list.checked_at = Some(at);
     }
 
     async fn fetch(&mut self, url: &str, cache_path: Option<&Path>) -> Result<Fetched, String> {
@@ -176,7 +176,7 @@ impl Catalog {
             .build()
             .map_err(|e| format!("http client error: {}", describe(&e)))?;
         let mut request = client.get(url);
-        if let Some(etag) = self.etag.as_deref().filter(|_| self.is_listed) {
+        if let Some(etag) = self.etag.as_deref().filter(|_| self.list.is_listed) {
             request = request.header(IF_NONE_MATCH, etag);
         }
         let resp = request
@@ -187,7 +187,7 @@ impl Catalog {
             if let Some(path) = cache_path.map(Path::to_path_buf) {
                 let _ = tokio::task::spawn_blocking(move || mark_fresh(&path)).await;
             }
-            self.checked_at = Some(now_seconds());
+            self.list.checked_at = Some(now_seconds());
             return Ok(Fetched::Unchanged);
         }
         if !resp.status().is_success() {
@@ -216,7 +216,7 @@ impl Catalog {
             saved
         };
         self.replace_list(saved);
-        self.checked_at = Some(now_seconds());
+        self.list.checked_at = Some(now_seconds());
         Ok(Fetched::Count(count))
     }
 }

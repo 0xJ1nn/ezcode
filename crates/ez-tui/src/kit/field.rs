@@ -1,6 +1,6 @@
 //! A field to type in: one lit row with the text and the caret.
 
-use ez_core::Look;
+use ez_protocol::Look;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 

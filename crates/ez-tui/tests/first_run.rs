@@ -1,12 +1,10 @@
 //! The first run chooses nothing for the user and loses nothing they wrote.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::Setting;
-use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{ErrorCause, Event, ModelEntry, ModelId, SavedSession, SessionAction, Setting, UiAction};
 use ez_tui::commands::filter_commands;
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, SavedSession, Screen, SessionAction, SetupRow, UiAction};
+use ez_tui::store::{AppState, Screen, SetupRow};
 use providers::{open_form, takes_the_key};
 
 mod frame;
@@ -68,7 +66,7 @@ fn entry(id: &str) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }
@@ -122,6 +120,7 @@ fn a_long_error_is_shown_to_its_end() {
         message: format!("{}THE END", "a long reason ".repeat(20)),
         retryable: false,
         retry_after_ms: None,
+        cause: ErrorCause::Other,
     });
     assert!(frame::rows(&mut state, 100, 30).join("\n").contains("THE END"));
 }
@@ -140,7 +139,7 @@ fn a_provider_from_the_config_can_get_its_key_here() {
     state.own_model = Some(entry("swift-9"));
     state.provider_configs.insert(
         "acme".to_owned(),
-        ez_core::ProviderConfig {
+        ez_protocol::ProviderConfig {
             base_url: Some("https://acme.test/v1".to_owned()),
             ..Default::default()
         },
@@ -230,7 +229,7 @@ fn the_window_in_the_config_counts_for_a_local_model() {
         context_window: window,
         ..entry("qwen3")
     };
-    state.catalog.set_local(vec![local(40_960)], None);
+    state.catalog.merge(vec![local(40_960)]);
     state.own_model = Some(local(0));
     state.keep_own_model();
     let window = |state: &AppState| {

@@ -1,15 +1,13 @@
   ›ez ▌ ~/checkout                                                                                                      
-    ⠋ add billing webhooks ×    +                                                                                       
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                          
+      ⠋ add billing webhooks ×     + new                                                                                
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
                                                                                                                         
-    › add billing webhooks                                                                                              
+      › add billing webhooks                                                                                            
                                                                                                                         
                                                                                                                         
-  ●  todo  1 of 3 · mark invoices paid                                                                                  
+    ▸ 2 tool calls  2 todo                                                                                 ^o expand    
                                                                                                                         
-  ●  todo  {"items":"nonsense"}                                                                                         
-                                                                                                                        
-  ⠋ working                                                                                                esc to stop  
+     ⠋ working                                                                                          esc to stop     
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -33,8 +31,10 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌type to add to the queue                                                                                       │
-│                                                                                                                      │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────────────────────────╯
-  ━━━━━━━━ 1 of 3  mark invoices paid   3 files +62 −5                                              / commands   ? help 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      › ▌Type to add to the queue                                                                                       
+                                                                                                                        
+       Build · scripted · fake                                                               tab mode  alt+p model      
+    ~/checkout · 3 files +62 −5 · ━━━━━━ 1/3  mark invoices paid                                      / cmds  ? help    

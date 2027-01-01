@@ -2,10 +2,9 @@
 
 use std::path::PathBuf;
 
-use ez_core::{Config, Look, Motion, PermissionMode};
-use ez_models::Effort;
-use ez_protocol::ModelId;
+use ez_protocol::{Config, Effort, Look, ModelId, Motion, PermissionMode};
 
+use crate::mcp_sign_in::Browser;
 use crate::output::HELP_GENERAL;
 
 /// Top-level command chosen by the user on the command line.
@@ -39,6 +38,81 @@ pub enum CliAction {
     Schema,
     /// See to the background server.
     Server(ServerAction),
+    /// See to the MCP servers of this folder.
+    Mcp(McpAction),
+    /// See to the hooks of this folder.
+    Hooks(HooksAction),
+    /// Serve the browser of this computer to a model, as an MCP server.
+    Browser(ez_browser::Options),
+    /// Keep the browser `ez browser` works with: run this program with this folder as its profile.
+    #[cfg(windows)]
+    KeepBrowser(std::path::PathBuf, std::path::PathBuf),
+    /// See to the skills of the user.
+    Skills(SkillsAction),
+    /// Sign in or out of a model provider subscription.
+    Auth(AuthAction),
+    /// Serve an editor through the Agent Client Protocol.
+    Acp,
+    /// Open setup for an editor, and end with it.
+    SetupForEditor,
+}
+
+/// What to do about provider subscription sign-in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AuthAction {
+    /// Sign in to a provider.
+    Login {
+        /// Provider name (for example `openai` or `google`).
+        provider: String,
+        /// Whether to open the browser or only print the URL.
+        browser: Browser,
+    },
+    /// Clear saved OAuth tokens for a provider.
+    Logout(String),
+}
+
+/// What to do about skills.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkillsAction {
+    /// Print them all.
+    List,
+    /// Install some of a repository: its address, then their names.
+    Add(Vec<String>),
+    /// Bring those named up to date, or all when none is named.
+    Update(Vec<String>),
+    /// Delete those named.
+    Remove(Vec<String>),
+}
+
+/// What to do about hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HooksAction {
+    /// Print them all.
+    List,
+    /// Show those of the project and take the user's yes to them.
+    Allow,
+    /// Take that yes back.
+    Forget,
+}
+
+/// What to do about MCP servers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum McpAction {
+    /// Print them all.
+    List,
+    /// Show one and take the user's yes to it.
+    Allow(String),
+    /// Take that yes back.
+    Forget(String),
+    /// Sign in to one in the browser.
+    Login {
+        /// Its name.
+        name: String,
+        /// Who opens the browser.
+        browser: Browser,
+    },
+    /// Sign out of one.
+    Logout(String),
 }
 
 /// What to do about the background server.
@@ -79,6 +153,8 @@ pub struct CliArgs {
     pub yes: bool,
     /// Approve trusted tool actions without asking in headless runs.
     pub auto_approve: bool,
+    /// A message the app sends as soon as it is open.
+    pub message: Option<String>,
     /// Optional session id to resume.
     pub resume: Option<String>,
     /// Continue the most recent session for the working folder.
@@ -93,6 +169,9 @@ pub struct CliArgs {
     pub usage_days: Option<u32>,
 }
 
+mod acp;
+mod browser;
+mod login;
 mod options;
 mod parse;
 mod prompt;

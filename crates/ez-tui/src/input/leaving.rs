@@ -1,12 +1,12 @@
 //! `^c` and escape: closing, stopping and leaving.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::MemberState;
+use ez_protocol::{MemberState, SessionAction};
 
 use crate::commands::CommandId;
 use crate::input::connect::go_back_field;
 use crate::input::prompt_screen;
-use crate::store::{AppState, Leaving, Screen, SessionAction};
+use crate::store::{AppState, Leaving, Screen};
 
 /// Presses of `^c`, or of escape, that belong together.
 const TWICE_MS: u64 = 2_000;
@@ -54,7 +54,7 @@ pub(super) fn handle_interrupt(state: &mut AppState) {
     state.toast = Some(("^c again to quit".to_owned(), note, false));
 }
 
-/// Escape closes what is open, stops the turn, and twice in a row opens rewind.
+/// Escape closes what is open, stops the turn, puts a plan away, and twice in a row opens rewind.
 pub(super) fn handle_escape(state: &mut AppState) {
     if state.connect.is_some() {
         go_back_field(state);
@@ -70,6 +70,10 @@ pub(super) fn handle_escape(state: &mut AppState) {
         state.go_back();
         state.key_awaited = false;
     } else if state.screen == Screen::Session && state.view.input.is_empty() {
+        if state.put_plan_away() {
+            state.escaped_ms = Some(state.tick_ms);
+            return;
+        }
         let twice = state
             .escaped_ms
             .is_some_and(|at| state.tick_ms.saturating_sub(at) <= TWICE_MS);

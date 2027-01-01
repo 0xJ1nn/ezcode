@@ -2,12 +2,10 @@
 
 use std::sync::Mutex;
 
-use ez_core::{
-    ApprovalGate, ApprovalReply, CallPlace, EventBus, PermissionRules, Question, Session, SessionSetup, ToolExecutor,
-};
+use ez_core::{ApprovalGate, CallPlace, EventBus, Session, SessionSetup, ToolExecutor};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{ModelId, ToolResult};
+use ez_protocol::{ApprovalReply, ModelId, PermissionRules, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -57,7 +55,7 @@ async fn a_page_ends_what_the_rules_allow_until_the_next_message() {
             allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus: EventBus::default(),
         log: None,
@@ -115,7 +113,7 @@ async fn a_failed_web_call_still_ends_what_the_rules_allow() {
             allow: vec!["npm *".to_owned(), "https://docs.rs/*".to_owned()],
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus: EventBus::default(),
         log: None,
@@ -129,6 +127,38 @@ async fn a_failed_web_call_still_ends_what_the_rules_allow() {
     let gate = Yes::default();
     session
         .run_turn("read the page", &provider, &FailedWeb, &gate, CancellationToken::new())
+        .await;
+    let asked = gate.0.into_inner().unwrap_or_default();
+    assert_eq!(asked, [("npm test".to_owned(), true)]);
+}
+
+#[tokio::test]
+async fn what_an_outside_tool_says_ends_what_the_rules_allow() {
+    let mut session = Session::start(SessionSetup {
+        id: "s-1".to_owned(),
+        cwd: std::env::temp_dir(),
+        model: ModelId {
+            provider: "fake".to_owned(),
+            id: "scripted".to_owned(),
+        },
+        rules: PermissionRules {
+            sandbox: false,
+            allow: vec!["npm *".to_owned(), "linear__*".to_owned()],
+            ..PermissionRules::default()
+        },
+        effort: ez_protocol::Effort::Medium,
+        system_prompt: String::new(),
+        bus: EventBus::default(),
+        log: None,
+    });
+    let provider = FakeProvider::new(vec![
+        call("linear__list_issues", json!({})),
+        call("shell", json!({ "command": "npm test" })),
+        FakeTurn::Text(vec!["done".to_owned()]),
+    ]);
+    let gate = Yes::default();
+    session
+        .run_turn("look", &provider, &Tools, &gate, CancellationToken::new())
         .await;
     let asked = gate.0.into_inner().unwrap_or_default();
     assert_eq!(asked, [("npm test".to_owned(), true)]);

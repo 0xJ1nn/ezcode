@@ -3,12 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use ez_core::{
-    AllowTrustedGate, CallPlace, CompactEnd, EventBus, PermissionRules, Session, SessionSetup, SessionStore,
-    ToolExecutor, TurnEnd,
+    AllowTrustedGate, CallPlace, CompactEnd, EventBus, Session, SessionSetup, SessionStore, ToolExecutor, TurnEnd,
 };
 use ez_models::fake::{FakeProvider, FakeTurn};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use ez_protocol::{Event, FileKind, MemberState, ModelId, PermissionRules, TokenUsage, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -45,7 +44,7 @@ impl Place {
                 id: "scripted".to_owned(),
             },
             rules: PermissionRules::default(),
-            effort: ez_models::Effort::Medium,
+            effort: ez_protocol::Effort::Medium,
             system_prompt: "Be brief.".to_owned(),
             bus,
             log: self.store(),
@@ -353,6 +352,7 @@ async fn a_resumed_call_cut_off_by_a_crash_has_its_result_saved_and_stays_in_ord
                 cache_write_tokens: 0,
             },
             truncated: false,
+            model: None,
         },
     ];
     if let Ok(mut log) = store.open_log("s-1") {

@@ -1,10 +1,10 @@
 //! Starts a command in a terminal of its own, in the user's shell. The Unix half of `command_run`.
 
-use crate::command_run::Job;
-use crate::environment::Environment;
+use crate::command_run::{AI_AGENT, Job};
 use crate::exit::Exit;
 use crate::process_group::{Group, terminate};
 use crate::terminal_text::TerminalText;
+use ez_protocol::Environment;
 use portable_pty::{CommandBuilder, PtyPair, PtySize, native_pty_system};
 use rustix::process::Pid;
 use std::ffi::OsStr;
@@ -73,6 +73,7 @@ impl Session {
             }
         };
         builder.cwd(job.cwd);
+        builder.env("AI_AGENT", AI_AGENT);
         builder.env("TERM", "dumb");
         builder.env("PAGER", "cat");
         builder.env("GIT_PAGER", "cat");
@@ -156,7 +157,7 @@ fn clean_builder(program: impl AsRef<OsStr>, env: &Environment) -> CommandBuilde
 }
 
 /// The shell a command runs in: `SHELL` when it is one we know, `/bin/sh` otherwise.
-fn shell_path(env: &Environment) -> String {
+pub(crate) fn shell_path(env: &Environment) -> String {
     let shell = env.get("SHELL").unwrap_or_default();
     let name = Path::new(shell)
         .file_name()

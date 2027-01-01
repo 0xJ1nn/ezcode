@@ -6,8 +6,8 @@ use ez_models::anthropic::anthropic_body;
 use ez_models::bedrock::bedrock_body;
 use ez_models::gemini::gemini_body;
 use ez_models::openai_responses::responses_body;
-use ez_models::{Catalog, Effort, Limits, Message, Request, parse_models_dev_json};
-use ez_protocol::{Image, ImageType, ModelId};
+use ez_models::{Catalog, Limits, Message, Request, parse_models_dev_json};
+use ez_protocol::{Effort, Image, ImageType, ModelId};
 use serde_json::json;
 
 #[test]
@@ -74,7 +74,7 @@ fn the_catalog_knows_what_a_provider_does_with_images() {
         "blind":{"modalities":{"input":["text"]}}
     }}}"#;
     let mut catalog = Catalog::builtin();
-    catalog.merge(parse_models_dev_json(listed).unwrap_or_default());
+    catalog.list.merge(parse_models_dev_json(listed).unwrap_or_default());
     let limits = |provider: &str, id: &str| {
         catalog.limits(&ModelId {
             provider: provider.to_owned(),

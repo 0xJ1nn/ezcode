@@ -1,6 +1,6 @@
 //! The form under a provider of the model list: its fields, and what is known about the key that is typed.
 
-use ez_models::KeyCheck;
+use ez_protocol::KeyCheck;
 use ratatui::style::Modifier;
 
 use crate::kit::{Segs, spin_glyph, wrap_text};
@@ -78,6 +78,20 @@ pub(super) fn about_key(line: usize, width: u16, state: &AppState, pal: Palette)
             format!("Kept in your system keychain, sent only to {place}, never shown again.")
         };
         return vec![(format!("  {words}"), pal.dim())];
+    }
+    if name == "openai" && !form.needs_address {
+        return vec![
+            ("  ChatGPT plan? Sign in with ".to_owned(), pal.dim()),
+            ("^l".to_owned(), pal.acc_bold()),
+            ("  ·  API key: ".to_owned(), pal.dim()),
+            (
+                "platform.openai.com".to_owned(),
+                pal.cyan().add_modifier(Modifier::UNDERLINED),
+            ),
+            (" (".to_owned(), pal.dim()),
+            ("^o".to_owned(), pal.ink_bold()),
+            (")".to_owned(), pal.dim()),
+        ];
     }
     let docs = state.docs_of(&name).filter(|_| !form.needs_address);
     let Some(place) = docs.as_deref().and_then(host) else {

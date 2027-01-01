@@ -2,45 +2,7 @@
 
 use std::net::IpAddr;
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-
-/// The wire format a provider speaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ApiFormat {
-    /// OpenAI Chat Completions.
-    Chat,
-    /// OpenAI Responses.
-    Responses,
-    /// Anthropic Messages.
-    Anthropic,
-    /// Google Gemini.
-    Gemini,
-    /// Mistral Chat.
-    Mistral,
-    /// AWS Bedrock Converse.
-    Bedrock,
-}
-
-/// One provider: its name, where it answers, and which format it speaks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct ProviderEntry {
-    /// Provider identifier, such as `anthropic`.
-    pub id: String,
-    /// Human-readable display name.
-    pub name: String,
-    /// Where requests go, when known.
-    pub address: Option<String>,
-    /// The wire format it speaks.
-    pub format: ApiFormat,
-    /// The variable its own documentation keeps the key in, when that is not the one its name gives.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub key_env: Option<String>,
-    /// Its page about models and keys.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub docs: Option<String>,
-}
+use ez_protocol::{ApiFormat, ProviderEntry};
 
 struct Builtin {
     id: &'static str,

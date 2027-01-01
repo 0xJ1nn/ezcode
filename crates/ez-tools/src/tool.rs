@@ -1,8 +1,7 @@
 //! What every tool shares: its name, its schema and the context one call runs in.
 
-use crate::environment::Environment;
 use crate::sites::Sites;
-use ez_protocol::ToolResult;
+use ez_protocol::{Environment, ToolResult};
 use ez_sandbox::Fence;
 
 use serde_json::Value;
@@ -69,6 +68,11 @@ pub trait Tool {
 
     /// The JSON Schema of the arguments the tool accepts.
     fn input_schema(&self) -> Value;
+
+    /// Whether calls to this tool with `input` only read and may run alongside other such calls.
+    fn parallel_safe(&self, _input: &Value) -> bool {
+        false
+    }
 
     /// Runs one call, returning a result the model reads instead of failing the session.
     fn run(&self, input: Value, ctx: &Context) -> impl Future<Output = ToolResult> + Send;

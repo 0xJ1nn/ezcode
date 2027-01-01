@@ -1,7 +1,7 @@
 //! The settings with a few fixed values, one row each. The Settings screen draws this list and its keys
 //! change it, so a new setting is one entry here.
 
-use ez_core::{Look, Motion, Setting, WhileWorking};
+use ez_protocol::{Look, Motion, Setting, TranscriptMode, WhileWorking};
 
 use crate::modes;
 use crate::store::AppState;
@@ -96,6 +96,23 @@ pub const PREFERENCES: &[Preference] = &[
         change: |state| {
             state.change_effort();
             Setting::Effort(state.effort)
+        },
+    },
+    Preference {
+        name: "transcript",
+        note: "collapsed tool groups, per-step, or full verbose",
+        value: |state| match state.transcript {
+            TranscriptMode::Compact => "compact (tools collapsed)",
+            TranscriptMode::Detailed => "detailed (per-step)",
+            TranscriptMode::Verbose => "verbose (all expanded)",
+        },
+        change: |state| {
+            state.transcript = match state.transcript {
+                TranscriptMode::Compact => TranscriptMode::Detailed,
+                TranscriptMode::Detailed => TranscriptMode::Verbose,
+                TranscriptMode::Verbose => TranscriptMode::Compact,
+            };
+            Setting::Transcript(state.transcript)
         },
     },
     Preference {

@@ -53,6 +53,10 @@ impl Tool for SearchTool {
         crate::tool::input_schema::<SearchInput>()
     }
 
+    fn parallel_safe(&self, _input: &Value) -> bool {
+        true
+    }
+
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
         text_result(search(input, ctx).await)
     }

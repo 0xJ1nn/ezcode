@@ -1,12 +1,13 @@
 //! One session as the screen knows it: its transcript, its numbers and the prompt being written for it.
 
-use ez_core::PermissionMode;
+use std::collections::BTreeSet;
+
 use ez_core::clock::new_session_id;
-use ez_protocol::{ChangedFile, MemberState, ModelId, TokenUsage};
+use ez_protocol::{ChangedFile, MemberState, ModelId, PendingApproval, PermissionMode, Plan, RewindPoint, TokenUsage};
 
 use crate::prompt::paste::PasteTag;
 use crate::screens::DrawnItems;
-use crate::store::{Changes, PendingApproval, RewindPoint, Speed, TodoItem, TranscriptItem};
+use crate::store::{Changes, Speed, TodoItem, TranscriptItem};
 use crate::theme::Hue;
 
 /// What a session nobody has written in is called.
@@ -71,6 +72,8 @@ pub struct SessionView {
     pub todo: Vec<TodoItem>,
     /// Every list of the session with the call that set it, so a rewind can show the one that remains.
     pub(super) todo_lists: Vec<(String, Vec<TodoItem>)>,
+    /// The message that has an accepted plan built, until it comes: its id, the mode and the plan.
+    pub(super) taken: Option<(String, PermissionMode, Plan)>,
     /// Files that differ from how the session found them.
     pub files: Vec<ChangedFile>,
     /// The diff viewer.
@@ -105,6 +108,10 @@ pub struct SessionView {
     pub drawn: DrawnItems,
     /// Whether a turn ended while another session was on screen.
     pub done_unseen: bool,
+    /// Per-session verbose toggle (`^o`) expanding all tool groups, outputs, and thinking blocks.
+    pub expand_all: bool,
+    /// Tool call groups explicitly expanded by clicking their summary row (keyed by first `call_id`).
+    pub open_groups: BTreeSet<String>,
 }
 
 impl SessionView {
@@ -150,6 +157,7 @@ impl SessionView {
             queued: Vec::new(),
             todo: Vec::new(),
             todo_lists: Vec::new(),
+            taken: None,
             files: Vec::new(),
             changes: Changes::default(),
             project_files: Vec::new(),
@@ -167,6 +175,8 @@ impl SessionView {
             lines_drawn: 0,
             drawn: DrawnItems::default(),
             done_unseen: false,
+            expand_all: false,
+            open_groups: BTreeSet::new(),
         }
     }
 
@@ -198,7 +208,12 @@ impl SessionView {
 
     /// How many turns the user has started.
     pub fn turns(&self) -> usize {
-        let sent = |item: &&TranscriptItem| matches!(item, TranscriptItem::User { steer: false, .. });
+        let sent = |item: &&TranscriptItem| {
+            matches!(
+                item,
+                TranscriptItem::User { steer: false, .. } | TranscriptItem::Building { .. }
+            )
+        };
         self.transcript.iter().filter(sent).count()
     }
 }

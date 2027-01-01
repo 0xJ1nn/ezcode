@@ -6,7 +6,7 @@ pub mod folder;
 pub mod numbers;
 pub mod underline;
 
-use ez_core::TabsStyle;
+use ez_protocol::TabsStyle;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
@@ -126,12 +126,12 @@ pub static STYLES: Styles<TabsStyle, dyn TabLook> = Styles {
 
 /// The tabs with their titles shortened, the open one last, until they fit in `room` or can get no shorter.
 fn clipped(style: &dyn TabLook, mut tabs: Vec<Tab>, room: u16) -> Vec<Tab> {
-    let mut max = 28usize;
-    while max > 7 && layout_width(style, &tabs, max, style.gap()) > usize::from(room) {
+    let mut max = 36usize;
+    while max > 8 && layout_width(style, &tabs, max, style.gap()) > usize::from(room) {
         max -= 1;
     }
     for tab in &mut tabs {
-        let limit = if tab.cur { 28 } else { max };
+        let limit = if tab.cur { 36 } else { max };
         tab.text = clip(&tab.text, limit);
         tab.len = cells(&tab.text) as u16;
     }
@@ -198,10 +198,10 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
         let line = "─".repeat(usize::from(width));
         put_str(ctx.buf, x, y + style.rows(), width, &line, ctx.pal.line());
     }
-    let end = x.saturating_add(width).saturating_sub(6);
+    let end = x.saturating_add(width).saturating_sub(7);
     let current = tabs.iter().position(|tab| tab.cur);
     let reserved = current.map_or(0, |index| style.size(&tabs[index]).saturating_add(gap));
-    let (mut cx, mut hidden, mut before_done, mut after_full) = (x + 2, 0usize, false, false);
+    let (mut cx, mut hidden, mut before_done, mut after_full) = (x, 0usize, false, false);
     for (index, tab) in tabs.iter_mut().enumerate() {
         let size = style.size(tab);
         let before = current.is_some_and(|cur| index < cur);
@@ -250,14 +250,24 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, x: u16, y: u16, width: u16)
     } else {
         ctx.pal.key()
     };
-    put_str(ctx.buf, plus_x, line, width, "+", plus);
-    state.add_hit(Rect::new(plus_x - 1, y, 3, style.touch()), "rail:new");
+    let room_for_new = plus_x.saturating_add(5) <= x.saturating_add(width);
+    let plus_label = if room_for_new { "+ new" } else { "+" };
+    let after_plus = put_str(ctx.buf, plus_x, line, width, plus_label, plus);
+    state.add_hit(
+        Rect::new(
+            plus_x.saturating_sub(1),
+            y,
+            after_plus.saturating_sub(plus_x) + 2,
+            style.touch(),
+        ),
+        "rail:new",
+    );
 }
 
 fn layout_width(style: &dyn TabLook, tabs: &[Tab], max: usize, gap: u16) -> usize {
     tabs.iter()
         .map(|tab| {
-            let limit = if tab.cur { 28 } else { max };
+            let limit = if tab.cur { 36 } else { max };
             let text = clip(&tab.text, limit);
             let len = cells(&text) as u16;
             let sized = Tab {

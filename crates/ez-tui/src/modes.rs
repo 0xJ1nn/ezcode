@@ -1,7 +1,7 @@
 //! What each permission mode is called, what it means and its colour. Every place that shows or changes
 //! the mode reads this list; the first entry follows the last when cycling.
 
-use ez_core::PermissionMode;
+use ez_protocol::PermissionMode;
 
 use crate::theme::Hue;
 
@@ -18,8 +18,14 @@ pub struct ModeSpec {
     pub hue: Hue,
 }
 
-/// Every mode, from the one that asks most to the one that never asks.
-pub const MODES: [ModeSpec; 4] = [
+/// Every mode, from the one that changes nothing to the one that never asks.
+pub const MODES: [ModeSpec; 5] = [
+    ModeSpec {
+        mode: PermissionMode::Plan,
+        name: "Plan",
+        note: "reads and asks, changes nothing",
+        hue: Hue::Vio,
+    },
     ModeSpec {
         mode: PermissionMode::Ask,
         name: "Ask",
@@ -49,10 +55,11 @@ pub const MODES: [ModeSpec; 4] = [
 /// Where a mode sits in [`MODES`].
 pub fn index_of(mode: PermissionMode) -> usize {
     match mode {
-        PermissionMode::Ask => 0,
-        PermissionMode::Build => 1,
-        PermissionMode::Auto => 2,
-        PermissionMode::Bypass => 3,
+        PermissionMode::Plan => 0,
+        PermissionMode::Ask => 1,
+        PermissionMode::Build => 2,
+        PermissionMode::Auto => 3,
+        PermissionMode::Bypass => 4,
     }
 }
 

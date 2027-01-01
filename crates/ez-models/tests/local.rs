@@ -4,8 +4,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 
-use ez_models::{Catalog, ModelEntry, installed_models};
-use ez_protocol::ModelId;
+use ez_models::{Catalog, installed_models};
+use ez_protocol::{ModelEntry, ModelId};
 
 type Fallible<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -188,14 +188,14 @@ fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
     let mut catalog = Catalog::load(Some(&cache), None);
     assert_eq!(catalog.local_models().count(), 0);
 
-    let others = catalog.entries.len();
+    let others = catalog.list.entries.len();
     let installed = listed("ollama", &serve(ollama)?)?;
     assert!(catalog.set_local(installed.clone(), Some(&cache)));
     assert!(!catalog.set_local(installed, Some(&cache)), "nothing changed");
     let next = Catalog::load(Some(&cache), None);
-    assert_eq!(next.entries, catalog.entries);
+    assert_eq!(next.list.entries, catalog.list.entries);
     assert!(catalog.set_local(Vec::new(), Some(&cache)));
-    assert_eq!(catalog.entries.len(), others);
+    assert_eq!(catalog.list.entries.len(), others);
     assert_eq!(Catalog::load(Some(&cache), None).local_models().count(), 0);
 
     // On the first start there is no folder for it yet.
@@ -210,14 +210,16 @@ fn the_list_is_kept_for_the_next_start_and_replaced_as_a_whole() -> Fallible {
 fn configured_models_keep_list_entries_and_empty_answers_remove_nothing() -> Fallible {
     let mut catalog = Catalog::builtin();
     let listed = r#"{"openai":{"models":{"gpt-known":{"name":"Known","limit":{"context":8192},"cost":{"input":2.0,"output":10.0}}}}}"#;
-    catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
+    catalog
+        .list
+        .merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
     let known = ModelId {
         provider: "openai".to_owned(),
         id: "gpt-known".to_owned(),
     };
     let installed = vec![model("openai", "gpt-known", 0), model("openai", "gpt-new", 4096)];
     assert!(catalog.set_local(installed, None));
-    let kept = catalog.get(&known);
+    let kept = catalog.list.get(&known);
     assert_eq!(kept.map(|entry| entry.context_window), Some(8192));
     assert_eq!(kept.and_then(|entry| entry.input_per_million), Some(2.0));
     assert_eq!(kept.and_then(|entry| entry.output_per_million), Some(10.0));
@@ -225,13 +227,13 @@ fn configured_models_keep_list_entries_and_empty_answers_remove_nothing() -> Fal
         provider: "openai".to_owned(),
         id: "gpt-new".to_owned(),
     };
-    assert_eq!(catalog.get(&added).map(|entry| entry.context_window), Some(4096));
+    assert_eq!(catalog.list.get(&added).map(|entry| entry.context_window), Some(4096));
 
     assert!(!catalog.set_local(Vec::new(), None));
-    let kept = catalog.get(&known);
+    let kept = catalog.list.get(&known);
     assert_eq!(kept.map(|entry| entry.context_window), Some(8192));
     assert_eq!(kept.and_then(|entry| entry.input_per_million), Some(2.0));
-    assert!(catalog.get(&added).is_some());
+    assert!(catalog.list.get(&added).is_some());
     Ok(())
 }
 
@@ -253,7 +255,9 @@ fn configured_models_survive_a_list_refresh_and_the_local_cache() -> Fallible {
     let cache = folder.join("catalog-7.json");
     let mut catalog = Catalog::builtin();
     let listed = r#"{"openai":{"models":{"gpt-known":{"name":"Known","limit":{"context":8192},"cost":{"input":2.0,"output":10.0}}}}}"#;
-    catalog.merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
+    catalog
+        .list
+        .merge(ez_models::parse_models_dev_json(listed).unwrap_or_default());
     let lab = model("lab", "lab-model", 4096);
     let qwen = model("ollama", "qwen3:8b", 40960);
     assert!(catalog.set_local(vec![lab.clone(), qwen.clone()], Some(&cache)));
@@ -262,17 +266,19 @@ fn configured_models_survive_a_list_refresh_and_the_local_cache() -> Fallible {
     assert!(installed.contains(&"qwen3:8b"));
 
     let fresh = r#"{"openai":{"models":{"gpt-new":{"name":"New","limit":{"context":4096}}}}}"#;
-    catalog.merge(ez_models::parse_models_dev_json(fresh).unwrap_or_default());
+    catalog
+        .list
+        .merge(ez_models::parse_models_dev_json(fresh).unwrap_or_default());
     let preserved: Vec<_> = catalog.local_models().cloned().collect();
     catalog.set_local(preserved, None);
     assert_eq!(
-        catalog.get(&lab.model_id()).map(|entry| entry.context_window),
+        catalog.list.get(&lab.model_id()).map(|entry| entry.context_window),
         Some(4096)
     );
 
     let loaded = Catalog::load(Some(&cache), None);
-    assert!(loaded.get(&lab.model_id()).is_some());
-    assert!(loaded.get(&qwen.model_id()).is_some());
+    assert!(loaded.list.get(&lab.model_id()).is_some());
+    assert!(loaded.list.get(&qwen.model_id()).is_some());
     assert!(loaded.local_models().any(|entry| entry.id == "lab-model"));
     let _ = std::fs::remove_dir_all(folder);
     Ok(())

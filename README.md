@@ -62,7 +62,7 @@ Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 27 Decem
   <tr>
     <td width="50%" valign="top">
       <img src="assets/shot-approval.webp" alt="ez asks before it edits a file: it shows the line it wants to change, with the answers allow once, always and no." width="100%"><br>
-      <b>Set the permissions.</b> Four modes range from Ask, which requests approval for each change and command, to Bypass, which never asks. On macOS, Build and Auto run commands in a sandbox by default. <a href="https://ezcodeoss.dev/docs/modes">Modes and approvals</a>
+      <b>Set the permissions.</b> Five modes range from Plan, which changes nothing and shows you a plan first, to Bypass, which never asks. On macOS, and on Linux with bubblewrap, Build and Auto run commands in a sandbox by default. <a href="https://ezcodeoss.dev/docs/modes">Modes and approvals</a>
     </td>
     <td width="50%" valign="top">
       <img src="assets/shot-rewind.webp" alt="The rewind list of ez over a conversation: each earlier message, and what going back to it hides and restores." width="100%"><br>
@@ -73,10 +73,12 @@ Measured with [`ez-bench race`](crates/ez-bench) on one Apple M3 Mac on 27 Decem
 
 ## Also included
 
-- **Use your own key and provider.** Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock and the other providers of the catalog, local models in Ollama and LM Studio, or a server of your own, set under `providers` in `config.jsonc`. `/models` searches one list of models, and you can switch mid-session.
+- **Connected to your tools and editor.** Connect [MCP](https://ezcodeoss.dev/docs/tools#mcp) servers (with browser OAuth sign-in and on-demand tool discovery), run [hooks](https://ezcodeoss.dev/docs/tools#hooks) around tools and turns, install [skills](https://ezcodeoss.dev/docs/tools#skills) from git with `ez skills add`, check edits with [language servers](https://ezcodeoss.dev/docs/tools#code-checks), drive Chrome with `ez browser`, and run `ez acp` inside [Zed, JetBrains IDEs and other ACP editors](https://ezcodeoss.dev/docs/editors).
+- **Use your own key, ChatGPT account, or local model.** Anthropic, OpenAI (API key or `ez login openai` with ChatGPT OAuth), Google (API key or `ez login google`), Mistral, DeepSeek, OpenRouter, Amazon Bedrock and the other providers of the catalog, local models in Ollama and LM Studio, or a server of your own under `providers` in `config.jsonc`. `/models` searches one list of models, refreshes live (`^r`), and switches mid-session.
+- **Faster turns, cleaner transcript.** Safe read-only tools run in parallel, `shell` supports background jobs, compaction prewarms in the background, and consecutive tool calls collapse into one summary line (`^o` to expand).
 - **Direct connection to your provider.** Prompts and code go directly to the provider you chose, and with a local model they stay on your machine. There is no account and no telemetry. [Every address it contacts](https://ezcodeoss.dev/docs/privacy)
 - **Works with your setup.** It reads `AGENTS.md`, `CLAUDE.md` and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot, and the skills you have in Claude Code, opencode or Cursor.
-- **Automate with scripts.** `ez -p "<prompt>"` prints one reply and exits; when no prompt is given on the command line, ez reads it from standard input. `ez --json "<prompt>"` streams events, one JSON object per line.
+- **Automate with scripts.** `ez -p "<prompt>"` prints one reply and exits; `ez --json "<prompt>"` streams events, one JSON object per line; `ez -i "<message>"` opens the interactive app with an initial message.
 
 ## Install
 
@@ -104,7 +106,6 @@ Then run `ez` in a project folder. The first run opens a short setup on one page
 
 ## What comes next
 
-- **v0.2:** MCP, hooks, Plan mode, code checks after edits, browser use, the sandbox on Linux, and `ez` inside editors that support the [Agent Client Protocol](https://agentclientprotocol.com).
 - **v0.3:** a native desktop app for macOS, Windows and Linux that shares live sessions with the terminal, together with Agentic Crew: members you make yourself, each with its own model, tools, rules and memory, who check each other's work.
 - **v0.4:** optional memory.
 - **v0.5:** themes and plugins. Mobile comes later.

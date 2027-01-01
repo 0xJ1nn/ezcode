@@ -1,7 +1,6 @@
 //! The models in the list, as far as they fit what is typed.
 
-use ez_models::ModelEntry;
-use ez_protocol::ModelId;
+use ez_protocol::{ModelEntry, ModelId};
 
 use crate::store::AppState;
 use crate::store::picks::{Line, PickRow, rows};

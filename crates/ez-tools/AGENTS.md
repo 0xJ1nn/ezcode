@@ -7,6 +7,9 @@ Layer 2, the tools a model can call: `read`, `edit`, `write`, `shell` in a pty (
 - One module per tool, named after the tool: `read_file.rs` holds `read_file`.
 - The schema each tool publishes, so a model knows what to send.
 - The tests of each tool's behaviour, on temporary files and directories.
+- `outside.rs`: the list of tools others bring, and the names a model calls them by.
+- `find_tools.rs`: looking their definitions up, when a request carries only the names.
+- `piped.rs`: a command that reads an input and answers on its output, for hooks.
 
 ## Does not belong here
 

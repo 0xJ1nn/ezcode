@@ -228,9 +228,8 @@ impl ReplyDecoder for AnthropicDecoder {
 #[cfg(test)]
 mod tests {
     use super::AnthropicMessages;
-    use crate::effort::Effort;
     use crate::provider::{Limits, Request};
-    use ez_protocol::ModelId;
+    use ez_protocol::{Effort, ModelId};
 
     #[test]
     fn a_v1_base_address_does_not_double_the_version() {

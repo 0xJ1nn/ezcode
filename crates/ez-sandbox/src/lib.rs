@@ -2,11 +2,25 @@
 
 use std::path::PathBuf;
 
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod bridge;
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod closed;
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod filter;
+#[cfg(target_os = "linux")]
+mod kernel;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod macos;
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod mounts;
+#[cfg(unix)]
 mod places;
 mod proxy;
+#[cfg(any(target_os = "linux", all(test, unix)))]
+mod stand_ins;
 #[cfg(windows)]
 pub mod win_acl;
 #[cfg(windows)]
@@ -14,6 +28,8 @@ pub mod win_cred;
 #[cfg(windows)]
 pub mod win_time;
 
+#[cfg(target_os = "linux")]
+pub use linux::{run_fence, set_helper};
 pub use proxy::{AskSite, Proxy, is_public_ip};
 
 /// Files and folders of a project that another program runs or obeys later, so changing one does more than it
@@ -85,7 +101,9 @@ pub fn is_available() -> bool {
     *AVAILABLE.get_or_init(|| {
         #[cfg(target_os = "macos")]
         return macos::works();
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        return linux::works();
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         return false;
     })
 }
@@ -94,15 +112,28 @@ impl Fence {
     /// The same command, inside the sandbox. `None` where there is none, so nothing runs unfenced by mistake.
     pub fn wrap(&self, program: &str, args: &[String]) -> Option<Fenced> {
         #[cfg(target_os = "macos")]
-        {
-            let mut fenced = macos::wrap(self, program, args);
-            fenced.env.extend(places::environment(&self.home, self.proxy));
-            Some(fenced)
-        }
-        #[cfg(not(target_os = "macos"))]
+        return Some(self.with_environment(macos::wrap(self, program, args)));
+        #[cfg(target_os = "linux")]
+        return Some(self.with_environment(linux::wrap(self, linux::Part::Command, program, args)?));
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             let _ = (program, args);
             None
         }
+    }
+
+    /// The same for a program that runs beside the user's own work, such as a language server. On Linux it cannot
+    /// add anything at the top of the project, where [`Fence::wrap`] has empty folders stand in for a while.
+    pub fn wrap_server(&self, program: &str, args: &[String]) -> Option<Fenced> {
+        #[cfg(target_os = "linux")]
+        return Some(self.with_environment(linux::wrap(self, linux::Part::Server, program, args)?));
+        #[cfg(not(target_os = "linux"))]
+        self.wrap(program, args)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn with_environment(&self, mut fenced: Fenced) -> Fenced {
+        fenced.env.extend(places::environment(&self.home, self.proxy));
+        fenced
     }
 }

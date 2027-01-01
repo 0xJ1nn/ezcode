@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+use ez_protocol::repository::is_repository;
+
 /// One discovered instruction file and its text content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentsFile {
@@ -31,8 +33,8 @@ const HOME_NAMES: [&str; 4] = [
 
 /// Where the user's own instructions for every project can be, the first found first.
 pub fn user_instructions() -> Vec<PathBuf> {
-    let home = ez_models::home::home();
-    let own = ez_models::home::config_dir().map(|dir| dir.join("ezcode/AGENTS.md"));
+    let home = ez_protocol::home::home();
+    let own = ez_protocol::home::config_dir().map(|dir| dir.join("ezcode/AGENTS.md"));
     let others = home.iter().flat_map(|home| HOME_NAMES.map(|name| home.join(name)));
     own.into_iter().chain(others).collect()
 }
@@ -40,7 +42,7 @@ pub fn user_instructions() -> Vec<PathBuf> {
 /// Loads the user's instructions, the first of `user_files` that is there, and then the project's: one file
 /// per folder, from the repository's top down to `cwd`.
 pub fn load_agents_md(user_files: &[PathBuf], cwd: &Path) -> Vec<AgentsFile> {
-    let home = ez_models::home::home();
+    let home = ez_protocol::home::home();
     load_agents_md_in(user_files, cwd, home.as_deref())
 }
 
@@ -50,7 +52,7 @@ fn load_agents_md_in(user_files: &[PathBuf], cwd: &Path, home: Option<&Path>) ->
     folders.reverse();
     let project = folders
         .iter()
-        .find(|dir| dir.join(".git").exists() && home != Some(dir.as_path()))
+        .find(|dir| is_repository(dir) && home != Some(dir.as_path()))
         .map_or(cwd, PathBuf::as_path);
     let root = (Some(project) != home).then(|| project.canonicalize().ok()).flatten();
     for dir in &folders {
@@ -88,7 +90,7 @@ fn instruction_folders(cwd: &Path, home: Option<&Path>) -> Vec<PathBuf> {
     let folders: Vec<PathBuf> = cwd.ancestors().map(Path::to_path_buf).collect();
     let top = folders
         .iter()
-        .position(|dir| dir.join(".git").exists() || home == Some(dir.as_path()));
+        .position(|dir| is_repository(dir) || home == Some(dir.as_path()));
     folders.into_iter().take(top.map_or(1, |at| at + 1)).collect()
 }
 
@@ -122,7 +124,7 @@ mod tests {
         let base = std::env::temp_dir().join(format!("ez-agents-folder-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (project, private) = (base.join("project"), base.join("private"));
-        assert!(std::fs::create_dir_all(project.join(".git")).is_ok());
+        assert!(std::fs::create_dir_all(project.join(".git/refs")).is_ok());
         assert!(std::fs::create_dir_all(&private).is_ok());
         assert!(std::fs::write(private.join("AGENTS.md"), "PRIVATE").is_ok());
         assert!(std::fs::write(project.join("AGENTS.md"), "rules").is_ok());
@@ -143,7 +145,7 @@ mod tests {
         let (home, config) = (base.join("home"), base.join("config"));
         let project = home.join("project");
         let nested = project.join("nested");
-        for folder in [&nested, &project.join(".git"), &config, &home.join(".agents")] {
+        for folder in [&nested, &project.join(".git/refs"), &config, &home.join(".agents")] {
             assert!(std::fs::create_dir_all(folder).is_ok());
         }
         let link = |from: PathBuf, to: PathBuf| std::os::unix::fs::symlink(from, to).is_ok();
@@ -187,7 +189,7 @@ mod tests {
             assert_eq!(last, wanted, "a link inside the project to {target}");
         }
 
-        assert!(std::fs::create_dir_all(home.join(".git")).is_ok());
+        assert!(std::fs::create_dir_all(home.join(".git/refs")).is_ok());
         assert!(std::fs::remove_file(&link).is_ok());
         assert!(std::os::unix::fs::symlink(home.join("secret.md"), &link).is_ok());
         let loaded = load_agents_md_in(&[], &project, Some(&home));

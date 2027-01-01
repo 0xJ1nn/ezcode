@@ -1,12 +1,11 @@
 //! The contract every model adapter implements, and the request it answers.
 
+use std::pin::Pin;
 use std::sync::Arc;
 
-use ez_protocol::{Event, Image, ImageType, ModelId, ToolResult};
+use ez_protocol::{Effort, Event, Image, ImageType, ModelId, Thinking, Thinks, ToolResult};
 use futures_core::Stream;
 use serde_json::Value;
-
-use crate::effort::{Effort, Thinking, Thinks};
 
 /// One message the request continues from.
 #[derive(Debug, Clone, PartialEq)]
@@ -142,6 +141,25 @@ pub trait Provider {
     /// What is known about the model it asks.
     fn limits(&self) -> Limits {
         Limits::default()
+    }
+}
+
+/// Any [`Provider`] behind a pointer, for a model that is picked while the program runs.
+pub trait AnyProvider: Send + Sync {
+    /// Does what [`Provider::stream`] does.
+    fn stream_any(&self, request: Request) -> Pin<Box<dyn Stream<Item = Event> + Send + '_>>;
+
+    /// Does what [`Provider::limits`] does.
+    fn limits_any(&self) -> Limits;
+}
+
+impl<P: Provider + Send + Sync> AnyProvider for P {
+    fn stream_any(&self, request: Request) -> Pin<Box<dyn Stream<Item = Event> + Send + '_>> {
+        Box::pin(self.stream(request))
+    }
+
+    fn limits_any(&self) -> Limits {
+        self.limits()
     }
 }
 

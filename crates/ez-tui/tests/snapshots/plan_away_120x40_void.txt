@@ -1,0 +1,40 @@
+  ›ez   ~/checkout                                                                                                      
+      · add billing webhooks ×     + new                                                                                
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
+                                                                                                                        
+      › add billing webhooks                                                                                            
+                                                                                                                        
+                                                                                                                        
+     ·  plan put away, nothing was changed   show                                                                       
+                                                                                                                        
+     ✓ Plan · scripted                                                                          copy · retry · fork     
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Plan · scripted · fake                                                                tab mode  alt+p model      
+    ~/checkout                                                                                        / cmds  ? help    

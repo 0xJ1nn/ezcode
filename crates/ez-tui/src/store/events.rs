@@ -1,12 +1,12 @@
 //! Folds `ez-protocol` events into the session they belong to.
 
-use ez_models::{Catalog, switch_model};
-use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
+use ez_client::reading::{read_todo, subject};
+use ez_models::switch_model;
+use ez_protocol::{Event, MemberState, ModelList, PendingApproval, SessionAction, TokenUsage, ToolResult};
 
 use crate::kit::{tilde, time_of_day};
-use crate::store::todo_steps::read_todo;
 use crate::store::view::UNTITLED;
-use crate::store::{AppState, Mark, PendingApproval, Screen, SessionAction, SessionView, TranscriptItem, tool_text};
+use crate::store::{AppState, Mark, Screen, SessionView, TranscriptItem};
 
 /// What a session needs to know of the rest of the app to take in an event.
 #[derive(Clone, Copy)]
@@ -16,7 +16,7 @@ pub struct Now<'a> {
     /// The time of day, or nothing when it is not known.
     pub at: &'a str,
     /// Prices.
-    pub catalog: &'a Catalog,
+    pub catalog: &'a ModelList,
 }
 
 impl AppState {
@@ -76,12 +76,7 @@ impl SessionView {
                 if self.title == UNTITLED {
                     self.title = text.lines().next().unwrap_or("session").chars().take(36).collect();
                 }
-                self.transcript.push(TranscriptItem::User {
-                    id: message_id,
-                    at: now.at.to_owned(),
-                    text,
-                    steer,
-                });
+                self.show_message(message_id, now.at, text, steer);
             }
             Event::ThinkingDelta { text, .. } => {
                 self.speed.add(&text, now.tick_ms);
@@ -114,20 +109,15 @@ impl SessionView {
                     });
                 }
             }
-            Event::MessageDone { usage, truncated, .. } => {
+            Event::MessageDone {
+                usage,
+                truncated,
+                model,
+                ..
+            } => {
                 self.finish_thinking(now.tick_ms);
-                self.usage.input_tokens = self.usage.input_tokens.saturating_add(usage.input_tokens);
-                self.usage.output_tokens = self.usage.output_tokens.saturating_add(usage.output_tokens);
-                self.usage.cache_read_tokens = self.usage.cache_read_tokens.saturating_add(usage.cache_read_tokens);
-                self.usage.cache_write_tokens = self.usage.cache_write_tokens.saturating_add(usage.cache_write_tokens);
-                self.context_tokens = usage.input_tokens + usage.cache_read_tokens + usage.output_tokens;
-                match now.catalog.get(&self.model).and_then(|entry| entry.cost_usd(usage)) {
-                    Some(cost) => self.cost_usd += cost,
-                    None => {
-                        self.unpriced = true;
-                        self.turn_unpriced = true;
-                    }
-                }
+                let price = now.catalog.get(model.as_ref().unwrap_or(&self.model));
+                self.count(usage, price.and_then(|entry| entry.cost_usd(usage)));
                 if truncated {
                     self.transcript.push(TranscriptItem::note(
                         "reply reached token limit; partial tool calls dropped".to_owned(),
@@ -153,12 +143,14 @@ impl SessionView {
                 if name == "todo"
                     && let Some(todo) = read_todo(&input)
                 {
-                    self.todo_lists.push((call_id.clone(), todo.clone()));
-                    self.todo = todo;
+                    self.set_todo(call_id.clone(), todo);
+                }
+                if name == "plan" {
+                    return;
                 }
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
-                    arg: tool_text::subject(&name, &input),
+                    arg: subject(&name, &input),
                     name,
                     output: None,
                     failed: false,
@@ -169,7 +161,8 @@ impl SessionView {
             }
             Event::ToolResultEvent { call_id, result, .. } => {
                 let (text, failed) = match result {
-                    ToolResult::Ok { output } => (tool_text::output(&output), false),
+                    ToolResult::Ok { output } => (ez_client::reading::output(&output), false),
+                    ToolResult::Pictures { text, .. } => (ez_client::reading::output(&text.into()), false),
                     ToolResult::Error { message } => (message, true),
                 };
                 let now = now.tick_ms;
@@ -190,6 +183,21 @@ impl SessionView {
                     }
                 }
             }
+            Event::CodeErrors { errors, more, .. } => {
+                if let Some(first) = errors.first() {
+                    let count = errors.len() as u64 + more;
+                    let message = first.message.lines().next().unwrap_or_default();
+                    self.transcript.push(TranscriptItem::note(format!(
+                        "{count} error{} in the code · {}:{} {message}",
+                        if count == 1 { "" } else { "s" },
+                        first.path,
+                        first.line
+                    )));
+                }
+            }
+            Event::PlanChanged {
+                plan_id, plan, state, ..
+            } => self.change_plan(plan_id, plan, state, now.at),
             Event::SessionRetrying {
                 message,
                 attempt,
@@ -213,21 +221,7 @@ impl SessionView {
                 restored,
                 kept,
                 ..
-            } => {
-                let hidden =
-                    |item: &TranscriptItem| matches!(item, TranscriptItem::User { id, .. } if *id == message_id);
-                if let Some(at) = self.transcript.iter().position(hidden) {
-                    self.transcript.truncate(at);
-                    self.drawn.clear();
-                    self.context_from = self.context_from.min(at);
-                }
-                self.reconcile_after_rewind();
-                self.transcript.push(TranscriptItem::Notice {
-                    mark: Mark::Back,
-                    text: rewound(turn, restored.len(), &kept),
-                    summary_tokens: 0,
-                });
-            }
+            } => self.go_back(turn, &message_id, restored.len(), &kept),
             Event::FilesChanged { files, .. } => self.files = files,
             Event::ReplyKept { .. } => {}
             Event::ModelSwitched { model, .. } => {
@@ -242,6 +236,11 @@ impl SessionView {
                         summary_tokens: 0,
                     });
                 }
+            }
+            Event::ModelSteppedIn { model, reason, .. } => {
+                self.finish_thinking(now.tick_ms);
+                self.transcript
+                    .push(TranscriptItem::note(format!("{reason} · {model} steps in")));
             }
             Event::SessionCompacted { summary, .. } => {
                 let tokens = (summary.len() as u64).div_ceil(4);
@@ -363,22 +362,4 @@ impl SessionView {
         let here = tick_ms.saturating_sub(self.turn_started_ms.unwrap_or(tick_ms));
         self.turn_ran_ms + here
     }
-}
-
-fn rewound(turn: u64, restored: usize, kept: &[String]) -> String {
-    let place = if turn == 0 {
-        "the start".to_owned()
-    } else {
-        format!("turn {turn}")
-    };
-    let mut text = format!("rewound to {place}");
-    match restored {
-        0 => {}
-        1 => text.push_str(" · 1 file restored"),
-        many => text.push_str(&format!(" · {many} files restored")),
-    }
-    if !kept.is_empty() {
-        text.push_str(&format!(" · kept {}, changed outside ez", kept.join(", ")));
-    }
-    text
 }

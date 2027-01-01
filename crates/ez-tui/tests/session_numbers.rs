@@ -1,12 +1,15 @@
 //! Compact, rewind, effort, commit, rewind selection and model number behavior.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_models::{Catalog, Effort, ModelEntry};
-use ez_protocol::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage};
+use ez_models::Catalog;
+use ez_protocol::{
+    ChangedFile, Effort, Event, FileEffect, FileKind, MemberState, ModelEntry, ModelId, RewindPoint, SessionAction,
+    TokenUsage, UiAction,
+};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::kit::fmt_short;
-use ez_tui::store::{AppState, FileEffect, RewindPoint, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 
@@ -54,6 +57,7 @@ fn run_turn(state: &mut AppState, id: &str, text: &str, usage: TokenUsage) {
         message_id: "reply".to_owned(),
         usage,
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::Status {
         session_id: "s-1".to_owned(),
@@ -135,12 +139,14 @@ fn rewinding_keeps_last_step_context_summary_and_price_state() {
         message_id: "r-1".to_owned(),
         usage: usage(10_000, 2_000, 100),
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::MessageDone {
         session_id: "s-1".to_owned(),
         message_id: "r-2".to_owned(),
         usage: usage(500, 100, 50),
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::Status {
         session_id: "s-1".to_owned(),
@@ -218,7 +224,7 @@ fn effort_is_not_cycled_or_saved_on_a_model_without_levels() -> std::io::Result<
     let mut state = session();
     let saved = std::env::temp_dir().join(format!("ez-effort-list-{}.json", std::process::id()));
     std::fs::write(&saved, r#"{"models":[],"providers":[]}"#)?;
-    state.catalog = Catalog::load(Some(&saved), None);
+    state.catalog = Catalog::load(Some(&saved), None).list;
     std::fs::remove_file(&saved)?;
     let before = state.effort;
     state.run_command(CommandId::Effort);
@@ -313,7 +319,7 @@ fn own(context_window: u64) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }

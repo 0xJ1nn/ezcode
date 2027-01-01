@@ -21,13 +21,17 @@ impl Counted {
 }
 
 impl Session {
-    /// Whether the conversation has reached `limit` tokens. Never when the limit is not known.
-    pub(crate) fn is_full(&self, limit: Option<u64>) -> bool {
+    /// Current best estimate of tokens in the conversation.
+    pub(crate) fn estimated_tokens(&self) -> u64 {
         let (from, counted) = self
             .counted
             .map_or((0, 0), |counted| (counted.messages, counted.tokens));
-        let added = || estimate(&self.messages[from..]);
-        limit.is_some_and(|limit| counted + added() >= limit)
+        counted + estimate(&self.messages[from..])
+    }
+
+    /// Whether the conversation has reached `limit` tokens. Never when the limit is not known.
+    pub(crate) fn is_full(&self, limit: Option<u64>) -> bool {
+        limit.is_some_and(|limit| self.estimated_tokens() >= limit)
     }
 }
 
@@ -49,6 +53,7 @@ fn size(message: &Message) -> usize {
         }
         Message::Tool { result, .. } => match result {
             ToolResult::Ok { output } => output.to_string().len(),
+            ToolResult::Pictures { text, images } => text.len() + images.len() * IMAGE_TOKENS * 4,
             ToolResult::Error { message } => message.len(),
         },
     }

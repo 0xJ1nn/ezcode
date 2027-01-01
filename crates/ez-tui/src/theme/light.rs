@@ -3,7 +3,7 @@
 //! ez dark and ez light are lit. ez mono and 16 colours keep plain surfaces, and every drawing helper falls back to
 //! what those looks showed before.
 
-use ez_core::Look;
+use ez_protocol::Look;
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::theme::{Hue, Palette};
@@ -78,7 +78,7 @@ pub fn ramp(colors: &[Color], k: f32) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use ez_core::Look;
+    use ez_protocol::Look;
     use ratatui::style::Color;
 
     use super::{mix, ramp};

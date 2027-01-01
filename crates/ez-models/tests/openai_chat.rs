@@ -2,7 +2,7 @@ use std::path::Path;
 
 use ez_models::ReplyDecoder;
 use ez_models::openai_chat::ChatDecoder;
-use ez_protocol::{Event, TokenUsage};
+use ez_protocol::{ErrorCause, Event, TokenUsage};
 use serde_json::json;
 
 fn decoder() -> ChatDecoder {
@@ -55,6 +55,7 @@ fn done(input_tokens: u64, output_tokens: u64, cache_read_tokens: u64) -> Event 
             cache_write_tokens: 0,
         },
         truncated: false,
+        model: None,
     }
 }
 
@@ -127,6 +128,7 @@ fn a_stream_without_done_is_retryable() {
                 message: "openai ended the stream before the reply was done".to_owned(),
                 retryable: true,
                 retry_after_ms: None,
+                cause: ErrorCause::NoAnswer,
             },
         ]
     );
@@ -143,6 +145,7 @@ fn an_error_sent_mid_stream_ends_the_turn() {
                 message: "openai failed during the reply: upstream overloaded".to_owned(),
                 retryable: true,
                 retry_after_ms: None,
+                cause: ErrorCause::NoAnswer,
             },
         ]
     );
@@ -194,6 +197,11 @@ fn a_mid_stream_error_is_retryable_unless_its_code_says_otherwise() {
                 message: message.to_owned(),
                 retryable,
                 retry_after_ms: None,
+                cause: if retryable {
+                    ErrorCause::NoAnswer
+                } else {
+                    ErrorCause::Other
+                },
             }],
             "{chunk}"
         );
@@ -220,6 +228,7 @@ fn truncated() -> Event {
             cache_write_tokens: 0,
         },
         truncated: true,
+        model: None,
     }
 }
 

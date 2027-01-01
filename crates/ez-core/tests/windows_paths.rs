@@ -3,7 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use ez_core::{CallCheck, Decision, PermissionMode, PermissionRules, check_permission};
+use ez_core::{CallCheck, Decision, check_permission};
+use ez_protocol::{PermissionMode, PermissionRules};
 use serde_json::json;
 
 struct Folder(PathBuf);
@@ -12,7 +13,7 @@ impl Folder {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("ez-windows-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        assert!(std::fs::create_dir_all(path.join("project/.git")).is_ok());
+        assert!(std::fs::create_dir_all(path.join("project/.git/refs")).is_ok());
         Self(path)
     }
 

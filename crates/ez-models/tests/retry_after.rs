@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 
 use ez_models::{Message, OpenAiChat, Provider, Request};
-use ez_protocol::{Event, ModelId};
+use ez_protocol::{ErrorCause, Event, ModelId};
 use futures_core::Stream;
 
 fn request() -> Request {
@@ -18,16 +18,17 @@ fn request() -> Request {
         },
         messages: vec![Message::User { text: "hi".to_owned() }],
         tools: Vec::new(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         limits: ez_models::Limits::default(),
     }
 }
 
-fn refusal(headers: &str, body: &str) -> Option<(String, bool, Option<u64>)> {
+/// How a request ends when the server answers with this status.
+fn failure(status: &str, headers: &str, body: &str) -> Option<Event> {
     let listener = TcpListener::bind("127.0.0.1:0").ok()?;
     let address = listener.local_addr().ok()?.to_string();
     let response = format!(
-        "HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}",
         body.len()
     );
     std::thread::spawn(move || {
@@ -37,6 +38,11 @@ fn refusal(headers: &str, body: &str) -> Option<(String, bool, Option<u64>)> {
             let _ = stream.write_all(response.as_bytes());
         }
     });
+    asked(&address)
+}
+
+/// The error a request to this address ends with.
+fn asked(address: &str) -> Option<Event> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -45,18 +51,52 @@ fn refusal(headers: &str, body: &str) -> Option<(String, bool, Option<u64>)> {
         let provider = OpenAiChat::new("local", format!("http://{address}"), "").ok()?;
         let mut stream = Box::pin(provider.stream(request()));
         while let Some(event) = poll_fn(|cx| stream.as_mut().poll_next(cx)).await {
-            if let Event::SessionError {
-                message,
-                retryable,
-                retry_after_ms,
-                ..
-            } = event
-            {
-                return Some((message, retryable, retry_after_ms));
+            if matches!(event, Event::SessionError { .. }) {
+                return Some(event);
             }
         }
         None
     })
+}
+
+fn refusal(headers: &str, body: &str) -> Option<(String, bool, Option<u64>)> {
+    match failure("429 Too Many Requests", headers, body)? {
+        Event::SessionError {
+            message,
+            retryable,
+            retry_after_ms,
+            ..
+        } => Some((message, retryable, retry_after_ms)),
+        _ => None,
+    }
+}
+
+fn cause(event: Option<Event>) -> Option<ErrorCause> {
+    match event? {
+        Event::SessionError { cause, .. } => Some(cause),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_failure_says_what_stands_in_the_way() {
+    let said = |status, body| cause(failure(status, "", body));
+    assert_eq!(said("401 Unauthorized", ""), Some(ErrorCause::Key));
+    assert_eq!(said("403 Forbidden", ""), Some(ErrorCause::Key));
+    assert_eq!(said("403 Forbidden", "Your quota is used up"), Some(ErrorCause::Plan));
+    assert_eq!(said("402 Payment Required", ""), Some(ErrorCause::Plan));
+    assert_eq!(said("429 Too Many Requests", "slow down"), Some(ErrorCause::NoAnswer));
+    assert_eq!(said("503 Service Unavailable", ""), Some(ErrorCause::NoAnswer));
+    assert_eq!(said("404 Not Found", "no such model"), Some(ErrorCause::Other));
+}
+
+#[test]
+fn a_server_that_is_gone_did_not_answer() {
+    let address = TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.to_string());
+    let gone = address.ok().and_then(|address| asked(&address));
+    assert_eq!(cause(gone), Some(ErrorCause::NoAnswer));
 }
 
 #[test]

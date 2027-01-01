@@ -9,6 +9,8 @@ Layer 2, the engine's centre: a session, the turn loop that drives it, the permi
 - Config loading from the project and the user's directory, and the secret store.
 - Checkpoints, so a session can be rewound.
 - The event bus: every state change as an `ez-protocol` event.
+- The moments of a turn at which hooks have a word, and what their word does. What they are and how they run is given to a session.
+- Running guest work in its own task with a silence limit, bounded memory and overflow to disk.
 
 ## Does not belong here
 

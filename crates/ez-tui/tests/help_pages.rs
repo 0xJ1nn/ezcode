@@ -1,10 +1,10 @@
 //! Help, usage, the setup check, and the way back from a dialog.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::{ModelId, TokenUsage};
+use ez_protocol::{ModelId, SavedSession, TokenUsage, UiAction};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, SavedSession, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 
@@ -212,7 +212,7 @@ fn placeholder_only_offers_resume_on_home() {
     state.view.transcript.clear();
     state.sessions = vec![saved("s-2", "from home")];
     let empty = text(&mut state, 80, 24);
-    assert!(empty.contains("ask for anything"), "{empty}");
+    assert!(empty.contains("Ask anything"), "{empty}");
     assert!(!empty.contains("press enter to resume the first session"), "{empty}");
 
     state.screen = Screen::Home;

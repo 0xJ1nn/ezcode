@@ -1,6 +1,5 @@
 //! Application state, hit targets, transcript entries, and pure reducer for `ez-tui`.
 
-pub mod actions;
 mod changes;
 mod commands;
 pub mod connect;
@@ -17,36 +16,36 @@ mod numbers;
 mod opening;
 mod pick_search;
 pub(crate) mod picks;
+mod plan_mode;
 mod rewind;
 mod sending;
 pub mod setup;
 mod speed;
 mod tabs;
-mod todo_steps;
-mod tool_text;
 mod view;
+mod window_update;
 
-pub use actions::{SessionAction, Standing, UiAction, UiUpdate};
-pub use changes::{Changes, FileDiff};
+pub use changes::Changes;
+pub use ez_client::reading::{TodoItem, TodoStatus};
 pub use find::Find;
 pub use home_scene::HomeScene;
 pub use item::{Mark, TranscriptItem};
 pub use leaving::Leaving;
-pub use rewind::{FileEffect, RewindPoint};
 pub use sending::Send;
 pub use setup::SetupRow;
 pub use speed::Speed;
 pub use tabs::Tabs;
-pub use todo_steps::{TodoItem, TodoStatus};
 pub use view::SessionView;
+pub use window_update::WindowUpdate;
 
 use std::collections::BTreeMap;
 
-use ez_core::{Look, Motion, PermissionMode, ProviderConfig, Question, StyleChoices, WhileWorking};
-use ez_models::{Catalog, Effort, ModelEntry};
-use ez_protocol::{MemberState, ModelId};
+use ez_models::Catalog;
+use ez_protocol::{
+    Effort, Look, MemberState, ModelEntry, ModelId, ModelList, Motion, PermissionMode, ProviderConfig, SavedSession,
+    SessionAction, StyleChoices, TranscriptMode, UiAction, WhileWorking,
+};
 use ratatui::layout::Rect;
-use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandId;
 
@@ -79,34 +78,6 @@ pub enum Screen {
     ExitRecap,
 }
 
-/// A session on disk, as a list shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SavedSession {
-    /// Session identifier.
-    pub id: String,
-    /// The start of its first message.
-    pub title: String,
-    /// The folder it works in.
-    pub folder: String,
-    /// The model it last talked to, as `provider/model`.
-    pub model: String,
-    /// How many messages the user sent.
-    pub turns: u64,
-    /// When it was last used, in seconds since 1970.
-    pub active_at: u64,
-}
-
-/// A pending permission confirmation shown inline in the session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PendingApproval {
-    /// Tells this question from the ones before it, so a late answer never reaches the next one.
-    pub number: u64,
-    /// What would run or change.
-    pub question: Question,
-    /// Whether everything it would do is shown, or only the start.
-    pub open: bool,
-}
-
 /// A clickable screen rectangle bound to a command or target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HitTarget {
@@ -136,6 +107,8 @@ pub struct AppState {
     pub mouse_enabled: bool,
     /// Whether step timestamps are shown.
     pub timestamps: bool,
+    /// How tool calls and details appear in the active chat.
+    pub transcript: TranscriptMode,
     /// When `^c` was last pressed with nothing left to stop; pressed again soon, it quits.
     pub quit_armed_ms: Option<u64>,
     /// The session a deletion was asked for, and when.
@@ -195,7 +168,7 @@ pub struct AppState {
     /// The skills of the folder new sessions start in, as `/name` and what each is for.
     pub skills: Vec<(String, String)>,
     /// Loaded model catalog for picker and cost calculations.
-    pub catalog: Catalog,
+    pub catalog: ModelList,
     /// What the model on screen lets the user choose, once it was looked up.
     choice: Option<models::Choice>,
     /// Saved sessions, the last used first.
@@ -230,6 +203,8 @@ pub struct AppState {
     pub effort: Effort,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
+    /// Whether it was opened for setup alone, so that it ends with it.
+    pub is_for_setup: bool,
     /// Chosen style for each terminal element.
     pub styles: StyleChoices,
     /// The API key that is being typed, shown masked.
@@ -259,6 +234,7 @@ impl AppState {
             motion: Motion::Full,
             mouse_enabled: true,
             timestamps: true,
+            transcript: TranscriptMode::default(),
             quit_armed_ms: None,
             delete_asked: None,
             escaped_ms: None,
@@ -284,7 +260,7 @@ impl AppState {
             dialog: None,
             glides: glide::Glides::default(),
             skills: Vec::new(),
-            catalog: Catalog::builtin(),
+            catalog: Catalog::builtin().list,
             choice: None,
             sessions: Vec::new(),
             sessions_read: false,
@@ -302,6 +278,7 @@ impl AppState {
             sandbox: true,
             effort: Effort::Medium,
             onboarded: false,
+            is_for_setup: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
             keys_checked: 0,

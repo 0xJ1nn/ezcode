@@ -8,7 +8,6 @@ description = "Real startup, frame latency, and memory benchmarks for ezCODE"
 
 [dependencies]
 anyhow = { workspace = true }
-ez-models = { path = "../ez-models" }
 ez-protocol = { path = "../ez-protocol" }
 portable-pty = { workspace = true }
 reqwest = { workspace = true }

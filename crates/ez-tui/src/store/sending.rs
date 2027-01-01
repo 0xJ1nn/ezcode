@@ -1,9 +1,8 @@
 //! Sending a message, now or to a turn that is running.
 
-use ez_core::{Setting, WhileWorking};
+use ez_protocol::{SessionAction, Setting, UiAction, WhileWorking, own_command};
 
-use crate::store::actions::own_command;
-use crate::store::{AppState, Screen, SessionAction, UiAction};
+use crate::store::{AppState, Screen};
 
 /// How a message reaches a turn that is running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +56,15 @@ impl AppState {
                 }
                 self.tell(SessionAction::SteerNow(text));
             }
+        }
+    }
+
+    /// Sends the message the app was opened with. While ez is being set up it waits in the prompt.
+    pub fn send_first(&mut self, text: &str) {
+        if self.screen == Screen::Onboarding {
+            self.insert_paste(text);
+        } else {
+            self.send(text.to_owned(), Send::Queue);
         }
     }
 

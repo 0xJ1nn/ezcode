@@ -61,7 +61,7 @@ pub fn context(cwd: &Path) -> Context {
     Context {
         cwd: cwd.to_path_buf(),
         cancel: CancellationToken::new(),
-        env: ez_tools::Environment::current(),
+        env: ez_protocol::Environment::current(),
         readable: Vec::new(),
         closed: ez_tools::ClosedFiles::default(),
         fence: None,
@@ -73,6 +73,7 @@ pub fn context(cwd: &Path) -> Context {
 pub fn output(result: &ToolResult) -> &str {
     match result {
         ToolResult::Ok { output } => output.as_str().unwrap_or_default(),
+        ToolResult::Pictures { text, .. } => text,
         ToolResult::Error { .. } => "",
     }
 }

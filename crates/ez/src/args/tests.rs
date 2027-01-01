@@ -19,7 +19,7 @@ fn parses_flags_and_subcommands_in_any_order() {
     );
     assert_eq!(action(&["--json", "-foo"]), Ok(CliAction::Json("-foo".to_owned())));
     for word in [
-        "doctor", "update", "setup", "import", "server", "schema", "usage", "stop", "run",
+        "doctor", "update", "setup", "import", "server", "mcp", "schema", "usage", "stop", "run",
     ] {
         assert_eq!(
             action(&["-p", word]),
@@ -40,9 +40,58 @@ fn parses_flags_and_subcommands_in_any_order() {
         action(&["doctor", "--help"]),
         Ok(CliAction::Help(crate::output::HELP_DOCTOR))
     );
+    let opened = parse(&["--mode", "ask", "-i", "fix the cart", "-c"]);
+    let opened = opened.map(|args| (args.action, args.message, args.resume_latest));
+    assert_eq!(opened, Ok((CliAction::Tui, Some("fix the cart".to_owned()), true)));
     assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
     assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
     assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
+    assert_eq!(action(&["acp"]), Ok(CliAction::Acp));
+    assert_eq!(action(&["acp", "--setup"]), Ok(CliAction::SetupForEditor));
+    assert!(action(&["acp", "--json"]).is_err());
+    assert_eq!(action(&["mcp"]), Ok(CliAction::Mcp(McpAction::List)));
+    assert_eq!(
+        action(&["mcp", "allow", "update", "-y"]),
+        Ok(CliAction::Mcp(McpAction::Allow("update".to_owned()))),
+        "a server can have the name of a command"
+    );
+    let login = |browser| {
+        let name = "docs".to_owned();
+        Ok(CliAction::Mcp(McpAction::Login { name, browser }))
+    };
+    assert_eq!(action(&["mcp", "login", "docs"]), login(Browser::Open));
+    assert_eq!(action(&["mcp", "login", "--no-browser", "docs"]), login(Browser::Print));
+    assert!(action(&["mcp", "logout"]).is_err());
+    assert!(action(&["mcp", "--no-browser"]).is_err());
+    assert_eq!(action(&["hooks"]), Ok(CliAction::Hooks(HooksAction::List)));
+    assert_eq!(
+        action(&["hooks", "allow", "--yes"]),
+        Ok(CliAction::Hooks(HooksAction::Allow))
+    );
+    assert!(action(&["hooks", "allow", "forget"]).is_err());
+    assert_eq!(action(&["skills"]), Ok(CliAction::Skills(SkillsAction::List)));
+    let add = SkillsAction::Add(vec!["a/b#v1".to_owned(), "update".to_owned()]);
+    assert_eq!(
+        action(&["skills", "add", "a/b#v1", "update", "-y"]),
+        Ok(CliAction::Skills(add))
+    );
+    assert_eq!(
+        action(&["skills", "update"]),
+        Ok(CliAction::Skills(SkillsAction::Update(Vec::new())))
+    );
+    let browser = |arguments: &[&str]| match action(arguments) {
+        Ok(CliAction::Browser(options)) => {
+            Ok((options.program, options.time.map(|time| time.as_secs()), options.files))
+        }
+        Ok(other) => Err(format!("{other:?}")),
+        Err(why) => Err(why),
+    };
+    let closed = ez_browser::Files::Closed;
+    assert_eq!(browser(&["browser"]), Ok((None, Some(30), closed)));
+    let all = browser(&["browser", "--time=0", "--files", "--browser", "/x"]);
+    assert_eq!(all, Ok((Some("/x".into()), None, ez_browser::Files::Open)));
+    assert!(browser(&["browser", "--time", "soon"]).is_err_and(|why| why.contains("--time")));
+    assert!(browser(&["browser", "--model", "x/y"]).is_err());
     let raw = [
         "--json",
         "--model=x/y",
@@ -56,7 +105,7 @@ fn parses_flags_and_subcommands_in_any_order() {
     let parsed = parse(&raw);
     assert!(parsed.is_ok_and(|args| args.action == CliAction::Json("--x".to_owned())
         && args.model.as_deref() == Some("x/y")
-        && args.motion == Some(ez_core::Motion::Calm)
+        && args.motion == Some(ez_protocol::Motion::Calm)
         && args.resume.as_deref() == Some("id")
         && args.no_session));
 }
@@ -168,6 +217,12 @@ fn rejects_bad_arguments() {
         (&["--no-session", "doctor"], "only valid with -p"),
         (&["--dry-run", "doctor"], "only valid with import"),
         (&["server", "stop", "run"], "takes one of"),
+        (&["skills", "add"], "name a repository"),
+        (&["skills", "remove"], "name the skill"),
+        (&["skills", "find"], "takes `add <address>"),
+        (&["mcp", "forget"], "name the MCP server"),
+        (&["mcp", "start"], "`login` or `logout`"),
+        (&["mcp", "allow", "a", "b"], "one MCP server at a time"),
         (&["run"], "only valid after `server`"),
         (&["-r"], "needs a session id"),
         (&["--prompt"], "needs a prompt string"),
@@ -186,6 +241,11 @@ fn rejects_bad_arguments() {
         (&["-r", "a", "--resume=b"], "may only be given once"),
         (&["-p", ""], "needs a prompt string"),
         (&["-p", "  "], "needs a prompt string"),
+        (&["-i"], "needs a message"),
+        (&["-i", "  "], "needs a message"),
+        (&["-i", "a", "--interactive=b"], "may only be given once"),
+        (&["-i", "a", "-p", "b"], "opens the app"),
+        (&["-i", "a", "doctor"], "opens the app"),
         (&["--yes=1"], "does not take a value"),
         (&["--auto-approve=1"], "does not take a value"),
         (&["--no-agents-md=1"], "does not take a value"),

@@ -81,7 +81,7 @@ pub(crate) struct Shadow {
 impl Shadow {
     /// Opens the shadow of `cwd` below `dir`. `None` when git is not there, `cwd` is too broad, or the folder cannot be used.
     pub(crate) async fn open(dir: &Path, cwd: &Path, session_id: &str) -> Option<Self> {
-        Self::open_with(dir, cwd, session_id, ez_models::home::home(), GIT_TIMEOUT).await
+        Self::open_with(dir, cwd, session_id, ez_protocol::home::home(), GIT_TIMEOUT).await
     }
 
     async fn open_with(

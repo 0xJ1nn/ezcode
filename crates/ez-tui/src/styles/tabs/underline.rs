@@ -1,15 +1,15 @@
-//! Underline tab style: a line under the open tab.
+//! Underline tab style: roomy soft-tinted pill tabs over a subtle hairline.
 
-use ez_core::Motion;
+use ez_protocol::{Look, Motion};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 
-use crate::kit::{Beam, Travel, put_str, wash};
+use crate::kit::{Beam, Travel, put_str, tint_rect, wash};
 use crate::styles::DrawCtx;
 use crate::styles::tabs::{Doing, Tab, TabLook};
 use crate::theme::Hue;
 
-/// Underline tabs style.
+/// Underline tabs style: roomy soft-tinted pill tabs over a subtle hairline.
 pub struct Underline;
 
 impl TabLook for Underline {
@@ -21,8 +21,12 @@ impl TabLook for Underline {
         2
     }
 
+    fn joins_line(&self) -> bool {
+        true
+    }
+
     fn gap(&self) -> u16 {
-        1
+        2
     }
 
     fn size(&self, tab: &Tab) -> u16 {
@@ -36,8 +40,12 @@ impl TabLook for Underline {
     fn draw(&self, ctx: &mut DrawCtx, tab: &Tab) {
         let pal = ctx.pal;
         let lit = Rect::new(tab.x, tab.y, self.size(tab), 1);
-        if tab.doing == Doing::NeedsYou && !tab.cur {
-            wash(ctx.buf, lit, (Hue::Acc, 0.16), (Hue::Acc, 0.16), pal);
+        if !tab.cur {
+            if tab.doing == Doing::NeedsYou && pal.is_lit() {
+                wash(ctx.buf, lit, (Hue::Acc, 0.16), (Hue::Acc, 0.16), pal);
+            } else if pal.look != Look::Term16 {
+                tint_rect(ctx.buf, lit, pal.s1);
+            }
         }
         put_char(ctx, tab.x + 2, tab.y, tab.mark, pal.fg(pal.hue_color(tab.mark_hue)));
         let text = match tab.doing {
@@ -58,16 +66,19 @@ impl TabLook for Underline {
     fn light(&self, ctx: &mut DrawCtx, tab: &Tab, place: Rect) {
         let pal = ctx.pal;
         if pal.is_lit() {
-            wash(ctx.buf, place, (Hue::Acc, 0.34), (Hue::Vio, 0.2), pal);
+            wash(ctx.buf, place, (Hue::Acc, 0.22), (Hue::Vio, 0.12), pal);
             line(ctx, place, tab);
         } else {
-            let rule = "━".repeat(usize::from(place.width));
+            if pal.look != Look::Term16 {
+                tint_rect(ctx.buf, place, pal.s2);
+            }
+            let rule = "─".repeat(usize::from(place.width));
             put(ctx, place.x, place.y + 1, &rule, pal.acc());
         }
     }
 }
 
-/// The line under a tab: a run of light under the open one, a thin line in the colour of what another one does.
+/// Subtle hairline under the active pill, or a quiet hue hint for background activity.
 fn line(ctx: &mut DrawCtx, lit: Rect, tab: &Tab) {
     let hue = match tab.doing {
         Doing::NeedsYou => Hue::Acc,
@@ -87,14 +98,14 @@ fn line(ctx: &mut DrawCtx, lit: Rect, tab: &Tab) {
     let beam = if tab.cur {
         Beam {
             hues: &[Hue::Acc, Hue::Vio],
-            k: 1.0,
-            sign: '━',
-            travel: travel(28),
+            k: 0.72,
+            sign: '─',
+            travel: travel(36),
         }
     } else {
         Beam {
             hues: &[hue],
-            k: 0.55,
+            k: 0.45,
             sign: '─',
             travel: travel(60),
         }

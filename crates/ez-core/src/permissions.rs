@@ -1,18 +1,44 @@
 //! Decides whether a tool call runs, asks the user or is refused.
 
 mod paths;
+mod patterns;
 
 use std::path::{Path, PathBuf};
 
+use ez_protocol::{PermissionMode, PermissionRules, Question};
 use paths::{file_name, plain_last_name, project_path, runs_later, slashes};
+use patterns::matches_address;
+pub use patterns::wildcard_match;
 use serde_json::{Value, json};
 
 use crate::agents_md::NAMES;
 use crate::command_parts::command_parts;
 use crate::command_spellings::spellings;
 use crate::command_words::{could_match, is_open};
-use crate::config::{PermissionMode, PermissionRules};
-use crate::question::Question;
+use crate::plan_mode::{CHANGES_NOTHING, NOT_PLANNING, PLAN};
+use crate::question::question;
+
+/// The tools that are part of ez. Anything else comes from outside, and the rules treat it with more care.
+const BUILT_IN: [&str; 13] = [
+    "edit",
+    "find_tools",
+    "git",
+    "jobs",
+    "plan",
+    "read",
+    "search",
+    "shell",
+    "skill",
+    "todo",
+    "use_tool",
+    "web",
+    "write",
+];
+
+/// Whether this tool is part of ez.
+pub fn is_built_in(name: &str) -> bool {
+    BUILT_IN.contains(&name)
+}
 
 /// Outcome of evaluating a pending tool call against active policy rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,13 +61,13 @@ pub enum Decision {
 /// Metadata describing a tool invocation needing permission evaluation.
 #[derive(Debug, Clone, Copy)]
 pub struct CallCheck<'a> {
-    /// Tool name (`read`, `edit`, `write`, `shell`, `search`, `git`, `web`).
+    /// Tool name, such as `read` or `linear__create_issue`.
     pub name: &'a str,
     /// JSON input arguments.
     pub input: &'a Value,
     /// The project directory, so one file is one path however it is written.
     pub cwd: &'a Path,
-    /// True when the model read a web page earlier in this turn.
+    /// True when the model read a web page or used an outside tool earlier in this turn.
     pub untrusted: bool,
     /// True when commands can run in the sandbox.
     pub sandbox: bool,
@@ -53,26 +79,48 @@ pub fn check_permission(rules: &PermissionRules, call: CallCheck<'_>) -> Decisio
     if let Some(reason) = targets.iter().find_map(|target| denial(rules, call.name, target)) {
         return Decision::Deny { reason };
     }
+    let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
+    let jobs_reads = |target: &String| matches!(target.as_str(), "list" | "output");
+    let planning = rules.mode == PermissionMode::Plan;
+    let refused = match call.name {
+        PLAN if planning => return Decision::Allow,
+        PLAN => Some(NOT_PLANNING),
+        "edit" | "write" | "shell" if planning => Some(CHANGES_NOTHING),
+        "git" if planning && !targets.iter().all(git_reads) => Some(CHANGES_NOTHING),
+        "jobs" if planning && !targets.iter().all(jobs_reads) => Some(CHANGES_NOTHING),
+        _ => None,
+    };
+    if let Some(reason) = refused {
+        return Decision::Deny {
+            reason: reason.to_owned(),
+        };
+    }
     if rules.mode == PermissionMode::Bypass {
         return Decision::Allow;
     }
     let ask = || {
-        let question = Question::new(call.name, targets.join(" → "), call.input, call.untrusted);
+        let question = question(call.name, targets.join(" → "), call.input, call.untrusted);
         match rules.mode {
             PermissionMode::Auto => Decision::Check(question),
-            PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
+            PermissionMode::Plan | PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => {
+                Decision::Ask(question)
+            }
         }
     };
     // A web page may try to steer the model, so after reading one a standing rule covers nothing.
-    if !call.untrusted && targets.iter().all(|target| is_allowed(rules, call.name, target)) {
+    // Nor for a tool from outside in Plan mode: whether it changes something is not known.
+    let unsure = planning && !BUILT_IN.contains(&call.name);
+    if !call.untrusted && !unsure && targets.iter().all(|target| is_allowed(rules, call.name, target)) {
         return Decision::Allow;
     }
-    let git_reads = |target: &String| matches!(target.as_str(), "status" | "diff" | "log" | "show" | "branch");
     let works_alone = matches!(rules.mode, PermissionMode::Build | PermissionMode::Auto);
     match call.name {
         "read" if targets.iter().any(|path| holds_secrets(path)) => ask(),
-        "read" | "search" | "skill" | "todo" => Decision::Allow,
+        // A call that still has this name says too little to run anything. The tool answers what is missing.
+        "use_tool" => Decision::Allow,
+        "read" | "search" | "skill" | "todo" | "find_tools" => Decision::Allow,
         "git" if targets.iter().all(git_reads) => Decision::Allow,
+        "jobs" if targets.iter().all(jobs_reads) || works_alone => Decision::Allow,
         "edit" | "write"
             if targets
                 .iter()
@@ -102,10 +150,12 @@ pub(crate) fn check_site(rules: &PermissionRules, site: &str, command: &str, unt
     if rules.mode == PermissionMode::Bypass || (!untrusted && covers(&rules.allow)) {
         return Decision::Allow;
     }
-    let question = Question::new("site", site, &json!({ "command": command }), untrusted);
+    let question = question("site", site, &json!({ "command": command }), untrusted);
     match rules.mode {
         PermissionMode::Auto => Decision::Check(question),
-        PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => Decision::Ask(question),
+        PermissionMode::Plan | PermissionMode::Ask | PermissionMode::Build | PermissionMode::Bypass => {
+            Decision::Ask(question)
+        }
     }
 }
 
@@ -227,7 +277,7 @@ fn denial(rules: &PermissionRules, name: &str, target: &str) -> Option<String> {
 
 /// A command is refused when any command inside it is, however it is written.
 fn is_denied(rules: &PermissionRules, name: &str, target: &str) -> bool {
-    if matches_any(&rules.deny, name, target) {
+    if matches_any(&rules.deny, name, target) || (!is_built_in(name) && names_tool(&rules.deny, name)) {
         return true;
     }
     name == "shell"
@@ -259,14 +309,22 @@ fn hidden_denial<'r>(rules: &'r PermissionRules, target: &str) -> Option<&'r str
 }
 
 fn is_for_another_tool(rule: &str) -> bool {
-    rule.split(' ').next().is_some_and(|first| first.contains("://"))
-        || ["edit ", "read ", "search ", "skill ", "todo ", "web ", "write "]
-            .iter()
-            .any(|tool| rule.starts_with(tool))
+    rule.split(' ')
+        .next()
+        .is_some_and(|first| first.contains("://") || first.contains("__"))
+        || [
+            "edit ", "plan ", "read ", "search ", "skill ", "todo ", "web ", "write ",
+        ]
+        .iter()
+        .any(|tool| rule.starts_with(tool))
 }
 
 /// A command is allowed when it is written out in a rule, or when every command inside it is allowed.
 fn is_allowed(rules: &PermissionRules, name: &str, target: &str) -> bool {
+    // A rule for a folder is meant for our own tools. What another one does with a path is not known.
+    if !is_built_in(name) {
+        return names_tool(&rules.allow, name);
+    }
     if name != "shell" || rules.allow.iter().any(|rule| rule == target || rule == "*") {
         return matches_any(&rules.allow, name, target);
     }
@@ -274,6 +332,11 @@ fn is_allowed(rules: &PermissionRules, name: &str, target: &str) -> bool {
     !command.hides_more
         && !command.parts.is_empty()
         && command.parts.iter().all(|part| matches_any(&rules.allow, name, part))
+}
+
+/// Whether a rule names this outside tool, such as `linear__*`.
+fn names_tool(patterns: &[String], name: &str) -> bool {
+    patterns.iter().any(|pattern| wildcard_match(pattern, name))
 }
 
 fn matches_any(patterns: &[String], name: &str, target: &str) -> bool {
@@ -300,7 +363,7 @@ fn targets(call: CallCheck<'_>) -> Vec<String> {
     match call.name {
         "shell" => vec![text("command").unwrap_or_default().trim().to_owned()],
         "web" => vec![text("url").or_else(|| text("query")).unwrap_or_default().to_owned()],
-        "git" => vec![text("action").unwrap_or_default().to_owned()],
+        "git" | "jobs" => vec![text("action").unwrap_or_default().to_owned()],
         _ => {
             let Some(path) = text("path") else {
                 return vec![String::new()];
@@ -328,55 +391,4 @@ pub(crate) fn real_path_of(cwd: &Path, path: &str) -> Option<PathBuf> {
         .find_map(|part| Some((part, part.canonicalize().ok()?)));
     let (part, real) = known?;
     Some(real.join(whole.strip_prefix(part).ok()?))
-}
-
-/// Matches the site apart from the page, so a `*` for one cannot reach into the other.
-fn matches_address(pattern: &str, target: &str) -> bool {
-    let pattern = pattern.strip_prefix("web ").unwrap_or(pattern);
-    let (Some((site, page)), Some((asked_site, asked_page))) = (address(pattern), address(target)) else {
-        return wildcard_match(pattern, target);
-    };
-    wildcard_match(&site, &asked_site) && wildcard_match(page, asked_page)
-}
-
-/// An address as its site, in small letters, and the rest from the first slash on.
-fn address(text: &str) -> Option<(String, &str)> {
-    let start = text.find("://")? + 3;
-    let end = text[start..]
-        .find(['/', '\\', '?', '#'])
-        .map_or(text.len(), |at| start + at);
-    Some((text[..end].to_ascii_lowercase(), &text[end..]))
-}
-
-/// Simple `*` glob matcher supporting prefix, suffix, and contains patterns.
-pub fn wildcard_match(pattern: &str, text: &str) -> bool {
-    let parts: Vec<&str> = pattern.split('*').collect();
-    if parts.len() == 1 {
-        return pattern == text;
-    }
-    let mut rest = text;
-    if let Some(first) = parts.first()
-        && !first.is_empty()
-    {
-        let Some(after) = rest.strip_prefix(first) else {
-            return false;
-        };
-        rest = after;
-    }
-    let last_idx = parts.len() - 1;
-    for part in &parts[1..last_idx] {
-        if part.is_empty() {
-            continue;
-        }
-        let Some(pos) = rest.find(part) else {
-            return false;
-        };
-        rest = &rest[pos + part.len()..];
-    }
-    if let Some(last) = parts.last()
-        && !last.is_empty()
-    {
-        return rest.ends_with(last);
-    }
-    true
 }

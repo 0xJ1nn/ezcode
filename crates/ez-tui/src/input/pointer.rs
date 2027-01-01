@@ -1,8 +1,7 @@
 //! Clicks and the wheel.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
-use ez_core::WhileWorking;
-use ez_protocol::MemberState;
+use ez_protocol::{FileDiff, MemberState, SessionAction, UiAction, WhileWorking};
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
 use crate::input::actions::{activate_model_selection, activate_rewind, toggle_setting};
@@ -14,7 +13,7 @@ use crate::markdown::nth_code;
 use crate::modes::{self, MODES};
 use crate::prompt::files;
 use crate::store::setup::LOOKS;
-use crate::store::{AppState, FileDiff, Screen, Send, SessionAction, SessionView, SetupRow, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, Send, SessionView, SetupRow, TranscriptItem};
 
 /// Handles one crossterm mouse event using registered click targets and wheel scroll.
 pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
@@ -54,13 +53,13 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
 
 fn handle_click(state: &mut AppState, mouse: MouseEvent) {
     let target = state.hit_at(mouse.column, mouse.row).map(str::to_owned);
-    let in_menu = |target: &String| target.starts_with("mode:") || target == "bar:mode";
-    if !target.as_ref().is_some_and(in_menu) {
+    if !target
+        .as_ref()
+        .is_some_and(|t| t.starts_with("mode:") || t == "bar:mode")
+    {
         state.mode_menu = None;
     }
-    let Some(target) = target else {
-        return;
-    };
+    let Some(target) = target else { return };
     if let Some(name) = target.strip_prefix("slash:") {
         state.choose(name, find_slash(name).map(|spec| spec.id));
         return;
@@ -112,10 +111,13 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         open_file(state, rest);
         return;
     }
-    if let Some(index) = target
-        .strip_prefix("tool:")
-        .and_then(|index| index.parse::<usize>().ok())
-    {
+    if let Some(key) = target.strip_prefix("group:") {
+        if !state.view.open_groups.remove(key) {
+            state.view.open_groups.insert(key.to_owned());
+        }
+        return;
+    }
+    if let Some(index) = target.strip_prefix("tool:").and_then(|i| i.parse::<usize>().ok()) {
         if let Some(TranscriptItem::Tool { open, .. }) = state.view.transcript.get_mut(index) {
             *open = !*open;
         }
@@ -174,10 +176,7 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
         }
         return;
     }
-    if let Some(index) = target
-        .strip_prefix("quit:")
-        .and_then(|index| index.parse::<usize>().ok())
-    {
+    if let Some(index) = target.strip_prefix("quit:").and_then(|i| i.parse::<usize>().ok()) {
         if let Some(choice) = state.leaving_choices().get(index) {
             state.leave(*choice);
         }
@@ -199,6 +198,16 @@ fn handle_custom_mouse(state: &mut AppState, target: &str) {
     if let Some(letter) = target.strip_prefix("answer:") {
         if !answers::choose(state, letter) {
             answers::answer(state, letter);
+        }
+        return;
+    }
+    if let Some(id) = target.strip_prefix("plan:show:") {
+        state.tell(SessionAction::ShowPlan(id.to_owned()));
+        return;
+    }
+    if let Some(key) = target.strip_prefix("plan:") {
+        if !answers::take_plan(state, key) {
+            state.put_plan_away();
         }
         return;
     }
@@ -272,10 +281,10 @@ fn handle_queue(state: &mut AppState, target: &str) {
         "send:now" => return handle_enter(state, Send::SteerNow),
         _ => {}
     }
-    let Some((action, index)) = target.split_once(':') else {
-        return;
-    };
-    let Ok(index) = index.parse::<usize>() else {
+    let Some((action, index)) = target
+        .split_once(':')
+        .and_then(|(a, raw)| raw.parse::<usize>().ok().map(|i| (a, i)))
+    else {
         return;
     };
     match action {
@@ -289,27 +298,15 @@ fn handle_queue(state: &mut AppState, target: &str) {
 
 /// Opens the diff viewer at one file. The list that comes back from the host keeps it open.
 fn open_file(state: &mut AppState, path: &str) {
-    let known = state
-        .view
-        .changes
-        .files
-        .iter()
-        .position(|entry| entry.file.path == path);
-    let index = known.or_else(|| {
-        // Not looked at before: start from the list the panel has.
+    let find = |s: &AppState| s.view.changes.files.iter().position(|e| e.file.path == path);
+    let index = find(state).or_else(|| {
         let entries = state.view.files.iter().map(|file| FileDiff {
             file: file.clone(),
             diff: String::new(),
             changed_outside: false,
         });
-        let entries: Vec<FileDiff> = entries.collect();
-        state.view.changes.update(entries);
-        state
-            .view
-            .changes
-            .files
-            .iter()
-            .position(|entry| entry.file.path == path)
+        state.view.changes.update(entries.collect());
+        find(state)
     });
     state.view.changes.show(index.unwrap_or(0));
     state.run_command(CommandId::Diff);
@@ -317,11 +314,12 @@ fn open_file(state: &mut AppState, path: &str) {
 
 /// `copy`, `retry` and `fork` on the line that closes the last turn.
 fn handle_turn(state: &mut AppState, action: &str) {
-    let start = state
-        .view
-        .transcript
-        .iter()
-        .rposition(|item| matches!(item, TranscriptItem::User { steer: false, .. }));
+    let start = state.view.transcript.iter().rposition(|item| {
+        matches!(
+            item,
+            TranscriptItem::User { steer: false, .. } | TranscriptItem::Building { .. }
+        )
+    });
     let turn = &state.view.transcript[start.unwrap_or(0)..];
     match action {
         "copy" => {
@@ -333,7 +331,7 @@ fn handle_turn(state: &mut AppState, action: &str) {
             state.copy(text);
         }
         "retry" => {
-            if let Some(TranscriptItem::User { text, .. }) = turn.first() {
+            if let Some(TranscriptItem::User { text, .. } | TranscriptItem::Building { text, .. }) = turn.first() {
                 let text = text.clone();
                 state.send(text, Send::Queue);
             }
@@ -359,6 +357,8 @@ fn handle_models(state: &mut AppState, target: &str) {
         Some(_) if state.connect.is_some() => {}
         Some(_) => activate_model_selection(state),
         None if target == "part" => state.pick_next_part(),
+        None if target == "refresh" => state.refresh_models(),
+        None if target == "oauth" => state.start_oauth("openai"),
         None => press(state, KeyCode::Enter, KeyModifiers::NONE),
     }
 }
@@ -366,7 +366,7 @@ fn handle_models(state: &mut AppState, target: &str) {
 /// A click on an answer of setup takes it.
 fn handle_setup(state: &mut AppState, target: &str) {
     let (question, index) = target.split_once(':').unwrap_or((target, ""));
-    let index: usize = index.parse().unwrap_or(0);
+    let index = index.parse::<usize>().unwrap_or(0);
     match question {
         "look" => {
             state.setup_row = SetupRow::Look;

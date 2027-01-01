@@ -1,11 +1,10 @@
 //! What there is to pick from in the model list: the models of every connected provider, then every other provider.
 
-use ez_models::Catalog;
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, ModelList, UiAction};
 
 use crate::store::connect::{ConnectField, provider_label};
 use crate::store::models::ANSWERING;
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen};
 
 /// The providers most people have a key for, and what each is known for.
 const POPULAR: [(&str, &str); 5] = [
@@ -194,10 +193,10 @@ impl AppState {
     }
 
     /// Takes the newest list of models.
-    pub fn take_catalog(&mut self, catalog: Catalog) {
-        let is_longer = catalog.providers.len() > self.catalog.providers.len();
+    pub fn take_models(&mut self, list: ModelList) {
+        let is_longer = list.providers.len() > self.catalog.providers.len();
         self.keep_pick(|state| {
-            state.catalog = catalog;
+            state.catalog = list;
             state.keep_own_model();
         });
         if is_longer && matches!(self.screen, Screen::Onboarding | Screen::Models) {

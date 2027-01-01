@@ -3,8 +3,7 @@
 mod common;
 
 use common::*;
-use ez_core::{Look, Motion, StyleChoices};
-use ez_protocol::{MemberState, ModelId, TokenUsage};
+use ez_protocol::{Look, MemberState, ModelId, Motion, StyleChoices, TokenUsage};
 use ez_tui::kit::{Block, Line, put_segs, put_str};
 use ez_tui::screens::render;
 use ez_tui::store::{AppState, Screen, TranscriptItem};
@@ -264,7 +263,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
 
 #[test]
 fn every_config_style_has_one_row_and_can_be_chosen() {
-    let schema = ez_core::Config::json_schema();
+    let schema = ez_protocol::Config::json_schema();
     let names = ["TabsStyle", "BarStyle", "TokensStyle", "ToolsStyle", "ThinkingStyle"];
     for (element, name) in ELEMENTS.iter().zip(names) {
         let listed = schema["$defs"][name]["oneOf"].as_array().map_or(0, Vec::len);

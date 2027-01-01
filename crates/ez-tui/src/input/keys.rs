@@ -1,11 +1,13 @@
 //! Control and Alt shortcuts that open commands or send a message another way.
 
 use crossterm::event::{KeyCode, KeyEvent};
+use ez_protocol::UiAction;
 
 use crate::commands::CommandId;
 use crate::input::leaving::handle_interrupt;
 use crate::input::{handle_enter, prompt_screen, queue};
-use crate::store::{AppState, Send, UiAction};
+use crate::store::picks::PickRow;
+use crate::store::{AppState, Screen, Send};
 
 pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
     match key.code {
@@ -14,6 +16,13 @@ pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('s') => state.run_command(CommandId::Sessions),
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
         KeyCode::Char('f') => state.run_command(CommandId::Find),
+        KeyCode::Char('o') => state.run_command(CommandId::Verbose),
+        KeyCode::Char('r') if state.screen == Screen::Models => state.refresh_models(),
+        KeyCode::Char('l') if state.screen == Screen::Models => {
+            if matches!(state.picked_row(), Some(PickRow::Provider(ref p)) if p == "openai") {
+                state.start_oauth("openai");
+            }
+        }
         KeyCode::Char('j' | 'a' | 'e' | 'w' | 'u') if !prompt_screen(state.screen) => {}
         KeyCode::Char('j') => state.insert_input("\n"),
         KeyCode::Char('a') => state.view.input_cursor = 0,
@@ -43,6 +52,8 @@ pub(super) fn handle_alt_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('h') => CommandId::Home,
         KeyCode::Char('l') => CommandId::Login,
         KeyCode::Char('t') => CommandId::Effort,
+        KeyCode::Char('y') => CommandId::ThinkingDisplay,
+        KeyCode::Char('g') => CommandId::TranscriptMode,
         KeyCode::Left => CommandId::PreviousTab,
         KeyCode::Right => CommandId::NextTab,
         KeyCode::Char('[') => CommandId::PreviousTab,

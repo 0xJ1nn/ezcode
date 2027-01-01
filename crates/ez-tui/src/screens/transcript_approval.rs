@@ -1,8 +1,9 @@
 //! Error and permission-approval frames in the transcript.
 
+use ez_protocol::PendingApproval;
+
 use crate::kit::{Block, FrameBlock, FrameRow, Segs, Wash, cap_style, primary};
 use crate::prompt::wrap::wrap;
-use crate::store::PendingApproval;
 use crate::theme::{Hue, Palette};
 
 pub(super) fn render_error(blocks: &mut Vec<Block>, message: &str, retryable: bool, width: usize, pal: Palette) {

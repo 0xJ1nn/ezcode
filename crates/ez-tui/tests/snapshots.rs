@@ -1,13 +1,15 @@
 //! `TestBackend` snapshot tests and invariant checks for `ez-tui`.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Look, PermissionMode, Question};
-use ez_models::ModelEntry;
-use ez_protocol::{MemberState, ModelId, TokenUsage};
+use ez_core::question;
+use ez_protocol::{
+    FileEffect, Look, MemberState, ModelEntry, ModelId, PendingApproval, PermissionMode, RewindPoint, SavedSession,
+    TokenUsage,
+};
 use ez_tui::commands::{COMMANDS, CommandId, filter_commands};
 use ez_tui::input::{handle_key, handle_mouse, osc52_sequence};
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, FileEffect, PendingApproval, RewindPoint, SavedSession, Screen, TranscriptItem};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ez_tui::theme::Palette;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -65,7 +67,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         max_input: None,
         reads_images: None,
         max_output: Some(128_000),
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }]);
     state.look = look;
@@ -136,7 +138,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
     ];
     state.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new("shell", "cargo test", &serde_json::Value::Null, false),
+        question: question("shell", "cargo test", &serde_json::Value::Null, false),
         open: false,
     });
     state.doctor_rows = vec![

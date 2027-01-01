@@ -1,156 +1,17 @@
 //! JSONC configuration loading, project-over-user merging, and schema generation.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use ez_models::Effort;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use ez_protocol::{Config, Hooks};
 use thiserror::Error;
 
 use crate::jsonc::strip_jsonc;
 use crate::jsonc_edit::set;
 use crate::project_config::keep_safe;
-use crate::provider_config::{ProviderConfig, refuse_bad_key_env, refuse_key_literals};
-use crate::styles::StyleChoices;
-
-/// Visual theme selection for the terminal UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Look {
-    /// Dark Void theme (default).
-    #[default]
-    Void,
-    /// Light Paper theme.
-    Paper,
-    /// Black and white, hues on marks only.
-    Mono,
-    /// Terminal's own 16-colour ANSI palette.
-    Term16,
-}
-
-/// Loader motion intensity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Motion {
-    /// Live stage object and spinner glyphs animate.
-    #[default]
-    Full,
-    /// Spinner glyphs animate while the stage object stays still.
-    Calm,
-    /// Text status only; no animation.
-    Off,
-}
-
-/// What a session may do without asking.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum PermissionMode {
-    /// Asks before every change and every command.
-    Ask,
-    /// Edits files inside the project and runs commands in the sandbox. Asks before a command leaves it.
-    #[default]
-    Build,
-    /// Never asks the user. Works like Build, and the model checks what Build would ask about.
-    Auto,
-    /// Never asks and checks nothing. Commands have all the rights of the user. Deny rules still refuse.
-    Bypass,
-}
-
-/// What Enter does with a message while a turn runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WhileWorking {
-    /// It waits for the turn to end.
-    #[default]
-    Queue,
-    /// The running turn reads it before its next step.
-    Steer,
-}
-
-/// Permission rule lists configured by the user or project.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-pub struct PermissionRules {
-    /// Active mode controlling default prompt behaviour.
-    pub mode: PermissionMode,
-    /// Whether Build and Auto run commands in the sandbox. Without it, Build asks before each one.
-    pub sandbox: bool,
-    /// Wildcard command or path patterns allowed without asking.
-    pub allow: Vec<String>,
-    /// Wildcard command or path patterns always refused.
-    pub deny: Vec<String>,
-}
-
-impl Default for PermissionRules {
-    fn default() -> Self {
-        Self {
-            mode: PermissionMode::default(),
-            sandbox: true,
-            allow: Vec::new(),
-            deny: Vec::new(),
-        }
-    }
-}
+use crate::provider_config::{refuse_bad_key_env, refuse_key_literals};
 
 /// Keys of older versions. A file that still has them loads, and they change nothing.
 const RETIRED_KEYS: [&str; 3] = ["layout", "left_panel", "right_panel"];
-
-/// Full ezCODE configuration loaded from user and project JSONC files.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(default, deny_unknown_fields)]
-pub struct Config {
-    /// Active terminal colour look.
-    pub look: Look,
-    /// Active animation intensity.
-    pub motion: Motion,
-    /// Enable mouse clicks, wheel scroll, and drag selection.
-    pub mouse: bool,
-    /// Show timestamps and durations on transcript steps.
-    pub timestamps: bool,
-    /// Active provider name (e.g. `anthropic`, `openai`, `ollama`). Empty until one is picked.
-    pub provider: String,
-    /// Active model identifier inside `provider`.
-    pub model: String,
-    /// How hard the model thinks. One that does not know the level gets the nearest one it does.
-    pub effort: Effort,
-    /// Optional base URL override for OpenAI-compatible or local servers.
-    pub base_url: Option<String>,
-    /// How many tokens `model` can hold, for a model the catalog does not know.
-    pub context_window: Option<u64>,
-    /// Per-provider addresses, formats, key variables and model limits.
-    pub providers: BTreeMap<String, ProviderConfig>,
-    /// Active permission mode and allow/deny rule patterns.
-    pub permissions: PermissionRules,
-    /// What Enter does with a message while a turn runs.
-    pub while_working: WhileWorking,
-    /// Whether the first-run onboarding/intro screen has been completed.
-    pub onboarded: bool,
-    /// Element styles for tabs, the bottom bar, tokens, tools and thinking.
-    pub styles: StyleChoices,
-}
-
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            look: Look::Void,
-            motion: Motion::Full,
-            mouse: true,
-            timestamps: true,
-            // Paying for a model or running one locally is the user's choice, so none is made here.
-            provider: String::new(),
-            model: String::new(),
-            effort: Effort::Medium,
-            base_url: None,
-            context_window: None,
-            providers: BTreeMap::new(),
-            permissions: PermissionRules::default(),
-            while_working: WhileWorking::Queue,
-            onboarded: false,
-            styles: StyleChoices::default(),
-        }
-    }
-}
 
 /// A loaded config, and what a project asked for that only the user may decide.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,78 +43,92 @@ pub enum ConfigError {
     },
 }
 
-impl Config {
-    /// Generates the JSON Schema for editor completion of `config.jsonc`.
-    pub fn json_schema() -> serde_json::Value {
-        let mut schema = schemars::schema_for!(Config).to_value();
-        if let Some(properties) = schema.get_mut("properties").and_then(serde_json::Value::as_object_mut) {
-            properties.insert(
-                "$schema".to_owned(),
-                serde_json::json!({ "type": "string", "format": "uri" }),
-            );
-        }
-        schema
-    }
+/// Returns the default user config path (`~/.config/ezcode/config.jsonc`).
+pub fn user_config_path() -> Option<PathBuf> {
+    Some(ez_protocol::home::config_dir()?.join("ezcode").join("config.jsonc"))
+}
 
-    /// Returns the default user config path (`~/.config/ezcode/config.jsonc`).
-    pub fn user_path() -> Option<PathBuf> {
-        Some(ez_models::home::config_dir()?.join("ezcode").join("config.jsonc"))
+/// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.
+pub fn load_config(user_path: Option<&Path>, project_dir: &Path) -> Result<Loaded, ConfigError> {
+    let mut merged = serde_json::to_value(Config::default()).map_err(|error| ConfigError::Parse {
+        path: "the defaults".to_owned(),
+        message: error.to_string(),
+    })?;
+    let mut last = "the defaults".to_owned();
+    if let Some(path) = user_path
+        && path.exists()
+    {
+        let user = parse_jsonc_file(path)?;
+        refuse_key_literals(&user, path)?;
+        refuse_bad_key_env(&user, path)?;
+        merge_objects(&mut merged, user);
+        last = path.display().to_string();
     }
+    let mut ignored = Vec::new();
+    if let Some(project_path) = project_config_path(project_dir) {
+        let mut project = parse_jsonc_file(&project_path)?;
+        ignored = keep_safe(&mut project, &merged);
+        // Only what is left counts: a project's providers are ignored, whatever they hold.
+        refuse_key_literals(&project, &project_path)?;
+        refuse_bad_key_env(&project, &project_path)?;
+        merge_objects(&mut merged, project);
+        last = project_path.display().to_string();
+    }
+    let config = serde_json::from_value(merged).map_err(|error| ConfigError::Parse {
+        path: last,
+        message: error.to_string(),
+    })?;
+    Ok(Loaded { config, ignored })
+}
 
-    /// Loads defaults, then the user's file, then what a project's `.ez/config.jsonc` may set.
-    pub fn load(user_path: Option<&Path>, project_dir: &Path) -> Result<Loaded, ConfigError> {
-        let mut merged = serde_json::to_value(Self::default()).map_err(|error| ConfigError::Parse {
-            path: "the defaults".to_owned(),
-            message: error.to_string(),
-        })?;
-        let mut last = "the defaults".to_owned();
-        if let Some(path) = user_path
-            && path.exists()
-        {
-            let user = parse_jsonc_file(path)?;
-            refuse_key_literals(&user, path)?;
-            refuse_bad_key_env(&user, path)?;
-            merge_objects(&mut merged, user);
-            last = path.display().to_string();
-        }
-        let mut ignored = Vec::new();
-        if let Some(project_path) = project_config_path(project_dir) {
-            let mut project = parse_jsonc_file(&project_path)?;
-            ignored = keep_safe(&mut project, &merged);
-            // Only what is left counts: a project's providers are ignored, whatever they hold.
-            refuse_key_literals(&project, &project_path)?;
-            refuse_bad_key_env(&project, &project_path)?;
-            merge_objects(&mut merged, project);
-            last = project_path.display().to_string();
-        }
-        let config = serde_json::from_value(merged).map_err(|error| ConfigError::Parse {
-            path: last,
-            message: error.to_string(),
-        })?;
-        Ok(Loaded { config, ignored })
-    }
+/// The hooks a project brings, which run only once the user has agreed to them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectHooks {
+    /// The project's folder.
+    pub folder: PathBuf,
+    /// What its config file says.
+    pub hooks: Hooks,
+}
 
-    /// Writes what differs between `self` and `next` into the file at `path`, and nothing else.
-    pub fn save_changes(&self, next: &Self, path: &Path) -> Result<(), ConfigError> {
-        let parse = |message: String| ConfigError::Parse {
-            path: path.display().to_string(),
-            message,
-        };
-        let io = |source: std::io::Error| ConfigError::Io {
-            path: path.display().to_string(),
-            source,
-        };
-        let mut text = match std::fs::read_to_string(path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(error) => return Err(io(error)),
-        };
-        let value = |config: &Self| serde_json::to_value(config).map_err(|error| parse(error.to_string()));
-        for (keys, value) in changes(&value(self)?, &value(next)?) {
-            text = set(&text, &keys, &value).map_err(parse)?;
-        }
-        write_whole(path, &text).map_err(io)
+/// Reads the hooks in a project's `.ez/config.jsonc`, when it has any.
+pub fn load_project_hooks(project_dir: &Path) -> Result<Option<ProjectHooks>, ConfigError> {
+    let Some(path) = project_config_path(project_dir) else {
+        return Ok(None);
+    };
+    let Some(hooks) = parse_jsonc_file(&path)?.get_mut("hooks").map(serde_json::Value::take) else {
+        return Ok(None);
+    };
+    let hooks: Hooks = serde_json::from_value(hooks).map_err(|error| ConfigError::Parse {
+        path: path.display().to_string(),
+        message: format!("hooks: {error}"),
+    })?;
+    let folder = path.parent().and_then(Path::parent).unwrap_or(project_dir);
+    Ok((!hooks.is_empty()).then(|| ProjectHooks {
+        folder: folder.to_path_buf(),
+        hooks,
+    }))
+}
+
+/// Writes what differs between `before` and `next` into the file at `path`, and nothing else.
+pub fn save_config(before: &Config, next: &Config, path: &Path) -> Result<(), ConfigError> {
+    let parse = |message: String| ConfigError::Parse {
+        path: path.display().to_string(),
+        message,
+    };
+    let io = |source: std::io::Error| ConfigError::Io {
+        path: path.display().to_string(),
+        source,
+    };
+    let mut text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(io(error)),
+    };
+    let value = |config: &Config| serde_json::to_value(config).map_err(|error| parse(error.to_string()));
+    for (keys, value) in changes(&value(before)?, &value(next)?) {
+        text = set(&text, &keys, &value).map_err(parse)?;
     }
+    write_whole(path, &text).map_err(io)
 }
 
 fn parse_jsonc_file(path: &Path) -> Result<serde_json::Value, ConfigError> {
@@ -283,7 +158,7 @@ fn parse_jsonc_file(path: &Path) -> Result<serde_json::Value, ConfigError> {
 
 /// The nearest `.ez/config.jsonc` from `cwd` up to the repository's top, or only `cwd` outside one.
 fn project_config_path(cwd: &Path) -> Option<PathBuf> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
+    let top = cwd.ancestors().position(ez_protocol::repository::is_repository);
     let mut folders: Vec<&Path> = cwd.ancestors().collect();
     folders.truncate(top.map_or(1, |at| at + 1));
     folders

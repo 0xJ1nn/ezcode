@@ -17,6 +17,7 @@ pub use paste::handle_paste;
 pub use pointer::handle_mouse;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ez_protocol::SessionAction;
 
 use crate::commands::{CommandId, find_slash};
 use crate::input::actions::{handle_screen_key, handle_session_alt, pick_first_found};
@@ -26,7 +27,7 @@ use crate::input::leaving::{handle_escape, handle_quit_key};
 use crate::input::paste::{is_text_filter_screen, search};
 use crate::modes::MODES;
 use crate::prompt::{self, files, slash};
-use crate::store::{AppState, Screen, Send, SessionAction};
+use crate::store::{AppState, Screen, Send};
 
 /// Handles one crossterm key event and updates `state`.
 pub fn handle_key(state: &mut AppState, key: KeyEvent) {
@@ -287,7 +288,10 @@ pub(super) fn handle_enter(state: &mut AppState, how: Send) {
         return;
     }
     if state.screen == Screen::Session && answers::answer(state, &trimmed) {
-        state.clear_input();
+        // An answer may have put something else there to go on with.
+        if state.view.input.trim() == trimmed {
+            state.clear_input();
+        }
         return;
     }
     let command = state.view.input.starts_with('/');

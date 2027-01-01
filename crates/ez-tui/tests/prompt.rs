@@ -1,11 +1,11 @@
 //! Prompt growth, scrolling, longest-paste folding and tall prompt snapshots.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::ModelId;
+use ez_protocol::{ModelId, SessionAction, UiAction};
 use ez_tui::input::{handle_key, handle_mouse, handle_paste};
 use ez_tui::prompt;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -66,28 +66,28 @@ fn prompt_box_height(state: &mut AppState, w: u16, h: u16) -> usize {
     let backend = TestBackend::new(w, h);
     let mut buf = backend.buffer().clone();
     render(&mut buf, Rect::new(0, 0, w, h), state);
-    let text = buffer_text(&buf);
-    let mut lines: Vec<&str> = text.lines().collect();
-    let ez_row = lines
+    let mode_y = state
+        .hits
         .iter()
-        .position(|line| line.contains("ez ›"))
-        .unwrap_or(lines.len());
-    let col = lines
-        .get(ez_row)
-        .and_then(|line| line.find("ez ›").map(|byte| line[..byte].chars().count()))
-        .unwrap_or(0);
-    let box_x = col.saturating_sub(2);
-    let mut top = ez_row;
-    while top > 0 && matches!(lines.get(top), Some(line) if line.chars().nth(box_x) == Some('│')) {
+        .rev()
+        .find(|hit| hit.target == "bar:mode")
+        .map(|hit| hit.rect.y);
+    let Some(bottom) = mode_y else {
+        return 0;
+    };
+    let pal = ez_tui::theme::Palette::for_look(state.look);
+    let slab_bg = pal.glow(ez_tui::theme::Hue::Acc, 0.13);
+    let col = state
+        .hits
+        .iter()
+        .rev()
+        .find(|hit| hit.target == "bar:mode")
+        .map_or(2, |hit| hit.rect.x.saturating_sub(1));
+    let mut top = bottom;
+    while top > 0 && buf.cell((col, top - 1)).and_then(|c| c.bg.into()) == Some(slab_bg) {
         top -= 1;
     }
-    let mut bottom = ez_row;
-    while bottom + 1 < lines.len() && matches!(lines.get(bottom), Some(line) if line.chars().nth(box_x) == Some('│'))
-    {
-        bottom += 1;
-    }
-    let _ = &mut lines;
-    bottom.saturating_sub(top) + 1
+    usize::from(bottom - top) + 1
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn caret_is_always_inside_the_visible_prompt() {
                 "caret past wrap at {cursor}"
             );
             assert!(
-                7 + lay.wrapped.col < usize::from(box_width) - 1,
+                4 + lay.wrapped.col < usize::from(box_width) - 1,
                 "caret outside box at {cursor}"
             );
         }

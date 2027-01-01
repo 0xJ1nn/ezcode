@@ -2,10 +2,9 @@
 
 use std::collections::HashMap;
 
-use ez_protocol::ToolResult;
+use ez_protocol::{Thinking, ToolResult};
 use serde_json::{Value, json};
 
-use crate::effort::Thinking;
 use crate::provider::{KeptReply, Message, Request, ToolCall};
 use crate::turns::add_turn;
 
@@ -44,6 +43,7 @@ pub fn gemini_body(request: &Request) -> Value {
             Message::Tool { call_id, result } => {
                 let response = match result {
                     ToolResult::Ok { output } => json!({ "output": output }),
+                    ToolResult::Pictures { text, .. } => json!({ "output": text }),
                     ToolResult::Error { message } => json!({ "error": message }),
                 };
                 let name = calls.get(call_id.as_str()).copied().unwrap_or(call_id);

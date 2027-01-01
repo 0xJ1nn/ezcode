@@ -2,10 +2,13 @@
 
 use std::path::PathBuf;
 
-use super::options::{Long, long};
+pub(super) use super::login::command_text;
+use super::login::parse_standalone;
+use super::options::{Long, first_message, long};
 use super::prompt::{OutputMode, PromptInput};
-use super::{CliAction, CliArgs, ServerAction, help_text};
-use crate::output::{HELP_DOCTOR, HELP_IMPORT, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_UPDATE, HELP_USAGE};
+use super::values::{model_value, once};
+use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction};
+use crate::mcp_sign_in::Browser;
 
 #[derive(Debug, Default)]
 struct Flags {
@@ -21,25 +24,13 @@ fn parse_command(token: &str) -> Option<CliAction> {
         "setup" => CliAction::Setup,
         "import" => CliAction::Import { dry_run: false },
         "server" => CliAction::Server(ServerAction::Status),
+        "mcp" => CliAction::Mcp(McpAction::List),
+        "hooks" => CliAction::Hooks(HooksAction::List),
+        "skills" => CliAction::Skills(SkillsAction::List),
         "schema" => CliAction::Schema,
         "usage" => CliAction::Usage,
         _ => return None,
     })
-}
-
-pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
-    match action {
-        CliAction::Doctor => ("doctor", HELP_DOCTOR),
-        CliAction::Setup => ("setup", HELP_SETUP),
-        CliAction::Import { .. } => ("import", HELP_IMPORT),
-        CliAction::Update => ("update", HELP_UPDATE),
-        CliAction::Server(_) => ("server", HELP_SERVER),
-        CliAction::Schema => ("schema", HELP_SCHEMA),
-        CliAction::Usage => ("usage", HELP_USAGE),
-        CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
-            ("", help_text())
-        }
-    }
 }
 
 fn parse_server_action(token: &str) -> Option<ServerAction> {
@@ -52,6 +43,12 @@ fn parse_server_action(token: &str) -> Option<ServerAction> {
 
 /// Parses raw arguments (excluding `argv[0]`) and reads the prompt from stdin when needed.
 pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
+    if let Some(action) = parse_standalone(raw) {
+        return Ok(CliArgs {
+            action: action?,
+            ..CliArgs::default()
+        });
+    }
     let mut args = CliArgs::default();
     let mut prompt = PromptInput::default();
     let mut words = Vec::new();
@@ -113,6 +110,7 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
                     once(args.model.is_some(), token)?;
                     args.model = Some(model_value(take_value(token, None, raw, &mut i, "provider/model")?)?);
                 }
+                "-i" => first_message(&mut args, token, take_value(token, None, raw, &mut i, "a message")?)?,
                 "-r" => {
                     once(args.resume.is_some(), token)?;
                     args.resume = Some(take_value(token, None, raw, &mut i, "a session id")?);
@@ -156,6 +154,9 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
     let output = matches!(args.action, CliAction::Print(_) | CliAction::Json(_));
     let pending_prompt = matches!(args.action, CliAction::Tui) && (prompt.text.is_some() || prompt.stdin);
     let headless = output || pending_prompt;
+    if args.message.is_some() && (headless || !matches!(args.action, CliAction::Tui)) {
+        return Err("`-i` opens the app, so it cannot be combined with a command, -p or --json".to_owned());
+    }
     if args.no_session && !headless {
         return Err("`--no-session` is only valid with -p or --json".to_owned());
     }
@@ -176,6 +177,22 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
             "cannot combine `{}` with --prompt",
             command_text(&args.action).0
         ));
+    }
+    if let CliAction::Mcp(
+        McpAction::Allow(name) | McpAction::Forget(name) | McpAction::Login { name, .. } | McpAction::Logout(name),
+    ) = &args.action
+        && name.is_empty()
+    {
+        return Err("name the MCP server; `ez mcp` lists them".to_owned());
+    }
+    match &args.action {
+        CliAction::Skills(SkillsAction::Add(words)) if words.is_empty() => {
+            return Err("name a repository, such as owner/repo".to_owned());
+        }
+        CliAction::Skills(SkillsAction::Remove(names)) if names.is_empty() => {
+            return Err("name the skill; `ez skills` lists them".to_owned());
+        }
+        _ => {}
     }
     let Some(word) = words.first() else {
         return Ok(());
@@ -215,21 +232,6 @@ pub(super) fn set_flag(value: &mut bool, token: &str, inline: Option<&str>) -> R
     Ok(())
 }
 
-pub(super) fn once(taken: bool, token: &str) -> Result<(), String> {
-    if taken {
-        Err(format!("`{token}` may only be given once"))
-    } else {
-        Ok(())
-    }
-}
-
-pub(super) fn model_value(value: String) -> Result<String, String> {
-    if value.split('/').any(str::is_empty) {
-        return Err("`--model` needs provider/id with both parts, or a bare id".to_owned());
-    }
-    Ok(value)
-}
-
 pub(super) fn take_value(
     flag: &str,
     inline: Option<&str>,
@@ -258,6 +260,20 @@ pub(super) fn take_value(
 fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<String>) -> Result<(), String> {
     if matches!(args.action, CliAction::Print(_) | CliAction::Json(_)) || prompt.text.is_some() || prompt.stdin {
         words.push(token.to_owned());
+        return Ok(());
+    }
+    if let CliAction::Mcp(action) = &mut args.action {
+        return mcp_word(action, token);
+    }
+    if let CliAction::Skills(action) = &mut args.action {
+        return skills_word(action, token);
+    }
+    if let CliAction::Hooks(action) = &mut args.action {
+        *action = match (*action, token) {
+            (HooksAction::List, "allow") => HooksAction::Allow,
+            (HooksAction::List, "forget") => HooksAction::Forget,
+            _ => return Err("`hooks` takes one of `allow` or `forget`".to_owned()),
+        };
         return Ok(());
     }
     if let Some(command) = parse_command(token) {
@@ -298,4 +314,52 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
             command_text(action).0
         )),
     }
+}
+
+/// `add`, `update` or `remove`, then an address or names, which can be any words.
+fn skills_word(action: &mut SkillsAction, token: &str) -> Result<(), String> {
+    match action {
+        SkillsAction::List => {
+            *action = match token {
+                "add" => SkillsAction::Add(Vec::new()),
+                "update" => SkillsAction::Update(Vec::new()),
+                "remove" => SkillsAction::Remove(Vec::new()),
+                _ => {
+                    return Err("`skills` takes `add <address> [name]`, `update [name]` or `remove <name>`".to_owned());
+                }
+            }
+        }
+        SkillsAction::Add(words) | SkillsAction::Update(words) | SkillsAction::Remove(words) => {
+            words.push(token.to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// What to do, then the name of a server, which can be any word.
+fn mcp_word(action: &mut McpAction, token: &str) -> Result<(), String> {
+    match action {
+        McpAction::List => {
+            let name = String::new();
+            *action = match token {
+                "allow" => McpAction::Allow(name),
+                "forget" => McpAction::Forget(name),
+                "login" => McpAction::Login {
+                    name,
+                    browser: Browser::Open,
+                },
+                "logout" => McpAction::Logout(name),
+                _ => {
+                    return Err("`mcp` takes `allow`, `forget`, `login` or `logout`, and a server".to_owned());
+                }
+            };
+        }
+        McpAction::Allow(name) | McpAction::Forget(name) | McpAction::Login { name, .. } | McpAction::Logout(name) => {
+            if !name.is_empty() {
+                return Err(format!("unexpected argument `{token}`; name one MCP server at a time"));
+            }
+            token.clone_into(name);
+        }
+    }
+    Ok(())
 }

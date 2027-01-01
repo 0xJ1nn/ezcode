@@ -1,6 +1,6 @@
 //! Setup and the model picker draw in windows of every size.
 
-use ez_models::KeyCheck;
+use ez_protocol::KeyCheck;
 use ez_tui::input::handle_paste;
 use ez_tui::store::{Screen, SetupRow};
 use providers::{connected, open_form};

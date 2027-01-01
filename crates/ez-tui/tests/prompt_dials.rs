@@ -1,11 +1,12 @@
 //! The effort level and the provider in the prompt, on every page with one.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{BarStyle, Question, Setting};
-use ez_models::{Effort, ModelEntry, Thinks};
-use ez_protocol::{MemberState, ModelId};
+use ez_core::question;
+use ez_protocol::{
+    BarStyle, Effort, MemberState, ModelEntry, ModelId, PendingApproval, SavedSession, Setting, Thinks, UiAction,
+};
 use ez_tui::input::handle_mouse;
-use ez_tui::store::{AppState, PendingApproval, SavedSession, Screen, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::Value;
 
 mod frame;
@@ -21,9 +22,7 @@ fn state(screen: Screen) -> AppState {
     };
     let mut state = AppState::new(screen, "~/checkout", model);
     state.view.id = "s-1".to_owned();
-    state
-        .catalog
-        .merge_providers(vec![providers::provider("anthropic", "Anthropic")]);
+    providers::add_provider(&mut state.catalog, providers::provider("anthropic", "Anthropic"));
     thinks(&mut state, &[Effort::Low, Effort::High], false, false);
     state
 }
@@ -40,12 +39,16 @@ fn thinks(state: &mut AppState, levels: &[Effort], can_stop: bool, budget: bool)
     }]);
 }
 
-/// The bottom edge of the prompt.
+/// The bottom inner footer row of the prompt slab.
 fn edge(state: &mut AppState, width: u16) -> String {
     let rows = frame::rows(state, width, 30);
-    let top = rows.iter().position(|row| row.contains("ez ›")).unwrap_or_default();
-    let edge = rows[top..].iter().find(|row| row.contains("╰─"));
-    edge.cloned().unwrap_or_default()
+    let mode_y = state
+        .hits
+        .iter()
+        .rev()
+        .find(|hit| hit.target == "bar:mode")
+        .map(|hit| usize::from(hit.rect.y));
+    mode_y.and_then(|y| rows.get(y)).cloned().unwrap_or_default()
 }
 
 fn running(state: &mut AppState) {
@@ -70,7 +73,7 @@ fn every_page_with_a_prompt_names_the_effort_and_the_provider() {
     let mut asking = state(Screen::Session);
     asking.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new("shell", "npm test", &Value::Null, false),
+        question: question("shell", "npm test", &Value::Null, false),
         open: false,
     });
     let pages = [
@@ -132,7 +135,8 @@ fn the_effort_follows_the_model_and_the_list() {
 #[test]
 fn without_a_model_there_is_no_provider_and_no_effort() {
     let edge = edge(&mut providers::fresh(Screen::Home), 120);
-    assert!(edge.contains("Build · no model yet ──"), "{edge}");
+    assert!(edge.contains("Build · no model yet"), "{edge}");
+    assert!(!edge.contains("Anthropic") && !edge.contains("high"), "{edge}");
 }
 
 #[test]
@@ -168,9 +172,9 @@ fn a_narrow_prompt_leaves_out_whole_words_and_keeps_the_send_buttons() {
     let mut shown = Vec::new();
     for width in 66..=140 {
         let edge = edge(&mut state, width);
-        assert!(edge.contains("  ⏎ queue   steer  steer now ╯"), "{width}: {edge}");
+        assert!(edge.contains("  ⏎ queue   steer  steer now"), "{width}: {edge}");
         let dials = edge.split("  ⏎").next().unwrap_or_default();
-        shown.push(dials.trim_matches([' ', '╰', '─']).to_owned());
+        shown.push(dials.trim().to_owned());
     }
     shown.dedup();
     let steps = ["Build · Claude Sonnet 5.5", "Build · Claude Sonnet 5.5 · high", ALL];
@@ -183,7 +187,7 @@ fn the_count_of_hidden_lines_stays_free() {
     state.view.input = "line\n".repeat(40);
     for width in 40..=120 {
         let edge = edge(&mut state, width);
-        assert!(edge.contains(" more ─╯") || edge.contains(" more ╯"), "{width}: {edge}");
+        assert!(edge.contains(" more"), "{width}: {edge}");
     }
 }
 

@@ -1,8 +1,13 @@
-//! Every event read, written back and refused.
+//! Every event read and written back.
 
-use super::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+mod refused;
+
+use super::{ChangedFile, CodeError, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use crate::error_cause::ErrorCause;
 use crate::image::{Image, ImageType};
-use crate::parse::{ParseError, parse_event};
+use crate::parse::parse_event;
+use crate::plan_mode::{Plan, PlanState, PlanStep};
+use crate::settings::PermissionMode;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -18,12 +23,15 @@ fn tag(event: &Event) -> &'static str {
         Event::Status { .. } => "status",
         Event::ToolCall { .. } => "tool.call",
         Event::ToolResultEvent { .. } => "tool.result",
+        Event::CodeErrors { .. } => "code.errors",
+        Event::PlanChanged { .. } => "plan.changed",
         Event::SessionError { .. } => "session.error",
         Event::SessionRetrying { .. } => "session.retrying",
         Event::TurnStopped { .. } => "turn.stopped",
         Event::SessionRewound { .. } => "session.rewound",
         Event::SessionCompacted { .. } => "session.compacted",
         Event::ModelSwitched { .. } => "model.switched",
+        Event::ModelSteppedIn { .. } => "model.stepped_in",
         Event::FilesChanged { .. } => "files.changed",
     }
 }
@@ -62,6 +70,7 @@ fn session_events() -> Vec<Valid> {
                 message: "the provider dropped the stream".to_owned(),
                 retryable: true,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             },
         },
         Valid {
@@ -72,6 +81,18 @@ fn session_events() -> Vec<Valid> {
                 message: "openai is rate limiting requests".to_owned(),
                 retryable: true,
                 retry_after_ms: Some(2500),
+                cause: ErrorCause::Other,
+            },
+        },
+        Valid {
+            json: r#"{"type":"session.error","session_id":"s-1","message":"the openai key was refused","retryable":false,"cause":"key"}"#,
+            tag: "session.error",
+            event: Event::SessionError {
+                session_id: "s-1".to_owned(),
+                message: "the openai key was refused".to_owned(),
+                retryable: false,
+                retry_after_ms: None,
+                cause: ErrorCause::Key,
             },
         },
         Valid {
@@ -92,6 +113,39 @@ fn session_events() -> Vec<Valid> {
             },
         },
     ]
+}
+
+/// A plan at each point of its life.
+fn plan_events() -> Vec<Valid> {
+    let event = |state| Event::PlanChanged {
+        session_id: "s-1".to_owned(),
+        plan_id: "c-1".to_owned(),
+        plan: Plan {
+            say: "Why.".to_owned(),
+            steps: vec![PlanStep {
+                text: "Do it".to_owned(),
+                file: Some("a.rs".to_owned()),
+            }],
+            check: "cargo test".to_owned(),
+        },
+        state,
+    };
+    let accepted = PlanState::Accepted {
+        mode: PermissionMode::Build,
+        message_id: "m-3".to_owned(),
+    };
+    let texts = [
+        r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[{"text":"Do it","file":"a.rs"}],"check":"cargo test"},"state":{"type":"open"}}"#,
+        r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[{"text":"Do it","file":"a.rs"}],"check":"cargo test"},"state":{"type":"put_away"}}"#,
+        r#"{"type":"plan.changed","session_id":"s-1","plan_id":"c-1","plan":{"say":"Why.","steps":[{"text":"Do it","file":"a.rs"}],"check":"cargo test"},"state":{"type":"accepted","mode":"build","message_id":"m-3"}}"#,
+    ];
+    let states = [PlanState::Open, PlanState::PutAway, accepted];
+    let valid = |(json, state)| Valid {
+        json,
+        tag: "plan.changed",
+        event: event(state),
+    };
+    texts.into_iter().zip(states).map(valid).collect()
 }
 
 /// The events that change what the conversation holds.
@@ -141,6 +195,22 @@ fn history_events() -> Vec<Valid> {
                     provider: "openai".to_owned(),
                     id: "gpt-5".to_owned(),
                 },
+            },
+        },
+        Valid {
+            json: r#"{"type":"model.stepped_in","session_id":"s-1","model":{"provider":"openai","id":"gpt-5"},"instead_of":{"provider":"local","id":"small"},"reason":"local does not answer"}"#,
+            tag: "model.stepped_in",
+            event: Event::ModelSteppedIn {
+                session_id: "s-1".to_owned(),
+                model: ModelId {
+                    provider: "openai".to_owned(),
+                    id: "gpt-5".to_owned(),
+                },
+                instead_of: ModelId {
+                    provider: "local".to_owned(),
+                    id: "small".to_owned(),
+                },
+                reason: "local does not answer".to_owned(),
             },
         },
     ]
@@ -216,6 +286,7 @@ fn message_events() -> Vec<Valid> {
                     cache_write_tokens: 0,
                 },
                 truncated: false,
+                model: None,
             },
         },
     ]
@@ -254,6 +325,21 @@ fn crew_events() -> Vec<Valid> {
                 },
             },
         },
+        Valid {
+            json: r#"{"type":"code.errors","session_id":"s-1","call_id":"c-1","errors":[{"path":"src/a.rs","line":3,"column":5,"message":"mismatched types"}],"more":2}"#,
+            tag: "code.errors",
+            event: Event::CodeErrors {
+                session_id: "s-1".to_owned(),
+                call_id: "c-1".to_owned(),
+                errors: vec![CodeError {
+                    path: "src/a.rs".to_owned(),
+                    line: 3,
+                    column: 5,
+                    message: "mismatched types".to_owned(),
+                }],
+                more: 2,
+            },
+        },
     ]
 }
 
@@ -263,6 +349,7 @@ fn every_event_parses_and_writes_back() {
         .into_iter()
         .chain(message_events())
         .chain(history_events())
+        .chain(plan_events())
         .chain(crew_events());
     for case in cases {
         assert_eq!(parse_event(case.json), Ok(case.event.clone()), "{}", case.json);
@@ -275,117 +362,4 @@ fn every_event_parses_and_writes_back() {
             case.json
         );
     }
-}
-
-/// The path and message a fixture failed with, or a stand-in that names what went wrong.
-fn failure(json: &str) -> (String, String) {
-    match parse_event(json) {
-        Err(ParseError::Event { path, message }) => (path, message),
-        Err(ParseError::Syntax { message, .. }) => ("syntax".to_owned(), message),
-        Ok(event) => ("parsed".to_owned(), format!("{event:?}")),
-    }
-}
-
-#[test]
-fn every_event_refuses_an_invalid_value() {
-    let cases = [
-        (
-            r#"{"type":"session.started","session_id":"s-1","model":{"provider":"openai","id":"gpt-5"},"at":"2026-12-19T10:00:00Z"}"#,
-            "session.started",
-            "missing field `cwd`",
-        ),
-        (
-            r#"{"type":"message.user","session_id":"s-1","message_id":"m-1","text":7}"#,
-            "message.user",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"thinking.delta","session_id":"s-1","message_id":"m-1"}"#,
-            "thinking.delta",
-            "missing field `text`",
-        ),
-        (
-            r#"{"type":"message.delta","session_id":"s-1","text":"Add the"}"#,
-            "message.delta",
-            "missing field `message_id`",
-        ),
-        (
-            r#"{"type":"message.done","session_id":"s-1","message_id":"m-1","usage":{"input_tokens":120,"output_tokens":48},"truncated":false}"#,
-            "message.done",
-            "missing field `cache_read_tokens`",
-        ),
-        (
-            r#"{"type":"reply.kept","session_id":"s-1","message_id":2,"model":{"provider":"google","id":"g"},"reply":[1]}"#,
-            "reply.kept",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"status","session_id":"s-1","member":"builder","state":"busy"}"#,
-            "status",
-            "unknown variant `busy`",
-        ),
-        (
-            r#"{"type":"tool.call","session_id":"s-1","call_id":"c-1","name":"read"}"#,
-            "tool.call",
-            "missing field `input`",
-        ),
-        (
-            r#"{"type":"tool.result","session_id":"s-1","call_id":"c-1","result":{"type":"unsupported"}}"#,
-            "tool.result",
-            "unknown variant `unsupported`",
-        ),
-        (
-            r#"{"type":"session.error","session_id":"s-1","message":"the provider dropped the stream","retryable":"yes"}"#,
-            "session.error",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"session.error","session_id":"s-1","message":"the provider dropped the stream","retryable":true,"retry_after_ms":"soon"}"#,
-            "session.error",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"session.retrying","session_id":"s-1","message":"busy","attempt":1}"#,
-            "session.retrying",
-            "missing field `wait_ms`",
-        ),
-        (
-            r#"{"type":"turn.stopped"}"#,
-            "turn.stopped",
-            "missing field `session_id`",
-        ),
-        (
-            r#"{"type":"session.rewound","session_id":"s-1","turn":"3","message_id":"m-9","restored":[],"kept":[]}"#,
-            "session.rewound",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"session.compacted","session_id":"s-1","summary":"We added retries.","kept":"two"}"#,
-            "session.compacted",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"model.switched","session_id":"s-1","model":"gpt-5"}"#,
-            "model.switched",
-            "invalid type",
-        ),
-        (
-            r#"{"type":"files.changed","session_id":"s-1","files":[{"path":"a.rs","kind":"renamed","added":3,"removed":0}]}"#,
-            "files.changed",
-            "unknown variant `renamed`",
-        ),
-    ];
-    for (json, path, message) in cases {
-        let (found_path, found_message) = failure(json);
-        assert_eq!(found_path, path, "{json}");
-        assert!(found_message.contains(message), "{json}: {found_message}");
-    }
-}
-
-#[test]
-fn invalid_json_reports_where_it_stopped() {
-    let (path, message) = failure(r#"{"type": "#);
-    assert_eq!(path, "syntax");
-    assert!(message.contains("line 1"), "{message}");
-    assert!(message.contains("column"), "{message}");
 }

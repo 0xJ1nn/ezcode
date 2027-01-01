@@ -1,12 +1,10 @@
 //! The model list: the models of every connected provider, then every other provider.
 
-use crossterm::event::{KeyCode, MouseEvent, MouseEventKind};
-use ez_core::Setting;
-use ez_models::ModelEntry;
-use ez_protocol::{Event, ModelId};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use ez_protocol::{Event, ModelEntry, ModelId, Setting, UiAction};
 use ez_tui::commands::CommandId;
-use ez_tui::input::handle_mouse;
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::input::{handle_key, handle_mouse};
+use ez_tui::store::{AppState, Screen};
 use providers::{connected, entry, fresh, press, ready, takes_the_key, write};
 
 mod frame;
@@ -221,7 +219,7 @@ fn a_new_list_does_not_move_the_pick_to_another_model() {
     press(&mut state, KeyCode::Down);
     let mut newer = state.catalog.clone();
     newer.merge(vec![entry("acme", "m1"), entry("acme", "m3")]);
-    state.take_catalog(newer);
+    state.take_models(newer);
     press(&mut state, KeyCode::Enter);
     assert_eq!(state.view.model.id, "m4");
 }
@@ -272,4 +270,23 @@ fn a_provider_stands_in_the_list_once_and_is_found_by_what_it_is_known_for() {
     write(&mut state, "gemini");
     let found = text(&mut state);
     assert_eq!(found.matches("○ Google").count(), 1, "{found}");
+}
+
+#[test]
+fn ctrl_r_refreshes_models_and_ctrl_l_starts_openai_oauth_in_tui() {
+    let mut state = in_use("deepseek-v4.1-flash");
+    state.open_models();
+    state.pending_actions.clear();
+    handle_key(&mut state, KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    assert!(state.pending_actions.contains(&UiAction::RefreshModels));
+    assert!(state.pending_actions.contains(&UiAction::RerunDoctor));
+
+    write(&mut state, "openai");
+    let shown = text(&mut state);
+    assert!(shown.contains("ChatGPT sign-in"), "{shown}");
+    state.pending_actions.clear();
+    handle_key(&mut state, KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL));
+    assert!(state.pending_actions.contains(&UiAction::OAuthLogin {
+        provider: "openai".to_owned(),
+    }));
 }

@@ -1,9 +1,11 @@
 //! The to-do list, the files a session changed, and the diff viewer.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_protocol::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+use ez_protocol::{
+    ChangedFile, Event, FileDiff, FileKind, MemberState, ModelId, SessionAction, TokenUsage, ToolResult, UiAction,
+};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, FileDiff, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::json;
 
 mod frame;
@@ -165,10 +167,16 @@ fn a_long_output_opens_and_closes() {
     let mut state = session();
     let output: String = (1..=30).map(|n| format!("line {n}\n")).collect();
     call(&mut state, "c-1", "shell", json!({ "command": "ls" }), ok(&output));
-    let folded = frame::rows(&mut state, 120, 40).join("\n");
+    let collapsed = frame::rows(&mut state, 120, 40).join("\n");
     assert!(
-        folded.contains("… 22 more lines") && !folded.contains("line 30"),
-        "{folded}"
+        collapsed.contains("1 tool call") && !collapsed.contains("line 30"),
+        "{collapsed}"
+    );
+    click(&mut state, "group:c-1");
+    let grouped = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(
+        grouped.contains("30 lines") && !grouped.contains("line 30"),
+        "{grouped}"
     );
     click(&mut state, "tool:1");
     assert!(frame::rows(&mut state, 120, 60).join("\n").contains("line 30"));
@@ -197,7 +205,7 @@ fn reading_further_up_is_not_disturbed_by_new_lines() {
 #[test]
 fn the_last_turn_can_be_copied_retried_and_forked() {
     let mut state = session();
-    state.styles.tokens = ez_core::TokensStyle::Line;
+    state.styles.tokens = ez_protocol::TokensStyle::Line;
     for text in ["First.", " Second."] {
         state.apply_event(Event::MessageDelta {
             session_id: "s-1".to_owned(),
@@ -215,6 +223,7 @@ fn the_last_turn_can_be_copied_retried_and_forked() {
             cache_write_tokens: 0,
         },
         truncated: false,
+        model: None,
     });
     state.apply_event(Event::Status {
         session_id: "s-1".to_owned(),

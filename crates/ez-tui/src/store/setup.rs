@@ -1,9 +1,9 @@
 //! Setup: everything there is to choose at the first start, on one page. Each choice counts as soon as it is made.
 
-use ez_core::{Look, PermissionMode, Setting};
+use ez_protocol::{Look, PermissionMode, Setting, UiAction};
 
 use crate::modes::{MODES, ModeSpec};
-use crate::store::{AppState, Screen, UiAction};
+use crate::store::{AppState, Screen};
 
 /// The looks in the order they are offered.
 pub const LOOKS: [Look; 4] = [Look::Void, Look::Paper, Look::Mono, Look::Term16];
@@ -72,10 +72,12 @@ impl AppState {
         self.push_action(UiAction::RerunDoctor);
     }
 
-    /// The modes setup offers. The one without a sandbox is there only for whoever has already chosen it.
+    /// The modes setup offers. Plan, and the one without a sandbox, are there only for whoever has already chosen them.
     pub(crate) fn setup_modes(&self) -> Vec<ModeSpec> {
-        let offered =
-            |mode: &&ModeSpec| mode.mode != PermissionMode::Bypass || self.default_mode == PermissionMode::Bypass;
+        let offered = |mode: &&ModeSpec| match mode.mode {
+            PermissionMode::Ask | PermissionMode::Build | PermissionMode::Auto => true,
+            PermissionMode::Plan | PermissionMode::Bypass => self.default_mode == mode.mode,
+        };
         MODES.iter().filter(offered).copied().collect()
     }
 
@@ -137,6 +139,7 @@ impl AppState {
             self.onboarded = true;
             self.push_action(UiAction::Save(vec![Setting::Onboarded(true)]));
         }
+        self.should_quit |= self.is_for_setup;
         let target = self.setup_return.take().unwrap_or(Screen::Home);
         self.query.clear();
         self.selected = 0;

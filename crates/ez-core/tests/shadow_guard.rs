@@ -3,13 +3,10 @@
 use std::sync::Mutex;
 
 use ez_core::history::STOPPED;
-use ez_core::{
-    AllowTrustedGate, CallPlace, EventBus, PermissionMode, PermissionRules, Session, SessionSetup, SessionStore,
-    ToolExecutor, TurnEnd,
-};
+use ez_core::{AllowTrustedGate, CallPlace, EventBus, Session, SessionSetup, SessionStore, ToolExecutor, TurnEnd};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Event, ModelId, PermissionMode, PermissionRules, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -43,7 +40,7 @@ fn setup(id: &str, cwd: std::path::PathBuf, store: SessionStore, bus: EventBus) 
             mode: PermissionMode::Build,
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: Some(store),

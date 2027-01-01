@@ -3,7 +3,7 @@
 //! Each frame covers a share of the way that is left, by the time that passed. A new target in the middle of the way
 //! needs nothing special, and a slow terminal gets fewer steps in the same time.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 
 use crate::store::Screen;
 
@@ -228,8 +228,7 @@ impl Glides {
 
 #[cfg(test)]
 mod tests {
-    use ez_core::Motion;
-    use ez_protocol::ModelId;
+    use ez_protocol::{ModelId, Motion};
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
 
@@ -350,7 +349,7 @@ mod tests {
 
     #[test]
     fn the_prompt_moves_down_when_the_first_message_is_sent() {
-        let row = |screen: &str| screen.lines().position(|line| line.contains("ez ›"));
+        let row = |screen: &str| screen.lines().position(|line| line.contains("› ▌"));
         let mut state = session();
         let home = row(&frame(&mut state, 0));
         state.view.transcript.push(reply("hello"));

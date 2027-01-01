@@ -1,6 +1,6 @@
 //! Tree tool style: dot and branch; least ink, easy to copy.
 
-use ez_core::Motion;
+use ez_protocol::Motion;
 use ratatui::style::{Modifier, Style};
 
 use super::paint::{arg_room, churn, counts, fit_line, mark_char, styled, surface_color};

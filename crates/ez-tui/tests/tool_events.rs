@@ -1,11 +1,11 @@
 //! Tool steps drawn from the events the engine really sends.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::Question;
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_core::question;
+use ez_protocol::{ErrorCause, Event, ModelId, PendingApproval, SessionAction, ToolResult, TranscriptMode, UiAction};
 use ez_tui::input::handle_key;
 use ez_tui::screens::render;
-use ez_tui::store::{AppState, PendingApproval, Screen, SessionAction, UiAction};
+use ez_tui::store::{AppState, Screen};
 use ez_tui::theme::{Hue, Palette};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -55,6 +55,7 @@ fn steps_read_like_sentences_not_like_json() {
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
     state.view.id = "s-1".to_owned();
+    state.transcript = TranscriptMode::Detailed;
     run_tool(&mut state, "1", "read", r#"{"path":"math.js"}"#, "1\tfn\n2\tend");
     run_tool(
         &mut state,
@@ -89,6 +90,7 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
     };
     let mut state = AppState::new(Screen::Session, "~/demo", model);
     state.view.id = "s-1".to_owned();
+    state.transcript = TranscriptMode::Detailed;
     state.apply_event(Event::ToolCall {
         session_id: "s-1".to_owned(),
         call_id: "1".to_owned(),
@@ -97,7 +99,7 @@ fn the_wait_for_an_answer_is_not_counted_as_work() {
     });
     state.view.pending_approval = Some(PendingApproval {
         number: 1,
-        question: Question::new("shell", "ls", &serde_json::Value::Null, false),
+        question: question("shell", "ls", &serde_json::Value::Null, false),
         open: false,
     });
     state.tick_ms += 30_000;
@@ -122,6 +124,7 @@ fn r_and_enter_tries_a_failed_turn_again_but_a_sentence_never_does() {
         message: "busy".to_owned(),
         retryable: true,
         retry_after_ms: None,
+        cause: ErrorCause::Other,
     });
     for ch in "run it".chars() {
         handle_key(&mut state, KeyEvent::from(KeyCode::Char(ch)));

@@ -1,5 +1,6 @@
 //! Home's centred column: the scene, where you are, the prompt and the session list.
 
+use ez_protocol::SavedSession;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -9,7 +10,7 @@ use crate::prompt::wrap::cells;
 use crate::screens::home_scene::draw_scene;
 use crate::screens::session_rows::{Detail, draw_row};
 use crate::store::glide::Glide;
-use crate::store::{AppState, SavedSession, Screen};
+use crate::store::{AppState, Screen};
 use crate::styles::bar;
 use crate::theme::{Hue, Palette};
 
@@ -22,7 +23,7 @@ pub fn draw_home_column(buf: &mut Buffer, area: Rect, state: &mut AppState, pal:
     let width = area.width;
     let height = area.height;
     let narrow = width < 100;
-    let mw = width.saturating_sub(4).min(104);
+    let mw = width.saturating_sub(4).min(112);
     let mx = area.x + (width.saturating_sub(mw)) / 2;
     let bar_rows = bar::STYLES.look(&state.styles).rows(width);
     let bottom = area.bottom().saturating_sub(1 + bar_rows);

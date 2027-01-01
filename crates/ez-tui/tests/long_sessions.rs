@@ -1,7 +1,6 @@
 //! Drawn items are remembered between frames, and never shown when they are out of date.
 
-use ez_core::{Look, ToolsStyle};
-use ez_protocol::{Event, MemberState, ModelId, ToolResult};
+use ez_protocol::{Event, Look, MemberState, ModelId, ToolResult, ToolsStyle, TranscriptMode};
 use ez_tui::store::{AppState, Screen};
 use serde_json::json;
 
@@ -56,6 +55,7 @@ fn a_reply_grows_as_it_arrives() {
 #[test]
 fn a_step_changes_when_it_ends_and_with_its_style() {
     let mut state = session();
+    state.transcript = TranscriptMode::Detailed;
     ask(&mut state, "m-1", "go");
     state.apply_event(Event::ToolCall {
         session_id: "s-1".to_owned(),

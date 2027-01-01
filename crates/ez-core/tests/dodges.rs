@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use ez_core::agents_md::load_agents_md;
-use ez_core::{CallCheck, Decision, PermissionMode, PermissionRules, check_permission};
+use ez_core::{CallCheck, Decision, check_permission};
+use ez_protocol::{PermissionMode, PermissionRules};
 use serde_json::json;
 
 fn shell(allow: &[&str], deny: &[&str], mode: PermissionMode, command: &str) -> Decision {
@@ -105,7 +106,7 @@ impl Folder {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("ez-dodges-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        assert!(std::fs::create_dir_all(path.join("project/.git")).is_ok());
+        assert!(std::fs::create_dir_all(path.join("project/.git/refs")).is_ok());
         Self(path)
     }
 

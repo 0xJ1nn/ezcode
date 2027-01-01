@@ -3,15 +3,17 @@
 pub mod badges;
 pub mod cards;
 pub mod columns;
+mod edit;
 pub mod framed;
 mod paint;
 pub mod tree;
 
-use crate::kit::{Block, DiffLine, DiffRow, diff_rows, fmt_duration};
+use ez_protocol::ToolsStyle;
+
+use crate::kit::{Block, fmt_duration};
 use crate::store::{AppState, TranscriptItem};
 use crate::styles::{DrawCtx, StyleEntry, Styles};
 use crate::theme::Hue;
-use ez_core::ToolsStyle;
 
 /// Semantic text tone in a tool line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,13 +173,13 @@ pub static STYLES: Styles<ToolsStyle, dyn ToolLook> = Styles {
 
 /// Builds a tool view and draws it with the chosen style.
 pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Vec<Block> {
-    let Some(view) = view(item, state.view.pending_approval.is_some(), ctx) else {
+    let Some(view) = view(item, state.view.pending_approval.is_some(), state.is_verbose(), ctx) else {
         return Vec::new();
     };
     STYLES.look(&state.styles).draw(&view, width, ctx)
 }
 
-fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> {
+fn view(item: &TranscriptItem, asking: bool, verbose: bool, ctx: &DrawCtx) -> Option<ToolView> {
     let TranscriptItem::Tool {
         name,
         arg,
@@ -197,15 +199,16 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
         .or_else(|| (run && !asking).then(|| ctx.tick_ms.saturating_sub(*started_ms)));
     let d = duration.filter(|ms| *ms > 0).map(fmt_duration);
     let t = Some(clock(*started_ms));
+    let open = *open || verbose;
     if matches!(name.as_str(), "edit" | "write") {
-        return Some(edit_view(
+        return Some(edit::edit_view(
             name,
             arg,
             output.as_deref(),
-            Look {
+            edit::EditLook {
                 run,
                 failed: *failed,
-                open: *open,
+                open,
             },
             d,
             t,
@@ -223,12 +226,14 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
     let mut result = None;
     if let Some(out) = output {
         let all: Vec<&str> = out.lines().collect();
-        if name == "read" && !failed {
+        if name == "read" && !failed && !open {
             result = Some(count(all.len(), "line"));
-        } else if name == "todo" && !failed {
+        } else if name == "todo" && !failed && !open {
             // The step says it already, and the panel shows the list.
+        } else if !open && !failed {
+            result = compact_result(&all);
         } else {
-            lines = output_lines(&all, *open);
+            lines = output_lines(&all, open);
         }
     }
     let waiting = if asking {
@@ -265,7 +270,7 @@ fn view(item: &TranscriptItem, asking: bool, ctx: &DrawCtx) -> Option<ToolView> 
 const SHOWN: usize = 8;
 
 /// The first lines of an output, or all of them once it is opened.
-fn output_lines(all: &[&str], open: bool) -> Vec<ToolLine> {
+pub(super) fn output_lines(all: &[&str], open: bool) -> Vec<ToolLine> {
     let shown = if open { usize::MAX } else { SHOWN };
     let mut lines: Vec<ToolLine> = all
         .iter()
@@ -297,80 +302,12 @@ fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
-/// How far an edit is, and whether its output is opened.
-#[derive(Clone, Copy)]
-struct Look {
-    run: bool,
-    failed: bool,
-    open: bool,
-}
-
-fn edit_view(
-    name: &str,
-    arg: &str,
-    output: Option<&str>,
-    look: Look,
-    d: Option<String>,
-    t: Option<String>,
-) -> ToolView {
-    let rows: Vec<DiffLine> = diff_rows(output.unwrap_or_default())
-        .into_iter()
-        .filter_map(|row| match row {
-            DiffRow::Line(line) => Some(line),
-            DiffRow::Hunk(_) => None,
-        })
-        .collect();
-    let changed = |sign| rows.iter().filter(|row| row.sign == sign).count() as u32;
-    let (add, del) = (changed('+'), changed('-'));
-    let is_diff = add + del > 0 && !look.failed;
-    let lines = if is_diff {
-        rows.iter().map(diff_line).collect()
-    } else {
-        output_lines(
-            &output.map(|text| text.lines().collect::<Vec<_>>()).unwrap_or_default(),
-            look.open,
-        )
-    };
-    ToolView {
-        hue: if look.failed { Hue::Err } else { Hue::Acc },
-        mark: match look {
-            Look { run: true, .. } => Mark::Run,
-            Look { failed: true, .. } => Mark::Fail,
-            Look { .. } => Mark::Ok,
-        },
-        verb: name.to_owned(),
-        arg: arg.to_owned(),
-        arg_hue: Some(Hue::Cyan),
-        add: is_diff.then_some(add),
-        del: is_diff.then_some(del),
-        result: None,
-        d,
-        t,
-        run: look.run,
-        lines,
-        foldable: output.is_some(),
-        link: is_diff.then_some(("full diff", "diff")),
-    }
-}
-
-fn diff_line(row: &DiffLine) -> ToolLine {
-    let (tone, bg) = match row.sign {
-        '+' => (Tone::Add, Some(Surface::Tint(Hue::Add))),
-        '-' => (Tone::Del, Some(Surface::Tint(Hue::Del))),
-        _ => (Tone::Soft, None),
-    };
-    let sign = if row.sign == '-' { '−' } else { row.sign };
-    let number = row.new.or(row.old).map_or_else(String::new, |n| n.to_string());
-    ToolLine {
-        segs: vec![
-            (format!("{number:>3}"), if bg.is_some() { tone } else { Tone::Line }),
-            (format!("  {sign} "), tone),
-            (row.text.clone(), tone),
-        ],
-        bg,
-        // What is gone stays in one colour.
-        code: row.sign != '-',
-    }
+/// Concise one-line summary for a collapsed successful tool output.
+fn compact_result(all: &[&str]) -> Option<String> {
+    let first = all.first().map(|s| s.trim()).filter(|s| !s.is_empty())?;
+    (all.len() == 1 && first.chars().count() <= 48)
+        .then(|| first.to_owned())
+        .or_else(|| Some(count(all.len(), "line")))
 }
 
 /// The word people know a tool by.

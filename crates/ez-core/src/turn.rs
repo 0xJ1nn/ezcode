@@ -5,18 +5,17 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use ez_models::{Limits, Message, Provider, Request, ToolCall, ToolSpec, is_too_long};
-use ez_protocol::{Event, MemberState, TokenUsage, ToolResult};
+use ez_models::{AnyProvider, Limits, Message, Request, ToolCall, ToolSpec, is_too_long};
+use ez_protocol::{Event, MemberState, ModelId, PermissionRules, TokenUsage, ToolResult};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::compact::CompactEnd;
-use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::gate::ApprovalGate;
-use crate::history::{STOPPED, answer_open_calls, open_calls};
 use crate::images::{attached, readable};
 use crate::reply::{Reply, StreamEnd, read_reply};
+use crate::routes::Asked;
 use crate::session::Session;
 use crate::site_desk::SiteDesk;
 
@@ -46,6 +45,14 @@ pub struct CallPlace {
 pub trait ToolExecutor: Send + Sync {
     /// Specifications exposed to the model.
     fn specs(&self) -> Vec<ToolSpec>;
+    /// Those a request to a model with these limits carries, when they are not all of them.
+    fn offered(&self, _limits: &Limits) -> Vec<ToolSpec> {
+        self.specs()
+    }
+    /// Whether this call only reads and may run alongside other such calls.
+    fn is_parallel_safe(&self, _name: &str, _input: &Value) -> bool {
+        false
+    }
     /// Runs a single named tool with its JSON arguments and cancellation token.
     fn execute(
         &self,
@@ -77,7 +84,7 @@ impl Session {
         cancel: CancellationToken,
     ) -> TurnEnd
     where
-        P: Provider,
+        P: AnyProvider,
         T: ToolExecutor,
         G: ApprovalGate,
     {
@@ -95,47 +102,50 @@ impl Session {
         cancel: CancellationToken,
     ) -> TurnEnd
     where
-        P: Provider,
+        P: AnyProvider,
         T: ToolExecutor,
         G: ApprovalGate,
     {
-        let mut usage = None;
-        let end = self.run_steps(provider, tools, gate, cancel, &mut usage).await;
+        let mut usage = Vec::new();
+        let asked = self.chosen(provider);
+        let end = self.run_steps(asked, tools, gate, cancel, &mut usage).await;
         self.turn_usage = usage;
         end
     }
 
-    /// Takes what the last finished turn cost, when the provider reported it.
-    pub fn take_turn_usage(&mut self) -> Option<TokenUsage> {
-        self.turn_usage.take()
+    /// Takes what the last finished turn cost with each model whose provider reported it.
+    pub fn take_turn_usage(&mut self) -> Vec<(ModelId, TokenUsage)> {
+        std::mem::take(&mut self.turn_usage)
     }
 
-    async fn run_steps<P, T, G>(
+    async fn run_steps<T, G>(
         &mut self,
-        provider: &P,
+        mut asked: Asked<'_>,
         tools: &T,
         gate: &G,
         cancel: CancellationToken,
-        usage: &mut Option<TokenUsage>,
+        usage: &mut Vec<(ModelId, TokenUsage)>,
     ) -> TurnEnd
     where
-        P: Provider,
         T: ToolExecutor,
         G: ApprovalGate,
     {
         self.repair_cut_off();
+        self.hear_start(&cancel).await;
         let mut said: Vec<String> = Vec::new();
+        let mut kept_going = false;
         loop {
             // The step begins before the notes are read, so a note that comes in between stops it.
             let step = self.controls.begin_step(&cancel);
             self.read_notes().await;
-            if cancel.is_cancelled() {
+            if cancel.is_cancelled() || self.hooks_end() {
                 return self.stop_turn().await;
             }
+            self.tell_mode();
             self.emit_status(MemberState::Thinking);
-            let (reply, end) = self.ask(provider, tools, &step).await;
+            let (reply, end) = self.ask(&mut asked, tools, &step).await;
             if let Some(cost) = reply.usage {
-                add_usage(usage, cost);
+                add_usage(usage, &asked.model, cost);
             }
             match end {
                 StreamEnd::Done => {}
@@ -151,64 +161,85 @@ impl Session {
                     message,
                     retryable,
                     retry_after_ms,
-                } => return self.fail_turn(message, retryable, retry_after_ms),
+                    cause,
+                } => return self.fail_turn(message, retryable, retry_after_ms, cause),
             }
             if !reply.text.trim().is_empty() {
                 said.push(reply.text.trim().to_owned());
             }
             let calls = self.keep(reply);
+            self.maybe_precompact(&asked, tools);
             if calls.is_empty() {
-                if self.read_notes().await {
-                    continue;
+                match self.end_turn(&mut kept_going, &said, &cancel).await {
+                    Some(end) => return end,
+                    None => continue,
                 }
-                self.emit_status(MemberState::Idle);
-                return TurnEnd::Done(said.join("\n\n"));
             }
             self.emit_status(MemberState::Tool);
-            for call in calls {
-                if step.is_cancelled() {
-                    break;
-                }
-                let call_id = call.call_id.clone();
-                let result = self.run_tool(call, provider, tools, gate, &step).await;
-                self.answer(call_id, result);
+            if let Some(end) = self.run_calls(calls, &asked, tools, gate, &step).await {
+                return end;
             }
+            let plan = self.plans.written.take();
             if cancel.is_cancelled() {
                 return self.stop_turn().await;
             }
             self.close_open_calls();
+            self.check_code(&step).await;
+            self.read_hook_notes();
+            if let Some(plan) = plan {
+                said.push(plan);
+                if let Some(end) = self.end_turn(&mut kept_going, &said, &cancel).await {
+                    return end;
+                }
+            }
         }
     }
 
-    /// Asks for one reply, and asks again when the provider drops the request before any of it arrived.
-    async fn ask<P: Provider, T: ToolExecutor>(
+    /// Asks for one reply. When the model does not answer, the next one the user named goes on.
+    async fn ask<T: ToolExecutor>(
         &mut self,
-        provider: &P,
+        asked: &mut Asked<'_>,
+        tools: &T,
+        cancel: &CancellationToken,
+    ) -> (Reply, StreamEnd) {
+        loop {
+            let (reply, end) = self.ask_model(asked, tools, cancel).await;
+            if let Some(end) = self.go_on(asked, reply, end, cancel).await {
+                return end;
+            }
+        }
+    }
+
+    /// Asks one model, and asks it again when its provider drops the request before any of the reply arrived.
+    async fn ask_model<T: ToolExecutor>(
+        &mut self,
+        asked: &Asked<'_>,
         tools: &T,
         cancel: &CancellationToken,
     ) -> (Reply, StreamEnd) {
         let mut waits = RETRY_WAITS.iter().zip(1_u32..);
         loop {
-            if self.is_full(provider.limits().compact_at) && !cancel.is_cancelled() {
+            if self.is_full(asked.limits().compact_at) && !cancel.is_cancelled() {
                 // When it fails, the request may still fit.
-                self.make_room(provider, tools, cancel).await;
+                self.make_room(asked, tools, cancel).await;
             }
-            let limits = provider.limits();
+            let limits = asked.limits();
             let request = Request {
                 session_id: self.id.clone(),
                 message_id: self.next_message_id(),
-                model: self.model.clone(),
+                model: asked.model.clone(),
                 messages: readable(&self.messages, &limits),
                 tools: offered_tools(&limits, tools),
                 effort: self.controls.effort(),
                 limits: Limits::default(),
             };
-            let stream = provider.stream(request);
-            let (reply, end) = read_reply(stream, cancel, |event| self.emit(event)).await;
+            let stream = asked.stream(request);
+            let (reply, end) = read_reply(stream, cancel, |event| self.emit_from(&asked.model, event)).await;
             let StreamEnd::Failed {
                 message,
                 retryable,
                 retry_after_ms,
+                ..
             } = &end
             else {
                 return (reply, end);
@@ -216,7 +247,7 @@ impl Session {
             if !reply.is_empty() {
                 return (reply, end);
             }
-            if is_too_long(message) && self.make_room(provider, tools, cancel).await == CompactEnd::Done {
+            if is_too_long(message) && self.make_room(asked, tools, cancel).await == CompactEnd::Done {
                 continue;
             }
             if !retryable {
@@ -228,6 +259,9 @@ impl Session {
             let wait = (*retry_after_ms)
                 .map(|ms| Duration::from_millis(ms).min(MOST_RETRY_WAIT))
                 .unwrap_or(fallback);
+            if asked.has_next() && RETRY_WAITS.last().is_some_and(|longest| wait > *longest) {
+                return (reply, end);
+            }
             self.emit(Event::SessionRetrying {
                 session_id: self.id.clone(),
                 message: message.clone(),
@@ -276,56 +310,8 @@ impl Session {
         }
     }
 
-    /// Ends a turn a crash left open: every call without a result gets one, and the turn closes.
-    pub(crate) fn repair_cut_off(&mut self) {
-        if !std::mem::take(&mut self.cut_off) {
-            return;
-        }
-        for call_id in open_calls(&self.record) {
-            self.emit(Event::ToolResultEvent {
-                session_id: self.id.clone(),
-                call_id,
-                result: refused(STOPPED.to_owned()),
-            });
-        }
-        self.emit_status(MemberState::Idle);
-    }
-
-    /// Gives every call that did not run a result that says so.
-    fn close_open_calls(&mut self) {
-        for call_id in answer_open_calls(&mut self.messages) {
-            self.emit(Event::ToolResultEvent {
-                session_id: self.id.clone(),
-                call_id,
-                result: refused(STOPPED.to_owned()),
-            });
-        }
-    }
-
-    async fn stop_turn(&mut self) -> TurnEnd {
-        self.close_open_calls();
-        // A note nobody read yet is still part of what the user said.
-        self.read_notes().await;
-        self.emit(Event::TurnStopped {
-            session_id: self.id.clone(),
-        });
-        self.emit_status(MemberState::Idle);
-        TurnEnd::Stopped
-    }
-
-    fn fail_turn(&mut self, message: String, retryable: bool, retry_after_ms: Option<u64>) -> TurnEnd {
-        self.emit(Event::SessionError {
-            session_id: self.id.clone(),
-            message: message.clone(),
-            retryable,
-            retry_after_ms,
-        });
-        self.emit_status(MemberState::Idle);
-        TurnEnd::Failed(message)
-    }
-
     /// Moves notes left during the turn into the conversation, and says whether there were any.
-    async fn read_notes(&mut self) -> bool {
+    pub(crate) async fn read_notes(&mut self) -> bool {
         let notes = self.controls.take_notes();
         for note in &notes {
             let images = attached(note, &self.cwd).await;
@@ -335,15 +321,15 @@ impl Session {
     }
 }
 
-fn add_usage(total: &mut Option<TokenUsage>, usage: TokenUsage) {
-    match total {
-        Some(total) => {
+fn add_usage(costs: &mut Vec<(ModelId, TokenUsage)>, model: &ModelId, usage: TokenUsage) {
+    match costs.iter_mut().find(|(known, _)| known == model) {
+        Some((_, total)) => {
             total.input_tokens = total.input_tokens.saturating_add(usage.input_tokens);
             total.output_tokens = total.output_tokens.saturating_add(usage.output_tokens);
             total.cache_read_tokens = total.cache_read_tokens.saturating_add(usage.cache_read_tokens);
             total.cache_write_tokens = total.cache_write_tokens.saturating_add(usage.cache_write_tokens);
         }
-        None => *total = Some(usage),
+        None => costs.push((model.clone(), usage)),
     }
 }
 
@@ -352,7 +338,7 @@ pub(crate) fn offered_tools<T: ToolExecutor>(limits: &Limits, tools: &T) -> Vec<
     if limits.supports_tools == Some(false) {
         return Vec::new();
     }
-    tools.specs()
+    tools.offered(limits)
 }
 
 pub(crate) fn refused(message: String) -> ToolResult {

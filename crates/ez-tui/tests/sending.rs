@@ -1,10 +1,9 @@
 //! Messages written while a turn runs: queued, steered, pushed, edited.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Setting, WhileWorking};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, MemberState, ModelId, SessionAction, Setting, UiAction, WhileWorking};
 use ez_tui::input::{handle_key, handle_mouse};
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 mod shots;
@@ -165,4 +164,37 @@ fn the_ways_to_send_show_only_while_a_turn_runs() {
     let text = frame::rows(&mut state, 120, 40).concat();
     assert!(!text.contains("steer now") || !state.view.queued.is_empty());
     assert!(!text.contains("⏎ queue"));
+}
+
+fn opened_with_a_message(screen: Screen, model: &str) -> AppState {
+    let model = ModelId {
+        provider: "lab".to_owned(),
+        id: model.to_owned(),
+    };
+    let mut state = AppState::new(screen, "~/shop", model);
+    state.send_first("fix the cart");
+    state
+}
+
+fn is_sent(state: &AppState) -> bool {
+    let prompt = SessionAction::Prompt("fix the cart".to_owned());
+    let mut actions = state.pending_actions.iter();
+    actions.any(|action| matches!(action, UiAction::Session(_, said) if *said == prompt))
+}
+
+#[test]
+fn the_message_the_app_was_opened_with_is_sent_at_once() {
+    let state = opened_with_a_message(Screen::Home, "small");
+    assert!(is_sent(&state));
+    assert_eq!(state.screen, Screen::Session);
+    assert!(state.view.input.is_empty());
+}
+
+#[test]
+fn the_message_the_app_was_opened_with_waits_in_the_prompt_while_there_is_no_setup_or_no_model() {
+    for (screen, model) in [(Screen::Onboarding, "small"), (Screen::Home, "")] {
+        let state = opened_with_a_message(screen, model);
+        assert!(!is_sent(&state), "{screen:?}");
+        assert_eq!(state.view.input.to_string(), "fix the cart", "{screen:?}");
+    }
 }

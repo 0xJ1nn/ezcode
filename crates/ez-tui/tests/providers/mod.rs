@@ -2,11 +2,12 @@
 
 #![allow(dead_code)] // Each test file takes what it needs.
 
+use std::sync::Arc;
+
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_models::{ApiFormat, KeyCheck, ModelEntry, ProviderEntry};
-use ez_protocol::ModelId;
+use ez_protocol::{ApiFormat, KeyCheck, ModelEntry, ModelId, ModelList, ProviderEntry, UiAction};
 use ez_tui::input::handle_key;
-use ez_tui::store::{AppState, Screen, UiAction};
+use ez_tui::store::{AppState, Screen};
 
 /// Newest first: the name, what it holds, and what a million tokens cost in and out.
 const MODELS: [(&str, u64, f64, f64); 14] = [
@@ -43,7 +44,7 @@ pub fn entry(provider: &str, id: &str) -> ModelEntry {
         max_input: None,
         reads_images: None,
         max_output: None,
-        thinks: ez_models::Thinks::default(),
+        thinks: ez_protocol::Thinks::default(),
         released: None,
     }
 }
@@ -75,14 +76,20 @@ pub fn fresh(screen: Screen) -> AppState {
     state
 }
 
+/// Adds a provider. One the list has keeps what is known about it and only gets its page.
+pub fn add_provider(list: &mut ModelList, entry: ProviderEntry) {
+    let providers = Arc::make_mut(&mut list.providers);
+    match providers.get_mut(&entry.id) {
+        Some(known) => known.docs = entry.docs,
+        None => drop(providers.insert(entry.id.clone(), entry)),
+    }
+}
+
 /// OpenCode Go with its key in the environment, OpenDesign with a saved one, and Ollama running.
 pub fn connected(screen: Screen) -> AppState {
     let mut state = fresh(screen);
-    let list = vec![
-        provider("opencode-go", "OpenCode Go"),
-        provider("opendesign", "OpenDesign Cloud"),
-    ];
-    state.catalog.merge_providers(list);
+    add_provider(&mut state.catalog, provider("opencode-go", "OpenCode Go"));
+    add_provider(&mut state.catalog, provider("opendesign", "OpenDesign Cloud"));
     let listed = MODELS
         .iter()
         .zip(0..)
@@ -102,7 +109,7 @@ pub fn connected(screen: Screen) -> AppState {
         local: true,
         ..entry("ollama", id)
     });
-    state.catalog.set_local(local.to_vec(), None);
+    state.catalog.merge(local.to_vec());
     state.doctor_rows = vec![
         ready("opencode-go", "key found in OPENCODE_API_KEY"),
         ready("opendesign", "configured"),

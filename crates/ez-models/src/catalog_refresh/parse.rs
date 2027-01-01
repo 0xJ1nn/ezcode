@@ -2,14 +2,13 @@
 
 use std::fmt::{self, Formatter};
 
+use ez_protocol::{ModelEntry, ProviderEntry, Thinks};
 use serde::Deserializer;
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, Visitor};
 use serde_json::Value;
 
-use crate::catalog::ModelEntry;
-use crate::effort::Thinks;
 use crate::local::local_address;
-use crate::providers::{ProviderEntry, format_for_npm, key_variable, trusted_address};
+use crate::providers::{format_for_npm, key_variable, trusted_address};
 
 /// The models and providers read from a `models.dev` document.
 pub(super) struct ParsedCatalog {

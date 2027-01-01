@@ -20,7 +20,8 @@ ezCODE is an open-source AI coding CLI written in Rust: Rust like Codex, open li
 | Loading and thinking animations | `crates/ez-motion/AGENTS.md` | `crates/ez-motion/` |
 | The terminal UI | `crates/ez-tui/AGENTS.md` | `crates/ez-tui/` |
 | The `ez` command, flags, print and JSON modes | `crates/ez/AGENTS.md` | `crates/ez/` |
-| The local HTTP and WebSocket API | `crates/ez-server/AGENTS.md` | `crates/ez-server/` |
+| The background server that runs the sessions | `crates/ez-server/AGENTS.md` | `crates/ez-server/` |
+| A window's connection to it | `crates/ez-client/AGENTS.md` | `crates/ez-client/` |
 | The landing page | this file | `site/` |
 | CI, templates, repo checks | ask a maintainer first | `.github/`, `scripts/` |
 
@@ -33,7 +34,7 @@ Dependencies point down only. A repo check reads `cargo metadata` and fails the 
 1. **Contracts:** `ez-protocol`. Depends on serde and schemars only.
 2. **Engine:** `ez-models`, `ez-core`, `ez-tools`, `ez-sandbox`.
 3. **Features:** `ez-crew`, `ez-memory`, `ez-skills`, `ez-ext`, `ez-motion`, `ez-lsp`, `ez-index`, `ez-bench`.
-4. **Surfaces:** `ez`, `ez-tui`, `ez-server`, `ez-browser`, `ez-desktop`, `ez-phone`, `site`.
+4. **Surfaces:** `ez`, `ez-tui`, `ez-client`, `ez-server`, `ez-browser`, `ez-desktop`, `ez-phone`, `site`.
 
 A crate may use another crate of its own layer only through that crate's public API. Keep modules private (`pub(crate)`) unless another crate needs them.
 
@@ -147,7 +148,7 @@ PRs are squash-merged: the PR title becomes the commit subject on `main` and mus
 | Tests | `cargo test --workspace --all-features` | Behaviour regressions |
 | Dependencies | `cargo deny check` | Licenses, advisories, duplicates |
 | Unused dependencies | `cargo machete` | Dependencies nothing uses |
-| Boundaries | `cargo xtask layers` | Upward dependencies between crates |
+| Boundaries | `cargo xtask layers` | Dependencies between crates that point upward or are not in the table of `crates/xtask/src/layers.rs` |
 | Repo rules | `node scripts/check-repo.mjs` | Stray files and folders, agent settings, design exports, session links, artifact metadata, local paths, secrets and API keys, internal notes, bare TODOs, commented-out code, comments that narrate a session, emojis and AI notes, oversized files, missing crate `AGENTS.md`; every text file and binary metadata |
 | Public text | `public-text` workflow | PR titles that are not conventional commits, empty PR template headings, tool credits, session links, narration, secrets and API keys, internal notes and local paths in PR text and commit messages |
 | Commits | `cargo xtask commit-msg` | Messages that break the convention |

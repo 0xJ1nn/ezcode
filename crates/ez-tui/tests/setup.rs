@@ -1,9 +1,9 @@
 //! Setup: one page on which every choice counts as soon as it is made.
 
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
-use ez_core::{Look, PermissionMode, Setting};
+use ez_protocol::{Look, PermissionMode, Setting, UiAction};
 use ez_tui::input::handle_mouse;
-use ez_tui::store::{AppState, Screen, SetupRow, UiAction};
+use ez_tui::store::{AppState, Screen, SetupRow};
 use ez_tui::theme::Palette;
 use providers::{connected, fresh, press, write};
 use ratatui::buffer::Buffer;
@@ -76,6 +76,16 @@ fn the_first_run_can_be_left_at_once() {
     assert_eq!((state.screen, state.onboarded), (Screen::Home, true));
     let saved = UiAction::Save(vec![Setting::Onboarded(true)]);
     assert_eq!(state.pending_actions, [UiAction::RerunDoctor, saved]);
+}
+
+#[test]
+fn setup_for_an_editor_ends_the_program_with_it() {
+    let mut state = fresh(Screen::Onboarding);
+    state.is_for_setup = true;
+    state.open_setup();
+    assert!(!state.should_quit);
+    press(&mut state, KeyCode::Esc);
+    assert!(state.should_quit && state.onboarded);
 }
 
 #[test]

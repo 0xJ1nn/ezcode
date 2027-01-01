@@ -2,14 +2,13 @@
 //!
 //! Ported from pi's `packages/ai/src/api/openai-completions.ts` (commit 14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c), MIT, Copyright (c) Earendil Inc. See `docs/third-party.md`.
 
-use ez_protocol::ToolResult;
+use ez_protocol::{Thinking, ToolResult};
 use serde_json::{Map, Value, json};
 
 use crate::chat_reasoning::give_back;
 use crate::compat::{
     Compat, ThinkingFormat, anthropic_reasoning_is_mandatory, is_reasoning_model, model_requires_thinking,
 };
-use crate::effort::Thinking;
 use crate::image::data_url;
 use crate::provider::{KeptReply, Message, Request, ToolCall, ToolSpec};
 
@@ -286,6 +285,7 @@ fn tool_content(result: &ToolResult) -> String {
             output: Value::String(text),
         } => text.clone(),
         ToolResult::Ok { output } => output.to_string(),
+        ToolResult::Pictures { text, .. } => text.clone(),
         ToolResult::Error { message } => format!("error: {message}"),
     }
 }

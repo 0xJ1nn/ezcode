@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 
 use ez_core::valid_variable;
-use ez_models::Effort;
+use ez_protocol::Effort;
 
-use super::parse::{command_text, model_value, once, set_flag, take_value};
+use super::parse::{command_text, set_flag, take_value};
 use super::prompt::PromptInput;
-use super::values::{parse_look, parse_mode, parse_motion};
-use super::{CliAction, CliArgs};
+use super::values::{model_value, once, parse_look, parse_mode, parse_motion};
+use super::{CliAction, CliArgs, McpAction};
+use crate::mcp_sign_in::Browser;
 
 /// One long option as it was written.
 pub(super) struct Long<'a> {
@@ -66,6 +67,10 @@ pub(super) fn long(
         "no-agents-md" => set_flag(&mut args.no_agents_md, token, inline)?,
         "no-mouse" => set_flag(&mut args.no_mouse, token, inline)?,
         "no-session" => set_flag(&mut args.no_session, token, inline)?,
+        "no-browser" => match &mut args.action {
+            CliAction::Mcp(McpAction::Login { browser, .. }) if inline.is_none() => *browser = Browser::Print,
+            _ => return Err("`--no-browser` is only valid with mcp login, and takes no value".to_owned()),
+        },
         "dry-run" => set_flag(dry_run, token, inline)?,
         "days" => {
             once(args.usage_days.is_some(), token)?;
@@ -99,7 +104,7 @@ pub(super) fn long(
         }
         "mode" => {
             once(args.mode.is_some(), token)?;
-            args.mode = Some(parse_mode(&value(i, "ask, build, auto or bypass")?)?);
+            args.mode = Some(parse_mode(&value(i, "plan, ask, build, auto or bypass")?)?);
         }
         "effort" => {
             once(args.effort.is_some(), token)?;
@@ -117,6 +122,7 @@ pub(super) fn long(
             once(args.motion.is_some(), token)?;
             args.motion = Some(parse_motion(&value(i, "full, calm, or off")?)?);
         }
+        "interactive" => first_message(args, token, value(i, "a message")?)?,
         "resume" => {
             once(args.resume.is_some(), token)?;
             args.resume = Some(value(i, "a session id")?);
@@ -176,5 +182,15 @@ fn set_prompt_text(args: &CliArgs, prompt: &mut PromptInput, token: &str, text: 
     } else {
         prompt.text = Some(text);
     }
+    Ok(())
+}
+
+/// Takes the message the app opens with.
+pub(super) fn first_message(args: &mut CliArgs, token: &str, text: String) -> Result<(), String> {
+    once(args.message.is_some(), token)?;
+    if text.trim().is_empty() {
+        return Err(format!("`{token}` needs a message"));
+    }
+    args.message = Some(text);
     Ok(())
 }

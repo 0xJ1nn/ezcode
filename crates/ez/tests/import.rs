@@ -9,14 +9,14 @@ impl Place {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("ez-import-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        assert!(std::fs::create_dir_all(path.join("project/.git")).is_ok());
+        assert!(std::fs::create_dir_all(path.join("project/.git/refs")).is_ok());
         let place = Self(path.canonicalize().unwrap_or(path));
         place.file(
             "project/.claude/commands/front/new page.md",
             "---\ndescription: \"Don't guess: ask\"\nmodel: haiku\n---\nMake the page $ARGUMENTS.",
         );
         place.file("project/.cursor/commands/commit.md", "Commit it all.");
-        place.file("project/.mcp.json", "{}");
+        place.file("project/.cursor/mcp.json", "{}");
         place.file("home/.codex/prompts/review.md", "# Review the diff\n\nBe strict.");
         place.file("home/.config/opencode/commands/review.md", "Another review.");
         place
@@ -87,8 +87,8 @@ fn the_list_says_what_stays_and_a_second_run_changes_nothing() {
     for line in [
         "/front-new-page  (Claude Code, .claude/commands/front/new page.md)\n      to .ez/skills/front-new-page\n",
         "/commit  ez has a command with this name",
-        "/review  there is a skill with this name",
-        "MCP servers  .mcp.json",
+        "/review  there is a skill or command with this name",
+        "MCP servers  .cursor/mcp.json",
     ] {
         assert!(first.contains(line), "{line} is missing in {first}");
     }

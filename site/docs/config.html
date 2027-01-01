@@ -45,7 +45,7 @@
 <tr><td><code>.ez/config.jsonc</code></td><td>One project</td></tr>
 </tbody></table></div>
 <p>A project's <code>.ez/config.jsonc</code> is found from the folder where you start ez up to the top of the repository, marked by <code>.git</code> as a folder or a file. The nearest file wins. Outside a repository, only the folder you start in is checked. Both files are JSON with comments. If <code>XDG_CONFIG_HOME</code> is set, your file is under that folder. Most settings can also be changed with <code>/settings</code>, which writes only the setting you changed and keeps your comments and any <code>$schema</code> line.</p>
-<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. ez says so when it ignores something.</p>
+<p>A project cannot set <code>base_url</code>, <code>providers</code>, <code>web_search</code>, <code>mcp</code>, <code>lsp</code>, <code>models</code>, <code>guests</code>, <code>permissions.allow</code> or <code>permissions.sandbox</code>, and it cannot make <code>permissions.mode</code> less careful than yours. From the most careful, the modes are <code>plan</code>, <code>ask</code>, <code>build</code>, <code>auto</code> and <code>bypass</code>. Its <code>permissions.deny</code> rules are added to yours. Its MCP servers stand in <code>.mcp.json</code>, and its hooks run after <code>ez hooks allow</code>. ez says so when it ignores something.</p>
 
 <h2 id="example">An example</h2>
 <pre><code>{
@@ -69,6 +69,9 @@
 <tr><td><code>model</code></td><td>The model's id at that provider</td><td>None</td></tr>
 <tr><td><code>base_url</code></td><td>Address of the server; applies to <code>provider</code> only</td><td>The provider's own</td></tr>
 <tr><td><code>context_window</code></td><td>Tokens the model can hold; applies to the configured model only</td><td>From the model list</td></tr>
+<tr><td><code>models.summary</code></td><td><code>&lt;provider&gt;/&lt;model&gt;</code> that <a href="/docs/models#others">sums up</a> a long conversation</td><td>The model of the session</td></tr>
+<tr><td><code>models.check</code></td><td><code>&lt;provider&gt;/&lt;model&gt;</code> that checks a risky step in Auto</td><td>The model of the session</td></tr>
+<tr><td><code>models.fallback</code></td><td>List of <code>&lt;provider&gt;/&lt;model&gt;</code> that go on, in this order, when the model of the session does not answer</td><td>Empty</td></tr>
 <tr><td><code>providers</code></td><td>Per-provider settings, by provider name. A provider entry wins over the top-level <code>base_url</code> and <code>context_window</code></td><td>Empty</td></tr>
 <tr><td><code>providers.&lt;name&gt;.base_url</code></td><td>Address of that provider's endpoint</td><td>The catalog's own</td></tr>
 <tr><td><code>providers.&lt;name&gt;.format</code></td><td><code>chat</code>, <code>responses</code>, <code>anthropic</code>, <code>gemini</code>, <code>mistral</code>, <code>bedrock</code></td><td>The catalog's own, else <code>chat</code>. <code>openai</code> with an address of your own uses <code>chat</code> unless set</td></tr>
@@ -76,15 +79,34 @@
 <tr><td><code>providers.&lt;name&gt;.models.&lt;id&gt;.context_window</code></td><td>Tokens that model can hold</td><td>From the model list</td></tr>
 <tr><td><code>providers.&lt;name&gt;.models.&lt;id&gt;.max_output</code></td><td>Most tokens that model may write in one reply</td><td>From the model list</td></tr>
 <tr><td><code>effort</code></td><td><code>off</code>, <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code></td><td><code>medium</code></td></tr>
-<tr><td><code>permissions.mode</code></td><td><code>ask</code>, <code>build</code>, <code>auto</code>, <code>bypass</code></td><td><code>build</code></td></tr>
+<tr><td><code>permissions.mode</code></td><td><code>plan</code>, <code>ask</code>, <code>build</code>, <code>auto</code>, <code>bypass</code></td><td><code>build</code></td></tr>
 <tr><td><code>permissions.sandbox</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
 <tr><td><code>permissions.allow</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
 <tr><td><code>permissions.deny</code></td><td>List of <a href="/docs/modes#rules">rules</a></td><td>Empty</td></tr>
+<tr><td><code>mcp</code></td><td><a href="/docs/tools#mcp">MCP servers</a>, by name</td><td>Empty</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.command</code>, <code>args</code>, <code>env</code></td><td>The program that is the server, its arguments and its variables</td><td>None</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.url</code>, <code>headers</code></td><td>The address of a server that already runs, and what to send with each request</td><td>None</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.oauth</code></td><td><code>client_id</code>, <code>client_secret</code>, <code>callback_port</code> and <code>scopes</code>, for <a href="/docs/tools#mcp-login">signing in</a> to a server that asks for them</td><td>None</td></tr>
+<tr><td><code>mcp.&lt;name&gt;.disabled</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code></td></tr>
+<tr><td><code>lsp</code></td><td><code>true</code>, <code>false</code>, or <a href="/docs/tools#code-checks">language servers</a> by name</td><td><code>false</code></td></tr>
+<tr><td><code>lsp.&lt;name&gt;.command</code>, <code>args</code>, <code>env</code></td><td>The program that is the language server, its arguments and its variables</td><td>For a server ez knows, its usual ones</td></tr>
+<tr><td><code>lsp.&lt;name&gt;.extensions</code></td><td>File endings with the name of their language, such as <code>{ ".rb": "ruby" }</code></td><td>For a server ez knows, its usual ones</td></tr>
+<tr><td><code>lsp.&lt;name&gt;.options</code></td><td>Settings of the server itself, sent when it starts</td><td>None</td></tr>
+<tr><td><code>lsp.&lt;name&gt;.wait</code></td><td>Seconds a change waits for its answer, or <code>null</code> to wait until it is done</td><td><code>10</code></td></tr>
+<tr><td><code>lsp.&lt;name&gt;.disabled</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code></td></tr>
+<tr><td><code>guests.start</code></td><td>Seconds an MCP or language server may take to start, or <code>null</code> for no limit</td><td><code>30</code></td></tr>
+<tr><td><code>guests.time</code></td><td>Seconds a tool of one may stay silent, or <code>null</code></td><td><code>60</code></td></tr>
+<tr><td><code>guests.tries</code></td><td>How often a server that failed is started again, or <code>null</code></td><td><code>5</code></td></tr>
+<tr><td><code>guests.size</code></td><td>Bytes of an answer the model gets. The rest goes into a file. <code>null</code> gives it everything</td><td><code>262144</code></td></tr>
+<tr><td><code>guests.share</code></td><td>How much of what the model can hold the definitions of MCP tools may take, in percent. Past it the model <a href="/docs/tools#mcp-many">looks them up</a>. <code>0</code> always does that, <code>null</code> never</td><td><code>5</code></td></tr>
+<tr><td><code>hooks</code></td><td><a href="/docs/tools#hooks">Commands that run</a> at <code>SessionStart</code>, <code>PreToolUse</code>, <code>PostToolUse</code> or <code>Stop</code></td><td>Empty</td></tr>
+<tr><td><code>web_search</code></td><td><code>exa</code>, <code>parallel</code>, or <code>{ "searxng": "&lt;address&gt;" }</code>. See <a href="/docs/tools#web">Web search</a></td><td><code>exa</code></td></tr>
 <tr><td><code>while_working</code></td><td><code>queue</code>, <code>steer</code></td><td><code>queue</code></td></tr>
 <tr><td><code>look</code></td><td><code>void</code> dark, <code>paper</code> light, <code>mono</code>, <code>term16</code></td><td><code>void</code></td></tr>
 <tr><td><code>motion</code></td><td><code>full</code>, <code>calm</code>, <code>off</code></td><td><code>full</code></td></tr>
 <tr><td><code>mouse</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
 <tr><td><code>timestamps</code></td><td><code>true</code>, <code>false</code></td><td><code>true</code></td></tr>
+<tr><td><code>transcript</code></td><td><code>compact</code>, <code>detailed</code>, <code>verbose</code></td><td><code>compact</code></td></tr>
 <tr><td><code>onboarded</code></td><td><code>true</code>, <code>false</code></td><td><code>false</code>. ez sets it to <code>true</code> when setup ends or you leave it</td></tr>
 <tr><td><code>styles</code></td><td>A style for each of five parts of the screen</td><td>See <a href="#styles">Styles</a></td></tr>
 </tbody></table></div>
@@ -100,7 +122,7 @@
 <tr><td><code>bar</code></td><td><code>chips</code>, <code>mode</code>, <code>words</code>, <code>labels</code>, <code>prompt</code></td><td><code>prompt</code></td></tr>
 <tr><td><code>tokens</code></td><td><code>line</code>, <code>chips</code>, <code>bar</code>, <code>trace</code>, <code>ledger</code></td><td><code>bar</code></td></tr>
 <tr><td><code>tools</code></td><td><code>framed</code>, <code>tree</code>, <code>cards</code>, <code>columns</code>, <code>badges</code></td><td><code>tree</code></td></tr>
-<tr><td><code>thinking</code></td><td><code>full</code>, <code>ticker</code>, <code>framed</code>, <code>fading</code></td><td><code>fading</code></td></tr>
+<tr><td><code>thinking</code></td><td><code>hidden</code>, <code>compact</code>, <code>fading</code>, <code>ticker</code>, <code>framed</code>, <code>full</code></td><td><code>fading</code></td></tr>
 </tbody></table></div>
 
 <p>Keys are not written in this file. Add one with <code>/login</code>, or name an environment variable with <code>key_env</code>. A key field in the file is refused and says which of the two to use.</p>

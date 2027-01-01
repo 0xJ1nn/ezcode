@@ -6,8 +6,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use ez_models::{ModelEntry, Thinks};
-use ez_protocol::{Event, ModelId, TokenUsage, ToolResult};
+use ez_protocol::{Event, ModelEntry, ModelId, Thinks, TokenUsage, ToolResult};
 use portable_pty::CommandBuilder;
 use serde_json::json;
 
@@ -290,6 +289,7 @@ fn long_session(work: &Path) -> Result<String> {
                     cache_write_tokens: 0,
                 },
                 truncated: false,
+                model: None,
             },
         ]);
     }

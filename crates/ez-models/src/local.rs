@@ -5,15 +5,15 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use ez_protocol::{ApiFormat, ModelEntry, ModelList, Thinks};
 use reqwest::{Client, RequestBuilder, Url};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
-use crate::catalog::{Catalog, ModelEntry};
+use crate::catalog::Catalog;
 use crate::catalog_refresh::save;
-use crate::effort::Thinks;
 use crate::http::client;
-use crate::providers::{ApiFormat, builtin_providers};
+use crate::providers::builtin_providers;
 
 const OLLAMA: &str = "ollama";
 const LM_STUDIO: &str = "lmstudio";
@@ -148,7 +148,7 @@ impl Catalog {
     /// Replaces the local servers' models and adds missing configured ones, also in the copy next to `cache_path`.
     /// Returns whether that changed anything.
     pub fn set_local(&mut self, installed: Vec<ModelEntry>, cache_path: Option<&Path>) -> bool {
-        let mut fresh = Self::default();
+        let mut fresh = ModelList::default();
         fresh.merge(installed);
         let local = |provider: &str| local_address(provider).is_some();
         let configured: BTreeSet<String> = self
@@ -163,17 +163,17 @@ impl Catalog {
                     .map(|(key, _)| key.clone()),
             )
             .collect();
-        let mut listed = self.entries.iter().filter(|(_, entry)| local(&entry.provider));
+        let mut listed = self.list.entries.iter().filter(|(_, entry)| local(&entry.provider));
         let is_known = listed.all(|(key, entry)| fresh.entries.get(key) == Some(entry))
             && fresh.entries.iter().all(|(key, entry)| {
-                let known = self.entries.get(key);
+                let known = self.list.entries.get(key);
                 known == Some(entry) || (known.is_some() && !local(&entry.provider))
             });
         // Every window asks as it opens. There are thousands of entries, so they are only copied for a change.
         if is_known && configured == *self.configured {
             return false;
         }
-        let mut next = (*self.entries).clone();
+        let mut next = (*self.list.entries).clone();
         next.retain(|_, entry| !local(&entry.provider));
         for (key, entry) in fresh.entries.iter() {
             if local(&entry.provider) || !next.contains_key(key) {
@@ -188,14 +188,15 @@ impl Catalog {
                 .collect();
             save(&local_copy(path), &entries);
         }
-        self.entries = Arc::new(next);
+        self.list.entries = Arc::new(next);
         self.configured = Arc::new(configured);
         true
     }
 
     /// The models of Ollama, LM Studio and configured servers.
     pub fn local_models(&self) -> impl Iterator<Item = &ModelEntry> {
-        self.entries
+        self.list
+            .entries
             .iter()
             .filter(|(key, entry)| local_address(&entry.provider).is_some() || self.configured.contains(*key))
             .map(|(_, entry)| entry)

@@ -7,10 +7,10 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 use ez_models::{
-    AnthropicMessages, BedrockConverse, Compat, Effort, GoogleGemini, Limits, Message, MistralChat, OpenAiChat,
-    OpenAiResponses, Provider, Request, Thinks,
+    AnthropicMessages, BedrockConverse, Compat, GoogleGemini, Limits, Message, MistralChat, OpenAiChat,
+    OpenAiResponses, Provider, Request,
 };
-use ez_protocol::{ModelId, ToolResult};
+use ez_protocol::{Effort, ModelId, Thinks, ToolResult};
 use futures_core::Stream;
 use serde_json::Value;
 

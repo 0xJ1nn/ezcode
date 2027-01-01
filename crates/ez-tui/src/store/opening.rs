@@ -1,10 +1,10 @@
 //! Opening, reopening and closing sessions.
 
-use ez_protocol::{Event, MemberState};
+use ez_protocol::{Event, MemberState, SessionAction, Standing, UiAction};
 
 use crate::prompt::paste;
 use crate::store::events::Now;
-use crate::store::{AppState, Screen, SessionAction, SessionView, Standing, TranscriptItem, UiAction};
+use crate::store::{AppState, Screen, SessionView, TranscriptItem};
 
 impl AppState {
     /// Shows an empty session in a tab of its own.
@@ -109,7 +109,7 @@ impl AppState {
 }
 
 impl SessionView {
-    fn replay(&mut self, events: Vec<Event>, standing: Standing, tick_ms: u64, catalog: &ez_models::Catalog) {
+    fn replay(&mut self, events: Vec<Event>, standing: Standing, tick_ms: u64, catalog: &ez_protocol::ModelList) {
         self.forget_session();
         // The log does not say when each thing happened, so nothing claims a time.
         let now = Now {

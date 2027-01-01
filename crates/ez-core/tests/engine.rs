@@ -5,15 +5,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use ez_core::agents_md::{combine_agents_md, load_agents_md};
 use ez_core::bus::EventBus;
-use ez_core::config::{Config, Look, Motion, PermissionMode, PermissionRules};
 use ez_core::jsonc::strip_jsonc;
 use ez_core::permissions::{CallCheck, Decision, check_permission};
 use ez_core::secrets::{MemoryStore, SecretStore};
 use ez_core::session_log::SessionStore;
-use ez_core::{AllowTrustedGate, CallPlace, Question, Session, SessionSetup, ToolExecutor, TurnEnd};
+use ez_core::{AllowTrustedGate, CallPlace, Session, SessionSetup, ToolExecutor, TurnEnd};
 use ez_models::ToolSpec;
 use ez_models::fake::{FakeProvider, FakeTurn};
-use ez_protocol::{ModelId, ToolResult};
+use ez_protocol::{Config, Look, ModelId, Motion, PermissionMode, PermissionRules, Question, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -71,7 +70,7 @@ fn config_merges_jsonc_user_and_project_files_and_emits_schema() {
         proj_dir.join(".ez/config.jsonc"),
         "{\n  /* project override */\n  \"look\": \"term16\",\n  \"permissions\": { \"mode\": \"ask\", },\n}\n",
     );
-    let cfg = Config::load(Some(&user_cfg), &proj_dir).map(|loaded| loaded.config);
+    let cfg = ez_core::load_config(Some(&user_cfg), &proj_dir).map(|loaded| loaded.config);
     assert!(cfg.is_ok(), "{cfg:?}");
     if let Ok(cfg) = cfg {
         assert_eq!(cfg.look, Look::Term16);
@@ -169,7 +168,7 @@ fn agents_md_loads_user_then_root_to_cwd() {
     let user = root.join("global-AGENTS.md");
     let repo = root.join("repo");
     let sub = repo.join("crates/app");
-    let _ = std::fs::create_dir_all(repo.join(".git"));
+    let _ = std::fs::create_dir_all(repo.join(".git/refs"));
     let _ = std::fs::create_dir_all(&sub);
     let _ = std::fs::write(&user, "global rule");
     let _ = std::fs::write(repo.join("AGENTS.md"), "repo rule");
@@ -216,7 +215,7 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules::default(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: "Be concise.".to_owned(),
         bus,
         log: Some(store.clone()),
@@ -263,11 +262,11 @@ async fn turn_loop_runs_tool_logs_jsonl_and_rewinds() {
 #[test]
 fn element_styles_config_defaults_partial_unknown_and_schema() {
     let defaults = Config::default().styles;
-    assert_eq!(defaults.tabs, ez_core::TabsStyle::Underline);
-    assert_eq!(defaults.bar, ez_core::BarStyle::Prompt);
-    assert_eq!(defaults.tokens, ez_core::TokensStyle::Bar);
-    assert_eq!(defaults.tools, ez_core::ToolsStyle::Tree);
-    assert_eq!(defaults.thinking, ez_core::ThinkingStyle::Fading);
+    assert_eq!(defaults.tabs, ez_protocol::TabsStyle::Underline);
+    assert_eq!(defaults.bar, ez_protocol::BarStyle::Prompt);
+    assert_eq!(defaults.tokens, ez_protocol::TokensStyle::Line);
+    assert_eq!(defaults.tools, ez_protocol::ToolsStyle::Tree);
+    assert_eq!(defaults.thinking, ez_protocol::ThinkingStyle::Compact);
 
     let root = temp_dir("styles-config");
     let user_cfg = root.join("user.jsonc");
@@ -281,15 +280,15 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
         proj_dir.join(".ez/config.jsonc"),
         "{\n  \"styles\": { \"tabs\": \"boxes\" },\n}\n",
     );
-    let cfg = Config::load(Some(&user_cfg), &proj_dir).map(|loaded| loaded.config);
+    let cfg = ez_core::load_config(Some(&user_cfg), &proj_dir).map(|loaded| loaded.config);
     assert!(cfg.is_ok(), "{cfg:?}");
     if let Ok(cfg) = cfg {
         assert_eq!(cfg.look, Look::Paper);
-        assert_eq!(cfg.styles.tabs, ez_core::TabsStyle::Boxes);
-        assert_eq!(cfg.styles.bar, ez_core::BarStyle::Labels);
-        assert_eq!(cfg.styles.tokens, ez_core::TokensStyle::Bar);
-        assert_eq!(cfg.styles.tools, ez_core::ToolsStyle::Tree);
-        assert_eq!(cfg.styles.thinking, ez_core::ThinkingStyle::Fading);
+        assert_eq!(cfg.styles.tabs, ez_protocol::TabsStyle::Boxes);
+        assert_eq!(cfg.styles.bar, ez_protocol::BarStyle::Labels);
+        assert_eq!(cfg.styles.tokens, ez_protocol::TokensStyle::Line);
+        assert_eq!(cfg.styles.tools, ez_protocol::ToolsStyle::Tree);
+        assert_eq!(cfg.styles.thinking, ez_protocol::ThinkingStyle::Compact);
         let saved = serde_json::to_value(&cfg);
         assert!(saved.is_ok(), "styles config serializes");
         if let Ok(saved) = saved {
@@ -305,7 +304,7 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
     let empty_proj = root.join("empty-proj");
     let _ = std::fs::create_dir_all(&empty_proj);
     let _ = std::fs::write(&bad, "{\"styles\": {\"tabs\": \"sparkle\"}}");
-    let err = Config::load(Some(&bad), &empty_proj);
+    let err = ez_core::load_config(Some(&bad), &empty_proj);
     assert!(matches!(err, Err(ez_core::ConfigError::Parse { .. })), "{err:?}");
 
     let schema = Config::json_schema();
@@ -336,7 +335,7 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
         (
             "thinking",
             "ThinkingStyle",
-            ["full", "ticker", "framed", "fading"].as_slice(),
+            ["hidden", "compact", "full", "ticker", "framed", "fading"].as_slice(),
         ),
     ] {
         assert_eq!(styles[element]["$ref"], format!("#/$defs/{def_name}"));

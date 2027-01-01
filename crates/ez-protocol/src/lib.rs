@@ -1,14 +1,65 @@
-//! The contracts every ezCODE surface shares: the events a session publishes.
+//! The contracts every ezCODE surface shares: the events a session publishes, what a
+//! window and the server tell each other, and what a user can set.
 
 #![forbid(unsafe_code)]
 
+pub mod action;
+pub mod api_format;
+pub mod config;
+pub mod effort;
+pub mod environment;
+mod error_cause;
 pub mod event;
+pub mod file_diff;
+pub mod home;
+mod hooks;
 pub mod image;
+pub mod key_check;
+mod lsp;
+pub mod mcp;
+pub mod model_list;
+mod model_routes;
 pub mod parse;
+pub mod plan_mode;
+pub mod provider_config;
+pub mod question;
+pub mod repository;
+pub mod rewind;
+pub mod saved_session;
+pub mod settings;
+pub mod start;
+pub mod styles;
+pub mod update;
+mod web_search;
+pub mod wire;
 
-pub use event::{ChangedFile, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+pub use action::{SessionAction, UiAction, own_command};
+pub use api_format::ApiFormat;
+pub use config::{Config, PermissionRules};
+pub use effort::{Effort, Thinking, Thinks};
+pub use environment::{Environment, is_secret_name};
+pub use error_cause::ErrorCause;
+pub use event::{ChangedFile, CodeError, Event, FileKind, MemberState, ModelId, TokenUsage, ToolResult};
+pub use file_diff::FileDiff;
+pub use hooks::{Hook, HookGroup, HookKind, Hooks};
 pub use image::{Image, ImageType};
+pub use key_check::KeyCheck;
+pub use lsp::{LanguageServer, Lsp};
+pub use mcp::{Guests, McpServer, McpSignIn};
+pub use model_list::{ModelEntry, ModelList, ProviderEntry};
+pub use model_routes::{ModelName, ModelRoutes};
 pub use parse::{ParseError, parse_event};
+pub use plan_mode::{Plan, PlanState, PlanStep};
+pub use provider_config::{AuthMode, ProviderConfig, ProviderModelConfig};
+pub use question::{ApprovalReply, PendingApproval, Question};
+pub use rewind::{FileEffect, RewindPoint};
+pub use saved_session::SavedSession;
+pub use settings::{Look, Motion, PermissionMode, Setting, TranscriptMode, WhileWorking};
+pub use start::{Doing, SessionStatus, Start};
+pub use styles::{BarStyle, StyleChoices, TabsStyle, ThinkingStyle, TokensStyle, ToolsStyle};
+pub use update::{Standing, UiUpdate};
+pub use web_search::WebSearch;
+pub use wire::{Hello, News, WIRE, Wants, Welcome, line};
 
 /// The JSON Schema for [`Event`], as written to `schema/event.json`.
 pub fn event_schema_json() -> Result<String, serde_json::Error> {

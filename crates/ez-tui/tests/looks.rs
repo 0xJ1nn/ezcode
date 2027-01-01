@@ -1,6 +1,6 @@
 //! Exact palette token and tint arithmetic tests.
 
-use ez_core::Look;
+use ez_protocol::Look;
 use ez_tui::theme::{Hue, Palette, look_label};
 use ratatui::style::Color;
 
@@ -8,16 +8,16 @@ use ratatui::style::Color;
 fn ez_dark_tokens_match_design_exactly() {
     let p = Palette::for_look(Look::Void);
     assert_eq!(p.bg, Color::Rgb(0x05, 0x05, 0x05));
-    assert_eq!(p.text, Color::Rgb(0xe6, 0xe6, 0xe8));
+    assert_eq!(p.text, Color::Rgb(0xed, 0xed, 0xf0));
     assert_eq!(p.ink, Color::Rgb(0xff, 0xff, 0xff));
-    assert_eq!(p.dim, Color::Rgb(0x8e, 0x8e, 0x95));
-    assert_eq!(p.soft, Color::Rgb(0x9a, 0x9a, 0x9a));
-    assert_eq!(p.line, Color::Rgb(0x5e, 0x5e, 0x64));
-    assert_eq!(p.key, Color::Rgb(0xbd, 0xbd, 0xc2));
-    assert_eq!(p.rule, Color::Rgb(0x3a, 0x3a, 0x3f));
-    assert_eq!(p.s1, Color::Rgb(0x0e, 0x0e, 0x0f));
-    assert_eq!(p.s2, Color::Rgb(0x18, 0x18, 0x1a));
-    assert_eq!(p.s3, Color::Rgb(0x23, 0x23, 0x26));
+    assert_eq!(p.dim, Color::Rgb(0xa4, 0xa4, 0xae));
+    assert_eq!(p.soft, Color::Rgb(0xb4, 0xb4, 0xbe));
+    assert_eq!(p.line, Color::Rgb(0x78, 0x78, 0x82));
+    assert_eq!(p.key, Color::Rgb(0xd0, 0xd0, 0xd8));
+    assert_eq!(p.rule, Color::Rgb(0x3c, 0x3c, 0x46));
+    assert_eq!(p.s1, Color::Rgb(0x0e, 0x0f, 0x14));
+    assert_eq!(p.s2, Color::Rgb(0x16, 0x18, 0x22));
+    assert_eq!(p.s3, Color::Rgb(0x23, 0x25, 0x30));
     assert_eq!(p.add, Color::Rgb(0x3d, 0xdc, 0x97));
     assert_eq!(p.del, Color::Rgb(0xff, 0x6b, 0x6b));
     assert_eq!(p.acc, Color::Rgb(0x5b, 0x8c, 0xff));
@@ -36,14 +36,14 @@ fn ez_light_tokens_match_design_exactly() {
     assert_eq!(p.bg, Color::Rgb(0xff, 0xff, 0xff));
     assert_eq!(p.text, Color::Rgb(0x23, 0x23, 0x26));
     assert_eq!(p.ink, Color::Rgb(0x0a, 0x0a, 0x0a));
-    assert_eq!(p.dim, Color::Rgb(0x5e, 0x5e, 0x64));
-    assert_eq!(p.soft, Color::Rgb(0x5e, 0x5e, 0x64));
-    assert_eq!(p.line, Color::Rgb(0x8e, 0x8e, 0x95));
+    assert_eq!(p.dim, Color::Rgb(0x52, 0x52, 0x5b));
+    assert_eq!(p.soft, Color::Rgb(0x52, 0x52, 0x5b));
+    assert_eq!(p.line, Color::Rgb(0x71, 0x71, 0x7a));
     assert_eq!(p.key, Color::Rgb(0x3a, 0x3a, 0x3f));
-    assert_eq!(p.rule, Color::Rgb(0xbd, 0xbd, 0xc2));
-    assert_eq!(p.s1, Color::Rgb(0xf4, 0xf4, 0xf4));
-    assert_eq!(p.s2, Color::Rgb(0xe6, 0xe6, 0xe8));
-    assert_eq!(p.s3, Color::Rgb(0xbd, 0xbd, 0xc2));
+    assert_eq!(p.rule, Color::Rgb(0xc8, 0xca, 0xd0));
+    assert_eq!(p.s1, Color::Rgb(0xf4, 0xf5, 0xf8));
+    assert_eq!(p.s2, Color::Rgb(0xec, 0xee, 0xf4));
+    assert_eq!(p.s3, Color::Rgb(0xd4, 0xd6, 0xde));
     assert_eq!(p.add, Color::Rgb(0x0e, 0x9f, 0x62));
     assert_eq!(p.del, Color::Rgb(0xd6, 0x3b, 0x3b));
     assert_eq!(p.acc, Color::Rgb(0x1f, 0x4f, 0xe6));

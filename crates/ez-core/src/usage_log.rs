@@ -57,7 +57,7 @@ fn total(input: u64, output: u64, cache_read: u64) -> u64 {
 
 /// Where the usage log lives: `$XDG_DATA_HOME/ezcode/usage.jsonl`, or under `~/.local/share`.
 pub fn default_path() -> Option<PathBuf> {
-    Some(ez_models::home::data_dir()?.join("ezcode").join("usage.jsonl"))
+    Some(ez_protocol::home::data_dir()?.join("ezcode").join("usage.jsonl"))
 }
 
 /// Appends one record to a usage log as a single JSON line.
@@ -173,17 +173,22 @@ fn summarize_at(records: &[UsageRecord], days: u32, today: &str) -> UsageSummary
     let mut sessions = BTreeSet::new();
     let mut days_at: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     let mut models: BTreeMap<(String, String), ModelUsage> = BTreeMap::new();
+    let mut last = None;
     for record in records {
         let Some(day) = timestamp_day(&record.timestamp) else {
             continue;
         };
+        // A turn that two models answered has a record for each.
+        let turn = Some((&record.session_id, &record.timestamp));
+        let prompts = u64::from(turn != last);
+        last = turn;
         if day == today_day {
             let today = &mut summary.today;
             today.input_tokens = today.input_tokens.saturating_add(record.input_tokens);
             today.output_tokens = today.output_tokens.saturating_add(record.output_tokens);
             today.cache_read_tokens = today.cache_read_tokens.saturating_add(record.cache_read_tokens);
             today.total_tokens = today.total_tokens.saturating_add(record.total());
-            today.prompts = today.prompts.saturating_add(1);
+            today.prompts = today.prompts.saturating_add(prompts);
             sessions.insert(record.session_id.clone());
         }
         if day < cutoff || day > today_day {
@@ -192,7 +197,7 @@ fn summarize_at(records: &[UsageRecord], days: u32, today: &str) -> UsageSummary
         let date = clock::date_from_days(day as u64);
         let entry = days_at.entry(date).or_default();
         entry.0 = entry.0.saturating_add(record.total());
-        entry.1 += 1;
+        entry.1 += prompts;
         let model = models
             .entry((record.provider.clone(), record.model.clone()))
             .or_insert_with(|| ModelUsage {

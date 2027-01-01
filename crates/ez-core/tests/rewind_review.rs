@@ -292,8 +292,8 @@ impl ToolExecutor for Writer {
 
 #[cfg(unix)]
 fn session_in(place: &Place, bus: ez_core::EventBus) -> ez_core::Session {
-    use ez_core::{PermissionRules, Session, SessionSetup, SessionStore};
-    use ez_protocol::ModelId;
+    use ez_core::{Session, SessionSetup, SessionStore};
+    use ez_protocol::{ModelId, PermissionRules};
 
     Session::start(SessionSetup {
         id: "s-1".to_owned(),
@@ -303,7 +303,7 @@ fn session_in(place: &Place, bus: ez_core::EventBus) -> ez_core::Session {
             id: "scripted".to_owned(),
         },
         rules: PermissionRules::default(),
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: SessionStore::open(place.files()).ok(),

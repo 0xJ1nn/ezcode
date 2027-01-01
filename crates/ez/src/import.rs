@@ -6,8 +6,8 @@ use std::io::{IsTerminal, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use ez_core::{Config, holds_secrets, visible_text};
-use ez_skills::{find_skills, skill_folders, split_head};
+use ez_core::{holds_secrets, visible_text};
+use ez_skills::{command_files, command_name, find_all, project_folders, split_command};
 use ez_tui::commands::find_slash;
 use ez_tui::kit::tilde;
 
@@ -28,8 +28,7 @@ const HOME: [(&str, &str); 5] = [
     ("Cursor", ".cursor/commands"),
 ];
 /// What `ez` has no place for yet, in either folder.
-const NOT_YET: [(&str, &str); 7] = [
-    ("MCP servers", ".mcp.json"),
+const NOT_YET: [(&str, &str); 6] = [
     ("MCP servers", ".cursor/mcp.json"),
     ("rules", ".cursor/rules"),
     ("subagents", ".claude/agents"),
@@ -37,8 +36,6 @@ const NOT_YET: [(&str, &str); 7] = [
     ("subagents", ".config/opencode/agents"),
     ("Gemini CLI commands", ".gemini/commands"),
 ];
-/// How deep below a folder of commands a file may be.
-const DEPTH: usize = 4;
 
 /// Where to look, and where the user's own skills are.
 pub struct Places {
@@ -53,8 +50,8 @@ impl Places {
     pub fn of(cwd: PathBuf) -> Self {
         Self {
             cwd,
-            home: ez_models::home::home(),
-            config: Config::user_path().and_then(|path| path.parent().map(Path::to_path_buf)),
+            home: ez_protocol::home::home(),
+            config: ez_core::user_config_path().and_then(|path| path.parent().map(Path::to_path_buf)),
         }
     }
 }
@@ -132,7 +129,7 @@ fn write(item: &Item) -> std::io::Result<()> {
 fn find(places: &Places) -> Found {
     let home = places.home.as_deref();
     let config = places.config.as_deref();
-    let known = find_skills(&skill_folders(&places.cwd, home, config));
+    let known = find_all(&places.cwd, home, config);
     let mut names: BTreeSet<String> = known.into_iter().map(|skill| skill.name).collect();
     let mut found = Found::default();
     for folder in project_folders(&places.cwd, home) {
@@ -172,14 +169,6 @@ enum Where<'a> {
     Home,
 }
 
-/// From `cwd` up to the repository's top, without the home folder.
-fn project_folders<'a>(cwd: &'a Path, home: Option<&'a Path>) -> impl Iterator<Item = &'a Path> {
-    let top = cwd.ancestors().position(|dir| dir.join(".git").exists());
-    cwd.ancestors()
-        .take(top.map_or(1, |at| at + 1))
-        .filter(move |dir| Some(*dir) != home)
-}
-
 impl Found {
     fn add(
         &mut self,
@@ -190,25 +179,17 @@ impl Found {
         place: Where<'_>,
     ) {
         let files = match place {
-            Where::Project(root) if !commands.canonicalize().is_ok_and(|real| real.starts_with(root)) => Vec::new(),
-            Where::Project(root) => project_markdown_files(commands, root, DEPTH),
-            Where::Home => markdown_files(commands, DEPTH),
+            Where::Project(root) => command_files(commands, Some(root)),
+            Where::Home => command_files(commands, None),
         };
         for from in files {
             let Ok(real) = from.canonicalize() else {
                 continue;
             };
-            // A link to anything but Markdown could name a file with keys.
-            let is_markdown = real.extension().is_some_and(|kind| kind == "md");
-            if !is_markdown || holds_secrets(&real.to_string_lossy()) {
+            if holds_secrets(&real.to_string_lossy()) {
                 continue;
             }
-            if let Where::Project(root) = place
-                && !real.starts_with(root)
-            {
-                continue;
-            }
-            let name = name_of(from.strip_prefix(commands).unwrap_or(&from));
+            let name = command_name(from.strip_prefix(commands).unwrap_or(&from));
             let Some(text) = std::fs::read_to_string(&from)
                 .ok()
                 .and_then(|text| skill_text(&name, &text))
@@ -225,7 +206,7 @@ impl Found {
             if find_slash(&format!("/{name}")).is_some() {
                 self.taken.push((name, "ez has a command with this name"));
             } else if !names.insert(name.clone()) || folder.exists() {
-                self.taken.push((name, "there is a skill with this name"));
+                self.taken.push((name, "there is a skill or command with this name"));
             } else {
                 self.items.push(Item {
                     name,
@@ -242,38 +223,6 @@ impl Found {
         let there = NOT_YET.map(|(what, path)| (what, folder.join(path)));
         self.not_yet.extend(there.into_iter().filter(|(_, path)| path.exists()));
     }
-}
-
-fn markdown_files(folder: &Path, depth: usize) -> Vec<PathBuf> {
-    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    let mut paths: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
-    paths.sort();
-    let mut files = Vec::new();
-    for path in paths {
-        if path.is_dir() && depth > 0 {
-            files.extend(markdown_files(&path, depth - 1));
-        } else if path.is_file() && path.extension().is_some_and(|kind| kind == "md") {
-            files.push(path);
-        }
-    }
-    files
-}
-
-fn project_markdown_files(folder: &Path, root: &Path, depth: usize) -> Vec<PathBuf> {
-    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    let mut paths: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
-    paths.sort();
-    let mut files = Vec::new();
-    for path in paths {
-        if path.is_dir() && depth > 0 {
-            if path.canonicalize().is_ok_and(|real| real.starts_with(root)) {
-                files.extend(project_markdown_files(&path, root, depth - 1));
-            }
-        } else if path.is_file() && path.extension().is_some_and(|kind| kind == "md") {
-            files.push(path);
-        }
-    }
-    files
 }
 
 /// True when the nearest existing folder of `destination` is still below `root`.
@@ -296,24 +245,10 @@ fn destination_inside(root: &Path, destination: &Path) -> bool {
     }
 }
 
-/// `front/new page.md` becomes `front-new-page`: the letters a skill's name can have.
-fn name_of(path: &Path) -> String {
-    let path = path.with_extension("");
-    path.to_string_lossy()
-        .chars()
-        .map(|ch| if ch.is_alphanumeric() || ch == '_' { ch } else { '-' })
-        .collect()
-}
-
 /// The `SKILL.md` of a command. `None` for a command without text.
 fn skill_text(name: &str, command: &str) -> Option<String> {
-    let (described, body) = match split_head(command) {
-        Some((head, body)) => (head.description, body.trim()),
-        None => (String::new(), command.trim()),
-    };
-    let first = body.lines().next()?.trim_start_matches('#').trim();
-    let description = if described.is_empty() { first } else { &described };
-    let description = if description.is_empty() { name } else { description };
+    let (description, body) = split_command(command)?;
+    let description = if description.is_empty() { name } else { &description };
     Some(format!(
         "---\nname: {name}\ndescription: '{}'\ndisable-model-invocation: true\n---\n\n{body}\n",
         description.replace('\'', "''")

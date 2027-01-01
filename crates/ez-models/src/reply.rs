@@ -1,12 +1,12 @@
 //! The events one reply turns into, and how it ends. Every decoder writes its reply through this.
 
 use std::collections::VecDeque;
-use std::time::Duration;
 
-use ez_protocol::{Event, ModelId, TokenUsage};
+use ez_protocol::{ErrorCause, Event, ModelId, TokenUsage};
 use serde_json::Value;
 
 use crate::call_input::{UNREADABLE, call_input};
+use crate::refusal::Refusal;
 
 /// A tool call whose arguments are still arriving.
 #[derive(Debug, Default)]
@@ -129,6 +129,7 @@ impl ReplyEvents {
             message_id: self.message_id.clone(),
             usage: self.usage,
             truncated: self.truncated,
+            model: None,
         });
         self.queue.extend(events);
         self.finished = true;
@@ -136,19 +137,32 @@ impl ReplyEvents {
 
     /// Ends the reply with an error the reader acts on. The first ending wins.
     pub(crate) fn fail(&mut self, message: String, retryable: bool) {
-        self.fail_with(message, retryable, None);
+        let cause = if retryable {
+            ErrorCause::NoAnswer
+        } else {
+            ErrorCause::Other
+        };
+        self.fail_with(Refusal {
+            message,
+            retryable,
+            cause,
+            retry_after: None,
+        });
     }
 
     /// Ends the reply with an error and the provider's hint of how long to wait before another try.
-    pub(crate) fn fail_with(&mut self, message: String, retryable: bool, retry_after: Option<Duration>) {
+    pub(crate) fn fail_with(&mut self, refusal: Refusal) {
         if self.finished {
             return;
         }
         self.queue.push_back(Event::SessionError {
             session_id: self.session_id.clone(),
-            message,
-            retryable,
-            retry_after_ms: retry_after.map(|wait| u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)),
+            message: refusal.message,
+            retryable: refusal.retryable,
+            retry_after_ms: refusal
+                .retry_after
+                .map(|wait| u64::try_from(wait.as_millis()).unwrap_or(u64::MAX)),
+            cause: refusal.cause,
         });
         self.finished = true;
     }

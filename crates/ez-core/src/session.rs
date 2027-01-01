@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ez_models::{Effort, Message};
-use ez_protocol::{Event, Image, MemberState, ModelId, TokenUsage};
+use ez_models::Message;
+use ez_protocol::{Effort, ErrorCause, Event, Image, MemberState, ModelId, PermissionRules, TokenUsage};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -12,10 +12,9 @@ use crate::bus::EventBus;
 use crate::changed_files::changed_files;
 use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
-use crate::config::PermissionRules;
 use crate::context::Counted;
 use crate::controls::Controls;
-use crate::history::messages_from_events;
+use crate::history::{message_number, messages_from_events, model_of, shapes_conversation, under_way};
 use crate::neighbours::{Neighbours, RunningCommand};
 use crate::session_log::{LogError, SessionLog, SessionStore};
 use crate::shadow::{Shadow, Tree, WarmShadow};
@@ -55,6 +54,12 @@ pub struct Session {
     /// What the sessions beside this one change at the same time.
     pub(crate) neighbours: Neighbours,
     pub(crate) controls: Controls,
+    pub(crate) plans: crate::plan_mode::Plans,
+    pub(crate) listening: crate::hooks::Listening,
+    pub(crate) checked: crate::code_checks::Checked,
+    pub(crate) routes: crate::routes::Routes,
+    pub(crate) loops: crate::loop_guard::LoopGuard,
+    pub(crate) precompact: crate::compact_bg::PreCompact,
     /// The provider's count of the conversation, until it changes in another way than by growing.
     pub(crate) counted: Option<Counted>,
     bus: EventBus,
@@ -65,14 +70,14 @@ pub struct Session {
     /// Tells what a command changed. It gets ready while the model reads the first message.
     shadow: OnceCell<Option<Shadow>>,
     getting_ready: Mutex<Option<WarmShadow>>,
-    last_message: u64,
+    pub(crate) last_message: u64,
     announced: bool,
     /// True when the log ends in the middle of a turn, until the next one begins.
     pub(crate) cut_off: bool,
-    /// True once this turn read a web page, whose text may try to steer the model.
-    pub(crate) read_a_page: bool,
-    /// What the last finished turn cost, until its surface records it.
-    pub(crate) turn_usage: Option<TokenUsage>,
+    /// True once this turn read a web page or used an outside tool, whose text may try to steer the model.
+    pub(crate) heard_outside: bool,
+    /// What the last finished turn cost with each model, until its surface records it.
+    pub(crate) turn_usage: Vec<(ModelId, TokenUsage)>,
     /// The events the conversation can be rebuilt from.
     pub(crate) record: Vec<Event>,
 }
@@ -88,12 +93,14 @@ impl Session {
     pub fn resume(setup: SessionSetup, events: &[Event]) -> Self {
         let mut session = Self::new(setup);
         session.announced = true;
+        session.listening.again = true;
         session.messages.extend(messages_from_events(events));
         session.record = events
             .iter()
             .filter(|event| shapes_conversation(event))
             .cloned()
             .collect();
+        session.plans = crate::plan_mode::Plans::from_events(&session.record);
         if session.checkpoints.turns().is_empty() {
             session.checkpoints.adopt(events);
         }
@@ -125,6 +132,12 @@ impl Session {
             checkpoints,
             neighbours: setup.log.as_ref().map(|log| log.neighbours.clone()).unwrap_or_default(),
             controls: Controls::new(setup.rules, setup.effort),
+            plans: crate::plan_mode::Plans::default(),
+            listening: crate::hooks::Listening::default(),
+            checked: crate::code_checks::Checked::default(),
+            routes: crate::routes::Routes::default(),
+            loops: crate::loop_guard::LoopGuard::default(),
+            precompact: crate::compact_bg::PreCompact::default(),
             counted: None,
             bus: setup.bus,
             store: setup.log,
@@ -135,8 +148,8 @@ impl Session {
             last_message: 0,
             announced: false,
             cut_off: false,
-            read_a_page: false,
-            turn_usage: None,
+            heard_outside: false,
+            turn_usage: Vec::new(),
             record: Vec::new(),
         }
     }
@@ -145,6 +158,7 @@ impl Session {
     pub fn switch_model(&mut self, model: ModelId) {
         self.model = model.clone();
         self.counted = None;
+        self.precompact.clear();
         self.emit(Event::ModelSwitched {
             session_id: self.id.clone(),
             model,
@@ -192,6 +206,7 @@ impl Session {
                 message,
                 retryable: false,
                 retry_after_ms: None,
+                cause: ErrorCause::Other,
             });
             self.emit_files().await;
             return false;
@@ -207,18 +222,22 @@ impl Session {
             kept: names(outcome.kept),
         };
         self.emit(event);
+        self.rewind_plans();
         self.emit_files().await;
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.extend(messages_from_events(&self.record));
         self.counted = None;
+        self.precompact.clear();
         true
     }
 
     pub(crate) async fn begin_turn(&mut self, text: &str, images: Vec<Arc<Image>>) {
         self.controls.forget_always();
+        self.leave_plan();
         self.get_shadow_ready();
-        self.read_a_page = false;
+        self.heard_outside = false;
+        self.loops.reset();
         if !self.announced {
             self.announced = true;
             self.emit(Event::SessionStarted {
@@ -322,6 +341,9 @@ impl Session {
         };
         let changes = command.changes(shadow, after).await;
         if !changes.is_empty() {
+            if let Some(checks) = &self.checked.by {
+                checks.touched(changes.iter().map(|(path, _)| path.clone()).collect());
+            }
             self.checkpoints.record_changes_async(changes).await;
             self.emit_files().await;
         }
@@ -353,45 +375,4 @@ impl Session {
         self.last_message += 1;
         format!("m-{}", self.last_message)
     }
-}
-
-fn model_of(event: &Event) -> Option<ModelId> {
-    match event {
-        Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
-        _ => None,
-    }
-}
-
-/// Whether a turn runs after this event. `None` when the event does not tell.
-fn under_way(event: &Event) -> Option<bool> {
-    match event {
-        Event::MessageUser { .. } => Some(true),
-        Event::Status { state, .. } => Some(*state != MemberState::Idle),
-        _ => None,
-    }
-}
-
-fn shapes_conversation(event: &Event) -> bool {
-    matches!(
-        event,
-        Event::MessageUser { .. }
-            | Event::MessageDelta { .. }
-            | Event::ToolCall { .. }
-            | Event::ReplyKept { .. }
-            | Event::ToolResultEvent { .. }
-            | Event::SessionError { .. }
-            | Event::SessionRewound { .. }
-            | Event::SessionCompacted { .. }
-    )
-}
-
-fn message_number(event: &Event) -> Option<u64> {
-    let (Event::MessageUser { message_id, .. }
-    | Event::MessageDelta { message_id, .. }
-    | Event::ThinkingDelta { message_id, .. }
-    | Event::MessageDone { message_id, .. }) = event
-    else {
-        return None;
-    };
-    message_id.strip_prefix("m-")?.parse().ok()
 }

@@ -1,10 +1,10 @@
 //! Tab keys, queue focus, compact/rewind numbers, effort, commit and model windows.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ez_protocol::{Event, MemberState, ModelId};
+use ez_protocol::{Event, MemberState, ModelId, SessionAction, UiAction};
 use ez_tui::commands::CommandId;
 use ez_tui::input::{handle_key, handle_paste};
-use ez_tui::store::{AppState, Screen, SessionAction, TranscriptItem, UiAction};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 
 mod frame;
 

@@ -20,5 +20,5 @@
  │                                                                            │ 
  │  a approve file   b send back   tab next file   s two columns              │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
-╰─ Build · scripted · fake ────────────────────────────────────────────────────╯
-                                                            / commands   ? help 
+     Build · scripted · fake                           tab mode  alt+p model    
+  ~/checkout                                                    / cmds  ? help  

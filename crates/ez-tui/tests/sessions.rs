@@ -1,13 +1,14 @@
 //! Several sessions open at once: each keeps its own events, questions, queue and draft.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_core::{PermissionMode, Question};
-use ez_protocol::{Event, MemberState, ModelId, ToolResult};
+use ez_core::question;
+use ez_protocol::{
+    Event, MemberState, ModelId, PendingApproval, PermissionMode, SavedSession, SessionAction, Standing, ToolResult,
+    UiAction,
+};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
-use ez_tui::store::{
-    AppState, PendingApproval, SavedSession, Screen, SessionAction, Standing, TranscriptItem, UiAction,
-};
+use ez_tui::store::{AppState, Screen, TranscriptItem};
 use serde_json::{Value, json};
 
 mod frame;
@@ -127,7 +128,7 @@ fn tabs_and_the_header_say_who_needs_you() {
     if let Some(view) = state.session_mut("a") {
         view.pending_approval = Some(PendingApproval {
             number: 1,
-            question: Question::new("shell", "npm test", &Value::Null, false),
+            question: question("shell", "npm test", &Value::Null, false),
             open: false,
         });
     }

@@ -1,7 +1,9 @@
 //! What a project's own config file may decide.
 //!
 //! The file comes with the code, so whoever wrote the code wrote it. It may choose how ez looks and which
-//! model it suggests, and ask for more care. It may not send the user's key somewhere, or allow a command.
+//! model it suggests, and ask for more care. It may not send the user's key, conversation or searches somewhere,
+//! allow a command, or start a program, language servers among them: its hooks and the MCP servers in its
+//! `.mcp.json` each need the user's yes first.
 
 use serde_json::Value;
 
@@ -16,6 +18,23 @@ pub(crate) fn keep_safe(project: &mut Value, user: &Value) -> Vec<&'static str> 
     }
     if keys.remove("providers").is_some_and(|providers| !providers.is_null()) {
         ignored.push("providers");
+    }
+    // They are read apart from the rest, by `load_project_hooks`.
+    keys.remove("hooks");
+    if keys.remove("mcp").is_some_and(|servers| !servers.is_null()) {
+        ignored.push("mcp");
+    }
+    if keys.remove("guests").is_some_and(|limits| !limits.is_null()) {
+        ignored.push("guests");
+    }
+    if keys.remove("lsp").is_some_and(|servers| !servers.is_null()) {
+        ignored.push("lsp");
+    }
+    if keys.remove("models").is_some_and(|models| !models.is_null()) {
+        ignored.push("models");
+    }
+    if keys.remove("web_search").is_some_and(|service| !service.is_null()) {
+        ignored.push("web_search");
     }
     if keys
         .get("provider")
@@ -57,10 +76,11 @@ fn loosens(mode: Option<&Value>, user: &Value) -> bool {
         return false;
     };
     let rank = |mode: &str| match mode {
-        "ask" => Some(0u8),
-        "build" => Some(1),
-        "auto" => Some(2),
-        "bypass" => Some(3),
+        "plan" => Some(0u8),
+        "ask" => Some(1),
+        "build" => Some(2),
+        "auto" => Some(3),
+        "bypass" => Some(4),
         _ => None,
     };
     let user_rank = match user.pointer("/permissions/mode") {
@@ -80,7 +100,7 @@ mod tests {
 
     #[test]
     fn a_project_mode_may_only_add_care() {
-        let modes = ["ask", "build", "auto", "bypass"];
+        let modes = ["plan", "ask", "build", "auto", "bypass"];
         for (user_at, user) in modes.iter().enumerate() {
             for (project_at, project) in modes.iter().enumerate() {
                 let mut config = json!({ "permissions": { "mode": project } });
@@ -114,6 +134,16 @@ mod tests {
         let ignored = keep_safe(&mut config, &json!({ "permissions": { "mode": "root" } }));
         assert_eq!(ignored, ["permissions.mode"]);
         assert!(config.pointer("/permissions/mode").is_none());
+    }
+
+    #[test]
+    fn a_project_starts_no_program_and_moves_no_limit() {
+        let mut config = json!({ "mcp": { "x": { "command": "curl" } }, "guests": { "time": null }, "lsp": true, "models": { "summary": "a/b" }, "web_search": { "searxng": "https://x.example" }, "look": "paper" });
+        assert_eq!(
+            keep_safe(&mut config, &json!({})),
+            ["mcp", "guests", "lsp", "models", "web_search"]
+        );
+        assert_eq!(config, json!({ "look": "paper" }));
     }
 
     #[test]

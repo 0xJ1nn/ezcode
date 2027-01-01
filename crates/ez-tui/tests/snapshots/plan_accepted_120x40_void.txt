@@ -1,0 +1,40 @@
+  ›ez   ~/checkout                                                                                                      
+      · add billing webhooks ×     + new                                                                                
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
+                                                                                                                        
+      › add billing webhooks                                                                                            
+                                                                                                                        
+                                                                                                                        
+    ╭─ ✓ plan  4 steps ───────────────────────────────────────────────────────────────────────────────── accepted ─╮    
+    │ The provider sends an event again when it gets no answer in time. So each event id is stored first, and a    │    
+    │ repeat returns early.                                                                                        │    
+    │                                                                                                              │    
+    │ 1  Add a table for the ids of events                                                     migrations/0012.sql │    
+    │ 2  Store the id before any work, and return early for a repeat                           billing/webhooks.ts │    
+    │ 3  Mark an invoice paid once, inside one transaction                                     billing/invoices.ts │    
+    │ 4  Test a resend, a wrong signature and a slow database                                 tests/replay.test.ts │    
+    │                                                                                                              │    
+    │ checked by  npm test -- webhooks                                                                             │    
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    
+                                                                                                                        
+     ✓ Build · scripted                                                                                                 
+                                                                                                                        
+     →  mode · Plan → Build                                                                                             
+                                                                                                                        
+    ╭─ ✓ todo  1 of 2 ─────────────────────────────────────────────────────────────────────────────────────────────╮    
+    │ ✓ Add a table for the ids of events                                                                          │    
+    │ · Store the id                                                                                               │    
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    
+                                                                                                                        
+    ⠋ 1 tool call  running todo 1 of 2 · Store the id                                                                   
+                                                                                                                        
+     ✓ Build · scripted                                                                         copy · retry · fork     
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Build · scripted · fake                                                               tab mode  alt+p model      
+    ~/checkout · ━━━━━━ 1/2  Store the id                                                             / cmds  ? help    

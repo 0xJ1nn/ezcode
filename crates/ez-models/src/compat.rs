@@ -4,9 +4,9 @@
 //! 14b2f72c509293ca8dc9f947a4a5a5ef7cfbfc7c, MIT, Copyright (c) Earendil Inc. See
 //! `docs/third-party.md`), with provider profiles from Hermes and OpenCode where they differ.
 
+use ez_protocol::Thinks;
 use serde_json::Value;
 
-use crate::effort::Thinks;
 use crate::provider::Request;
 /// How a Chat Completions server names the longest reply it may write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

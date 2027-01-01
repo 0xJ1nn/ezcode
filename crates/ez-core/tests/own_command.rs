@@ -1,9 +1,9 @@
 //! A command the user runs is part of the conversation, and a deny rule still holds.
 
 use ez_core::history::messages_from_events;
-use ez_core::{CallPlace, EventBus, PermissionRules, Session, SessionSetup, ToolExecutor};
+use ez_core::{CallPlace, EventBus, Session, SessionSetup, ToolExecutor};
 use ez_models::{Message, ToolSpec};
-use ez_protocol::{Event, ModelId, ToolResult};
+use ez_protocol::{Event, ModelId, PermissionRules, ToolResult};
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -36,7 +36,7 @@ async fn run(command: &str) -> (Session, Vec<Event>) {
             deny: vec!["rm *".to_owned()],
             ..PermissionRules::default()
         },
-        effort: ez_models::Effort::Medium,
+        effort: ez_protocol::Effort::Medium,
         system_prompt: String::new(),
         bus,
         log: None,
