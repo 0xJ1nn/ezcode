@@ -6,6 +6,10 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+## 0.2.0
+
+Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.
+
 - Connect MCP servers. Name one under `mcp` in your config, or use the `.mcp.json` a project brings. `ez mcp` lists them with what each is doing. (#376)
 - The server of a project starts only after `ez mcp allow <name>`, which shows how it is reached and what tools it has. When the server or one of its tools changes, `ez` asks again before it is used. (#376)
 - A server that fails, hangs or sends too much stops alone: the turn goes on without it, and one line says why. The limits are under `guests` in your config, and `null` switches one off. (#376)
@@ -18,19 +22,23 @@ version and date, and its text becomes the GitHub release notes.
 - `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. (#393, #417)
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
 - With `"lsp": true` in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. `ez` uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)
-- On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs say how to allow it on Ubuntu and what differs from macOS. It is new and has not been tested on a Linux computer yet. (#421)
+- On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs explain how to allow it on Ubuntu and what differs from macOS. (#421)
 - Name other models for some of the work under `models` in your config: `summary` sums up long conversations, `check` checks risky steps in Auto, and `fallback` lists who goes on with a turn when the chosen model does not answer. A line says which one stepped in and why. (#427)
 - Sign in to MCP servers in the browser with `ez mcp login <name>`. The key is kept in your keychain, renewed when it runs out, and sent only to that server. `ez mcp logout <name>` deletes it and asks the server to end it. (#433)
 - Many MCP tools no longer fill what a model can hold. When their definitions would take more than 5 percent of it, `ez` sends their names, and the model looks a tool up when it needs one. `guests.share` in your config changes the percentage. (#444)
 - Plan mode: `ez` reads, searches and asks, changes nothing, and shows a plan with its steps, their files and the check. Build it in Build or Auto, edit it as text, answer it, or put it away. Go there with `shift+tab`, `/plan` or `--mode plan`. (#449)
 - `third-party.md` in a release lists every library in the program, with its license and notices. (#404)
 - `session.error` in `ez`'s JSON output says the `cause` when it is known: `key`, `plan` or `no_answer`. (#448)
+- The home page shows the monthly sponsorship goal, and the bar moves while the page is open. (#527)
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
 - After an update, the next background server starts even when the one before it has only just ended. (#467)
 - A command that `ez` runs sees `AI_AGENT=ezcode`, so that a program can tell who runs it. (#502)
 - `ez -i "<message>"` opens the app and sends the message, so that a launcher, an editor or a script can start a task in it. (#501)
-- `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. (#504)
-- Cleaner active chat transcript: consecutive tool calls now collapse into a single summary line showing the tool call count until clicked or expanded with `^o` (`/verbose`). Added `transcript` (`compact`, `detailed`, `verbose`) and thinking display modes (`hidden`, `collapsed`, `fading`, `ticker`, `framed`, `full`) in Settings, `config.jsonc`, `/tools`, and `/thinking`.
+- `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. When started directly in an interactive terminal, it prints setup instructions instead of waiting on stdin. (#504, #538)
+- Faster turns: safe read-only tools execute in parallel, `shell` supports background jobs (`background`, `wait_ms`, `persistent`) managed with the `jobs` tool, `edit` tolerates unambiguous trailing-whitespace differences and reports closest lines on mismatch, a repeat-call guard nudges on loops and pauses interactively without imposing a hard step cap, proactive compaction prewarms summaries in the background, and OpenAI Responses requests send a stable `prompt_cache_key`. (#530)
+- Sign in with a ChatGPT account via OAuth 2.0 PKCE (`ez login openai` or `^l` inside `/models`), refresh the live catalog with `^r` in `/models`, and sign in to Google with `ez login google` (API key or OAuth bearer token). OAuth-connected providers appear in `ez doctor`, `/models`, and `ez acp`. (#531, #538, #539)
+- Cleaner active chat transcript: consecutive tool calls now collapse into a single summary line showing the tool call count until clicked or expanded with `^o` (`/verbose`). Added `transcript` (`compact`, `detailed`, `verbose`) and thinking display modes (`hidden`, `compact`, `fading`, `ticker`, `framed`, `full`) in Settings, `config.jsonc`, `/tools`, and `/thinking`. (#533)
+- Refreshed Soft Glass terminal interface with a unified centered reading column, roomy pill tabs (`+ new`), borderless prompt card with inner mode pill and hints, shaded code cards, tinted metadata strip with live and final `tok/s` plus `copy · retry · fork`, and a balanced bottom bar with a hairline context and cost meter. (#542)
 
 ## 0.1.0
 
