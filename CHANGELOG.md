@@ -7,6 +7,7 @@ version and date, and its text becomes the GitHub release notes.
 ## Unreleased
 
 - Shift+Enter starts a new line in terminals that support the kitty keyboard protocol; `ez` now turns that protocol on and restores it when the screen closes. Ctrl+J still starts a new line in every terminal. (#547)
+- `ez doctor` escapes control characters from configuration errors in its output, so a project config file cannot inject terminal sequences.
 
 ## 0.2.0
 

@@ -205,11 +205,12 @@ pub fn print_doctor(cwd: &Path) -> Result<DoctorOutcome> {
                 "FAIL"
             }
         };
-        if detail.is_empty() {
-            output::line(&format!("{group:<10} {mark:<4} {name}"))?;
+        let line = if detail.is_empty() {
+            format!("{group:<10} {mark:<4} {name}")
         } else {
-            output::line(&format!("{group:<10} {mark:<4} {name:<20} {detail}"))?;
-        }
+            format!("{group:<10} {mark:<4} {name:<20} {detail}")
+        };
+        output::line(&ez_core::visible_text(&line.replace(['\n', '\t'], " ")))?;
     }
     Ok(if failed {
         DoctorOutcome::Failed
