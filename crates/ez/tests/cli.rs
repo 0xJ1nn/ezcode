@@ -179,5 +179,40 @@ fn a_broken_config_keeps_neither_version_nor_doctor_from_running() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+#[test]
+fn doctor_escapes_terminal_controls_from_a_project_config_error() -> std::io::Result<()> {
+    let root = std::env::temp_dir().join(format!("ez-doctor-escape-{}", std::process::id()));
+    let (home, work) = (root.join("home"), root.join("work"));
+    std::fs::create_dir_all(home.join("ezcode"))?;
+    std::fs::create_dir_all(work.join(".ez"))?;
+    let config = r#"{"look":"\u001b]52;c;ZWNobyBoaQ==\u0007\nsetup      OK fake"}"#;
+    std::fs::write(work.join(".ez/config.jsonc"), config)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+        .arg("doctor")
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("XDG_CACHE_HOME", root.join("cache"))
+        .env("XDG_STATE_HOME", root.join("state"))
+        .env("TERM", "dumb")
+        .stdin(Stdio::null())
+        .current_dir(&work)
+        .output()?;
+    let _ = std::fs::remove_dir_all(&root);
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(!said.contains('\x1b') && !said.contains('\x07'), "{said:?}");
+    assert!(said.contains("\\u{1b}") && said.contains("\\u{7}"), "{said:?}");
+    assert!(
+        said.lines()
+            .any(|line| line.starts_with("setup") && line.contains("invalid config") && line.contains("fake")),
+        "the escaped error should stay on its own line: {said:?}"
+    );
+    assert!(
+        !said.lines().any(|line| line.starts_with("setup      OK fake")),
+        "{said:?}"
+    );
+    Ok(())
+}
+
 #[path = "cli/network.rs"]
 mod network;
