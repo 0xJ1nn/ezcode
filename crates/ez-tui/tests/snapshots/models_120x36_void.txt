@@ -30,7 +30,7 @@
         │ ez › ▌│    qwen4                                                         1K            free  │       │        
         │       │                                                                                      │       │        
         ╰─ Build│                                                                                      │───────╯        
-                │  ⏎ use   tab next part   ↑↓ move                                                     │                
+                │  ⏎ use   ^r refresh   tab next part   ↑↓ move                                        │                
                 ╰──────────────────────────────────────────────────────────────────────────────────────╯                
                                                                                                                         
                                                                                                     / commands   ? help 

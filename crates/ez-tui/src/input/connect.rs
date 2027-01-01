@@ -19,6 +19,10 @@ pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
         (true, KeyCode::Char('a' | 'e' | 'v'))
         | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
         (true, KeyCode::Char('c')) => cancel_connect(state),
+        (true, KeyCode::Char('l')) if state.connect.as_ref().is_some_and(|f| f.provider_name() == "openai") => {
+            state.start_oauth("openai");
+            return;
+        }
         (true, KeyCode::Char('o')) => open_docs(state),
         (_, KeyCode::Esc) => go_back_field(state),
         (_, KeyCode::Enter) => submit_field(state),

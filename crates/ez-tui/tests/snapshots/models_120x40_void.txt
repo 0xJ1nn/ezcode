@@ -32,7 +32,7 @@
                 │  change a key                                                                        │                
                 │  ✓ Anthropic               in use                                                    │                
                 │                                                                                      │                
-                │  ⏎ use   tab next part   ↑↓ move                                                     │                
+                │  ⏎ use   ^r refresh   tab next part   ↑↓ move                                        │                
 ╭───────────────╰──────────────────────────────────────────────────────────────────────────────────────╯───────────────╮
 │ ez › ▌y then enter to allow, or type to reply                                                                        │
 │                                                                                                                      │

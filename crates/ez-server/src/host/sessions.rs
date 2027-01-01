@@ -93,10 +93,12 @@ impl Host {
                 self.report(window, result, "session deleted", "cannot delete session");
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
+            UiAction::RefreshModels => self.force_refresh_catalog(window),
             // Done in the window's own process, which has the terminal and the keychain at hand.
             UiAction::Copy(_)
             | UiAction::PasteImage
             | UiAction::SaveKey { .. }
+            | UiAction::OAuthLogin { .. }
             | UiAction::CheckKey { .. }
             | UiAction::OpenPage(_) => {}
         }

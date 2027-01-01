@@ -30,7 +30,7 @@
                 │    qwen4                                                         1K            free  │                
                 │                                                                                      │                
                 │                                                                                      │                
-                │  ⏎ use   tab next part   ↑↓ move                                                     │                
+                │  ⏎ use   ^r refresh   tab next part   ↑↓ move                                        │                
                 ╰──────────────────────────────────────────────────────────────────────────────────────╯                
                                                                                                                         
   ↑↓  move   ←→  change   ⏎  next                                                                                ? help 

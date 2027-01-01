@@ -79,6 +79,20 @@ pub(super) fn about_key(line: usize, width: u16, state: &AppState, pal: Palette)
         };
         return vec![(format!("  {words}"), pal.dim())];
     }
+    if name == "openai" && !form.needs_address {
+        return vec![
+            ("  ChatGPT plan? Sign in with ".to_owned(), pal.dim()),
+            ("^l".to_owned(), pal.acc_bold()),
+            ("  ·  API key: ".to_owned(), pal.dim()),
+            (
+                "platform.openai.com".to_owned(),
+                pal.cyan().add_modifier(Modifier::UNDERLINED),
+            ),
+            (" (".to_owned(), pal.dim()),
+            ("^o".to_owned(), pal.ink_bold()),
+            (")".to_owned(), pal.dim()),
+        ];
+    }
     let docs = state.docs_of(&name).filter(|_| !form.needs_address);
     let Some(place) = docs.as_deref().and_then(host) else {
         return Segs::new();
