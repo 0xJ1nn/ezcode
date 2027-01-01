@@ -30,11 +30,11 @@
                   │                                                                                  │                  
                   │  view                                                                            │                  
                   │              home                  go back to Home                        alt+h  │                  
-        ╭─────────│  /context    context               what fills the context                 alt+x  │─────────╮        
-        │ ez › ▌as│  /verbose    expand tools          toggle expanded tools and thinking        ^o  │         │        
-        │         │  /thinking   thinking view         cycle thinking visibility              alt+y  │         │        
-        ╰─ Build ·│                                                                                  │─────────╯        
+                  │  /context    context               what fills the context                 alt+x  │                  
+      › ▌Ask anyth│  /verbose    expand tools          toggle expanded tools and thinking        ^o  │                  
+                  │  /thinking   thinking view         cycle thinking visibility              alt+y  │                  
+       Build · no │                                                                                  │ alt+p model      
                   │  ⏎ run   ↑↓ move                                                                 │                  
                   ╰──────────────────────────────────────────────────────────────────────────────────╯                  
                                                                                                                         
-                                                                                                    / commands   ? help 
+                                                                                                      / cmds  ? help    

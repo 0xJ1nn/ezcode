@@ -26,11 +26,11 @@
                                                                                                                         
                                                ~/checkout · no model yet                                                
                                                                                                                         
-        ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮        
-        │ ez › ▌ask for anything                                                                               │        
-        │                                                                                                      │        
-        ╰─ Build · no model yet ───────────────────────────────────────────────────────────────────────────────╯        
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Build · no model yet                                                                  tab mode  alt+p model      
                                                                                                                         
                                                                                                                         
                                                                                                                         
-                                                                                                    / commands   ? help 
+                                                                                                      / cmds  ? help    

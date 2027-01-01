@@ -1,7 +1,6 @@
   ›ez   checkout                                            
-    · new session ×    +                                    
-  ━━━━━━━━━━━━━━━━━━━                                       
-                                                            
+    · new session ×     + new                               
+  ────────────────────────────────────────────────────────  
   Fixes                                                     
                                                             
   Two bugs, both in cart.py:                                
@@ -23,10 +22,9 @@
                                                             
   ────────────────────────────────────────────────────────  
                                                             
-  ╭─  python  ──────────────────────────────────── copy ─╮  
-  │   1  def total(items):                               │  
-  │   2      return 1  # one                             │  
-  ╰──────────────────────────────────────────────────────╯  
+    python                                          copy    
+      1  def total(items):                                  
+      2      return 1  # one                                
                                                             
                                                             
                                                             
@@ -53,8 +51,10 @@
                                                             
                                                             
                                                             
-╭──────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                   │
-│                                                          │
-╰─ Build · scripted · fake ────────────────────────────────╯
-                                        / commands   ? help 
+                                                            
+                                                            
+                                                            
+    › ▌Ask anything, /commands, @files…                     
+                                                            
+     Build · scripted · fake       tab mode  alt+p model    
+  ~/checkout                                / cmds  ? help  

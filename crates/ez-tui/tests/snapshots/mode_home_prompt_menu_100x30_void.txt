@@ -16,15 +16,15 @@
                   .................      :+#**:+      ==-*%%*-                                      
                                            -=*#%%**+*#%%#*=:                                        
                                               .:=-===--:.                                           
-     ╭─ what it may do ─────────────────────────────────────────────╮                               
-     │ ○ Plan           reads and asks, changes nothing             │                               
-     │ ○ Ask            asks before every change and command        │                               
-     │ ○ Build          edits freely, asks to leave the sandbox     │                               
-  ╭──│ ○ Auto           no questions, sandboxed and checked         │────────────────────────────╮  
-  │ e│ ● Bypass         no questions, no sandbox, no checks         │                            │  
-  │  ╰──────────────────────────────────────────────────────────────╯                            │  
-  ╰─ Bypass · scripted · fake ───────────────────────────────────────────────────────────────────╯  
+    ╭─ what it may do ─────────────────────────────────────────────╮                                
+    │ ○ Plan           reads and asks, changes nothing             │                                
+    │ ○ Ask            asks before every change and command        │                                
+    │ ○ Build          edits freely, asks to leave the sandbox     │                                
+    │ ○ Auto           no questions, sandboxed and checked         │                                
+    │ ● Bypass         no questions, no sandbox, no checks         │                                
+    ╰──────────────────────────────────────────────────────────────╯                                
+     Bypass · scripted · fake                                              tab mode  alt+p model    
                                                                                                     
                                                                                                     
                                                                                                     
-                                                                                / commands   ? help 
+                                                                                    / cmds  ? help  

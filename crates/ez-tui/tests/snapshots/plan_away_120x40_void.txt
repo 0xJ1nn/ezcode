@@ -1,15 +1,13 @@
   ›ez   ~/checkout                                                                                                      
-    · add billing webhooks ×    +                                                                                       
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                          
+      · add billing webhooks ×     + new                                                                                
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
                                                                                                                         
-    › add billing webhooks                                                                                              
-                                                                                                                        
-                                                                                                                        
-   ·  plan put away, nothing was changed   show                                                                         
-                                                                                                                        
-  ✓                                                                                                                     
+      › add billing webhooks                                                                                            
                                                                                                                         
                                                                                                                         
+     ·  plan put away, nothing was changed   show                                                                       
+                                                                                                                        
+     ✓ Plan · scripted                                                                          copy · retry · fork     
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -33,8 +31,10 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                                                               │
-│                                                                                                                      │
-╰─ Plan · scripted · fake ─────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Plan · scripted · fake                                                                tab mode  alt+p model      
+    ~/checkout                                                                                        / cmds  ? help    

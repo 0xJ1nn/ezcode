@@ -41,12 +41,12 @@ pub enum BarStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TokensStyle {
-    /// Plain and small.
+    /// Clean single metadata strip with model, speed, cache and cost.
+    #[default]
     Line,
     /// Each number in its own colour.
     Chips,
     /// See what was cached, new and written.
-    #[default]
     Bar,
     /// The speed as a moving line.
     Trace,

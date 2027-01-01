@@ -1,10 +1,8 @@
   ›ez   ~/demo                                                                                                          
-    · new session ×    +                                                                                                
-  ━━━━━━━━━━━━━━━━━━━                                                                                                   
+      · new session ×     + new                                                                                         
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
                                                                                                                         
-    › Make webhook retries safe.                                                                               14:02    
-                                                                                                                        
-                                                                                                                        
+      › Make webhook retries safe.                                                                           14:02      
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -25,16 +23,18 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-╭─────────────────────────────────────────────────────────────────────────────────────────────────────────── 10 lines ─╮
-│ ez › Add billing webhooks for Stripe.                                                                                │
-│                                                                                                                      │
-│      Rules:                                                                                                          │
-│      - verify the signature before you parse the body                                                                │
-│      - store the event id before any work                                                                            │
-│      - mark the invoice paid only once                                                                               │
-│                                                                                                                      │
-│      Tests I want:                                                                                                   │
-│      - a replayed event charges once                                                                                 │
-│      - a bad signature gets a 400▌                                                                                   │
-╰─ Build · fake · fake ────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+                                                                                                                        
+                                                                                                                        
+                                                                                                          10 lines      
+      › Add billing webhooks for Stripe.                                                                                
+                                                                                                                        
+        Rules:                                                                                                          
+        - verify the signature before you parse the body                                                                
+        - store the event id before any work                                                                            
+        - mark the invoice paid only once                                                                               
+                                                                                                                        
+        Tests I want:                                                                                                   
+        - a replayed event charges once                                                                                 
+        - a bad signature gets a 400▌                                                                                   
+       Build · fake · fake                                                                   tab mode  alt+p model      
+    ~/demo                                                                                            / cmds  ? help    

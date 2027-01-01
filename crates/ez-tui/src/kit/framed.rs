@@ -49,6 +49,41 @@ pub struct FrameSpec<'a> {
     pub sweep: Option<Color>,
 }
 
+/// Draws a borderless shaded card (tinted header band + shaded rows, no side walls) clipped to `ctx.clip`.
+pub fn draw_card(ctx: &mut FrameCtx, x: u16, y: i32, width: u16, spec: &FrameSpec) {
+    if width < 4 {
+        return;
+    }
+    let pal = ctx.pal;
+    let flat = pal.look == ez_protocol::Look::Term16;
+    let height = spec.rows.len() + 1;
+    for row_idx in 0..height {
+        let row_y = y + row_idx as i32;
+        if row_y < i32::from(ctx.clip.top()) || row_y >= i32::from(ctx.clip.bottom()) {
+            continue;
+        }
+        let cy = row_y as u16;
+        let rect = Rect::new(x, cy, width, 1);
+        if row_idx == 0 {
+            if !flat {
+                Wash::from(pal.s2).paint(ctx.buf, rect);
+            }
+            let right_len: usize = spec.right.iter().map(|(t, _)| cells(t)).sum();
+            let avail = usize::from(width).saturating_sub(4 + right_len);
+            put_segs(ctx.buf, x + 2, cy, avail as u16, spec.title);
+            if !spec.right.is_empty() {
+                put_right(ctx.buf, x + width - 2, cy, spec.right);
+            }
+        } else {
+            let row = &spec.rows[row_idx - 1];
+            if !flat && let Some(surface) = row.bg.or(spec.fill) {
+                surface.paint(ctx.buf, rect);
+            }
+            put_segs(ctx.buf, x + 2, cy, width.saturating_sub(4), &row.segs);
+        }
+    }
+}
+
 /// Draws a framed pane at `(x, y)`, clipping rows outside `ctx.clip`.
 pub fn draw_frame(ctx: &mut FrameCtx, x: u16, y: i32, width: u16, spec: &FrameSpec) {
     if width < 2 {

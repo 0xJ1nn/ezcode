@@ -1,19 +1,19 @@
   ›ez   ~/checkout                                                                                                      
-    · add billing webhooks ×    +                                                                                       
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                          
+      · add billing webhooks ×     + new                                                                                
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
                                                                                                                         
-    › add billing webhooks                                                                                              
+      › add billing webhooks                                                                                            
                                                                                                                         
                                                                                                                         
-  ╭─ steer  read before the next step ───────────────────────────────────────────────────────────────────────────────╮  
-  │ add a replay test                                                                                                │  
-  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  
+    ╭─ steer  read before the next step ───────────────────────────────────────────────────────────────────────────╮    
+    │ add a replay test                                                                                            │    
+    ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    
               ╭─ rewind ───────────────────────────────────────────────────────────────────── esc close ─╮              
-  ╭─ steer  re│                                                                                          │───────────╮  
-  │ run it    │  3   run it                                                                you are here  │           │  
-  ╰───────────│  2   add a replay test                                                                   │───────────╯  
+    ╭─ steer  │                                                                                          │─────────╮    
+    │ run it  │  3   run it                                                                you are here  │         │    
+    ╰─────────│  2   add a replay test                                                                   │─────────╯    
               │› 1   add billing webhooks                                                                │              
-  ⠋ ready     │        billing/webhooks.ts  +18 −4 undone                                                │ esc to stop  
+     ⠋ ready  │        billing/webhooks.ts  +18 −4 undone                                                │c to stop     
               │        billing/invoices.ts  stays, changed outside ez                                    │              
               │        tests/replay.test.ts  removed                                                     │              
               │        2 turns are hidden and kept in history                                            │              
@@ -33,8 +33,8 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                                                               │
-│                                                                                                                      │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Build · scripted · fake                                                               tab mode  alt+p model      
+    ~/checkout                                                                                        / cmds  ? help    

@@ -102,7 +102,7 @@ fn a_window_too_low_for_a_scene_still_shows_the_prompt() {
     let rows = scene_rows(&buf);
     assert!(rows.iter().all(|row| row.trim().is_empty()), "{rows:#?}");
     let text: String = buf.content.iter().map(|cell| cell.symbol()).collect();
-    assert!(text.contains("ez ›"), "{text}");
+    assert!(text.contains("› ▌"), "{text}");
 }
 
 #[test]

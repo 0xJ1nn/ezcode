@@ -40,6 +40,11 @@ fn lines(block: &Block) -> Vec<String> {
             let rows = frame.rows.iter().map(|row| text(&row.segs));
             std::iter::once(title).chain(rows).chain([String::new()]).collect()
         }
+        Block::Card(card) => {
+            let title = format!("{} {}", text(&card.title), text(&card.right));
+            let rows = card.rows.iter().map(|row| text(&row.segs));
+            std::iter::once(title).chain(rows).collect()
+        }
     }
 }
 

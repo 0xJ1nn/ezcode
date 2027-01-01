@@ -123,7 +123,7 @@ fn a_message_stands_on_one_surface_with_a_row_above_and_below() {
     let y = find_row(&buf, "hello world").unwrap_or_default();
     let x = find_x(&buf, y, "›").unwrap_or_default();
     let ground = |x, y| style(&buf, x, y).bg;
-    assert_eq!(ground(2, y), Some(pal.glow(Hue::Acc, 0.34)));
+    assert_eq!(ground(2, y), Some(pal.glow(Hue::Acc, 0.22)));
     for x in [x, x + 5, x + 40] {
         assert!(ground(x, y) != Some(pal.bg));
         assert_eq!((ground(x, y - 1), ground(x, y + 1)), (ground(x, y), ground(x, y)));
