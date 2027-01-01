@@ -272,5 +272,52 @@ fn doctor_detects_derived_and_alternate_keys_without_duplicate_or_empty_provider
     Ok(())
 }
 
+#[test]
+fn cwd_flag_applies_to_mcp_hooks_and_skills() -> std::io::Result<()> {
+    let root = std::env::temp_dir().join(format!("ez-cwd-subcommands-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, elsewhere, project) = (root.join("home"), root.join("elsewhere"), root.join("project"));
+    std::fs::create_dir_all(home.join("ezcode"))?;
+    std::fs::create_dir_all(&elsewhere)?;
+    std::fs::create_dir_all(project.join(".ez/skills/local-demo"))?;
+    std::fs::write(
+        project.join(".mcp.json"),
+        r#"{"mcpServers":{"demo-srv":{"command":"echo"}}}"#,
+    )?;
+    std::fs::write(
+        project.join(".ez/config.jsonc"),
+        r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo hi"}]}]}}"#,
+    )?;
+    std::fs::write(
+        project.join(".ez/skills/local-demo/SKILL.md"),
+        "---\nname: local-demo\ndescription: demo skill\n---\nBody\n",
+    )?;
+    let run = |sub: &str| -> std::io::Result<String> {
+        let out = Command::new(env!("CARGO_BIN_EXE_ez"))
+            .args(["-C", project.to_str().unwrap_or_default(), sub])
+            .current_dir(&elsewhere)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", &home)
+            .env("XDG_CACHE_HOME", root.join("cache"))
+            .env("XDG_STATE_HOME", root.join("state"))
+            .stdin(Stdio::null())
+            .output()?;
+        assert!(
+            out.status.success(),
+            "{sub} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let mcp_out = run("mcp")?;
+    let hooks_out = run("hooks")?;
+    let skills_out = run("skills")?;
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(mcp_out.contains("demo-srv"), "mcp ignored -C: {mcp_out}");
+    assert!(hooks_out.contains("echo hi"), "hooks ignored -C: {hooks_out}");
+    assert!(skills_out.contains("local-demo"), "skills ignored -C: {skills_out}");
+    Ok(())
+}
+
 #[path = "cli/network.rs"]
 mod network;

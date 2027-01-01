@@ -108,7 +108,11 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             | CliAction::Json(_)
             | CliAction::Doctor
             | CliAction::Import { .. }
+            | CliAction::Mcp(_)
+            | CliAction::Hooks(_)
+            | CliAction::Skills(_)
             | CliAction::Setup
+            | CliAction::SetupForEditor
     );
     if uses_folder {
         program::enter_cwd(args.cwd.as_deref())?;
