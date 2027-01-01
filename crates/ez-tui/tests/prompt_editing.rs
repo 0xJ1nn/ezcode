@@ -44,6 +44,18 @@ fn typing_and_deleting_happen_at_the_cursor() {
 }
 
 #[test]
+fn shift_enter_and_ctrl_j_add_a_line_without_sending() {
+    let mut state = state();
+    type_text(&mut state, "first");
+    handle_key(&mut state, KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT));
+    type_text(&mut state, "second");
+    ctrl(&mut state, 'j');
+    type_text(&mut state, "third");
+    assert_eq!(state.view.input, "first\nsecond\nthird");
+    assert!(state.pending_actions.is_empty());
+}
+
+#[test]
 fn shell_keys_move_and_clear() {
     let mut state = state();
     type_text(&mut state, "fix the bug");
