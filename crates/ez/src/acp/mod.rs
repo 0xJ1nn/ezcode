@@ -12,7 +12,7 @@ mod session;
 mod words;
 
 use std::collections::HashMap;
-use std::io::BufRead;
+use std::io::{BufRead, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -36,6 +36,15 @@ const VERSION: u64 = 1;
 
 /// Serves an editor on standard input and output until it is gone.
 pub(crate) fn run() -> anyhow::Result<()> {
+    if std::io::stdin().is_terminal() {
+        output::error_line(
+            "ez acp speaks JSON-RPC over stdin/stdout for editors such as Zed or JetBrains — it is not an interactive terminal command.",
+        );
+        output::error_line(
+            "Add `\"command\": \"ez\", \"args\": [\"acp\"]` to your editor's agent settings, or run `ez acp --help` for details.",
+        );
+        return Ok(());
+    }
     let mut program = Acp {
         editor: Arc::new(Editor::new(std::io::stdout())),
         greeted: false,

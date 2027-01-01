@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use ez_core::secrets::KeychainStore;
 use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::{Config, Environment, UiUpdate};
+use ez_protocol::{AuthMode, Config, Environment, UiUpdate};
 
 use crate::host::{Host, Updates, WindowId};
 use crate::model_servers::{configured_models, models_here, wanting_keys};
@@ -54,6 +54,12 @@ fn usable(cfg: &Config, env: &Environment, catalog: &Catalog) -> Vec<String> {
     };
     let known: BTreeSet<&String> = catalog.list.providers.keys().chain(cfg.providers.keys()).collect();
     let mut names = saved_keys();
+    names.extend(
+        cfg.providers
+            .iter()
+            .filter(|(_, settings)| settings.auth == Some(AuthMode::Oauth))
+            .map(|(name, _)| name.clone()),
+    );
     names.extend(known.into_iter().filter(has_key).cloned());
     names.extend(catalog.local_models().map(|entry| entry.provider.clone()));
     names.extend(Some(cfg.provider.clone()).filter(|name| !name.is_empty()));

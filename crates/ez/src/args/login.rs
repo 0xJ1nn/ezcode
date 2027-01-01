@@ -33,7 +33,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
 
 /// Concise help text for `ez login` and `ez logout`.
 pub(crate) const HELP_AUTH: &str = "\
-Sign in to a model provider with a subscription plan, or sign out again.
+Sign in to a model provider, or sign out again.
 
 Usage:
   ez login <provider> [--print-url]
@@ -41,7 +41,7 @@ Usage:
 
 Providers:
   openai    Sign in with a ChatGPT Plus or Pro plan in your browser (OAuth PKCE)
-  google    Save a Google OAuth bearer token (for example from gcloud) in your keychain
+  google    Open Google AI Studio for a Gemini key or save a Google OAuth token (or custom OAuth client)
 ";
 
 /// Parses standalone subcommands (`acp`, `browser`, `login`, `logout`) before general flag parsing.
