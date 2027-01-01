@@ -128,14 +128,10 @@ pub fn draw(
         state.view.is_busy() && !state.view.needs_you() && !home && !lay.wrapped.lines.concat().trim().is_empty();
     let foot = Rect::new(x, y + h - 1, width, 1);
     let rest = (below > 0).then(|| format!("↓ {below} more"));
-    let kept = if sends {
-        send::width(state, pal)
-    } else if let Some(text) = &rest {
-        cells(text) + 3
-    } else {
-        0
-    };
-    draw_foot(buf, foot, state, pal, rest.as_deref(), kept, !sends);
+    let send_w = if sends { send::width(state, pal) } else { 0 };
+    let rest_w = rest.as_ref().map_or(0, |text| cells(text) + 3);
+    let kept = send_w + rest_w;
+    draw_foot(buf, foot, state, pal, rest.as_deref(), kept, send_w, !sends);
     let accent = pal.acc_bold();
     if width > 4 && h > 2 {
         put_str(buf, x + 2, y + 1, 2, "›", accent);
@@ -189,6 +185,7 @@ fn placeholder(state: &AppState, home: bool) -> &'static str {
 }
 
 /// Draws the inner bottom row of the soft glass prompt slab: mode pill, model, effort, provider and hints.
+#[allow(clippy::too_many_arguments)]
 fn draw_foot(
     buf: &mut Buffer,
     foot: Rect,
@@ -196,13 +193,17 @@ fn draw_foot(
     pal: Palette,
     rest: Option<&str>,
     kept: usize,
+    send_w: usize,
     show_hints: bool,
 ) {
     let (x, y, width) = (foot.x, foot.y, foot.width);
     let rest_segs = rest.map(|text| [(" ", pal.text()), (text, pal.dim()), (" ", pal.text())]);
+    let right_end = x + width.saturating_sub(2).saturating_sub(send_w as u16);
     if !bar::STYLES.look(&state.styles).in_prompt() {
-        if let Some(segs) = rest_segs {
-            put_segs(buf, x + 2, y, width.saturating_sub(4), &segs);
+        if let Some(segs) = rest_segs
+            && right_end > x + 4
+        {
+            put_segs(buf, x + 2, y, right_end.saturating_sub(x + 2), &segs);
         }
         return;
     }
@@ -212,7 +213,7 @@ fn draw_foot(
         dials.iter().map(|dial| cells(&dial.label) + 4).sum::<usize>()
     });
     let mut cx = x + 2;
-    let limit = x + width.saturating_sub(2);
+    let limit = right_end;
     let mut prev_pill = false;
     for (index, dial) in dials.iter().enumerate() {
         if index > 0 {
@@ -252,14 +253,17 @@ fn draw_foot(
         }
     }
     if let Some(segs) = rest_segs {
-        put_right(buf, limit, y, &segs);
-    } else if show_hints && cx + 22 <= limit {
+        let need: usize = segs.iter().map(|(t, _)| cells(t)).sum();
+        if send_w == 0 || cx.saturating_add(need as u16) <= limit {
+            put_right(buf, limit, y, &segs);
+        }
+    } else if show_hints && cx + 28 <= limit {
         put_right(
             buf,
             limit,
             y,
             &[
-                ("tab", pal.dim()),
+                ("shift+tab", pal.dim()),
                 (" mode  ", pal.line()),
                 ("alt+p", pal.dim()),
                 (" model", pal.line()),

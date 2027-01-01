@@ -34,7 +34,7 @@
  │                                                           123 + b                                                  │ 
  │   121   c                                                 124   c                                                  │ 
  │                                                                                                                    │ 
- │  a approve file   b send back   tab next file   s one column                                      0 of 3 approved  │ 
+ │  a approve file   b send back   tab next file   j/k change   s one column                         0 of 3 approved  │ 
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
-       Build · scripted · fake                                                               tab mode  alt+p model      
+       Build · scripted · fake                                                         shift+tab mode  alt+p model      
     ~/checkout                                                                                        / cmds  ? help    

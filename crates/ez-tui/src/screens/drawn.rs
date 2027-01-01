@@ -14,7 +14,7 @@ pub(super) struct Frame {
     pub look: Look,
     pub timestamps: bool,
     pub transcript: TranscriptMode,
-    pub expand_all: bool,
+    pub verbose: bool,
     pub styles: StyleChoices,
 }
 

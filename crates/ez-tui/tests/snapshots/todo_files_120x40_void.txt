@@ -36,5 +36,5 @@
                                                                                                                         
       › ▌Type to add to the queue                                                                                       
                                                                                                                         
-       Build · scripted · fake                                                               tab mode  alt+p model      
+       Build · scripted · fake                                                         shift+tab mode  alt+p model      
     ~/checkout · 3 files +62 −5 · ━━━━━━ 1/3  mark invoices paid                                      / cmds  ? help    

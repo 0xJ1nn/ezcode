@@ -36,5 +36,5 @@
                                                                                                                         
       › /▌                                                                                                              
                                                                                                                         
-       Build · fake · fake                                                                   tab mode  alt+p model      
+       Build · fake · fake                                                             shift+tab mode  alt+p model      
     ~/demo                                                                                            / cmds  ? help    

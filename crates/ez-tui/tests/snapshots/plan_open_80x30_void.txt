@@ -26,5 +26,5 @@
                                                                                 
     › ▌Ask anything, /commands, @files…                                         
                                                                                 
-     Plan · scripted · fake                            tab mode  alt+p model    
+     Plan · scripted · fake                      shift+tab mode  alt+p model    
   ~/checkout                                                    / cmds  ? help  

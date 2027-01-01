@@ -173,14 +173,21 @@ pub static STYLES: Styles<ToolsStyle, dyn ToolLook> = Styles {
 
 /// Builds a tool view and draws it with the chosen style.
 pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &DrawCtx) -> Vec<Block> {
-    let Some(view) = view(item, state.view.pending_approval.is_some(), state.is_verbose(), ctx) else {
+    let Some(view) = view(
+        item,
+        state.view.pending_approval.is_some(),
+        state.is_verbose(),
+        state.timestamps,
+        ctx,
+    ) else {
         return Vec::new();
     };
     STYLES.look(&state.styles).draw(&view, width, ctx)
 }
 
-fn view(item: &TranscriptItem, asking: bool, verbose: bool, ctx: &DrawCtx) -> Option<ToolView> {
+fn view(item: &TranscriptItem, asking: bool, verbose: bool, timestamps: bool, ctx: &DrawCtx) -> Option<ToolView> {
     let TranscriptItem::Tool {
+        at,
         name,
         arg,
         output,
@@ -198,7 +205,7 @@ fn view(item: &TranscriptItem, asking: bool, verbose: bool, ctx: &DrawCtx) -> Op
         .map(|end| end.saturating_sub(*started_ms))
         .or_else(|| (run && !asking).then(|| ctx.tick_ms.saturating_sub(*started_ms)));
     let d = duration.filter(|ms| *ms > 0).map(fmt_duration);
-    let t = Some(clock(*started_ms));
+    let t = (timestamps && !at.is_empty()).then(|| at.clone());
     let open = *open || verbose;
     if matches!(name.as_str(), "edit" | "write") {
         return Some(edit::edit_view(
@@ -324,9 +331,4 @@ fn tool_hue(name: &str) -> Hue {
         "mcp" => Hue::Rose,
         _ => Hue::Acc,
     }
-}
-
-fn clock(ms: u64) -> String {
-    let total = ms / 1000;
-    format!("00:{:02}:{:02}", total / 60, total % 60)
 }

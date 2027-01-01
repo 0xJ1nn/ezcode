@@ -7,11 +7,12 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use crate::kit::{Block, clip, put_segs, seg_len};
+use crate::prompt::wrap::graphemes;
 use crate::store::Find;
 use crate::theme::Palette;
 
 /// The rows, counted from the top of the transcript, that hold the text; one entry per match.
-pub(super) fn matching_rows(sections: &[(Rc<Vec<Block>>, usize)], query: &str) -> Vec<usize> {
+pub(super) fn matching_rows(sections: &[(Rc<Vec<Block>>, usize)], width: usize, query: &str) -> Vec<usize> {
     let query = query.to_lowercase();
     let mut found = Vec::new();
     if query.is_empty() {
@@ -20,7 +21,7 @@ pub(super) fn matching_rows(sections: &[(Rc<Vec<Block>>, usize)], query: &str) -
     let mut row = 0;
     for (blocks, _) in sections {
         for block in blocks.iter() {
-            for line in lines(block) {
+            for line in lines(block, width) {
                 let count = line.to_lowercase().matches(&query).count();
                 found.extend(std::iter::repeat_n(row, count));
                 row += 1;
@@ -30,22 +31,53 @@ pub(super) fn matching_rows(sections: &[(Rc<Vec<Block>>, usize)], query: &str) -
     found
 }
 
-fn lines(block: &Block) -> Vec<String> {
-    let text = |segs: &[(String, Style)]| segs.iter().map(|(text, _)| text.as_str()).collect::<String>();
+fn lines(block: &Block, width: usize) -> Vec<String> {
+    let text = |segs: &[(String, Style)], max_cells: usize| {
+        let joined: String = segs.iter().map(|(text, _)| text.as_str()).collect();
+        truncate_cells(&joined, max_cells)
+    };
+    let width_u16 = u16::try_from(width).unwrap_or(u16::MAX);
     match block {
-        Block::Line(line) => vec![text(&line.segs)],
-        Block::Rule(rule) => vec![format!("{} {}", text(&rule.left), text(&rule.right))],
+        Block::Line(line) => {
+            let pad = usize::from(line.pad.min(width_u16 / 2));
+            vec![text(&line.segs, width.saturating_sub(pad * 2))]
+        }
+        Block::Rule(rule) => vec![truncate_cells(
+            &format!("{} {}", text(&rule.left, width), text(&rule.right, width)),
+            width,
+        )],
         Block::Frame(frame) => {
-            let title = format!("{} {}", text(&frame.title), text(&frame.right));
-            let rows = frame.rows.iter().map(|row| text(&row.segs));
+            let inner = width.saturating_sub(4);
+            let title = truncate_cells(
+                &format!("{} {}", text(&frame.title, inner), text(&frame.right, inner)),
+                inner,
+            );
+            let rows = frame.rows.iter().map(|row| text(&row.segs, inner));
             std::iter::once(title).chain(rows).chain([String::new()]).collect()
         }
         Block::Card(card) => {
-            let title = format!("{} {}", text(&card.title), text(&card.right));
-            let rows = card.rows.iter().map(|row| text(&row.segs));
+            let inner = width.saturating_sub(4);
+            let title = truncate_cells(
+                &format!("{} {}", text(&card.title, inner), text(&card.right, inner)),
+                inner,
+            );
+            let rows = card.rows.iter().map(|row| text(&row.segs, inner));
             std::iter::once(title).chain(rows).collect()
         }
     }
+}
+
+fn truncate_cells(text: &str, max_cells: usize) -> String {
+    let mut out = String::new();
+    let mut used = 0usize;
+    for (glyph, w) in graphemes(text) {
+        if used + w > max_cells {
+            break;
+        }
+        out.push_str(glyph);
+        used += w;
+    }
+    out
 }
 
 /// Lights every match in sight, the current one brighter. `rows` is what [`matching_rows`] found and

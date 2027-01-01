@@ -59,6 +59,7 @@ fn framed_tool_uses_cyan_edge_and_faint_fill() {
     let mut state = state_with(
         vec![TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
+            at: "14:02:00".to_owned(),
             name: "search".to_owned(),
             arg: "billing/webhooks.ts".to_owned(),
             output: Some("ok".to_owned()),
@@ -85,6 +86,7 @@ fn diff_add_row_keeps_its_tint_after_the_tree_indent() {
     let mut state = state_with(
         vec![TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
+            at: "14:02:00".to_owned(),
             name: "edit".to_owned(),
             arg: "billing/webhooks.ts".to_owned(),
             output: Some("- old line\n+ new line\n same line".to_owned()),
@@ -151,6 +153,7 @@ fn session_frames_never_draw_a_left_bar() {
                     },
                     TranscriptItem::Tool {
                         call_id: "c-1".to_owned(),
+                        at: "14:02:00".to_owned(),
                         name: "run".to_owned(),
                         arg: "npm test".to_owned(),
                         output: Some("ok".to_owned()),

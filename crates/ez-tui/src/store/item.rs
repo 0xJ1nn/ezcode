@@ -1,7 +1,7 @@
 //! What the transcript holds: messages, thinking, steps, notices and errors.
 
 use ez_client::reading::TodoItem;
-use ez_protocol::{PermissionMode, Plan, PlanState, TokenUsage};
+use ez_protocol::{ModelId, PermissionMode, Plan, PlanState, TokenUsage};
 
 /// One rendered transcript item in the active session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +41,8 @@ pub enum TranscriptItem {
     Tool {
         /// Call identifier.
         call_id: String,
+        /// Timestamp string (`HH:MM:SS`).
+        at: String,
         /// Tool name (`read`, `edit`, `write`, `shell`, `search`, `git`, `web`).
         name: String,
         /// Short argument preview.
@@ -105,6 +107,10 @@ pub enum TranscriptItem {
     TurnEnd {
         /// Timestamp string.
         at: String,
+        /// Permission mode active when the turn finished.
+        mode: PermissionMode,
+        /// Model active when the turn finished.
+        model: ModelId,
         /// Turn duration in milliseconds.
         duration_ms: u64,
         /// Token usage for the turn.

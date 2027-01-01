@@ -213,6 +213,7 @@ fn session_with_transcript_item_never_draws_a_loader_frame() {
                 },
                 TranscriptItem::Tool {
                     call_id: "c-1".to_owned(),
+                    at: "14:02:00".to_owned(),
                     name: "edit".to_owned(),
                     arg: "billing/webhooks.ts".to_owned(),
                     output: Some("- old\n+ new".to_owned()),

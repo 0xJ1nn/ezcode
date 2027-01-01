@@ -222,7 +222,7 @@ fn apply_update(state: &mut AppState, update: WindowUpdate) {
         WindowUpdate::Background(on) => state.background = on,
         WindowUpdate::DoctorRows(rows) => state.checked(rows),
         WindowUpdate::KeyChecked(number, said) => state.key_checked(number, said),
-        WindowUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
+        WindowUpdate::PastedImage(path) => state.insert_pasted_image(&format!("{} ", mention(&path))),
     }
 }
 

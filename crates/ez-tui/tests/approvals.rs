@@ -121,7 +121,7 @@ fn an_edit_shows_the_change_it_asks_for() {
 fn the_buttons_can_be_clicked_where_they_are_drawn() {
     for (word, reply) in [
         ("allow once", ApprovalReply::AllowOnce),
-        (" always ", ApprovalReply::AllowAlways),
+        (" this turn ", ApprovalReply::AllowAlways),
         (" no ", ApprovalReply::Deny),
     ] {
         let mut state = shell("ls");

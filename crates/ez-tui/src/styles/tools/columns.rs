@@ -18,8 +18,8 @@ impl ToolLook for Columns {
         let mark = mark_char(view, ctx, false).to_string();
         let mut lead = Vec::new();
         if let Some(t) = &view.t {
-            let tail: String = t.chars().skip(3).collect();
-            lead.push((format!("{tail}  "), pal.line()));
+            let shown: String = t.chars().take(5).collect();
+            lead.push((format!("{shown}  "), pal.line()));
         }
         lead.push((format!("{mark} "), pal.fg(pal.hue_color(view.hue))));
         lead.push((pad(&view.verb, 10), hue_style));

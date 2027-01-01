@@ -50,6 +50,11 @@ fn worked_in(look: Look) -> AppState {
         },
         TranscriptItem::TurnEnd {
             at: "14:02".to_owned(),
+            mode: ez_protocol::PermissionMode::Build,
+            model: ModelId {
+                provider: "anthropic".to_owned(),
+                id: "claude-sonnet-5-5".to_owned(),
+            },
             duration_ms: 4_100,
             usage,
             cost_micros: 20_000,

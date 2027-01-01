@@ -52,7 +52,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
             look: state.look,
             timestamps: state.timestamps,
             transcript: state.transcript,
-            expand_all: state.view.expand_all,
+            verbose: state.is_verbose(),
             styles: state.styles.clone(),
         };
         drawn.begin(frame, state.view.transcript.len());
@@ -166,6 +166,15 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                     let found = transcript_plan::spots(item, ctx.w, pal);
                     spots.extend(found.into_iter().map(|spot| (section, spot)));
                 }
+                TranscriptItem::Error { retryable: true, .. } if item_drawn.height >= 2 => {
+                    let down = item_drawn.height - 2;
+                    for (x, len, letter) in super::transcript_approval::retry_spans() {
+                        spots.push((
+                            section,
+                            (down, usize::from(x) + 2, usize::from(len), format!("answer:{letter}")),
+                        ));
+                    }
+                }
                 TranscriptItem::Tool { output: Some(_), .. } => whole_hits.push((section, format!("tool:{idx}"))),
                 TranscriptItem::TurnEnd { .. } if last_end == Some(idx) => acts = Some(section),
                 _ => {}
@@ -199,9 +208,9 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     }
     state.view.lines_drawn = total;
     let mut find = state.find.take();
-    let found = find
-        .as_ref()
-        .map_or_else(Vec::new, |find| find::matching_rows(&sections, &find.query));
+    let found = find.as_ref().map_or_else(Vec::new, |find| {
+        find::matching_rows(&sections, usize::from(area.width), &find.query)
+    });
     if let Some(find) = &mut find {
         go_to_match(state, find, &found, max_off, view);
     }

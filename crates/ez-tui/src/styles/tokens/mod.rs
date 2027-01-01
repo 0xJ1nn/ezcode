@@ -124,6 +124,8 @@ fn run_view(state: &AppState) -> TokenView {
 
 fn end_view(state: &AppState, item: &TranscriptItem, acts: bool) -> Option<TokenView> {
     let TranscriptItem::TurnEnd {
+        mode,
+        model,
         duration_ms,
         usage,
         cost_micros,
@@ -134,10 +136,10 @@ fn end_view(state: &AppState, item: &TranscriptItem, acts: bool) -> Option<Token
         return None;
     };
     let mut view = build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros);
-    let spec = crate::modes::spec(state.view.mode);
+    let spec = crate::modes::spec(*mode);
     view.mode = Some((spec.name.to_owned(), spec.hue));
-    if !state.view.model.id.is_empty() {
-        view.model = Some(state.model_name().to_owned());
+    if !model.id.is_empty() {
+        view.model = Some(state.model_label(model).to_owned());
     }
     view.acts = acts;
     view.failed = *failed;

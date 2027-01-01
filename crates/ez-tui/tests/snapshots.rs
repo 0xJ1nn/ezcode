@@ -123,6 +123,7 @@ fn sample_state(screen: Screen, look: Look) -> AppState {
         },
         TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
+            at: "14:02:00".to_owned(),
             name: "edit".to_owned(),
             arg: "billing/webhooks.rs".to_owned(),
             output: Some("@@ -38,2 +38,3 @@\n   const evt = parse(body)\n- if (!evt) return\n+ if (await seen(evt.id)) return ok()\n+ await remember(evt.id)".to_owned()),

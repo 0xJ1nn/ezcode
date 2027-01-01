@@ -28,7 +28,11 @@ pub(super) struct Choice {
 impl AppState {
     /// The model on screen by name.
     pub fn model_name(&self) -> &str {
-        let model = &self.view.model;
+        self.model_label(&self.view.model)
+    }
+
+    /// Display name for any model id, falling back to its raw id.
+    pub fn model_label<'a>(&'a self, model: &'a ModelId) -> &'a str {
         if model.id.is_empty() {
             return NO_MODEL;
         }

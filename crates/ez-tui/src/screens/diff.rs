@@ -132,6 +132,7 @@ pub fn draw_diff(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
         ("a", approve, "diff:approve"),
         ("b", "send back", "diff:back"),
         ("tab", "next file", "diff:next"),
+        ("j/k", "change", ""),
     ];
     if area.width >= TWO_COLUMNS {
         keys.push(("s", columns, "diff:split"));

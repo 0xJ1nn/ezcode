@@ -23,7 +23,7 @@
     │ ○ Auto           no questions, sandboxed and checked         │                                
     │ ● Bypass         no questions, no sandbox, no checks         │                                
     ╰──────────────────────────────────────────────────────────────╯                                
-     Bypass · scripted · fake                                              tab mode  alt+p model    
+     Bypass · scripted · fake                                        shift+tab mode  alt+p model    
                                                                                                     
                                                                                                     
                                                                                                     

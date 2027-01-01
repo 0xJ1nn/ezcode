@@ -11,7 +11,9 @@ use crate::styles::ELEMENTS;
 impl AppState {
     /// Whether the active session is currently showing expanded verbose tool outputs and thinking.
     pub fn is_verbose(&self) -> bool {
-        self.transcript == TranscriptMode::Verbose || self.view.expand_all
+        self.view
+            .expand_all
+            .unwrap_or(self.transcript == TranscriptMode::Verbose)
     }
 
     /// Takes what was picked in the slash list: runs a command, or sends the name of a skill as a message.
@@ -76,8 +78,6 @@ impl AppState {
     /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
     pub fn run_command(&mut self, cmd: CommandId) {
         self.last_command = Some(cmd);
-        self.query.clear();
-        self.selected = 0;
         match cmd {
             CommandId::Home => self.open_screen(Screen::Home),
             CommandId::Sessions => self.open_screen(Screen::Sessions),
@@ -148,8 +148,9 @@ impl AppState {
                 self.tell(SessionAction::Compact);
             }
             CommandId::Verbose => {
-                self.view.expand_all = !self.view.expand_all;
-                let msg = if self.is_verbose() {
+                let next = !self.is_verbose();
+                self.view.expand_all = Some(next);
+                let msg = if next {
                     "expanded tool calls and thinking"
                 } else {
                     "collapsed tool calls and thinking"
@@ -183,6 +184,7 @@ impl AppState {
                     TranscriptMode::Detailed => TranscriptMode::Verbose,
                     TranscriptMode::Verbose => TranscriptMode::Compact,
                 };
+                self.view.expand_all = None;
                 let label = match self.transcript {
                     TranscriptMode::Compact => "compact (tools collapsed)",
                     TranscriptMode::Detailed => "detailed (per-step)",
