@@ -340,6 +340,26 @@ fn what_was_copied_outlives_the_terminal() -> Fallible {
 }
 
 #[test]
+fn shift_enter_starts_a_new_line_and_does_not_send() -> Fallible {
+    let home = Home::new("shift")?;
+    let mut terminal = Terminal::open(&home, this())?;
+    terminal.press("first")?;
+    terminal.shows("first")?;
+    terminal.press("\x1b[13;2u")?;
+    terminal.press("second")?;
+    terminal.shows("second")?;
+    assert!(home.model.asked_nothing(), "Shift+Enter sent the message");
+    terminal.press("\r")?;
+    let asked = home.model.asked()?;
+    assert!(asked.body.contains(r"first\nsecond"), "{}", asked.body);
+    let reply = asked.begin("got ")?;
+    terminal.shows("got ")?;
+    reply.end("it")?;
+    terminal.shows("got it")?;
+    terminal.close()
+}
+
+#[test]
 fn signals_restore_the_terminal_and_exit_with_128_plus_their_number() -> Fallible {
     for (name, code, tag) in [("TERM", 143, "sigterm"), ("HUP", 129, "sighup")] {
         let home = Home::new(tag)?;
@@ -349,7 +369,7 @@ fn signals_restore_the_terminal_and_exit_with_128_plus_their_number() -> Fallibl
         assert_eq!(status.signal(), None, "{name}");
         assert_eq!(status.exit_code(), code, "{name}");
         let output = String::from_utf8_lossy(&output);
-        for sequence in ["\x1b[?1049l", "\x1b[?2004l", "\x1b[?25h"] {
+        for sequence in ["\x1b[?1049l", "\x1b[?2004l", "\x1b[?25h", "\x1b[<1u"] {
             assert!(output.contains(sequence), "{name}: missing {sequence:?} in {output:?}");
         }
         if output.contains("\x1b[?1000h") {

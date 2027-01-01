@@ -58,6 +58,7 @@ where
     let guard = TerminalGuard;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    terminal::enable_keyboard_protocol(&mut stdout)?;
     let mut mouse = MouseCapture::new();
     mouse.sync(state.mouse_enabled, &mut stdout)?;
     let backend = Lean::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
