@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use ez_core::valid_variable;
 use ez_protocol::Effort;
 
-use super::parse::{command_text, set_flag, take_value};
+use super::parse::{Flags, command_text, set_flag, take_value};
 use super::prompt::PromptInput;
 use super::values::{model_value, once, parse_look, parse_mode, parse_motion};
-use super::{CliAction, CliArgs, McpAction};
+use super::{CliAction, CliArgs, McpAction, SkillsAction};
 use crate::mcp_sign_in::Browser;
 
 /// One long option as it was written.
@@ -25,7 +25,7 @@ pub(super) struct Long<'a> {
 pub(super) fn long(
     args: &mut CliArgs,
     prompt: &mut PromptInput,
-    dry_run: &mut bool,
+    flags: &mut Flags,
     option: Long<'_>,
     raw: &[String],
     i: &mut usize,
@@ -67,11 +67,8 @@ pub(super) fn long(
         "no-agents-md" => set_flag(&mut args.no_agents_md, token, inline)?,
         "no-mouse" => set_flag(&mut args.no_mouse, token, inline)?,
         "no-session" => set_flag(&mut args.no_session, token, inline)?,
-        "no-browser" => match &mut args.action {
-            CliAction::Mcp(McpAction::Login { browser, .. }) if inline.is_none() => *browser = Browser::Print,
-            _ => return Err("`--no-browser` is only valid with mcp login, and takes no value".to_owned()),
-        },
-        "dry-run" => set_flag(dry_run, token, inline)?,
+        "no-browser" => set_flag(&mut flags.no_browser, token, inline)?,
+        "dry-run" => set_flag(&mut flags.dry_run, token, inline)?,
         "days" => {
             once(args.usage_days.is_some(), token)?;
             let found = value(i, "a number of days")?;
@@ -192,5 +189,53 @@ pub(super) fn first_message(args: &mut CliArgs, token: &str, text: String) -> Re
         return Err(format!("`{token}` needs a message"));
     }
     args.message = Some(text);
+    Ok(())
+}
+
+/// `add`, `update` or `remove`, then an address or names, which can be any words.
+pub(super) fn skills_word(action: &mut SkillsAction, token: &str) -> Result<(), String> {
+    match action {
+        SkillsAction::List => {
+            *action = match token {
+                "add" => SkillsAction::Add(Vec::new()),
+                "update" => SkillsAction::Update(Vec::new()),
+                "remove" => SkillsAction::Remove(Vec::new()),
+                _ => {
+                    return Err("`skills` takes `add <address> [name]`, `update [name]` or `remove <name>`".to_owned());
+                }
+            }
+        }
+        SkillsAction::Add(words) | SkillsAction::Update(words) | SkillsAction::Remove(words) => {
+            words.push(token.to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// What to do, then the name of a server, which can be any word.
+pub(super) fn mcp_word(action: &mut McpAction, token: &str) -> Result<(), String> {
+    match action {
+        McpAction::List => {
+            let name = String::new();
+            *action = match token {
+                "allow" => McpAction::Allow(name),
+                "forget" => McpAction::Forget(name),
+                "login" => McpAction::Login {
+                    name,
+                    browser: Browser::Open,
+                },
+                "logout" => McpAction::Logout(name),
+                _ => {
+                    return Err("`mcp` takes `allow`, `forget`, `login` or `logout`, and a server".to_owned());
+                }
+            };
+        }
+        McpAction::Allow(name) | McpAction::Forget(name) | McpAction::Login { name, .. } | McpAction::Logout(name) => {
+            if !name.is_empty() {
+                return Err(format!("unexpected argument `{token}`; name one MCP server at a time"));
+            }
+            token.clone_into(name);
+        }
+    }
     Ok(())
 }

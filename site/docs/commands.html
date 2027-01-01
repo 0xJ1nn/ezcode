@@ -52,8 +52,8 @@
 <tr><td><code>/models</code></td><td>Pick a model of any connected provider, or connect another provider</td><td><kbd>alt+p</kbd> or <kbd>f2</kbd></td></tr>
 <tr><td><code>/effort</code></td><td>How hard the model thinks. Models without effort levels leave it unchanged</td><td><kbd>alt+t</kbd></td></tr>
 <tr><td><code>/login</code></td><td>The same list, at the providers without a key. Add a key, sign in with ChatGPT, or add another server with its address and key</td><td><kbd>alt+l</kbd></td></tr>
-<tr><td><code>/tools</code></td><td>Set how tool calls appear in the transcript: <code>compact</code>, <code>detailed</code> or <code>verbose</code></td><td></td></tr>
-<tr><td><code>/thinking</code></td><td>Set how model thinking appears: <code>hidden</code>, <code>compact</code>, <code>fading</code>, <code>ticker</code>, <code>framed</code> or <code>full</code></td><td></td></tr>
+<tr><td><code>/tools</code></td><td>Set how tool calls appear in the transcript: <code>compact</code>, <code>detailed</code> or <code>verbose</code></td><td><kbd>alt+g</kbd></td></tr>
+<tr><td><code>/thinking</code></td><td>Set how model thinking appears: <code>hidden</code>, <code>compact</code>, <code>fading</code>, <code>ticker</code>, <code>framed</code> or <code>full</code></td><td><kbd>alt+y</kbd></td></tr>
 <tr><td><code>/verbose</code></td><td>Toggle collapsed tool calls in the active session</td><td><kbd>ctrl+o</kbd></td></tr>
 <tr><td><code>/plan</code></td><td>Read and ask, change nothing, and end in a <a href="/docs/modes#plan">plan</a>. Shows the plan you put away again</td><td></td></tr>
 <tr><td><code>/ask</code></td><td>Ask before every change</td><td></td></tr>
@@ -125,7 +125,7 @@
 <tr><td><code>-r</code>, <code>--resume &lt;session-id&gt;</code></td><td>Open an earlier session, or with <code>-p</code> or <code>--json</code> continue it from its saved folder and history. <code>ez setup</code> ignores it; a missing session or a folder that is gone is an error</td></tr>
 <tr><td><code>--no-session</code></td><td>With <code>-p</code> or <code>--json</code>, do not save a session log</td></tr>
 <tr><td><code>--no-agents-md</code></td><td>Do not load <code>AGENTS.md</code> instructions into the system prompt for this run</td></tr>
-<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow what ez would ask about, until the turn has read a web page. With <code>ez import</code> and <code>ez mcp allow</code>, skip the questions</td></tr>
+<tr><td><code>-y</code>, <code>--yes</code></td><td>With <code>-p</code> or <code>--json</code>, allow what ez would ask about, until the turn has read a web page. With <code>ez import</code>, <code>ez mcp allow</code>, <code>ez hooks allow</code> and <code>ez skills</code>, skip the questions</td></tr>
 <tr><td><code>--look &lt;void|paper|mono|term16&gt;</code></td><td>Dark, light, mono, or your terminal's own 16 colours</td></tr>
 <tr><td><code>--motion &lt;full|calm|off&gt;</code></td><td>All animations, fewer, or none</td></tr>
 <tr><td><code>--no-mouse</code></td><td>ez ignores the mouse, so that your terminal can select text</td></tr>

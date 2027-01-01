@@ -205,6 +205,69 @@ fn a_refused_key_is_not_repeated() {
 }
 
 #[test]
+fn leading_global_flags_work_before_standalone_subcommands_and_mcp_login() {
+    let acp = parse(&["--look", "term16", "acp"]);
+    assert!(acp.is_ok_and(|a| a.action == CliAction::Acp && a.look == Some(Look::Term16)));
+
+    let setup = parse(&["--look", "void", "acp", "--setup"]);
+    assert!(setup.is_ok_and(|a| a.action == CliAction::SetupForEditor && a.look == Some(Look::Void)));
+
+    let login = parse(&["-C", "/x", "login", "openai"]);
+    assert!(login.is_ok_and(|a| {
+        a.cwd.as_deref() == Some(std::path::Path::new("/x"))
+            && a.action
+                == CliAction::Auth(AuthAction::Login {
+                    provider: "openai".to_owned(),
+                    browser: Browser::Open,
+                })
+    }));
+
+    let login_nb = parse(&["--no-browser", "login", "openai"]);
+    assert!(login_nb.is_ok_and(|a| {
+        a.action
+            == CliAction::Auth(AuthAction::Login {
+                provider: "openai".to_owned(),
+                browser: Browser::Print,
+            })
+    }));
+
+    let logout = parse(&["-C", "/x", "logout", "openai"]);
+    assert!(logout.is_ok_and(|a| a.action == CliAction::Auth(AuthAction::Logout("openai".to_owned()))));
+
+    let browser = parse(&["--yes", "browser"]);
+    assert!(browser.is_ok_and(|a| a.yes && matches!(a.action, CliAction::Browser(_))));
+
+    let mcp_nb = parse(&["--no-browser", "mcp", "login", "docs"]);
+    assert_eq!(
+        mcp_nb.map(|a| a.action),
+        Ok(CliAction::Mcp(McpAction::Login {
+            name: "docs".to_owned(),
+            browser: Browser::Print,
+        }))
+    );
+
+    assert!(parse(&["--no-browser", "doctor"]).is_err());
+    assert_eq!(
+        parse(&["-p", "login"]).map(|a| a.action),
+        Ok(CliAction::Print("login".to_owned()))
+    );
+    assert_eq!(
+        parse(&["--json", "acp"]).map(|a| a.action),
+        Ok(CliAction::Json("acp".to_owned()))
+    );
+}
+
+#[test]
+fn help_lists_login_logout_yes_commands_and_actual_setup_steps() {
+    assert!(HELP_GENERAL.contains("ez login"));
+    assert!(HELP_GENERAL.contains("ez logout"));
+    assert!(HELP_GENERAL.contains("hooks allow"));
+    assert!(HELP_GENERAL.contains("skills"));
+    assert!(crate::output::HELP_SETUP.contains("Look, Model, Permissions and Start"));
+    assert!(!crate::output::HELP_SETUP.contains("Provider"));
+}
+
+#[test]
 fn rejects_bad_arguments() {
     let cases: &[(&[&str], &str)] = &[
         (&["--not-a-flag"], "unknown argument"),

@@ -9,6 +9,7 @@ version and date, and its text becomes the GitHub release notes.
 - Shift+Enter starts a new line in terminals that support the kitty keyboard protocol; `ez` now turns that protocol on and restores it when the screen closes. Ctrl+J still starts a new line in every terminal. (#547)
 - `ez doctor` escapes control characters from configuration errors in its output, so a project config file cannot inject terminal sequences.
 - Fixed provider visibility in `/models`, `ez doctor`, and `ez acp`: built-in providers (including Vercel AI Gateway, Mistral, Groq, xAI, and local runners) now sort ahead of extra catalog entries, derived and sibling/token env keys (`VERCEL_API_KEY`, `OPENCODE_GO_API_KEY`, `HF_TOKEN`, `PERPLEXITY_API_KEY` for `perplexity-agent`, etc.) are detected, and duplicate (`gemini`), stale `local.json`, and 0-model deprecated catalog providers are hidden unless explicitly configured. (#543)
+- `-C`/`--cwd` now applies to `ez mcp`, `ez hooks`, `ez skills`, and `ez acp --setup`; global flags (including `--no-browser` before `mcp login`) work before `login`, `logout`, `acp`, and `browser`; `ez --help` and `ez setup --help` list `login`/`logout`, `--yes` commands, and the current setup steps; and the docs list `alt+y` and `alt+g`. (#575, #576, #578, #585)
 
 ## 0.2.0
 
