@@ -41,7 +41,7 @@ pub use own_host::host_here;
 pub use prompt::run_prompt;
 pub use provider_key::{find_key_with, key_allowed, key_variable_with};
 pub use providers::{Configured, Connected, connect, target};
-pub use saved_keys::{remember_key, saved_keys};
+pub use saved_keys::{forget_key, remember_key, saved_keys};
 pub use serve::run;
 pub use tools_adapter::BuiltinTools;
 pub use tui_session::{Instructions, record_turn_usage, session_setup, session_setup_with, skills_for};

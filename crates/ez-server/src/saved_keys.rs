@@ -33,3 +33,16 @@ pub fn remember_key(provider: &str) -> Result<()> {
         .open(path)?
         .write_all(format!("{provider}\n").as_bytes())
 }
+
+/// Removes a provider from the saved-keys list after its credentials are cleared.
+pub fn forget_key(provider: &str) -> Result<()> {
+    let Some(path) = path() else {
+        return Ok(());
+    };
+    let mut names = saved_keys();
+    if !names.remove(provider) {
+        return Ok(());
+    }
+    let body: String = names.into_iter().map(|name| format!("{name}\n")).collect();
+    std::fs::write(path, body)
+}

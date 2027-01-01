@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ez_core::oauth_tokens::load_oauth_tokens;
 use ez_core::secrets::KeychainStore;
 use ez_protocol::{Config, Environment, ModelId, ModelList, PermissionMode};
 use ez_server::saved_keys;
@@ -17,11 +18,22 @@ pub(super) struct Providers {
 
 impl Providers {
     pub(super) fn new(cfg: &Config, env: Environment) -> Self {
-        let set = [&cfg.provider].into_iter().chain(cfg.providers.keys()).cloned();
-        Self {
-            known: set.chain(saved_keys()).collect(),
-            env,
+        let mut known: BTreeSet<String> = [&cfg.provider]
+            .into_iter()
+            .chain(cfg.providers.keys())
+            .cloned()
+            .chain(saved_keys())
+            .collect();
+        for oauth_provider in ["openai", "google"] {
+            if load_oauth_tokens(&KeychainStore, oauth_provider)
+                .ok()
+                .flatten()
+                .is_some()
+            {
+                known.insert(oauth_provider.to_owned());
+            }
         }
+        Self { known, env }
     }
 
     fn can_be_used(&self, name: &str, list: &ModelList) -> bool {

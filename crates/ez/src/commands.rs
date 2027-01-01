@@ -5,15 +5,14 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Result;
+use ez_core::oauth_tokens::load_oauth_tokens;
 use ez_core::secrets::{KeychainStore, SecretStore};
 use ez_models::{Catalog, default_catalog_cache_path};
 use ez_protocol::{Config, Environment, ModelEntry};
 use ez_tui::theme::Capabilities;
 
 use crate::output;
-use ez_server::key_variable_with;
-use ez_server::models_here;
-use ez_server::saved_keys;
+use ez_server::{key_variable_with, models_here, remember_key, saved_keys};
 
 /// Runs diagnostic checks for terminal, config, keychain, tools, and provider env/keys.
 pub fn collect_doctor_rows(cwd: &Path) -> Vec<(String, String, &'static str, String)> {
@@ -121,6 +120,18 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
         .collect();
     names.extend(user.iter().cloned());
     names.extend(current.iter().cloned());
+    if has_keychain {
+        for oauth_provider in ["openai", "google"] {
+            if load_oauth_tokens(&KeychainStore, oauth_provider)
+                .ok()
+                .flatten()
+                .is_some()
+            {
+                let _ = remember_key(oauth_provider);
+                names.insert(oauth_provider.to_owned());
+            }
+        }
+    }
     let answering: BTreeSet<String> = ask_servers(cfg, &cached)
         .into_iter()
         .map(|entry| entry.provider)
@@ -128,12 +139,20 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
     names.extend(answering.iter().cloned());
     let row = |name: String| {
         let written = in_env(&name);
+        let has_oauth = has_keychain && load_oauth_tokens(&KeychainStore, &name).ok().flatten().is_some();
         let key = if has_keychain && (user.contains(&name) || current.as_deref() == Some(name.as_str())) {
             KeychainStore.resolve_provider_key_with(&name, key_env(&name).as_deref(), |variable| env.get(variable))
         } else {
             written.clone()
         };
-        let (status, detail) = if key.is_some() {
+        let (status, detail) = if has_oauth && written.is_none() {
+            let label = if name == "openai" {
+                "ChatGPT plan (OAuth)".to_owned()
+            } else {
+                "signed in (OAuth)".to_owned()
+            };
+            ("pass", label)
+        } else if key.is_some() {
             let variable = KeychainStore::variable(&name, key_env(&name).as_deref()).filter(|_| key == written);
             let detail = variable.map(|variable| format!("key found in {variable}"));
             ("pass", detail.unwrap_or_else(|| "configured".to_owned()))
