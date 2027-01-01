@@ -154,4 +154,30 @@ impl Host {
             }
         });
     }
+
+    /// Force-refreshes the upstream model list immediately on user request and notifies `requester`.
+    pub(super) fn force_refresh_catalog(&self, requester: WindowId) {
+        let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
+        let reply = self.windows.get(&requester).map(|w| w.updates.clone());
+        tokio::spawn(async move {
+            let changed = newer_list(&shared, Duration::ZERO).await;
+            if let Some(catalog) = &changed {
+                for window in &windows {
+                    let _ = window.send(UiUpdate::Models(catalog.list.clone()));
+                }
+            }
+            if let Some(updates) = reply {
+                let text = if changed.is_some() {
+                    "model list updated"
+                } else {
+                    "model list is up to date"
+                };
+                let _ = updates.send(UiUpdate::Toast {
+                    text: text.to_owned(),
+                    sub: None,
+                    error: false,
+                });
+            }
+        });
+    }
 }

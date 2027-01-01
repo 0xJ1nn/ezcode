@@ -73,6 +73,16 @@ pub(crate) fn open(start: Start) -> (TuiBridge, JoinHandle<()>) {
                         }
                     })
                 }
+                UiAction::OAuthLogin { provider } => {
+                    let link = Arc::clone(&link);
+                    std::thread::spawn(move || {
+                        if oauth_login(&provider, &updates) {
+                            check_up(&cwd, &updates);
+                            link.pass(UiAction::RerunDoctor);
+                        }
+                    });
+                    continue;
+                }
                 action => {
                     link.pass(action);
                     continue;
@@ -117,4 +127,65 @@ fn save_key(provider: &str, key: &str, updates: &Screen) -> bool {
     let sub = Some(sub);
     let _ = updates.send(UiUpdate::Toast { text, sub, error }.into());
     !error
+}
+
+/// Runs browser OAuth sign-in in the background for a provider triggered from the TUI.
+fn oauth_login(provider: &str, updates: &Screen) -> bool {
+    if provider != "openai" {
+        let _ = updates.send(
+            UiUpdate::Toast {
+                text: format!("browser sign-in is available for openai, not {provider}"),
+                sub: Some("paste an API key or run `ez login`".to_owned()),
+                error: true,
+            }
+            .into(),
+        );
+        return false;
+    }
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+        return false;
+    };
+    let result = runtime.block_on(crate::login::sign_in_openai_browser(
+        crate::mcp_sign_in::Browser::Open,
+        false,
+        |url, opened| {
+            let sub = if opened {
+                Some("finish sign-in in your browser".to_owned())
+            } else {
+                Some(url.to_owned())
+            };
+            let _ = updates.send(
+                UiUpdate::Toast {
+                    text: "waiting for ChatGPT sign-in…".to_owned(),
+                    sub,
+                    error: false,
+                }
+                .into(),
+            );
+        },
+    ));
+    match result {
+        Ok(()) => {
+            let _ = updates.send(
+                UiUpdate::Toast {
+                    text: "signed in to OpenAI".to_owned(),
+                    sub: Some("ChatGPT plan (OAuth)".to_owned()),
+                    error: false,
+                }
+                .into(),
+            );
+            true
+        }
+        Err(error) => {
+            let _ = updates.send(
+                UiUpdate::Toast {
+                    text: "OpenAI sign-in failed".to_owned(),
+                    sub: Some(error.to_string()),
+                    error: true,
+                }
+                .into(),
+            );
+            false
+        }
+    }
 }

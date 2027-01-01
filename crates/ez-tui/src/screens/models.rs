@@ -33,18 +33,29 @@ pub fn draw_models(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Pale
         (None, Some(PickRow::Provider(_) | PickRow::NewServer)) => "add a key",
         (None, _) => "use",
     };
+    let oauth_openai = state.connect.as_ref().is_some_and(|f| f.provider_name() == "openai")
+        || matches!(state.picked_row(), Some(PickRow::Provider(ref p)) if p == "openai");
     let leave = if state.connect.is_some() {
         ("esc", "back", "key:back")
     } else {
         ("tab", "next part", "models:part")
     };
+    let mut keys = vec![("⏎", enter, "models:use")];
+    if oauth_openai {
+        keys.push(("^l", "ChatGPT sign-in", "models:oauth"));
+    }
+    if state.connect.is_none() {
+        keys.push(("^r", "refresh", "models:refresh"));
+    }
+    keys.push(leave);
+    keys.push(("↑↓", "move", ""));
     let sheet = Sheet {
         title: "model",
         hue: Hue::Cyan,
         width: 88,
         ask: Some("type to search models and providers"),
         note: &note,
-        keys: &[("⏎", enter, "models:use"), leave, ("↑↓", "move", "")],
+        keys: &keys,
     };
     let list = sheet.open(buf, area, lines.len(), state, pal);
     draw_lines(buf, list, &lines, state, pal);

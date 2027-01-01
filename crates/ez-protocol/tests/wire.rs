@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 20);
+    assert_eq!(WIRE, 21);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
@@ -27,7 +27,7 @@ fn the_greeting() -> Checked {
     Ok(())
 }
 
-const ACTIONS: [&str; 14] = [
+const ACTIONS: [&str; 16] = [
     r#"{"Session":["s-1","Cancel"]}"#,
     r#"{"Open":"s-1"}"#,
     r#"{"Close":"s-1"}"#,
@@ -42,6 +42,8 @@ const ACTIONS: [&str; 14] = [
     r#""PasteImage""#,
     r#""RerunDoctor""#,
     r#"{"Begin":["s-1","/work"]}"#,
+    r#"{"OAuthLogin":{"provider":"openai"}}"#,
+    r#""RefreshModels""#,
 ];
 
 /// Its place in [`ACTIONS`]. A new action does not compile until it has one.
@@ -61,6 +63,8 @@ fn action_place(action: &UiAction) -> usize {
         UiAction::PasteImage => 11,
         UiAction::RerunDoctor => 12,
         UiAction::Begin(..) => 13,
+        UiAction::OAuthLogin { .. } => 14,
+        UiAction::RefreshModels => 15,
     }
 }
 

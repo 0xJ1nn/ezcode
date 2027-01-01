@@ -108,6 +108,8 @@ impl AppState {
             .map(|name| {
                 let how = if self.provider_is_local(&name) {
                     "local (no key)"
+                } else if name == "openai" {
+                    "API key or ChatGPT plan"
                 } else if (self.provider_configs.contains_key(&name)
                     || self.own_model.as_ref().is_some_and(|own| own.provider == name))
                     && !self.catalog.providers.contains_key(&name)
@@ -129,6 +131,27 @@ impl AppState {
         self.pick_first();
         // Asked every time: keys and models may have changed since the picker was last open.
         self.push_action(UiAction::RerunDoctor);
+    }
+
+    /// Force-refreshes the upstream model catalog and provider diagnostics right now.
+    pub fn refresh_models(&mut self) {
+        self.push_action(UiAction::RefreshModels);
+        self.push_action(UiAction::RerunDoctor);
+        self.toast = Some(("refreshing models…".to_owned(), None, false));
+    }
+
+    /// Starts browser OAuth sign-in for `provider` directly from the TUI.
+    pub fn start_oauth(&mut self, provider: &str) {
+        self.close_login();
+        self.push_action(UiAction::OAuthLogin {
+            provider: provider.to_owned(),
+        });
+        let label = if provider == "openai" { "ChatGPT" } else { provider };
+        self.toast = Some((
+            format!("signing in with {label}…"),
+            Some("finish in your browser".to_owned()),
+            false,
+        ));
     }
 
     /// Puts a message back in the prompt of the session that could not send it.

@@ -6,7 +6,8 @@ use ez_protocol::UiAction;
 use crate::commands::CommandId;
 use crate::input::leaving::handle_interrupt;
 use crate::input::{handle_enter, prompt_screen, queue};
-use crate::store::{AppState, Send};
+use crate::store::picks::PickRow;
+use crate::store::{AppState, Screen, Send};
 
 pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
     match key.code {
@@ -16,6 +17,12 @@ pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('n') => state.run_command(CommandId::NewSession),
         KeyCode::Char('f') => state.run_command(CommandId::Find),
         KeyCode::Char('o') => state.run_command(CommandId::Verbose),
+        KeyCode::Char('r') if state.screen == Screen::Models => state.refresh_models(),
+        KeyCode::Char('l') if state.screen == Screen::Models => {
+            if matches!(state.picked_row(), Some(PickRow::Provider(ref p)) if p == "openai") {
+                state.start_oauth("openai");
+            }
+        }
         KeyCode::Char('j' | 'a' | 'e' | 'w' | 'u') if !prompt_screen(state.screen) => {}
         KeyCode::Char('j') => state.insert_input("\n"),
         KeyCode::Char('a') => state.view.input_cursor = 0,
