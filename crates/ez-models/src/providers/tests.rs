@@ -116,3 +116,20 @@ fn builtin_entries_carry_their_official_key_variable() {
         Some("ANTHROPIC_API_KEY")
     );
 }
+
+#[test]
+fn sibling_and_token_providers_keep_their_official_key_variables() {
+    use super::{is_builtin_provider, key_envs_for, key_variable};
+    assert!(is_builtin_provider("vercel"));
+    assert!(!is_builtin_provider("huggingface"));
+    assert_eq!(key_envs_for("huggingface"), ["HF_TOKEN", "HUGGINGFACE_API_KEY"]);
+    assert_eq!(key_envs_for("perplexity-agent"), ["PERPLEXITY_API_KEY"]);
+    assert_eq!(key_envs_for("minimax-coding-plan"), ["MINIMAX_API_KEY"]);
+    assert_eq!(key_envs_for("stepfun-ai"), ["STEPFUN_API_KEY"]);
+    assert_eq!(key_envs_for("llmgateway-providers"), ["LLMGATEWAY_API_KEY"]);
+    assert!(key_variable("huggingface", "HF_TOKEN"));
+    assert!(key_variable("friendli", "FRIENDLI_TOKEN"));
+    assert!(key_variable("digitalocean", "DIGITALOCEAN_INFERENCE_KEY"));
+    assert!(key_variable("perplexity-agent", "PERPLEXITY_API_KEY"));
+    assert!(key_variable("minimax-coding-plan", "MINIMAX_API_KEY"));
+}

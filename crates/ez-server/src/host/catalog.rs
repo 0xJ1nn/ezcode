@@ -5,11 +5,11 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 use ez_core::secrets::KeychainStore;
-use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
+use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path, local_address};
 use ez_protocol::{AuthMode, Config, Environment, UiUpdate};
 
 use crate::host::{Host, Updates, WindowId};
-use crate::model_servers::{configured_models, models_here, wanting_keys};
+use crate::model_servers::{configured_models, configured_providers, models_here, wanting_keys};
 use crate::provider_key::key_variable_with;
 use crate::saved_keys::saved_keys;
 
@@ -44,6 +44,11 @@ fn write(catalog: &SharedCatalog) -> RwLockWriteGuard<'_, Catalog> {
 /// The providers this config and environment can use. The keychain stays closed: who has a key there is written down.
 fn usable(cfg: &Config, env: &Environment, catalog: &Catalog) -> Vec<String> {
     let has_key = |name: &&String| {
+        let explicit = cfg.providers.contains_key(*name) || cfg.provider == **name;
+        if !explicit && (*name == "gemini" || (catalog.list.is_listed && catalog.list.models_of(name).next().is_none()))
+        {
+            return false;
+        }
         let own = cfg
             .providers
             .get(*name)
@@ -61,7 +66,16 @@ fn usable(cfg: &Config, env: &Environment, catalog: &Catalog) -> Vec<String> {
             .map(|(name, _)| name.clone()),
     );
     names.extend(known.into_iter().filter(has_key).cloned());
-    names.extend(catalog.local_models().map(|entry| entry.provider.clone()));
+    names.extend(
+        catalog
+            .local_models()
+            .filter(|entry| {
+                local_address(&entry.provider).is_some()
+                    || cfg.providers.contains_key(&entry.provider)
+                    || cfg.provider == entry.provider
+            })
+            .map(|entry| entry.provider.clone()),
+    );
     names.extend(Some(cfg.provider.clone()).filter(|name| !name.is_empty()));
     names.into_iter().collect()
 }
@@ -119,10 +133,12 @@ impl Host {
                     let _ = window.send(UiUpdate::Models(catalog.list.clone()));
                 }
             };
+            let active = configured_providers(&cfg);
+            let pruned = write(&shared).prune_configured(&active, cache.as_deref());
             let current = lock(&shared).clone();
             let installed = models_here(&cfg, &current).await;
             let wanting = wanting_keys(&cfg, &installed, &current).await;
-            if write(&shared).set_local(installed, cache.as_deref()) {
+            if write(&shared).set_local(installed, cache.as_deref()) || pruned {
                 tell(lock(&shared).clone());
             }
             tell_usable(&without, &shared);

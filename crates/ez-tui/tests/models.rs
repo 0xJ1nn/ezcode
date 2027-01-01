@@ -290,3 +290,36 @@ fn ctrl_r_refreshes_models_and_ctrl_l_starts_openai_oauth_in_tui() {
         provider: "openai".to_owned(),
     }));
 }
+
+#[test]
+fn builtin_providers_sort_first_empty_catalog_providers_hide_and_search_counts_providers() {
+    let mut state = fresh(Screen::Home);
+    providers::add_provider(&mut state.catalog, providers::provider("302ai", "302.AI"));
+    providers::add_provider(&mut state.catalog, providers::provider("abacus", "Abacus"));
+    providers::add_provider(
+        &mut state.catalog,
+        providers::provider("dead-provider", "Dead Provider"),
+    );
+    state
+        .catalog
+        .merge(vec![entry("302ai", "m1"), entry("abacus", "m2"), entry("vercel", "v1")]);
+    state.catalog.is_listed = true;
+    state.open_models();
+    let shown = text(&mut state);
+    assert!(
+        !shown.contains("Dead Provider") && !shown.contains("Perplexity"),
+        "0-model listed catalog providers should not clutter the picker: {shown}"
+    );
+    let vercel_pos = shown.find("Vercel AI Gateway");
+    let third_party_pos = shown.find("302.AI");
+    assert!(
+        vercel_pos.is_some() && third_party_pos.is_none_or(|p| vercel_pos < Some(p)),
+        "built-in Vercel AI Gateway should appear ahead of third-party 302.AI: {shown}"
+    );
+    write(&mut state, "vercel");
+    let filtered = text(&mut state);
+    assert!(
+        filtered.contains("Vercel AI Gateway") && filtered.contains("1 model"),
+        "{filtered}"
+    );
+}

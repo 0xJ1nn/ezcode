@@ -31,6 +31,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez -i "<message>"` opens the app and sends the message, so that a launcher, an editor or a script can start a task in it. (#501)
 - `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. (#504)
 - Cleaner active chat transcript: consecutive tool calls now collapse into a single summary line showing the tool call count until clicked or expanded with `^o` (`/verbose`). Added `transcript` (`compact`, `detailed`, `verbose`) and thinking display modes (`hidden`, `collapsed`, `fading`, `ticker`, `framed`, `full`) in Settings, `config.jsonc`, `/tools`, and `/thinking`.
+- Fixed provider visibility in `/models`, `ez doctor`, and `ez acp`: built-in providers (including Vercel AI Gateway, Mistral, Groq, xAI, and local runners) now sort ahead of extra catalog entries, derived and sibling/token env keys (`VERCEL_API_KEY`, `OPENCODE_GO_API_KEY`, `HF_TOKEN`, `PERPLEXITY_API_KEY` for `perplexity-agent`, etc.) are detected, and duplicate (`gemini`), stale `local.json`, and 0-model deprecated catalog providers are hidden unless explicitly configured. (#543)
 
 ## 0.1.0
 
