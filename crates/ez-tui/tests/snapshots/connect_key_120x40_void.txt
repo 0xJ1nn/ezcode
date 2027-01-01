@@ -33,7 +33,7 @@
                                                                                                                         
       › ▌Ask anything, /commands, @files…                                                                               
                                                                                                                         
-       Build · no model yet                                                                  tab mode  alt+p model      
+       Build · no model yet                                                            shift+tab mode  alt+p model      
                                                                                                                         
                                                                                                                         
                                                                                                                         

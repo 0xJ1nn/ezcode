@@ -76,7 +76,6 @@ pub const PREFERENCES: &[Preference] = &[
         value: |state| modes::spec(state.default_mode).name,
         change: |state| {
             state.default_mode = modes::next(state.default_mode);
-            state.set_mode(state.default_mode);
             Setting::Mode(state.default_mode)
         },
     },

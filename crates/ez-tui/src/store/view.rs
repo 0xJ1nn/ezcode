@@ -108,8 +108,8 @@ pub struct SessionView {
     pub drawn: DrawnItems,
     /// Whether a turn ended while another session was on screen.
     pub done_unseen: bool,
-    /// Per-session verbose toggle (`^o`) expanding all tool groups, outputs, and thinking blocks.
-    pub expand_all: bool,
+    /// Per-session verbose override (`^o`) expanding or collapsing tool groups, outputs, and thinking blocks.
+    pub expand_all: Option<bool>,
     /// Tool call groups explicitly expanded by clicking their summary row (keyed by first `call_id`).
     pub open_groups: BTreeSet<String>,
 }
@@ -175,7 +175,7 @@ impl SessionView {
             lines_drawn: 0,
             drawn: DrawnItems::default(),
             done_unseen: false,
-            expand_all: false,
+            expand_all: None,
             open_groups: BTreeSet::new(),
         }
     }

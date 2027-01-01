@@ -36,5 +36,5 @@
                                                                                                                         
       › look at @cart▌                                                                                                  
                                                                                                                         
-       Build · scripted · fake                                                               tab mode  alt+p model      
+       Build · scripted · fake                                                         shift+tab mode  alt+p model      
     ~/checkout                                                                                        / cmds  ? help    

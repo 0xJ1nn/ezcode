@@ -4,7 +4,7 @@
  │                                                                            │ 
  │  recent                                                                    ┃ 
  │› /rewind     rewind to a turn      undo files and chat to a turn  esc esc  ┃ 
- │  /models     switch model          pick a model, connect a provid…  alt+p  ┃ 
+ │  /models     switch model          pick a model, connect a provid…  alt+p  │ 
  │                                                                            │ 
  │  session                                                                   │ 
  │  /new        new session           start a fresh session               ^n  │ 
@@ -20,5 +20,5 @@
  │                                                                            │ 
  │  ⏎ run   ↑↓ move                                                           │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
-     Build · fake · fake                               tab mode  alt+p model    
+     Build · fake · fake                         shift+tab mode  alt+p model    
   ~/demo                                                        / cmds  ? help  

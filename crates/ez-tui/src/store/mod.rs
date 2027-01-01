@@ -38,7 +38,7 @@ pub use tabs::Tabs;
 pub use view::SessionView;
 pub use window_update::WindowUpdate;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use ez_models::Catalog;
 use ez_protocol::{
@@ -113,6 +113,10 @@ pub struct AppState {
     pub quit_armed_ms: Option<u64>,
     /// The session a deletion was asked for, and when.
     pub delete_asked: Option<(String, u64)>,
+    /// The session tab with an unsent draft whose close was asked once, and when.
+    pub close_draft_asked: Option<(String, u64)>,
+    /// Sessions awaiting a clipboard image paste, in request order.
+    pub paste_image_sessions: VecDeque<String>,
     /// When escape was last pressed with nothing to close; twice in a row opens rewind.
     pub escaped_ms: Option<u64>,
     /// The configured model, when no catalog knows it.
@@ -237,6 +241,8 @@ impl AppState {
             transcript: TranscriptMode::default(),
             quit_armed_ms: None,
             delete_asked: None,
+            close_draft_asked: None,
+            paste_image_sessions: VecDeque::new(),
             escaped_ms: None,
             own_model: None,
             provider_configs: BTreeMap::new(),
@@ -307,12 +313,37 @@ impl AppState {
     pub fn tell(&mut self, action: SessionAction) {
         if matches!(
             action,
-            SessionAction::Prompt(_) | SessionAction::Run(_) | SessionAction::Retry | SessionAction::Compact
+            SessionAction::Prompt(_)
+                | SessionAction::Run(_)
+                | SessionAction::Retry
+                | SessionAction::Compact
+                | SessionAction::BuildPlan(_)
+                | SessionAction::Steer(_)
+                | SessionAction::SteerNow(_)
         ) {
             // Busy from now on, so what is typed before the first event arrives is queued and not lost.
             self.view.member_state = MemberState::Thinking;
         }
         self.push_action(UiAction::Session(self.view.id.clone(), action));
+    }
+
+    /// Inserts a saved clipboard image mention into the session that requested the paste.
+    pub fn insert_pasted_image(&mut self, mention_text: &str) {
+        let target = self.paste_image_sessions.pop_front();
+        match target {
+            Some(id) if id != self.view.id => {
+                if let Some(view) = self.session_mut(&id) {
+                    let byte_idx = input_buf::char_to_byte(&view.input, view.input_cursor);
+                    view.input.insert_str(byte_idx, mention_text);
+                    view.input_cursor += mention_text.chars().count();
+                    view.history_idx = None;
+                    view.history_draft = None;
+                    view.slash_pick = 0;
+                    view.slash_closed = false;
+                }
+            }
+            Some(_) | None => self.insert_input(mention_text),
+        }
     }
 
     /// Changes what the session on screen may do without asking.

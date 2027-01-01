@@ -45,6 +45,9 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
     if queue::handle_queue_key(state, key) {
         return;
     }
+    if state.screen == Screen::Session && handle_find_key(state, key) {
+        return;
+    }
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         keys::handle_control_key(state, key);
         return;
@@ -54,9 +57,6 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         if state.screen != Screen::Sessions || !handle_session_alt(state, key) {
             keys::handle_alt_key(state, key);
         }
-        return;
-    }
-    if state.screen == Screen::Session && handle_find_key(state, key) {
         return;
     }
     if state.screen == Screen::Diff && diff::handle_diff_key(state, key) {
@@ -83,7 +83,10 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Right => state.cursor_right(),
         KeyCode::Home => state.view.input_cursor = 0,
         KeyCode::End => state.view.input_cursor = state.view.input.chars().count(),
-        KeyCode::Delete => state.delete_input(),
+        KeyCode::Delete => {
+            state.delete_input();
+            ask_for_files_if_missing(state);
+        }
         KeyCode::PageUp => state.view.scroll = state.view.scroll.saturating_add(8),
         KeyCode::PageDown => state.view.scroll = state.view.scroll.saturating_sub(8),
         _ if handle_screen_key(state, key) => {}
@@ -96,6 +99,7 @@ pub fn handle_key(state: &mut AppState, key: KeyEvent) {
                 pick_first_found(state);
             } else if prompt_screen(state.screen) {
                 state.backspace_input();
+                ask_for_files_if_missing(state);
             }
         }
         KeyCode::Enter if key.modifiers.contains(KeyModifiers::SHIFT) && prompt_screen(state.screen) => {
@@ -183,9 +187,21 @@ fn handle_slash_key(state: &mut AppState, key: KeyEvent) -> bool {
 }
 
 /// Asks for the project's files when a file starts to be named, so the list is never an old one.
-fn ask_for_files(state: &mut AppState) {
+pub(super) fn ask_for_files(state: &mut AppState) {
     let written = files::query(&state.view.input, state.view.input_cursor);
-    if prompt_screen(state.screen) && written.is_some_and(|(_, query)| query.is_empty()) {
+    if prompt_screen(state.screen)
+        && written.is_some_and(|(_, query)| query.is_empty() || state.view.project_files.is_empty())
+    {
+        state.tell(SessionAction::ListFiles);
+    }
+}
+
+/// Asks for the project's files when the caret enters an `@word` and the list has not been loaded yet.
+pub(super) fn ask_for_files_if_missing(state: &mut AppState) {
+    if prompt_screen(state.screen)
+        && state.view.project_files.is_empty()
+        && files::query(&state.view.input, state.view.input_cursor).is_some()
+    {
         state.tell(SessionAction::ListFiles);
     }
 }
@@ -194,15 +210,21 @@ fn handle_file_key(state: &mut AppState, key: KeyEvent) -> bool {
     if !prompt_screen(state.screen) {
         return false;
     }
-    let count = files::candidates(state).len();
+    let candidates = files::candidates(state);
+    let count = candidates.len();
     if count == 0 {
         return false;
     }
     let picked = state.view.slash_pick.min(count - 1);
+    let query = files::query(&state.view.input, state.view.input_cursor).map(|(_, q)| q);
+    let enter_accepts = query
+        .as_deref()
+        .is_some_and(|q| !q.is_empty() && !state.view.project_files.iter().any(|p| p == q));
     match key.code {
         KeyCode::Up => state.view.slash_pick = picked.saturating_sub(1),
         KeyCode::Down => state.view.slash_pick = (picked + 1).min(count - 1),
-        KeyCode::Tab | KeyCode::Enter if key.modifiers.is_empty() => files::accept(state, picked),
+        KeyCode::Tab if key.modifiers.is_empty() => files::accept(state, picked),
+        KeyCode::Enter if key.modifiers.is_empty() && enter_accepts => files::accept(state, picked),
         KeyCode::Esc => state.view.slash_closed = true,
         _ => return false,
     }
@@ -228,6 +250,7 @@ fn handle_up(state: &mut AppState) {
         }
         if state.screen == Screen::Session || !state.view.input.is_empty() {
             state.history_prev();
+            ask_for_files_if_missing(state);
             return;
         }
     }
@@ -243,6 +266,7 @@ fn handle_down(state: &mut AppState) {
         }
         if state.screen == Screen::Session || !state.view.input.is_empty() {
             state.history_next();
+            ask_for_files_if_missing(state);
             return;
         }
     }
@@ -287,7 +311,7 @@ pub(super) fn handle_enter(state: &mut AppState, how: Send) {
     if trimmed.is_empty() {
         return;
     }
-    if state.screen == Screen::Session && answers::answer(state, &trimmed) {
+    if prompt_screen(state.screen) && answers::answer(state, &trimmed) {
         // An answer may have put something else there to go on with.
         if state.view.input.trim() == trimmed {
             state.clear_input();

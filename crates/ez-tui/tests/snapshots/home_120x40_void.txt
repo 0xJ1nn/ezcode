@@ -30,7 +30,7 @@
                                                                                                                         
       › ▌y then enter to allow, or type to reply                                                                        
                                                                                                                         
-       Build · Claude Sonnet 5.5 · Anthropic                                                 tab mode  alt+p model      
+       Build · Claude Sonnet 5.5 · Anthropic                                           shift+tab mode  alt+p model      
                                                                                                                         
     ── sessions ────────────────────────────────────────────────────────────────────────────────────  all sessions      
      ›● billing webhooks                                                                 /work/checkout  needs you      

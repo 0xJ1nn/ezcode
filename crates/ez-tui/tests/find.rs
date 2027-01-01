@@ -35,6 +35,7 @@ fn session() -> AppState {
         .collect();
     let tool = TranscriptItem::Tool {
         call_id: "c-1".to_owned(),
+        at: "14:02:00".to_owned(),
         name: "shell".to_owned(),
         arg: "cat billing.ts".to_owned(),
         output: Some(output),

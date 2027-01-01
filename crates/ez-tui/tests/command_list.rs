@@ -101,7 +101,10 @@ fn every_slash_command_appears_in_the_list_and_help_and_runs() {
 fn shift_tab_is_shown_only_beside_cycle_mode() {
     let mut state = new_state(Screen::Help);
     let text = render_text(&mut state, 120, 40);
-    let shown: Vec<&str> = text.lines().filter(|line| line.contains("shift+tab")).collect();
+    let shown: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains('│') && line.contains("shift+tab"))
+        .collect();
     assert!(matches!(shown[..], [line] if line.contains("cycle mode")), "{text}");
 }
 

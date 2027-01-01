@@ -3,9 +3,9 @@
 use ez_protocol::Motion;
 use ratatui::style::{Modifier, Style};
 
-use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, plain, wrap_segs};
+use crate::kit::{Block, FrameBlock, FrameRow, Line, Segs, Wash, lr as kit_lr, plain, wrap_segs};
 use crate::markdown::{self, inline};
-use crate::prompt::wrap::wrap;
+use crate::prompt::wrap::{cells, wrap};
 use crate::screens::transcript_plan::{render_building, render_plan, render_todo};
 use crate::store::{AppState, Mark, TranscriptItem};
 use crate::styles::DrawCtx;
@@ -81,21 +81,19 @@ fn right_time(at: &str, timestamps: bool) -> &str {
     if timestamps { at } else { "" }
 }
 
-fn lr(mut left: Segs, right: &str, right_style: Style, width: usize, pal: Palette) -> Segs {
-    let left_len: usize = left.iter().map(|(s, _)| s.chars().count()).sum();
-    let right_len = right.chars().count();
-    let gap = width.saturating_sub(left_len + right_len).max(1);
-    left.push((" ".repeat(gap), pal.text()));
-    if right_len > 0 {
-        left.push((right.to_owned(), right_style));
-    }
-    left
+fn lr(left: Segs, right: &str, right_style: Style, width: usize, pal: Palette) -> Segs {
+    let right_segs = if right.is_empty() {
+        Vec::new()
+    } else {
+        vec![(right.to_owned(), right_style)]
+    };
+    kit_lr(left, right_segs, width, pal)
 }
 
 fn render_user(blocks: &mut Vec<Block>, at: &str, text: &str, ctx: &RenderCtx, pal: Palette) {
     let iw = ctx.w.saturating_sub(4).max(1);
     let time_w = if ctx.timestamps && !at.is_empty() {
-        at.chars().count() + 2
+        cells(at) + 2
     } else {
         0
     };

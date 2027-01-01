@@ -20,5 +20,5 @@
     │ ○ Auto           no questions, sandboxed and checked         │                                
     │ ○ Bypass         no questions, no sandbox, no checks         │                                
     ╰──────────────────────────────────────────────────────────────╯                                
-     Build · scripted · fake                                               tab mode  alt+p model    
+     Build · scripted · fake                                         shift+tab mode  alt+p model    
   ~/checkout                                                                        / cmds  ? help  

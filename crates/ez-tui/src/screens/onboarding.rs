@@ -4,7 +4,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Modifier;
 
-use crate::kit::{put_segs, put_str, select_row};
+use crate::kit::{clip, put_segs, put_str, select_row};
 use crate::modes;
 use crate::prompt::wrap::cells;
 use crate::screens::header::{draw_ground, draw_keys};
@@ -34,16 +34,24 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     let (x, top, width) = draw_scene(buf, area, state, pal);
     let bottom = area.bottom() - 1;
     let gap = u16::from(bottom.saturating_sub(top) >= AIRY);
-    put_str(buf, x, top, width, "Welcome to ez", pal.ink_bold());
-    let about = "All of it can change later in Settings.";
-    put_str(buf, x, top + 1, width, about, pal.dim());
+    let view_h = bottom.saturating_sub(top);
+    let scroll = setup_scroll(state.setup_row, gap, view_h);
     let mut page = Page {
         x,
-        y: top + 2 + gap,
+        y: i32::from(top) - i32::from(scroll),
+        top,
         width,
         bottom,
         gap,
     };
+    if let Some(row) = page.next() {
+        put_str(buf, row.x, row.y, row.width, "Welcome to ez", pal.ink_bold());
+    }
+    if let Some(row) = page.next() {
+        let about = clip("All of it can change later in Settings.", usize::from(row.width));
+        put_str(buf, row.x, row.y, row.width, &about, pal.dim());
+    }
+    page.y += i32::from(gap);
     let looks: Vec<(&str, bool)> = LOOKS
         .iter()
         .map(|look| (look_label(*look), *look == state.look))
@@ -65,8 +73,7 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
         pal,
     );
     let picked = state.setup_row == SetupRow::Start;
-    let row = page.next();
-    if row.y < bottom {
+    if let Some(row) = page.next() {
         if picked {
             select_row(buf, row.x - 2, row.y, row.width + 2, pal);
         }
@@ -80,27 +87,51 @@ pub fn draw_onboarding(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
     }
 }
 
+/// Vertical scroll offset keeping the selected setup row inside `view_h`.
+fn setup_scroll(row: SetupRow, gap: u16, view_h: u16) -> u16 {
+    let g = gap;
+    let look_top = 2 + g;
+    let model_top = look_top + 2 + g;
+    let perm_top = model_top + 3 + g;
+    let start_top = perm_top + 3 + g;
+    let (sel_top, sel_end) = match row {
+        SetupRow::Look => (0, look_top + 2),
+        SetupRow::Model => (model_top, model_top + 3),
+        SetupRow::Permissions => (perm_top, perm_top + 3),
+        SetupRow::Start => (start_top, start_top + 1),
+    };
+    if sel_end <= view_h {
+        0
+    } else {
+        sel_end.saturating_sub(view_h).min(sel_top)
+    }
+}
+
 /// Where on the page the next line goes.
 struct Page {
     x: u16,
-    y: u16,
+    y: i32,
+    top: u16,
     width: u16,
     bottom: u16,
     gap: u16,
 }
 
 impl Page {
-    fn next(&mut self) -> Rect {
-        let row = Rect::new(self.x, self.y, self.width, 1);
+    fn next(&mut self) -> Option<Rect> {
+        let y = self.y;
         self.y += 1;
-        row
+        if y < i32::from(self.top) || y >= i32::from(self.bottom) {
+            return None;
+        }
+        Some(Rect::new(self.x, y as u16, self.width, 1))
     }
 
     /// The name of a question, and the row of its answers under it.
-    fn question(&mut self, buf: &mut Buffer, name: &str, is_here: bool, pal: Palette) -> Rect {
+    fn question(&mut self, buf: &mut Buffer, name: &str, is_here: bool, pal: Palette) -> Option<Rect> {
         let title = self.next();
         let row = self.next();
-        if title.y < self.bottom {
+        if let Some(title) = title {
             put_str(
                 buf,
                 title.x,
@@ -110,7 +141,7 @@ impl Page {
                 if is_here { pal.vio() } else { pal.dim() },
             );
         }
-        if is_here && row.y < self.bottom {
+        if is_here && let Some(row) = row {
             select_row(buf, row.x - 2, row.y, row.width + 2, pal);
         }
         row
@@ -126,37 +157,35 @@ impl Page {
         state: &mut AppState,
         pal: Palette,
     ) {
-        let row = self.question(buf, name, state.setup_row == question, pal);
-        if row.y >= self.bottom {
-            return;
-        }
-        let mut x = row.x;
-        for (index, (answer, is_taken)) in answers.iter().enumerate() {
-            let style = if *is_taken {
-                pal.acc_rev().add_modifier(Modifier::BOLD)
-            } else {
-                pal.text()
-            };
-            let width = cells(answer) as u16 + 2;
-            let end = put_str(
-                buf,
-                x,
-                row.y,
-                row.right().saturating_sub(x),
-                &format!(" {answer} "),
-                style,
-            );
-            let hit = if question == SetupRow::Look { "look" } else { "mode" };
-            state.add_hit(Rect::new(x, row.y, end - x, 1), format!("setup:{hit}:{index}"));
-            x += width + 1;
-        }
-        if !note.is_empty() {
-            let row = self.next();
-            if row.y < self.bottom {
-                put_str(buf, row.x + 1, row.y, row.width - 1, note, pal.dim());
+        if let Some(row) = self.question(buf, name, state.setup_row == question, pal) {
+            let mut x = row.x;
+            for (index, (answer, is_taken)) in answers.iter().enumerate() {
+                let style = if *is_taken {
+                    pal.acc_rev().add_modifier(Modifier::BOLD)
+                } else {
+                    pal.text()
+                };
+                let width = cells(answer) as u16 + 2;
+                let end = put_str(
+                    buf,
+                    x,
+                    row.y,
+                    row.right().saturating_sub(x),
+                    &format!(" {answer} "),
+                    style,
+                );
+                let hit = if question == SetupRow::Look { "look" } else { "mode" };
+                state.add_hit(Rect::new(x, row.y, end - x, 1), format!("setup:{hit}:{index}"));
+                x += width + 1;
             }
         }
-        self.y += self.gap;
+        if !note.is_empty()
+            && let Some(row) = self.next()
+        {
+            let shown = clip(note, usize::from(row.width.saturating_sub(1)));
+            put_str(buf, row.x + 1, row.y, row.width.saturating_sub(1), &shown, pal.dim());
+        }
+        self.y += i32::from(self.gap);
     }
 }
 
@@ -200,15 +229,15 @@ fn draw_model(buf: &mut Buffer, page: &mut Page, state: &mut AppState, pal: Pale
             many - 2
         ),
     };
-    if row.y < page.bottom {
-        put_segs(buf, row.x + 1, row.y, row.width - 1, &words);
+    if let Some(row) = row {
+        put_segs(buf, row.x + 1, row.y, row.width.saturating_sub(1), &words);
         state.add_hit(row, "setup:model");
     }
-    let row = page.next();
-    if row.y < page.bottom {
-        put_str(buf, row.x + 1, row.y, row.width - 1, &note, pal.dim());
+    if let Some(row) = page.next() {
+        let shown = clip(&note, usize::from(row.width.saturating_sub(1)));
+        put_str(buf, row.x + 1, row.y, row.width.saturating_sub(1), &shown, pal.dim());
     }
-    page.y += page.gap;
+    page.y += i32::from(page.gap);
 }
 
 /// Draws the object where there is room for it, and returns where the choices go: its corner and width.

@@ -4,7 +4,9 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ez_protocol::{MemberState, SessionAction};
 
 use crate::commands::CommandId;
+use crate::input::actions::pick_first_found;
 use crate::input::connect::go_back_field;
+use crate::input::paste::is_text_filter_screen;
 use crate::input::prompt_screen;
 use crate::store::{AppState, Leaving, Screen};
 
@@ -58,14 +60,14 @@ pub(super) fn handle_interrupt(state: &mut AppState) {
 pub(super) fn handle_escape(state: &mut AppState) {
     if state.connect.is_some() {
         go_back_field(state);
-    } else if state.screen == Screen::Session && state.view.member_state != MemberState::Idle {
+    } else if prompt_screen(state.screen) && state.view.member_state != MemberState::Idle {
         state.tell(SessionAction::Cancel);
         state.toast = Some(("stopping turn".to_owned(), None, false));
     } else if state.screen == Screen::Onboarding {
         state.close_setup();
-    } else if state.screen == Screen::Models && !state.query.is_empty() {
+    } else if is_text_filter_screen(state) && !state.query.is_empty() {
         state.query.clear();
-        state.pick_first();
+        pick_first_found(state);
     } else if state.screen != Screen::Session && state.screen != Screen::Home {
         state.go_back();
         state.key_awaited = false;

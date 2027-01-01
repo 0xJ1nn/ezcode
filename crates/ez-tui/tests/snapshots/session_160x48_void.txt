@@ -13,7 +13,7 @@
                         │ wants to run  cargo test                                                                                     │                        
                         │ in ~/checkout                                                                                                │                        
                         │                                                                                                              │                        
-                        │  y allow once   a  always  n  no  d  details                                                                 │                        
+                        │  y allow once   a  this turn  n  no  d  details                                                              │                        
                         ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯                        
                                                                                                                                                                 
                                                                                                                                                                 
@@ -44,5 +44,5 @@
                                                                                                                                                                 
                           › ▌y then enter to allow, or type to reply                                                                                            
                                                                                                                                                                 
-                           Build · Claude Sonnet 5.5 · Anthropic                                                 tab mode  alt+p model                          
+                           Build · Claude Sonnet 5.5 · Anthropic                                           shift+tab mode  alt+p model                          
                         ~/checkout                                                  ━━━━━━ 84k (8%) · 38% cache · $0.25   / cmds  ? help                        

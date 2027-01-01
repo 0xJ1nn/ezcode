@@ -61,9 +61,15 @@ impl AppState {
     }
 
     fn show(&mut self, screen: Screen) {
+        let changed = self.screen != screen;
         if matches!(screen, Screen::Home | Screen::Session) {
             self.back.clear();
             self.query.clear();
+        } else if changed {
+            self.query.clear();
+        }
+        if changed {
+            self.selected = 0;
         }
         if screen != Screen::Models {
             self.forget_typed_key();

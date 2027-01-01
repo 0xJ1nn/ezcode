@@ -6,7 +6,7 @@ use ez_core::images::{is_image, mention, words};
 
 use crate::input::actions::pick_first_found;
 use crate::input::connect::paste_connect;
-use crate::input::prompt_screen;
+use crate::input::{ask_for_files_if_missing, prompt_screen};
 use crate::store::{AppState, Screen};
 
 /// Handles bracketed paste events for API key entry, search queries, and the prompt buffer.
@@ -39,6 +39,7 @@ pub fn handle_paste(state: &mut AppState, text: &str) {
         Some(mentions) => state.insert_input(&mentions),
         None => state.insert_paste(&normalized),
     }
+    ask_for_files_if_missing(state);
 }
 
 /// Screens whose keys and pastes narrow a list instead of editing the prompt.

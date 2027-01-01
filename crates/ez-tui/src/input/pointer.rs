@@ -1,6 +1,6 @@
 //! Clicks and the wheel.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ez_protocol::{FileDiff, MemberState, SessionAction, UiAction, WhileWorking};
 
 use crate::commands::{COMMANDS, CommandId, find_slash};
@@ -39,7 +39,7 @@ pub fn handle_mouse(state: &mut AppState, mouse: MouseEvent) {
         MouseEventKind::ScrollDown if transcript => {
             state.view.scroll = state.view.scroll.saturating_sub(3);
         }
-        MouseEventKind::Down(_) => {
+        MouseEventKind::Down(MouseButton::Left) => {
             handle_click(state, mouse);
             // A click can leave the form at any time, and what was typed in it is a secret.
             if state.screen != Screen::Models {
@@ -69,6 +69,7 @@ fn handle_click(state: &mut AppState, mouse: MouseEvent) {
             && let Some(token) = char::from_u32(code)
         {
             state.open_paste(token);
+            crate::input::ask_for_files_if_missing(state);
         }
         return;
     }

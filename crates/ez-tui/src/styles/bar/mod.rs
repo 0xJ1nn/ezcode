@@ -136,12 +136,12 @@ pub fn dial_words(dials: &[Dial], sep: &str, pal: Palette) -> Vec<(String, Style
 /// last row that is still free.
 pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) -> Rect {
     let style = STYLES.look(&state.styles);
-    let height = style.rows(area.width);
+    let (col_x, col_w) = crate::screens::session::reading_column(area);
+    let height = style.rows(col_w);
     let y = area.bottom().saturating_sub(1);
     let ground = Rect::new(area.x, y + 1 - height, area.width, height);
     fill(ctx.buf, ground, ctx.pal.canvas());
     wash(ctx.buf, ground, (Hue::Acc, 0.08), (Hue::Vio, 0.04), ctx.pal);
-    let (col_x, col_w) = crate::screens::session::reading_column(area);
     let mut dials = dials(state);
     let x = col_x;
     let right_edge = col_x.saturating_add(col_w);
@@ -150,7 +150,10 @@ pub fn draw(ctx: &mut DrawCtx, state: &mut AppState, area: Rect) -> Rect {
         let rects = style.dial_rects(x, y, dials, col_w);
         rects.last().map_or(0, |(rect, _)| usize::from(rect.right() - x))
     });
+    let prev_width = ctx.width;
+    ctx.width = col_w;
     let end = style.draw(ctx, x, y, &dials);
+    ctx.width = prev_width;
     let from = if style.in_prompt() { x } else { end };
     let rects = style.dial_rects(x, y, &dials, col_w);
     let right_hits = numbers::draw(ctx, state, y, from, right_edge);

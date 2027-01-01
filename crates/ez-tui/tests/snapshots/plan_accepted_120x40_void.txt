@@ -17,7 +17,7 @@
     │ checked by  npm test -- webhooks                                                                             │    
     ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯    
                                                                                                                         
-     ✓ Build · scripted                                                                                                 
+     ✓ Plan · scripted                                                                                                  
                                                                                                                         
      →  mode · Plan → Build                                                                                             
                                                                                                                         
@@ -36,5 +36,5 @@
                                                                                                                         
       › ▌Ask anything, /commands, @files…                                                                               
                                                                                                                         
-       Build · scripted · fake                                                               tab mode  alt+p model      
+       Build · scripted · fake                                                         shift+tab mode  alt+p model      
     ~/checkout · ━━━━━━ 1/2  Store the id                                                             / cmds  ? help    

@@ -80,14 +80,14 @@ fn picked_session(state: &AppState) -> Option<&SavedSession> {
 }
 
 pub(super) fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
-    let Some(id) = picked_session(state).map(|saved| saved.id.clone()) else {
+    if !matches!(key.code, KeyCode::Char('f' | 'x')) {
         return false;
+    }
+    let Some(id) = picked_session(state).map(|saved| saved.id.clone()) else {
+        return true;
     };
     match key.code {
-        KeyCode::Char('f') => {
-            state.push_action(UiAction::ForkSession(id));
-            true
-        }
+        KeyCode::Char('f') => state.push_action(UiAction::ForkSession(id)),
         KeyCode::Char('x') => {
             if state.sessions_open().any(|view| view.id == id) {
                 let hint = Some("close its tab first".to_owned());
@@ -95,15 +95,21 @@ pub(super) fn handle_session_alt(state: &mut AppState, key: KeyEvent) -> bool {
             } else {
                 delete_when_sure(state, id);
             }
-            true
         }
-        _ => false,
+        _ => {}
     }
+    true
 }
 
 pub(super) fn toggle_setting(state: &mut AppState) {
     let Some(preference) = PREFERENCES.get(state.selected) else {
         let Some(element) = ELEMENTS.get(state.selected - PREFERENCES.len()) else {
+            let checks = state.doctor_rows.iter().filter(|check| check.2 != "info").count();
+            let keyless = state.doctor_rows.iter().filter(|check| check.2 == "info").count();
+            if keyless > 0 && state.selected == PREFERENCES.len() + ELEMENTS.len() + checks {
+                state.run_command(CommandId::Login);
+                return;
+            }
             // Below the settings stand the checks of the setup.
             state.push_action(UiAction::RerunDoctor);
             return;

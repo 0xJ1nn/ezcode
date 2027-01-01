@@ -30,7 +30,10 @@ pub(super) fn handle_control_key(state: &mut AppState, key: KeyEvent) {
         KeyCode::Char('w') => state.delete_word_back(),
         KeyCode::Char('u') => state.clear_input(),
         KeyCode::Char('g') => send_other(state, Send::SteerNow),
-        KeyCode::Char('v') if prompt_screen(state.screen) => state.pending_actions.push(UiAction::PasteImage),
+        KeyCode::Char('v') if prompt_screen(state.screen) => {
+            state.paste_image_sessions.push_back(state.view.id.clone());
+            state.pending_actions.push(UiAction::PasteImage);
+        }
         _ => {}
     }
 }
