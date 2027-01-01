@@ -22,8 +22,8 @@ schemars = { version = "=1.2.3", features = ["derive"] }
 serde = { version = "=1.0.230", features = ["derive", "rc"] }
 serde_json = "=1.0.157"
 similar = { version = "=3.3.0", default-features = false, features = ["text"] }
-thiserror = "=2.0.21"
-tokio = { version = "=1.55.0", features = ["rt", "sync"] }
+thiserror = "=2.0.27"
+tokio = { version = "=1.55.1", features = ["rt", "sync"] }
 tokio-util = "=0.7.20"
 
 [workspace.lints.rust]
