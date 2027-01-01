@@ -110,12 +110,17 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
         key_variable_with(name, own, listed, env)
     };
     let in_env =
-        |name: &str| KeychainStore::key_in_env_with(name, key_env(name).as_deref(), |variable| env.get(variable));
+        |name: &str| KeychainStore::key_in_env_named_with(name, key_env(name).as_deref(), |variable| env.get(variable));
     let mut names: BTreeSet<String> = cached
         .list
         .providers
         .keys()
-        .filter(|name| in_env(name).is_some())
+        .filter(|name| {
+            // `gemini` is an alias for `google` with no catalog models; skip auto-discovering it or empty providers.
+            name.as_str() != "gemini"
+                && (!cached.list.is_listed || cached.list.models_of(name).next().is_some())
+                && in_env(name).is_some()
+        })
         .cloned()
         .collect();
     names.extend(user.iter().cloned());
@@ -138,8 +143,11 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
         .collect();
     names.extend(answering.iter().cloned());
     let row = |name: String| {
-        let written = in_env(&name);
-        let has_oauth = has_keychain && load_oauth_tokens(&KeychainStore, &name).ok().flatten().is_some();
+        let found_env = in_env(&name);
+        let written = found_env.as_ref().map(|(_, value)| value.clone());
+        let has_oauth = has_keychain
+            && matches!(name.as_str(), "openai" | "openai-responses" | "google" | "gemini")
+            && load_oauth_tokens(&KeychainStore, &name).ok().flatten().is_some();
         let key = if has_keychain && (user.contains(&name) || current.as_deref() == Some(name.as_str())) {
             KeychainStore.resolve_provider_key_with(&name, key_env(&name).as_deref(), |variable| env.get(variable))
         } else {
@@ -153,8 +161,9 @@ fn model_rows(cfg: &Config, env: &Environment, has_keychain: bool) -> Vec<(Strin
             };
             ("pass", label)
         } else if key.is_some() {
-            let variable = KeychainStore::variable(&name, key_env(&name).as_deref()).filter(|_| key == written);
-            let detail = variable.map(|variable| format!("key found in {variable}"));
+            let detail = found_env
+                .filter(|(_, value)| key.as_deref() == Some(value.as_str()))
+                .map(|(variable, _)| format!("key found in {variable}"));
             ("pass", detail.unwrap_or_else(|| "configured".to_owned()))
         } else if answering.contains(&name) {
             ("pass", "answering".to_owned())

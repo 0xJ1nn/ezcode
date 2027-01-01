@@ -15,7 +15,12 @@ fn path() -> Option<PathBuf> {
 /// The providers with a saved key, as far as this computer knows.
 pub fn saved_keys() -> BTreeSet<String> {
     let text = path().and_then(|path| std::fs::read_to_string(path).ok());
-    text.iter().flat_map(|text| text.lines()).map(str::to_owned).collect()
+    text.iter()
+        .flat_map(|text| text.lines())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Notes that the key of this provider is in the keychain.
