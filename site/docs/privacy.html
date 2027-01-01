@@ -42,6 +42,7 @@
 <thead><tr><th>Address</th><th>When</th><th>What it gets</th></tr></thead>
 <tbody>
 <tr><td>Your provider</td><td>Every turn</td><td>The conversation, with the files and output the model has read</td></tr>
+<tr><td><code>auth.openai.com</code> and <code>chatgpt.com/backend-api/codex</code></td><td>Only when you sign in with <code>ez login openai</code> (or <kbd>ctrl+l</kbd> in <code>/models</code>)</td><td>OAuth 2.0 PKCE sign-in, token refresh, and turns sent through your ChatGPT account</td></tr>
 <tr><td><code>models.dev</code></td><td>When ez starts, if its copy of the list is more than 24 hours old</td><td>A plain request for the public list of models and prices</td></tr>
 <tr><td><code>mcp.exa.ai</code>, or the service you chose with <a href="/docs/tools#web"><code>web_search</code></a></td><td>When the model searches the web</td><td>The search words, and your key for that service if you set one</td></tr>
 <tr><td>The <a href="/docs/tools#mcp">MCP servers</a> you set up</td><td>With the first message of a session, and when the model uses one of their tools</td><td>What the model puts into the call, and the variables or headers you set for that server, or the key from your sign-in</td></tr>

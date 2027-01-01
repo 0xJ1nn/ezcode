@@ -67,7 +67,7 @@ cpSync(join(ROOT, "scripts/npm/README.md"), join(main, "README.md"));
 cpSync(join(ROOT, "LICENSE"), join(main, "LICENSE"));
 write(main, {
 	name: NAME,
-	description: "Fast, lightweight AI coding CLI with a full terminal app: a task in every tab, diff review, rewind and steering",
+	description: "Fast, lightweight AI coding CLI: run a task in every tab, let work finish in the background, and review every change",
 	keywords: ["ai", "cli", "coding-agent", "terminal", "tui", "llm", "rust", "developer-tools"],
 	...shared,
 	bin: { ez: "bin/ez.js" },

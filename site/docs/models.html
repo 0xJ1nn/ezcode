@@ -39,7 +39,7 @@
 <article>
 <h2 id="pick">Pick a model</h2>
 <p>Press <kbd>alt+p</kbd> or type <code>/models</code>. One list has the models of every connected provider, the one in use first and its newest models on top, with the context they hold and the price of a million tokens in and out. Below them are the providers you can connect. <kbd>enter</kbd> uses the picked model, <kbd>tab</kbd> goes to the next part of the list, and <kbd>esc</kbd> goes back. Deprecated models and OpenCode's free-tier models, which only OpenCode clients can use, are left out of the list.</p>
-<p>Type to search all models and providers at once. A provider without a key asks for it right there, and then its models are in the list. The top of the list says when it was last checked; while ez is open, it checks for changes every 15 minutes.</p>
+<p>Type to search all models and providers at once. A provider without a key asks for it right there, and then its models are in the list. Press <kbd>ctrl+r</kbd> to refresh the live catalog, or <kbd>ctrl+l</kbd> on OpenAI to sign in with a ChatGPT account. The top of the list says when it was last checked; while ez is open, it checks for changes every 15 minutes.</p>
 <p>To use a model that is not listed, type its full <code>provider/model</code> name, or only its name if its provider lists no models, and pick the row marked <code>use as written</code>.</p>
 <p>You can change the model during a session. To choose one for a single run, name it with <code>&lt;provider&gt;/&lt;model&gt;</code>:</p>
 <pre><code>ez --model &lt;provider&gt;/&lt;model&gt;</code></pre>
@@ -83,7 +83,7 @@
 <tr><td>LM Studio</td><td><code>lmstudio</code></td><td>No key</td></tr>
 </tbody></table></div>
 <p>Bedrock uses the region in <code>AWS_REGION</code>, or <code>us-east-1</code> if it is not set. It authenticates with the bearer token in <code>AWS_BEARER_TOKEN_BEDROCK</code> only: ez does not sign requests with AWS SigV4, so AWS access key and secret credentials are not supported.</p>
-<p>ez signs in with API keys only. You cannot sign in with a Claude Pro or Max or a ChatGPT Plus or Pro subscription.</p>
+<p>To sign in with a ChatGPT account instead of an API key, run <code>ez login openai</code> (or press <kbd>ctrl+l</kbd> inside <code>/models</code>): ez completes OAuth 2.0 PKCE in your browser, stores the token in your OS keychain, and refreshes it automatically. <code>ez logout openai</code> removes it. For Google, <code>ez login google</code> opens Google AI Studio and accepts either a Gemini API key or a Google OAuth bearer token. Claude Pro and Max subscriptions are not supported.</p>
 
 <h2 id="local">Local models</h2>
 <p>Start Ollama or the server of LM Studio, then start ez. The list of models shows those that are installed there. ez asks for them each time it starts, at <code>localhost:11434</code> for Ollama and <code>localhost:1234</code> for LM Studio. The list needs LM Studio 0.4.0 or newer.</p>

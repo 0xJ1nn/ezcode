@@ -45,12 +45,13 @@
 <tr><td><code>search</code></td><td>Finds text or files, and respects <code>.gitignore</code></td><td>200 matches or 500 paths; longer lines are cut at 300 characters</td></tr>
 <tr><td><code>edit</code></td><td>Replaces exact pieces of a file and shows the diff</td><td>Files inside the project</td></tr>
 <tr><td><code>write</code></td><td>Creates or replaces a text file</td><td>Files inside the project</td></tr>
-<tr><td><code>shell</code></td><td>Runs one command in a real terminal</td><td>2 minutes unless the model asks for more, 10 at most. The model gets up to 2,000 lines or 48 KB of the output: the start and the end</td></tr>
+<tr><td><code>shell</code></td><td>Runs one command in a real terminal, or detaches a background job (<code>background</code>, <code>wait_ms</code>, <code>persistent</code>)</td><td>2 minutes unless the model asks for more, 10 at most. The model gets up to 2,000 lines or 48 KB of the output: the start and the end</td></tr>
+<tr><td><code>jobs</code></td><td>Lists, reads output from, or stops background shell jobs</td><td>Session-scoped jobs stop when the session exits unless marked <code>persistent</code></td></tr>
 <tr><td><code>git</code></td><td>Status, diff, log, show, branches and commits</td><td>Commits need your answer in Ask, and in Build where there is no sandbox. The log shows 20 commits unless the model asks for more, 100 at most</td></tr>
 <tr><td><code>web</code></td><td>Fetches a page as text, or searches the web</td><td>Public addresses only, not this computer or the local network; pages up to 2 MB; 30 seconds; 5 redirects, all on the same site; 5 search results unless the model asks for more, 20 at most</td></tr>
 <tr><td><code>todo</code></td><td>Keeps a list of steps for longer work</td><td></td></tr>
 </tbody></table></div>
-<p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own.</p>
+<p><a href="/docs/modes">Modes and approvals</a> explains which of these run on their own. When a model emits several safe read-only tool calls in one step, ez runs them in parallel while keeping result order intact.</p>
 
 <h2 id="shell">Commands</h2>
 <p>On macOS, and on Linux with bubblewrap, Build and Auto run commands in the <a href="/docs/modes#sandbox">sandbox</a>. Where there is none, Build asks before each command. A command runs in the project folder, in your own shell if that is bash or zsh, and in PowerShell on Windows. It sees <code>AI_AGENT=ezcode</code>, by which a program can tell that ez runs it. When you stop a turn, ez ends the command and everything it started.</p>

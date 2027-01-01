@@ -1,8 +1,8 @@
 # ezCODE
 
-> An open-source (MIT) AI coding CLI written in Rust with a full terminal app: a task in every tab, diff review, rewind and steering. Runs on macOS, Linux and Windows with your own API key or local models (Ollama, LM Studio). No account and no telemetry.
+> An open-source (MIT) AI coding CLI written in Rust and built for speed: a task in every tab, work that finishes in the background, steering and diff review. Runs on macOS, Linux and Windows with your own API key or local models (Ollama, LM Studio). No account and no telemetry.
 
-Current release: v0.1.0 (published 29 December 2026).
+Current release: v0.2.0 (published 1 January 2027).
 
 ## Install
 
@@ -13,16 +13,17 @@ Current release: v0.1.0 (published 29 December 2026).
 
 Then run `ez` in a project directory.
 
-## Key capabilities in v0.1.0
+## Key capabilities in v0.2.0
 
-- Multiple sessions side by side in tabs, each with its own queue and status.
-- File-by-file diff review with `/diff`.
-- Rewind conversation and project files together, including shell command changes.
+- Multiple sessions side by side in roomy pill tabs, each with its own queue and status.
 - Queue, steer or interrupt a running task; quit and let work finish in a local background server.
-- Four permission modes (Ask, Build, Auto, Bypass) with user deny rules winning in all four. Command sandbox on macOS in Build and Auto; Linux and Windows ask before each command in Build.
-- Bring your own API key (Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock and other catalog providers) or local models (Ollama, LM Studio, OpenAI-compatible servers). Claude and ChatGPT subscriptions are not supported.
+- File-by-file diff review with `/diff`, and rewind conversation and project files together (including shell command changes).
+- Five permission modes (Plan, Ask, Build, Auto, Bypass) with user deny rules winning in all five. Command sandbox on macOS (Seatbelt) and Linux (`bubblewrap`); Windows asks before each command in Build.
+- MCP client with browser OAuth sign-in (`ez mcp login`) and on-demand tool discovery, hooks (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`), custom slash commands, `ez skills add` from git, LSP code checks after edits, `ez browser`, and `ez acp` for Zed and JetBrains IDEs.
+- Bring your own API key (Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter, Amazon Bedrock and other catalog providers), sign in with ChatGPT OAuth (`ez login openai` or `^l` in `/models`), or run local models (Ollama, LM Studio, OpenAI-compatible servers). Claude subscriptions are not supported.
+- Faster turns and cleaner transcript: parallel read-only tools, background shell jobs (`jobs`), proactive background compaction, collapsed tool call summaries (`^o` to expand), thinking display modes, and a Soft Glass terminal UI.
 - Reads `AGENTS.md`, `CLAUDE.md` and instruction files/skills from Gemini CLI, Codex, opencode, Cursor and GitHub Copilot.
-- Scriptable headless modes: `ez -p "<prompt>"` and `ez --json "<prompt>"`.
+- Scriptable and launcher modes: `ez -p "<prompt>"`, `ez --json "<prompt>"`, and `ez -i "<message>"`.
 
 ## Measured performance (27 December 2026, Apple M3, 8 GB, macOS 27.4)
 
@@ -33,7 +34,6 @@ Then run `ez` in a project directory.
 
 ## Planned (not yet released)
 
-- v0.2: MCP client, hooks, Plan mode, code checks after edits, browser use, Linux sandbox, editor support through the Agent Client Protocol (ACP).
 - v0.3: Native Rust desktop app and Agentic Crew sharing live sessions with the terminal.
 - v0.4: Optional plain-Markdown memory.
 - v0.5: Themes and plugins.
