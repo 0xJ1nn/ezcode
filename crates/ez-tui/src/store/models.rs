@@ -87,7 +87,9 @@ impl AppState {
         if !self.start.1.provider.is_empty() {
             names.insert(&self.start.1.provider);
         }
-        if let Some(own) = &self.own_model {
+        if let Some(own) = &self.own_model
+            && !own.provider.is_empty()
+        {
             names.insert(&own.provider);
         }
         names.into_iter().map(str::to_owned).collect()

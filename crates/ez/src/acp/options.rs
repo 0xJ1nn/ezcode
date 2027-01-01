@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ez_core::oauth_tokens::load_oauth_tokens;
 use ez_core::secrets::KeychainStore;
 use ez_protocol::{Config, Environment, ModelId, ModelList, PermissionMode};
-use ez_server::saved_keys;
+use ez_server::{key_variable_with, saved_keys};
 use ez_tui::modes::{MODES, spec};
 use serde_json::{Value, json};
 
@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 pub(super) struct Providers {
     /// Those in the settings, and those with a key in the keychain.
     known: BTreeSet<String>,
+    /// Custom `key_env` overrides from config, by provider name.
+    key_envs: BTreeMap<String, String>,
     env: Environment,
 }
 
@@ -20,6 +22,7 @@ impl Providers {
     pub(super) fn new(cfg: &Config, env: Environment) -> Self {
         let mut known: BTreeSet<String> = [&cfg.provider]
             .into_iter()
+            .filter(|name| !name.is_empty())
             .chain(cfg.providers.keys())
             .cloned()
             .chain(saved_keys())
@@ -33,13 +36,25 @@ impl Providers {
                 known.insert(oauth_provider.to_owned());
             }
         }
-        Self { known, env }
+        let key_envs = cfg
+            .providers
+            .iter()
+            .filter_map(|(name, settings)| Some((name.clone(), settings.key_env.clone()?)))
+            .collect();
+        Self { known, key_envs, env }
     }
 
     fn can_be_used(&self, name: &str, list: &ModelList) -> bool {
-        let variable = || list.provider(name).and_then(|entry| entry.key_env.as_deref());
-        self.known.contains(name)
-            || KeychainStore::key_in_env_with(name, variable(), |name| self.env.get(name)).is_some()
+        if self.known.contains(name) {
+            return true;
+        }
+        if name == "gemini" {
+            return false;
+        }
+        let own = self.key_envs.get(name).map(String::as_str);
+        let listed = list.provider(name).and_then(|entry| entry.key_env.as_deref());
+        let variable = key_variable_with(name, own, listed, &self.env);
+        KeychainStore::key_in_env_with(name, variable.as_deref(), |name| self.env.get(name)).is_some()
     }
 }
 
@@ -133,9 +148,9 @@ impl Choice {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    use ez_protocol::{Environment, ModelEntry, ModelId, ModelList, PermissionMode};
+    use ez_protocol::{ApiFormat, Environment, ModelEntry, ModelId, ModelList, PermissionMode, ProviderEntry};
     use serde_json::{Value, json};
 
     use super::{Choice, Providers, read_mode};
@@ -161,6 +176,7 @@ mod tests {
             models,
             providers: Providers {
                 known: known.iter().map(|name| (*name).to_owned()).collect::<BTreeSet<_>>(),
+                key_envs: BTreeMap::new(),
                 env: Environment::from(env),
             },
         }
@@ -194,5 +210,80 @@ mod tests {
         assert_eq!(choice.options()[0]["currentValue"], "build");
         assert_eq!(read_mode("bypass"), Some(PermissionMode::Bypass));
         assert_eq!(read_mode("yolo"), None);
+    }
+
+    #[test]
+    fn alternate_env_vars_and_custom_key_env_are_detected_without_gemini_alias() {
+        let entry = |provider: &str, id: &str| ModelEntry {
+            provider: provider.to_owned(),
+            id: id.to_owned(),
+            label: id.to_owned(),
+            address: None,
+            format: None,
+            context_window: 1000,
+            input_per_million: None,
+            output_per_million: None,
+            cache_read_per_million: None,
+            cache_write_per_million: None,
+            local: false,
+            supports_tools: true,
+            max_input: None,
+            reads_images: None,
+            max_output: None,
+            thinks: Default::default(),
+            released: None,
+        };
+        let mut models = ModelList::default();
+        models.merge(vec![
+            entry("google", "gemini-2.5"),
+            entry("gemini", "gemini-dup"),
+            entry("vercel", "v-1"),
+            entry("acme", "a-1"),
+        ]);
+        let providers = std::sync::Arc::make_mut(&mut models.providers);
+        providers.insert(
+            "google".to_owned(),
+            ProviderEntry {
+                id: "google".to_owned(),
+                name: "Google".to_owned(),
+                address: None,
+                format: ApiFormat::Gemini,
+                key_env: Some("GOOGLE_API_KEY".to_owned()),
+                docs: None,
+            },
+        );
+        providers.insert(
+            "vercel".to_owned(),
+            ProviderEntry {
+                id: "vercel".to_owned(),
+                name: "Vercel AI Gateway".to_owned(),
+                address: None,
+                format: ApiFormat::Chat,
+                key_env: Some("AI_GATEWAY_API_KEY".to_owned()),
+                docs: None,
+            },
+        );
+        let choice = Choice {
+            mode: PermissionMode::Build,
+            model: ModelId {
+                provider: "google".to_owned(),
+                id: "gemini-2.5".to_owned(),
+            },
+            models,
+            providers: Providers {
+                known: BTreeSet::new(),
+                key_envs: BTreeMap::from([("acme".to_owned(), "CUSTOM_ACME_KEY".to_owned())]),
+                env: Environment::from(vec![
+                    ("GEMINI_API_KEY".to_owned(), "g-key".to_owned()),
+                    ("VERCEL_API_KEY".to_owned(), "v-key".to_owned()),
+                    ("CUSTOM_ACME_KEY".to_owned(), "a-key".to_owned()),
+                ]),
+            },
+        };
+        let names = offered(&choice);
+        assert!(names.contains(&"google/gemini-2.5".to_owned()), "{names:?}");
+        assert!(names.contains(&"vercel/v-1".to_owned()), "{names:?}");
+        assert!(names.contains(&"acme/a-1".to_owned()), "{names:?}");
+        assert!(!names.contains(&"gemini/gemini-dup".to_owned()), "{names:?}");
     }
 }
