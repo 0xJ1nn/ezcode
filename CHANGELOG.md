@@ -6,6 +6,8 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- Fixed provider visibility in `/models`, `ez doctor`, and `ez acp`: built-in providers (including Vercel AI Gateway, Mistral, Groq, xAI, and local runners) now sort ahead of extra catalog entries, derived and sibling/token env keys (`VERCEL_API_KEY`, `OPENCODE_GO_API_KEY`, `HF_TOKEN`, `PERPLEXITY_API_KEY` for `perplexity-agent`, etc.) are detected, and duplicate (`gemini`), stale `local.json`, and 0-model deprecated catalog providers are hidden unless explicitly configured. (#543)
+
 ## 0.2.0
 
 Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.

@@ -34,6 +34,11 @@ fn server_entries(cfg: &Config) -> Vec<(String, String)> {
     entries
 }
 
+/// The provider names that currently have a configured server address in `cfg`.
+pub(crate) fn configured_providers(cfg: &Config) -> BTreeSet<String> {
+    server_entries(cfg).into_iter().map(|(provider, _)| provider).collect()
+}
+
 fn catalog_provider<'a>(catalog: &'a Catalog, provider: &str) -> Option<&'a ez_protocol::ProviderEntry> {
     catalog.list.provider(if provider == "openai-responses" {
         "openai"

@@ -179,5 +179,63 @@ fn a_broken_config_keeps_neither_version_nor_doctor_from_running() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+#[test]
+fn doctor_detects_derived_and_alternate_keys_without_duplicate_or_empty_providers() -> std::io::Result<()> {
+    let home = std::env::temp_dir().join(format!("ez-doctor-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    for dir in ["config/ezcode", "cache/ezcode", "state/ezcode"] {
+        std::fs::create_dir_all(home.join(dir))?;
+    }
+    let catalog = r#"{
+        "models": [
+            {"provider":"google","id":"gemini-2.5","label":"Gemini 2.5","context_window":1000000,"local":false,"supports_tools":true},
+            {"provider":"vercel","id":"v-1","label":"V1","context_window":128000,"local":false,"supports_tools":true},
+            {"provider":"perplexity-agent","id":"sonar","label":"Sonar","context_window":128000,"local":false,"supports_tools":true}
+        ],
+        "providers": [
+            {"id":"google","name":"Google","address":null,"format":"gemini","key_env":"GOOGLE_API_KEY"},
+            {"id":"vercel","name":"Vercel AI Gateway","address":null,"format":"chat","key_env":"AI_GATEWAY_API_KEY"},
+            {"id":"perplexity","name":"Perplexity","address":null,"format":"chat","key_env":"PERPLEXITY_API_KEY"},
+            {"id":"perplexity-agent","name":"Perplexity Agent","address":"https://api.perplexity.ai/v1","format":"responses","key_env":null}
+        ]
+    }"#;
+    std::fs::write(home.join("cache/ezcode/catalog-7.json"), catalog)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+        .arg("doctor")
+        .env_clear()
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("GEMINI_API_KEY", "g-test-key")
+        .env("VERCEL_API_KEY", "v-test-key")
+        .env("PERPLEXITY_API_KEY", "p-test-key")
+        .output()?;
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&home);
+    let model_row = |name: &str| {
+        said.lines()
+            .find(|line| line.starts_with("models") && line.split_whitespace().nth(2) == Some(name))
+    };
+    assert!(
+        model_row("google").is_some_and(|line| line.contains("key found in GEMINI_API_KEY")),
+        "{said}"
+    );
+    assert!(model_row("gemini").is_none(), "gemini alias must not auto-show: {said}");
+    assert!(
+        model_row("vercel").is_some_and(|line| line.contains("key found in VERCEL_API_KEY")),
+        "{said}"
+    );
+    assert!(
+        model_row("perplexity-agent").is_some_and(|line| line.contains("key found in PERPLEXITY_API_KEY")),
+        "{said}"
+    );
+    assert!(
+        model_row("perplexity").is_none(),
+        "empty listed perplexity provider must not auto-show: {said}"
+    );
+    Ok(())
+}
+
 #[path = "cli/network.rs"]
 mod network;

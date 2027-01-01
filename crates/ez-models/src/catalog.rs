@@ -7,9 +7,10 @@ use std::sync::Arc;
 use ez_protocol::{ImageType, ModelEntry, ModelId, ModelList, ProviderEntry};
 use serde::{Deserialize, Serialize};
 
-use crate::catalog_refresh::{RefreshGate, read_saved, written_at};
+use crate::catalog_refresh::{RefreshGate, read_saved, save, written_at};
+use crate::local::{local_address, local_copy};
 use crate::provider::{Limits, compact_at};
-use crate::providers::{builtin_providers, key_variable, trusted_address};
+use crate::providers::{builtin_providers, key_envs_for, key_variable, trusted_address};
 
 /// Disclosure produced when switching models mid-session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,9 +156,47 @@ impl Catalog {
                 continue;
             }
             entry.address = entry.address.as_deref().and_then(trusted_address);
-            entry.key_env = entry.key_env.filter(|name| key_variable(&entry.id, name));
+            entry.key_env = entry
+                .key_env
+                .filter(|name| key_variable(&entry.id, name))
+                .or_else(|| key_envs_for(&entry.id).first().map(|name| (*name).to_owned()));
             providers.insert(entry.id.clone(), entry);
         }
+    }
+
+    /// Drops cached models of configured servers whose provider is no longer in `active`, updating the local cache.
+    pub fn prune_configured(&mut self, active: &BTreeSet<String>, cache_path: Option<&Path>) -> bool {
+        let stale: Vec<String> = self
+            .configured
+            .iter()
+            .filter(|key| {
+                self.list
+                    .entries
+                    .get(*key)
+                    .is_none_or(|entry| !active.contains(&entry.provider))
+            })
+            .cloned()
+            .collect();
+        if stale.is_empty() {
+            return false;
+        }
+        let mut next = (*self.list.entries).clone();
+        let mut configured = (*self.configured).clone();
+        for key in &stale {
+            configured.remove(key);
+            next.remove(key);
+        }
+        if let Some(path) = cache_path {
+            let entries: Vec<_> = next
+                .iter()
+                .filter(|(key, entry)| local_address(&entry.provider).is_some() || configured.contains(*key))
+                .map(|(_, entry)| entry.clone())
+                .collect();
+            save(&local_copy(path), &entries);
+        }
+        self.list.entries = Arc::new(next);
+        self.configured = Arc::new(configured);
+        true
     }
 
     /// What a request to this model has to respect.
