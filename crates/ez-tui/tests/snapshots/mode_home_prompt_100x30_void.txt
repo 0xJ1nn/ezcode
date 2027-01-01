@@ -20,11 +20,11 @@
                                                                                                     
                                        ~/checkout · scripted                                        
                                                                                                     
-  ╭──────────────────────────────────────────────────────────────────────────────────────────────╮  
-  │ ez › ▌ask for anything                                                                       │  
-  │                                                                                              │  
-  ╰─ Bypass · scripted · fake ───────────────────────────────────────────────────────────────────╯  
+                                                                                                    
+    › ▌Ask anything, /commands, @files…                                                             
+                                                                                                    
+     Bypass · scripted · fake                                              tab mode  alt+p model    
                                                                                                     
                                                                                                     
                                                                                                     
-                                                                                / commands   ? help 
+                                                                                    / cmds  ? help  

@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn the_prompt_moves_down_when_the_first_message_is_sent() {
-        let row = |screen: &str| screen.lines().position(|line| line.contains("ez ›"));
+        let row = |screen: &str| screen.lines().position(|line| line.contains("› ▌"));
         let mut state = session();
         let home = row(&frame(&mut state, 0));
         state.view.transcript.push(reply("hello"));

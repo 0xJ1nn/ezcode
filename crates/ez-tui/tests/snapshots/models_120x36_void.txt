@@ -26,11 +26,11 @@
                 │  ✓ Ollama                                                   context   in/out per 1M  │                
                 │    gemma4                                                        1K            free  │                
                 │    glm-5                                                         1K            free  │                
-        ╭───────│    gpt-oss                                                       1K            free  │───────╮        
-        │ ez › ▌│    qwen4                                                         1K            free  │       │        
-        │       │                                                                                      │       │        
-        ╰─ Build│                                                                                      │───────╯        
+                │    gpt-oss                                                       1K            free  │                
+      › ▌Ask any│    qwen4                                                         1K            free  │                
+                │                                                                                      │                
+       Build · D│                                                                                      │lt+p model      
                 │  ⏎ use   ^r refresh   tab next part   ↑↓ move                                        │                
                 ╰──────────────────────────────────────────────────────────────────────────────────────╯                
                                                                                                                         
-                                                                                                    / commands   ? help 
+                                                                                                      / cmds  ? help    

@@ -1,21 +1,21 @@
   ›ez ▌ ~/checkout main                                                                                   ● 1 needs you 
-    ● billing webhooks ×    +                                                                                           
-  ━━━━━━━━━━━━━━╭─ model ────────────────────────────────────────────────────────────────── esc close ─╮                
+      ● billing webhooks ×     + new                                                                                    
+    ────────────╭─ model ────────────────────────────────────────────────────────────────── esc close ─╮────────────    
                 │                                                                                      │                
-    › Make webho│  ▌type to search models and providers                                   1 connected  │       14:02    
+      › Make web│  ▌type to search models and providers                                   1 connected  │     14:02      
                 │                                                                                      │                
                 │  ✓ Anthropic                                                context   in/out per 1M  │                
-  ▸ 1 tool call │› ● Claude Sonnet 5.5                                             1M    $2.00 $10.00  │o expand  1.0s  
+    ▸ 1 tool cal│› ● Claude Sonnet 5.5                                             1M    $2.00 $10.00  │expand  1.0s    
                 │                                                                                      │                
-                │  not connected                                                                       │         14:02  
-  Each webhook n│  ○ OpenAI                  GPT                                                       │                
-                │  ○ Google                  Gemini                                                    │                
-  ╭─ ● needs you│  ○ OpenRouter              every maker, one key                                      │─────────────╮  
-  │ wants to run│  ○ DeepSeek                                                                          │             │  
-  │ in ~/checkou│  ○ Another server          any address that speaks the OpenAI format                 │             │  
-  │             │                                                                                      │             │  
-  │  y allow onc│  every other provider  13                                                            │             │  
-  ╰─────────────│  ○ Amazon Bedrock                                                                    │─────────────╯  
+    Each webhook│  not connected                                                                       │                
+                │  ○ OpenAI                  GPT                                                       │                
+    ╭─ ● needs y│  ○ Google                  Gemini                                                    │───────────╮    
+    │ wants to r│  ○ OpenRouter              every maker, one key                                      │           │    
+    │ in ~/check│  ○ DeepSeek                                                                          │           │    
+    │           │  ○ Another server          any address that speaks the OpenAI format                 │           │    
+    │  y allow o│                                                                                      │           │    
+    ╰───────────│  every other provider  13                                                            │───────────╯    
+                │  ○ Amazon Bedrock                                                                    │                
                 │  ○ Cerebras                                                                          │                
                 │  ○ Cohere                                                                            │                
                 │  ○ DeepInfra                                                                         │                
@@ -33,8 +33,8 @@
                 │  ✓ Anthropic               in use                                                    │                
                 │                                                                                      │                
                 │  ⏎ use   ^r refresh   tab next part   ↑↓ move                                        │                
-╭───────────────╰──────────────────────────────────────────────────────────────────────────────────────╯───────────────╮
-│ ez › ▌y then enter to allow, or type to reply                                                                        │
-│                                                                                                                      │
-╰─ Build · Claude Sonnet 5.5 · Anthropic ──────────────────────────────────────────────────────────────────────────────╯
-                                                             ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 
+                ╰──────────────────────────────────────────────────────────────────────────────────────╯                
+      › ▌y then enter to allow, or type to reply                                                                        
+                                                                                                                        
+       Build · Claude Sonnet 5.5 · Anthropic                                                 tab mode  alt+p model      
+    ~/checkout                                                  ━━━━━━ 84k (8%) · 38% cache · $0.25   / cmds  ? help    

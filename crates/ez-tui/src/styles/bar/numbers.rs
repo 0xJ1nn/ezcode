@@ -1,9 +1,9 @@
 //! The numbers of the session, under the prompt and nowhere else, then the two ways to find anything.
 
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 
-use crate::kit::{fmt_percent, fmt_short, gauge, put_str};
+use crate::kit::{fmt_percent, fmt_short, gauge_with, put_str};
 use crate::prompt::wrap::cells;
 use crate::store::AppState;
 use crate::styles::DrawCtx;
@@ -16,12 +16,10 @@ const HELP: &str = "key:keys";
 
 type Part = (String, Style, Option<&'static str>);
 
-/// Draws right to left from the window's edge. `from` is the first free cell after the controls. Returns
-/// what can be clicked.
-pub(super) fn draw(ctx: &mut DrawCtx, state: &AppState, y: u16, from: u16) -> Vec<(Rect, &'static str)> {
-    let edge = ctx.buf.area.right().saturating_sub(1);
+/// Draws right to left from `edge`. `from` is the first free cell after the controls. Returns what can be clicked.
+pub(super) fn draw(ctx: &mut DrawCtx, state: &AppState, y: u16, from: u16, edge: u16) -> Vec<(Rect, &'static str)> {
     let room = usize::from(edge.saturating_sub(from + 1));
-    // What does not fit gives way in order: the words of the hints, the meter, the token count, "cache".
+    // What does not fit gives way in order: the words of the hints, the hairline meter, the token count, "cache".
     let parts = (0..5)
         .map(|level| build(ctx, state, level))
         .find(|parts| width(parts) <= room)
@@ -51,38 +49,50 @@ fn width(parts: &[Part]) -> usize {
 fn build(ctx: &DrawCtx, state: &AppState, level: u8) -> Vec<Part> {
     let pal = ctx.pal;
     let mut parts: Vec<Part> = Vec::new();
-    let gap = |parts: &mut Vec<Part>| parts.push(("   ".to_owned(), pal.text(), None));
+    let sep = |parts: &mut Vec<Part>| parts.push((" · ".to_owned(), pal.line(), None));
     let used = state.view.context_tokens;
+    let mut has_metrics = false;
     if level < 5 && used > 0 {
+        has_metrics = true;
         let share = state.context_share();
         if let (Some(share), true) = (share, level < 2) {
-            let meter = gauge(share, 8, &[Hue::Acc, Hue::Vio, Hue::Rose, Hue::Err], pal);
+            let meter = gauge_with('━', share, 6, &[Hue::Acc, Hue::Vio, Hue::Rose, Hue::Err], pal);
             parts.extend(meter.into_iter().map(|(text, style)| (text, style, Some(CONTEXT))));
             parts.push((" ".to_owned(), pal.text(), Some(CONTEXT)));
         }
-        if let Some(share) = share {
-            parts.push((fmt_percent(share), pal.ink(), Some(CONTEXT)));
-        }
         if level < 3 || share.is_none() {
-            let lead = if share.is_some() { " " } else { "" };
-            parts.push((format!("{lead}{}", fmt_short(used)), pal.dim(), Some(CONTEXT)));
+            parts.push((fmt_short(used), pal.ink_bold(), Some(CONTEXT)));
         }
-        gap(&mut parts);
+        if let Some(share) = share {
+            let lead = if level < 3 { " (" } else { "" };
+            let tail = if level < 3 { ")" } else { "" };
+            parts.push((format!("{lead}{}{tail}", fmt_percent(share)), pal.dim(), Some(CONTEXT)));
+        }
         if let Some(cached) = state.view.cache_percent() {
-            parts.push((format!("{cached}%"), pal.ink(), Some(USAGE)));
+            sep(&mut parts);
+            parts.push((format!("{cached}%"), pal.dim(), Some(USAGE)));
             let word = if level < 4 { " cache" } else { "c" };
             parts.push((word.to_owned(), pal.dim(), Some(USAGE)));
-            gap(&mut parts);
         }
     }
     if let Some(cost) = state.view.cost() {
-        parts.push((format!("${cost:.2}"), pal.ok(), Some(USAGE)));
-        parts.push(("    ".to_owned(), pal.text(), None));
+        if has_metrics {
+            sep(&mut parts);
+        }
+        has_metrics = true;
+        parts.push((
+            format!("${cost:.2}"),
+            pal.ok().add_modifier(Modifier::BOLD),
+            Some(USAGE),
+        ));
+    }
+    if has_metrics {
+        parts.push(("   ".to_owned(), pal.text(), None));
     }
     let words = level < 1;
     parts.push(("/".to_owned(), pal.ink_bold(), Some(COMMANDS)));
     parts.push((
-        if words { " commands   " } else { "  " }.to_owned(),
+        if words { " cmds  " } else { "  " }.to_owned(),
         pal.dim(),
         Some(COMMANDS),
     ));

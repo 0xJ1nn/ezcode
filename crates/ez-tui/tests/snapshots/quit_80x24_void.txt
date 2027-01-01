@@ -1,6 +1,6 @@
   ›ez   checkout                                                  ● 1 needs you 
-    ⠋ billing webhooks     ● docs for webhooks     · fix flaky test ×    +      
-  ────────────────────── ─────────────────────── ━━━━━━━━━━━━━━━━━━━━━━         
+    ⠋ billing webh…      ● docs for web…      · fix flaky test ×     + new      
+  ────────────────────────────────────────────────────────────────────────────  
                                                                                 
     › fix flaky test                                                            
                                                                                 
@@ -17,8 +17,8 @@
     │                                                                      │    
     ╰──────────────────────────────────────────────────────────────────────╯    
                                                                                 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                       │
-│                                                                              │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────╯
-                                                            / commands   ? help 
+                                                                                
+    › ▌Ask anything, /commands, @files…                                         
+                                                                                
+     Build · scripted · fake                           tab mode  alt+p model    
+  ~/checkout                                                    / cmds  ? help  

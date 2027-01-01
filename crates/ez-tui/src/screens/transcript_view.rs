@@ -6,7 +6,7 @@ use ez_protocol::TranscriptMode;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use crate::kit::{Block, FrameCtx, FrameSpec, draw_frame, plain, soften_end};
+use crate::kit::{Block, FrameCtx, FrameSpec, draw_card, draw_frame, plain, soften_end};
 use crate::screens::drawn::Frame;
 use crate::screens::find;
 use crate::screens::transcript_group;
@@ -148,7 +148,7 @@ pub fn draw_transcript(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: 
                 }
                 TranscriptItem::Reply { .. } => {
                     let blocks = item_drawn.blocks.iter().enumerate();
-                    let frames = blocks.filter(|(_, block)| matches!(block, Block::Frame(_)));
+                    let frames = blocks.filter(|(_, block)| matches!(block, Block::Frame(_) | Block::Card(_)));
                     let hits = frames
                         .zip(0..)
                         .map(|((at, _), code)| (section, at, format!("copy:{idx}:{code}")));
@@ -348,7 +348,7 @@ fn draw_block(buf: &mut Buffer, block: &Block, place: Place, ctx: &RenderCtx, pa
         Block::Line(line) if in_sight => transcript_group::draw_plain_line(buf, area, y(), line, pal),
         Block::Rule(rule) if in_sight => transcript_group::draw_rule(buf, area, y(), rule, pal),
         Block::Line(_) | Block::Rule(_) => {}
-        Block::Frame(frame) => {
+        Block::Frame(frame) | Block::Card(frame) => {
             let y = i32::from(area.y) + (row as i32 - start as i32);
             let spec = FrameSpec {
                 edge: frame.edge,
@@ -365,7 +365,11 @@ fn draw_block(buf: &mut Buffer, block: &Block, place: Place, ctx: &RenderCtx, pa
                 motion: ctx.motion,
                 clip: area,
             };
-            draw_frame(&mut frame_ctx, area.x, y, area.width, &spec);
+            if matches!(block, Block::Card(_)) {
+                draw_card(&mut frame_ctx, area.x, y, area.width, &spec);
+            } else {
+                draw_frame(&mut frame_ctx, area.x, y, area.width, &spec);
+            }
         }
     }
 }

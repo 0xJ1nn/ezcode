@@ -212,7 +212,7 @@ fn placeholder_only_offers_resume_on_home() {
     state.view.transcript.clear();
     state.sessions = vec![saved("s-2", "from home")];
     let empty = text(&mut state, 80, 24);
-    assert!(empty.contains("ask for anything"), "{empty}");
+    assert!(empty.contains("Ask anything"), "{empty}");
     assert!(!empty.contains("press enter to resume the first session"), "{empty}");
 
     state.screen = Screen::Home;

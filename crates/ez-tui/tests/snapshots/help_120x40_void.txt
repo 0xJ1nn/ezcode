@@ -1,8 +1,8 @@
   ›ez   ~/demo    ╭─ help ─────────────────────────────────────────────────────────────── esc close ─╮                  
-    · new session │                                                                                  │                  
-  ━━━━━━━━━━━━━━━━│  ▌type to search commands and keys                                               │                  
+      · new sessio│                                                                                  │                  
+    ──────────────│  ▌type to search commands and keys                                               │──────────────    
                   │                                                                                  │                  
-    › Make webhook│  recent                                                                          ┃         14:02    
+      › Make webho│  recent                                                                          ┃       14:02      
                   │› /rewind     rewind to a turn      undo files and chat to a turn        esc esc  ┃                  
                   │  /models     switch model          pick a model, connect a provider       alt+p  ┃                  
                   │                                                                                  ┃                  
@@ -33,8 +33,8 @@
                   │  /context    context               what fills the context                 alt+x  │                  
                   │  /verbose    expand tools          toggle expanded tools and thinking        ^o  │                  
                   │  /thinking   thinking view         cycle thinking visibility              alt+y  │                  
-╭─────────────────│                                                                                  │─────────────────╮
-│ ez › ▌ask for an│  ⏎ run   ↑↓ move                                                                 │                 │
-│                 ╰──────────────────────────────────────────────────────────────────────────────────╯                 │
-╰─ Build · fake · fake ────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+                  │                                                                                  │                  
+      › ▌Ask anyth│  ⏎ run   ↑↓ move                                                                 │                  
+                  ╰──────────────────────────────────────────────────────────────────────────────────╯                  
+       Build · fake · fake                                                                   tab mode  alt+p model      
+    ~/demo                                                                                            / cmds  ? help    
