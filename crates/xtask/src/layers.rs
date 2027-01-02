@@ -45,7 +45,6 @@ const TABLE: &[(&str, u8, &[&str])] = &[
         &["ez-client", "ez-core", "ez-models", "ez-motion", "ez-protocol"],
     ),
     ("ez-client", 4, &["ez-protocol", "ez-sandbox"]),
-    ("ezcode", 4, &["ez-client", "ez-protocol"]),
     (
         "ez-server",
         4,
@@ -55,6 +54,7 @@ const TABLE: &[(&str, u8, &[&str])] = &[
             "ez-crew",
             "ez-ext",
             "ez-index",
+            "ez-looks",
             "ez-lsp",
             "ez-memory",
             "ez-models",
@@ -62,6 +62,7 @@ const TABLE: &[(&str, u8, &[&str])] = &[
             "ez-sandbox",
             "ez-skills",
             "ez-tools",
+            "ez-widgets",
         ],
     ),
     ("ezcode", 4, &["ez-client", "ez-protocol"]),

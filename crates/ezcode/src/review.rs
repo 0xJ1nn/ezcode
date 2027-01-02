@@ -27,6 +27,9 @@ impl Window {
         self.view = view;
         self.panel = Some(true);
         self.look_up_view();
+        if view == View::Widgets {
+            self.request_widgets();
+        }
     }
 
     /// Shows what changed in a file.

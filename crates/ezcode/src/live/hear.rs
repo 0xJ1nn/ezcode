@@ -62,6 +62,9 @@ impl Window {
             | UiUpdate::Mcp(..)
             | UiUpdate::Hooks(..)
             | UiUpdate::SkillsOf(..)
+            | UiUpdate::Crew(..)
+            | UiUpdate::Looks(..)
+            | UiUpdate::Widgets(..)
             | UiUpdate::KeyChecked(..)
             | UiUpdate::KeySaved { .. }
             | UiUpdate::Toast { .. } => return true,
@@ -182,6 +185,9 @@ impl Window {
             UiUpdate::Mcp(_, news) => self.hear_mcp(news),
             UiUpdate::Hooks(_, hooks) => self.hear_hooks(*hooks),
             UiUpdate::SkillsOf(_, news) => self.hear_skills(news),
+            UiUpdate::Crew(_, news) => self.hear_crew(news),
+            UiUpdate::Looks(_, news) => self.hear_looks(news),
+            UiUpdate::Widgets(_, news) => self.hear_widgets(news),
             UiUpdate::KeyChecked(number, said) => self.key_checked(number, said),
             UiUpdate::KeySaved { provider, failed } => self.key_saved(&provider, failed, tx),
             UiUpdate::CloseTab(id) => {

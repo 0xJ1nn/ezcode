@@ -126,6 +126,58 @@ pub enum RemoteEnvelope {
     },
 }
 
+/// Local control-socket command sent by `ez pair` to `ez-server`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum PairCommand {
+    /// Opens the opt-in remote WebSocket listener if needed and creates a single-use pairing code.
+    Start {
+        /// Optional local TCP bind address (`ip:port`). Defaults to `127.0.0.1:0`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bind: Option<String>,
+        /// Optional host advertised in the `ezcode://pair` URI.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<String>,
+    },
+    /// Lists all paired mobile devices.
+    List,
+    /// Revokes one paired device immediately and drops any live socket.
+    Revoke {
+        /// Device id to revoke.
+        device_id: String,
+    },
+}
+
+/// Local control-socket response from `ez-server` to `ez pair`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum PairResponse {
+    /// Pairing listener is active and a single-use code was issued.
+    Started {
+        /// Structured payload matching the URI.
+        payload: PairPayload,
+        /// Exact `ezcode://pair?v=1&...` URI.
+        uri: String,
+    },
+    /// Paired devices stored in the keychain.
+    Devices {
+        /// Paired device metadata (no secret tokens).
+        devices: Vec<PairedDevice>,
+    },
+    /// Outcome of revoking a device.
+    Revoked {
+        /// Requested device id.
+        device_id: String,
+        /// True when a matching device was removed.
+        removed: bool,
+    },
+    /// Operation failed.
+    Error {
+        /// Plain explanation.
+        message: String,
+    },
+}
+
 #[cfg(test)]
 mod tests {
     use super::{PairPayload, REMOTE_WIRE};

@@ -7,11 +7,10 @@ use crate::conversation::SPRING;
 use crate::files::files;
 use crate::look::{Look, SMALL_MEDIUM, lies};
 use crate::menu::{Menu, item, line, list, signed};
-use crate::over::Over;
 use crate::parts::{ICON, body, icon_button, later, segment, segments};
 use crate::review::review;
 use crate::window::Window;
-use crate::{cards, icons, pictures};
+use crate::{cards, icons, pictures, widgets};
 
 /// The width of the board.
 const WIDE: f32 = 344.0;
@@ -124,7 +123,7 @@ fn bar(window: &Window, look: &Look) -> El {
     }
     let add = icon_button("add-widget", &icons::PLUS, "Add a widget", look.mut_, look);
     all.child(tabs)
-        .child(add.on_press(|window: &mut Window| window.over = Some(Over::Widgets)))
+        .child(add.on_press(|window: &mut Window| window.open_widgets()))
 }
 
 fn tab(view: View, chosen: bool, look: &Look) -> El {
@@ -162,6 +161,7 @@ fn board(window: &Window, look: &Look) -> El {
             line.child(card(widget, size, window, look))
         }))
     });
+    let all = widgets::custom_cards(window, look).into_iter().fold(all, El::child);
     col()
         .key("board")
         .mx(-1.0)

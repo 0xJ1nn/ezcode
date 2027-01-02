@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use ez_protocol::{Hello, News, UiUpdate, WIRE, Wants, Welcome, line};
+use ez_protocol::{Hello, News, PairCommand, UiUpdate, WIRE, Wants, Welcome, line};
 use serde::de::DeserializeOwned;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -16,6 +16,7 @@ use crate::host::{End, Host, Msg, WindowId};
 use crate::listen::{self, Caller, Incoming, Listener, Outgoing};
 use crate::lock::Lock;
 use crate::own_host::shelf_path;
+use crate::remote_serve::RemoteGate;
 use ez_client::{Place, Program};
 
 /// A server nobody ever connects to ends after this.
@@ -43,11 +44,14 @@ pub fn run(place: &Place) -> Result<(), ServeError> {
         let _ = writeln!(io::stdout(), "ready");
         let (msgs, inbox) = mpsc::unbounded_channel();
         let (over, ended) = watch::channel(None);
+        let windows: Arc<AtomicU64> = Arc::default();
+        let remote = RemoteGate::new(msgs.clone(), Arc::clone(&windows));
         let door = Door {
             msgs: msgs.clone(),
             ended,
             me,
-            windows: Arc::default(),
+            windows,
+            remote: remote.clone(),
         };
         let accepting = tokio::spawn(door.accept(listener));
         let first_call = msgs.clone();
@@ -57,6 +61,7 @@ pub fn run(place: &Place) -> Result<(), ServeError> {
         });
         let end = Host::new(msgs, shelf_path()).run(inbox).await;
         // From here on the next server may start: every session has ended and is on disk.
+        remote.shutdown().await;
         accepting.abort();
         let _ = accepting.await;
         listen::close(place);
@@ -74,6 +79,7 @@ struct Door {
     ended: watch::Receiver<Option<End>>,
     me: Program,
     windows: Arc<AtomicU64>,
+    remote: RemoteGate,
 }
 
 impl Door {
@@ -116,13 +122,18 @@ impl Door {
                 let _ = self.msgs.send(Msg::Status(reply));
                 write.write_all(&line(&status.await.unwrap_or_default())?).await
             }
+            Wants::Pair if hello.wire == WIRE => {
+                let command: PairCommand = next(&mut lines).await?;
+                let response = self.remote.handle(command).await;
+                write.write_all(&line(&response)?).await
+            }
             Wants::Stop => {
                 let _ = self.msgs.send(Msg::Stop);
                 self.wait().await;
                 Ok(())
             }
             // It cannot be told more than hello. The connection closes when this server has ended.
-            Wants::Window | Wants::Status => {
+            Wants::Window | Wants::Status | Wants::Pair => {
                 self.wait().await;
                 Ok(())
             }

@@ -80,7 +80,10 @@ impl Session {
             | UiUpdate::KeySaved { .. }
             | UiUpdate::Mcp(..)
             | UiUpdate::Hooks(..)
-            | UiUpdate::SkillsOf(..) => {}
+            | UiUpdate::SkillsOf(..)
+            | UiUpdate::Crew(..)
+            | UiUpdate::Looks(..)
+            | UiUpdate::Widgets(..) => {}
         }
     }
 

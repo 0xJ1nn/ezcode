@@ -3,8 +3,8 @@
 use super::{AuthAction, CliAction, help_text};
 use crate::mcp_sign_in::Browser;
 use crate::output::{
-    HELP_ACP, HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP,
-    HELP_SKILLS, HELP_UPDATE, HELP_USAGE,
+    HELP_ACP, HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_PAIR, HELP_SCHEMA, HELP_SERVER,
+    HELP_SETUP, HELP_SKILLS, HELP_UPDATE, HELP_USAGE,
 };
 
 /// Returns the subcommand label and help text for `action`.
@@ -15,6 +15,7 @@ pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
         CliAction::Import { .. } => ("import", HELP_IMPORT),
         CliAction::Update => ("update", HELP_UPDATE),
         CliAction::Server(_) => ("server", HELP_SERVER),
+        CliAction::Pair(_) => ("pair", HELP_PAIR),
         CliAction::Mcp(_) => ("mcp", HELP_MCP),
         CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
         CliAction::Browser(_) => ("browser", HELP_BROWSER),
@@ -52,6 +53,7 @@ pub(super) fn parse_standalone(raw: &[String]) -> Option<Result<CliAction, Strin
         "browser" => Some(super::browser::parse_browser(rest)),
         "login" => Some(parse_login(rest)),
         "logout" => Some(parse_logout(rest)),
+        "pair" => Some(super::pair::parse_pair(rest)),
         _ => None,
     }
 }

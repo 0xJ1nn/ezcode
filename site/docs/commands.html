@@ -101,6 +101,9 @@
 <tr><td><code>ez server</code></td><td>Shows the status of the <a href="/docs/sessions#server">background server</a></td></tr>
 <tr><td><code>ez server stop</code></td><td>Stops the background server and any turn that is running. When none is running, it says so</td></tr>
 <tr><td><code>ez server run</code></td><td>Runs the background server in this terminal; ez normally starts it itself. It ends by itself when no window is open and nothing is at work</td></tr>
+<tr><td><code>ez pair [--bind &lt;addr:port&gt;] [--host &lt;host&gt;]</code></td><td>Starts the opt-in remote WebSocket listener (off by default) and prints a single-use <code>ezcode://pair</code> URI valid for five minutes</td></tr>
+<tr><td><code>ez pair list</code></td><td>Lists paired mobile devices stored in the OS keychain</td></tr>
+<tr><td><code>ez pair revoke &lt;device-id&gt;</code></td><td>Deletes a paired device token from the OS keychain and disconnects any active WebSocket session immediately</td></tr>
 <tr><td><code>ez schema</code></td><td>Prints the JSON Schema of the configuration</td></tr>
 </tbody></table></div>
 <p>Flags can appear in any order, before or after the prompt, and after a subcommand. A subcommand cannot be combined with a prompt. Value options also accept <code>--option=value</code>. <code>-p</code> and <code>--json</code> cannot be combined, and each can be given only once. Each subcommand has its own help, such as <code>ez doctor --help</code>; <code>--help</code> and <code>--version</code> work anywhere.</p>

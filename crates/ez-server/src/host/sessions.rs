@@ -107,6 +107,9 @@ impl Host {
             UiAction::Mcp(folder, ask) => self.mcp(window, folder, ask),
             UiAction::Hooks(folder, ask) => self.hooks(window, folder, ask),
             UiAction::Skills(folder, ask) => self.skills(window, folder, ask),
+            UiAction::Crew(folder, ask) => self.crew(window, folder, ask),
+            UiAction::Looks(folder, ask) => self.looks(window, folder, ask),
+            UiAction::Widgets(folder, ask) => self.widgets(window, folder, ask),
             UiAction::SaveKey { provider, key } => self.save_key(window, provider, key),
             UiAction::CheckKey {
                 number,

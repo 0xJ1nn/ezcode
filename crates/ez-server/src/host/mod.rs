@@ -4,6 +4,7 @@
 //! is in this process or at the other end of a socket makes no difference here.
 
 mod catalog;
+mod desktop_views;
 mod files;
 mod hooks_view;
 mod keys;
@@ -23,7 +24,9 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use ez_core::SessionStore;
 use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::{Doing, SessionAction, SessionStatus, Start, UiAction, UiUpdate};
+use ez_protocol::{
+    CrewAsk, Doing, LooksAsk, SessionAction, SessionStatus, Start, UiAction, UiUpdate, WidgetSignals, WidgetsAsk,
+};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -76,6 +79,8 @@ pub(crate) enum Msg {
     },
     /// Nothing, except to see whether it is time to end, and what the sessions are doing.
     Look,
+    /// Whether the opt-in remote pairing listener is currently open.
+    RemoteOpen(bool),
     /// End now.
     Stop,
 }
@@ -131,6 +136,8 @@ pub(crate) struct Host {
     catalog: SharedCatalog,
     /// Whether no window has come yet and the first-call timer has not rung.
     awaiting_first_window: bool,
+    /// Whether the opt-in remote WebSocket listener is active (keeps the host alive until stopped).
+    remote_open: bool,
     /// What the windows were last told the sessions are doing.
     doing: Vec<Doing>,
     own: mpsc::UnboundedSender<Msg>,
@@ -151,6 +158,7 @@ impl Host {
                 None,
             ))),
             awaiting_first_window: true,
+            remote_open: false,
             doing: Vec::new(),
             own,
             tasks: JoinSet::new(),
@@ -202,6 +210,7 @@ impl Host {
             }
             Msg::MakeWay { program, understood } => self.phase = Phase::MakingWay { program, understood },
             Msg::Look => self.awaiting_first_window = false,
+            Msg::RemoteOpen(open) => self.remote_open = open,
             Msg::Stop => self.phase = Phase::Stopped,
         }
         self.tell_doing();
@@ -226,7 +235,9 @@ impl Host {
 
     fn is_over(&self) -> bool {
         match self.phase {
-            Phase::Serving => !self.awaiting_first_window && self.windows.is_empty() && !self.is_at_work(true),
+            Phase::Serving => {
+                !self.awaiting_first_window && !self.remote_open && self.windows.is_empty() && !self.is_at_work(true)
+            }
             Phase::MakingWay { understood, .. } => !self.is_at_work(understood),
             Phase::Stopped => true,
         }
@@ -266,9 +277,23 @@ impl Host {
         };
         let cfg = window.start.cfg.clone();
         let env = window.start.env.clone();
+        let reads_files = window.start.reads_files;
+        let cwd = window.start.cwd.clone();
         self.windows.insert(id, window);
         self.list_sessions();
         self.refresh_catalog(cfg, env);
+        if reads_files {
+            self.crew(id, cwd.clone(), CrewAsk::List);
+            self.looks(id, cwd.clone(), LooksAsk::List);
+            self.widgets(
+                id,
+                cwd,
+                WidgetsAsk::Load {
+                    signals: WidgetSignals::default(),
+                    dismissed: Vec::new(),
+                },
+            );
+        }
     }
 
     /// Sends the saved sessions to every window. Reading them all can take a moment.

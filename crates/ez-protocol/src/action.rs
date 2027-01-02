@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::desktop_views::{CrewAsk, LooksAsk, WidgetsAsk};
 use crate::effort::Effort;
 use crate::event::ModelId;
 use crate::hooks_view::HooksAsk;
@@ -71,6 +72,12 @@ pub enum UiAction {
     Hooks(PathBuf, HooksAsk),
     /// Something about the skills of this folder.
     Skills(PathBuf, SkillsAsk),
+    /// Something about the crew members of this folder.
+    Crew(PathBuf, CrewAsk),
+    /// Something about the look packs of this folder.
+    Looks(PathBuf, LooksAsk),
+    /// Something about the widgets of this folder.
+    Widgets(PathBuf, WidgetsAsk),
 }
 
 /// Something the user wants one session to do.
