@@ -6,6 +6,8 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- Sessions from an earlier year show the month and year, such as `Dec 2025`, instead of only the day and month. (#507)
+
 ## 0.2.0
 
 Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.
