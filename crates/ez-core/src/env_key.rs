@@ -9,11 +9,14 @@ pub(crate) fn env_var_for(provider: &str) -> Option<String> {
 
 /// Every environment variable name a provider's key may be in, most standard first.
 fn env_names(provider: &str) -> Vec<String> {
-    let known = key_envs_for(provider);
-    if !known.is_empty() {
-        return known.iter().map(|name| (*name).to_owned()).collect();
+    let mut names: Vec<String> = key_envs_for(provider).iter().map(|name| (*name).to_owned()).collect();
+    if !matches!(provider, "openai-responses" | "gemini")
+        && let Some(derived) = derived_env(provider)
+        && !names.contains(&derived)
+    {
+        names.push(derived);
     }
-    derived_env(provider).into_iter().collect()
+    names
 }
 
 fn derived_env(provider: &str) -> Option<String> {
@@ -43,16 +46,27 @@ pub(crate) fn key_in_env_with<'a>(
     key_env: Option<&str>,
     env: impl Fn(&str) -> Option<&'a str>,
 ) -> Option<String> {
+    env_match_with(provider, key_env, env).map(|(_, value)| value)
+}
+
+/// The matched variable name and key from the configured variable or the provider's standard variables.
+pub(crate) fn env_match_with<'a>(
+    provider: &str,
+    key_env: Option<&str>,
+    env: impl Fn(&str) -> Option<&'a str>,
+) -> Option<(String, String)> {
     if let Some(name) = key_env {
         return valid_variable(name)
             .then(|| env(name))
             .flatten()
             .filter(|value| !value.trim().is_empty())
-            .map(str::to_owned);
+            .map(|value| (name.to_owned(), value.to_owned()));
     }
-    env_names(provider)
-        .into_iter()
-        .find_map(|name| env(&name).filter(|value| !value.trim().is_empty()).map(str::to_owned))
+    env_names(provider).into_iter().find_map(|name| {
+        env(&name)
+            .filter(|value| !value.trim().is_empty())
+            .map(|value| (name, value.to_owned()))
+    })
 }
 
 /// The variable a provider's key is read from: the configured one, or else the one its name gives.
@@ -147,5 +161,32 @@ mod tests {
             assert_eq!(key_in_env_with("opendesign", Some(bad), env), None);
             assert_eq!(variable("opendesign", Some(bad)), None);
         }
+    }
+
+    #[test]
+    fn derived_env_works_as_fallback_and_reports_matched_variable_name() {
+        let env = |name: &str| match name {
+            "VERCEL_API_KEY" => Some("v-key"),
+            "OPENCODE_GO_API_KEY" => Some("go-key"),
+            "GEMINI_API_KEY" => Some("g-key"),
+            "HF_TOKEN" => Some("hf-key"),
+            _ => None,
+        };
+        assert_eq!(
+            super::env_match_with("vercel", None, env),
+            Some(("VERCEL_API_KEY".to_owned(), "v-key".to_owned()))
+        );
+        assert_eq!(
+            super::env_match_with("opencode-go", None, env),
+            Some(("OPENCODE_GO_API_KEY".to_owned(), "go-key".to_owned()))
+        );
+        assert_eq!(
+            super::env_match_with("google", None, env),
+            Some(("GEMINI_API_KEY".to_owned(), "g-key".to_owned()))
+        );
+        assert_eq!(
+            super::env_match_with("huggingface", None, env),
+            Some(("HF_TOKEN".to_owned(), "hf-key".to_owned()))
+        );
     }
 }

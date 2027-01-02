@@ -1,9 +1,25 @@
 //! The key of a provider: where it comes from, and where it may go.
 
+use ez_core::oauth_tokens::{OAuthTokens, load_oauth_tokens, save_oauth_tokens};
 use ez_core::secrets::KeychainStore;
+use ez_models::oauth::{OpenAiOAuth, epoch_now};
 use ez_models::{KeyRoad, is_here, key_road, local_address};
-use ez_protocol::{ApiFormat, Environment};
+use ez_protocol::{ApiFormat, AuthMode, Environment};
 use tokio::sync::oneshot;
+
+const OAUTH_PREFIX: &str = "ez-oauth:";
+
+/// Packs an OAuth bearer token and optional account id for passing to `providers::connect`.
+pub(crate) fn encode_oauth(account_id: Option<&str>, access_token: &str) -> String {
+    format!("{OAUTH_PREFIX}{}:{access_token}", account_id.unwrap_or_default())
+}
+
+/// Unpacks an internal OAuth token string into `(account_id, access_token)`.
+pub(crate) fn decode_oauth(raw: &str) -> Option<(Option<&str>, &str)> {
+    let rest = raw.strip_prefix(OAUTH_PREFIX)?;
+    let (acct, token) = rest.split_once(':')?;
+    Some(((!acct.is_empty()).then_some(acct), token))
+}
 
 use crate::error::ConnectError;
 use crate::providers::Configured;
@@ -29,22 +45,65 @@ pub async fn find_key_with(
     listed: Option<&str>,
     env: &Environment,
 ) -> Option<String> {
+    let prefers_oauth = configured.auth_mode(provider) == Some(AuthMode::Oauth);
+    if prefers_oauth && let Some(token) = find_oauth_token(provider, configured).await {
+        return Some(token);
+    }
     let key_env = key_variable_with(provider, configured.key_env(provider), listed, env);
     let address = configured.address(provider).or_else(|| local_address(provider));
     let seldom_has_key = key_env.is_none() && address.is_some_and(is_here);
-    let (provider, env) = (provider.to_owned(), env.clone());
+    let (provider_owned, env) = (provider.to_owned(), env.clone());
     let (answer, asked) = oneshot::channel();
     // A thread of its own: a runtime waits for its blocking tasks when it ends, and nobody waits for this.
     std::thread::spawn(move || {
         // A server nearby seldom takes a key, so the keychain stays closed unless ez has put one there.
-        let key = if seldom_has_key && !saved_keys().contains(&provider) {
-            KeychainStore::key_in_env(&provider, |name| env.get(name))
+        let key = if seldom_has_key && !saved_keys().contains(&provider_owned) {
+            KeychainStore::key_in_env(&provider_owned, |name| env.get(name))
         } else {
-            KeychainStore.resolve_provider_key_with(&provider, key_env.as_deref(), |name| env.get(name))
+            KeychainStore.resolve_provider_key_with(&provider_owned, key_env.as_deref(), |name| env.get(name))
         };
         answer.send(key)
     });
-    asked.await.ok().flatten()
+    if let Some(key) = asked.await.ok().flatten() {
+        return Some(key);
+    }
+    if !seldom_has_key && configured.auth_mode(provider) != Some(AuthMode::ApiKey) {
+        return find_oauth_token(provider, configured).await;
+    }
+    None
+}
+
+async fn find_oauth_token(provider: &str, configured: &Configured) -> Option<String> {
+    let name = provider.to_owned();
+    let (tx, rx) = oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(load_oauth_tokens(&KeychainStore, &name).ok().flatten());
+    });
+    let mut tokens = rx.await.ok().flatten()?;
+    if tokens.is_expiring(epoch_now())
+        && matches!(provider, "openai" | "openai-responses")
+        && let Some(refresh) = tokens.refresh_token.clone()
+    {
+        let client_id = configured
+            .oauth_client_id(provider)
+            .map(str::to_owned)
+            .or_else(|| tokens.client_id.clone());
+        if let Ok(fresh) = OpenAiOAuth::with_client_id(client_id).refresh(&refresh).await {
+            tokens = OAuthTokens {
+                access_token: fresh.access_token,
+                refresh_token: fresh.refresh_token,
+                expires_at: fresh.expires_at,
+                account_id: fresh.account_id.or(tokens.account_id),
+                client_id: Some(fresh.client_id),
+            };
+            let save_name = provider.to_owned();
+            let to_save = tokens.clone();
+            std::thread::spawn(move || {
+                let _ = save_oauth_tokens(&KeychainStore, &save_name, &to_save);
+            });
+        }
+    }
+    Some(encode_oauth(tokens.account_id.as_deref(), &tokens.access_token))
 }
 
 /// The key to send to this address, empty for a server that needs none.

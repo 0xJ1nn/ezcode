@@ -1,7 +1,7 @@
 //! Wide text, long output lines and clipped text keep what says they were cut.
 
 use crossterm::event::{KeyCode, KeyEvent};
-use ez_protocol::{Event, ModelEntry, ModelId, ThinkingStyle};
+use ez_protocol::{Event, ModelEntry, ModelId, ThinkingStyle, TranscriptMode};
 use ez_tui::commands::CommandId;
 use ez_tui::input::handle_key;
 use ez_tui::preferences::PREFERENCES;
@@ -67,8 +67,10 @@ fn every_tool_style_marks_a_cut_output_line_with_an_ellipsis() {
     for entry in ez_tui::styles::tools::STYLES.all {
         let mut state = session();
         state.styles.tools = entry.choice;
+        state.transcript = TranscriptMode::Verbose;
         state.view.transcript.push(TranscriptItem::Tool {
             call_id: "c-1".to_owned(),
+            at: "14:02:00".to_owned(),
             name: "shell".to_owned(),
             arg: "cat file.txt".to_owned(),
             output: Some(output.clone()),

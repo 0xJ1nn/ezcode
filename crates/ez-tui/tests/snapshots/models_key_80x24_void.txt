@@ -14,11 +14,11 @@
  │                                                                            │ 
  │  ⏎ connect   esc back   ↑↓ move                                            │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
-  ╭──────────────────────────────────────────────────────────────────────────╮  
-  │ ez › ▌ask for anything                                                   │  
-  │                                                                          │  
-  ╰─ Build · no model yet ───────────────────────────────────────────────────╯  
+                                                                                
+    › ▌Ask anything, /commands, @files…                                         
+                                                                                
+     Build · no model yet                        shift+tab mode  alt+p model    
                                                                                 
                                                                                 
                                                                                 
-                                                            / commands   ? help 
+                                                                / cmds  ? help  

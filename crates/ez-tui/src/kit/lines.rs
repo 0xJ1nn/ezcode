@@ -54,6 +54,8 @@ pub enum Block {
     Line(Line),
     /// A framed pane spanning several rows.
     Frame(FrameBlock),
+    /// A borderless shaded card (e.g. code blocks) with a tinted header band.
+    Card(FrameBlock),
     /// A separator rule.
     Rule(RuleLine),
 }
@@ -64,6 +66,7 @@ impl Block {
         match self {
             Self::Line(_) | Self::Rule(_) => 1,
             Self::Frame(frame) => frame.rows.len() + 2,
+            Self::Card(card) => card.rows.len() + 1,
         }
     }
 }

@@ -14,7 +14,7 @@ use crate::checkpoint::{CheckpointStore, label};
 use crate::clock::rfc3339_now;
 use crate::context::Counted;
 use crate::controls::Controls;
-use crate::history::{messages_from_events, shapes_conversation};
+use crate::history::{message_number, messages_from_events, model_of, shapes_conversation, under_way};
 use crate::neighbours::{Neighbours, RunningCommand};
 use crate::session_log::{LogError, SessionLog, SessionStore};
 use crate::shadow::{Shadow, Tree, WarmShadow};
@@ -58,6 +58,8 @@ pub struct Session {
     pub(crate) listening: crate::hooks::Listening,
     pub(crate) checked: crate::code_checks::Checked,
     pub(crate) routes: crate::routes::Routes,
+    pub(crate) loops: crate::loop_guard::LoopGuard,
+    pub(crate) precompact: crate::compact_bg::PreCompact,
     /// The provider's count of the conversation, until it changes in another way than by growing.
     pub(crate) counted: Option<Counted>,
     bus: EventBus,
@@ -134,6 +136,8 @@ impl Session {
             listening: crate::hooks::Listening::default(),
             checked: crate::code_checks::Checked::default(),
             routes: crate::routes::Routes::default(),
+            loops: crate::loop_guard::LoopGuard::default(),
+            precompact: crate::compact_bg::PreCompact::default(),
             counted: None,
             bus: setup.bus,
             store: setup.log,
@@ -154,6 +158,7 @@ impl Session {
     pub fn switch_model(&mut self, model: ModelId) {
         self.model = model.clone();
         self.counted = None;
+        self.precompact.clear();
         self.emit(Event::ModelSwitched {
             session_id: self.id.clone(),
             model,
@@ -223,6 +228,7 @@ impl Session {
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.extend(messages_from_events(&self.record));
         self.counted = None;
+        self.precompact.clear();
         true
     }
 
@@ -231,6 +237,7 @@ impl Session {
         self.leave_plan();
         self.get_shadow_ready();
         self.heard_outside = false;
+        self.loops.reset();
         if !self.announced {
             self.announced = true;
             self.emit(Event::SessionStarted {
@@ -368,31 +375,4 @@ impl Session {
         self.last_message += 1;
         format!("m-{}", self.last_message)
     }
-}
-
-fn model_of(event: &Event) -> Option<ModelId> {
-    match event {
-        Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
-        _ => None,
-    }
-}
-
-/// Whether a turn runs after this event. `None` when the event does not tell.
-fn under_way(event: &Event) -> Option<bool> {
-    match event {
-        Event::MessageUser { .. } => Some(true),
-        Event::Status { state, .. } => Some(*state != MemberState::Idle),
-        _ => None,
-    }
-}
-
-fn message_number(event: &Event) -> Option<u64> {
-    let (Event::MessageUser { message_id, .. }
-    | Event::MessageDelta { message_id, .. }
-    | Event::ThinkingDelta { message_id, .. }
-    | Event::MessageDone { message_id, .. }) = event
-    else {
-        return None;
-    };
-    message_id.strip_prefix("m-")?.parse().ok()
 }

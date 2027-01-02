@@ -1,6 +1,6 @@
   ›ez   checkout                                                                
-    · add billing webhooks ×    +                                               
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                  
+    · add billing webhooks ×     + new                                          
+  ────────────────────────────────────────────────────────────────────────────  
                                                                                 
  ╭─ rewind ─────────────────────────────────────────────────────── esc close ─╮ 
  │                                                                            │ 
@@ -17,8 +17,8 @@
  │  ⏎ go back to this turn   ↑↓ move                                          │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
                                                                                 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                       │
-│                                                                              │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────╯
-                                                            / commands   ? help 
+                                                                                
+    › ▌Ask anything, /commands, @files…                                         
+                                                                                
+     Build · scripted · fake                     shift+tab mode  alt+p model    
+  ~/checkout                                                    / cmds  ? help  

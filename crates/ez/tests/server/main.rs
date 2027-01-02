@@ -1,6 +1,7 @@
 //! The background server, as separate processes see it.
 
 mod any_window;
+mod editor;
 #[cfg(target_os = "linux")]
 mod keyring;
 mod new_provider;

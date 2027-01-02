@@ -6,7 +6,7 @@
  ›  ez dark   ez light   ez mono   16 colours               
    model                                                    
     ○ pick one, or add a key                                
-    ready on this computer: OpenCode Go, OpenDesign Cloud   
+    ready on this computer: OpenCode Go, OpenDesign Clou…   
    what it may do without asking                            
     Ask   Build   Auto                                      
     edits freely, asks to leave the sandbox                 

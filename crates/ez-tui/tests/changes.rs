@@ -167,10 +167,16 @@ fn a_long_output_opens_and_closes() {
     let mut state = session();
     let output: String = (1..=30).map(|n| format!("line {n}\n")).collect();
     call(&mut state, "c-1", "shell", json!({ "command": "ls" }), ok(&output));
-    let folded = frame::rows(&mut state, 120, 40).join("\n");
+    let collapsed = frame::rows(&mut state, 120, 40).join("\n");
     assert!(
-        folded.contains("… 22 more lines") && !folded.contains("line 30"),
-        "{folded}"
+        collapsed.contains("1 tool call") && !collapsed.contains("line 30"),
+        "{collapsed}"
+    );
+    click(&mut state, "group:c-1");
+    let grouped = frame::rows(&mut state, 120, 40).join("\n");
+    assert!(
+        grouped.contains("30 lines") && !grouped.contains("line 30"),
+        "{grouped}"
     );
     click(&mut state, "tool:1");
     assert!(frame::rows(&mut state, 120, 60).join("\n").contains("line 30"));

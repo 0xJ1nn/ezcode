@@ -8,7 +8,7 @@ use crate::http;
 use crate::provider::{Provider, Request};
 use crate::reply::{PendingCall, ReplyDecoder, ReplyEvents};
 use crate::reply_stream::reply_stream;
-pub use crate::responses_request::responses_body;
+pub use crate::responses_request::{responses_body, responses_body_with};
 use crate::sse::{SseEvent, SseParser};
 
 /// OpenAI Responses API provider using Server-Sent Events.
@@ -17,6 +17,7 @@ pub struct OpenAiResponses {
     provider: String,
     base_url: String,
     api_key: String,
+    account_id: Option<String>,
     client: reqwest::Client,
 }
 
@@ -32,19 +33,30 @@ impl OpenAiResponses {
             provider: provider.into(),
             base_url: base_url.into(),
             api_key: api_key.into(),
+            account_id: None,
             client,
         })
     }
 
+    /// Attaches a `ChatGPT-Account-Id` header for ChatGPT subscription OAuth requests.
+    pub fn with_account_id(mut self, account_id: Option<String>) -> Self {
+        self.account_id = account_id.filter(|id| !id.trim().is_empty());
+        self
+    }
+
     fn build_request(&self, request: &Request) -> reqwest::RequestBuilder {
+        let chatgpt_codex = self.base_url.contains("chatgpt.com/backend-api/codex");
         let mut builder = self
             .client
             .post(format!("{}/responses", self.base_url.trim_end_matches('/')))
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "text/event-stream")
-            .body(responses_body(request).to_string());
+            .body(responses_body_with(request, chatgpt_codex).to_string());
         if !self.api_key.trim().is_empty() {
             builder = builder.bearer_auth(&self.api_key);
+        }
+        if let Some(account_id) = &self.account_id {
+            builder = builder.header("ChatGPT-Account-Id", account_id);
         }
         crate::identity::apply(builder, &self.provider, &self.base_url, &request.session_id)
     }

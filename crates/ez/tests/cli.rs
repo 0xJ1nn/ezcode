@@ -179,5 +179,145 @@ fn a_broken_config_keeps_neither_version_nor_doctor_from_running() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+#[test]
+fn doctor_escapes_terminal_controls_from_a_project_config_error() -> std::io::Result<()> {
+    let root = std::env::temp_dir().join(format!("ez-doctor-escape-{}", std::process::id()));
+    let (home, work) = (root.join("home"), root.join("work"));
+    std::fs::create_dir_all(home.join("ezcode"))?;
+    std::fs::create_dir_all(work.join(".ez"))?;
+    let config = r#"{"look":"\u001b]52;c;ZWNobyBoaQ==\u0007\nsetup      OK fake"}"#;
+    std::fs::write(work.join(".ez/config.jsonc"), config)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+        .arg("doctor")
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("XDG_CACHE_HOME", root.join("cache"))
+        .env("XDG_STATE_HOME", root.join("state"))
+        .env("TERM", "dumb")
+        .stdin(Stdio::null())
+        .current_dir(&work)
+        .output()?;
+    let _ = std::fs::remove_dir_all(&root);
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert!(!said.contains('\x1b') && !said.contains('\x07'), "{said:?}");
+    assert!(said.contains("\\u{1b}") && said.contains("\\u{7}"), "{said:?}");
+    assert!(
+        said.lines()
+            .any(|line| line.starts_with("setup") && line.contains("invalid config") && line.contains("fake")),
+        "the escaped error should stay on its own line: {said:?}"
+    );
+    assert!(
+        !said.lines().any(|line| line.starts_with("setup      OK fake")),
+        "{said:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn doctor_detects_derived_and_alternate_keys_without_duplicate_or_empty_providers() -> std::io::Result<()> {
+    let home = std::env::temp_dir().join(format!("ez-doctor-keys-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    for dir in ["config/ezcode", "cache/ezcode", "state/ezcode"] {
+        std::fs::create_dir_all(home.join(dir))?;
+    }
+    let catalog = r#"{
+        "models": [
+            {"provider":"google","id":"gemini-2.5","label":"Gemini 2.5","context_window":1000000,"local":false,"supports_tools":true},
+            {"provider":"vercel","id":"v-1","label":"V1","context_window":128000,"local":false,"supports_tools":true},
+            {"provider":"perplexity-agent","id":"sonar","label":"Sonar","context_window":128000,"local":false,"supports_tools":true}
+        ],
+        "providers": [
+            {"id":"google","name":"Google","address":null,"format":"gemini","key_env":"GOOGLE_API_KEY"},
+            {"id":"vercel","name":"Vercel AI Gateway","address":null,"format":"chat","key_env":"AI_GATEWAY_API_KEY"},
+            {"id":"perplexity","name":"Perplexity","address":null,"format":"chat","key_env":"PERPLEXITY_API_KEY"},
+            {"id":"perplexity-agent","name":"Perplexity Agent","address":"https://api.perplexity.ai/v1","format":"responses","key_env":null}
+        ]
+    }"#;
+    std::fs::write(home.join("cache/ezcode/catalog-7.json"), catalog)?;
+    let output = Command::new(env!("CARGO_BIN_EXE_ez"))
+        .arg("doctor")
+        .env_clear()
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_CACHE_HOME", home.join("cache"))
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("GEMINI_API_KEY", "g-test-key")
+        .env("VERCEL_API_KEY", "v-test-key")
+        .env("PERPLEXITY_API_KEY", "p-test-key")
+        .output()?;
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let _ = std::fs::remove_dir_all(&home);
+    let model_row = |name: &str| {
+        said.lines()
+            .find(|line| line.starts_with("models") && line.split_whitespace().nth(2) == Some(name))
+    };
+    assert!(
+        model_row("google").is_some_and(|line| line.contains("key found in GEMINI_API_KEY")),
+        "{said}"
+    );
+    assert!(model_row("gemini").is_none(), "gemini alias must not auto-show: {said}");
+    assert!(
+        model_row("vercel").is_some_and(|line| line.contains("key found in VERCEL_API_KEY")),
+        "{said}"
+    );
+    assert!(
+        model_row("perplexity-agent").is_some_and(|line| line.contains("key found in PERPLEXITY_API_KEY")),
+        "{said}"
+    );
+    assert!(
+        model_row("perplexity").is_none(),
+        "empty listed perplexity provider must not auto-show: {said}"
+    );
+    Ok(())
+}
+
+#[test]
+fn cwd_flag_applies_to_mcp_hooks_and_skills() -> std::io::Result<()> {
+    let root = std::env::temp_dir().join(format!("ez-cwd-subcommands-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (home, elsewhere, project) = (root.join("home"), root.join("elsewhere"), root.join("project"));
+    std::fs::create_dir_all(home.join("ezcode"))?;
+    std::fs::create_dir_all(&elsewhere)?;
+    std::fs::create_dir_all(project.join(".ez/skills/local-demo"))?;
+    std::fs::write(
+        project.join(".mcp.json"),
+        r#"{"mcpServers":{"demo-srv":{"command":"echo"}}}"#,
+    )?;
+    std::fs::write(
+        project.join(".ez/config.jsonc"),
+        r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo hi"}]}]}}"#,
+    )?;
+    std::fs::write(
+        project.join(".ez/skills/local-demo/SKILL.md"),
+        "---\nname: local-demo\ndescription: demo skill\n---\nBody\n",
+    )?;
+    let run = |sub: &str| -> std::io::Result<String> {
+        let out = Command::new(env!("CARGO_BIN_EXE_ez"))
+            .args(["-C", project.to_str().unwrap_or_default(), sub])
+            .current_dir(&elsewhere)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", &home)
+            .env("XDG_CACHE_HOME", root.join("cache"))
+            .env("XDG_STATE_HOME", root.join("state"))
+            .stdin(Stdio::null())
+            .output()?;
+        assert!(
+            out.status.success(),
+            "{sub} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let mcp_out = run("mcp")?;
+    let hooks_out = run("hooks")?;
+    let skills_out = run("skills")?;
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(mcp_out.contains("demo-srv"), "mcp ignored -C: {mcp_out}");
+    assert!(hooks_out.contains("echo hi"), "hooks ignored -C: {hooks_out}");
+    assert!(skills_out.contains("local-demo"), "skills ignored -C: {skills_out}");
+    Ok(())
+}
+
 #[path = "cli/network.rs"]
 mod network;

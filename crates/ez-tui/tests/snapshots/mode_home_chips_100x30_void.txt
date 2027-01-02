@@ -20,11 +20,11 @@
                                                                                                     
                                        ~/checkout · scripted                                        
                                                                                                     
-  ╭──────────────────────────────────────────────────────────────────────────────────────────────╮  
-  │ ez › ▌ask for anything                                                                       │  
-  │                                                                                              │  
-  ╰──────────────────────────────────────────────────────────────────────────────────────────────╯  
+                                                                                                    
+    › ▌Ask anything, /commands, @files…                                                             
                                                                                                     
                                                                                                     
                                                                                                     
-  Bypass ▾   scripted ▾   fake ▾                                                / commands   ? help 
+                                                                                                    
+                                                                                                    
+   Bypass ▾   scripted ▾   fake ▾                                                   / cmds  ? help  

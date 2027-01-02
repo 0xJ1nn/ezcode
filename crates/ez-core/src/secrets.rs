@@ -121,6 +121,15 @@ impl KeychainStore {
     ) -> Option<String> {
         crate::env_key::key_in_env_with(provider, key_env, env)
     }
+
+    /// The matched variable name and key from the configured variable or the provider's standard variables.
+    pub fn key_in_env_named_with<'a>(
+        provider: &str,
+        key_env: Option<&str>,
+        env: impl Fn(&str) -> Option<&'a str>,
+    ) -> Option<(String, String)> {
+        crate::env_key::env_match_with(provider, key_env, env)
+    }
 }
 
 /// The keychain account for a provider; the Responses alias shares OpenAI's key.

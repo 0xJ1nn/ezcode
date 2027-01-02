@@ -11,15 +11,16 @@ pub mod wrap;
 use ez_protocol::{Look, MemberState, WhileWorking};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 
-use crate::kit::{Depth, Pane, ScrollMetrics, fill, put_right, put_segs, put_str, scrollbar, tint_rect};
+use crate::kit::{ScrollMetrics, fill, put_right, put_segs, put_str, scrollbar, tint_rect};
 use crate::prompt::text::Painter;
 use crate::prompt::wrap::{Wrapped, cells, move_vertical, wrap};
 use crate::store::AppState;
 use crate::styles::bar;
 use crate::theme::{Hue, Palette};
 
-const TEXT_INSET: u16 = 11;
+const TEXT_INSET: u16 = 8;
 const MIN_CAP: usize = 6;
 /// Rows for text in an empty prompt.
 const ROWS: usize = 2;
@@ -104,51 +105,46 @@ pub fn draw(
     let fill_color = if needs { pal.tint(Hue::Acc) } else { pal.s1 };
     let flat = pal.look == Look::Term16;
     let below = lay.wrapped.lines.len().saturating_sub(lay.view + lay.off);
-    let title = if lay.off > 0 {
-        vec![(format!("↑ {} more", lay.off), pal.dim())]
-    } else {
-        Vec::new()
-    };
-    let rtitle = if lay.wrapped.lines.len() > 3 {
-        vec![(format!("{} lines", lay.wrapped.lines.len()), pal.line())]
-    } else {
-        Vec::new()
-    };
-    let title: Vec<_> = title.iter().map(|(text, style)| (text.as_str(), *style)).collect();
-    let rtitle: Vec<_> = rtitle.iter().map(|(text, style)| (text.as_str(), *style)).collect();
     let edge = Rect::new(x, y, width, h);
-    let pane = Pane::new(Hue::Acc, &title).right(&rtitle).depth(Depth::Alive);
-    let inner = pane.draw(buf, edge, pal);
     if pal.is_lit() {
-        // The one place to write has a surface of its own.
-        let k = if needs { 0.22 } else { 0.148 };
-        tint_rect(buf, inner, pal.glow(Hue::Acc, k));
+        // Soft glass slab: borderless tinted surface with gentle glow.
+        let k = if needs { 0.22 } else { 0.13 };
+        fill(buf, edge, pal.text().bg(pal.glow(Hue::Acc, k)));
     } else if !flat {
-        fill(buf, inner, pal.text().bg(fill_color));
+        fill(buf, edge, pal.text().bg(fill_color));
+    } else {
+        fill(buf, edge, pal.text());
+        put_str(buf, x, y, width, &"─".repeat(usize::from(width)), pal.rule());
+    }
+    if lay.off > 0 {
+        let up = format!("↑ {} more", lay.off);
+        put_str(buf, x + 2, y, width.saturating_sub(4), &up, pal.dim());
+    }
+    if lay.wrapped.lines.len() > 3 {
+        let lines = format!("{} lines", lay.wrapped.lines.len());
+        put_right(buf, x + width.saturating_sub(2), y, &[(lines.as_str(), pal.line())]);
     }
     let sends =
         state.view.is_busy() && !state.view.needs_you() && !home && !lay.wrapped.lines.concat().trim().is_empty();
     let foot = Rect::new(x, y + h - 1, width, 1);
     let rest = (below > 0).then(|| format!("↓ {below} more"));
-    let kept = if sends {
-        send::width(state, pal)
-    } else {
-        rest.as_ref().map_or(0, |text| cells(text) + 3)
-    };
-    draw_foot(buf, foot, state, pal, rest.as_deref(), kept);
-    let accent = pal.acc();
-    if inner.width > 0 && inner.height > 0 {
-        put_str(buf, inner.x + 1, inner.y, 4, "ez ›", accent);
+    let send_w = if sends { send::width(state, pal) } else { 0 };
+    let rest_w = rest.as_ref().map_or(0, |text| cells(text) + 3);
+    let kept = send_w + rest_w;
+    draw_foot(buf, foot, state, pal, rest.as_deref(), kept, send_w, !sends);
+    let accent = pal.acc_bold();
+    if width > 4 && h > 2 {
+        put_str(buf, x + 2, y + 1, 2, "›", accent);
     }
-    let tx = x + 7;
+    let tx = x + 4;
     if state.view.input.is_empty() {
-        if inner.width > 0 {
-            put_str(buf, tx, y + 1, 1, "▌", accent);
+        if width > TEXT_INSET {
+            put_str(buf, tx, y + 1, 1, "▌", pal.acc());
             let ph = placeholder(state, home);
             put_str(buf, tx + 1, y + 1, width.saturating_sub(TEXT_INSET), ph, pal.line());
         }
     } else {
-        let area = Rect::new(tx, y + 1, width.saturating_sub(8), lay.view as u16);
+        let area = Rect::new(tx, y + 1, width.saturating_sub(6), lay.view as u16);
         for (rect, token) in (Painter { buf, area, pal }).text(&lay) {
             state.add_hit(rect, format!("prompt:paste:{}", token as u32));
         }
@@ -178,49 +174,100 @@ fn placeholder(state: &AppState, home: bool) -> &'static str {
     if needs {
         "y then enter to allow, or type to reply"
     } else if home && !state.sessions.is_empty() {
-        "ask for anything, or press enter to resume the first session"
+        "Ask anything, or press enter to resume the first session"
     } else if state.view.member_state == MemberState::Idle {
-        "ask for anything"
+        "Ask anything, /commands, @files…"
     } else if state.while_working == WhileWorking::Steer {
-        "type to steer the running turn"
+        "Type to steer the running turn"
     } else {
-        "type to add to the queue"
+        "Type to add to the queue"
     }
 }
 
-/// Draws the bottom edge: the dials at its left, and `rest` at its right. The dials leave `kept` cells free there.
-fn draw_foot(buf: &mut Buffer, foot: Rect, state: &mut AppState, pal: Palette, rest: Option<&str>, kept: usize) {
+/// Draws the inner bottom row of the soft glass prompt slab: mode pill, model, effort, provider and hints.
+#[allow(clippy::too_many_arguments)]
+fn draw_foot(
+    buf: &mut Buffer,
+    foot: Rect,
+    state: &mut AppState,
+    pal: Palette,
+    rest: Option<&str>,
+    kept: usize,
+    send_w: usize,
+    show_hints: bool,
+) {
     let (x, y, width) = (foot.x, foot.y, foot.width);
-    let rest = rest.map(|text| [(" ", pal.text()), (text, pal.dim()), (" ", pal.text())]);
+    let rest_segs = rest.map(|text| [(" ", pal.text()), (text, pal.dim()), (" ", pal.text())]);
+    let right_end = x + width.saturating_sub(2).saturating_sub(send_w as u16);
     if !bar::STYLES.look(&state.styles).in_prompt() {
-        if let Some(segs) = rest {
-            put_segs(buf, x + 2, y, width.saturating_sub(4), &segs);
+        if let Some(segs) = rest_segs
+            && right_end > x + 4
+        {
+            put_segs(buf, x + 2, y, right_end.saturating_sub(x + 2), &segs);
         }
         return;
     }
     let mut dials = bar::dials(state);
-    let room = usize::from(width).saturating_sub(kept + 5);
+    let room = usize::from(width).saturating_sub(kept + 6);
     bar::fit(&mut dials, room, |dials| {
-        dials.iter().map(|dial| cells(&dial.label) + 3).sum::<usize>() - 3
+        dials.iter().map(|dial| cells(&dial.label) + 4).sum::<usize>()
     });
-    put_str(buf, x + 2, y, 1, " ", pal.text());
-    let mut cx = x + 3;
-    // A separator stands between two dials, so every other word is one.
-    for (at, (text, style)) in bar::dial_words(&dials, " · ", pal).into_iter().enumerate() {
-        let len = cells(&text) as u16;
-        if cx + len + 2 > x + width {
-            break;
+    let mut cx = x + 2;
+    let limit = right_end;
+    let mut prev_pill = false;
+    for (index, dial) in dials.iter().enumerate() {
+        if index > 0 {
+            let sep = if prev_pill { "· " } else { " · " };
+            let sep_len = cells(sep) as u16;
+            if cx + sep_len >= limit {
+                break;
+            }
+            cx = put_str(buf, cx, y, sep_len, sep, pal.line());
         }
-        put_str(buf, cx, y, len, &text, style);
-        if at % 2 == 0 {
-            state.add_hit(Rect::new(cx, y, len, 1), format!("bar:{}", dials[at / 2].id));
+        prev_pill = dial.hue.is_some();
+        if let Some(hue) = dial.hue {
+            let label = format!(" {} ", dial.label);
+            let len = cells(&label) as u16;
+            if cx + len > limit {
+                break;
+            }
+            let pill_rect = Rect::new(cx, y, len, 1);
+            if pal.is_lit() {
+                tint_rect(buf, pill_rect, pal.glow(hue, 0.28));
+            } else if pal.look != Look::Term16 {
+                tint_rect(buf, pill_rect, pal.s2);
+            }
+            let style = pal.fg(pal.hue_color(hue)).add_modifier(Modifier::BOLD);
+            put_str(buf, cx, y, len, &label, style);
+            state.add_hit(pill_rect, format!("bar:{}", dial.id));
+            cx += len;
+        } else {
+            let len = cells(&dial.label) as u16;
+            if cx + len > limit {
+                break;
+            }
+            let style = if dial.id == "model" { pal.ink_bold() } else { pal.dim() };
+            put_str(buf, cx, y, len, &dial.label, style);
+            state.add_hit(Rect::new(cx, y, len, 1), format!("bar:{}", dial.id));
+            cx += len;
         }
-        cx += len;
     }
-    if cx + 2 < x + width {
-        put_str(buf, cx, y, 1, " ", pal.text());
-    }
-    if let Some(segs) = rest {
-        put_right(buf, x + width.saturating_sub(2), y, &segs);
+    if let Some(segs) = rest_segs {
+        let need: usize = segs.iter().map(|(t, _)| cells(t)).sum();
+        if send_w == 0 || cx.saturating_add(need as u16) <= limit {
+            put_right(buf, limit, y, &segs);
+        }
+    } else if show_hints && cx + 28 <= limit {
+        put_right(
+            buf,
+            limit,
+            y,
+            &[
+                ("shift+tab", pal.dim()),
+                (" mode  ", pal.line()),
+                ("alt+p", pal.dim()),
+                (" model", pal.line()),
+            ],
+        );
     }
 }

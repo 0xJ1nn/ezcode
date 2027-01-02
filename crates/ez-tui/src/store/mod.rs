@@ -38,12 +38,12 @@ pub use tabs::Tabs;
 pub use view::SessionView;
 pub use window_update::WindowUpdate;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use ez_models::Catalog;
 use ez_protocol::{
     Effort, Look, MemberState, ModelEntry, ModelId, ModelList, Motion, PermissionMode, ProviderConfig, SavedSession,
-    SessionAction, StyleChoices, UiAction, WhileWorking,
+    SessionAction, StyleChoices, TranscriptMode, UiAction, WhileWorking,
 };
 use ratatui::layout::Rect;
 
@@ -107,10 +107,16 @@ pub struct AppState {
     pub mouse_enabled: bool,
     /// Whether step timestamps are shown.
     pub timestamps: bool,
+    /// How tool calls and details appear in the active chat.
+    pub transcript: TranscriptMode,
     /// When `^c` was last pressed with nothing left to stop; pressed again soon, it quits.
     pub quit_armed_ms: Option<u64>,
     /// The session a deletion was asked for, and when.
     pub delete_asked: Option<(String, u64)>,
+    /// The session tab with an unsent draft whose close was asked once, and when.
+    pub close_draft_asked: Option<(String, u64)>,
+    /// Sessions awaiting a clipboard image paste, in request order.
+    pub paste_image_sessions: VecDeque<String>,
     /// When escape was last pressed with nothing to close; twice in a row opens rewind.
     pub escaped_ms: Option<u64>,
     /// The configured model, when no catalog knows it.
@@ -201,6 +207,8 @@ pub struct AppState {
     pub effort: Effort,
     /// Whether first-run onboarding has been completed.
     pub onboarded: bool,
+    /// Whether it was opened for setup alone, so that it ends with it.
+    pub is_for_setup: bool,
     /// Chosen style for each terminal element.
     pub styles: StyleChoices,
     /// The API key that is being typed, shown masked.
@@ -230,8 +238,11 @@ impl AppState {
             motion: Motion::Full,
             mouse_enabled: true,
             timestamps: true,
+            transcript: TranscriptMode::default(),
             quit_armed_ms: None,
             delete_asked: None,
+            close_draft_asked: None,
+            paste_image_sessions: VecDeque::new(),
             escaped_ms: None,
             own_model: None,
             provider_configs: BTreeMap::new(),
@@ -273,6 +284,7 @@ impl AppState {
             sandbox: true,
             effort: Effort::Medium,
             onboarded: false,
+            is_for_setup: false,
             styles: StyleChoices::default(),
             login_input: String::new(),
             keys_checked: 0,
@@ -301,12 +313,37 @@ impl AppState {
     pub fn tell(&mut self, action: SessionAction) {
         if matches!(
             action,
-            SessionAction::Prompt(_) | SessionAction::Run(_) | SessionAction::Retry | SessionAction::Compact
+            SessionAction::Prompt(_)
+                | SessionAction::Run(_)
+                | SessionAction::Retry
+                | SessionAction::Compact
+                | SessionAction::BuildPlan(_)
+                | SessionAction::Steer(_)
+                | SessionAction::SteerNow(_)
         ) {
             // Busy from now on, so what is typed before the first event arrives is queued and not lost.
             self.view.member_state = MemberState::Thinking;
         }
         self.push_action(UiAction::Session(self.view.id.clone(), action));
+    }
+
+    /// Inserts a saved clipboard image mention into the session that requested the paste.
+    pub fn insert_pasted_image(&mut self, mention_text: &str) {
+        let target = self.paste_image_sessions.pop_front();
+        match target {
+            Some(id) if id != self.view.id => {
+                if let Some(view) = self.session_mut(&id) {
+                    let byte_idx = input_buf::char_to_byte(&view.input, view.input_cursor);
+                    view.input.insert_str(byte_idx, mention_text);
+                    view.input_cursor += mention_text.chars().count();
+                    view.history_idx = None;
+                    view.history_draft = None;
+                    view.slash_pick = 0;
+                    view.slash_closed = false;
+                }
+            }
+            Some(_) | None => self.insert_input(mention_text),
+        }
     }
 
     /// Changes what the session on screen may do without asking.

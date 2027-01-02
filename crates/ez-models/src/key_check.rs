@@ -53,6 +53,9 @@ fn models(client: &Client, format: ApiFormat, address: &str) -> RequestBuilder {
 
 fn with_key(request: RequestBuilder, format: ApiFormat, key: &str) -> RequestBuilder {
     match format {
+        ApiFormat::Gemini if crate::oauth::is_google_bearer(key) => {
+            request.bearer_auth(crate::oauth::strip_bearer(key))
+        }
         ApiFormat::Gemini => request.header("x-goog-api-key", key),
         ApiFormat::Anthropic => request.header("x-api-key", key),
         ApiFormat::Chat | ApiFormat::Responses | ApiFormat::Mistral | ApiFormat::Bedrock => request.bearer_auth(key),

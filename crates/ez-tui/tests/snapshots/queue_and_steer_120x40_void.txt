@@ -1,13 +1,11 @@
   ›ez ▌ ~/checkout                                                                                                      
-    ⠋ add billing webhooks ×    +                                                                                       
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                                                          
+      ⠋ add billing webhooks ×     + new                                                                                
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
                                                                                                                         
-    › add billing webhooks                                                                                              
-                                                                                                                        
-                                                                                                                        
-  ⠋ working                                                                                                esc to stop  
+      › add billing webhooks                                                                                            
                                                                                                                         
                                                                                                                         
+     ⠋ working                                                                                          esc to stop     
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -29,12 +27,14 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-  queued · sent when the turn ends   alt+q actions                                             enter  ● queue  ○ steer  
-  ↳  use the existing retry helper                                                           read before the next step  
-  1  also add a test for refunds                                                             steer  steer now  edit  ×  
-  2  then update docs/webhooks.md                                                            steer  steer now  edit  ×  
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › add a retry test for bad signatures▌                                                                            │
-│                                                                                                                      │
-╰─ Build · scripted · fake ───────────────────────────────────────────────────────────────  ⏎ queue   steer  steer now ╯
-                                                                                                    / commands   ? help 
+                                                                                                                        
+                                                                                                                        
+    queued · sent when the turn ends   alt+q actions                                         enter  ● queue  ○ steer    
+    ↳  use the existing retry helper                                                       read before the next step    
+    1  also add a test for refunds                                                         steer  steer now  edit  ×    
+    2  then update docs/webhooks.md                                                        steer  steer now  edit  ×    
+                                                                                                                        
+      › add a retry test for bad signatures▌                                                                            
+                                                                                                                        
+       Build · scripted · fake                                                          ⏎ queue   steer  steer now      
+    ~/checkout                                                                                        / cmds  ? help    

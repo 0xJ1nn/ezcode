@@ -1,6 +1,7 @@
 //! The edit tool: exact replacements in a text file, handed back as a unified diff.
 
 use crate::diff::unified_diff;
+use crate::edit_match::{closest_hint, unique_trailing_space_match};
 use crate::project;
 use crate::tool::{Context, Tool, text_result};
 use ez_protocol::ToolResult;
@@ -153,10 +154,7 @@ fn apply(working: &str, endings: LineEndings, edits: &[Edit]) -> Result<String, 
         let found = matches(working, endings, edit);
         let [(start, end, new)] = found.as_slice() else {
             if found.is_empty() {
-                return Err(format!(
-                    "edit {}: old was not found in the file; read the file again and copy the text without line numbers",
-                    index + 1
-                ));
+                return Err(not_found(index, working, &edit.old));
             }
             return Err(elsewhere(index, working, &found));
         };
@@ -198,7 +196,25 @@ fn matches(working: &str, endings: LineEndings, edit: &Edit) -> Vec<(usize, usiz
         found.extend(places.map(|at| (at, at + old.len(), new.clone())));
     }
     found.sort_unstable_by_key(|(start, _, _)| *start);
+    if found.is_empty()
+        && let Some(relaxed) = unique_trailing_space_match(
+            working,
+            &edit.old.replace("\r\n", "\n"),
+            &edit.new.replace("\r\n", "\n"),
+        )
+    {
+        found.push((relaxed.start, relaxed.end, relaxed.replacement));
+    }
     found
+}
+
+/// The error for an `old` that was not found, naming the closest lines when one is similar.
+fn not_found(index: usize, working: &str, old: &str) -> String {
+    let base = format!("edit {}: old was not found in the file", index + 1);
+    match closest_hint(working, &old.replace("\r\n", "\n")) {
+        Some(hint) => format!("{base}. {hint}"),
+        None => format!("{base}; read the file again and copy the text without line numbers"),
+    }
 }
 
 /// Every offset the text starts at, counting matches that overlap one another.

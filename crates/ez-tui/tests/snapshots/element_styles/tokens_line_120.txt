@@ -1,6 +1,6 @@
-⠴ thinking   4.2s · 1.9k tokens · 64 tok/s                                                                   esc to stop
+ ⠴ thinking · 4.2s ·  64 tok/s  · 1.9k tok                                                                  esc to stop 
                                                                                                                         
-── ✓ 4.2s   · 1.9k tokens · 61% cached · $0.01 ────────────────────────────────────────────────── copy · retry · fork ──
+ ✓ Build · glm-4.6 · 4.2s ·  64 tok/s  · 1.9k tok · 61% cache ·  $0.01                              copy · retry · fork 
                                                                                                                         
                                                                                                                         
                                                                                                                         

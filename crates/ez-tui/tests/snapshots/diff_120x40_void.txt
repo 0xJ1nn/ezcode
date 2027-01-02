@@ -34,7 +34,7 @@
  │                                                                                                                    │ 
  │  ○ tests/replay.test.ts  +40  ■■■■■                                                                                │ 
  │                                                                                                                    │ 
- │  a approve file   b send back   tab next file   s two columns                                     0 of 3 approved  │ 
+ │  a approve file   b send back   tab next file   j/k change   s two columns                        0 of 3 approved  │ 
  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯ 
-╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+       Build · scripted · fake                                                         shift+tab mode  alt+p model      
+    ~/checkout                                                                                        / cmds  ? help    

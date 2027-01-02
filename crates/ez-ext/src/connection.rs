@@ -168,6 +168,11 @@ impl Connection {
         self.snapshot.borrow().clone()
     }
 
+    /// The same, for somebody who asks again and again.
+    pub(crate) fn watch(&self) -> watch::Receiver<ConnectionSnapshot> {
+        self.snapshot.clone()
+    }
+
     /// Starts again at once, with all its tries. Until it has, it counts as starting.
     pub(crate) fn expect(&self) {
         self.failures.store(0, Ordering::Release);

@@ -58,6 +58,7 @@ where
     let guard = TerminalGuard;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableBracketedPaste)?;
+    terminal::enable_keyboard_protocol(&mut stdout)?;
     let mut mouse = MouseCapture::new();
     mouse.sync(state.mouse_enabled, &mut stdout)?;
     let backend = Lean::new(BufWriter::with_capacity(FRAME_BYTES, stdout));
@@ -221,7 +222,7 @@ fn apply_update(state: &mut AppState, update: WindowUpdate) {
         WindowUpdate::Background(on) => state.background = on,
         WindowUpdate::DoctorRows(rows) => state.checked(rows),
         WindowUpdate::KeyChecked(number, said) => state.key_checked(number, said),
-        WindowUpdate::PastedImage(path) => state.insert_input(&format!("{} ", mention(&path))),
+        WindowUpdate::PastedImage(path) => state.insert_pasted_image(&format!("{} ", mention(&path))),
     }
 }
 

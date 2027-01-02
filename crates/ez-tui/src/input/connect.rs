@@ -13,12 +13,18 @@ pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let plain = key.modifiers - KeyModifiers::SHIFT == KeyModifiers::NONE;
     let typed = state.login_input.clone();
+    let before_name = state.connect.as_ref().map(|f| f.name.clone());
+    let before_addr = state.connect.as_ref().map(|f| f.address.clone());
     match (ctrl, key.code) {
         (true, KeyCode::Char('u')) => clear_field(state),
         (true, KeyCode::Char('w')) => delete_word(state),
         (true, KeyCode::Char('a' | 'e' | 'v'))
         | (false, KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End) => {}
         (true, KeyCode::Char('c')) => cancel_connect(state),
+        (true, KeyCode::Char('l')) if state.connect.as_ref().is_some_and(|f| f.provider_name() == "openai") => {
+            state.start_oauth("openai");
+            return;
+        }
         (true, KeyCode::Char('o')) => open_docs(state),
         (_, KeyCode::Esc) => go_back_field(state),
         (_, KeyCode::Enter) => submit_field(state),
@@ -26,12 +32,17 @@ pub(super) fn handle_connect_key(state: &mut AppState, key: KeyEvent) {
         (false, KeyCode::Char(ch)) if plain => push_field(state, ch),
         _ => {}
     }
-    if state.login_input != typed
-        && let Some(form) = state.connect.as_mut()
-    {
-        // What was said was about another key.
-        form.key = KeyState::Typed;
-        form.error = None;
+    if let Some(form) = state.connect.as_mut() {
+        let key_changed = state.login_input != typed;
+        let field_changed =
+            key_changed || before_name.as_deref() != Some(&form.name) || before_addr.as_deref() != Some(&form.address);
+        if key_changed {
+            // What was said was about another key.
+            form.key = KeyState::Typed;
+        }
+        if field_changed {
+            form.error = None;
+        }
     }
 }
 
@@ -54,17 +65,22 @@ pub(super) fn paste_connect(state: &mut AppState, text: &str) {
     };
     match field {
         ConnectField::Key => {
+            if let Some(form) = state.connect.as_mut() {
+                form.error = None;
+            }
             state.login_input.push_str(&clean);
             state.check_typed_key(false);
         }
         ConnectField::Name => {
             if let Some(form) = state.connect.as_mut() {
                 form.name.push_str(&clean);
+                form.error = None;
             }
         }
         ConnectField::Address => {
             if let Some(form) = state.connect.as_mut() {
                 form.address.push_str(&clean);
+                form.error = None;
             }
         }
     }

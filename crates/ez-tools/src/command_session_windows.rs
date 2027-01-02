@@ -9,7 +9,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::command_run::Job;
+use crate::command_run::{AI_AGENT, Job};
 use crate::exit::Exit;
 use crate::terminal_text::TerminalText;
 use crate::win_tree::kill_tree;
@@ -40,6 +40,7 @@ impl Session {
             .current_dir(job.cwd)
             .env_clear()
             .envs(job.env.for_command())
+            .env("AI_AGENT", AI_AGENT)
             .env("TERM", "dumb")
             .env("PAGER", "cat")
             .env("GIT_PAGER", "cat")

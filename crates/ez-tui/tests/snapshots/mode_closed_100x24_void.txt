@@ -1,6 +1,6 @@
   ›ez   ~/checkout                                                                                  
-    · new session ×    +                                                                            
-  ━━━━━━━━━━━━━━━━━━━                                                                               
+    · new session ×     + new                                                                       
+  ────────────────────────────────────────────────────────────────────────────────────────────────  
   · ready                                                                                           
                                                                                                     
                                                                                                     
@@ -17,8 +17,8 @@
                                                                                                     
                                                                                                     
                                                                                                     
-╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                                           │
-│                                                                                                  │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────╯
-                                                                                / commands   ? help 
+                                                                                                    
+    › ▌Ask anything, /commands, @files…                                                             
+                                                                                                    
+     Build · scripted · fake                                         shift+tab mode  alt+p model    
+  ~/checkout                                                                        / cmds  ? help  

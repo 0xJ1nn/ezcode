@@ -92,6 +92,11 @@ fn usage_state() -> AppState {
         },
         TranscriptItem::TurnEnd {
             at: "14:02".to_owned(),
+            mode: ez_protocol::PermissionMode::Build,
+            model: ModelId {
+                provider: "anthropic".to_owned(),
+                id: "claude-sonnet-5-5".to_owned(),
+            },
             duration_ms: 4_100,
             usage,
             cost_micros: 20_000,
@@ -212,7 +217,7 @@ fn placeholder_only_offers_resume_on_home() {
     state.view.transcript.clear();
     state.sessions = vec![saved("s-2", "from home")];
     let empty = text(&mut state, 80, 24);
-    assert!(empty.contains("ask for anything"), "{empty}");
+    assert!(empty.contains("Ask anything"), "{empty}");
     assert!(!empty.contains("press enter to resume the first session"), "{empty}");
 
     state.screen = Screen::Home;

@@ -1,5 +1,6 @@
 //! What there is to pick from in the model list: the models of every connected provider, then every other provider.
 
+use ez_models::{is_builtin_provider, local_address};
 use ez_protocol::{ModelId, ModelList, UiAction};
 
 use crate::store::connect::{ConnectField, provider_label};
@@ -272,9 +273,19 @@ impl AppState {
             near.push(PickRow::NewServer);
         }
         let mut others = self.offered();
+        let has_models_or_local = |name: &str| {
+            !self.catalog.is_listed
+                || self.catalog.models_of(name).next().is_some()
+                || local_address(name).is_some()
+                || self.provider_configs.contains_key(name)
+                || self.start.1.provider == name
+                || self.own_model.as_ref().is_some_and(|own| own.provider == name)
+        };
         // Google goes by two names, and stands in the list under the first.
-        others.retain(|name| name != "gemini" && !first.contains(&name.as_str()) && is_free(name));
-        others.sort_by_key(|name| self.provider_title(name).to_lowercase());
+        others.retain(|name| {
+            name != "gemini" && !first.contains(&name.as_str()) && is_free(name) && has_models_or_local(name)
+        });
+        others.sort_by_key(|name| (!is_builtin_provider(name), self.provider_title(name).to_lowercase()));
         (near, others.into_iter().map(PickRow::Provider).collect())
     }
 

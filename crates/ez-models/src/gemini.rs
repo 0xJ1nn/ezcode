@@ -43,13 +43,17 @@ impl GoogleGemini {
             "{root}/v1beta/models/{}:streamGenerateContent?alt=sse",
             request.model.id
         );
-        let builder = self
+        let mut builder = self
             .client
             .post(url)
-            .header("x-goog-api-key", &self.api_key)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ACCEPT, "text/event-stream")
             .body(gemini_body(request).to_string());
+        builder = if crate::oauth::is_google_bearer(&self.api_key) {
+            builder.bearer_auth(crate::oauth::strip_bearer(&self.api_key))
+        } else {
+            builder.header("x-goog-api-key", &self.api_key)
+        };
         crate::identity::apply(builder, &self.provider, &self.base_url, &request.session_id)
     }
 }

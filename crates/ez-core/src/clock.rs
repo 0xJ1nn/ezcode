@@ -9,7 +9,11 @@ pub fn unix_secs() -> u64 {
 
 /// Formats the current UTC Unix timestamp as a deterministic RFC 3339-compatible string.
 pub fn rfc3339_now() -> String {
-    let secs = unix_secs();
+    rfc3339(unix_secs())
+}
+
+/// A Unix timestamp in seconds as an RFC 3339-compatible string in UTC.
+pub fn rfc3339(secs: u64) -> String {
     let days = secs / 86_400;
     let tod = secs % 86_400;
     let (year, month, day) = civil_from_days(days as i64);

@@ -76,6 +76,13 @@ impl Tool for GitTool {
         crate::tool::input_schema::<GitInput>()
     }
 
+    fn parallel_safe(&self, input: &Value) -> bool {
+        matches!(
+            input.get("action").and_then(Value::as_str),
+            Some("status" | "diff" | "log" | "show" | "branch")
+        )
+    }
+
     async fn run(&self, input: Value, ctx: &Context) -> ToolResult {
         text_result(git(input, ctx).await)
     }

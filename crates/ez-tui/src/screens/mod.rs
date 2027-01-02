@@ -25,6 +25,7 @@ pub mod sessions;
 pub mod settings;
 mod sheet;
 pub mod transcript_approval;
+mod transcript_group;
 mod transcript_items;
 mod transcript_plan;
 pub mod transcript_view;
@@ -96,6 +97,7 @@ pub fn render(buf: &mut Buffer, area: Rect, state: &mut AppState) {
             };
             let place = toast(buf, area, mark, style, &msg, sub.as_deref(), pal);
             fade(buf, place, state.glides.to(Glide::Toast, Way::IN), pal);
+            state.add_hit(place, "toast");
         }
     }
     state.glides.end();

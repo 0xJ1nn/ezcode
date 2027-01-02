@@ -1,8 +1,8 @@
   ›ez   ~/demo    ╭─ help ─────────────────────────────────────────────────────────────── esc close ─╮                  
-    · new session │                                                                                  │                  
-  ━━━━━━━━━━━━━━━━│  ▌type to search commands and keys                                               │                  
+      · new sessio│                                                                                  │                  
+    ──────────────│  ▌type to search commands and keys                                               │──────────────    
                   │                                                                                  │                  
-    › Make webhook│  recent                                                                          ┃         14:02    
+      › Make webho│  recent                                                                          ┃       14:02      
                   │› /rewind     rewind to a turn      undo files and chat to a turn        esc esc  ┃                  
                   │  /models     switch model          pick a model, connect a provider       alt+p  ┃                  
                   │                                                                                  ┃                  
@@ -11,12 +11,12 @@
                   │  /sessions   sessions              pick a past session                       ^s  ┃                  
                   │              find in session       find in the transcript                    ^f  ┃                  
                   │              next tab              go to the next session tab         alt+right  ┃                  
-                  │              previous tab          go to the previous session tab      alt+left  ┃                  
-                  │              close tab             close this session tab                 alt+w  ┃                  
-                  │  /compact    compact context       summarise to free context              alt+c  ┃                  
-                  │  /diff       review changes        review all changes                     alt+v  ┃                  
-                  │  /commit     commit                commit with a good message             alt+k  ┃                  
-                  │              cycle mode            go to the next mode                shift+tab  ┃                  
+                  │              previous tab          go to the previous session tab      alt+left  │                  
+                  │              close tab             close this session tab                 alt+w  │                  
+                  │  /compact    compact context       summarise to free context              alt+c  │                  
+                  │  /diff       review changes        review all changes                     alt+v  │                  
+                  │  /commit     commit                commit with a good message             alt+k  │                  
+                  │              cycle mode            go to the next mode                shift+tab  │                  
                   │  /plan       plan mode             read and ask, change nothing                  │                  
                   │  /ask        ask mode              ask before every change                       │                  
                   │  /build      build mode            edit, ask to leave the sandbox                │                  
@@ -31,10 +31,10 @@
                   │  view                                                                            │                  
                   │              home                  go back to Home                        alt+h  │                  
                   │  /context    context               what fills the context                 alt+x  │                  
+                  │  /verbose    expand tools          toggle expanded tools and thinking        ^o  │                  
+                  │  /thinking   thinking view         cycle thinking visibility              alt+y  │                  
                   │                                                                                  │                  
-                  │  ez                                                                              │                  
-╭─────────────────│                                                                                  │─────────────────╮
-│ ez › ▌ask for an│  ⏎ run   ↑↓ move                                                                 │                 │
-│                 ╰──────────────────────────────────────────────────────────────────────────────────╯                 │
-╰─ Build · fake · fake ────────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+      › ▌Ask anyth│  ⏎ run   ↑↓ move                                                                 │                  
+                  ╰──────────────────────────────────────────────────────────────────────────────────╯                  
+       Build · fake · fake                                                             shift+tab mode  alt+p model      
+    ~/demo                                                                                            / cmds  ? help    
