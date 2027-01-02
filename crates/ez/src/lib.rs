@@ -165,7 +165,10 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             Ok(Outcome::Done)
         }
         #[cfg(windows)]
-        CliAction::KeepBrowser(program, profile) => ez_browser::keep(&program, &profile).map(|()| Outcome::Done),
+        CliAction::KeepBrowser(program, profile) => {
+            ez_browser::keep(&program, &profile)?;
+            Ok(Outcome::Done)
+        }
         CliAction::Skills(wanted) => skills::skills(&current_folder()?, wanted, args.yes).map(|()| Outcome::Done),
         CliAction::Auth(wanted) => login::auth(wanted).map(|()| Outcome::Done),
         CliAction::Server(wanted) => server::server(wanted).map(|()| Outcome::Done),
