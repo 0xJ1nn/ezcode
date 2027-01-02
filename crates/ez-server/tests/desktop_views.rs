@@ -115,10 +115,13 @@ fn host_serves_live_crew_looks_and_widgets_from_project_files() -> Checked {
 
     // Crew
     assert!(host.act(UiAction::Crew(root.clone(), CrewAsk::List)));
-    let CrewNews::List { members, problems } = recv_matching(&rx, |u| match u {
+    let CrewNews::List { members, problems, .. } = recv_matching(&rx, |u| match u {
         UiUpdate::Crew(_, news) => Some(news),
         _ => None,
-    })?;
+    })?
+    else {
+        return Err("expected CrewNews::List".into());
+    };
     assert!(problems.is_empty(), "{problems:?}");
     let iris = members
         .iter()
@@ -135,7 +138,10 @@ fn host_serves_live_crew_looks_and_widgets_from_project_files() -> Checked {
     let LooksNews::List { packs, problems } = recv_matching(&rx, |u| match u {
         UiUpdate::Looks(_, news) => Some(news),
         _ => None,
-    })?;
+    })?
+    else {
+        return Err("expected LooksNews::List".into());
+    };
     assert!(problems.is_empty(), "{problems:?}");
     let miso = packs
         .iter()

@@ -21,14 +21,28 @@ pub struct LooksState {
 impl Window {
     /// Applies incoming `UiUpdate::Looks` news from `ez-server`.
     pub(crate) fn hear_looks(&mut self, news: LooksNews) {
-        let LooksNews::List { packs, problems } = news;
-        self.views.looks.packs = packs;
-        self.views.looks.problems = problems;
+        match news {
+            LooksNews::List { packs, problems } => {
+                self.views.looks.packs = packs;
+                self.views.looks.problems = problems;
+            }
+            LooksNews::CustomResolved {
+                slug,
+                resolved_state,
+                path,
+                problem,
+            } => {
+                self.views.own_look.status = Some(match problem {
+                    Some(err) => (err, true),
+                    None => (format!("Saved `{slug}` (resolved `{resolved_state}` -> {path})"), false),
+                });
+            }
+        }
     }
 }
 
 /// Renders discovered `ez-looks` packs below the built-in theme and appearance controls.
-pub(super) fn section(window: &Window, look: &Look) -> El {
+pub(crate) fn section(window: &Window, look: &Look) -> El {
     let heading = text("Look packs").font(MEDIUM).color(look.ink).role("heading");
     let mut list = col().w_full().pt(20.0).gap(8.0).child(heading);
     for problem in &window.views.looks.problems {

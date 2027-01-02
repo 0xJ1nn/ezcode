@@ -49,14 +49,6 @@ pub struct ExtensionsState {
 }
 
 impl Window {
-    /// Opens the Extensions sheet on `tab` and requests live data for the active folder from `ez-server`.
-    pub(crate) fn open_extensions(&mut self, tab: ExtTab) {
-        self.ext.tab = tab;
-        self.ext.note = None;
-        self.over = Some(crate::over::Over::Extensions);
-        self.request_extensions(tab);
-    }
-
     pub(crate) fn request_extensions(&self, tab: ExtTab) {
         let folder = self.active_folder();
         match tab {
@@ -192,6 +184,17 @@ fn tab_btn(label: &'static str, tab: ExtTab, window: &Window, look: &Look) -> El
     if active { btn.fill(look.bg) } else { btn }
 }
 
+/// Full-page Servers, Skills, and Hooks bodies reused by `ext_page`.
+pub(crate) fn servers_body(window: &Window, look: &Look) -> El {
+    servers_view(col().w_full().gap(10.0), window, look)
+}
+pub(crate) fn skills_body(window: &Window, look: &Look) -> El {
+    skills_view(col().w_full().gap(10.0), window, look)
+}
+pub(crate) fn hooks_body(window: &Window, look: &Look) -> El {
+    hooks_view(col().w_full().gap(10.0), window, look)
+}
+
 fn card(key: String, fill: Color, look: &Look) -> El {
     row()
         .key(key)
@@ -325,13 +328,7 @@ fn server_status_words(status: &ServerStatus) -> String {
 
 fn skills_view(mut col_el: El, window: &Window, look: &Look) -> El {
     if window.ext.skills.is_empty() {
-        return col_el.child(
-            body(
-                "No skills installed yet. Run `ez skills add owner/repo` or add SKILL.md files in .ez/skills/.",
-                look.mut_,
-            )
-            .wrap(),
-        );
+        return col_el.child(body("No skills installed yet. Add SKILL.md files in .ez/skills/.", look.mut_).wrap());
     }
     for skill in &window.ext.skills {
         let origin = skill

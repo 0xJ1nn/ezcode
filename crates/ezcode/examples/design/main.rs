@@ -4,6 +4,7 @@
 //!   cargo run -p ezcode --example design -- --scene silver --size 1440x900 --scale 2 --snap window.png
 #![forbid(unsafe_code)]
 
+mod crew_scenes;
 mod plan_mode;
 mod states;
 mod talk;
@@ -356,6 +357,11 @@ const SCENES: &[Scene] = &[
         window.style.theme = Theme::Black;
         window.tale.talk = states::notes().into();
     }),
+    ("crew", crew_scenes::crew),
+    ("chats", crew_scenes::chats),
+    ("extensions", crew_scenes::extensions),
+    ("themes", crew_scenes::themes),
+    ("needs", crew_scenes::needs),
     ("long", |window| {
         window.tale.talk = (0..2000).flat_map(|_| talk::talk()).collect()
     }),

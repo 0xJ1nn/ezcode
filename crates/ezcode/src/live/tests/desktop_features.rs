@@ -39,11 +39,20 @@ fn crew_sheet_requests_live_crew_and_renders_member_cards() {
             enabled: true,
             valid: true,
         }],
+        character: "Calm and exact.".to_owned(),
+        notes: String::new(),
+        allow: Vec::new(),
+        deny: Vec::new(),
+        skills: Vec::new(),
+        tools: Vec::new(),
     };
     test.says([UiUpdate::Crew(
         PathBuf::from("/work"),
         CrewNews::List {
             members: vec![member],
+            roles: Vec::new(),
+            chats: Vec::new(),
+            meetings: Vec::new(),
             problems: Vec::new(),
         },
     )]);
@@ -171,4 +180,30 @@ fn panel_and_widgets_sheet_render_custom_ez_widgets_and_dismiss_them() {
         action,
         UiAction::Widgets(_, WidgetsAsk::Load { dismissed, .. }) if dismissed.iter().any(|d| d == "release")
     )));
+}
+
+#[test]
+fn rail_switches_between_crew_chats_extensions_and_needs() {
+    let mut test = opened();
+    test.asked();
+
+    test.window.click("go-Crew");
+    test.frames();
+    assert_eq!(test.window.state.section, crate::crew_view::Section::Crew);
+
+    test.window.click("rail-chats");
+    test.frames();
+    assert_eq!(test.window.state.section, crate::crew_view::Section::Chats);
+
+    test.window.click("go-Extensions");
+    test.frames();
+    assert_eq!(test.window.state.section, crate::crew_view::Section::Extensions);
+
+    test.window.click("rail-needs");
+    test.frames();
+    assert_eq!(test.window.state.section, crate::crew_view::Section::NeedsYou);
+
+    test.window.click("rail-sessions");
+    test.frames();
+    assert_eq!(test.window.state.section, crate::crew_view::Section::Sessions);
 }

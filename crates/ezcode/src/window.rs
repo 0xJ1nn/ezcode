@@ -12,6 +12,8 @@ use crate::{
     board::Board,
     connect::Connect,
     conversation::RISE,
+    crew_sprites::SpriteClock,
+    crew_view::Section,
     effort::Glow,
     find::Find,
     live::Live,
@@ -38,6 +40,8 @@ pub struct Window {
     pub style: Style,
     /// Whether the left side shows.
     pub side: bool,
+    /// Active top-level rail section.
+    pub section: Section,
     /// Whether the panel shows, once you have said so. Until then it does where there is room.
     pub panel: Option<bool>,
     /// Which view of the panel shows.
@@ -86,6 +90,8 @@ pub struct Window {
     pub(crate) ext: crate::extensions::ExtensionsState,
     /// Live crew members, look packs, and custom widgets reported by `ez-server`.
     pub(crate) views: crate::crew_view::DesktopViews,
+    /// Live animation clock for exported 3D crew sprite sheets.
+    pub(crate) sprites: SpriteClock,
     /// The file its look is kept in, unless it only shows a sample.
     pub(crate) kept: Option<PathBuf>,
     /// The texture that was drawn for a background that is to be random.
@@ -116,6 +122,7 @@ impl Window {
         let mut window = Self {
             style,
             side: true,
+            section: Section::Sessions,
             panel: None,
             view: View::Widgets,
             file: None,
@@ -140,6 +147,7 @@ impl Window {
             connect: Connect::default(),
             ext: crate::extensions::ExtensionsState::default(),
             views: crate::crew_view::DesktopViews::default(),
+            sprites: SpriteClock::default(),
             kept: None,
             drawn,
             only: None,
@@ -201,12 +209,15 @@ impl Window {
             *open = !*open;
         }
     }
-
     pub(crate) fn open_menu(&mut self, menu: Menu) {
         if menu == Menu::Model {
             self.look_up_models();
         }
         self.menu = Some(menu);
+    }
+    pub(crate) fn answer(&mut self, number: u64, reply: ApprovalReply) {
+        self.tale.ask = None;
+        self.reply(number, reply);
     }
 
     pub(crate) fn send(&mut self, tx: &mut Tx) {
@@ -254,11 +265,6 @@ impl Window {
         self.ring_out(tx);
     }
 
-    pub(crate) fn answer(&mut self, number: u64, reply: ApprovalReply) {
-        self.tale.ask = None;
-        self.reply(number, reply);
-    }
-
     /// Asks for a folder and begins a new session in it.
     pub fn open_folder(&mut self, tx: &mut Tx) {
         self.menu = None;
@@ -294,6 +300,7 @@ impl Window {
     /// Keys that work wherever you are.
     pub(crate) fn key(&mut self, key: &KeyEvent, tx: &mut Tx) -> bool {
         if key.is_command('n') {
+            self.section = Section::Sessions;
             self.new_session(tx);
         } else if key.is_command('o') {
             self.open_folder(tx);
@@ -304,7 +311,7 @@ impl Window {
         } else if key.is_command('k') {
             self.open_find();
         } else {
-            return self.stop_on(key);
+            return self.section_key(key) || self.stop_on(key);
         }
         true
     }
@@ -321,22 +328,17 @@ impl Window {
         true
     }
 
-    /// Whether the part at this place was sent just now.
     pub(crate) fn is_fresh(&self, at: usize) -> bool {
         self.fresh
             .is_some_and(|(fresh, _)| self.tale.talk.name(at) == Some(fresh))
     }
-
     pub(crate) fn works(&self) -> bool {
         self.session().is_some_and(|row| row.standing == Standing::Working)
     }
-
-    /// The time of what moves smoothly, or none while the system asks for less motion.
     pub(crate) fn moment(&self) -> Option<f64> {
         (!self.still.get()).then_some(self.now)
     }
 
-    /// Says something short that goes away by itself.
     pub(crate) fn say(&mut self, words: String, bad: bool, tx: &mut Tx) {
         let until = tx.clock() + TOAST;
         self.toast = Some((words, bad, until));
@@ -345,8 +347,7 @@ impl Window {
 
     /// Takes in what happened, and moves what moves by itself. True when the window has to be drawn again.
     pub fn step(&mut self, now: f64, tx: &mut Tx) -> bool {
-        let heard = self.hear(tx);
-        let counted = self.count_time(tx);
+        let (heard, counted) = (self.hear(tx), self.count_time(tx));
         let gone = self.toast.take_if(|(_, _, until)| now >= *until).is_some();
         if let Some((_, _, until)) = &self.toast {
             tx.wake_at(*until);
@@ -358,10 +359,15 @@ impl Window {
         let lift = self.lift();
         if self.still.get() {
             self.glow.rest(lift);
+            self.sprites.tick(now, true);
             return false;
         }
         if !tx.window_visible() {
             return false;
+        }
+        if self.shows_crew_sprites() {
+            self.sprites.tick(now, false);
+            tx.wake_at(self.sprites.next_wake());
         }
         if self.fresh.is_some_and(|(_, since)| now - since > f64::from(RISE)) {
             self.fresh = None;

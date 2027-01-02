@@ -7,6 +7,7 @@ pub mod action;
 pub mod api_format;
 pub mod commits;
 mod config;
+pub mod crew_wire;
 pub mod desktop_views;
 pub mod effort;
 pub mod environment;
@@ -46,8 +47,9 @@ pub use api_format::ApiFormat;
 pub use commits::{Commit, Commits};
 pub use config::{Config, PermissionRules};
 pub use desktop_views::{
-    CrewAsk, CrewMemberRow, CrewNews, CrewPlace, CrewScheduleRow, LookEntryRow, LookPackPlace, LookPackRow, LooksAsk,
-    LooksNews, WidgetCardRow, WidgetPart, WidgetScope, WidgetSignals, WidgetTone, WidgetsAsk, WidgetsNews,
+    CrewAsk, CrewChatMessageRow, CrewChatRow, CrewMeetingRow, CrewMemberDraft, CrewMemberRow, CrewNews, CrewPlace,
+    CrewRoleRow, CrewScheduleRow, LookEntryRow, LookPackPlace, LookPackRow, LooksAsk, LooksNews, MeetingActionRow,
+    WidgetCardRow, WidgetPart, WidgetScope, WidgetSignals, WidgetTone, WidgetsAsk, WidgetsNews,
 };
 pub use effort::{Effort, Thinking, Thinks};
 pub use environment::{Environment, is_secret_name};

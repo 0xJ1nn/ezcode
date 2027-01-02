@@ -185,7 +185,7 @@ impl Window {
             UiUpdate::Mcp(_, news) => self.hear_mcp(news),
             UiUpdate::Hooks(_, hooks) => self.hear_hooks(*hooks),
             UiUpdate::SkillsOf(_, news) => self.hear_skills(news),
-            UiUpdate::Crew(_, news) => self.hear_crew(news),
+            UiUpdate::Crew(_, news) => self.hear_crew(news, tx),
             UiUpdate::Looks(_, news) => self.hear_looks(news),
             UiUpdate::Widgets(_, news) => self.hear_widgets(news),
             UiUpdate::KeyChecked(number, said) => self.key_checked(number, said),

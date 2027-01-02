@@ -1,29 +1,198 @@
-//! Crew sheet: renders live crew members, roles, statuses, and schedules reported by `ez-server` (`ez-crew`).
+//! Navigation section enums and live state structs for Crew, Chats, Meetings, Looks, and Widgets.
 
-use ez_protocol::{CrewAsk, CrewMemberRow, CrewNews, CrewPlace, UiAction};
-use rune::{El, ScrollSpec, col, row, text};
+use ez_protocol::{CrewChatRow, CrewMeetingRow, CrewMemberRow, CrewRoleRow};
+use rune::{El, TextEdit};
 
 use crate::appearance::LooksState;
-use crate::icons;
-use crate::look::{BODY, Look, MEDIUM, SMALL, head};
-use crate::over::Over;
-use crate::parts::{accent_button, body, icon_button};
+use crate::crew_sprites::SpriteKind;
+use crate::look::Look;
 use crate::widgets::WidgetsState;
 use crate::window::Window;
 
-/// Width of the Crew overlay sheet.
+/// Width kept for legacy overlay sheet compatibility.
 pub const WIDE: f32 = 760.0;
-const SIDE: f32 = 24.0;
+
+/// Top-level sections on the far-left icon rail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Section {
+    /// Coding sessions, conversation, and right widgets panel.
+    #[default]
+    Sessions,
+    /// Crew members, roles, tags, and activity.
+    Crew,
+    /// Group chats and structured meetings.
+    Chats,
+    /// Marketplace, themes, looks, plugins, skills, servers, and hooks.
+    Extensions,
+    /// Scheduled work and recurring meetings.
+    Schedules,
+    /// Notes and meeting decisions (memory vault).
+    Vault,
+    /// Aggregated queue of every waiting approval.
+    NeedsYou,
+}
+
+/// Active sub-view inside the Crew section.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum CrewSub {
+    /// 3-column overview grid, inline approval card, and Today lanes.
+    #[default]
+    Overview,
+    /// One member conversation and info panel.
+    Member(String),
+    /// Live creation form for a new member.
+    NewMember,
+    /// Roles and tags index.
+    RolesAndTags,
+    /// Members filtered by a single tag.
+    Tag(String),
+}
+
+/// Active sub-view inside the Chats section.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ChatsSub {
+    /// Persistent multi-member group chat room.
+    Room(String),
+    /// Live four-phase structured meeting.
+    Meeting(String),
+    /// Create a new group chat.
+    #[default]
+    NewChat,
+    /// Create a new structured meeting.
+    NewMeeting,
+}
+
+/// Active sub-view inside the Extensions section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ExtSub {
+    /// Community marketplace preview.
+    Marketplace,
+    /// Built-in themes, backgrounds, and `ez-looks` packs.
+    Themes,
+    /// Custom picture look resolver (`ez-looks`).
+    OwnLook,
+    /// Plugin bundles preview.
+    Plugins,
+    /// Live skills (`ez-skills`).
+    Skills,
+    /// Live MCP servers (`ez-ext`).
+    #[default]
+    Servers,
+    /// Live hooks (`ez-ext`).
+    Hooks,
+}
+
+/// An inline crew approval banner shown in Crew and Needs You views.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CrewPromptAsk {
+    /// Member slug who asks.
+    pub member: String,
+    /// Subtitle line (for example `Iris, for 6 min`).
+    pub from: String,
+    /// Bold question headline.
+    pub title: String,
+    /// Monospace command chip.
+    pub command: String,
+    /// Trailing context after the command (for example `in atlas`).
+    pub context: String,
+    /// Linked session id + approval number when backed by a live session.
+    pub live_session: Option<(String, u64)>,
+}
+
+/// Editable fields for the New Member live form.
+#[derive(Debug)]
+pub struct MemberDraftForm {
+    /// Chosen exported 3D sprite preset.
+    pub look: SpriteKind,
+    /// Member display name.
+    pub name: TextEdit,
+    /// Role slug or title.
+    pub role: TextEdit,
+    /// One-line description of what the member does.
+    pub does: TextEdit,
+    /// Comma-separated tags.
+    pub tags: TextEdit,
+    /// Optional preferred model (`provider/id`).
+    pub model: TextEdit,
+    /// Character and instructions body.
+    pub character: TextEdit,
+    /// Optional schedule expression (for example `weekday 09:00`).
+    pub schedule_when: TextEdit,
+    /// Optional schedule task prompt.
+    pub schedule_task: TextEdit,
+}
+
+impl Default for MemberDraftForm {
+    fn default() -> Self {
+        Self {
+            look: SpriteKind::Iris,
+            name: TextEdit::default(),
+            role: TextEdit::default(),
+            does: TextEdit::default(),
+            tags: TextEdit::default(),
+            model: TextEdit::default(),
+            character: TextEdit::default(),
+            schedule_when: TextEdit::default(),
+            schedule_task: TextEdit::default(),
+        }
+    }
+}
+
+/// Editable state for Group Chats, Meetings, and direct member prompts.
+#[derive(Debug, Default)]
+pub struct ChatsForm {
+    /// Current message composer inside a group chat or member view.
+    pub message: TextEdit,
+    /// Title for creating a new group chat.
+    pub chat_title: TextEdit,
+    /// Purpose for creating a new group chat.
+    pub chat_purpose: TextEdit,
+    /// Question for creating a new meeting.
+    pub meeting_question: TextEdit,
+    /// Note / decision input when advancing a meeting.
+    pub meeting_note: TextEdit,
+    /// Action item task input when deciding a meeting.
+    pub action_task: TextEdit,
+    /// Selected participant slugs in New Chat / New Meeting.
+    pub picked: Vec<String>,
+}
+
+/// Editable state for `Extensions -> Your own look`.
+#[derive(Debug, Default)]
+pub struct OwnLookForm {
+    /// Custom look name / slug.
+    pub name: TextEdit,
+    /// Local image file path to validate through `ez-looks`.
+    pub path: TextEdit,
+    /// Optional target member slug.
+    pub member: Option<String>,
+    /// Last resolution note returned by `ez-server`.
+    pub status: Option<(String, bool)>,
+}
 
 /// Combined live desktop view state received from `ez-server` (`ez-crew`, `ez-looks`, `ez-widgets`).
 #[derive(Debug, Default)]
 pub struct DesktopViews {
-    /// Live crew members loaded via `ez-crew`.
+    /// Live crew members, roles, chats, and meetings loaded via `ez-crew`.
     pub crew: CrewState,
     /// Live look packs loaded via `ez-looks`.
     pub looks: LooksState,
     /// Live widget manifests and selection state loaded via `ez-widgets`.
     pub widgets: WidgetsState,
+    /// Active crew sub-view.
+    pub crew_sub: CrewSub,
+    /// Active chats sub-view.
+    pub chats_sub: ChatsSub,
+    /// Active extensions sub-view.
+    pub ext_sub: ExtSub,
+    /// New member creation form state.
+    pub new_member: MemberDraftForm,
+    /// Group chat / meeting form state.
+    pub chats_form: ChatsForm,
+    /// Custom look form state.
+    pub own_look: OwnLookForm,
+    /// Sample or live inline crew approval asks.
+    pub crew_asks: Vec<CrewPromptAsk>,
 }
 
 /// Live crew state received from `ez-server` (`UiUpdate::Crew`).
@@ -31,155 +200,17 @@ pub struct DesktopViews {
 pub struct CrewState {
     /// Discovered crew members from `~/.config/ezcode/crew` and `<project>/.ez/crew`.
     pub members: Vec<CrewMemberRow>,
+    /// Discovered roles from `roles/<slug>.md`.
+    pub roles: Vec<CrewRoleRow>,
+    /// Persistent group chat rooms.
+    pub chats: Vec<CrewChatRow>,
+    /// Structured meetings.
+    pub meetings: Vec<CrewMeetingRow>,
     /// Non-fatal problems reported while reading crew files.
     pub problems: Vec<String>,
 }
 
-impl Window {
-    /// Opens the Crew sheet and requests live crew data from `ez-server`.
-    pub(crate) fn open_crew(&mut self) {
-        self.menu = None;
-        self.over = Some(Over::Crew);
-        self.act(UiAction::Crew(self.active_folder(), CrewAsk::List));
-    }
-
-    /// Applies incoming `UiUpdate::Crew` news from `ez-server`.
-    pub(crate) fn hear_crew(&mut self, news: CrewNews) {
-        let CrewNews::List { members, problems } = news;
-        self.views.crew.members = members;
-        self.views.crew.problems = problems;
-    }
-
-    /// What the prompt box says while it is empty.
-    #[must_use]
-    pub fn hint(&self) -> &'static str {
-        match self.session().map(|row| row.standing) {
-            _ if self.shown.is_none() => "Describe what you want to build\u{2026}",
-            Some(crate::session::Standing::Working) => "Add something, or change direction\u{2026}",
-            Some(crate::session::Standing::NeedsYou) => "Answer above, or say what to do instead\u{2026}",
-            _ if self.tale.open_plan().is_some() => "Write what to change in the plan\u{2026}",
-            Some(crate::session::Standing::Ready | crate::session::Standing::Done) | None => {
-                "Ask for the next thing\u{2026}"
-            }
-        }
-    }
-}
-
-/// Renders the Crew overlay sheet: empty state by default, or live member cards from `ez-crew`.
+/// Legacy overlay sheet entry point delegating to the unified Crew page view.
 pub fn sheet(window: &Window, look: &Look) -> El {
-    let title = text("Crew")
-        .font(head(20.0, 500.0, 28.0, -0.2))
-        .color(look.ink)
-        .role("heading")
-        .grow(1.0);
-    let close =
-        icon_button("close-crew", &icons::CLOSE, "Close", look.mut_, look).on_press(|w: &mut Window| w.over = None);
-    let top = row()
-        .w_full()
-        .h(56.0)
-        .pl(SIDE)
-        .pr(16.0)
-        .center_y()
-        .child(title)
-        .child(close);
-    let content = body_content(window, look);
-    let scroll = col()
-        .key("crew-scroll")
-        .w_full()
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
-        .child(content);
-    col().w_full().child(top).child(scroll)
-}
-
-fn body_content(window: &Window, look: &Look) -> El {
-    let members = &window.views.crew.members;
-    let problems = &window.views.crew.problems;
-    if members.is_empty() && problems.is_empty() {
-        return empty_state(look);
-    }
-    let mut list = col().w_full().px(SIDE).pb(SIDE).gap(10.0);
-    for problem in problems {
-        list = list.child(text(problem.clone()).font(SMALL).color(look.acc).wrap());
-    }
-    for member in members {
-        list = list.child(member_card(member, look));
-    }
-    list
-}
-
-fn empty_state(look: &Look) -> El {
-    col()
-        .w_full()
-        .py(40.0)
-        .px(SIDE)
-        .gap(12.0)
-        .items_center()
-        .child(
-            text("Who should work with you?")
-                .font(head(22.0, 500.0, 28.0, -0.3))
-                .color(look.ink),
-        )
-        .child(
-            body(
-                "ezCODE brings no default crew members. Make somebody with a role, a model, and a memory of their own in ~/.config/ezcode/crew/<name>/member.md.",
-                look.mut_,
-            )
-            .wrap(),
-        )
-        .child(
-            accent_button("crew-open-ext", "Open Extensions", look)
-                .on_press(|w: &mut Window| w.open_extensions(crate::extensions::ExtTab::Skills)),
-        )
-}
-
-fn member_card(member: &CrewMemberRow, look: &Look) -> El {
-    let scope = match member.place {
-        CrewPlace::User => "Personal",
-        CrewPlace::Project => "This project",
-    };
-    let desc = if member.does.is_empty() {
-        "Custom crew member".to_owned()
-    } else {
-        member.does.clone()
-    };
-    let mut meta = vec![format!("@{}", member.slug), scope.to_owned()];
-    if let Some(role) = member.role_title.as_deref().or(member.role.as_deref()) {
-        meta.push(role.to_owned());
-    }
-    if let Some(model) = &member.model {
-        meta.push(model.clone());
-    }
-    if let Some(look_ref) = &member.look {
-        meta.push(format!("look {look_ref}"));
-    }
-    if !member.schedules.is_empty() {
-        let active = member.schedules.iter().filter(|s| s.enabled).count();
-        meta.push(format!("{active}/{} schedule(s)", member.schedules.len()));
-    }
-    let details = col()
-        .grow(1.0)
-        .gap(2.0)
-        .child(text(member.name.clone()).font(MEDIUM).color(look.ink))
-        .child(text(desc).font(BODY).color(look.mut_).wrap())
-        .child(text(meta.join(" · ")).font(SMALL).color(look.mut_));
-    let badge = row()
-        .px(8.0)
-        .py(4.0)
-        .radius(look.corner(6.0))
-        .fill(look.fill2)
-        .child(text(member.status.clone()).font(SMALL).color(look.ink));
-    row()
-        .key(format!("crew-{}", member.slug))
-        .role("listitem")
-        .label(format!("{}, {}", member.name, member.status))
-        .w_full()
-        .padding(12.0)
-        .gap(12.0)
-        .center_y()
-        .radius(look.corner(10.0))
-        .fill(look.fill)
-        .child(details)
-        .child(badge)
+    crate::crew_page::content(window, look)
 }

@@ -3,6 +3,7 @@
 mod packs;
 
 pub use packs::LooksState;
+pub(crate) use packs::section as packs_section;
 
 use ez_protocol::{LooksAsk, UiAction};
 use rune::{Color, Drag, El, Phase, ScrollSpec, Tx, col, el, row, text};

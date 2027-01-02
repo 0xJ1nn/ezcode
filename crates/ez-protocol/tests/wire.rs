@@ -18,7 +18,7 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 29);
+    assert_eq!(WIRE, 30);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
@@ -190,7 +190,7 @@ const UPDATES: [&str; 34] = [
     r#"{"Mcp":["/work",{"List":{"servers":[{"name":"issues","source":"user","reached":"npx issues","given":["KEY"],"status":{"Ready":{"tools":2}}}],"problems":[]}}]}"#,
     r#"{"Hooks":["/work",{"own":{},"project":{"hooks":{},"answer":"ToOthers"},"problem":null}]}"#,
     r#"{"SkillsOf":["/work",{"List":[{"name":"tidy","description":"Tidies up","path":"/skills/tidy","origin":{"address":"acme/skills","commit":"4f1c9e2","is_changed":false}}]}]}"#,
-    r#"{"Crew":["/work",{"List":{"members":[],"problems":[]}}]}"#,
+    r#"{"Crew":["/work",{"List":{"members":[],"roles":[],"chats":[],"meetings":[],"problems":[]}}]}"#,
     r#"{"Looks":["/work",{"List":{"packs":[],"problems":[]}}]}"#,
     r#"{"Widgets":["/work",{"Loaded":{"selected_builtins":["changes"],"custom":[],"problems":[]}}]}"#,
 ];

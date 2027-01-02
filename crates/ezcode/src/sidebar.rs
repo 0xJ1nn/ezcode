@@ -1,134 +1,21 @@
-//! The left side: where you can go, and every session by where it stands.
+//! Session list and project filter rendered inside the contextual sidebar column.
 
-use rune::{Current, El, HasPopup, Icon, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Current, El, HasPopup, ScrollSpec, Tx, col, el, icon, row, text};
 
-use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_MEDIUM, SMALL_NUMBER, head, lies};
+use crate::look::{BODY, Look, MEDIUM, SMALL, SMALL_NUMBER, lies};
 use crate::menu::Menu;
-use crate::parts::{ICON, body, icon_button, keys};
+use crate::parts::body;
 use crate::session::{Row, STANDINGS, Standing};
 use crate::window::Window;
-use crate::{dots, icons};
+use crate::{dots, icons, rail};
 
-/// The places nothing stands behind yet.
-const PLACES: [(&Icon, &str); 4] = [
-    (&icons::CREW, "Crew"),
-    (&icons::BOLT, "Skills"),
-    (&icons::CLOCK, "Schedules"),
-    (&icons::BOOK, "Vault"),
-];
-
-/// The whole side.
+/// The whole left sidebar (icon rail + contextual section column).
 pub fn side(window: &Window, look: &Look) -> El {
-    let hide = icon_button("hide-side", &icons::SIDE_LEFT, "Hide sidebar", look.mut_, look)
-        .on_press(|window: &mut Window| window.side = false);
-    let bar = row()
-        .window_drag()
-        .h(48.0)
-        .pl(16.0)
-        .pr(12.0)
-        .center_y()
-        .justify_end()
-        .child(hide);
-    let new = go(
-        (&icons::PLUS, "New session"),
-        Some('N'),
-        window.shown.is_none(),
-        window,
-        look,
-    );
-    let new = new.on_press(|window: &mut Window, tx: &mut Tx| window.new_session(tx));
-    let find = go((&icons::FIND, "Search"), Some('K'), false, window, look);
-    let find = find.on_press(|window: &mut Window| window.open_find());
-    let crew = go(
-        (&icons::CREW, "Crew"),
-        None,
-        window.over == Some(crate::over::Over::Crew),
-        window,
-        look,
-    )
-    .on_press(|window: &mut Window| window.open_crew());
-    let ext = go(
-        (&icons::BOLT, "Extensions"),
-        None,
-        window.over == Some(crate::over::Over::Extensions),
-        window,
-        look,
-    )
-    .on_press(|window: &mut Window| window.open_extensions(crate::extensions::ExtTab::Servers));
-    let places = col()
-        .px(8.0)
-        .role("navigation")
-        .label("Main")
-        .child(new)
-        .child(find)
-        .child(crew)
-        .child(ext);
-    let places = PLACES[2..].iter().filter(|_| window.whole).fold(places, |all, place| {
-        all.child(go(*place, None, false, window, look).on_press(crate::parts::later))
-    });
-    col()
-        .key("side")
-        .role("complementary")
-        .label("Sessions")
-        .w(256.0)
-        .h_full()
-        .child(bar)
-        .child(wordmark(look))
-        .child(places)
-        .child(heading(window, look))
-        .child(list(window, look))
-        .child(you(window, look))
+    rail::side(window, look)
 }
 
-/// The logo in words.
-fn wordmark(look: &Look) -> El {
-    let code = text("code").font(head(26.0, 500.0, 26.0, -0.78)).color(look.ink);
-    let ez = text("ez")
-        .font(head(10.92, 600.0, 10.92, 0.0))
-        .color(look.acc)
-        .absolute(58.1, -0.2);
-    row()
-        .h(43.5)
-        .pt(4.0)
-        .px(16.0)
-        .role("img")
-        .label("ezCODE")
-        .child(el().child(code).child(ez))
-}
-
-fn go(
-    (what, name): (&'static Icon, &'static str),
-    letter: Option<char>,
-    here: bool,
-    window: &Window,
-    look: &Look,
-) -> El {
-    let words = body(name, look.ink).grow(1.0);
-    let line = row()
-        .key(format!("go-{name}"))
-        .role("button")
-        .label(name)
-        .focusable(true)
-        .h(window.style.spacing.line())
-        .px(8.0)
-        .gap(8.0)
-        .center_y()
-        .radius(look.corner(8.0))
-        .hover_fill(look.fill)
-        .child(icon(what, ICON).color(if here { look.ink } else { look.mut_ }))
-        .child(words);
-    let line = if here {
-        line.fill(look.fill2).current(Current::Page)
-    } else {
-        line
-    };
-    match letter {
-        Some(letter) => line.child(text(keys(letter)).font(SMALL).color(look.mut_)),
-        None => line,
-    }
-}
-
-fn heading(window: &Window, look: &Look) -> El {
+/// Project filter dropdown row shown above the session list.
+pub fn projects_bar(window: &Window, look: &Look) -> El {
     let shown = window.only.clone().unwrap_or_else(|| "All projects".to_owned());
     let which = row()
         .key("projects")
@@ -137,28 +24,21 @@ fn heading(window: &Window, look: &Look) -> El {
         .has_popup(HasPopup::Menu)
         .expanded(window.menu == Some(Menu::Only))
         .focusable(true)
-        .h(24.0)
+        .h(26.0)
         .px(8.0)
-        .gap(8.0)
+        .gap(6.0)
         .center_y()
         .radius(look.corner(8.0))
         .hover_fill(look.fill)
         .child(body(shown, look.mut_))
         .child(icon(&icons::DOWN, 12.0).color(look.mut_))
         .on_press(|window: &mut Window| window.open_menu(Menu::Only));
-    let name = text("Sessions").font(MEDIUM).color(look.ink).role("heading").grow(1.0);
-    row()
-        .h(32.0)
-        .mt(12.0)
-        .pl(16.0)
-        .pr(8.0)
-        .center_y()
-        .child(name)
-        .child(which)
+    row().h(28.0).px(8.0).center_y().child(which)
 }
 
-fn list(window: &Window, look: &Look) -> El {
-    let mut all = col().w_full().px(8.0).pb(8.0);
+/// Scrollable list of sessions grouped by standing.
+pub fn session_list(window: &Window, look: &Look) -> El {
+    let mut all = col().w_full().px(6.0).pb(8.0);
     let mut first = true;
     for standing in STANDINGS {
         let is_listed = |row: &&Row| window.only.as_ref().is_none_or(|only| row.project == *only);
@@ -234,25 +114,4 @@ pub fn mark(standing: Standing, tick: usize, look: &Look) -> El {
         Standing::Ready => slot.child(el().size(8.0, 8.0).radius(4.0).border(1.5, look.mut_)),
         Standing::Done => slot,
     }
-}
-
-fn you(window: &Window, look: &Look) -> El {
-    let first = window
-        .name
-        .split(' ')
-        .filter_map(|word| word.chars().next())
-        .collect::<String>();
-    let round = row().size(24.0, 24.0).center().radius(12.0).fill(look.fill2);
-    let round = round.child(text(first).font(SMALL_MEDIUM).color(look.ink));
-    let name = body(window.name.clone(), look.ink).truncate().grow(1.0);
-    let line = row()
-        .h(48.0)
-        .pl(16.0)
-        .pr(12.0)
-        .gap(8.0)
-        .center_y()
-        .child(round)
-        .child(name);
-    let gear = icon_button("appearance", &icons::GEAR, "Appearance", look.mut_, look);
-    line.child(gear.on_press(|window: &mut Window| window.open_appearance()))
 }
