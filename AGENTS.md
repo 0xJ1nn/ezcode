@@ -171,3 +171,10 @@ vendor/       patched upstream crates, only with PATCHES.md
 ```
 
 Nothing else goes at the top level. `scripts/check-repo.mjs` enforces this list.
+
+## Issues and labels
+
+- File non-security bugs, documentation gaps, and self-contained improvements as GitHub issues before opening fix pull requests, so contributors can discover and claim them.
+- Keep security vulnerabilities and secret-handling flaws private per `SECURITY.md` rather than opening a public issue.
+- Use standard GitHub and contributor labels: `bug`, `enhancement`, `documentation`, `accessibility`, `good first issue`, `help wanted`, `up-for-grabs`, `first-timers-only`, `easy`, `beginner`, `hacktoberfest`, and `rust`.
+- Include the affected file paths, concrete acceptance criteria, and the test command in every contributor-facing issue.
