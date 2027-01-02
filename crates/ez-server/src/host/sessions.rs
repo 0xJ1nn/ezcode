@@ -123,7 +123,7 @@ impl Host {
     }
 
     /// Passes an action to its session, starting the session when this is the first one.
-    fn tell(&mut self, window: WindowId, id: &str, action: SessionAction) {
+    pub(super) fn tell(&mut self, window: WindowId, id: &str, action: SessionAction) {
         let Some(from) = self.windows.get(&window) else {
             return;
         };

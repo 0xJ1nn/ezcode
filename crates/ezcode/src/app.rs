@@ -2,9 +2,10 @@
 
 use rune::{Anim, App, AppSpec, Curve, Cx, Easing, El, FontSmoothing, Titlebar, Transition, el, row, text};
 
+use crate::crew_view::Section;
 use crate::look::{BODY, FAMILIES, FONTS, Look};
 use crate::window::Window;
-use crate::{menu, over, panel, sheet, sidebar};
+use crate::{chats_page, crew_page, ext_page, menu, over, panel, schedules_page, sheet, sidebar};
 
 /// A named change to the first state, for a picture without a window.
 pub type Scene = (&'static str, fn(&mut Window));
@@ -57,11 +58,21 @@ fn view(window: &Window, cx: &mut Cx<Window>) -> El {
     } else {
         desk
     };
-    let desk = desk.child(sheet::sheet(window, cx, &look));
-    let desk = if window.shows_panel() {
-        desk.child(panel::panel(window, roomy, &side, &look))
-    } else {
-        desk
+    let desk = match window.section {
+        Section::Sessions => {
+            let desk = desk.child(sheet::sheet(window, cx, &look));
+            if window.shows_panel() {
+                desk.child(panel::panel(window, roomy, &side, &look))
+            } else {
+                desk
+            }
+        }
+        Section::Crew => desk.child(crew_page::page(window, &look)),
+        Section::Chats => desk.child(chats_page::page(window, &look)),
+        Section::Extensions => desk.child(ext_page::page(window, &look)),
+        Section::Schedules => desk.child(schedules_page::schedules_page(window, &look)),
+        Section::Vault => desk.child(schedules_page::vault_page(window, &look)),
+        Section::NeedsYou => desk.child(schedules_page::needs_page(window, &look)),
     };
     let desk = match menu::open(
         window,

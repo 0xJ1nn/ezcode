@@ -2,86 +2,28 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What a window asks the server about crew members of a folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CrewAsk {
-    /// List user and project crew members with their roles, statuses, and schedules.
-    List,
-}
-
-/// Where a crew member lives on disk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CrewPlace {
-    /// Personal crew member under `~/.config/ezcode/crew/`.
-    User,
-    /// Project crew member under `<project>/.ez/crew/`.
-    Project,
-}
-
-/// One schedule entry attached to a crew member.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CrewScheduleRow {
-    /// Raw schedule expression (for example `weekday 09:00` or `on: pull request merged`).
-    pub when: String,
-    /// Task prompt run when the trigger fires.
-    pub task: String,
-    /// Whether this schedule is enabled.
-    pub enabled: bool,
-    /// True when `ez-crew` parsed the schedule expression cleanly.
-    pub valid: bool,
-}
-
-/// Summary row for one crew member loaded by `ez-crew`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CrewMemberRow {
-    /// Folder slug.
-    pub slug: String,
-    /// Display name (after `mine.jsonc` overrides).
-    pub name: String,
-    /// Optional role slug.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role: Option<String>,
-    /// Resolved role title from `roles/<slug>.md`, if present.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub role_title: Option<String>,
-    /// One-line description of what the member does.
-    pub does: String,
-    /// Freeform tags.
-    #[serde(default)]
-    pub tags: Vec<String>,
-    /// Preferred model (`provider/id`), if pinned.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// Look pack reference (`pack/id`), if set.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub look: Option<String>,
-    /// Scope where the member was found.
-    pub place: CrewPlace,
-    /// Current status label (`ready`, `scheduled`, or `working`).
-    pub status: String,
-    /// Schedules attached to this member.
-    #[serde(default)]
-    pub schedules: Vec<CrewScheduleRow>,
-}
-
-/// News about the crew members of a folder.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CrewNews {
-    /// Discovered crew members and any non-fatal loading errors.
-    List {
-        /// Crew members sorted by slug.
-        members: Vec<CrewMemberRow>,
-        /// Non-fatal errors reading malformed files.
-        problems: Vec<String>,
-    },
-}
+pub use crate::crew_wire::{
+    CrewAsk, CrewChatMessageRow, CrewChatRow, CrewMeetingRow, CrewMemberDraft, CrewMemberRow, CrewNews, CrewPlace,
+    CrewRoleRow, CrewScheduleRow, MeetingActionRow,
+};
 
 /// What a window asks the server about look packs of a folder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LooksAsk {
     /// Discover user and project look packs and resolve their `here` state.
     List,
+    /// Validate and register a custom look image file via `ez-looks`, optionally assigning it to a member.
+    SetCustomLook {
+        /// Slug for the custom look pack.
+        slug: String,
+        /// Display title for the look.
+        title: String,
+        /// Local image file path to validate and copy into the pack folder.
+        file_path: String,
+        /// Optional crew member slug whose `mine.jsonc` look override should point to this pack.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member_slug: Option<String>,
+    },
 }
 
 /// Where a look pack lives on disk.
@@ -142,6 +84,18 @@ pub enum LooksNews {
         packs: Vec<LookPackRow>,
         /// Non-fatal errors reading malformed packs.
         problems: Vec<String>,
+    },
+    /// Validation and `resolve_state` outcome for a custom look file.
+    CustomResolved {
+        /// Slug of the custom look pack.
+        slug: String,
+        /// State matched by `ez_looks::resolve_state` (`here`, etc.) or empty on error.
+        resolved_state: String,
+        /// Validated asset path inside the pack folder, or empty on error.
+        path: String,
+        /// Error explanation when validation failed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<String>,
     },
 }
 

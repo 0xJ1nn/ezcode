@@ -253,3 +253,39 @@ pub static COIN: Icon = Icon::svg(
     "coin",
     r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.200"/><path d="M14.700 9.300c-.5-1-1.500-1.500-2.700-1.500-1.600 0-2.700.8-2.700 2 0 3 5.600 1.300 5.600 4.400 0 1.300-1.200 2.100-2.900 2.100-1.400 0-2.500-.6-3-1.700M12 6v12"/></svg>"#,
 );
+
+/// Sessions on the rail.
+pub static STACK: Icon = Icon::svg(
+    "stack",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8.500 4.300L12 12.600 3.500 8.300z"/><path d="M4 12.200l8 4 8-4M4 16l8 4 8-4"/></svg>"#,
+);
+
+/// Group chats on the rail.
+pub static TALK: Icon = Icon::svg(
+    "talk",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.500 11.500a5.500 5 0 01-8 4.400L3.500 17l.9-2.700a5.500 5 0 1110.100-2.800z"/><path d="M16.900 9.300a5.200 4.800 0 013 7.700l.8 2.500-2.700-1a5.500 5 0 01-6.200-.7"/></svg>"#,
+);
+
+/// A structured meeting.
+pub static MEET: Icon = Icon::svg(
+    "meet",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="13" rx="5" ry="3.200"/><circle cx="12" cy="5.500" r="1.800"/><circle cx="4.500" cy="13" r="1.800"/><circle cx="19.500" cy="13" r="1.800"/><circle cx="12" cy="20" r="1.500"/></svg>"#,
+);
+
+/// Roles and tags.
+pub static TAG: Icon = Icon::svg(
+    "tag",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500A1.500 1.500 0 015.500 4h6.200l8 8a1.800 1.800 0 010 2.500l-5.200 5.200a1.800 1.800 0 01-2.500 0l-8-8z"/><path d="M8.300 8.300h.01" stroke-width="2.400"/></svg>"#,
+);
+
+/// Needs you notifications bell.
+pub static BELL: Icon = Icon::svg(
+    "bell",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0112 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 19.500a2.200 2.200 0 004 0"/></svg>"#,
+);
+
+/// One chat bubble.
+pub static CHAT: Icon = Icon::svg(
+    "chat",
+    r#"<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a7.5 7.5 0 01-11 6.6L4 20l1.4-4.6A7.5 7.5 0 1120 12z"/></svg>"#,
+);
