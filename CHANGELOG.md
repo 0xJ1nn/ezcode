@@ -6,6 +6,9 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- Added opt-in remote WebSocket pairing in `ez-server` (off by default) with `ez pair`, `ez pair list`, and `ez pair revoke <id>` commands for single-use `ezcode://pair` URIs and immediate live device revocation.
+- Wired `ez-crew`, `ez-looks`, and `ez-widgets` live through `ez-server` into `ezcode-desktop` for crew members, look packs in Appearance, and declarative side-panel widgets with session auto-selection.
+
 ## 0.2.0
 
 Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.

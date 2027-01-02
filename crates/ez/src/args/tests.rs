@@ -322,3 +322,35 @@ fn rejects_bad_arguments() {
         assert!(said.contains(needle), "{raw:?}: {said}");
     }
 }
+
+#[test]
+fn parses_pair_subcommands_and_flags() {
+    use super::PairAction;
+
+    assert_eq!(
+        parse(&["pair"]).map(|args| args.action),
+        Ok(CliAction::Pair(PairAction::Start { bind: None, host: None }))
+    );
+    assert_eq!(
+        parse(&["pair", "--bind", "0.0.0.0:49210", "--host=192.168.1.9"]).map(|args| args.action),
+        Ok(CliAction::Pair(PairAction::Start {
+            bind: Some("0.0.0.0:49210".to_owned()),
+            host: Some("192.168.1.9".to_owned()),
+        }))
+    );
+    assert_eq!(
+        parse(&["pair", "list"]).map(|args| args.action),
+        Ok(CliAction::Pair(PairAction::List))
+    );
+    assert_eq!(
+        parse(&["pair", "revoke", "dev-1"]).map(|args| args.action),
+        Ok(CliAction::Pair(PairAction::Revoke("dev-1".to_owned())))
+    );
+    assert!(matches!(
+        parse(&["pair", "--help"]).map(|args| args.action),
+        Ok(CliAction::Help(text)) if text.contains("ez pair revoke")
+    ));
+    assert!(parse(&["pair", "revoke"]).is_err());
+    assert!(parse(&["pair", "list", "extra"]).is_err());
+    assert!(parse(&["pair", "--unknown"]).is_err());
+}

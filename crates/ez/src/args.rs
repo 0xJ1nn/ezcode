@@ -38,6 +38,8 @@ pub enum CliAction {
     Schema,
     /// See to the background server.
     Server(ServerAction),
+    /// Pair a phone over the opt-in remote WebSocket listener, list paired devices, or revoke one.
+    Pair(PairAction),
     /// See to the MCP servers of this folder.
     Mcp(McpAction),
     /// See to the hooks of this folder.
@@ -126,6 +128,22 @@ pub enum ServerAction {
     Run,
 }
 
+/// What to do about remote phone pairing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PairAction {
+    /// Open the opt-in remote listener and issue a single-use pairing code and URI.
+    Start {
+        /// Optional local TCP bind address (`ip:port`).
+        bind: Option<String>,
+        /// Optional host written into the `ezcode://pair` URI.
+        host: Option<String>,
+    },
+    /// List paired mobile devices.
+    List,
+    /// Revoke one paired device immediately.
+    Revoke(String),
+}
+
 /// Parsed CLI options and chosen action.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CliArgs {
@@ -173,6 +191,7 @@ mod acp;
 mod browser;
 mod login;
 mod options;
+mod pair;
 mod parse;
 mod prompt;
 mod values;

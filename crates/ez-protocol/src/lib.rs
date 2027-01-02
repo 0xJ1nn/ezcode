@@ -7,6 +7,7 @@ pub mod action;
 pub mod api_format;
 pub mod commits;
 mod config;
+pub mod desktop_views;
 pub mod effort;
 pub mod environment;
 mod error_cause;
@@ -44,6 +45,10 @@ pub use action::{SessionAction, UiAction, own_command};
 pub use api_format::ApiFormat;
 pub use commits::{Commit, Commits};
 pub use config::{Config, PermissionRules};
+pub use desktop_views::{
+    CrewAsk, CrewMemberRow, CrewNews, CrewPlace, CrewScheduleRow, LookEntryRow, LookPackPlace, LookPackRow, LooksAsk,
+    LooksNews, WidgetCardRow, WidgetPart, WidgetScope, WidgetSignals, WidgetTone, WidgetsAsk, WidgetsNews,
+};
 pub use effort::{Effort, Thinking, Thinks};
 pub use environment::{Environment, is_secret_name};
 pub use error_cause::ErrorCause;
@@ -62,7 +67,7 @@ pub use parse::{ParseError, parse_event};
 pub use plan_mode::{Plan, PlanState, PlanStep};
 pub use provider_config::{AuthMode, ProviderConfig, ProviderModelConfig};
 pub use question::{ApprovalReply, PendingApproval, Question};
-pub use remote::{PairPayload, PairedDevice, REMOTE_WIRE, RemoteEnvelope};
+pub use remote::{PairCommand, PairPayload, PairResponse, PairedDevice, REMOTE_WIRE, RemoteEnvelope};
 pub use rewind::{FileEffect, RewindPoint};
 pub use saved_session::SavedSession;
 pub use session_id::new_session_id;

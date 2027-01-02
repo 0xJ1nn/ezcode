@@ -9,13 +9,16 @@ description = "Runs the sessions of ez in the background, for every window onto 
 [dependencies]
 ez-client = { path = "../ez-client" }
 ez-core = { path = "../ez-core" }
+ez-crew = { path = "../ez-crew" }
 ez-ext = { path = "../ez-ext" }
+ez-looks = { path = "../ez-looks" }
 ez-lsp = { path = "../ez-lsp" }
 ez-models = { path = "../ez-models" }
 ez-protocol = { path = "../ez-protocol" }
 ez-sandbox = { path = "../ez-sandbox" }
 ez-skills = { path = "../ez-skills" }
 ez-tools = { path = "../ez-tools" }
+ez-widgets = { path = "../ez-widgets" }
 futures-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

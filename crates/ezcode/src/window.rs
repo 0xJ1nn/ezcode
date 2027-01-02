@@ -84,6 +84,8 @@ pub struct Window {
     pub connect: Connect,
     /// Live MCP servers, skills, and hooks reported by `ez-server`.
     pub(crate) ext: crate::extensions::ExtensionsState,
+    /// Live crew members, look packs, and custom widgets reported by `ez-server`.
+    pub(crate) views: crate::crew_view::DesktopViews,
     /// The file its look is kept in, unless it only shows a sample.
     pub(crate) kept: Option<PathBuf>,
     /// The texture that was drawn for a background that is to be random.
@@ -137,6 +139,7 @@ impl Window {
             find: Find::default(),
             connect: Connect::default(),
             ext: crate::extensions::ExtensionsState::default(),
+            views: crate::crew_view::DesktopViews::default(),
             kept: None,
             drawn,
             only: None,

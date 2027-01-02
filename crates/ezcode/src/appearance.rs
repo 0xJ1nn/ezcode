@@ -1,5 +1,10 @@
 //! The Appearance sheet: the theme, what is behind the conversation, and how everything is drawn.
 
+mod packs;
+
+pub use packs::LooksState;
+
+use ez_protocol::{LooksAsk, UiAction};
 use rune::{Color, Drag, El, Phase, ScrollSpec, Tx, col, el, row, text};
 
 use crate::background::Texture;
@@ -100,6 +105,7 @@ fn body(window: &Window, look: &Look) -> El {
         .child(row().pt(24.0).pb(12.0).child(heading))
         .child(rows("Chat background", behind))
         .child(options)
+        .child(packs::section(window, look))
 }
 
 /// Pictures to choose from, five side by side.
@@ -296,10 +302,11 @@ fn slider(style: Style, of: Scale, look: &Look) -> El {
 }
 
 impl Window {
-    /// Opens the sheet.
+    /// Opens the sheet and asks `ez-server` for discovered `ez-looks` packs.
     pub(crate) fn open_appearance(&mut self) {
         self.menu = None;
         self.over = Some(Over::Appearance);
+        self.act(UiAction::Looks(self.active_folder(), LooksAsk::List));
     }
 
     /// Draws everything in another style from now on, and keeps it.

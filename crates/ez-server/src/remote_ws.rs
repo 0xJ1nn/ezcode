@@ -110,6 +110,11 @@ pub(crate) async fn write_text(stream: &mut TcpStream, text: &str) -> io::Result
     write_frame(stream, 0x1, text.as_bytes()).await
 }
 
+/// Writes a server-to-client WebSocket Close control frame.
+pub(crate) async fn write_close(stream: &mut TcpStream) -> io::Result<()> {
+    write_frame(stream, 0x8, &[]).await
+}
+
 async fn write_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> io::Result<()> {
     let mut header = Vec::with_capacity(10);
     header.push(0x80 | (opcode & 0x0f));

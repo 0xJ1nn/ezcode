@@ -46,7 +46,7 @@ pub fn side(window: &Window, look: &Look) -> El {
         window,
         look,
     )
-    .on_press(|window: &mut Window| window.over = Some(crate::over::Over::Crew));
+    .on_press(|window: &mut Window| window.open_crew());
     let ext = go(
         (&icons::BOLT, "Extensions"),
         None,

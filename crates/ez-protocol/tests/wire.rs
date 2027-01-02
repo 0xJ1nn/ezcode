@@ -18,16 +18,17 @@ fn same<T: Serialize + DeserializeOwned + Debug>(text: &str) -> Checked<T> {
 
 #[test]
 fn the_greeting() -> Checked {
-    assert_eq!(WIRE, 28);
+    assert_eq!(WIRE, 29);
     let hello: Hello = same(r#"{"wire":11,"program":"/bin/ez","stamp":7,"wants":"window"}"#)?;
     assert_eq!(hello.wants, Wants::Window);
     same::<Wants>(r#""status""#)?;
     same::<Wants>(r#""stop""#)?;
+    same::<Wants>(r#""pair""#)?;
     same::<Welcome>(r#"{"wire":10,"version":"0.2.0","pid":12}"#)?;
     Ok(())
 }
 
-const ACTIONS: [&str; 19] = [
+const ACTIONS: [&str; 22] = [
     r#"{"Session":["s-1","Cancel"]}"#,
     r#"{"Open":"s-1"}"#,
     r#"{"Close":"s-1"}"#,
@@ -47,6 +48,9 @@ const ACTIONS: [&str; 19] = [
     r#"{"Skills":["/work",{"Read":{"of":"Repository","name":"tidy","file":null}}]}"#,
     r#"{"OAuthLogin":{"provider":"openai"}}"#,
     r#""RefreshModels""#,
+    r#"{"Crew":["/work","List"]}"#,
+    r#"{"Looks":["/work","List"]}"#,
+    r#"{"Widgets":["/work",{"Load":{"signals":{"has_changes":true,"has_plan":false,"tests_ran":false,"has_local_server":false,"has_pull_request":false,"has_active_crew":false},"dismissed":[]}}]}"#,
 ];
 
 /// Its place in [`ACTIONS`]. A new action does not compile until it has one.
@@ -71,6 +75,9 @@ fn action_place(action: &UiAction) -> usize {
         UiAction::Skills(..) => 16,
         UiAction::OAuthLogin { .. } => 17,
         UiAction::RefreshModels => 18,
+        UiAction::Crew(..) => 19,
+        UiAction::Looks(..) => 20,
+        UiAction::Widgets(..) => 21,
     }
 }
 
@@ -151,7 +158,7 @@ fn what_a_window_asks_of_a_session() -> Checked {
     Ok(())
 }
 
-const UPDATES: [&str; 31] = [
+const UPDATES: [&str; 34] = [
     r#"{"Event":{"type":"files.changed","session_id":"s-1","files":[]}}"#,
     r#"{"Ask":["s-1",{"number":1,"question":{"verb":"run","target":"ls","detail":[],"untrusted":false},"open":false}]}"#,
     r#"{"Answered":"s-1"}"#,
@@ -183,6 +190,9 @@ const UPDATES: [&str; 31] = [
     r#"{"Mcp":["/work",{"List":{"servers":[{"name":"issues","source":"user","reached":"npx issues","given":["KEY"],"status":{"Ready":{"tools":2}}}],"problems":[]}}]}"#,
     r#"{"Hooks":["/work",{"own":{},"project":{"hooks":{},"answer":"ToOthers"},"problem":null}]}"#,
     r#"{"SkillsOf":["/work",{"List":[{"name":"tidy","description":"Tidies up","path":"/skills/tidy","origin":{"address":"acme/skills","commit":"4f1c9e2","is_changed":false}}]}]}"#,
+    r#"{"Crew":["/work",{"List":{"members":[],"problems":[]}}]}"#,
+    r#"{"Looks":["/work",{"List":{"packs":[],"problems":[]}}]}"#,
+    r#"{"Widgets":["/work",{"Loaded":{"selected_builtins":["changes"],"custom":[],"problems":[]}}]}"#,
 ];
 
 /// Its place in [`UPDATES`]. A new update does not compile until it has one.
@@ -219,6 +229,9 @@ fn update_place(update: &UiUpdate) -> usize {
         UiUpdate::Mcp(..) => 28,
         UiUpdate::Hooks(..) => 29,
         UiUpdate::SkillsOf(..) => 30,
+        UiUpdate::Crew(..) => 31,
+        UiUpdate::Looks(..) => 32,
+        UiUpdate::Widgets(..) => 33,
         // The whole config, which has its own tests.
         UiUpdate::Settings(_) => 28,
     }

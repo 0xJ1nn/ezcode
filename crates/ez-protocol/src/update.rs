@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commits::Commits;
 use crate::config::Config;
+use crate::desktop_views::{CrewNews, LooksNews, WidgetsNews};
 use crate::event::Event;
 use crate::file_diff::FileDiff;
 use crate::hooks_view::HooksHere;
@@ -119,6 +120,12 @@ pub enum UiUpdate {
     Hooks(PathBuf, Box<HooksHere>),
     /// News of the skills of this folder, for a window that asked.
     SkillsOf(PathBuf, SkillsNews),
+    /// News of the crew members of this folder, for a window that asked.
+    Crew(PathBuf, CrewNews),
+    /// News of the look packs of this folder, for a window that asked.
+    Looks(PathBuf, LooksNews),
+    /// News of the widgets of this folder, for a window that asked.
+    Widgets(PathBuf, WidgetsNews),
     /// Top-right toast banner.
     Toast {
         /// Short toast headline.
