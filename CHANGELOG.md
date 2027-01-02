@@ -6,6 +6,8 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- The website now publishes release notes, archive downloads and an Atom feed at [ezcodeoss.dev/releases/](https://ezcodeoss.dev/releases/), generated from `CHANGELOG.md`.
+
 ## 0.2.0
 
 Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.

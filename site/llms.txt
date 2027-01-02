@@ -57,7 +57,9 @@ Then run `ez` in a project directory.
 ## Source and links
 
 - [GitHub repository](https://github.com/0xJ1nn/ezcode)
-- [Releases](https://github.com/0xJ1nn/ezcode/releases)
+- [Releases](https://ezcodeoss.dev/releases/): release notes, downloads and SHA-256 sums
+- [Release feed](https://ezcodeoss.dev/releases/feed.xml): Atom feed of ezCODE releases
+- [GitHub Releases](https://github.com/0xJ1nn/ezcode/releases)
 - [Roadmap](https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md)
 - [Architecture](https://github.com/0xJ1nn/ezcode/blob/main/docs/architecture.md)
 - [Changelog](https://github.com/0xJ1nn/ezcode/blob/main/CHANGELOG.md)
