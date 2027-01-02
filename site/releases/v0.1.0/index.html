@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ezCODE v0.1.0 · Releases</title>
+<meta name="description" content="The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.">
+<link rel="canonical" href="https://ezcodeoss.dev/releases/v0.1.0/">
+<link rel="alternate" type="application/atom+xml" title="ezCODE Releases" href="https://ezcodeoss.dev/releases/feed.xml">
+<meta property="og:title" content="ezCODE v0.1.0">
+<meta property="og:description" content="The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ezCODE">
+<meta property="og:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta property="og:url" content="https://ezcodeoss.dev/releases/v0.1.0/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ezCODE v0.1.0">
+<meta name="twitter:description" content="The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.">
+<meta name="twitter:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+<link rel="stylesheet" href="/assets/releases.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a href="/docs/">Docs</a><a class="keep" href="/releases/" aria-current="true">Releases</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Releases"><a href="/releases/">All releases</a><a href="/releases/v0.2.0/">v0.2.0</a><a href="/releases/v0.1.0/" aria-current="page">v0.1.0</a><a href="/releases/feed.xml">Atom feed</a><a href="https://github.com/0xJ1nn/ezcode/releases">GitHub Releases</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>v0.1.0</h1>
+<p>Released 28 December 2026.</p>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
+<article>
+<div class="rel-meta">
+<span>Released 28 December 2026</span>
+<span>183 changes</span>
+<a href="https://github.com/0xJ1nn/ezcode/releases/tag/v0.1.0">GitHub Release</a>
+<a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/SHA256SUMS">SHA256SUMS</a>
+<a href="/releases/feed.xml">Atom feed</a>
+</div>
+<p>The first release of ezCODE, an open-source AI coding CLI for macOS, Linux and Windows. One native Rust program with a full terminal app.</p>
+<pre><code>npm install -g ezcode-cli</code></pre>
+<p>The <a href="https://ezcodeoss.dev/docs/#install">installation guide</a> has the other ways: a script for macOS and Linux, and one for PowerShell.</p>
+<ul>
+<li><strong>A task in every tab.</strong> Run several sessions side by side, each with its own queue.</li>
+<li><strong>Review every change.</strong> <code>/diff</code> goes through the changes file by file.</li>
+<li><strong>Rewind files and chat together,</strong> including what a command changed.</li>
+<li><strong>Steer a running task,</strong> or quit and let it finish in the background.</li>
+<li><strong>Your key, your provider.</strong> Hosted models with your own API key, or local ones in Ollama and LM Studio. No account and no telemetry.</li>
+</ul>
+<p>Good to know: commands run in a sandbox on macOS only. On Linux and Windows, Build mode asks before each command. The Windows program is not signed yet, so Windows may warn about it. Claude and ChatGPT subscriptions are not supported.</p>
+<p>The <a href="https://ezcodeoss.dev/docs/">docs</a> explain everything below.</p>
+<h2 id="models">Models</h2>
+<ul>
+<li>Models from the live list carry their own endpoint and API format when the list overrides the provider's, so one provider can route Anthropic, Gemini, Responses, Chat and Mistral models to the right place. Configured <code>base_url</code> and <code>format</code> still win. (#295)</li>
+<li>Deprecated models and OpenCode's free-tier models, which other clients cannot use, are left out of the picker; a typed <code>provider/model</code> still works. (#295)</li>
+<li>Providers read their documented environment variables for keys, such as <code>TOGETHER_API_KEY</code>, <code>AI_GATEWAY_API_KEY</code>, <code>FIREWORKS_API_KEY</code>, <code>OPENCODE_API_KEY</code>, <code>ZHIPU_API_KEY</code>, <code>DASHSCOPE_API_KEY</code> and Google's <code>GOOGLE_API_KEY</code>, <code>GOOGLE_GENERATIVE_AI_API_KEY</code> or <code>GEMINI_API_KEY</code>, while a configured <code>key_env</code> still wins. (#295)</li>
+<li>Model discovery from a configured server uses its API format and auth headers, lists Anthropic and Gemini models with their paths and response shapes, and skips Bedrock; a failed list refresh keeps the old catalog and waits before retrying. (#295)</li>
+<li>The saved model list moves to <code>catalog-7.json</code>, so an older cached list with removed models is fetched again.</li>
+<li>Match each provider's request and reply format: reasoning and effort fields, output-limit fields, stream usage, developer role, tool-call ids, reasoning replay, Gemini stop reasons and Responses completion output all map to what the provider expects. Amazon Bedrock uses a bearer token only, not AWS SigV4. (#296)</li>
+<li>Every tool schema declares a top-level object type and flattens action choices into an enum, so providers that validate function parameters accept action-based tools such as git and web. (#303, #305)</li>
+<li>Every provider request identifies ezCODE in its <code>User-Agent</code> and carries the provider's documented app attribution and conversation headers. OpenCode and other session-aware providers receive a stable header per conversation, so OpenCode Go accepts your requests and prompt caches stay on one backend.</li>
+<li>Use Anthropic, OpenAI, Google, Mistral, DeepSeek, OpenRouter or Amazon Bedrock with your own API key, which <code>ez</code> keeps in the system keychain. (#114, #132, #225, #226)</li>
+<li>While the system's keychain waits for its password, <code>ez</code> says what it waits for, and escape stops the turn and gives your message back. Local models do not ask the keychain. (#265)</li>
+<li>A keychain error is reported instead of looking like a missing key, and a key that failed to save is not treated as stored.</li>
+<li>Use local models from Ollama and LM Studio, or any server that speaks the OpenAI chat format. (#91, #207)</li>
+<li>Change the model during a session, and set how hard it thinks with <code>/effort</code>. (#132)</li>
+<li>The prompt box shows how hard the model thinks and which provider it comes from, on every page. Click the effort for the next level, and the provider for the list of models. (#314)</li>
+<li>See tokens, cache, cost and how full the context is, from the numbers the provider reports. (#106, #176)</li>
+<li>A hosted model has ten minutes to begin a reply and an hour in all. A local model has 30 minutes to begin and no total limit. A reply that then stays silent for five minutes ends with an error you can retry, and a refusal is read for at most 30 seconds and 64 KiB.</li>
+<li>When a strict Chat server refuses an optional field, such as stream usage or reasoning controls, <code>ez</code> tries once more without it.</li>
+<li>A model known not to call tools is sent no tool schemas.</li>
+<li>A provider's <code>Retry-After</code> header sets how long <code>ez</code> waits before trying again, within the bounded retries. Usage, plan, subscription, quota, credit, balance and billing limits end the turn as a permanent plan or quota problem instead of retrying, including HTTP 402 and quota-worded 403 refusals.</li>
+<li>Reasoning fields are replayed only to routes that accept them, and zero limits in the model list are treated as unknown instead of sending a zero-token cap.</li>
+<li>Tokens written to a provider's prompt cache are counted and priced.</li>
+<li>A provider's refusal message redacts the key and shortened forms of it, such as <code>sk-ab...12</code>.</li>
+<li><code>context_window</code> in your configuration takes precedence over the model list, so a local or custom model reports the context you set. The screen and compaction use the same number, also for a per-model provider limit.</li>
+<li>On the key entry screen, keys go only into the key field: ctrl+u clears, ctrl+w deletes a word, pasting drops line breaks, and escape or ctrl+c closes the form without saving.</li>
+<li><code>ez</code> asks the server you set with <code>base_url</code> which models it has, and <code>/models</code> lists them.</li>
+<li>Configure any provider under <code>providers</code> in <code>config.jsonc</code> with its address, API format, key variable and model limits. A project cannot set <code>providers</code>, and a key written in the file is refused with the way to add one. (#91)</li>
+<li>Local providers take no key, and ez refuses to send a key over plain http to another host. A missing address says where to set one, and provider names give usable environment variable names such as <code>OPENDESIGN_API_KEY</code>. (#91)</li>
+<li><code>--base-url</code> and <code>--key-env</code> set one run's provider address and key variable; <code>--api-key</code> is refused because arguments are visible to other programs. (#91)</li>
+<li><code>/models</code> is one list: the models of every connected provider, newest first, with context and price, and below them every provider to connect. A key is added right in the list, and the provider is asked whether it works before it is saved. Typing searches models and providers together. (#91, #341)</li>
+<li>Type <code>provider/model</code> to use a model that is not listed. (#91)</li>
+<li>Picking a model returns to the screen the picker was opened from. Home becomes a session when the first message is sent.</li>
+<li>The model list follows upstream while <code>ez</code> is open: it asks for changes every 15 minutes, and models that are gone upstream leave the list. A list that changes while the picker is open does not move the pick.</li>
+<li><code>/login</code> lists every provider and local server alphabetically with a search field, marks saved keys and local servers that need none, and takes <code>another server…</code> for a name, address and optional key. It saves the address under <code>providers.&lt;name&gt;.base_url</code>, puts the key in the keychain, and asks the server for its models. A provider without a known address asks for it first.</li>
+<li>A keychain that cannot start dbus-launch is reported like a missing keyring, without the launcher's raw error text.</li>
+<li>A <code>key_env</code> that is not a valid environment variable name is refused, without repeating its value.</li>
+<li><code>--base-url</code> and <code>--key-env</code> also apply to the provider of a resumed session's model, and <code>--model</code> switches the model of a session resumed in the terminal UI.</li>
+<li><code>--model</code> accepts a bare model id that keeps the configured provider, and refuses an empty provider or model part.</li>
+<li><code>/effort</code> leaves the setting unchanged and says so when the model has no effort levels, and switches a model that only turns thinking on and off between off and the default level. Before the list of models has loaded, it changes the level.</li>
+<li><code>--effort</code> with <code>-p</code> says on standard error when the model has no effort levels or takes another level.</li>
+</ul>
+<h2 id="sessions">Sessions</h2>
+<ul>
+<li>Work in several sessions at once, one per tab, each with its own queue and draft. (#94)</li>
+<li>Write while a turn runs: queue the message, steer the next step, or stop the step first. (#103)</li>
+<li>Attach images with <code>@</code>, by dragging a file into the terminal, or from the clipboard with ctrl+v. (#197)</li>
+<li>Find text in a session with ctrl+f, run your own commands with <code>!</code>, and see the model's to-do list beside the conversation. (#89, #95, #109)</li>
+<li>Every session is saved on your computer. Resume, fork or delete one from <code>/sessions</code>. (#94, #176)</li>
+<li>When you quit during a turn, choose whether it continues in the background or stops. The next <code>ez</code> in the project shows the result. Two terminals can show one session. (#138, #193)</li>
+<li>On Windows, the background server listens on a local loopback port with a token in the private server folder, so turns continue after the window closes and two windows share a session. (#327)</li>
+<li>When the background server stops or a newer one takes over, every window hears of it at once, also while a provider does not answer. On Windows, its commands open no console windows.</li>
+<li><code>ez</code> compacts a long conversation before it fills the model's context, and the turn continues. <code>/compact</code> does it at any time. (#92, #195)</li>
+<li><code>ez</code> keeps your newest prompt word for word when it compacts, even if that prompt alone is longer than the space kept for recent messages. After compacting, the context bar and <code>/context</code> count the summary, and <code>/context</code> lists its tokens as <code>summary</code>.</li>
+<li>Rewind opens on the current session and waits for you to pick an earlier turn; afterwards, usage, cost, context and the to-do list match the turns that remain. (#420)</li>
+<li>Up and Down through prompt history keep an unsent draft and bring it back past the newest entry; editing or sending a recalled prompt ends the recall.</li>
+<li>On screens that hide the prompt, such as <code>/login</code> and <code>/settings</code>, keys no longer change what you were writing.</li>
+<li>On Home, the arrow keys stop at the last session shown.</li>
+<li>A damaged session log says which file and line cannot be read instead of opening as an empty session; an incomplete last line from a crash is skipped. Nothing is added to a log that cannot be read.</li>
+<li>The next message in a session repairs a half-written last line in its log, and concurrent saves no longer glue events together.</li>
+<li>A session that cannot be opened says why, keeps its waiting messages and gives back what you wrote.</li>
+<li>Forking a session refuses itself or an existing session, and a failed fork leaves no new session behind.</li>
+<li>The session list picks up a log that was replaced in place.</li>
+<li>Move between session tabs with <code>alt+right</code> and <code>alt+left</code>, wrapping around, and close a tab with <code>alt+w</code>. These are in the list on ctrl+p too; a tab that is still working is not closed.</li>
+<li>Work the queue from the keyboard: <code>alt+q</code> focuses it when the prompt is empty, the arrow keys pick a message, and <code>s</code>, <code>n</code>, <code>e</code> and <code>x</code> steer, steer now, edit or drop it.</li>
+<li><code>/commit</code> says there is nothing to commit when the session has not changed any files.</li>
+<li>Session list summaries read saved logs whose JSON fields are separated by spaces.</li>
+<li><code>max_output</code> of a model in the config also counts when <code>ez</code> works out how much room to leave for a reply before it compacts.</li>
+<li>With one session open in two windows, a message that could not be sent and its key question go to the window that sent it.</li>
+<li>Resuming after a crash in the middle of a tool call and trying again keeps each reply and its tool result in order.</li>
+</ul>
+<h2 id="changes-to-your-files">Changes to your files</h2>
+<ul>
+<li>Review every change in one or two columns with <code>/diff</code>, send a file back with a note, and have the changes committed with <code>/commit</code>. (#95)</li>
+<li>Rewind to any message with escape twice: the conversation goes back, and so do the files, also those that a command changed. It works after a restart, and leaves alone what another tab changed and any file that something else changed since. (#92, #154, #160, #247, #248)</li>
+<li>If a rewind cannot put a file back, it keeps the checkpoints, names the files it could not restore, and lets you try again.</li>
+<li>A project opened through a symlink or <code>..</code> tracks one file under one path, whether a tool or a command changed it.</li>
+<li>A link to a file in the project shares that file's checkpoint, so writing through the link and the file itself rewinds as one change.</li>
+<li>Rewind after a restart counts only messages that began a turn, so a note that steers a running turn does not shift where you go back to.</li>
+<li>Rewind counts a file changed by someone else while a command runs as that command's change, lists every file before restoring anything, and cannot take back a command that was running when ez itself was killed.</li>
+<li>Starting <code>ez</code> in your home folder, a filesystem root, or a parent of your home folder no longer snapshots it with the shadow git repository. Shadow snapshots also exclude the shadow folder itself, skip folders with more than 100,000 entries, bound each git call with a 15-second timeout, run path filtering off the async runtime, age out unfinished stores, and stop immediately when you press escape.</li>
+</ul>
+<h2 id="permissions">Permissions</h2>
+<ul>
+<li><code>shell</code> and <code>git</code> commands no longer receive API keys, tokens or passwords from the environment <code>ez</code> was started in.</li>
+<li>Four modes: Ask, Build, Auto and Bypass. Build edits the project and runs commands in a sandbox without asking. Auto never asks and has the model check risky steps. Bypass has neither sandbox nor checks. (#100, #150)</li>
+<li>On macOS, a command in the sandbox can change only the project, temporary folders and its own cache, and cannot open your keychain, folders with keys such as <code>~/.ssh</code>, or files such as <code>.env</code>. In Build, <code>ez</code> asks before a command reaches a new site. There is no sandbox on Linux or Windows yet, so Build asks before each command there. (#150, #152)</li>
+<li>Allow and deny rules for commands, files and web addresses. A deny rule holds in every mode, also when the command is wrapped in another one. (#93, #120, #121)</li>
+<li>A project's own configuration can ask for more care. It cannot allow commands, loosen the mode or set the address of a provider. (#85)</li>
+<li>After a turn has read a web page, allow rules stop covering commands and pages until your next message. (#123)</li>
+<li>Commands in the sandbox can reach a site by its IPv6 address, with or without a port.</li>
+<li>A project's <code>.ez/config.jsonc</code> is found from the folder where you start <code>ez</code> up to the repository root, with <code>.git</code> as a folder or file marking the top; outside a repository only the current folder is checked.</li>
+<li>Editing or writing a file with secrets asks first in Build and Auto, as reading one does.</li>
+<li>More files count as secrets, including <code>.git-credentials</code>, <code>.npmrc</code>, <code>.pypirc</code>, <code>.envrc</code>, <code>.cargo/credentials.toml</code> and git <code>config</code> files; builds keep reading them, and search passes them over.</li>
+<li>Editing or writing an instruction file such as <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursorrules</code> or <code>.github/copilot-instructions.md</code> asks first in Build and Auto.</li>
+<li>Deny rules find commands behind quotes, wrappers and scripts given to a shell. A command that leaves open what it runs, as with a variable or text piped into a shell, is refused when a deny rule may cover it, and the model is asked to write it out.</li>
+<li><code>ez import</code> skips command files or destinations that lead outside a project or hold secrets; links in the home folder stay allowed unless they lead to secrets.</li>
+<li>Rewind records no change for a write outside the project and does not block on a folder, pipe or device in the project.</li>
+<li>A web call that ends in an error still ends what the rules allow until the next message.</li>
+<li>Hidden or reordering characters from replies, tool output and diffs no longer reach the terminal.</li>
+<li>Commands in the sandbox cannot open files that hold secrets, such as <code>.env</code>, <code>.netrc</code> and SSH keys. Templates such as <code>.env.example</code> and files an allow rule names stay readable. (#276)</li>
+<li>A project's configuration can lower the permission mode, not raise it.</li>
+<li>On Windows, permission rules compare paths with either slash and without case, and treat a trailing dot, an alternate data stream or a short name as the same file. (#318)</li>
+<li>On Windows, settings, sessions, the model list and instruction files are found under the user profile when <code>HOME</code> is not set. (#320)</li>
+<li>On Windows, saved provider keys are stored in Windows Credential Manager. (#319)</li>
+<li>On Windows, copying text and pasting images use the system clipboard, links open in the default browser, and the clock uses the local time zone. (#321)</li>
+<li>On Windows, commands run in PowerShell and deny rules follow PowerShell syntax, aliases, wrappers, variables and case. (#325)</li>
+<li>On Windows, letters of every script arrive whole in what a command prints and in what you copy, <code>&gt;</code> writes UTF-8 instead of UTF-16, a failed program is reported with its own exit code, and long output is shortened for the model as on other systems.</li>
+</ul>
+<h2 id="tools">Tools</h2>
+<ul>
+<li><code>web</code> fetches public internet addresses only: loopback, local network and cloud metadata addresses are refused.</li>
+<li>Looking at a repository with <code>git</code> stops after two minutes instead of waiting forever. A commit runs until its hooks end.</li>
+<li>The model reads, searches, edits and writes files, runs commands, uses git, reads web pages and searches the web. Searches go to Exa and need no account. (#74, #236)</li>
+<li>Skills in the open Agent Skills format work, also those you have for Claude Code, opencode and Cursor. (#156, #205)</li>
+<li><code>ez</code> reads <code>AGENTS.md</code>, <code>CLAUDE.md</code> and the instruction files of Gemini CLI, Codex, opencode, Cursor and GitHub Copilot. (#121, #146, #205)</li>
+<li><code>ez import</code> turns the slash commands of Claude Code, Codex, opencode and Cursor into skills. (#206)</li>
+<li>A command in the sandbox no longer runs when its network proxy cannot start; the tool reports the failure instead.</li>
+<li>Stopping a git operation also ends its hooks and the processes they started.</li>
+<li>Web pages whose content type names HTML in capital letters are converted to Markdown, and search replies whose event data spans several lines are read whole.</li>
+<li>The note on shortened command output counts the lines that were left out correctly.</li>
+<li>Skills marked <code>disable-model-invocation: true</code> are only for you: the model is not told about them, and the <code>skill</code> tool does not open them for it.</li>
+<li>The <code>skill</code> tool stops when you stop a turn, refuses a <code>SKILL.md</code> over 10 MB, and leaves out files your rules close.</li>
+<li>A linked instruction file such as <code>AGENTS.md</code> is read only when its link leads to another instruction or Markdown file inside the project.</li>
+</ul>
+<h2 id="the-terminal">The terminal</h2>
+<ul>
+<li>A full-screen interface with mouse support, in dark, light, mono and your terminal's own 16 colours. (#170, #172, #176, #252)</li>
+<li>Home and a new session show one of four moving pictures, picked at random each time you open <code>ez</code>: a black hole, the prompt sign filled with code, a starship or a ringed planet. It is drawn as large as the window allows and in the colours of your look. With <code>motion</code> set to <code>calm</code> or <code>off</code> it stands still. In a window under 34 rows, Home lists three sessions instead of six.</li>
+<li>Tabs, the bottom bar, tokens, tool calls and thinking each come in several styles, in <code>/settings</code>. (#164)</li>
+<li>Replies and questions carry no name while a session has one member. (#253)</li>
+<li>A native program of about 11 MB on Apple silicon and 13 MB on Intel Macs. It uses 35 MB of memory with its background server, and less than 1% of a CPU while it waits. (#166, #168, #228)</li>
+<li>The list of models takes less memory in <code>ez</code> and in its background server. (#311)</li>
+<li>What you copy stays on the clipboard after you close the terminal, on X11 too. (#267)</li>
+<li>On Windows, pasting an image from the clipboard with ctrl+v saves it and adds its path to the prompt. (#336)</li>
+<li>Wide characters such as CJK text and emoji line up correctly in tabs, titles, buttons, fields and bars.</li>
+<li><code>/help</code>, on ctrl+p, <code>?</code> or F1, has every command and key in one list to search and run from. (#341)</li>
+<li>The session fills the window without a frame or side panels. The plan, changed files, context, cache and cost stand in one line under the prompt, which is wider and has room for two lines. (#341)</li>
+<li><code>/usage</code> and <code>/context</code> are one page, the setup check stands below the settings, and <code>/diff</code> shows all changed files in one scroll. (#341)</li>
+<li>Session tabs are larger, and a click anywhere on a tab opens it. (#341)</li>
+<li>Things move to their place instead of jumping: the conversation and lists when they scroll, the light on the open tab, dialogs and messages when they open, and the prompt when the first message is sent. Replies are written out evenly. Nothing is drawn while nothing changes, and the <code>motion</code> setting <code>off</code> turns it all off. (#341)</li>
+<li>Closing an overlay opened from Home returns to Home, and one opened from a session returns to the session.</li>
+<li>A toast clears its whole box.</li>
+<li>Monochrome context and usage bars draw a distinct track, and an empty new session no longer mentions resuming.</li>
+<li>Turning mouse support on or off in <code>/settings</code> takes effect right away, also after <code>--no-mouse</code>, and the terminal leaves mouse reporting off on exit.</li>
+<li>The object in setup is drawn sharp and shaded, and fits the room the window has at any size.</li>
+<li>The wheel moves the pick in lists with a search field.</li>
+<li>The wheel no longer scrolls a session that has no conversation yet.</li>
+<li>Setup is one page: the look, the model and what <code>ez</code> may do without asking. A change counts as soon as it is made. (#341)</li>
+<li>Setup finds keys in your environment and local servers by itself. It asks the provider whether a key works before saving it, says so when it is refused, and opens the provider's page about keys with ctrl+o.</li>
+<li>The first run opens setup, and Home when it ends or you leave it. While nothing is connected, <code>ez</code> starts with setup at the model. <code>/setup</code> returns to where you were.</li>
+<li>The header error badge now says &quot;error&quot;, has its own click area beside &quot;needs you&quot;, and opens login only for a missing-key error.</li>
+<li>Help shows shift+tab only beside cycle mode, and describes ctrl+c clearing the prompt, stopping a turn, or pressing twice to leave.</li>
+<li>Escape steps back through screens opened from a session one at a time, such as help opened from usage.</li>
+<li>Replies in Chinese, Japanese or Korean, and replies with emoji, wrap by terminal cell so nothing runs past the pane or is lost in prose, lists, tables or code.</li>
+<li>An empty new session still shows the tab strip while other sessions are open.</li>
+<li>A tab strip that does not fit always draws the current tab, marked and closable, and counts the hidden ones.</li>
+<li>Every dialog shows its keys at its foot.</li>
+<li>A long line of tool output ends with an ellipsis instead of being cut without a sign.</li>
+<li>The context screen leaves its bar empty and says window not known when the model's window is unknown.</li>
+<li>The queue dock counts hidden messages as above or below, and its focused hint keeps every key at narrow widths.</li>
+<li>The quit dialog puts each outcome under its choice on narrow screens, and the keys of the diff fit at 60 columns.</li>
+<li>A failed turn closes with a cross instead of a check mark, keeping its time and tokens.</li>
+<li>Long text on Home, in the model list, help, settings and transcript notices is clipped with an ellipsis or wrapped instead of cut mid-word.</li>
+<li>Find keeps its match count and escape hint beside a long query.</li>
+<li>Help says tab completes a command or a file name.</li>
+</ul>
+<h2 id="scripts-and-upkeep">Scripts and upkeep</h2>
+<ul>
+<li><code>-C</code> or <code>--cwd &lt;PATH&gt;</code> runs <code>ez</code> in another folder. <code>--prompt &lt;TEXT&gt;</code> gives the prompt as a value, <code>-p -</code> reads it from standard input, and <code>--headless</code> is another name for <code>--print</code>.</li>
+<li><code>-c</code> or <code>--continue</code> goes on with the last session of the folder, and starts a new one when there is none.</li>
+<li><code>--auto-approve</code>, or <code>--yolo</code>, allows trusted actions in a headless run, like <code>--yes</code>.</li>
+<li><code>ez usage --json</code> prints the tokens used today and in the last seven days, by day and by model. <code>--days &lt;N&gt;</code> changes the number of days, which are counted in UTC. The counts come from <code>usage.jsonl</code> in <code>~/.local/share/ezcode</code>, to which every finished turn adds one line. The file stays on your computer.</li>
+<li><code>--no-agents-md</code> leaves instruction files out of a run, and an instruction file that several links lead to is read once.</li>
+<li>A link to <code>ez</code> named <code>ezcode</code> runs the same program and shows that name in its help and version.</li>
+<li><code>ez doctor</code> says what to do in a terminal that does not report 24-bit colour. (#266)</li>
+<li><code>ez -p</code> prints one reply and exits. <code>ez --json</code> prints events, one JSON object per line. (#91)</li>
+<li><code>ez -p</code> and <code>ez --json</code> take a quoted prompt, words on the command line, or standard input; <code>--</code> ends options for a prompt that starts with a hyphen, options can appear anywhere, and value options accept <code>--option=value</code>.</li>
+<li><code>--no-session</code> runs <code>-p</code> or <code>--json</code> without saving a session log, and <code>-r</code> or <code>--resume</code> continues a saved session in either mode from its folder and history. A missing session, an invalid session id, or a folder that is gone exits 1 before the screen opens or the turn starts.</li>
+<li>Each subcommand has its own help such as <code>ez doctor --help</code>; <code>--help</code> and <code>--version</code> work anywhere, and <code>-p</code> and <code>--json</code> cannot be combined.</li>
+<li>In <code>-p</code> only the model's reply goes to standard output, with tool errors and refusals on standard error; <code>--json</code> writes only JSON lines to standard output. Headless refusals say that headless mode cannot ask and point to <code>--yes</code>, and no <code>needs_you</code> status is reported when no one is asked.</li>
+<li>Ctrl-C or SIGTERM stops a headless turn cleanly with exit code 130 or 143, emits <code>turn.stopped</code> in JSON mode, and a second signal exits at once. Closing the reader of standard output stops quietly with exit code 0.</li>
+<li>SIGTERM or SIGHUP while the screen is open restores the terminal and exits with 128 plus the signal number, and a panic restores the terminal too.</li>
+<li>Network and update errors include the underlying cause.</li>
+<li>Commands that do not need a project folder still work from a deleted current directory; commands that need it say <code>cannot read the current folder</code>.</li>
+<li>Configuration files can include a <code>$schema</code> string for editor checks; <code>ez</code> keeps it when saving, includes it in <code>ez schema</code> output, and rejects a non-string value.</li>
+<li><code>ez doctor</code> lists providers alphabetically: those with an environment key, those in your config, the current one and answering local servers. A missing key is shown as <code>info</code>, not a warning. (#91)</li>
+<li><code>ez doctor</code> exits 1 when any check fails, while warnings still exit 0; <code>ez server stop</code> says when the server is not running.</li>
+<li>Install <code>ez</code> with npm as <code>ezcode-cli</code>, or with an install script that checks the SHA-256 digest of the newest release and puts <code>ez</code> in <code>~/.local/bin</code>. (#219)</li>
+<li>On Windows, the release includes <code>ez-windows-x86_64.tar.gz</code> with <code>ez.exe</code> and <code>install.ps1</code>, and <code>ez update</code> replaces the running program after checking the digest with certutil. The next update removes the program it replaced, and <code>install.ps1</code> works while <code>ez</code> runs. (#326)</li>
+<li><code>ez update</code> changes nothing when npm, Homebrew or the package manager of the system installed <code>ez</code>, and says what to use instead.</li>
+<li>On Linux the program is 11 MB for ARM and 14 MB for Intel and AMD. The memory it uses was measured on a Mac. (#268)</li>
+<li><code>ez doctor</code> checks the setup, <code>ez update</code> installs the newest release, and <code>ez schema</code> prints a schema for the configuration file. (#128, #198)</li>
+<li>On a Linux without a keyring, <code>ez doctor</code> says so, and <code>ez</code> uses the key in the environment variable without asking the keyring again. (#264)</li>
+<li><code>ez</code> sends no telemetry. The <a href="https://ezcodeoss.dev/docs/privacy">privacy page</a> lists every address it contacts. (#236)</li>
+<li>Asking for the server's status before a window connects no longer ends the background server.</li>
+<li>A <code>--model</code> override on a resumed headless session is saved only after its provider and key are ready, so a failed override leaves the saved model unchanged.</li>
+<li>Provider request errors include the underlying cause, such as a refused connection, a certificate or a name that was not found, without printing a key or an address query.</li>
+</ul>
+<section class="rel-dl" id="downloads">
+<h2 id="downloads-heading">Downloads</h2>
+<p>Prebuilt archives for <code>v0.1.0</code> on GitHub Releases, verified with <a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/SHA256SUMS"><code>SHA256SUMS</code></a>. Or install the latest version with <code>npm install -g ezcode-cli</code> or the <a href="/docs/#install">install scripts</a>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Platform</th><th>Archive</th></tr></thead>
+<tbody>
+<tr><td>macOS (Apple silicon)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/ez-macos-aarch64.tar.gz">ez-macos-aarch64.tar.gz</a></td></tr>
+<tr><td>macOS (Intel)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/ez-macos-x86_64.tar.gz">ez-macos-x86_64.tar.gz</a></td></tr>
+<tr><td>Linux (ARM64, static)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/ez-linux-aarch64.tar.gz">ez-linux-aarch64.tar.gz</a></td></tr>
+<tr><td>Linux (x86_64, static)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/ez-linux-x86_64.tar.gz">ez-linux-x86_64.tar.gz</a></td></tr>
+<tr><td>Windows (x86_64)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/ez-windows-x86_64.tar.gz">ez-windows-x86_64.tar.gz</a></td></tr>
+<tr><td>Checksums</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.1.0/SHA256SUMS">SHA256SUMS</a></td></tr>
+</tbody>
+</table></div>
+</section>
+<a class="next" href="/releases/"><span>Back</span>All releases</a>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/releases/">Releases</a><a href="/releases/feed.xml">Feed</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/releases.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "965454aa48654539b16e8aee5f4bd918"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

@@ -21,7 +21,7 @@ const PLACES = [
 	["Project", [
 		["/github", "source code", GITHUB],
 		["/roadmap", "planned releases", `${GITHUB}/blob/main/docs/roadmap.md`],
-		["/releases", "release notes and downloads", `${GITHUB}/releases`],
+		["/releases", "release notes and downloads", "/releases/"],
 		["/sponsor", "support development", "https://github.com/sponsors/0xJ1nn"],
 		["/issues", "report a bug or request a feature", `${GITHUB}/issues`],
 	]],

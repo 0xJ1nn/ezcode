@@ -6,6 +6,7 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+- The website now publishes release notes, archive downloads and an Atom feed at [ezcodeoss.dev/releases/](https://ezcodeoss.dev/releases/), generated from `CHANGELOG.md`.
 - Sessions from an earlier year show the month and year, such as `Dec 2025`, instead of only the day and month. (#507)
 
 ## 0.2.0

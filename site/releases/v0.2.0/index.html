@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" data-look="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ezCODE v0.2.0 · Releases</title>
+<meta name="description" content="Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support...">
+<link rel="canonical" href="https://ezcodeoss.dev/releases/v0.2.0/">
+<link rel="alternate" type="application/atom+xml" title="ezCODE Releases" href="https://ezcodeoss.dev/releases/feed.xml">
+<meta property="og:title" content="ezCODE v0.2.0">
+<meta property="og:description" content="Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support...">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="ezCODE">
+<meta property="og:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta property="og:url" content="https://ezcodeoss.dev/releases/v0.2.0/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ezCODE v0.2.0">
+<meta name="twitter:description" content="Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support...">
+<meta name="twitter:image" content="https://ezcodeoss.dev/assets/og.jpg">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/docs.css">
+<link rel="stylesheet" href="/assets/releases.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+<a class="home" href="/"><span class="wm" role="img" aria-label="ezCODE home">code<sup>ez</sup></span></a>
+<nav aria-label="Main"><a href="/#features">Features</a><a href="/docs/">Docs</a><a class="keep" href="/releases/" aria-current="true">Releases</a><a href="/#faq">FAQ</a><a class="star" href="https://github.com/0xJ1nn/ezcode">GitHub</a></nav>
+</div></header>
+
+<div class="docs wrap">
+<nav id="side" aria-label="Releases"><a href="/releases/">All releases</a><a href="/releases/v0.2.0/" aria-current="page">v0.2.0</a><a href="/releases/v0.1.0/">v0.1.0</a><a href="/releases/feed.xml">Atom feed</a><a href="https://github.com/0xJ1nn/ezcode/releases">GitHub Releases</a></nav>
+<main id="main">
+<div class="cover"><div>
+<h1>v0.2.0</h1>
+<p>Released 2 January 2027.</p>
+</div><canvas id="scene" aria-hidden="true"></canvas></div>
+<article>
+<div class="rel-meta">
+<span>Released 2 January 2027</span>
+<span>34 changes</span>
+<a href="https://github.com/0xJ1nn/ezcode/releases/tag/v0.2.0">GitHub Release</a>
+<a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/SHA256SUMS">SHA256SUMS</a>
+<a href="/releases/feed.xml">Atom feed</a>
+</div>
+<p>Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.</p>
+<ul>
+<li>Shift+Enter starts a new line in terminals that support the kitty keyboard protocol; <code>ez</code> now turns that protocol on and restores it when the screen closes. Ctrl+J still starts a new line in every terminal. (#547)</li>
+<li><code>ez doctor</code> escapes control characters from configuration errors in its output, so a project config file cannot inject terminal sequences. (#586)</li>
+<li>Fixed provider visibility in <code>/models</code>, <code>ez doctor</code>, and <code>ez acp</code>: built-in providers (including Vercel AI Gateway, Mistral, Groq, xAI, and local runners) now sort ahead of extra catalog entries, derived and sibling/token env keys (<code>VERCEL_API_KEY</code>, <code>OPENCODE_GO_API_KEY</code>, <code>HF_TOKEN</code>, <code>PERPLEXITY_API_KEY</code> for <code>perplexity-agent</code>, etc.) are detected, and duplicate (<code>gemini</code>), stale <code>local.json</code>, and 0-model deprecated catalog providers are hidden unless explicitly configured. (#543)</li>
+<li><code>-C</code>/<code>--cwd</code> now applies to <code>ez mcp</code>, <code>ez hooks</code>, <code>ez skills</code>, and <code>ez acp --setup</code>; global flags (including <code>--no-browser</code> before <code>mcp login</code>) work before <code>login</code>, <code>logout</code>, <code>acp</code>, and <code>browser</code>; <code>ez --help</code> and <code>ez setup --help</code> list <code>login</code>/<code>logout</code>, <code>--yes</code> commands, and the current setup steps; and the docs list <code>alt+y</code> and <code>alt+g</code>. (#575, #576, #578, #585)</li>
+<li>Fixed TUI narrow-window rendering, layout, input, mouse, and dialog bugs: prevented <code>Ticker</code> thinking panics at narrow widths and expanded finished <code>Ticker</code> thoughts, bounded <code>Framed</code> headers and <code>Labels</code> bottom bar to the reading column, preserved historical turn mode/model and wall-clock tool timestamps, fixed wide-character user timestamps and clipped <code>Find</code> matches, blocked toast click-through, added clickable quit close and retry chips, renamed the <code>a</code> approval chip to <code>this turn</code>, scrolled Setup on short windows, fixed <code>Ctrl+O</code> in Verbose mode, isolated Find keys from the prompt, protected unsent drafts on tab close, enabled Home approvals and <code>Esc</code> stop, fixed <code>@file</code> completion and paste/history loading, marked accepted plans busy, ignored non-left clicks, scoped Settings permissions to new sessions, updated the <code>shift+tab</code> footer hint and hidden-lines placement, fixed <code>Sessions</code>/<code>Help</code>/<code>Settings</code>/<code>Connect</code> edge cases, routed pasted images to their requesting session, preserved dialog filters across global shortcuts, and expanded Help shortcuts. (#549–#566, #568–#574, #577, #579–#584)</li>
+<li>Connect MCP servers. Name one under <code>mcp</code> in your config, or use the <code>.mcp.json</code> a project brings. <code>ez mcp</code> lists them with what each is doing. (#376)</li>
+<li>The server of a project starts only after <code>ez mcp allow &lt;name&gt;</code>, which shows how it is reached and what tools it has. When the server or one of its tools changes, <code>ez</code> asks again before it is used. (#376)</li>
+<li>A server that fails, hangs or sends too much stops alone: the turn goes on without it, and one line says why. The limits are under <code>guests</code> in your config, and <code>null</code> switches one off. (#376)</li>
+<li>Run commands of your own at fixed moments: when a session starts, before and after a tool, and before a turn ends. Name them under <code>hooks</code> in your config, in the shape other coding tools use. A hook can refuse a call, have you asked first, tell the model something, or keep a turn going until the tests pass. It cannot allow what your permissions do not. (#384)</li>
+<li>The hooks of a project run only after <code>ez hooks allow</code>, which shows what they run. <code>ez</code> asks again when they change. (#384)</li>
+<li>Choose who answers web searches with <code>web_search</code> in your config: Exa as before, Parallel, or your own SearXNG server. The answer names the service. (#386)</li>
+<li>A Markdown file in <code>.ez/commands</code> of a project, or in <code>commands</code> beside your config, is a command of your own: <code>review.md</code> is <code>/review</code>. (#387)</li>
+<li><code>ez -p &quot;/name&quot;</code> opens the skill or command of that name, as the prompt of the app does. (#387)</li>
+<li><code>ez skills add owner/repo</code> installs skills from a git repository, after showing their files and the commit. <code>ez skills update</code> shows the difference and asks, <code>ez skills remove</code> deletes one, and <code>ez skills</code> lists all. (#389)</li>
+<li><code>ez browser</code> lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. (#393, #417)</li>
+<li>The model sees the pictures an MCP server answers with, when it can read images. (#394)</li>
+<li>With <code>&quot;lsp&quot;: true</code> in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. <code>ez</code> uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)</li>
+<li>On Linux with <code>bubblewrap</code> installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs explain how to allow it on Ubuntu and what differs from macOS. (#421)</li>
+<li>Name other models for some of the work under <code>models</code> in your config: <code>summary</code> sums up long conversations, <code>check</code> checks risky steps in Auto, and <code>fallback</code> lists who goes on with a turn when the chosen model does not answer. A line says which one stepped in and why. (#427)</li>
+<li>Sign in to MCP servers in the browser with <code>ez mcp login &lt;name&gt;</code>. The key is kept in your keychain, renewed when it runs out, and sent only to that server. <code>ez mcp logout &lt;name&gt;</code> deletes it and asks the server to end it. (#433)</li>
+<li>Many MCP tools no longer fill what a model can hold. When their definitions would take more than 5 percent of it, <code>ez</code> sends their names, and the model looks a tool up when it needs one. <code>guests.share</code> in your config changes the percentage. (#444)</li>
+<li>Plan mode: <code>ez</code> reads, searches and asks, changes nothing, and shows a plan with its steps, their files and the check. Build it in Build or Auto, edit it as text, answer it, or put it away. Go there with <code>shift+tab</code>, <code>/plan</code> or <code>--mode plan</code>. (#449)</li>
+<li><code>third-party.md</code> in a release lists every library in the program, with its license and notices. (#404)</li>
+<li><code>session.error</code> in <code>ez</code>'s JSON output says the <code>cause</code> when it is known: <code>key</code>, <code>plan</code> or <code>no_answer</code>. (#448)</li>
+<li>The home page shows the monthly sponsorship goal, and the bar moves while the page is open. (#527)</li>
+<li>The website, the docs and the install scripts are now at <a href="https://ezcodeoss.dev">ezcodeoss.dev</a>. (#489)</li>
+<li>After an update, the next background server starts even when the one before it has only just ended. (#467)</li>
+<li>A command that <code>ez</code> runs sees <code>AI_AGENT=ezcode</code>, so that a program can tell who runs it. (#502)</li>
+<li><code>ez -i &quot;&lt;message&gt;&quot;</code> opens the app and sends the message, so that a launcher, an editor or a script can start a task in it. (#501)</li>
+<li><code>ez acp</code> works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. When started directly in an interactive terminal, it prints setup instructions instead of waiting on stdin. (#504, #538)</li>
+<li>Faster turns: safe read-only tools execute in parallel, <code>shell</code> supports background jobs (<code>background</code>, <code>wait_ms</code>, <code>persistent</code>) managed with the <code>jobs</code> tool, <code>edit</code> tolerates unambiguous trailing-whitespace differences and reports closest lines on mismatch, a repeat-call guard nudges on loops and pauses interactively without imposing a hard step cap, proactive compaction prewarms summaries in the background, and OpenAI Responses requests send a stable <code>prompt_cache_key</code>. (#530)</li>
+<li>Sign in with a ChatGPT account via OAuth 2.0 PKCE (<code>ez login openai</code> or <code>^l</code> inside <code>/models</code>), refresh the live catalog with <code>^r</code> in <code>/models</code>, and sign in to Google with <code>ez login google</code> (API key or OAuth bearer token). OAuth-connected providers appear in <code>ez doctor</code>, <code>/models</code>, and <code>ez acp</code>. (#531, #538, #539)</li>
+<li>Cleaner active chat transcript: consecutive tool calls now collapse into a single summary line showing the tool call count until clicked or expanded with <code>^o</code> (<code>/verbose</code>). Added <code>transcript</code> (<code>compact</code>, <code>detailed</code>, <code>verbose</code>) and thinking display modes (<code>hidden</code>, <code>compact</code>, <code>fading</code>, <code>ticker</code>, <code>framed</code>, <code>full</code>) in Settings, <code>config.jsonc</code>, <code>/tools</code>, and <code>/thinking</code>. (#533)</li>
+<li>Refreshed Soft Glass terminal interface with a unified centered reading column, roomy pill tabs (<code>+ new</code>), borderless prompt card with inner mode pill and hints, shaded code cards, tinted metadata strip with live and final <code>tok/s</code> plus <code>copy · retry · fork</code>, and a balanced bottom bar with a hairline context and cost meter. (#542)</li>
+</ul>
+<section class="rel-dl" id="downloads">
+<h2 id="downloads-heading">Downloads</h2>
+<p>Prebuilt archives for <code>v0.2.0</code> on GitHub Releases, verified with <a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/SHA256SUMS"><code>SHA256SUMS</code></a>. Or install the latest version with <code>npm install -g ezcode-cli</code> or the <a href="/docs/#install">install scripts</a>.</p>
+<div class="scroll"><table>
+<thead><tr><th>Platform</th><th>Archive</th></tr></thead>
+<tbody>
+<tr><td>macOS (Apple silicon)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/ez-macos-aarch64.tar.gz">ez-macos-aarch64.tar.gz</a></td></tr>
+<tr><td>macOS (Intel)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/ez-macos-x86_64.tar.gz">ez-macos-x86_64.tar.gz</a></td></tr>
+<tr><td>Linux (ARM64, static)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/ez-linux-aarch64.tar.gz">ez-linux-aarch64.tar.gz</a></td></tr>
+<tr><td>Linux (x86_64, static)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/ez-linux-x86_64.tar.gz">ez-linux-x86_64.tar.gz</a></td></tr>
+<tr><td>Windows (x86_64)</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/ez-windows-x86_64.tar.gz">ez-windows-x86_64.tar.gz</a></td></tr>
+<tr><td>Checksums</td><td><a href="https://github.com/0xJ1nn/ezcode/releases/download/v0.2.0/SHA256SUMS">SHA256SUMS</a></td></tr>
+</tbody>
+</table></div>
+</section>
+<a class="next" href="/releases/v0.1.0/"><span>Previous release</span>v0.1.0</a>
+</article>
+</main>
+<nav id="toc" aria-label="On this page"></nav>
+</div>
+
+<footer class="foot"><div class="wrap">
+<span><span class="wm">code<sup>ez</sup></span></span>
+<nav aria-label="Footer"><a href="/">Home</a><a href="/docs/">Docs</a><a href="/releases/">Releases</a><a href="/releases/feed.xml">Feed</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/docs/roadmap.md">Roadmap</a><a href="https://github.com/sponsors/0xJ1nn">Sponsor</a><a href="https://github.com/0xJ1nn/ezcode/issues">Issues</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/SECURITY.md">Security</a><a href="https://github.com/0xJ1nn/ezcode/blob/main/LICENSE">MIT license</a></nav>
+</div></footer>
+<script type="module" src="/assets/releases.js"></script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "965454aa48654539b16e8aee5f4bd918"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
