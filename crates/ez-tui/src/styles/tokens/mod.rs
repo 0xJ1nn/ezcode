@@ -21,6 +21,10 @@ pub struct TokenView {
     pub word: String,
     /// Colour of the phase word.
     pub hue: Hue,
+    /// Active mode name and hue, shown in the metadata strip.
+    pub mode: Option<(String, Hue)>,
+    /// Active model display name, shown in the metadata strip.
+    pub model: Option<String>,
     /// Whether the line offers to copy, retry and fork. Only the last turn's does.
     pub acts: bool,
     /// Elapsed time, when known.
@@ -106,12 +110,22 @@ fn run_view(state: &AppState) -> TokenView {
         usage,
         cost_micros,
     );
+    let spec = crate::modes::spec(state.view.mode);
+    view.mode = Some((spec.name.to_owned(), spec.hue));
+    if !state.view.model.id.is_empty() {
+        view.model = Some(state.model_name().to_owned());
+    }
+    if let Some(live) = state.view.speed.tokens_per_second(state.tick_ms) {
+        view.tps = Some(live.to_string());
+    }
     view.p = state.context_share().unwrap_or(0.0);
     view
 }
 
-fn end_view(item: &TranscriptItem, acts: bool) -> Option<TokenView> {
+fn end_view(state: &AppState, item: &TranscriptItem, acts: bool) -> Option<TokenView> {
     let TranscriptItem::TurnEnd {
+        mode,
+        model,
         duration_ms,
         usage,
         cost_micros,
@@ -122,6 +136,11 @@ fn end_view(item: &TranscriptItem, acts: bool) -> Option<TokenView> {
         return None;
     };
     let mut view = build_view("", Hue::Line, Some(*duration_ms), *usage, *cost_micros);
+    let spec = crate::modes::spec(*mode);
+    view.mode = Some((spec.name.to_owned(), spec.hue));
+    if !model.id.is_empty() {
+        view.model = Some(state.model_label(model).to_owned());
+    }
     view.acts = acts;
     view.failed = *failed;
     Some(view)
@@ -150,6 +169,8 @@ fn build_view(word: &str, hue: Hue, duration_ms: Option<u64>, usage: TokenUsage,
     TokenView {
         word: word.to_owned(),
         hue,
+        mode: None,
+        model: None,
         acts: false,
         d,
         tok,
@@ -186,7 +207,7 @@ pub fn end_blocks(state: &AppState, item: &TranscriptItem, width: u16, ctx: &Dra
         .rev()
         .find(|item| matches!(item, TranscriptItem::TurnEnd { .. }));
     let acts = !state.view.is_busy() && last.is_some_and(|last| std::ptr::eq(last, item));
-    let view = end_view(item, acts)?;
+    let view = end_view(state, item, acts)?;
     Some(STYLES.look(&state.styles).end(&view, width, ctx))
 }
 

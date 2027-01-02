@@ -27,14 +27,14 @@
                                                                                                                         
                                          ~/checkout · main · Claude Sonnet 5.5                                          
                                                                                                                         
-        ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮        
-        │ ez › ▌y then enter to allow, or type to reply                                                        │        
-        │                                                                                                      │        
-        ╰─ Build · Claude Sonnet 5.5 · Anthropic ──────────────────────────────────────────────────────────────╯        
                                                                                                                         
-        ── sessions ────────────────────────────────────────────────────────────────────────────  all sessions          
-         ›● billing webhooks                                                         /work/checkout  needs you          
-          · fix flaky test                                                                 /work/checkout  Mon          
+      › ▌y then enter to allow, or type to reply                                                                        
+                                                                                                                        
+       Build · Claude Sonnet 5.5 · Anthropic                                           shift+tab mode  alt+p model      
+                                                                                                                        
+    ── sessions ────────────────────────────────────────────────────────────────────────────────────  all sessions      
+     ›● billing webhooks                                                                 /work/checkout  needs you      
+      · fix flaky test                                                                         /work/checkout  Mon      
                                                                                                                         
                                                                                                                         
-                                                             ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 
+                                                                ━━━━━━ 84k (8%) · 38% cache · $0.25   / cmds  ? help    

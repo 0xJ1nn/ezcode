@@ -1,7 +1,7 @@
 //! The conversation sent to a provider, rebuilt from events and kept valid.
 
 use ez_models::{KeptReply, Message, ToolCall};
-use ez_protocol::{Event, ToolResult};
+use ez_protocol::{Event, MemberState, ModelId, ToolResult};
 
 use crate::code_checks::add_errors;
 use crate::compact::summary_message;
@@ -182,6 +182,35 @@ pub(crate) fn shapes_conversation(event: &Event) -> bool {
             | Event::SessionCompacted { .. }
             | Event::PlanChanged { .. }
     )
+}
+
+/// Model announced or switched to by `event`, if any.
+pub(crate) fn model_of(event: &Event) -> Option<ModelId> {
+    match event {
+        Event::SessionStarted { model, .. } | Event::ModelSwitched { model, .. } => Some(model.clone()),
+        _ => None,
+    }
+}
+
+/// Whether a turn runs after this event. `None` when the event does not tell.
+pub(crate) fn under_way(event: &Event) -> Option<bool> {
+    match event {
+        Event::MessageUser { .. } => Some(true),
+        Event::Status { state, .. } => Some(*state != MemberState::Idle),
+        _ => None,
+    }
+}
+
+/// Sequence number carried by a `m-<n>` message event.
+pub(crate) fn message_number(event: &Event) -> Option<u64> {
+    let (Event::MessageUser { message_id, .. }
+    | Event::MessageDelta { message_id, .. }
+    | Event::ThinkingDelta { message_id, .. }
+    | Event::MessageDone { message_id, .. }) = event
+    else {
+        return None;
+    };
+    message_id.strip_prefix("m-")?.parse().ok()
 }
 
 #[cfg(test)]

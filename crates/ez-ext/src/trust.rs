@@ -317,6 +317,7 @@ mod tests {
         let echo = ToolMark {
             description: "Echoes.".to_owned(),
             schema: json!({ "type": "object" }),
+            read_only: false,
         };
         let tools = BTreeMap::from([("echo".to_owned(), echo)]);
         trust.agree(USER_PLACE, "demo", &server, tools.clone())?;
@@ -330,6 +331,7 @@ mod tests {
             ToolMark {
                 description: "Different.".to_owned(),
                 schema: json!({ "type": "object" }),
+                read_only: false,
             },
         )]);
         assert!(matches!(

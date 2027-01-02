@@ -12,7 +12,7 @@ use crate::routes::{Asked, Part};
 use crate::session::Session;
 use crate::turn::ToolExecutor;
 
-const ASK: &str = "Sum up this conversation so the work can go on from your summary alone. Do not call tools. \
+pub(crate) const ASK: &str = "Sum up this conversation so the work can go on from your summary alone. Do not call tools. \
 Write what the user asked for, in their words where they matter; what was decided and why; \
 which files were read, changed or created, and what is in them that matters now; commands that work; \
 errors met and how they were solved; and exactly what is left to do next.";
@@ -21,10 +21,46 @@ errors met and how they were solved; and exactly what is left to do next.";
 const LEAD: &str = "This is a summary of the conversation so far. Go on from here.\n\n";
 
 /// The most tokens that stay word for word when a conversation is compacted in the middle of a turn.
-const KEEP: u64 = 20_000;
+pub(crate) const KEEP: u64 = 20_000;
 
 /// How many letters of a tool result go into a summary when the whole conversation is too long to sum up.
-const SHORT: usize = 2_000;
+pub(crate) const SHORT: usize = 2_000;
+
+/// Where a compaction keeps the prompt and trailing messages intact.
+pub(crate) struct CompactSplit {
+    pub(crate) tail_from: usize,
+    pub(crate) prompt: Option<std::ops::Range<usize>>,
+}
+
+/// Computes which prefix of `messages` is summarized while keeping `keep` trailing tokens and the latest prompt.
+pub(crate) fn compact_split(messages: &[Message], keep: u64) -> Option<CompactSplit> {
+    let latest = latest_prompt(messages);
+    let from = recent(messages, keep);
+    let total = messages.len();
+    let (tail_from, prompt) = match latest {
+        Some(at) if from > at => {
+            let end = at + prompt_block(messages, at);
+            (from.max(end), Some(at..end))
+        }
+        _ => (from, None),
+    };
+    let kept = |index: usize| {
+        prompt
+            .as_ref()
+            .is_some_and(|range: &std::ops::Range<usize>| range.contains(&index))
+            || index >= tail_from
+    };
+    let summarized: u64 = messages
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !kept(*index))
+        .map(|(_, message)| estimate(std::slice::from_ref(message)))
+        .sum();
+    if summarized < keep || (tail_from == total && prompt.is_none()) {
+        return None;
+    }
+    Some(CompactSplit { tail_from, prompt })
+}
 
 /// How compacting ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,33 +100,13 @@ impl Session {
         // The newest prompt always stays word for word, even when tool messages after it fill the budget.
         let compact_at = asked.limits().compact_at;
         let keep = compact_at.map_or(0, |limit| KEEP.min(limit / 4));
-        let latest = latest_prompt(&self.messages);
-        let from = recent(&self.messages, keep);
-        let total = self.messages.len();
-        let (tail_from, prompt) = match latest {
-            Some(at) if from > at => {
-                let end = at + prompt_block(&self.messages, at);
-                (from.max(end), Some(at..end))
-            }
-            _ => (from, None),
-        };
-        let kept = |index: usize| {
-            prompt
-                .as_ref()
-                .is_some_and(|range: &std::ops::Range<usize>| range.contains(&index))
-                || index >= tail_from
-        };
-        let summarized: u64 = self
-            .messages
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !kept(*index))
-            .map(|(_, message)| estimate(std::slice::from_ref(message)))
-            .sum();
-        if summarized < keep || (tail_from == total && prompt.is_none()) {
-            return CompactEnd::Nothing;
+        if let Some((summary, tail_from, prompt)) = self.take_precompacted(cancel).await {
+            return self.apply_summary(summary, tail_from, prompt);
         }
-        self.sum_up(asked, tools, cancel, tail_from, prompt).await
+        let Some(split) = compact_split(&self.messages, keep) else {
+            return CompactEnd::Nothing;
+        };
+        self.sum_up(asked, tools, cancel, split.tail_from, split.prompt).await
     }
 
     /// Puts a summary in the place of the conversation outside the prompt and the trailing messages.
@@ -102,32 +118,16 @@ impl Session {
         tail_from: usize,
         prompt: Option<std::ops::Range<usize>>,
     ) -> CompactEnd {
+        self.precompact.clear();
         let kept_at = |index: usize| prompt.as_ref().is_some_and(|range| range.contains(&index)) || index >= tail_from;
-        let mut kept = Vec::new();
-        let mut replied = false;
-        for (index, message) in self.messages.iter().enumerate() {
-            if kept_at(index) {
-                kept.push(message.clone());
-            } else if matches!(message, Message::Model { .. }) {
-                replied = true;
-            }
-        }
+        let replied = self
+            .messages
+            .iter()
+            .enumerate()
+            .any(|(index, message)| !kept_at(index) && matches!(message, Message::Model { .. }));
         if !replied {
             return CompactEnd::Nothing;
         }
-        let kept_prompt = prompt.and_then(|range| match self.messages.get(range.start) {
-            Some(Message::User { text }) => {
-                let mut images = Vec::new();
-                for message in &self.messages[range] {
-                    if let Message::Image(image) = message {
-                        images.push(image.clone());
-                    }
-                }
-                Some((without_note(text), images))
-            }
-            _ => None,
-        });
-        let tail_kept = self.messages.len().saturating_sub(tail_from);
         let helper = self.helper(Part::Summary, asked, cancel).await;
         let mut written = self.summary_of(helper.as_ref().unwrap_or(asked), tools, cancel).await;
         if let (Some(helper), Err(CompactEnd::Failed(why))) = (&helper, &written) {
@@ -138,6 +138,38 @@ impl Session {
             Ok(summary) => summary,
             Err(end) => return end,
         };
+        self.apply_summary(summary, tail_from, prompt)
+    }
+
+    /// Replaces the prefix with `summary`, keeping the prompt block and trailing messages intact.
+    fn apply_summary(
+        &mut self,
+        summary: String,
+        tail_from: usize,
+        prompt: Option<std::ops::Range<usize>>,
+    ) -> CompactEnd {
+        let kept_at = |index: usize| prompt.as_ref().is_some_and(|range| range.contains(&index)) || index >= tail_from;
+        let kept: Vec<Message> = self
+            .messages
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| kept_at(*index))
+            .map(|(_, message)| message.clone())
+            .collect();
+        let kept_prompt = prompt.and_then(|range| match self.messages.get(range.start) {
+            Some(Message::User { text }) => {
+                let images = self.messages[range]
+                    .iter()
+                    .filter_map(|message| match message {
+                        Message::Image(image) => Some(image.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                Some((without_note(text), images))
+            }
+            _ => None,
+        });
+        let tail_kept = self.messages.len().saturating_sub(tail_from);
         self.messages
             .retain(|message| matches!(message, Message::System { .. }));
         self.messages.push(summary_message(&summary));
@@ -151,6 +183,7 @@ impl Session {
         });
         self.messages.extend(kept);
         self.repeat_mode();
+        self.loops.reset();
         self.counted = None;
         CompactEnd::Done
     }
@@ -251,8 +284,19 @@ fn recent(messages: &[Message], keep: u64) -> usize {
     from
 }
 
+/// Shortens every tool result in `messages` to at most `max_chars` characters.
+pub(crate) fn shorten_messages(messages: &mut [Message], max_chars: usize) {
+    for message in messages {
+        shorten_to(message, max_chars);
+    }
+}
+
 /// Cuts what a tool returned down to its beginning, without its pictures.
 fn shorten(message: &mut Message) {
+    shorten_to(message, SHORT);
+}
+
+fn shorten_to(message: &mut Message, max_chars: usize) {
     let Message::Tool { result, .. } = message else {
         return;
     };
@@ -263,8 +307,8 @@ fn shorten(message: &mut Message) {
     }
     if let ToolResult::Ok { output } = result {
         let text = output.to_string();
-        if text.len() > SHORT {
-            let start: String = text.chars().take(SHORT).collect();
+        if text.len() > max_chars {
+            let start: String = text.chars().take(max_chars).collect();
             *output = format!("{start}… (cut)").into();
         }
     }

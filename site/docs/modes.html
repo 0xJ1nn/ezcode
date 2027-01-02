@@ -66,7 +66,7 @@
 <li>Turn it off with <code>permissions.sandbox</code> or in <code>/settings</code>. Build then asks before each command.</li>
 </ul>
 <h3 id="sandbox-linux">On Linux</h3>
-<p>The sandbox on Linux is new and has not been tested on a Linux computer yet. It needs <code>bubblewrap</code>, which most systems have as a package:</p>
+<p>The sandbox on Linux uses <code>bubblewrap</code> and a seccomp filter. Install <code>bubblewrap</code> with your package manager:</p>
 <pre><code>sudo apt install bubblewrap      # Debian, Ubuntu
 sudo dnf install bubblewrap      # Fedora
 sudo pacman -S bubblewrap        # Arch</code></pre>

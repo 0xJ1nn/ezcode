@@ -25,8 +25,8 @@ pub trait ModelSource: Send + Sync {
 /// The other models of a session, and who connects them.
 #[derive(Default)]
 pub(crate) struct Routes {
-    models: ModelRoutes,
-    source: Option<Arc<dyn ModelSource>>,
+    pub(crate) models: ModelRoutes,
+    pub(crate) source: Option<Arc<dyn ModelSource>>,
 }
 
 /// The part of the work a model of its own can do.

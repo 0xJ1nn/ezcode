@@ -103,6 +103,7 @@ impl Host {
                 self.report(window, result, "session deleted", "cannot delete session");
             }
             UiAction::RerunDoctor => self.refresh_catalog_for(window),
+            UiAction::RefreshModels => self.force_refresh_catalog(window),
             UiAction::Mcp(folder, ask) => self.mcp(window, folder, ask),
             UiAction::Hooks(folder, ask) => self.hooks(window, folder, ask),
             UiAction::Skills(folder, ask) => self.skills(window, folder, ask),
@@ -113,8 +114,8 @@ impl Host {
                 address,
                 key,
             } => self.check_key(window, number, provider, address, key),
-            // Done in the window's own process, which has the clipboard and the screen at hand.
-            UiAction::Copy(_) | UiAction::PasteImage | UiAction::OpenPage(_) => {}
+            // Done in the window's own process, which has the clipboard, browser and screen at hand.
+            UiAction::Copy(_) | UiAction::PasteImage | UiAction::OAuthLogin { .. } | UiAction::OpenPage(_) => {}
         }
     }
 

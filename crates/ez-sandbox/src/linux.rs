@@ -67,8 +67,14 @@ fn bwrap() -> Option<&'static str> {
     BWRAP.into_iter().find(|program| Path::new(program).exists())
 }
 
+/// Environment marker that stops a non-`ez` executable from recursing during the availability probe.
+const PROBE_GUARD: &str = "EZ_SANDBOX_PROBE";
+
 /// Many systems have `bwrap` and do not let it work, so a command is run and has to answer.
 pub(crate) fn works() -> bool {
+    if std::env::var_os(PROBE_GUARD).is_some() {
+        return false;
+    }
     let Some(home) = std::env::home_dir().filter(|_| bwrap().is_some()) else {
         return false;
     };
@@ -102,6 +108,7 @@ pub(crate) fn works() -> bool {
     };
     let tried = Command::new(fenced.program)
         .args(fenced.args)
+        .env(PROBE_GUARD, "1")
         .stdin(Stdio::null())
         .output();
     tried.is_ok_and(|output| output.status.success() && output.stdout == b"fenced\n")
@@ -266,4 +273,13 @@ fn inside(args: &[OsString]) -> io::Result<i32> {
     kernel::close_ways_out(&mut command, filter::steps(&calls));
     let child = command.spawn()?;
     kernel::wait_as_first(child.id()).map(code)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Test name includes `outside` so libtest matches the probe arguments if recursion is unguarded.
+    #[test]
+    fn outside_probe_in_test_binary_returns_false_without_recursing() {
+        assert!(!super::works());
+    }
 }

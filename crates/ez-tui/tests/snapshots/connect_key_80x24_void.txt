@@ -16,9 +16,9 @@
  │                                                                            │ 
  │  ⏎ connect   esc back   ↑↓ move                                            │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
-  │                                                                          │  
-  ╰─ Build · no model yet ───────────────────────────────────────────────────╯  
+                                                                                
+     Build · no model yet                        shift+tab mode  alt+p model    
                                                                                 
                                                                                 
                                                                                 
-                                                            / commands   ? help 
+                                                                / cmds  ? help  

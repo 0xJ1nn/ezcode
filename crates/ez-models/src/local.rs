@@ -209,7 +209,7 @@ impl Catalog {
     }
 }
 
-fn local_copy(cache_path: &Path) -> std::path::PathBuf {
+pub(crate) fn local_copy(cache_path: &Path) -> std::path::PathBuf {
     cache_path.with_file_name("local.json")
 }
 

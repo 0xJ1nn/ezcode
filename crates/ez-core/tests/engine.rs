@@ -264,9 +264,9 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
     let defaults = Config::default().styles;
     assert_eq!(defaults.tabs, ez_protocol::TabsStyle::Underline);
     assert_eq!(defaults.bar, ez_protocol::BarStyle::Prompt);
-    assert_eq!(defaults.tokens, ez_protocol::TokensStyle::Bar);
+    assert_eq!(defaults.tokens, ez_protocol::TokensStyle::Line);
     assert_eq!(defaults.tools, ez_protocol::ToolsStyle::Tree);
-    assert_eq!(defaults.thinking, ez_protocol::ThinkingStyle::Fading);
+    assert_eq!(defaults.thinking, ez_protocol::ThinkingStyle::Compact);
 
     let root = temp_dir("styles-config");
     let user_cfg = root.join("user.jsonc");
@@ -286,9 +286,9 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
         assert_eq!(cfg.look, Look::Paper);
         assert_eq!(cfg.styles.tabs, ez_protocol::TabsStyle::Boxes);
         assert_eq!(cfg.styles.bar, ez_protocol::BarStyle::Labels);
-        assert_eq!(cfg.styles.tokens, ez_protocol::TokensStyle::Bar);
+        assert_eq!(cfg.styles.tokens, ez_protocol::TokensStyle::Line);
         assert_eq!(cfg.styles.tools, ez_protocol::ToolsStyle::Tree);
-        assert_eq!(cfg.styles.thinking, ez_protocol::ThinkingStyle::Fading);
+        assert_eq!(cfg.styles.thinking, ez_protocol::ThinkingStyle::Compact);
         let saved = serde_json::to_value(&cfg);
         assert!(saved.is_ok(), "styles config serializes");
         if let Ok(saved) = saved {
@@ -335,7 +335,7 @@ fn element_styles_config_defaults_partial_unknown_and_schema() {
         (
             "thinking",
             "ThinkingStyle",
-            ["full", "ticker", "framed", "fading"].as_slice(),
+            ["hidden", "compact", "full", "ticker", "framed", "fading"].as_slice(),
         ),
     ] {
         assert_eq!(styles[element]["$ref"], format!("#/$defs/{def_name}"));

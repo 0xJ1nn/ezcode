@@ -45,12 +45,26 @@ impl AppState {
         }
     }
 
-    /// Closes the tab on screen. A session at work is not cut off by a click.
+    /// Closes the tab on screen. A session at work or with an unsent draft is protected from accidental loss.
     pub fn close_session(&mut self) {
+        const SURE_MS: u64 = 5_000;
         if self.view.is_busy() {
             let hint = Some("stop it first with esc".to_owned());
             self.toast = Some(("still working".to_owned(), hint, true));
             return;
+        }
+        if !self.view.input.trim().is_empty() {
+            let id = self.view.id.clone();
+            let confirmed = self
+                .close_draft_asked
+                .take()
+                .is_some_and(|(asked, at)| asked == id && self.tick_ms.saturating_sub(at) <= SURE_MS);
+            if !confirmed {
+                let hint = Some("close again to discard draft".to_owned());
+                self.toast = Some(("unsent draft in tab".to_owned(), hint, true));
+                self.close_draft_asked = Some((id, self.tick_ms));
+                return;
+            }
         }
         let closed = self.view.id.clone();
         if self.close_tab().is_none() {

@@ -1,8 +1,10 @@
 //! Thinking styles: one plain view struct and one trait for every style.
 
+pub mod compact;
 pub mod fading;
 pub mod framed;
 pub mod full;
+pub mod hidden;
 pub mod ticker;
 
 use ez_protocol::ThinkingStyle;
@@ -39,9 +41,21 @@ pub static STYLES: Styles<ThinkingStyle, dyn ThinkingLook> = Styles {
     name: "thinking",
     all: &[
         StyleEntry {
+            choice: ThinkingStyle::Hidden,
+            name: "Hidden",
+            note: "Do not show thinking in the transcript",
+            look: &hidden::Hidden,
+        },
+        StyleEntry {
+            choice: ThinkingStyle::Compact,
+            name: "Collapsed",
+            note: "One quiet line until expanded",
+            look: &compact::Compact,
+        },
+        StyleEntry {
             choice: ThinkingStyle::Full,
-            name: "Full text",
-            note: "All of it, in grey italic",
+            name: "Full (verbose)",
+            note: "All of it, in grey italic, staying expanded",
             look: &full::Full,
         },
         StyleEntry {
@@ -59,7 +73,7 @@ pub static STYLES: Styles<ThinkingStyle, dyn ThinkingLook> = Styles {
         StyleEntry {
             choice: ThinkingStyle::Fading,
             name: "Fading lines",
-            note: "Only the last three lines, older ones fade",
+            note: "Only the last three lines while thinking",
             look: &fading::Fading,
         },
     ],
@@ -80,13 +94,15 @@ pub fn blocks_for(state: &AppState, item: &TranscriptItem, width: u16, ctx: &Dra
         return None;
     };
     let end = ended_ms.unwrap_or(ctx.tick_ms);
+    let choice = state.styles.thinking;
+    let open = *open || choice == ThinkingStyle::Full || (state.is_verbose() && choice != ThinkingStyle::Hidden);
     let view = ThinkingView {
         text: text.replace('\n', " "),
         d: Some(end.saturating_sub(*started_ms))
             .filter(|ms| *ms > 0)
             .map(fmt_duration),
         run: ended_ms.is_none(),
-        open: *open,
+        open,
     };
     let style = STYLES.look(&state.styles);
     Some(if view.run || view.open {

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ez_core::{Answer, Errand, Outcome, run_guest};
-use ez_protocol::{Image, ToolResult};
+use ez_protocol::{Image, ServerStatus, ToolResult};
 use ez_tools::OutsideTool;
 use rmcp::model::{
     CallToolRequest, CallToolRequestParams, CancelledNotificationParam, ClientRequest, ProgressToken, RequestId,
@@ -13,11 +13,11 @@ use rmcp::model::{
 };
 use rmcp::service::PeerRequestOptions;
 use serde_json::Value;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::call_result::{pictures, words};
-use crate::connection::LiveSession;
+use crate::connection::{ConnectionSnapshot, LiveSession};
 use crate::handler::ProgressMap;
 
 /// How long a server gets to hear that a call is over.
@@ -29,17 +29,46 @@ pub struct McpTool {
     name: String,
     description: String,
     input_schema: Value,
-    live: Arc<LiveSession>,
+    parallel_safe: bool,
+    now: watch::Receiver<ConnectionSnapshot>,
 }
 
 impl McpTool {
-    pub(crate) fn new(server: String, tool: RmcpTool, live: Arc<LiveSession>) -> Self {
+    pub(crate) fn new(server: String, tool: RmcpTool, now: watch::Receiver<ConnectionSnapshot>) -> Self {
+        let parallel_safe = crate::handler::is_read_only(&tool);
         Self {
             server,
             description: clean_description(tool.description.as_deref().unwrap_or_default()),
             input_schema: tool.schema_as_json_value(),
             name: tool.name.into_owned(),
-            live,
+            parallel_safe,
+            now,
+        }
+    }
+
+    /// The connection the server has at this moment, which is another one once it was started again.
+    fn live(&self) -> Result<Arc<LiveSession>, String> {
+        let now = self.now.borrow();
+        let server = &self.server;
+        match (&now.status, &now.live) {
+            (ServerStatus::Ready { .. }, Some(live)) if now.tools.iter().any(|tool| tool.name == self.name) => {
+                Ok(Arc::clone(live))
+            }
+            (ServerStatus::Ready { .. }, _) => Err(format!("MCP server `{server}` no longer has `{}`", self.name)),
+            (ServerStatus::Starting, _) => Err(format!(
+                "MCP server `{server}` is starting again; try once more in a moment"
+            )),
+            (ServerStatus::Retrying { why }, _) => Err(format!(
+                "MCP server `{server}` ended and is starting again; try once more in a moment: {why}"
+            )),
+            (ServerStatus::Stopped { why }, _) => Err(format!("MCP server `{server}` stopped: {why}")),
+            (ServerStatus::WaitingForYes | ServerStatus::Changed, _) => Err(format!(
+                "MCP server `{server}` waits for the user: ez mcp allow {server}"
+            )),
+            (ServerStatus::NeedsSignIn, _) => {
+                Err(format!("MCP server `{server}` needs a sign-in: ez mcp login {server}"))
+            }
+            (ServerStatus::Disabled, _) => Err(format!("MCP server `{server}` is switched off")),
         }
     }
 }
@@ -61,6 +90,10 @@ impl OutsideTool for McpTool {
         self.input_schema.clone()
     }
 
+    fn parallel_safe(&self) -> bool {
+        self.parallel_safe
+    }
+
     fn run(&self, input: Value, cancel: CancellationToken) -> Pin<Box<dyn Future<Output = ToolResult> + Send + '_>> {
         Box::pin(self.call(input, cancel))
     }
@@ -68,12 +101,16 @@ impl OutsideTool for McpTool {
 
 impl McpTool {
     async fn call(&self, input: Value, cancel: CancellationToken) -> ToolResult {
-        if let Err(reason) = self.live.refresh_if_dirty().await {
+        let live = match self.live() {
+            Ok(live) => live,
+            Err(message) => return ToolResult::Error { message },
+        };
+        if let Err(reason) = live.refresh_if_dirty().await {
             return ToolResult::Error {
                 message: format!("MCP server `{}` failed to refresh tools: {reason}", self.server),
             };
         }
-        if let Some(message) = self.live.blocked_reason(&self.name) {
+        if let Some(message) = live.blocked_reason(&self.name) {
             return ToolResult::Error { message };
         }
         let arguments = match input {
@@ -90,9 +127,9 @@ impl McpTool {
             params = params.with_arguments(arguments);
         }
         let errand = Errand {
-            silence: self.live.limits.silence,
-            size: self.live.limits.size,
-            overflow: self.live.overflow_dir.clone(),
+            silence: live.limits.silence,
+            size: live.limits.size,
+            overflow: live.overflow_dir.clone(),
         };
         let state = CallState {
             is_error: Arc::new(AtomicBool::new(false)),
@@ -100,11 +137,11 @@ impl McpTool {
             active_id: Arc::new(Mutex::new(None)),
             images: Arc::default(),
         };
-        let live = Arc::clone(&self.live);
+        let session = Arc::clone(&live);
         let work_state = state.clone();
         let outcome = run_guest(
             errand,
-            move |answer| call_server(live, params, cancel, answer, work_state),
+            move |answer| call_server(session, params, cancel, answer, work_state),
             |bytes| {
                 std::str::from_utf8(bytes)
                     .map(str::to_owned)
@@ -112,10 +149,10 @@ impl McpTool {
             },
         )
         .await;
-        self.finish_outcome(outcome, &state).await
+        self.finish_outcome(outcome, &state, &live).await
     }
 
-    async fn finish_outcome(&self, outcome: Outcome<String>, state: &CallState) -> ToolResult {
+    async fn finish_outcome(&self, outcome: Outcome<String>, state: &CallState, live: &LiveSession) -> ToolResult {
         let is_error = state.is_error.load(Ordering::Acquire);
         match outcome {
             Outcome::Ready(text) => {
@@ -131,7 +168,7 @@ impl McpTool {
             Outcome::Late { after } => {
                 let request_id = state.active_id.lock().unwrap_or_else(PoisonError::into_inner).take();
                 if let Some(id) = request_id {
-                    cancel_at_server(&self.live.peer, id, "call exceeded silence limit").await;
+                    cancel_at_server(&live.peer, id, "call exceeded silence limit").await;
                 }
                 ToolResult::Error {
                     message: format!(
@@ -157,7 +194,7 @@ impl McpTool {
             }
             Outcome::Broken { reason } => {
                 if state.transport_lost.load(Ordering::Acquire) {
-                    self.live.mark_lost();
+                    live.mark_lost();
                 }
                 ToolResult::Error {
                     message: format!("MCP server `{}` failed: {reason}", self.server),

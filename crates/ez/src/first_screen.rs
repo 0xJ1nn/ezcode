@@ -2,7 +2,7 @@
 
 use ez_core::secrets::KeychainStore;
 use ez_models::{Catalog, default_catalog_cache_path};
-use ez_protocol::{Config, Environment};
+use ez_protocol::{Config, Environment, ModelEntry};
 use ez_tui::Screen;
 use ez_tui::store::SetupRow;
 
@@ -30,11 +30,34 @@ fn has_provider(cfg: &Config, env: &Environment) -> bool {
 
 /// Whether a server on this computer has models, or the environment a key.
 fn can_answer(catalog: &Catalog, env: &Environment) -> bool {
-    catalog.local_models().next().is_some()
+    catalog.local_models().any(|entry| entry.local)
         || catalog.list.providers.iter().any(|(name, entry)| {
             let has_key = |variable| KeychainStore::key_in_env_with(name, variable, |name| env.get(name)).is_some();
             has_key(None) || has_key(entry.key_env.as_deref())
         })
+}
+
+/// The model of the settings as the list of models would have it, for when that does not know it.
+pub(crate) fn own_model(cfg: &Config) -> ModelEntry {
+    ModelEntry {
+        provider: cfg.provider.clone(),
+        id: cfg.model.clone(),
+        label: cfg.model.clone(),
+        address: None,
+        format: None,
+        context_window: cfg.context_window.unwrap_or(0),
+        input_per_million: None,
+        output_per_million: None,
+        cache_read_per_million: None,
+        cache_write_per_million: None,
+        local: false,
+        supports_tools: true,
+        max_input: None,
+        reads_images: None,
+        max_output: None,
+        thinks: ez_protocol::Thinks::default(),
+        released: None,
+    }
 }
 
 #[cfg(test)]

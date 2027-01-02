@@ -40,9 +40,15 @@ fn parses_flags_and_subcommands_in_any_order() {
         action(&["doctor", "--help"]),
         Ok(CliAction::Help(crate::output::HELP_DOCTOR))
     );
+    let opened = parse(&["--mode", "ask", "-i", "fix the cart", "-c"]);
+    let opened = opened.map(|args| (args.action, args.message, args.resume_latest));
+    assert_eq!(opened, Ok((CliAction::Tui, Some("fix the cart".to_owned()), true)));
     assert_eq!(action(&["-p", "--help"]), Ok(CliAction::Help(HELP_GENERAL)));
     assert_eq!(action(&["--json", "--version"]), Ok(CliAction::Version));
     assert_eq!(action(&["server", "stop"]), Ok(CliAction::Server(ServerAction::Stop)));
+    assert_eq!(action(&["acp"]), Ok(CliAction::Acp));
+    assert_eq!(action(&["acp", "--setup"]), Ok(CliAction::SetupForEditor));
+    assert!(action(&["acp", "--json"]).is_err());
     assert_eq!(action(&["mcp"]), Ok(CliAction::Mcp(McpAction::List)));
     assert_eq!(
         action(&["mcp", "allow", "update", "-y"]),
@@ -199,6 +205,69 @@ fn a_refused_key_is_not_repeated() {
 }
 
 #[test]
+fn leading_global_flags_work_before_standalone_subcommands_and_mcp_login() {
+    let acp = parse(&["--look", "term16", "acp"]);
+    assert!(acp.is_ok_and(|a| a.action == CliAction::Acp && a.look == Some(Look::Term16)));
+
+    let setup = parse(&["--look", "void", "acp", "--setup"]);
+    assert!(setup.is_ok_and(|a| a.action == CliAction::SetupForEditor && a.look == Some(Look::Void)));
+
+    let login = parse(&["-C", "/x", "login", "openai"]);
+    assert!(login.is_ok_and(|a| {
+        a.cwd.as_deref() == Some(std::path::Path::new("/x"))
+            && a.action
+                == CliAction::Auth(AuthAction::Login {
+                    provider: "openai".to_owned(),
+                    browser: Browser::Open,
+                })
+    }));
+
+    let login_nb = parse(&["--no-browser", "login", "openai"]);
+    assert!(login_nb.is_ok_and(|a| {
+        a.action
+            == CliAction::Auth(AuthAction::Login {
+                provider: "openai".to_owned(),
+                browser: Browser::Print,
+            })
+    }));
+
+    let logout = parse(&["-C", "/x", "logout", "openai"]);
+    assert!(logout.is_ok_and(|a| a.action == CliAction::Auth(AuthAction::Logout("openai".to_owned()))));
+
+    let browser = parse(&["--yes", "browser"]);
+    assert!(browser.is_ok_and(|a| a.yes && matches!(a.action, CliAction::Browser(_))));
+
+    let mcp_nb = parse(&["--no-browser", "mcp", "login", "docs"]);
+    assert_eq!(
+        mcp_nb.map(|a| a.action),
+        Ok(CliAction::Mcp(McpAction::Login {
+            name: "docs".to_owned(),
+            browser: Browser::Print,
+        }))
+    );
+
+    assert!(parse(&["--no-browser", "doctor"]).is_err());
+    assert_eq!(
+        parse(&["-p", "login"]).map(|a| a.action),
+        Ok(CliAction::Print("login".to_owned()))
+    );
+    assert_eq!(
+        parse(&["--json", "acp"]).map(|a| a.action),
+        Ok(CliAction::Json("acp".to_owned()))
+    );
+}
+
+#[test]
+fn help_lists_login_logout_yes_commands_and_actual_setup_steps() {
+    assert!(HELP_GENERAL.contains("ez login"));
+    assert!(HELP_GENERAL.contains("ez logout"));
+    assert!(HELP_GENERAL.contains("hooks allow"));
+    assert!(HELP_GENERAL.contains("skills"));
+    assert!(crate::output::HELP_SETUP.contains("Look, Model, Permissions and Start"));
+    assert!(!crate::output::HELP_SETUP.contains("Provider"));
+}
+
+#[test]
 fn rejects_bad_arguments() {
     let cases: &[(&[&str], &str)] = &[
         (&["--not-a-flag"], "unknown argument"),
@@ -235,6 +304,11 @@ fn rejects_bad_arguments() {
         (&["-r", "a", "--resume=b"], "may only be given once"),
         (&["-p", ""], "needs a prompt string"),
         (&["-p", "  "], "needs a prompt string"),
+        (&["-i"], "needs a message"),
+        (&["-i", "  "], "needs a message"),
+        (&["-i", "a", "--interactive=b"], "may only be given once"),
+        (&["-i", "a", "-p", "b"], "opens the app"),
+        (&["-i", "a", "doctor"], "opens the app"),
         (&["--yes=1"], "does not take a value"),
         (&["--auto-approve=1"], "does not take a value"),
         (&["--no-agents-md=1"], "does not take a value"),

@@ -26,11 +26,11 @@
                 │                                                                                      │                
                 │                                                                                      │                
                 │                                                                                      │                
-        ╭───────│                                                                                      │───────╮        
-        │ ez › ▌│                                                                                      │       │        
-        │       │                                                                                      │       │        
-        ╰─ Build│                                                                                      │───────╯        
-                │  ⏎ use   tab next part   ↑↓ move                                                     │                
+                │                                                                                      │                
+      › ▌Ask any│                                                                                      │                
+                │                                                                                      │                
+       Build · D│                                                                                      │lt+p model      
+                │  ⏎ use   ^r refresh   tab next part   ↑↓ move                                        │                
                 ╰──────────────────────────────────────────────────────────────────────────────────────╯                
                                                                                                                         
-                                                                                                    / commands   ? help 
+                                                                                                      / cmds  ? help    

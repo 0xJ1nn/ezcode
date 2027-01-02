@@ -1,6 +1,6 @@
 //! Command dispatch for keys, pointer clicks and the command palette.
 
-use ez_protocol::{Effort, PermissionMode, SessionAction, Setting, Thinking, UiAction};
+use ez_protocol::{Effort, PermissionMode, SessionAction, Setting, Thinking, ThinkingStyle, TranscriptMode, UiAction};
 
 use crate::commands::CommandId;
 use crate::modes;
@@ -9,6 +9,13 @@ use crate::store::{AppState, Find, Screen, Send, TranscriptItem};
 use crate::styles::ELEMENTS;
 
 impl AppState {
+    /// Whether the active session is currently showing expanded verbose tool outputs and thinking.
+    pub fn is_verbose(&self) -> bool {
+        self.view
+            .expand_all
+            .unwrap_or(self.transcript == TranscriptMode::Verbose)
+    }
+
     /// Takes what was picked in the slash list: runs a command, or sends the name of a skill as a message.
     pub fn choose(&mut self, name: &str, command: Option<CommandId>) {
         self.clear_input();
@@ -71,8 +78,6 @@ impl AppState {
     /// Applies one `CommandId` triggered by keyboard, pointer click, or command palette.
     pub fn run_command(&mut self, cmd: CommandId) {
         self.last_command = Some(cmd);
-        self.query.clear();
-        self.selected = 0;
         match cmd {
             CommandId::Home => self.open_screen(Screen::Home),
             CommandId::Sessions => self.open_screen(Screen::Sessions),
@@ -141,6 +146,52 @@ impl AppState {
                     .transcript
                     .push(TranscriptItem::note("summing up the conversation"));
                 self.tell(SessionAction::Compact);
+            }
+            CommandId::Verbose => {
+                let next = !self.is_verbose();
+                self.view.expand_all = Some(next);
+                let msg = if next {
+                    "expanded tool calls and thinking"
+                } else {
+                    "collapsed tool calls and thinking"
+                };
+                let hint = Some("^o to toggle".to_owned());
+                self.toast = Some((msg.to_owned(), hint, false));
+            }
+            CommandId::ThinkingDisplay => {
+                self.styles.thinking = match self.styles.thinking {
+                    ThinkingStyle::Hidden => ThinkingStyle::Compact,
+                    ThinkingStyle::Compact => ThinkingStyle::Fading,
+                    ThinkingStyle::Fading => ThinkingStyle::Ticker,
+                    ThinkingStyle::Ticker => ThinkingStyle::Framed,
+                    ThinkingStyle::Framed => ThinkingStyle::Full,
+                    ThinkingStyle::Full => ThinkingStyle::Hidden,
+                };
+                let label = match self.styles.thinking {
+                    ThinkingStyle::Hidden => "hidden",
+                    ThinkingStyle::Compact => "collapsed",
+                    ThinkingStyle::Fading => "fading",
+                    ThinkingStyle::Ticker => "ticker",
+                    ThinkingStyle::Framed => "framed",
+                    ThinkingStyle::Full => "full (verbose)",
+                };
+                self.push_action(UiAction::Save(vec![Setting::Styles(self.styles.clone())]));
+                self.toast = Some((format!("thinking: {label}"), Some("config.jsonc".to_owned()), false));
+            }
+            CommandId::TranscriptMode => {
+                self.transcript = match self.transcript {
+                    TranscriptMode::Compact => TranscriptMode::Detailed,
+                    TranscriptMode::Detailed => TranscriptMode::Verbose,
+                    TranscriptMode::Verbose => TranscriptMode::Compact,
+                };
+                self.view.expand_all = None;
+                let label = match self.transcript {
+                    TranscriptMode::Compact => "compact (tools collapsed)",
+                    TranscriptMode::Detailed => "detailed (per-step)",
+                    TranscriptMode::Verbose => "verbose (all expanded)",
+                };
+                self.push_action(UiAction::Save(vec![Setting::Transcript(self.transcript)]));
+                self.toast = Some((format!("transcript: {label}"), Some("config.jsonc".to_owned()), false));
             }
             CommandId::Quit => self.ask_to_quit(),
         }

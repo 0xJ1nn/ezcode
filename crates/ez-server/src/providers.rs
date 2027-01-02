@@ -4,15 +4,16 @@ use std::collections::BTreeMap;
 use std::pin::Pin;
 
 use ez_core::secrets::KeychainStore;
+use ez_models::oauth::CHATGPT_RESPONSES_URL;
 use ez_models::{
     AnthropicMessages, BedrockConverse, Catalog, GoogleGemini, Limits, MistralChat, OpenAiChat, OpenAiResponses,
     Provider, Request, compact_at,
 };
-use ez_protocol::{ApiFormat, Config, Environment, Event, ModelId, ProviderConfig};
+use ez_protocol::{ApiFormat, AuthMode, Config, Environment, Event, ModelId, ProviderConfig};
 use futures_core::Stream;
 
 use crate::error::ConnectError;
-use crate::provider_key::required_key;
+use crate::provider_key::{decode_oauth, required_key};
 
 /// A provider ready to answer, and what its model can do.
 pub struct Connected {
@@ -82,6 +83,18 @@ impl Configured {
         self.providers.get(provider).and_then(|entry| entry.key_env.as_deref())
     }
 
+    /// The configured auth mode of a provider, when explicitly set.
+    pub(crate) fn auth_mode(&self, provider: &str) -> Option<AuthMode> {
+        self.providers.get(provider).and_then(|entry| entry.auth)
+    }
+
+    /// The configured OAuth client id of a provider, when overridden.
+    pub(crate) fn oauth_client_id(&self, provider: &str) -> Option<&str> {
+        self.providers
+            .get(provider)
+            .and_then(|entry| entry.oauth_client_id.as_deref())
+    }
+
     /// The address the user gave a provider.
     pub(crate) fn address(&self, provider: &str) -> Option<&str> {
         let entry = self.providers.get(provider).and_then(|entry| entry.base_url.as_deref());
@@ -99,7 +112,24 @@ pub fn connect(
     env: &Environment,
     key: Option<String>,
 ) -> Result<Connected, ConnectError> {
-    let (address, format) = target(model, configured, catalog)?;
+    let (mut address, mut format) = target(model, configured, catalog)?;
+    let (oauth_account, key) = match key.as_deref().and_then(decode_oauth) {
+        Some((acct, token)) => {
+            if matches!(model.provider.as_str(), "openai" | "openai-responses")
+                && configured.address(&model.provider).is_none()
+            {
+                address = Some(CHATGPT_RESPONSES_URL.to_owned());
+                format = ApiFormat::Responses;
+            }
+            let bearer = if format == ApiFormat::Gemini {
+                format!("Bearer {token}")
+            } else {
+                token.to_owned()
+            };
+            (acct.map(str::to_owned), Some(bearer))
+        }
+        None => (None, key),
+    };
     let mut limits = catalog.limits(model);
     let entry = configured.providers.get(&model.provider);
     let spec = entry.and_then(|provider| provider.models.get(&model.id));
@@ -116,14 +146,16 @@ pub fn connect(
         limits.context_window = Some(window);
         limits.compact_at = compact_at(window, None, limits.max_output);
     }
-    let adapter = adapter(&model.provider, address.as_deref(), format, env, key).map_err(|mut error| {
-        if let ConnectError::NoKey { variable, .. } = &mut error {
-            let listed = listed_provider(catalog, &model.provider).and_then(|entry| entry.key_env.as_deref());
-            let key_env = configured.key_env(&model.provider).or(listed);
-            *variable = KeychainStore::variable(&model.provider, key_env);
-        }
-        error
-    })?;
+    let adapter = adapter_with_account(&model.provider, address.as_deref(), format, env, key, oauth_account).map_err(
+        |mut error| {
+            if let ConnectError::NoKey { variable, .. } = &mut error {
+                let listed = listed_provider(catalog, &model.provider).and_then(|entry| entry.key_env.as_deref());
+                let key_env = configured.key_env(&model.provider).or(listed);
+                *variable = KeychainStore::variable(&model.provider, key_env);
+            }
+            error
+        },
+    )?;
     Ok(Connected { adapter, limits })
 }
 
@@ -181,12 +213,24 @@ pub fn target(
     Ok((address, format))
 }
 
+#[cfg(test)]
 fn adapter(
     provider: &str,
     address: Option<&str>,
     format: ApiFormat,
     env: &Environment,
     key: Option<String>,
+) -> Result<Adapter, ConnectError> {
+    adapter_with_account(provider, address, format, env, key, None)
+}
+
+fn adapter_with_account(
+    provider: &str,
+    address: Option<&str>,
+    format: ApiFormat,
+    env: &Environment,
+    key: Option<String>,
+    account_id: Option<String>,
 ) -> Result<Adapter, ConnectError> {
     if provider.is_empty() {
         return Err(ConnectError::NoModel);
@@ -205,7 +249,11 @@ fn adapter(
     Ok(match format {
         ApiFormat::Anthropic => Adapter::Anthropic(AnthropicMessages::new(provider, at, key).map_err(refused)?),
         ApiFormat::Gemini => Adapter::Gemini(GoogleGemini::new(provider, at, key).map_err(refused)?),
-        ApiFormat::Responses => Adapter::Responses(OpenAiResponses::new(provider, at, key).map_err(refused)?),
+        ApiFormat::Responses => Adapter::Responses(
+            OpenAiResponses::new(provider, at, key)
+                .map_err(refused)?
+                .with_account_id(account_id),
+        ),
         ApiFormat::Chat => Adapter::Chat(OpenAiChat::new(provider, at, key).map_err(refused)?),
         ApiFormat::Mistral => Adapter::Mistral(MistralChat::new(at, key).map_err(refused)?),
         ApiFormat::Bedrock => {

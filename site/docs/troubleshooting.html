@@ -60,7 +60,7 @@
 <p>On macOS, some terminals use the option key to type special characters. Look for a setting that makes option work as alt or meta. The commands on alt keys are also in the list on <kbd>ctrl+p</kbd>, and most have a slash command. To steer without <kbd>alt+enter</kbd>, set <code>while_working</code> to <code>steer</code> in the <a href="/docs/config">configuration</a>.</p>
 
 <h2 id="newline">Shift+enter sends the message</h2>
-<p>Some terminals do not tell shift+enter from enter. <kbd>ctrl+j</kbd> always starts a new line, so use it there; shift+enter works only where your terminal sends it separately.</p>
+<p>ez asks the terminal to tell shift+enter from enter with the kitty keyboard protocol, which works in terminals such as kitty, Ghostty, WezTerm, Alacritty and foot. Some terminals do not support it; there <kbd>ctrl+j</kbd> always starts a new line.</p>
 
 <h2 id="colour">The colours look wrong</h2>
 <p>ez looks best in a terminal with 24-bit colour. In others, use the terminal's own palette:</p>

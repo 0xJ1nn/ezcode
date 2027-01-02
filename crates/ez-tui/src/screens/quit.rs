@@ -73,7 +73,9 @@ pub fn draw_quit(buf: &mut Buffer, area: Rect, state: &mut AppState, pal: Palett
         }
         hits.push((row, format!("quit:{index}")));
     }
-    state.dialog = Some((dialog.outer(Margin::new(1, 1)), there));
+    let outer = dialog.outer(Margin::new(1, 1));
+    state.dialog = Some((outer, there));
+    state.add_hit(Rect::new(outer.right().saturating_sub(13), outer.y, 11, 1), "key:back");
     for (row, target) in hits {
         state.add_hit(row, target);
     }

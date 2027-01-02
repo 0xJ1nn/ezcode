@@ -35,6 +35,13 @@ pub enum UiAction {
         /// Secret key text.
         key: String,
     },
+    /// Start browser OAuth sign-in for a provider directly from the UI.
+    OAuthLogin {
+        /// Provider identifier (for example `openai`).
+        provider: String,
+    },
+    /// Force-refresh the model catalog from upstream immediately.
+    RefreshModels,
     /// Ask a provider whether it takes a key, before the key is saved.
     CheckKey {
         /// Tells this check from the ones before it.

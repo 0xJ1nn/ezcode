@@ -72,13 +72,13 @@ fn nothing_is_claimed_before_the_first_reply_or_about_an_unknown_model() {
     assert!(!before.contains('%') && !before.contains('$'), "{before}");
     replied(&mut state, 1_000, 3_000, 200);
     let after = bar(&mut state, 120);
-    assert!(after.contains("4.2k   75% cache"), "{after}");
-    assert!(!after.contains('$') && !after.contains("━"), "{after}");
+    assert!(after.contains("4.2k · 75% cache"), "{after}");
+    assert!(!after.contains('$') && !after.contains('━'), "{after}");
 
     state.own_model = Some(own(42_000));
     state.keep_own_model();
     let known = bar(&mut state, 120);
-    assert!(known.contains("10% 4.2k   75% cache"), "{known}");
+    assert!(known.contains("4.2k (10%) · 75% cache"), "{known}");
 }
 
 /// Puts the model of `session("anthropic", ..)` in the list, which starts empty.
@@ -114,7 +114,7 @@ fn context_is_the_last_reply_and_cost_is_all_of_them() {
     assert_eq!(state.view.context_tokens, 2_200);
     assert!(first > 0.0 && state.view.cost_usd > first);
     for (width, parts) in [
-        (120, vec!["▆", "2.2k", " cache", "$", "commands"]),
+        (120, vec!["━", "2.2k", " cache", "$", "cmds"]),
         (80, vec!["%", "$", "?"]),
     ] {
         let bar = bar(&mut state, width);

@@ -1,5 +1,6 @@
 //! The ezCODE command: its arguments, the full-screen terminal UI, print mode, and JSON mode.
 
+mod acp;
 mod args;
 mod browser;
 mod clipboard;
@@ -11,6 +12,7 @@ mod hooks;
 mod import;
 mod latest_session;
 mod link;
+mod login;
 mod mcp;
 mod mcp_sign_in;
 mod output;
@@ -27,15 +29,14 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use ez_core::Loaded;
-use ez_protocol::{Config, ModelEntry, ModelId, SessionAction, UiAction};
+use ez_protocol::{Config, ModelId, SessionAction, UiAction};
 use ez_tui::app::TuiEnd;
-use ez_tui::store::HomeScene;
-use ez_tui::store::SetupRow;
+use ez_tui::store::{HomeScene, SetupRow};
 use ez_tui::{AppState, Screen, run_tui_with_bridge};
 
 use crate::args::{CliAction, CliArgs, apply_overrides, parse_args};
 use crate::commands::DoctorOutcome;
-use crate::first_screen::first_screen;
+use crate::first_screen::{first_screen, own_model};
 use crate::import::Consent;
 
 /// How a run ended, when the process should exit without an error message.
@@ -106,7 +107,11 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             | CliAction::Json(_)
             | CliAction::Doctor
             | CliAction::Import { .. }
+            | CliAction::Mcp(_)
+            | CliAction::Hooks(_)
+            | CliAction::Skills(_)
             | CliAction::Setup
+            | CliAction::SetupForEditor
     );
     if uses_folder {
         program::enter_cwd(args.cwd.as_deref())?;
@@ -152,14 +157,8 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             import::import(&import::Places::of(cwd), consent)?;
             Ok(Outcome::Done)
         }
-        CliAction::Mcp(wanted) => {
-            mcp::mcp(&current_folder()?, &wanted, args.yes)?;
-            Ok(Outcome::Done)
-        }
-        CliAction::Hooks(wanted) => {
-            hooks::hooks(&current_folder()?, wanted, args.yes)?;
-            Ok(Outcome::Done)
-        }
+        CliAction::Mcp(wanted) => mcp::mcp(&current_folder()?, &wanted, args.yes).map(|()| Outcome::Done),
+        CliAction::Hooks(wanted) => hooks::hooks(&current_folder()?, wanted, args.yes).map(|()| Outcome::Done),
         CliAction::Browser(options) => {
             browser::browser(options)?;
             Ok(Outcome::Done)
@@ -169,17 +168,13 @@ fn run(args: CliArgs) -> anyhow::Result<Outcome> {
             ez_browser::keep(&program, &profile)?;
             Ok(Outcome::Done)
         }
-        CliAction::Skills(wanted) => {
-            skills::skills(&current_folder()?, wanted, args.yes)?;
-            Ok(Outcome::Done)
-        }
-        CliAction::Server(wanted) => {
-            server::server(wanted)?;
-            Ok(Outcome::Done)
-        }
+        CliAction::Skills(wanted) => skills::skills(&current_folder()?, wanted, args.yes).map(|()| Outcome::Done),
+        CliAction::Auth(wanted) => login::auth(wanted).map(|()| Outcome::Done),
+        CliAction::Server(wanted) => server::server(wanted).map(|()| Outcome::Done),
         CliAction::Print(prompt) => run_headless(args, prompt, headless::Output::Text),
         CliAction::Json(prompt) => run_headless(args, prompt, headless::Output::Events),
-        CliAction::Setup | CliAction::Tui => run_tui(args),
+        CliAction::Acp => acp::run().map(|()| Outcome::Done),
+        CliAction::Setup | CliAction::SetupForEditor | CliAction::Tui => run_tui(args),
     }
 }
 
@@ -238,7 +233,7 @@ fn run_tui(args: CliArgs) -> anyhow::Result<Outcome> {
         None if args.resume_latest => latest_session::latest_session(&cwd),
         None => None,
     };
-    let (start, step) = if matches!(args.action, CliAction::Setup) {
+    let (start, step) = if matches!(args.action, CliAction::Setup | CliAction::SetupForEditor) {
         (Screen::Onboarding, SetupRow::Look)
     } else if resume_id.is_some() {
         (Screen::Session, SetupRow::Look)
@@ -316,7 +311,9 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
     state.motion = cfg.motion;
     state.mouse_enabled = cfg.mouse;
     state.timestamps = cfg.timestamps;
+    state.transcript = cfg.transcript;
     state.onboarded = cfg.onboarded;
+    state.is_for_setup = matches!(args.action, CliAction::SetupForEditor);
     state.provider_configs = cfg.providers.clone();
     if let Some(address) = cfg.base_url.as_deref().filter(|address| !address.trim().is_empty())
         && !cfg.provider.is_empty()
@@ -336,25 +333,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
         state.open_setup_at(step);
     }
     if !cfg.model.is_empty() {
-        state.own_model = Some(ModelEntry {
-            provider: cfg.provider.clone(),
-            id: cfg.model.clone(),
-            label: cfg.model.clone(),
-            address: None,
-            format: None,
-            context_window: cfg.context_window.unwrap_or(0),
-            input_per_million: None,
-            output_per_million: None,
-            cache_read_per_million: None,
-            cache_write_per_million: None,
-            local: false,
-            supports_tools: true,
-            max_input: None,
-            reads_images: None,
-            max_output: None,
-            thinks: ez_protocol::Thinks::default(),
-            released: None,
-        });
+        state.own_model = Some(own_model(&cfg));
     }
     state.view.branch = ez_server::branch(cwd);
     if let Some(id) = &resume_id {
@@ -363,6 +342,7 @@ fn launch_tui(launch: Launch<'_>) -> anyhow::Result<()> {
             state.push_action(UiAction::Session(id.clone(), SessionAction::SwitchModel(model)));
         }
     }
+    args.message.iter().for_each(|text| state.send_first(text));
     if !ignored.is_empty() {
         state.toast = Some(("project config limited".to_owned(), Some(ignored_note(ignored)), true));
     }

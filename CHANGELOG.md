@@ -6,6 +6,16 @@ version and date, and its text becomes the GitHub release notes.
 
 ## Unreleased
 
+## 0.2.0
+
+Connected, faster and cleaner: MCP servers, hooks, skills, Plan mode, code checks with language servers, browser use, the Linux sandbox, editor support through ACP, parallel tool execution, ChatGPT OAuth sign-in, and a refreshed Soft Glass terminal interface.
+
+- Shift+Enter starts a new line in terminals that support the kitty keyboard protocol; `ez` now turns that protocol on and restores it when the screen closes. Ctrl+J still starts a new line in every terminal. (#547)
+- `ez doctor` escapes control characters from configuration errors in its output, so a project config file cannot inject terminal sequences. (#586)
+- Fixed provider visibility in `/models`, `ez doctor`, and `ez acp`: built-in providers (including Vercel AI Gateway, Mistral, Groq, xAI, and local runners) now sort ahead of extra catalog entries, derived and sibling/token env keys (`VERCEL_API_KEY`, `OPENCODE_GO_API_KEY`, `HF_TOKEN`, `PERPLEXITY_API_KEY` for `perplexity-agent`, etc.) are detected, and duplicate (`gemini`), stale `local.json`, and 0-model deprecated catalog providers are hidden unless explicitly configured. (#543)
+- `-C`/`--cwd` now applies to `ez mcp`, `ez hooks`, `ez skills`, and `ez acp --setup`; global flags (including `--no-browser` before `mcp login`) work before `login`, `logout`, `acp`, and `browser`; `ez --help` and `ez setup --help` list `login`/`logout`, `--yes` commands, and the current setup steps; and the docs list `alt+y` and `alt+g`. (#575, #576, #578, #585)
+- Fixed TUI narrow-window rendering, layout, input, mouse, and dialog bugs: prevented `Ticker` thinking panics at narrow widths and expanded finished `Ticker` thoughts, bounded `Framed` headers and `Labels` bottom bar to the reading column, preserved historical turn mode/model and wall-clock tool timestamps, fixed wide-character user timestamps and clipped `Find` matches, blocked toast click-through, added clickable quit close and retry chips, renamed the `a` approval chip to `this turn`, scrolled Setup on short windows, fixed `Ctrl+O` in Verbose mode, isolated Find keys from the prompt, protected unsent drafts on tab close, enabled Home approvals and `Esc` stop, fixed `@file` completion and paste/history loading, marked accepted plans busy, ignored non-left clicks, scoped Settings permissions to new sessions, updated the `shift+tab` footer hint and hidden-lines placement, fixed `Sessions`/`Help`/`Settings`/`Connect` edge cases, routed pasted images to their requesting session, preserved dialog filters across global shortcuts, and expanded Help shortcuts. (#549–#566, #568–#574, #577, #579–#584)
+
 - Connect MCP servers. Name one under `mcp` in your config, or use the `.mcp.json` a project brings. `ez mcp` lists them with what each is doing. (#376)
 - The server of a project starts only after `ez mcp allow <name>`, which shows how it is reached and what tools it has. When the server or one of its tools changes, `ez` asks again before it is used. (#376)
 - A server that fails, hangs or sends too much stops alone: the turn goes on without it, and one line says why. The limits are under `guests` in your config, and `null` switches one off. (#376)
@@ -18,7 +28,7 @@ version and date, and its text becomes the GitHub release notes.
 - `ez browser` lets a model use the Chrome or Chromium of your computer: open pages, read them, click, write, press keys and take pictures. It is an MCP server, so other tools can use it too. Passwords on a page are not shown to the model. (#393, #417)
 - The model sees the pictures an MCP server answers with, when it can read images. (#394)
 - With `"lsp": true` in your config, the model reads the errors a language server finds in the code it just changed, together with the result of its edit. `ez` uses the servers on your computer, knows seven of them, and takes others by name. They run in the sandbox where there is one. (#414)
-- On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs say how to allow it on Ubuntu and what differs from macOS. It is new and has not been tested on a Linux computer yet. (#421)
+- On Linux with `bubblewrap` installed, commands run in a sandbox as on macOS, and Build no longer asks before each one. The docs explain how to allow it on Ubuntu and what differs from macOS. (#421)
 - Name other models for some of the work under `models` in your config: `summary` sums up long conversations, `check` checks risky steps in Auto, and `fallback` lists who goes on with a turn when the chosen model does not answer. A line says which one stepped in and why. (#427)
 - Sign in to MCP servers in the browser with `ez mcp login <name>`. The key is kept in your keychain, renewed when it runs out, and sent only to that server. `ez mcp logout <name>` deletes it and asks the server to end it. (#433)
 - Many MCP tools no longer fill what a model can hold. When their definitions would take more than 5 percent of it, `ez` sends their names, and the model looks a tool up when it needs one. `guests.share` in your config changes the percentage. (#444)
@@ -43,9 +53,17 @@ version and date, and its text becomes the GitHub release notes.
 - Plan mode in the desktop window: the plan stands in the conversation as a card. Build it in Build or Auto, change, add or remove its steps, or put it away with `esc` and show it again. Once accepted it folds to one line that shows how far it is. (#466)
 - A Spend card in the desktop side panel: what the session costs, the cost of each of the last seven days, and today's sum. A model without a known price is never counted as free. (#469)
 - In the desktop window, what you read stays where it is: a session opens at its end at once, a message that was waiting keeps its row, and after the server starts again the side panel and the steps you closed are as you left them. (#497)
+- The desktop window stays smooth while a long answer is written: only the part in view is laid out, and what other sessions write no longer draws it again. (#511)
+- The home page shows the monthly sponsorship goal, and the bar moves while the page is open. (#527)
 - The website, the docs and the install scripts are now at [ezcodeoss.dev](https://ezcodeoss.dev). (#489)
 - After an update, the next background server starts even when the one before it has only just ended. (#467)
-- The desktop window stays smooth while a long answer is written: only the part in view is laid out, and what other sessions write no longer draws it again. (#511)
+- A command that `ez` runs sees `AI_AGENT=ezcode`, so that a program can tell who runs it. (#502)
+- `ez -i "<message>"` opens the app and sends the message, so that a launcher, an editor or a script can start a task in it. (#501)
+- `ez acp` works in editors that speak the Agent Client Protocol, such as Zed and JetBrains IDEs. Sessions go on when the editor closes, and can be opened in the terminal. When started directly in an interactive terminal, it prints setup instructions instead of waiting on stdin. (#504, #538)
+- Faster turns: safe read-only tools execute in parallel, `shell` supports background jobs (`background`, `wait_ms`, `persistent`) managed with the `jobs` tool, `edit` tolerates unambiguous trailing-whitespace differences and reports closest lines on mismatch, a repeat-call guard nudges on loops and pauses interactively without imposing a hard step cap, proactive compaction prewarms summaries in the background, and OpenAI Responses requests send a stable `prompt_cache_key`. (#530)
+- Sign in with a ChatGPT account via OAuth 2.0 PKCE (`ez login openai` or `^l` inside `/models`), refresh the live catalog with `^r` in `/models`, and sign in to Google with `ez login google` (API key or OAuth bearer token). OAuth-connected providers appear in `ez doctor`, `/models`, and `ez acp`. (#531, #538, #539)
+- Cleaner active chat transcript: consecutive tool calls now collapse into a single summary line showing the tool call count until clicked or expanded with `^o` (`/verbose`). Added `transcript` (`compact`, `detailed`, `verbose`) and thinking display modes (`hidden`, `compact`, `fading`, `ticker`, `framed`, `full`) in Settings, `config.jsonc`, `/tools`, and `/thinking`. (#533)
+- Refreshed Soft Glass terminal interface with a unified centered reading column, roomy pill tabs (`+ new`), borderless prompt card with inner mode pill and hints, shaded code cards, tinted metadata strip with live and final `tok/s` plus `copy · retry · fork`, and a balanced bottom bar with a hairline context and cost meter. (#542)
 
 ## 0.1.0
 

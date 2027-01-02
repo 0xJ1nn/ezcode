@@ -49,6 +49,11 @@ fn retry_chips(pal: Palette) -> Segs {
     out
 }
 
+/// Where each retryable-error chip sits inside the frame's button row, as `(x, width, letter)`.
+pub(super) const fn retry_spans() -> [(u16, u16, &'static str); 2] {
+    [(0, 13, "r"), (14, 16, "m")]
+}
+
 /// Lines of a command or an edit shown before the question is opened.
 const PREVIEW: usize = 6;
 
@@ -126,7 +131,7 @@ pub(super) fn answer_spans(untrusted: bool) -> Vec<(u16, u16, &'static str)> {
 /// The answers: letter, word and the gap after it. The first is the filled button.
 const ANSWERS: [(&str, &str, u16); 4] = [
     ("y", "allow once", 1),
-    ("a", "always", 1),
+    ("a", "this turn", 1),
     ("n", "no", 1),
     ("d", "details", 1),
 ];

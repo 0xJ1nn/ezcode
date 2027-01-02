@@ -272,6 +272,9 @@ impl AppState {
         };
         let is_good = matches!(said, KeyCheck::Works | KeyCheck::Open);
         form.key = KeyState::Said(said);
+        if is_good {
+            form.error = None;
+        }
         if then_save && is_good {
             finish_key(self);
         }

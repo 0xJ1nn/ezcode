@@ -1,7 +1,7 @@
 //! How a command ended, and the line that says so.
 
 /// How the command ended.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Exit {
     /// It exited by itself with this code.
     Code(i32),

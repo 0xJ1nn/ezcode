@@ -140,6 +140,11 @@ pub fn builtin_providers() -> impl Iterator<Item = ProviderEntry> {
     })
 }
 
+/// Whether `id` is in the built-in provider table.
+pub fn is_builtin_provider(id: &str) -> bool {
+    BUILTIN.iter().any(|entry| entry.id == id)
+}
+
 /// The environment variables a provider's documentation names for its key, most standard first.
 pub fn key_envs_for(provider: &str) -> &'static [&'static str] {
     KEY_ENVS
@@ -174,19 +179,28 @@ const KEY_ENVS: &[(&[&str], &[&str])] = &[
     (&["groq"], &["GROQ_API_KEY"]),
     (&["cerebras"], &["CEREBRAS_API_KEY"]),
     (&["xai"], &["XAI_API_KEY"]),
-    (&["perplexity"], &["PERPLEXITY_API_KEY"]),
+    (&["perplexity", "perplexity-agent"], &["PERPLEXITY_API_KEY"]),
     (&["venice"], &["VENICE_API_KEY"]),
     (&["cohere"], &["COHERE_API_KEY"]),
     (&["deepinfra"], &["DEEPINFRA_API_KEY"]),
     (&["nvidia"], &["NVIDIA_API_KEY"]),
-    (&["minimax", "minimax-cn"], &["MINIMAX_API_KEY"]),
-    (&["stepfun"], &["STEPFUN_API_KEY"]),
+    (
+        &["minimax", "minimax-cn", "minimax-coding-plan", "minimax-cn-coding-plan"],
+        &["MINIMAX_API_KEY"],
+    ),
+    (
+        &["stepfun", "stepfun-ai", "stepfun-ai-step-plan", "stepfun-step-plan"],
+        &["STEPFUN_API_KEY"],
+    ),
     (&["synthetic"], &["SYNTHETIC_API_KEY"]),
     (&["zenmux"], &["ZENMUX_API_KEY"]),
     (&["kilo", "kilo-code"], &["KILO_API_KEY"]),
-    (&["llmgateway"], &["LLMGATEWAY_API_KEY"]),
+    (&["llmgateway", "llmgateway-providers"], &["LLMGATEWAY_API_KEY"]),
     (&["inception"], &["INCEPTION_API_KEY"]),
     (&["github-copilot"], &["COPILOT_GITHUB_TOKEN"]),
+    (&["huggingface"], &["HF_TOKEN", "HUGGINGFACE_API_KEY"]),
+    (&["friendli"], &["FRIENDLI_TOKEN"]),
+    (&["digitalocean"], &["DIGITALOCEAN_INFERENCE_KEY", "MODEL_ACCESS_KEY"]),
 ];
 
 /// Whether the list may name this variable for a key. The list comes over the network, so it cannot point at

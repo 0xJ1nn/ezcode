@@ -1,6 +1,6 @@
   ›ez   checkout                                                                
-    · add billing webhooks ×    +                                               
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━                                                  
+    · add billing webhooks ×     + new                                          
+  ────────────────────────────────────────────────────────────────────────────  
                                                                                 
     › add billing webhooks                                                      
                                                                                 
@@ -20,11 +20,11 @@
   │ or write what to change                                                  │  
   ╰──────────────────────────────────────────────────────────────────────────╯  
                                                                                 
-  ✓                                                                             
+   ✓ Plan · scripted                                      copy · retry · fork   
                                                                                 
                                                                                 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                       │
-│                                                                              │
-╰─ Plan · scripted · fake ─────────────────────────────────────────────────────╯
-                                                            / commands   ? help 
+                                                                                
+    › ▌Ask anything, /commands, @files…                                         
+                                                                                
+     Plan · scripted · fake                      shift+tab mode  alt+p model    
+  ~/checkout                                                    / cmds  ? help  

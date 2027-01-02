@@ -2,21 +2,20 @@
 
 use std::path::PathBuf;
 
-use super::browser::parse_browser;
-use super::options::{Long, long};
+pub(super) use super::login::command_text;
+use super::login::parse_standalone;
+use super::options::{Long, first_message, long, mcp_word, skills_word};
 use super::prompt::{OutputMode, PromptInput};
-use super::{CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction, help_text};
+use super::values::{model_value, once};
+use super::{AuthAction, CliAction, CliArgs, HooksAction, McpAction, ServerAction, SkillsAction};
 use crate::mcp_sign_in::Browser;
-use crate::output::{
-    HELP_BROWSER, HELP_DOCTOR, HELP_HOOKS, HELP_IMPORT, HELP_MCP, HELP_SCHEMA, HELP_SERVER, HELP_SETUP, HELP_SKILLS,
-    HELP_UPDATE, HELP_USAGE,
-};
 
 #[derive(Debug, Default)]
-struct Flags {
+pub(super) struct Flags {
     after: bool,
     just_prompt: bool,
-    dry_run: bool,
+    pub(super) dry_run: bool,
+    pub(super) no_browser: bool,
 }
 
 fn parse_command(token: &str) -> Option<CliAction> {
@@ -35,27 +34,6 @@ fn parse_command(token: &str) -> Option<CliAction> {
     })
 }
 
-pub(super) fn command_text(action: &CliAction) -> (&'static str, &'static str) {
-    match action {
-        CliAction::Doctor => ("doctor", HELP_DOCTOR),
-        CliAction::Setup => ("setup", HELP_SETUP),
-        CliAction::Import { .. } => ("import", HELP_IMPORT),
-        CliAction::Update => ("update", HELP_UPDATE),
-        CliAction::Server(_) => ("server", HELP_SERVER),
-        CliAction::Mcp(_) => ("mcp", HELP_MCP),
-        CliAction::Hooks(_) => ("hooks", HELP_HOOKS),
-        CliAction::Browser(_) => ("browser", HELP_BROWSER),
-        #[cfg(windows)]
-        CliAction::KeepBrowser(..) => ("browser", HELP_BROWSER),
-        CliAction::Skills(_) => ("skills", HELP_SKILLS),
-        CliAction::Schema => ("schema", HELP_SCHEMA),
-        CliAction::Usage => ("usage", HELP_USAGE),
-        CliAction::Tui | CliAction::Version | CliAction::Help(_) | CliAction::Print(_) | CliAction::Json(_) => {
-            ("", help_text())
-        }
-    }
-}
-
 fn parse_server_action(token: &str) -> Option<ServerAction> {
     match token {
         "stop" => Some(ServerAction::Stop),
@@ -66,12 +44,6 @@ fn parse_server_action(token: &str) -> Option<ServerAction> {
 
 /// Parses raw arguments (excluding `argv[0]`) and reads the prompt from stdin when needed.
 pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
-    if let Some(("browser", rest)) = raw.split_first().map(|(first, rest)| (first.as_str(), rest)) {
-        return Ok(CliArgs {
-            action: parse_browser(rest)?,
-            ..CliArgs::default()
-        });
-    }
     let mut args = CliArgs::default();
     let mut prompt = PromptInput::default();
     let mut words = Vec::new();
@@ -101,54 +73,83 @@ pub fn parse_args(raw: &[String]) -> Result<CliArgs, String> {
             flags.just_prompt = long(
                 &mut args,
                 &mut prompt,
-                &mut flags.dry_run,
+                &mut flags,
                 Long { token, name, inline },
                 raw,
                 &mut i,
             )?;
+        } else if matches!(args.action, CliAction::Tui)
+            && !prompt_active(&args, &prompt)
+            && words.is_empty()
+            && let Some(standalone) = parse_standalone(&raw[i..])
+        {
+            args.action = standalone?;
+            break;
         } else {
-            match token {
-                "-h" => {
-                    args.action = CliAction::Help(command_text(&args.action).1);
-                    return Ok(args);
-                }
-                "-V" => {
-                    args.action = CliAction::Version;
-                    return Ok(args);
-                }
-                "-p" => {
-                    prompt_flag(&mut args, &mut prompt, token)?;
-                    flags.just_prompt = true;
-                }
-                "-C" => {
-                    once(args.cwd.is_some(), token)?;
-                    args.cwd = Some(PathBuf::from(take_value(token, None, raw, &mut i, "a folder")?));
-                }
-                "-c" => {
-                    once(args.resume_latest, token)?;
-                    args.resume_latest = true;
-                }
-                "-y" => args.yes = true,
-                "-m" => {
-                    once(args.model.is_some(), token)?;
-                    args.model = Some(model_value(take_value(token, None, raw, &mut i, "provider/model")?)?);
-                }
-                "-r" => {
-                    once(args.resume.is_some(), token)?;
-                    args.resume = Some(take_value(token, None, raw, &mut i, "a session id")?);
-                }
-                "-" if prompt_active(&args, &prompt) => prompt.stdin = true,
-                _ if token.starts_with('-') && token.len() > 1 && prompt_allowed => words.push(token.to_owned()),
-                _ if token.starts_with('-') && token.len() > 1 => {
-                    return Err(format!("unknown argument `{token}`; run `ez --help`"));
-                }
-                _ => word(&mut args, &prompt, token, &mut words)?,
+            short(
+                &mut args,
+                &mut prompt,
+                &mut flags,
+                prompt_allowed,
+                token,
+                raw,
+                &mut i,
+                &mut words,
+            )?;
+            if matches!(args.action, CliAction::Help(_) | CliAction::Version) {
+                return Ok(args);
             }
         }
         i += 1;
     }
-    validate(&args, &words, &prompt, flags.dry_run)?;
-    finish(args, prompt, words, flags.dry_run)
+    validate(&args, &words, &prompt, &flags)?;
+    finish(args, prompt, words, &flags)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn short(
+    args: &mut CliArgs,
+    prompt: &mut PromptInput,
+    flags: &mut Flags,
+    prompt_allowed: bool,
+    token: &str,
+    raw: &[String],
+    i: &mut usize,
+    words: &mut Vec<String>,
+) -> Result<(), String> {
+    match token {
+        "-h" => args.action = CliAction::Help(command_text(&args.action).1),
+        "-V" => args.action = CliAction::Version,
+        "-p" => {
+            prompt_flag(args, prompt, token)?;
+            flags.just_prompt = true;
+        }
+        "-C" => {
+            once(args.cwd.is_some(), token)?;
+            args.cwd = Some(PathBuf::from(take_value(token, None, raw, i, "a folder")?));
+        }
+        "-c" => {
+            once(args.resume_latest, token)?;
+            args.resume_latest = true;
+        }
+        "-y" => args.yes = true,
+        "-m" => {
+            once(args.model.is_some(), token)?;
+            args.model = Some(model_value(take_value(token, None, raw, i, "provider/model")?)?);
+        }
+        "-i" => first_message(args, token, take_value(token, None, raw, i, "a message")?)?,
+        "-r" => {
+            once(args.resume.is_some(), token)?;
+            args.resume = Some(take_value(token, None, raw, i, "a session id")?);
+        }
+        "-" if prompt_active(args, prompt) => prompt.stdin = true,
+        _ if token.starts_with('-') && token.len() > 1 && prompt_allowed => words.push(token.to_owned()),
+        _ if token.starts_with('-') && token.len() > 1 => {
+            return Err(format!("unknown argument `{token}`; run `ez --help`"));
+        }
+        _ => word(args, prompt, token, words)?,
+    }
+    Ok(())
 }
 
 fn prompt_active(args: &CliArgs, prompt: &PromptInput) -> bool {
@@ -172,15 +173,29 @@ fn prompt_flag(args: &mut CliArgs, prompt: &mut PromptInput, token: &str) -> Res
     }
 }
 
-fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: bool) -> Result<(), String> {
+fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, flags: &Flags) -> Result<(), String> {
+    if matches!(args.action, CliAction::Help(_) | CliAction::Version) {
+        return Ok(());
+    }
     let output = matches!(args.action, CliAction::Print(_) | CliAction::Json(_));
     let pending_prompt = matches!(args.action, CliAction::Tui) && (prompt.text.is_some() || prompt.stdin);
     let headless = output || pending_prompt;
+    if args.message.is_some() && (headless || !matches!(args.action, CliAction::Tui)) {
+        return Err("`-i` opens the app, so it cannot be combined with a command, -p or --json".to_owned());
+    }
     if args.no_session && !headless {
         return Err("`--no-session` is only valid with -p or --json".to_owned());
     }
-    if dry_run && !matches!(args.action, CliAction::Import { .. }) {
+    if flags.dry_run && !matches!(args.action, CliAction::Import { .. }) {
         return Err("`--dry-run` is only valid with import".to_owned());
+    }
+    if flags.no_browser
+        && !matches!(
+            args.action,
+            CliAction::Mcp(McpAction::Login { .. }) | CliAction::Auth(AuthAction::Login { .. })
+        )
+    {
+        return Err("`--no-browser` is only valid with mcp login or login, and takes no value".to_owned());
     }
     if args.usage_days.is_some() && !matches!(args.action, CliAction::Usage) {
         return Err("`--days` is only valid with usage".to_owned());
@@ -229,15 +244,20 @@ fn validate(args: &CliArgs, words: &[String], prompt: &PromptInput, dry_run: boo
     Err(format!("unexpected argument `{word}`; run `ez {name} --help`"))
 }
 
-fn finish(args: CliArgs, prompt: PromptInput, words: Vec<String>, dry_run: bool) -> Result<CliArgs, String> {
+fn finish(args: CliArgs, prompt: PromptInput, words: Vec<String>, flags: &Flags) -> Result<CliArgs, String> {
     let mut args = args;
-    match args.action.clone() {
+    match &mut args.action {
         CliAction::Print(_) => args.action = CliAction::Print(prompt.resolve(OutputMode::Print, &words)?),
         CliAction::Json(_) => args.action = CliAction::Json(prompt.resolve(OutputMode::Json, &words)?),
         CliAction::Tui if prompt.text.is_some() || prompt.stdin => {
             args.action = CliAction::Print(prompt.resolve(OutputMode::Print, &words)?);
         }
-        CliAction::Import { .. } => args.action = CliAction::Import { dry_run },
+        CliAction::Import { dry_run } => *dry_run = flags.dry_run,
+        CliAction::Mcp(McpAction::Login { browser, .. }) | CliAction::Auth(AuthAction::Login { browser, .. })
+            if flags.no_browser =>
+        {
+            *browser = Browser::Print;
+        }
         _ => {}
     }
     Ok(args)
@@ -249,21 +269,6 @@ pub(super) fn set_flag(value: &mut bool, token: &str, inline: Option<&str>) -> R
     }
     *value = true;
     Ok(())
-}
-
-pub(super) fn once(taken: bool, token: &str) -> Result<(), String> {
-    if taken {
-        Err(format!("`{token}` may only be given once"))
-    } else {
-        Ok(())
-    }
-}
-
-pub(super) fn model_value(value: String) -> Result<String, String> {
-    if value.split('/').any(str::is_empty) {
-        return Err("`--model` needs provider/id with both parts, or a bare id".to_owned());
-    }
-    Ok(value)
 }
 
 pub(super) fn take_value(
@@ -348,52 +353,4 @@ fn word(args: &mut CliArgs, prompt: &PromptInput, token: &str, words: &mut Vec<S
             command_text(action).0
         )),
     }
-}
-
-/// `add`, `update` or `remove`, then an address or names, which can be any words.
-fn skills_word(action: &mut SkillsAction, token: &str) -> Result<(), String> {
-    match action {
-        SkillsAction::List => {
-            *action = match token {
-                "add" => SkillsAction::Add(Vec::new()),
-                "update" => SkillsAction::Update(Vec::new()),
-                "remove" => SkillsAction::Remove(Vec::new()),
-                _ => {
-                    return Err("`skills` takes `add <address> [name]`, `update [name]` or `remove <name>`".to_owned());
-                }
-            }
-        }
-        SkillsAction::Add(words) | SkillsAction::Update(words) | SkillsAction::Remove(words) => {
-            words.push(token.to_owned());
-        }
-    }
-    Ok(())
-}
-
-/// What to do, then the name of a server, which can be any word.
-fn mcp_word(action: &mut McpAction, token: &str) -> Result<(), String> {
-    match action {
-        McpAction::List => {
-            let name = String::new();
-            *action = match token {
-                "allow" => McpAction::Allow(name),
-                "forget" => McpAction::Forget(name),
-                "login" => McpAction::Login {
-                    name,
-                    browser: Browser::Open,
-                },
-                "logout" => McpAction::Logout(name),
-                _ => {
-                    return Err("`mcp` takes `allow`, `forget`, `login` or `logout`, and a server".to_owned());
-                }
-            };
-        }
-        McpAction::Allow(name) | McpAction::Forget(name) | McpAction::Login { name, .. } | McpAction::Logout(name) => {
-            if !name.is_empty() {
-                return Err(format!("unexpected argument `{token}`; name one MCP server at a time"));
-            }
-            token.clone_into(name);
-        }
-    }
-    Ok(())
 }

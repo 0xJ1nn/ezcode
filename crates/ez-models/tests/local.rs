@@ -293,3 +293,29 @@ async fn ollama_runs_also_without_a_model() -> Fallible {
     assert!(!ollama_runs(Some(&other)).await);
     Ok(())
 }
+
+#[test]
+fn pruning_configured_servers_drops_removed_providers_and_updates_local_cache() -> Fallible {
+    let folder: PathBuf = std::env::temp_dir().join(format!("ez-prune-{}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let cache = folder.join("catalog-7.json");
+    let mut catalog = Catalog::builtin();
+    let kept = model("kept", "k-1", 4096);
+    let stale = model("mock", "mock-coder", 0);
+    let qwen = model("ollama", "qwen3:8b", 40960);
+    assert!(catalog.set_local(vec![kept.clone(), stale.clone(), qwen.clone()], Some(&cache)));
+
+    let active = std::collections::BTreeSet::from(["kept".to_owned()]);
+    assert!(catalog.prune_configured(&active, Some(&cache)));
+    assert!(!catalog.prune_configured(&active, Some(&cache)));
+    assert!(catalog.list.get(&stale.model_id()).is_none());
+    assert!(catalog.list.get(&kept.model_id()).is_some());
+    assert!(catalog.list.get(&qwen.model_id()).is_some());
+
+    let reloaded = Catalog::load(Some(&cache), None);
+    assert!(reloaded.list.get(&stale.model_id()).is_none());
+    assert!(reloaded.list.get(&kept.model_id()).is_some());
+    assert!(reloaded.list.get(&qwen.model_id()).is_some());
+    let _ = std::fs::remove_dir_all(folder);
+    Ok(())
+}

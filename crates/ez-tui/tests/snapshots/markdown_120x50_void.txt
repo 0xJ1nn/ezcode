@@ -1,32 +1,30 @@
   ›ez   ~/checkout                                                                                                      
-    · new session ×    +                                                                                                
-  ━━━━━━━━━━━━━━━━━━━                                                                                                   
+      · new session ×     + new                                                                                         
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
+    Fixes                                                                                                               
                                                                                                                         
-  Fixes                                                                                                                 
+    Two bugs, both in cart.py:                                                                                          
                                                                                                                         
-  Two bugs, both in cart.py:                                                                                            
+      1. subtotal ignored quantities                                                                                    
+        • now price * qty                                                                                               
+        • see the docs (https://example.com/a)                                                                          
+      2. Discounts were flat                                                                                            
                                                                                                                         
-    1. subtotal ignored quantities                                                                                      
-      • now price * qty                                                                                                 
-      • see the docs (https://example.com/a)                                                                            
-    2. Discounts were flat                                                                                              
+    one per line                                                                                                        
+    two per line                                                                                                        
                                                                                                                         
-  one per line                                                                                                          
-  two per line                                                                                                          
+        Nothing else was touched.                                                                                       
                                                                                                                         
-      Nothing else was touched.                                                                                         
+    test            before                after                                                                         
+    ────────────────────────────────────────────                                                                        
+    test_quantity   failed: 7 is not 17   passed                                                                        
+    test_discount   failed                passed                                                                        
                                                                                                                         
-  test            before                after                                                                           
-  ────────────────────────────────────────────                                                                          
-  test_quantity   failed: 7 is not 17   passed                                                                          
-  test_discount   failed                passed                                                                          
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
                                                                                                                         
-  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
-                                                                                                                        
-  ╭─  python  ──────────────────────────────────────────────────────────────────────────────────────────────── copy ─╮  
-  │   1  def total(items):                                                                                           │  
-  │   2      return 1  # one                                                                                         │  
-  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  
+      python                                                                                                  copy      
+        1  def total(items):                                                                                            
+        2      return 1  # one                                                                                          
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -43,8 +41,10 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌ask for anything                                                                                               │
-│                                                                                                                      │
-╰─ Build · scripted · fake ────────────────────────────────────────────────────────────────────────────────────────────╯
-                                                                                                    / commands   ? help 
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+      › ▌Ask anything, /commands, @files…                                                                               
+                                                                                                                        
+       Build · scripted · fake                                                         shift+tab mode  alt+p model      
+    ~/checkout                                                                                        / cmds  ? help    

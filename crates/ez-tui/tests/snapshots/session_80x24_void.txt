@@ -1,24 +1,24 @@
   ›ez ▌ checkout main                                             ● 1 needs you 
-    ● billing webhooks ×    +                                                   
-  ━━━━━━━━━━━━━━━━━━━━━━━━                                                      
-  ●  edit  billing/webhooks.rs  +2 −1  ■■■■■                   full diff  1.0s  
-    └  38      const evt = parse(body)                                          
-       39  −  if (!evt) return                                                  
-       39  +  if (await seen(evt.id)) return ok()                               
-       40  +  await remember(evt.id)                                            
+    ● billing webhooks ×     + new                                              
+  ────────────────────────────────────────────────────────────────────────────  
                                                                                 
-                                                                         14:02  
+    › Make webhook retries safe.                                       14:02    
+                                                                                
+                                                                                
+  ▸ 1 tool call  edit billing/webhooks.rs  +2 −1               ^o expand  1.0s  
+                                                                                
   Each webhook now stores its event id before mutating state.                   
                                                                                 
   ╭─ ● needs you ────────────────────────────────────────────────────────────╮  
   │ wants to run  cargo test                                                 │  
   │ in ~/checkout                                                            │  
   │                                                                          │  
-  │  y allow once   a  always  n  no  d  details                             │  
+  │  y allow once   a  this turn  n  no  d  details                          │  
   ╰──────────────────────────────────────────────────────────────────────────╯  
                                                                                 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ez › ▌y then enter to allow, or type to reply                                │
-│                                                                              │
-╰─ Build · Claude Sonnet 5.5 · Anthropic ──────────────────────────────────────╯
-                     ▆▆▆▆▆▆▆▆ 8% 84k   38% cache   $0.25    / commands   ? help 
+                                                                                
+                                                                                
+    › ▌y then enter to allow, or type to reply                                  
+                                                                                
+     Build · Claude Sonnet 5.5 · Anthropic       shift+tab mode  alt+p model    
+  ~/checkout              ━━━━━━ 84k (8%) · 38% cache · $0.25   / cmds  ? help  

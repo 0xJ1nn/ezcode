@@ -5,11 +5,11 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 use ez_core::secrets::KeychainStore;
-use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path};
-use ez_protocol::{Config, Environment, UiUpdate};
+use ez_models::{CATALOG_CHECK, Catalog, default_catalog_cache_path, local_address};
+use ez_protocol::{AuthMode, Config, Environment, UiUpdate};
 
 use crate::host::{Host, Updates, WindowId};
-use crate::model_servers::{configured_models, models_here, ollama_is_empty, wanting_keys};
+use crate::model_servers::{configured_models, configured_providers, models_here, ollama_is_empty, wanting_keys};
 use crate::provider_key::key_variable_with;
 use crate::saved_keys::saved_keys;
 
@@ -44,6 +44,11 @@ fn write(catalog: &SharedCatalog) -> RwLockWriteGuard<'_, Catalog> {
 /// The providers this config and environment can use. The keychain stays closed: who has a key there is written down.
 fn usable(cfg: &Config, env: &Environment, catalog: &Catalog) -> Vec<String> {
     let has_key = |name: &&String| {
+        let explicit = cfg.providers.contains_key(*name) || cfg.provider == **name;
+        if !explicit && (*name == "gemini" || (catalog.list.is_listed && catalog.list.models_of(name).next().is_none()))
+        {
+            return false;
+        }
         let own = cfg
             .providers
             .get(*name)
@@ -54,8 +59,23 @@ fn usable(cfg: &Config, env: &Environment, catalog: &Catalog) -> Vec<String> {
     };
     let known: BTreeSet<&String> = catalog.list.providers.keys().chain(cfg.providers.keys()).collect();
     let mut names = saved_keys();
+    names.extend(
+        cfg.providers
+            .iter()
+            .filter(|(_, settings)| settings.auth == Some(AuthMode::Oauth))
+            .map(|(name, _)| name.clone()),
+    );
     names.extend(known.into_iter().filter(has_key).cloned());
-    names.extend(catalog.local_models().map(|entry| entry.provider.clone()));
+    names.extend(
+        catalog
+            .local_models()
+            .filter(|entry| {
+                local_address(&entry.provider).is_some()
+                    || cfg.providers.contains_key(&entry.provider)
+                    || cfg.provider == entry.provider
+            })
+            .map(|entry| entry.provider.clone()),
+    );
     names.extend(Some(cfg.provider.clone()).filter(|name| !name.is_empty()));
     names.into_iter().collect()
 }
@@ -115,12 +135,14 @@ impl Host {
                     let _ = window.send(UiUpdate::Models(catalog.list.clone()));
                 }
             };
+            let active = configured_providers(&cfg);
+            let pruned = write(&shared).prune_configured(&active, cache.as_deref());
             let current = lock(&shared).clone();
             let installed = models_here(&cfg, &current).await;
             let wanting = wanting_keys(&cfg, &installed, &current).await;
             let empty = !without.is_empty() && ollama_is_empty(&cfg, &installed).await;
             let empty = empty.then_some("ollama");
-            if write(&shared).set_local(installed, cache.as_deref()) {
+            if write(&shared).set_local(installed, cache.as_deref()) || pruned {
                 tell(lock(&shared).clone());
             }
             tell_usable(&without, &shared, empty);
@@ -157,6 +179,32 @@ impl Host {
                 for window in windows {
                     let _ = window.send(UiUpdate::Models(catalog.list.clone()));
                 }
+            }
+        });
+    }
+
+    /// Force-refreshes the upstream model list immediately on user request and notifies `requester`.
+    pub(super) fn force_refresh_catalog(&self, requester: WindowId) {
+        let (shared, windows) = (Arc::clone(&self.catalog), self.all_updates());
+        let reply = self.windows.get(&requester).map(|w| w.updates.clone());
+        tokio::spawn(async move {
+            let result = newer_list(&shared, Duration::ZERO).await;
+            if let Ok(Some(catalog)) = &result {
+                for window in &windows {
+                    let _ = window.send(UiUpdate::Models(catalog.list.clone()));
+                }
+            }
+            if let Some(updates) = reply {
+                let (text, sub, error) = match result {
+                    Ok(Some(_)) => ("model list updated", None, false),
+                    Ok(None) => ("model list is up to date", None, false),
+                    Err(why) => ("cannot refresh model list", Some(why), true),
+                };
+                let _ = updates.send(UiUpdate::Toast {
+                    text: text.to_owned(),
+                    sub,
+                    error,
+                });
             }
         });
     }

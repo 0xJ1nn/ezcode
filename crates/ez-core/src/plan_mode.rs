@@ -93,8 +93,8 @@ fn written(events: &[Event]) -> Vec<Written> {
     all
 }
 
-/// Adds to the end of what the model reads next. The conversation keeps its messages, which the log counts.
-fn add_to_last(messages: &mut [Message], note: &str) {
+/// Adds to the end of what the model reads next without mutating already-sent prefix messages.
+fn add_to_last(messages: &mut [Message], note: &str) -> bool {
     for message in messages.iter_mut().rev() {
         match message {
             Message::User { text }
@@ -109,10 +109,12 @@ fn add_to_last(messages: &mut [Message], note: &str) {
                 let text = output.as_str().map_or_else(|| output.to_string(), str::to_owned);
                 *output = format!("{text}{note}").into();
             }
-            Message::Image(_) | Message::Model { .. } | Message::System { .. } => continue,
+            Message::Image(_) => continue,
+            Message::Model { .. } | Message::System { .. } => return false,
         }
-        return;
+        return true;
     }
+    false
 }
 
 /// A message as it was written, without what the model was told about the mode.
@@ -124,9 +126,8 @@ impl Session {
     /// Tells the model when Plan mode began or ended since it last heard of it, and what the user changed in its plan.
     pub(crate) fn tell_mode(&mut self) {
         let planning = self.controls.rules().mode == PermissionMode::Plan;
-        if planning != self.plans.told {
+        if planning != self.plans.told && add_to_last(&mut self.messages, if planning { ENTERED } else { LEFT }) {
             self.plans.told = planning;
-            add_to_last(&mut self.messages, if planning { ENTERED } else { LEFT });
         }
         self.tell_edit();
     }

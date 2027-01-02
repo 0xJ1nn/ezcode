@@ -18,7 +18,7 @@
  │                                                                            │ 
  │  ○ billing/webhooks.ts  +18 −4  ■■■■■                                      │ 
  │                                                                            │ 
- │  a approve file   b send back   tab next file   s two columns              │ 
+ │  a approve file   b send back   tab next file   j/k change                 │ 
  ╰────────────────────────────────────────────────────────────────────────────╯ 
-╰─ Build · scripted · fake ────────────────────────────────────────────────────╯
-                                                            / commands   ? help 
+     Build · scripted · fake                     shift+tab mode  alt+p model    
+  ~/checkout                                                    / cmds  ? help  

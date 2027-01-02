@@ -150,6 +150,7 @@ impl SessionView {
                 }
                 self.transcript.push(TranscriptItem::Tool {
                     call_id,
+                    at: now.at.to_owned(),
                     arg: subject(&name, &input),
                     name,
                     output: None,
@@ -295,6 +296,8 @@ impl SessionView {
         };
         self.transcript.push(TranscriptItem::TurnEnd {
             at: now.at.to_owned(),
+            mode: self.mode,
+            model: self.model.clone(),
             duration_ms: end.duration_ms,
             usage: end.usage,
             cost_micros: end.cost_micros,
@@ -310,6 +313,8 @@ impl SessionView {
         };
         self.transcript.push(TranscriptItem::TurnEnd {
             at: now.at.to_owned(),
+            mode: self.mode,
+            model: self.model.clone(),
             duration_ms: end.duration_ms,
             usage: end.usage,
             cost_micros: end.cost_micros,

@@ -41,7 +41,7 @@ fn homes() -> PathBuf {
 }
 
 /// Long enough for a slow machine; a test that works never waits for it.
-const PATIENCE: Duration = Duration::from_secs(20);
+pub const PATIENCE: Duration = Duration::from_secs(20);
 
 /// One user's folders, and the model they talk to.
 pub struct Home {
